@@ -557,6 +557,29 @@
     "u32be",
     "u64be"
   ],
+  "policy": {
+    "boolean_encodings": [
+      "bool"
+    ],
+    "boolean_role": "boolean",
+    "fallback_role": "unknown",
+    "indicator_widgets": [
+      "indicator"
+    ],
+    "preserve_boolean_meanings": [
+      "setpoint",
+      "command",
+      "alarm"
+    ],
+    "site_image_extensions": [
+      ".png",
+      ".jpg",
+      ".webp"
+    ],
+    "trend_widgets": [
+      "value-trend"
+    ]
+  },
   "symbols": {
     "pump": {
       "author": "Snipre",

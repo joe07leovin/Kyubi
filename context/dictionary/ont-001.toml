@@ -43,6 +43,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 id = "ONT-001"
+representation_folder = "representations/ont-001"
 version = "0.2"
 sorts = ["reading", "setpoint", "state", "alarm"]
 sentences = [

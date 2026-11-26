@@ -709,6 +709,17 @@ fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() 
                 .into_iter()
                 .collect(),
         );
+    let dictionary = root().join("context/dictionary");
+    let select = |dir: &Path, id: &str| {
+        kyubi_context::dictionary_pack::Dictionary::load(
+            dir,
+            &[id.to_owned()],
+            std::num::NonZeroUsize::new(limits().file_bytes).unwrap(),
+        )
+        .unwrap()
+        .representation_folder
+    };
+    views.representation_folder = select(&dictionary, "ONT-001");
     let render = |views: &Views| {
         let (_, files) = profile.generate(views, 1, limits()).unwrap();
         files
@@ -746,6 +757,73 @@ fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() 
             .to_string()
             .contains("ia.display.sparkline")
     );
+    // The same loaded generator follows a different site's dictionary and runtime file.
+    let other = tempfile::tempdir().unwrap();
+    let dict = std::fs::read_to_string(dictionary.join("ont-001.toml"))
+        .unwrap()
+        .replace("id = \"ONT-001\"", "id = \"local-model\"")
+        .replace("representations/ont-001", "artwork");
+    std::fs::write(other.path().join("local.toml"), dict).unwrap();
+    let mut local = views.clone();
+    local.representation_folder = select(other.path(), "local-model");
+    let artwork = other.path().join("artwork");
+    std::fs::create_dir(&artwork).unwrap();
+    let file = artwork.join("pack.json");
+    assert!(
+        profile
+            .generate(&local, 1, limits())
+            .unwrap_err()
+            .to_string()
+            .contains("pack.json")
+    );
+    let mut data: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(
+            views
+                .representation_folder
+                .as_ref()
+                .unwrap()
+                .join("pack.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    data["kinds"]["pump"]["symbol"] = "valve".into();
+    data["meanings"]["level"] = "level-trace".into();
+    data["widgets"]["level-trace"] = "site-trend".into();
+    data["policy"]["trend_widgets"] = serde_json::json!(["site-trend"]);
+    std::fs::write(&file, serde_json::to_vec(&data).unwrap()).unwrap();
+    let other_views = render(&local);
+    assert_ne!(
+        first["pump"]["root"]["children"][1]["props"]["source"],
+        other_views["pump"]["root"]["children"][1]["props"]["source"]
+    );
+    assert!(
+        other_views["tank"]
+            .to_string()
+            .contains("ia.display.sparkline")
+    );
+    assert!(
+        !other_views["pump"]
+            .to_string()
+            .contains("ia.display.sparkline")
+    );
+    std::fs::write(&file, b"{").unwrap();
+    assert!(
+        profile
+            .generate(&local, 1, limits())
+            .unwrap_err()
+            .to_string()
+            .contains("invalid representation pack")
+    );
+    std::fs::write(&file, vec![b' '; limits().file_bytes + 1]).unwrap();
+    assert!(
+        profile
+            .generate(&local, 1, limits())
+            .unwrap_err()
+            .to_string()
+            .contains("cannot read representation pack")
+    );
+
     // An approved site pack can override inherited faceplate ordering and symbol selection.
     let dir = tempfile::tempdir().unwrap();
     let shipped = root().join("generate/packs/perspective-machine-views");

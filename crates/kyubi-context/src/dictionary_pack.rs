@@ -85,6 +85,7 @@ struct Grammar {
 struct Pack {
     id: String,
     version: String,
+    representation_folder: Option<String>,
     #[serde(default)]
     extends: Vec<String>,
     grammar: Grammar,
@@ -106,6 +107,8 @@ struct Pack {
 /// Captured dictionary, including descriptions for presentation. Never implicitly selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dictionary {
+    /// Representation data from the last selected layer that declares a folder.
+    pub representation_folder: Option<std::path::PathBuf>,
     /// Selected identifiers in layer order.
     pub id: String,
     /// Selected implementation/data versions in layer order.
@@ -120,6 +123,7 @@ pub struct Dictionary {
 impl Default for Dictionary {
     fn default() -> Self {
         Self {
+            representation_folder: None,
             id: String::new(),
             version: String::new(),
             ontology: Ontology::new(vec![], vec![], vec![]),
@@ -168,6 +172,21 @@ impl Dictionary {
                 return Err(format!(
                     "{source}: select dictionary parents before their child"
                 ));
+            }
+            if let Some(folder) = &pack.representation_folder {
+                if folder.is_empty()
+                    || !folder.split('/').all(|segment| {
+                        !segment.is_empty()
+                            && segment != "."
+                            && segment != ".."
+                            && segment
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                    })
+                {
+                    return Err(format!("{source}: invalid representation_folder"));
+                }
+                result.representation_folder = Some(directory.join(folder));
             }
             result.apply(pack, source)?;
         }

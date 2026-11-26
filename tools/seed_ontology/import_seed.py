@@ -311,7 +311,7 @@ def project(doc):
     dump = lambda x: json.dumps(x, ensure_ascii=False)
     out = ["# Generated from ontology/ont-001.json. Attribution travels with this pack.",
            *[("# " + line).rstrip() for line in (ROOT / "ontology/NOTICE").read_text(encoding="utf-8").splitlines()],
-           'id = ' + dump(doc["id"]), 'version = ' + dump(doc["version"]),
+           'id = ' + dump(doc["id"]), 'representation_folder = "representations/ont-001"', 'version = ' + dump(doc["version"]),
            next(line for line in old.splitlines() if line.startswith("sorts =")), "sentences = ["]
     verbs = {"parent": "is a", "must_have": "must have", "can_have": "can have",
              "cannot_have": "must not have", "parts": "has part"}
@@ -323,7 +323,7 @@ def project(doc):
                     if (field, target) not in draft:
                         out.append("  " + dump(f"{row['name']} {verb} {target}") + ",")
     out.extend(["]", "", grammar])
-    roles = json.loads((HERE.parents[1] / "ontology/representations/ont-001/pack.json").read_bytes())["meanings"]
+    roles = json.loads((ROOT / "context/dictionary/representations/ont-001/pack.json").read_bytes())["meanings"]
     for group in ("equipment_classes", "signal_properties", "units"):
         for row in doc[group]:
             out.extend(["", "[[" + group + "]]"])

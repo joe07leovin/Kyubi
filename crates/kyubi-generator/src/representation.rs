@@ -26,7 +26,7 @@ struct SiteImage {
 }
 
 impl SiteImage {
-    fn source(&self) -> Option<&str> {
+    fn source(&self, extensions: &BTreeSet<String>) -> Option<&str> {
         let path = self.path.strip_prefix("/system/images/")?;
         let safe_path = path.split('/').all(|part| {
             !part.is_empty()
@@ -38,9 +38,9 @@ impl SiteImage {
         (safe_path
             && self.status == "cleared"
             && !self.licence.trim().is_empty()
-            && [".png", ".jpg", ".webp"]
+            && extensions
                 .iter()
-                .any(|ext| path.ends_with(*ext)))
+                .any(|ext| !ext.is_empty() && path.ends_with(ext)))
         .then_some(self.path.as_str())
     }
 }
@@ -64,7 +64,20 @@ impl Symbol {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Policy {
+    fallback_role: String,
+    boolean_role: String,
+    boolean_encodings: BTreeSet<String>,
+    preserve_boolean_meanings: BTreeSet<String>,
+    indicator_widgets: BTreeSet<String>,
+    trend_widgets: BTreeSet<String>,
+    site_image_extensions: BTreeSet<String>,
+}
+
+#[derive(Deserialize)]
 struct Representations {
+    policy: Policy,
     kinds: BTreeMap<String, Faceplate>,
     meanings: BTreeMap<String, String>,
     widgets: BTreeMap<String, String>,
@@ -77,10 +90,18 @@ pub(crate) fn project(
     overrides: &BTreeMap<String, Faceplate>,
     limits: Limits,
 ) -> Result<Value, Error> {
-    let data: Representations = serde_json::from_str(include_str!(
-        "../../../ontology/representations/ont-001/pack.json"
-    ))
-    .map_err(|e| fail!("invalid representation pack: {e}"))?;
+    let folder = model
+        .representation_folder
+        .as_ref()
+        .ok_or_else(|| fail!("selected site ontology has no representation folder"))?;
+    let path = folder.join("pack.json");
+    let cap = std::num::NonZeroUsize::new(limits.file_bytes)
+        .ok_or_else(|| fail!("file_bytes is zero"))?;
+    let bytes = kyubi_fs::read_bounded(&path, cap)
+        .map_err(|e| fail!("cannot read representation pack {}: {e}", path.display()))?;
+    let data: Representations = serde_json::from_slice(&bytes)
+        .map_err(|e| fail!("invalid representation pack {}: {e}", path.display()))?;
+    let policy = &data.policy;
     let mut groups = BTreeMap::new();
     for machine in &model.machines {
         let kind = machine.kind.as_deref().unwrap_or("");
@@ -106,7 +127,7 @@ pub(crate) fn project(
             for rule in overrides.get(name).into_iter().chain(base) {
                 if image.is_none() {
                     if let Some(site_image) = &rule.site_image {
-                        image = Some(site_image.source());
+                        image = Some(site_image.source(&policy.site_image_extensions));
                     } else if let Some(id) = &rule.symbol {
                         image = Some(data.symbols.get(id).and_then(Symbol::image));
                     }
@@ -160,13 +181,16 @@ pub(crate) fn project(
                     .get(name)
                     .or_else(|| data.meanings.get(name))
                     .map(String::as_str)
-                    .unwrap_or("unknown");
+                    .unwrap_or(&policy.fallback_role);
                 let role = if !known {
-                    "unknown"
-                } else if signal.encoding.as_deref() == Some("bool")
-                    && !matches!(meaning, "setpoint" | "command" | "alarm")
+                    policy.fallback_role.as_str()
+                } else if signal
+                    .encoding
+                    .as_ref()
+                    .is_some_and(|e| policy.boolean_encodings.contains(e))
+                    && !policy.preserve_boolean_meanings.contains(meaning)
                 {
-                    "boolean"
+                    policy.boolean_role.as_str()
                 } else {
                     meaning
                 };
@@ -175,7 +199,7 @@ pub(crate) fn project(
                     .get(role)
                     .ok_or_else(|| fail!("missing widget for {role}"))?;
                 let metric = json!({"name":name, "encoding":signal.encoding, "meaning":meaning,
-                    "widget":widget,"indicator":widget=="indicator","trend":widget=="value-trend" && signal.encoding.as_ref().is_some_and(|e|data.numeric_encodings.contains(e))});
+                    "widget":widget,"indicator":policy.indicator_widgets.contains(widget),"trend":policy.trend_widgets.contains(widget) && signal.encoding.as_ref().is_some_and(|e|data.numeric_encodings.contains(e))});
                 if let Some(previous) = members.insert(name.to_owned(), metric.clone())
                     && previous != metric
                 {
@@ -217,28 +241,29 @@ mod tests {
     use super::*;
     #[test]
     fn site_image_requires_clearance_and_a_local_image_resource() {
+        let extensions = BTreeSet::from([".png".to_string()]);
         let mut image = SiteImage {
             path: "/system/images/proof/symbol.png".into(),
             licence: "site-owned".into(),
             status: "licence-hold".into(),
         };
-        assert_eq!(image.source(), None);
+        assert_eq!(image.source(&extensions), None);
         image.status = "cleared".into();
-        assert_eq!(image.source(), Some(image.path.as_str()));
+        assert_eq!(image.source(&extensions), Some(image.path.as_str()));
         image.path = "/system/images/../unreviewed.png".into();
-        assert_eq!(image.source(), None);
+        assert_eq!(image.source(&extensions), None);
     }
 
     #[test]
     fn held_symbol_never_leaves_the_representation_layer() {
-        let data: Representations = serde_json::from_str(include_str!(
-            "../../../ontology/representations/ont-001/pack.json"
-        ))
-        .unwrap();
-        for mut symbol in data.symbols.into_values() {
-            assert!(symbol.image().is_some());
-            symbol.status = "licence-hold".into();
-            assert!(symbol.image().is_none());
-        }
+        let mut symbol = Symbol {
+            status: "cleared".into(),
+            licence: "public domain".into(),
+            sha256: "a".repeat(64),
+            uri: "data:image/svg+xml;base64,QQ==".into(),
+        };
+        assert!(symbol.image().is_some());
+        symbol.status = "licence-hold".into();
+        assert!(symbol.image().is_none());
     }
 }

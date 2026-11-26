@@ -163,6 +163,10 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
     )
     .with_kinds(&kinds)
     .with_parents(parents);
+    views.representation_folder = channels
+        .ontology
+        .as_ref()
+        .and_then(|d| d.representation_folder.clone());
     views.meanings = channels
         .ontology
         .as_ref()

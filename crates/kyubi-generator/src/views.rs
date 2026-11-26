@@ -131,6 +131,9 @@ pub struct Relation {
 /// Every view of one site, as one model position.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Views {
+    /// Selected site dictionary's runtime representation folder.
+    #[serde(skip)]
+    pub representation_folder: Option<std::path::PathBuf>,
     /// Parent relations from the selected site ontology.
     #[serde(skip)]
     pub parents: BTreeMap<String, String>,
@@ -204,6 +207,7 @@ impl Views {
             })
             .collect();
         let mut views = Self {
+            representation_folder: None,
             parents: BTreeMap::new(),
             meanings: BTreeMap::new(),
             site,
