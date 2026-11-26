@@ -475,14 +475,6 @@ async fn intake_cases() {
 }
 
 fn main() {
-    // A test runner asks for the tests with `--list` (nextest, then again with `--ignored`):
-    // this program is one test, `checks`, run by running it.
-    if std::env::args().any(|a| a == "--list") {
-        if !std::env::args().any(|a| a == "--ignored") {
-            println!("checks: test");
-        }
-        return;
-    }
     if let Ok(mode) = std::env::var(MODE) {
         package(&mode);
         return;
