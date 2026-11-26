@@ -625,7 +625,10 @@ export const en = {
     check: 'Check settings', checking: 'Checking…', checkHelp: 'Checks the settings. Sends nothing.',
     testOk: (at: string) => `Connected · last test reading ${at}.`,
     checkOk: (at: string) => `Settings valid at ${at}; it sends once you sign.`,
-    testFailed: (at: string, cause: string) => `No sample at ${at}: ${cause}`,
+    testFailed: (at: string, cause: string) => {
+      const reason = cause.trim();
+      return reason === '' ? `No sample at ${at}.` : `No sample at ${at}: ${reason}${/[.!?]$/u.test(reason) ? '' : '.'}`;
+    },
     browse: 'Choose points', browsing: 'Browsing…', browseHelp: 'Asks the source what it has. Reads only.',
     noneFound: 'Browse found no points yet.',
     connecting: 'Starting the adapter and connecting…',
