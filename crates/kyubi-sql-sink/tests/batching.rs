@@ -135,14 +135,14 @@ async fn ordered_and_batched_load_with_replay_and_conflict() {
         sink.rollback().await;
         rows[8].evidence.pop();
         let db = Connection::open(file.path()).unwrap();
-        let count: usize = db
+        let count: i64 = db
             .query_row(
                 "SELECT COUNT(*) FROM log JOIN log_readings USING(log_id,position)",
                 [],
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(count, rows.len());
+        assert_eq!(count, i64::try_from(rows.len()).unwrap());
         let saved: String = db
             .query_row("SELECT evidence FROM log WHERE position='9'", [], |r| {
                 r.get(0)

@@ -730,3 +730,76 @@ fn a_refused_balances_file_keeps_what_was_followed() {
         .collect();
     assert_eq!(maths.declare_balances(&example).unwrap(), 1);
 }
+
+#[test]
+fn a_full_window_budget_admits_the_reading_that_closes_the_old_window() {
+    let (mut maths, mut line) = (maths(), Line::new());
+    maths.settings.balances.max_open_windows = 1;
+    maths.settings.balances.settle_ms = 0;
+    maths.declare_balances(TANK).unwrap();
+    line.read(&mut maths, "FT-101", 0, 36.0, false);
+    let first = line.read(&mut maths, "FT-101", 60_000, 36.0, false);
+    line.read(&mut maths, "FT-101", 120_000, 36.0, false);
+    let look = maths.balance_look("tank 1 water").unwrap();
+    assert_eq!(look.open, 1);
+    let closed = look.last.unwrap();
+    assert_eq!((closed.from_seq, closed.to_seq), (first, first));
+    assert_eq!(closed.from_ms, 60_000);
+    assert_eq!(maths.health().late_readings, 0);
+}
+
+#[test]
+fn unrelated_traffic_leaves_each_declared_pole_and_balance_window_untouched() {
+    let (mut maths, mut line) = (maths(), Line::new());
+    let count = maths
+        .settings
+        .balances
+        .max_balances
+        .min(maths.settings.poles.max_tags);
+    let tags: Vec<_> = (0..count).map(|i| format!("flow-{i}")).collect();
+    let mut document = String::new();
+    for tag in &tags {
+        assert!(maths.declare_poles("line-1", tag));
+        document.push_str(&TANK.replace("tank 1 water", tag).replace("FT-101", tag));
+    }
+    assert_eq!(maths.declare_balances(&document).unwrap(), count);
+    for tag in &tags {
+        line.read(&mut maths, tag, 0, 1.0, false);
+    }
+    for i in 0..10_000 {
+        line.read(&mut maths, "unrelated", 120_000 + i, 1.0, false);
+    }
+    for tag in &tags {
+        assert_eq!(maths.pole_look("line-1", tag).unwrap().filled, 1);
+        let look = maths.balance_look(tag).unwrap();
+        assert_eq!(look.open, 1);
+        assert!(look.last.is_none());
+    }
+}
+
+#[test]
+fn oversized_fit_parameters_are_refused_before_any_allocation() {
+    let settings = maths().settings;
+    let mut poles = settings.poles.clone();
+    poles.order = usize::MAX;
+    assert!(poles.check().is_err());
+    let mut poles = settings.poles;
+    poles.window = usize::MAX;
+    assert!(poles.check().is_err());
+    let mut balances = settings.balances;
+    balances.max_terms = usize::MAX;
+    assert!(balances.check().is_err());
+}
+
+#[test]
+fn a_timestamp_at_the_end_of_the_clock_cannot_prematurely_seal_a_window() {
+    let mut maths = maths();
+    maths.declare_balances(TANK).unwrap();
+    let key = ("line-1".to_owned(), "FT-101".to_owned());
+    maths.balances(&key, Some(1.0), 1, i64::MAX);
+    maths.balances(&key, Some(2.0), 2, i64::MAX);
+    let look = maths.balance_look("tank 1 water").unwrap();
+    assert_eq!(look.open, 1);
+    assert!(look.last.is_none());
+    assert_eq!(maths.health().late_readings, 0);
+}

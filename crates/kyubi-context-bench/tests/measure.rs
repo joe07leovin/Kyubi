@@ -1146,10 +1146,13 @@ fn accepted_study_totals_and_amended_draft_gate_hold_for_every_role_and_field() 
     assert_eq!(
         legacy(&shipped.roles[study]),
         // Run time, voltage and frequency in the dictionary: 9 more right, 2 fewer wrong.
+        // Status read as a state (ONT-001 synonym, Kyubi core vocabulary): 31 more right, no
+        // more wrong; the generic words (value, mode, output, command) are never read from a
+        // name.
         Counts {
-            right: 2225,
+            right: 2256,
             wrong: 164,
-            unsure: 4411,
+            unsure: 4380,
             uncovered: 844
         }
     );

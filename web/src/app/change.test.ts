@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Progress } from '../api/types';
+import { Refused } from '../api/client';
 import { change } from './change';
 
 const running: Progress = { state: 'running', completed: 0, total: null };
@@ -44,5 +45,10 @@ describe('One engine change', () => {
     const asked = change({ progress: () => Promise.resolve(running) }, never, { signal: closed.signal, every_ms: 5, deadline_ms: 10_000 });
     closed.abort();
     expect(await asked).toBeNull();
+  });
+
+  it('a job the engine no longer knows (it restarted) is not a refusal: its outcome is unknown, said as a timeout (audit N06)', async () => {
+    const client = { progress: () => Promise.reject(new Refused('not_found', null)) };
+    expect(await change(client, job, { signal: new AbortController().signal, every_ms: 5, deadline_ms: 10_000 })).toEqual({ kind: 'refused', code: 'timeout' });
   });
 });

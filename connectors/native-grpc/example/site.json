@@ -1,0 +1,45 @@
+{
+  "allow_loopback_http": true,
+  "route": "readings",
+  "auth": {
+    "kind": "none"
+  },
+  "mapping": {
+    "capability": "read",
+    "format": {
+      "kind": "json"
+    },
+    "path": [
+      "readings"
+    ],
+    "fields": {
+      "key": [
+        "key"
+      ],
+      "value": [
+        "value"
+      ]
+    },
+    "value_type": "json",
+    "time_format": "unix_ms",
+    "quality": {}
+  },
+  "transport": {
+    "rpc": {
+      "schema": "telemetry.proto",
+      "service": "example.Signals",
+      "read": "Read",
+      "subscribe": "Watch",
+      "approved_write": "Set",
+      "request": {
+        "key": "room"
+      },
+      "incoming_bytes": 65536,
+      "outgoing_bytes": 8192,
+      "timeout_ms": 5000
+    },
+    "mode": "server_stream",
+    "reflection_files": 32,
+    "write_address": "room"
+  }
+}
