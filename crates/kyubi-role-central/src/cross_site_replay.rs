@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::json;
 use std::{
     num::{NonZeroU32, NonZeroU64, NonZeroUsize},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 #[derive(Deserialize)]
@@ -149,6 +149,61 @@ pub(super) fn run(
             .runtime_input_max_bytes,
     )?;
     let rule: Rule = toml::from_str(std::str::from_utf8(&bytes)?)?;
+    execute(context, &rule, directory, from_ms, to_ms, None)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Activation {
+    definition: PathBuf,
+    trust: PathBuf,
+    approved_hash: Digest,
+    directory: PathBuf,
+    central_id: String,
+    from_ms: i64,
+    outbox_capacity: NonZeroUsize,
+}
+
+pub(super) fn run_live(context: &Context, path: &Path, to_ms: i64) -> anyhow::Result<()> {
+    let limits = kyubi_strict::Limits::shipped();
+    let read = |p: &Path| -> anyhow::Result<String> {
+        Ok(String::from_utf8(kyubi_fs::read_bounded(
+            p,
+            NonZeroUsize::new(limits.bytes).context("zero definition budget")?,
+        )?)?)
+    };
+    let active: Activation = toml::from_str(&read(path)?)?;
+    let trust =
+        kyubi_promotion::trust::read(&read(&active.trust)?, limits).map_err(anyhow::Error::msg)?;
+    let definition = kyubi_promotion::file::read(&read(&active.definition)?, limits, &trust)?;
+    ensure!(
+        definition.kind == kyubi_promotion::file::Kind::Rule
+            && definition.hash == active.approved_hash.0.to_string(),
+        "signed rule differs from the approved definition"
+    );
+    let rule: Rule = toml::from_str(&definition.canonical)?;
+    ensure!(
+        definition.id == rule.id.as_str(),
+        "signed rule identity mismatch"
+    );
+    execute(
+        context,
+        &rule,
+        &active.directory,
+        active.from_ms,
+        to_ms,
+        Some(&active),
+    )
+}
+
+fn execute(
+    context: &Context,
+    rule: &Rule,
+    directory: &Path,
+    from_ms: i64,
+    to_ms: i64,
+    activation: Option<&Activation>,
+) -> anyhow::Result<()> {
     ensure!(from_ms < to_ms, "invalid rehearsal interval");
     ensure!(
         rule.supply.site != rule.demand.site,
@@ -164,7 +219,7 @@ pub(super) fn run(
         let (b, bh, demand) = capture(context, directory, &rule.demand, rule.max_observations, range.clone()).await?;
         let end = TimestampMs::new(to_ms);
         let coverage = cross_site::window(&a, &b, ah.as_ref(), bh.as_ref(), end);
-        println!("{}", json!({"rule":rule.id,"relation":rule.relation,"replay":true,
+        println!("{}", json!({"rule":rule.id,"relation":rule.relation,"replay":activation.is_none(),
             "supply_head":position(&rule.supply,ah.as_ref().map(|f|f.position)),
             "demand_head":position(&rule.demand,bh.as_ref().map(|f|f.position))}));
         if let cross_site::Window::Incomplete {from_missing, to_missing} = coverage {
@@ -175,6 +230,7 @@ pub(super) fn run(
             println!("{}", json!({"result":"incomplete", "sites":missing}));
             return Ok(());
         }
+        let mut due = Vec::new();
         rule.evaluate(&supply, &demand, range, &coverage, |decision| {
             let ticket = decision.request.as_ref().map(|request| json!({
                 "site":request.target_scope, "incident":request.incident_key.to_string(),
@@ -191,8 +247,22 @@ pub(super) fn run(
             };
             println!("{}",json!({"at_ms":decision.at.get(),"result":label,"since_ms":since,"ticket":ticket,
                 "supply":position(&rule.supply,decision.supply),"demand":position(&rule.demand,decision.demand)}));
+            if activation.is_some() && let Some(request) = decision.request {
+                due.push(request);
+            }
             Ok(())
-        })
+        })?;
+        if let Some(active) = activation && !due.is_empty() {
+            let dir = directory.join("rules-outbox");
+            let mut writer = super::cross_site_outbox::rules_writer(context, &dir, &active.central_id).await?;
+            for request in due {
+                let seal = super::cross_site_outbox::seal_request(&mut writer, &request, active.outbox_capacity).await?;
+                writer.record_acked_head().await?;
+                println!("{}", json!({"sealed_action":request.action_id.to_string(),"sequence":seal.id().get(),"hash":seal.hash().to_string()}));
+            }
+            writer.close().await?;
+        }
+        Ok(())
     })
 }
 
@@ -258,8 +328,8 @@ mod tests {
     use super::*;
     use kyubi_core::{Hash32, SeqId};
 
-    #[test]
-    fn reconnect_recreates_the_same_supplier_request_with_both_source_bookmarks() {
+    #[tokio::test]
+    async fn reconnect_recreates_the_same_supplier_request_with_both_source_bookmarks() {
         let digest = "01".repeat(32);
         let document = format!(
             r#"
@@ -334,8 +404,69 @@ unit = "m3/h"
             position(&rule.demand, Some(right.position))
         );
         assert_eq!(requests, evaluate(&toml::from_str(&document).unwrap()));
-        RulesRecord::ActionRequest(ticket.clone())
-            .to_record()
+        let log = LogId {
+            edge: EdgeId::new("central").unwrap(),
+            kind: kyubi_core::LogKind::Rules,
+        };
+        let mut store = kyubi_core::testing::InMemoryLogStore::new(log.clone());
+        let capacity = NonZeroUsize::new(1).unwrap();
+        let sealed = crate::cross_site_outbox::seal_request(&mut store, ticket, capacity)
+            .await
             .unwrap();
+        let repeated = evaluate(&toml::from_str(&document).unwrap());
+        assert_eq!(
+            crate::cross_site_outbox::seal_request(&mut store, &repeated[0], capacity)
+                .await
+                .unwrap(),
+            sealed
+        );
+        let mut conflict = ticket.clone();
+        conflict.target_instance = "other-target".into();
+        assert!(
+            crate::cross_site_outbox::seal_request(&mut store, &conflict, capacity)
+                .await
+                .is_err()
+        );
+        assert_eq!(kyubi_core::LogReplay::head(&store), Some(sealed));
+        use crate::cross_site_outbox::{PickupPolicy, receive_request};
+        let mut inbox = kyubi_core::testing::InMemoryLogStore::new(LogId {
+            edge: EdgeId::new(&rule.supply.collector).unwrap(),
+            kind: kyubi_core::LogKind::Rules,
+        });
+        let mut admission = PickupPolicy {
+            central_log: &log,
+            site: &ticket.site,
+            policy: ticket.policy,
+            wall_ms: 86_400_000,
+            event_ms: 86_400_000,
+            central_capacity: capacity,
+            inbox_capacity: capacity,
+        };
+        let wrong_site = SiteId::new(&rule.demand.site).unwrap();
+        admission.site = &wrong_site;
+        assert!(
+            receive_request(&store, sealed, &mut inbox, &admission)
+                .await
+                .is_err()
+        );
+        admission.site = &ticket.site;
+        admission.wall_ms = ticket.valid_until_wall;
+        assert!(
+            receive_request(&store, sealed, &mut inbox, &admission)
+                .await
+                .is_err()
+        );
+        assert_eq!(kyubi_core::LogReplay::head(&inbox), None);
+        admission.wall_ms -= 1;
+        let received = receive_request(&store, sealed, &mut inbox, &admission)
+            .await
+            .unwrap();
+        assert_eq!(
+            receive_request(&store, sealed, &mut inbox, &admission)
+                .await
+                .unwrap(),
+            received
+        );
+        assert_eq!(kyubi_core::LogReplay::head(&inbox), Some(received));
     }
 }

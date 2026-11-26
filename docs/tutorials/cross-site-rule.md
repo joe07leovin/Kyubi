@@ -53,3 +53,43 @@ kyubi cross-site-replay --rule supply.toml --directory "$CENTRAL_DIR" \
 The first JSON line identifies the relation and copy heads. Following lines identify the source positions used in each result. Look for `confirmed` when flow meets demand, `deficit` while it falls short, and a single `ticket_due` for each continuous day-long shortfall. That line names the supplying site, incident and action ID. Rehearsal does not send a ticket.
 
 If a copy has not reached the interval end, the result lists the incomplete sites. Let the link catch up and repeat the identical interval. A gap, an expired held sample or a reading without good numeric evidence yields an unknown interval and breaks the day count. A seal mismatch or exhausted observation budget stops the rehearsal with an error.
+
+## Activate the reviewed rule and collect its ticket
+
+Hashi reads a signed rule definition in the existing promotion YAML format. Its canonical text is the reviewed rule TOML above. In the central deployment settings, pin the SHA-256 of that exact text and select the trust file containing the authorized signing key. Keep the start time fixed across retries so that each evaluation uses the same episode origin. For example, save an administrator-owned file named `activation.toml`.
+
+```toml
+definition = "/srv/hashi/approved/delivery-deficit.yaml"
+trust = "/srv/hashi/approved/trust.toml"
+approved_hash = "<64-digit hash from the reviewed definition>"
+central_id = "central-one"
+directory = "/srv/hashi"
+from_ms = 1795651200000
+outbox_capacity = 10000
+```
+
+Run the evaluation after both copies reach the selected end time. A changed signature, rule identity or approval hash stops evaluation. A due ticket prints a `sealed_action` receipt after its outbox position is acknowledged. Record its sequence and hash.
+
+```sh
+kyubi cross-site-evaluate --activation activation.toml --to-ms "$END_MS"
+```
+
+At the supplying site, import the acknowledged central rules outbox from the site's trusted read-only copy or mount. Configure a dedicated local inbox and the site's current policy digest in `pickup.toml`. The receiving site must keep the trust settings and replica under its own administration.
+
+```toml
+central_replica = "/srv/sato/copies/central-rules"
+central_id = "central-one"
+site = "plant-one"
+collector = "box-one"
+inbox = "/srv/sato/cross-site-ticket-inbox"
+policy = "<64-digit digest of the supplying site policy>"
+central_capacity = 10000
+inbox_capacity = 10000
+```
+
+```sh
+kyubi replica import --from "$CENTRAL_OUTBOX_MOUNT" --to /srv/sato/copies/central-rules
+kyubi cross-site-pickup --settings pickup.toml --sequence "$SEQ" --hash "$SEAL" --event-ms "$SITE_EVENT_MS"
+```
+
+The pickup receipt gives the original central seal and the supplying site's inbox seal. Repeat while the request is valid to see the same local sequence and hash. A mismatched central seal, foreign site, changed policy or expired request stops pickup. The receipt proves durable local acceptance of a ticket request. Confirmation from the maintenance system requires its own delivery receipt.

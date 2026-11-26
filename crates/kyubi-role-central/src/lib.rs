@@ -3,6 +3,7 @@
 //! the base's role port and log, and the shared Nexo, front door and engine API libraries.
 
 pub mod cross_site;
+pub mod cross_site_outbox;
 mod cross_site_replay;
 mod nexo;
 mod replica;
@@ -23,7 +24,10 @@ impl Role for Central {
         vec![
             Box::new(Group::new(run).behaviour(|name| Behaviour {
                 workspace: name == "sites",
-                layout: !matches!(name, "nexo" | "cross-site-replay"),
+                layout: !matches!(
+                    name,
+                    "nexo" | "cross-site-replay" | "cross-site-evaluate" | "cross-site-pickup"
+                ),
                 ..Behaviour::default()
             })),
             Box::new(Group::new(run_published).under(&[kyubi_collector::run_kokonoe::COMMAND])),
@@ -53,6 +57,29 @@ enum Command {
         from_ms: i64,
         #[arg(long)]
         to_ms: i64,
+    },
+    /// Evaluate a signed rule pinned in central deployment settings and seal due requests.
+    CrossSiteEvaluate {
+        /// Administrator-owned activation file with the approved definition digest.
+        #[arg(long)]
+        activation: PathBuf,
+        /// Evaluate through this exclusive event-time boundary.
+        #[arg(long)]
+        to_ms: i64,
+    },
+    /// Collect a sealed central ticket at its supplying site.
+    CrossSitePickup {
+        /// Site-owned replica, destination and accepted write policy.
+        #[arg(long)]
+        settings: PathBuf,
+        /// Central sequence and seal printed by cross-site-evaluate.
+        #[arg(long)]
+        sequence: u64,
+        #[arg(long)]
+        hash: kyubi_core::Hash32,
+        /// Current site event-time frontier in Unix milliseconds.
+        #[arg(long)]
+        event_ms: i64,
     },
     /// Observe this plant using the same sites answer as the central front door.
     Sites,
@@ -93,6 +120,20 @@ fn run(context: &Context, command: Command) -> anyhow::Result<()> {
             from_ms,
             to_ms,
         } => cross_site_replay::run(context, &rule, &directory, from_ms, to_ms),
+        Command::CrossSiteEvaluate { activation, to_ms } => {
+            cross_site_replay::run_live(context, &activation, to_ms)
+        }
+        Command::CrossSitePickup {
+            settings,
+            sequence,
+            hash,
+            event_ms,
+        } => cross_site_outbox::pickup(
+            context,
+            &settings,
+            kyubi_core::ChainHead::new(kyubi_core::SeqId::new(sequence)?, hash),
+            event_ms,
+        ),
         Command::Sites => nexo::plant_sites(&context.config, &context.owners).map_err(Into::into),
         Command::Replica(ReplicaCommand::Import { from, to }) => {
             replica::import_command(&context.config, &from, &to, &context.owners)
