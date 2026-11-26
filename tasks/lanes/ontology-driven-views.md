@@ -10,7 +10,9 @@ The project files are under `~/ignition/data/projects/KyubiScreenProof/`. The fo
 - `com.inductiveautomation.perspective/views/{tank,pump,motor,valve}/` each contains the generated `view.json` and `resource.json`.
 - `com.inductiveautomation.perspective/page-config/` contains `config.json` and `resource.json`. The configured paths are `/` and `/tank` for the tank, plus `/pump`, `/motor` and `/valve`.
 
-A project-scoped import of the same files with overwrite disabled returned HTTP 403. The Perspective client returned HTTP 404 for the new project. The owner can import `~/kyubi-seed/.live-15c/KyubiScreenProof.zip` or run the project scan when the open Designer session permits it. Session screenshot and binding readback are pending. The tank level, pump flow, motor speed and valve state have no verified live values while the proof MQTT broker is offline.
+After the project scan, all four routes in KyubiScreenProof returned HTTP 200. Chromium opened each route in its own Perspective session on the mini. Tank, pump, motor and valve each displayed “Trial Expired” before the machine view rendered. The proof broker also refused the localhost connection on port 1883. Live binding readback remains pending for all four machines.
+
+![Tank route on the mini displaying the Perspective trial expiry screen](ontology-driven-views-proof/perspective-trial.png)
 
 To remove the installation after activation, delete only `KyubiScreenProof` on the Gateway Projects page and verify its client URL is unavailable. If registration is still pending, remove only the above dedicated project folder and have the owner confirm the Projects list. The preview and import ZIP reside separately in the lane's proof folder.
 
