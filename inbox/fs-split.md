@@ -104,3 +104,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 12:19 COMPLETE main-work/fs-split 7fa6b527
 - The file-lock stress helper now passes the lock path to each attempt in the shared filesystem, WAL and OPC UA tests. The original architecture assertion remains in place.
 - Includes current main 33e508d5. Windows cargo check passed for all targets and features of kyubi-fs, kyubi-wal and kyubi-connectors. Queued on the mini.
+
+## 2026-11-26 12:34 PUSHED main-work/lease-deadline-under-load 69d128d6
+- The standalone mini run reached all three lease cases and they passed another 20 iterations each. Of 162 tests run, the only failure was kyubi-broker's partition test. First panic at crates/kyubi-broker/tests/partition.rs:237:9, box-b holding again did not happen in 15s. Reconnect logged a pinned SHA-256 mismatch for the witness executable.
+- AFFECTED RUN FAILED: base origin/main, 5 crates, head 4e98de59
+- Each test box now installs a private copy of the witness binary before pinning it and uses that copy on reconnect. Queued on the mini.
