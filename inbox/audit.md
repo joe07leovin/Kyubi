@@ -96,3 +96,9 @@
 - Fixed both exact red mini failures: removed fetch.rs from shrinking PLAIN_WRITES inventory after its storage move; unknown-field rejection fixture now inserts its absent TOML key instead of panicking in index assignment. Rejection assertions and production behavior unchanged.
 - Merged origin/main 23f2d429, no conflicts. Local preflight PASS: pinned fmt for host/connectors; Clippy --locked --all-targets -p kyubi-host -p kyubi-connectors -- -D warnings finished successfully in 5m16s. One existing target, two jobs, incremental off; no runtime Rust tests on laptop.
 - queued on the mini for fresh runtime/architecture proof. Current queue is only N14 + N17. Mini pass is not yet claimed; other red repairs continue before any new M2 feature work.
+
+
+## 2026-11-26 14:15 UTC COMPLETE main-work/audit-n17 ccee5617
+- Repaired the reported initializer lint without altering global/per-target test assertions. Merged current main 23f2d429; SQL conflict resolution preserves both credential validation and main's rule/context record declarations.
+- Local preflight PASS: pinned fmt and scoped Clippy --locked --all-targets -- -D warnings for all 12 changed crates, finished 4m00s, same warm target and two jobs. No Rust runtime tests locally.
+- queued on the mini for the fresh affected/runtime run. Queue remains exactly N14 + N17; no green mini claim. Will repair the remaining existing red branches locally and hold their queue submission until a slot opens; no new feature work starts.
