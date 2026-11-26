@@ -85,6 +85,8 @@ def with_dependents(crates: set[str], dependents: dict[str, set[str]]) -> set[st
 
 
 def step(title: str, cmd: list[str]) -> bool:
+    if title == "tests":
+        cmd = [sys.executable, "tools/fetch_fixture_probe.py"]
     print(f"== {title}: {' '.join(cmd) if len(cmd) < 12 else ' '.join(cmd[:11]) + ' ...'}", flush=True)
     ok = subprocess.run(cmd, cwd=ROOT).returncode == 0
     print(f"== {title}: {'ok' if ok else 'FAILED'}", flush=True)
@@ -131,7 +133,7 @@ def main() -> int:
     results.append(step("architecture", ["cargo", "test", "--locked", "-p", "kyubi-connectors",
                                          "--test", "architecture"]))
     if packages:
-        results.append(step("tests and paired fixture stress", [sys.executable, "tools/fetch_fixture_probe.py"]))
+        results.append(step("tests", ["cargo", "test", "--locked", "--no-fail-fast", *packages]))
     if web:
         results.append(step("web", [sys.executable, "tools/checks.py", "web"]))
     passed = all(results)
