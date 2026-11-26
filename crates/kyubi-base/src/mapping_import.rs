@@ -717,7 +717,7 @@ mod tests {
         let mut rows =
             read_mapping(&schema_fixture::schema(), &std::fs::read(&file).unwrap()).unwrap();
         for row in rows.iter_mut().filter(|r| r.status == "confirmed") {
-            row.set_cell(col::EQUIPMENT_CLASS, "silo".into());
+            row.set_cell(col::EQUIPMENT_CLASS, "fixture-unknown-kind".into());
             row.set_cell(col::SIGNAL_PROPERTY, "mood".into());
         }
         std::fs::write(
@@ -728,11 +728,11 @@ mod tests {
         let (result, out, problems) = import(&file, &store, true, "");
         assert_eq!(result.unwrap(), Outcome::Stored(2), "{out}");
         assert!(
-            problems.contains("Machine type \"silo\" is not in the ontology"),
+            problems.contains("Machine type \"fixture-unknown-kind\" is not in the ontology"),
             "{problems}"
         );
         assert!(
-            out.contains("machine type: silo") && out.contains("measures: mood"),
+            out.contains("machine type: fixture-unknown-kind") && out.contains("measures: mood"),
             "{out}"
         );
         // Kept in a file, once: a second import of the same file adds no line.
@@ -743,7 +743,10 @@ mod tests {
                 .iter()
                 .map(|p| (p.kind, p.word.as_str(), p.count))
                 .collect::<Vec<_>>(),
-            [("machine type", "silo", 2), ("measures", "mood", 2)]
+            [
+                ("machine type", "fixture-unknown-kind", 2),
+                ("measures", "mood", 2)
+            ]
         );
         assert_eq!(listed[0].examples.len(), 2, "{listed:?}");
         let (again, _, _) = import(&file, &store, true, "");
@@ -753,7 +756,7 @@ mod tests {
         crate::ontology_proposals::show(&kept, &mut shown).unwrap();
         let shown = String::from_utf8(shown).unwrap();
         assert!(
-            shown.contains("silo") && shown.contains("2 proposed"),
+            shown.contains("fixture-unknown-kind") && shown.contains("2 proposed"),
             "{shown}"
         );
     }

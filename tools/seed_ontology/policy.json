@@ -1,0 +1,127 @@
+{
+  "base": "5e3797fb811cf7c4bfcc8393a3f0338b0e23f104",
+  "version": "0.2",
+  "limits": {
+    "bytes": 8000000,
+    "entries": 20000,
+    "depth": 64,
+    "word": 128
+  },
+  "quantity_kinds": [
+    "Acceleration",
+    "Density",
+    "DynamicViscosity",
+    "ElectricCurrent",
+    "Energy",
+    "Frequency",
+    "Length",
+    "Mass",
+    "MassFlowRate",
+    "Power",
+    "Pressure",
+    "Temperature",
+    "Time",
+    "Torque",
+    "Velocity",
+    "Voltage",
+    "Volume",
+    "VolumeFlowRate",
+    "KinematicViscosity"
+  ],
+  "quantity_names": {
+    "Time": "duration"
+  },
+  "units": [
+    "A",
+    "MilliA",
+    "V",
+    "KiloV",
+    "W",
+    "KiloW",
+    "MegaW",
+    "J",
+    "KiloJ",
+    "PA",
+    "KiloPA",
+    "MegaPA",
+    "BAR",
+    "MilliBAR",
+    "K",
+    "DEG_C",
+    "M",
+    "MilliM",
+    "CentiM",
+    "M2",
+    "M3",
+    "L",
+    "SEC",
+    "MIN",
+    "HR",
+    "HZ",
+    "KiloHZ",
+    "KiloGM",
+    "GM",
+    "KiloGM-PER-SEC",
+    "L-PER-SEC",
+    "M3-PER-SEC",
+    "M-PER-SEC",
+    "M-PER-SEC2",
+    "N-M",
+    "PA-SEC",
+    "KiloGM-PER-M3",
+    "M2-PER-SEC"
+  ],
+  "legacy_units": {
+    "A": "A",
+    "MegaPA": "MPa",
+    "K": "K",
+    "L-PER-SEC": "l/s",
+    "V": "V",
+    "W": "W",
+    "KiloW": "kW",
+    "MegaW": "MW",
+    "PA": "Pa",
+    "KiloPA": "kPa",
+    "BAR": "bar",
+    "MilliBAR": "mbar",
+    "DEG_C": "degC",
+    "M": "m",
+    "MilliM": "mm",
+    "SEC": "s",
+    "MIN": "min",
+    "HR": "h",
+    "HZ": "Hz",
+    "KiloGM": "kg",
+    "GM": "g",
+    "M3-PER-SEC": "m3/s"
+  },
+  "models": {
+    "Pumps": {
+      "class_id": "ns=1;i=1052",
+      "term": "pump",
+      "group": "ns=1;i=5196",
+      "group_path": [
+        "1:PumpType",
+        "3:Operational",
+        "1:Measurements"
+      ],
+      "exclude": [],
+      "names": {
+        "MassFlow": "mass-flow-rate"
+      }
+    },
+    "Machinery": {
+      "class_id": "ns=1;i=1007",
+      "term": "machinery-equipment",
+      "group": "ns=1;i=1007",
+      "group_path": [
+        "1:IMachineryEquipmentType"
+      ],
+      "exclude": [
+        "Description",
+        "MachineryEquipmentTypeId"
+      ],
+      "names": {}
+    }
+  }
+}

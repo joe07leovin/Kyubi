@@ -6,7 +6,7 @@ pub use kyubi_config::packages::qualification::{
 };
 
 mod smoke;
-pub use smoke::{Simulator, qualify_smoke};
+pub use smoke::{Simulator, qualify_endpoint, qualify_smoke};
 mod installed;
 use futures_util::StreamExt;
 pub use installed::{case_document, installed_factory, qualify_cases, reference_context};

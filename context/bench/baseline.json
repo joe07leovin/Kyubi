@@ -6968,15 +6968,15 @@
     "tags": 2069,
     "unlabelled": 4912,
     "total": {
-      "right": 4065,
-      "wrong": 273,
+      "right": 4064,
+      "wrong": 274,
       "unsure": 7302,
       "uncovered": 1534
     },
     "fields": {
       "asset": {
-        "right": 1259,
-        "wrong": 127,
+        "right": 1258,
+        "wrong": 128,
         "unsure": 0,
         "uncovered": 0
       },
@@ -7085,8 +7085,8 @@
         "uncovered": 345
       },
       "water-pilot--shift-log": {
-        "right": 501,
-        "wrong": 64,
+        "right": 500,
+        "wrong": 65,
         "unsure": 1301,
         "uncovered": 345
       }
@@ -7141,8 +7141,8 @@
         "uncovered": 199
       },
       "shift-log": {
-        "right": 501,
-        "wrong": 64,
+        "right": 500,
+        "wrong": 65,
         "unsure": 1301,
         "uncovered": 345
       },
@@ -7336,15 +7336,15 @@
       },
       "unseen": {
         "total": {
-          "right": 1025,
-          "wrong": 103,
+          "right": 1024,
+          "wrong": 104,
           "unsure": 2604,
           "uncovered": 690
         },
         "fields": {
           "asset": {
-            "right": 504,
-            "wrong": 0,
+            "right": 503,
+            "wrong": 1,
             "unsure": 0,
             "uncovered": 0
           },
@@ -7399,8 +7399,8 @@
             "uncovered": 345
           },
           "water-pilot--shift-log": {
-            "right": 501,
-            "wrong": 64,
+            "right": 500,
+            "wrong": 65,
             "unsure": 1301,
             "uncovered": 345
           }
@@ -7413,8 +7413,8 @@
             "uncovered": 345
           },
           "shift-log": {
-            "right": 501,
-            "wrong": 64,
+            "right": 500,
+            "wrong": 65,
             "unsure": 1301,
             "uncovered": 345
           }

@@ -3285,6 +3285,65 @@ pub struct DocumentView {
     pub digest: Digest,
 }
 
+/// One kept document as a file a person reads (Model › From drawings › a PLC file): the file and
+/// where it is proposed to be filed, the machines it describes, and a page of its findings with
+/// each copy (a backup twin) folded into the finding it copies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentFileView {
+    /// The document as the list shows it; its findings are the page below, not here.
+    pub document: DocumentView,
+    /// The reader that read it (the profile's name).
+    pub reader: String,
+    /// The machines it describes, at most the page's limit.
+    pub machines: Vec<ProgramMachineView>,
+    /// Machines past that limit.
+    pub machines_not_shown: u64,
+    /// A page of the findings, copies folded, matching the search.
+    pub findings: Vec<FoldedFindingView>,
+    /// Every finding the reader found.
+    pub total: u64,
+    /// Findings once each copy is folded into what it copies.
+    pub folded: u64,
+    /// Folded findings matching the search (all of them without one).
+    pub matching: u64,
+    /// Where the next page starts; none on the last.
+    pub next: Option<u64>,
+}
+
+/// A finding with the subjects of its copies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FoldedFindingView {
+    /// The finding.
+    pub finding: DocumentFindingView,
+    /// The subjects of its copies (`alarmFQ1Bkp`).
+    pub copies: Vec<String>,
+}
+
+/// A machine a program describes: a function-block instance of a machine kind, and the plant
+/// machine of that name with the live tags the file explains.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProgramMachineView {
+    /// The instance's name in the file.
+    pub instance: String,
+    /// Its type in the file.
+    pub fb_type: String,
+    /// Where it is declared, as the reader says it (`DRIVES, line 12`).
+    pub place: String,
+    /// Its line.
+    pub line: u32,
+    /// The plant machine of the same name, when the model has one.
+    pub machine: Option<PlantNode>,
+    /// The machine's live tags the file names, at most the page's limit.
+    pub tags: Vec<String>,
+    /// How many of its tags the file names.
+    pub explained: u64,
+    /// How many tags the machine has.
+    pub tags_total: u64,
+}
+
 /// A passage the search found, with its source page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
