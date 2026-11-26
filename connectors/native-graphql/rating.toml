@@ -1,0 +1,4 @@
+values_per_second = 1
+warmup_ms = 100
+measurement_ms = 1000
+conditions = "One loopback subscription or query; reference rate only."

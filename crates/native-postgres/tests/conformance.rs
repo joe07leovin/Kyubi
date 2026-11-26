@@ -176,3 +176,16 @@ fn driver_exposes_the_parameter_port_and_the_profile_supplies_transactions() {
     transport::<native_postgres::Postgres>();
     transaction::<kyubi_sql_sink::profile::Planned<native_postgres::Postgres>>();
 }
+
+#[test]
+fn rules_log_can_be_routed_to_the_evidence_database() {
+    use kyubi_adapter_contract::adapter_sink::Capability;
+    let manifest = native_postgres::manifest("driver".into(), "11".repeat(32), 1).unwrap();
+    assert!(
+        manifest
+            .sink
+            .unwrap()
+            .capabilities
+            .contains(&Capability::Rules)
+    );
+}

@@ -26,6 +26,9 @@ pub struct Term {
     pub cannot_have: Vec<String>,
     /// Expected part classes on machines of this class.
     pub parts: Vec<String>,
+    /// A measure that names what sort of signal it is (`value`), not what it measures: never read
+    /// from a signal's name.
+    pub generic: bool,
 }
 
 /// One entry in an [`EffectiveRules`] list, with the class that defined it.
@@ -64,6 +67,7 @@ impl Term {
             can_have: Vec::new(),
             cannot_have: Vec::new(),
             parts: Vec::new(),
+            generic: false,
         }
     }
 
@@ -312,6 +316,7 @@ impl Ontology {
 
     /// The property for a signal, if sure: its unit first, then its name (`Temperature`,
     /// `LevelHigh`, `Running`), then the classification-code first letter of a tag such as `LT-101` or `FIC201`.
+    /// A generic word (`Value`) says what sort of signal it is, not what it measures: never read.
     pub fn suggest_property(&self, unit: Option<&str>, signal_name: &str) -> Option<String> {
         unit.and_then(|u| self.property_of_unit(u))
             .or_else(|| self.property_of_name(signal_name))
@@ -337,7 +342,7 @@ impl Ontology {
     /// (`Tank Level` gives level).
     fn property_of_name(&self, name: &str) -> Option<&str> {
         if let Some(term) = compound_term(&self.properties, name) {
-            return Some(term.name.as_str());
+            return (!term.generic).then_some(term.name.as_str());
         }
         let plain = name
             .split(|c: char| !c.is_ascii_alphabetic())
@@ -348,10 +353,11 @@ impl Ontology {
         let found = |word: &str| {
             self.properties
                 .iter()
-                .find(|t| t.is_word(word))
+                .find(|t| !t.generic && t.is_word(word))
                 .map(|t| t.name.as_str())
         };
-        // The head noun of a compound measure comes last (e.g. volume flow).
+        // The head noun of a compound measure comes last (e.g. volume flow); a generic word
+        // (`Value` in `pHValue`) is never it.
         plain
             .chain(camel.iter().rev().copied())
             .find_map(found)

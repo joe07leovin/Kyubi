@@ -1319,14 +1319,14 @@ count	kind	value
 
 shipped
 scope	right	wrong	unsure	uncovered
-total	4064	274	7302	1534
-role:study	3040	170	4698	844
+total	4095	274	7271	1534
+role:study	3071	170	4667	844
 role:study/field:asset	755	127	0	0
 role:study/field:facility	0	0	882	0
 role:study/field:machine	82	21	1073	316
 role:study/field:measurement_unit	485	0	307	112
 role:study/field:production_block	182	0	700	0
-role:study/field:quantity	721	16	567	416
+role:study/field:quantity	752	16	536	416
 role:study/field:signal_sort	815	6	287	0
 role:study/field:workcell	0	0	882	0
 role:unseen	1024	104	2604	690
@@ -1343,15 +1343,15 @@ field:facility	0	0	1386	0
 field:machine	82	21	1577	820
 field:measurement_unit	639	0	387	112
 field:production_block	182	0	1204	0
-field:quantity	1011	41	756	602
+field:quantity	1042	41	725	602
 field:signal_sort	892	84	606	0
 field:workcell	0	0	1386	0
 set:dexpi-instruments	1	0	2	0
-set:iot-plc	2	0	4	2
-set:process-world--honeywell	568	0	495	199
+set:iot-plc	4	0	2	2
+set:process-world--honeywell	582	0	481	199
 set:process-world--isa51	500	164	1575	199
 set:process-world--rockwell	1039	5	1195	199
-set:process-world--siemens-db	860	1	1378	199
+set:process-world--siemens-db	875	1	1363	199
 set:rieth	0	0	3	0
 set:ua-di	0	0	46	46
 set:ua-padim-process	70	0	0	0
@@ -1359,14 +1359,14 @@ set:water-pilot--district-register	524	39	1303	345
 set:water-pilot--shift-log	500	65	1301	345
 style:dexpi-instruments	1	0	2	0
 style:district-register	524	39	1303	345
-style:honeywell	568	0	495	199
-style:iot-plc	2	0	4	2
+style:honeywell	582	0	481	199
+style:iot-plc	4	0	2	2
 style:isa51	500	164	1575	199
 style:opaque-column	0	0	3	0
 style:padim-process	70	0	0	0
 style:rockwell	1039	5	1195	199
 style:shift-log	500	65	1301	345
-style:siemens-db	860	1	1378	199
+style:siemens-db	875	1	1363	199
 style:ua-di	0	0	46	46
 
 count	kind	value
@@ -1375,46 +1375,45 @@ count	kind	value
 661	token	pv
 654	token	bay
 568	token	hw
-471	token	01
+462	token	01
 435	token	trip
 419	token	rw
 399	token	harbour
 396	token	utl
 369	token	hafenwerk
-347	token	20
-337	token	02
+342	token	20
+334	token	02
 301	token	huegelwerk
 280	token	ridge
 269	token	meas
 261	token	hw1
-258	token	ut4
+257	token	ut4
 256	token	syn
-249	token	103
 248	token	u
+245	token	103
 242	token	30
-214	token	status
-212	token	011
+210	token	011
 207	token	rw2
 203	token	r401
 196	token	flow
 192	token	running
 185	token	fault
-183	token	10
+185	token	status
 182	token	ha1
+181	token	10
 177	token	a103
 174	token	mat
 169	token	temperature
 166	token	setpoint
-165	token	204
 165	token	bu4
-164	token	022
 164	token	s
+163	token	022
+163	token	204
 162	token	alm
-162	token	ma3
-162	token	usinehavre
+161	token	ma3
 158	token	t301
+154	token	usinehavre
 152	concept	quantity.alarm
-149	token	runn
 148	token	xs
 147	token	diagnostic
 146	token	ri2
@@ -1422,8 +1421,8 @@ count	kind	value
 143	token	sp
 137	token	pressure
 135	token	xa
-134	token	301
 134	token	synthesewerk
+133	token	301
 133	token	e101
 128	token	spare
 127	token	air
@@ -1431,18 +1430,19 @@ count	kind	value
 124	token	rcv
 124	token	spd
 123	token	transfer
-116	token	101
+122	token	runn
 116	token	p601
 116	token	sy5
-115	token	usinecolline
-113	token	utilites
+114	token	101
 112	token	m
+112	token	usinecolline
 111	token	vibration
 108	token	401
+108	token	utilites
 105	token	blend
 105	token	pkg
 104	token	40
-103	token	1013
+102	token	1013
 102	token	r411
 100	token	bu3
 99	token	s403
@@ -1455,62 +1455,62 @@ count	kind	value
 91	token	db8
 90	token	r
 89	token	ba13
-88	token	db5
+87	token	db5
 84	concept	machine.drying
 84	token	p301
 83	token	level
 83	token	stellventil
 81	token	b101
-81	token	db6
 81	token	press
-80	token	601
 80	token	db7
-79	token	db9
+79	token	601
+79	token	db6
 78	token	dampf
 78	token	db40104
 78	token	f602
+77	token	db9
 76	token	materialien
 75	token	4011
-75	token	50
 75	token	d501
 75	token	t39
+74	token	50
 74	token	alarm
 74	token	runns
-73	token	4014
 73	token	synthese
 73	token	temp
 72	token	305
-72	token	us1
+71	token	4014
 71	token	torque
+71	token	us1
 69	token	ba14
-69	token	db30102
 69	token	pk7
+68	token	db30102
 68	token	e110
 68	token	filling
 68	token	reactionvessel
 68	token	tt
 66	token	bu5
-66	token	db15
 66	token	power
 66	token	pt
 66	token	separation
-65	token	us2
 64	concept	machine.ventilation
 64	token	db1
+64	token	db15
 64	token	reaktion
+64	token	us2
 63	token	ba11
-63	token	db11
 63	token	m48
 62	token	abfuellung
-62	token	db10103
+62	token	db11
 62	token	f106
 62	token	feedpump
-61	token	luftverdichter
+61	token	db10103
 60	token	d55
-60	token	db10
-60	token	db14
 60	token	db3
+59	token	db10
+59	token	db14
 59	token	k17
+59	token	luftverdichter
 59	token	p
 59	token	w104
 58	token	309
@@ -1523,51 +1523,49 @@ count	kind	value
 56	concept	machine.cooling
 56	concept	machine.filling
 56	token	8
-56	token	db60216
 56	token	m402
 56	token	set
 56	token	vt
 55	token	c105
+55	token	db60216
 55	token	p32
-54	token	1010
-54	token	db12
 54	token	e16
 54	token	wt
+53	token	1010
 53	token	2
-53	token	aircomprime
-52	token	0
+53	token	db12
 52	token	403
 52	token	at
-52	token	db13
+51	token	0
 51	token	16
 51	token	501
-51	token	507
 51	token	6
 51	token	curr
 51	token	db10614
+51	token	db13
 51	token	ft
-51	token	rueckgewinnung
 50	token	38
+50	token	507
+50	token	aircomprime
 50	token	bu7
 50	token	steammaker
 49	token	29
 49	token	b615
 49	token	flowt
-49	token	transfert
 48	token	12
 48	token	13
 48	token	22
 48	token	ba9
 48	token	d512
 48	token	p616
+48	token	transfert
 47	token	21
 47	token	32
 47	token	9
 47	token	bottlefiller
 47	token	db10307
-47	token	db10412
 47	token	foerderung
-47	token	matieres
+47	token	rueckgewinnung
 47	token	st
 47	token	trennung
 46	concept	source.metadata
@@ -1578,13 +1576,15 @@ count	kind	value
 46	token	5
 46	token	c404
 46	token	cv9
-46	token	db4
 46	token	db50105
 45	token	1
 45	token	ba10
 45	token	dampfkessel
+45	token	db10412
 45	token	db16
+45	token	db4
 45	token	extractfan
+45	token	matieres
 44	token	33
 44	token	druckluft
 44	token	spdt
@@ -1613,21 +1613,19 @@ count	kind	value
 40	token	35
 40	token	37
 40	token	7
-40	token	ai13
 40	token	fe2
 40	token	humidite
 40	token	kuehlung
 40	token	ph
 39	token	5012
-39	token	db0
+39	token	ai13
 39	token	db40208
 39	token	db40310
 39	token	productdryer
 38	token	4
+38	token	db0
 38	token	db21
-38	token	db40411
 38	token	temperatura
-38	token	vapeur
 38	token	weight
 37	token	15
 37	token	31
@@ -1640,45 +1638,46 @@ count	kind	value
 36	token	27
 36	token	c411
 36	token	db10206
-36	token	db10513
 36	token	db18
 36	token	db37
+36	token	db40411
 36	token	f114
 36	token	fe9
 36	token	spinseparator
 36	token	v21
+36	token	vapeur
 35	token	23
 35	token	ba12
-35	token	co7
+35	token	db10513
 35	token	db28
 35	token	db29
 35	token	db34
 35	token	db38
 35	token	pl6
 35	token	s410
-34	token	201
 34	token	39
+34	token	co7
 34	token	cond
 34	token	db17
 34	token	db25
-34	token	db30
 34	token	db32
 34	token	rc6
-33	token	6016
+33	token	201
 33	token	b13
-33	token	ba15
 33	token	crystalvessel
 33	token	db19
 33	token	db22
 33	token	db24
-33	token	db33
+33	token	db30
 33	token	spdic
 32	concept	quantity.current
 32	concept	quantity.torque
 32	concept	source.spare
 32	concept	unit.ampere
 32	concept	unit.newton-metre
-32	token	db31
+32	token	6016
+32	token	ba15
+32	token	db33
 32	token	db35
 32	token	plateexchanger
 32	token	plattenwaermer
@@ -1686,7 +1685,7 @@ count	kind	value
 32	token	v201
 32	token	waterchiller
 31	token	be15
-31	token	db36
+31	token	db31
 31	token	presst
 31	token	sp10
 31	token	tic
@@ -1694,6 +1693,7 @@ count	kind	value
 30	token	bu6
 30	token	currt
 30	token	db27
+30	token	db36
 29	token	ba16
 29	token	db26
 29	token	energy
@@ -1708,28 +1708,28 @@ count	kind	value
 28	token	vibr
 27	token	105
 27	token	beltdrive
-27	token	conditionnement
 27	token	cuvereaction
 27	token	cv302
-27	token	db20101
 27	token	debitt
 27	token	moist
-27	token	pompealimentation
-27	token	se14
+26	token	conditionnement
 26	token	db20
+26	token	db20101
 26	token	emballage
+26	token	pompealimentation
 26	token	pressiont
 26	token	re11
 25	token	cooling
 25	token	db60115
 25	token	oxygen
+25	token	se14
 25	token	tempt
 25	token	trocknung
 24	concept	quantity.moisture
-24	token	1015
 24	token	buffervessel
 24	token	count
 24	token	posi
+23	token	1015
 23	token	c113
 23	token	db30209
 23	token	torqt
@@ -1739,17 +1739,16 @@ count	kind	value
 22	token	verpackung
 21	token	feedregulator
 21	token	ventilateurextraction
-20	token	chaudiereprincipale
 20	token	cr11
 20	token	humiditeic
-20	token	remplisseuse
 20	token	se5
 20	token	tempic
-19	token	208
+19	token	chaudiereprincipale
 19	token	kaeltemaschine
+19	token	remplisseuse
 19	token	tr9
-19	token	va10
 19	token	weigt
+18	token	208
 18	token	bu1
 18	token	condt
 18	token	ener
@@ -1757,13 +1756,13 @@ count	kind	value
 18	token	powet
 18	token	r44
 18	token	sechage
+18	token	va10
 18	token	vitesse
 18	token	zic
 17	token	ba8
 17	token	centrifugeuse
 17	token	compresseurair
 17	token	foerderband
-17	token	pufferbehaelter
 17	token	sechoirproduit
 17	token	speisepumpe
 17	token	w112
@@ -1771,13 +1770,12 @@ count	kind	value
 16	token	se12
 15	token	gaswaescher
 15	token	kristallbehaelter
-15	token	laveurgaz
+15	token	pufferbehaelter
 15	token	temperaturat
 14	token	abfueller
-14	token	cuvecristaux
 14	token	dens
 14	token	density
-14	token	ec6
+14	token	laveurgaz
 14	token	niveaut
 14	token	po2
 14	token	produkttrockner
@@ -1788,23 +1786,25 @@ count	kind	value
 13	token	sic
 12	concept	quantity.oxygen
 12	token	b1
+12	token	cuvecristaux
+12	token	ec6
 12	token	echangeurplaques
-12	token	em16
 12	token	ga12
 12	token	groupefroid
 12	token	lic
 12	token	moteurmelange
 12	token	re4
 12	token	temperaturaic
-12	token	ve14
 11	token	c11
 11	token	ce10
 11	token	coun
+11	token	em16
 11	token	fic
 11	token	moisture
 11	token	oxyg
 11	token	pic
 11	token	pressic
+11	token	ve14
 10	token	bandetransport
 10	token	enert
 10	token	re6
@@ -1813,8 +1813,6 @@ count	kind	value
 9	token	cu11
 9	token	re1
 9	token	re15
-9	token	reservoirtampon
-9	token	stockage
 9	token	ubay
 8	concept	quantity.density
 8	concept	unit.density
@@ -1822,7 +1820,9 @@ count	kind	value
 8	token	m40
 8	token	m48wt
 8	token	manufacturer
+8	token	reservoirtampon
 8	token	softwarerevision
+8	token	stockage
 8	token	sy
 8	token	vannereglage
 7	token	denst
@@ -1834,7 +1834,6 @@ count	kind	value
 7	token	qt
 7	token	rw2pk7
 7	token	s5
-7	token	st8
 7	token	staus
 7	token	vitesseic
 6	token	30401
@@ -1852,13 +1851,13 @@ count	kind	value
 6	token	rnns
 6	token	runs
 6	token	sn
+6	token	st8
 6	token	trcknung
 6	token	w2
 6	token	xygt
 5	token	alue
 5	token	am
 5	token	b10103
-5	token	b26
 5	token	b3
 5	token	cu4
 5	token	currpv
@@ -1874,9 +1873,7 @@ count	kind	value
 5	token	pressionic
 5	token	prest
 5	token	ri
-5	token	run
 5	token	runing
-5	token	runnig
 5	token	t30
 5	token	trennng
 5	token	unn
@@ -1888,6 +1885,7 @@ count	kind	value
 5	token	zt
 4	token	0120
 4	token	201010
+4	token	b26
 4	token	bulding
 4	token	db60115spd
 4	token	hugelwerk
@@ -1895,6 +1893,8 @@ count	kind	value
 4	token	model
 4	token	ridgebuilding
 4	token	rige
+4	token	run
+4	token	runnig
 4	token	sped
 4	token	spre
 4	token	steammaer
@@ -1921,22 +1921,20 @@ count	kind	value
 3	token	utilite
 3	token	xmeas
 2	concept	source.health
-2	token	boilerstatus
 2	token	devicehealth
-2	token	emballae
 2	token	haudiereprincipale
-2	token	lavurgaz
 2	token	m3
 2	token	mas
 2	token	matiers
 2	token	spae
 2	token	usinehare
-2	token	usinehavreutilites
 1	token	03
 1	token	4712
 1	token	4750
 1	token	bandtransport
 1	token	dmpfkessel
+1	token	emballae
+1	token	lavurgaz
 1	token	mo8speed
 1	token	namespacepublicationdate
 1	token	namespaceversion
@@ -1950,4 +1948,5 @@ count	kind	value
 1	token	transert
 1	token	uinehavre
 1	token	usinecollinesy5
+1	token	usinehavreutilites
 1	token	usnecolline

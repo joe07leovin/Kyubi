@@ -285,14 +285,7 @@ fn constrained_schema(schema: &Value, slice: &Slice) -> Value {
         close_named_object(&mut rule[field], field, prefix, slots, &mut definitions);
     }
     if let Some(triggers) = rule["when"]["items"]["properties"].as_object_mut() {
-        for field in [
-            "at",
-            "deadband",
-            "hysteresis",
-            "on_fall",
-            "on_rise",
-            "sequence",
-        ] {
+        for field in ["at", "deadband", "sequence"] {
             triggers.remove(field);
         }
     }
@@ -465,7 +458,19 @@ fn check(
             .into_iter()
             .flat_map(|map| map.values()),
     );
-    for expression in expressions.filter_map(Value::as_str) {
+    let triggers = value["when"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|trigger| {
+            [
+                &trigger["on_rise"],
+                &trigger["on_fall"],
+                &trigger["hysteresis"]["on"],
+                &trigger["hysteresis"]["off"],
+            ]
+        });
+    for expression in expressions.chain(triggers).filter_map(Value::as_str) {
         let expression = parse(expression, limits.response_bytes, limits.document_depth)
             .map_err(|_| "Use valid Kyubi expression syntax.")?;
         check_expression(&expression, value, slice)?;
