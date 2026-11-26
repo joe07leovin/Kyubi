@@ -120,3 +120,9 @@
 - main-work/identity-verify 29f14320: merged main dd0b8be7. The requested try_update rename failed incompatible_msrv (1.95 API versus declared 1.89); replaced the deprecated operation with a compare_exchange_weak loop preserving AcqRel/Acquire ordering, captured admission limit and RAII release. No suppression or MSRV change.
 - Local PASS: pinned fmt and all-target Clippy -D warnings, kyubi-front-door (9.84s). Added synchronized 16-caller admission regression holding exactly three slots until release; retained signed-load, capacity and one-winner replay checks. Rust tests remain mini-only, not claimed green.
 - Held outside queue (N14/N17 occupy both slots), not COMPLETE. Only existing red repairs; production login remains unchanged and M2 integration is still pending.
+
+
+## 2026-11-26 14:41 UTC START identity-code-flow red repair pushed, held
+- main-work/identity-code-flow 715ef329: merged repaired verifier 29f14320 and current main dd0b8be7, preserving the existing code-flow/PKCE path and its tests. Same MSRV-safe bounded admission fix; no duplicate implementation, policy or login changes.
+- Local PASS: pinned cargo fmt --check and all-target Clippy -D warnings for kyubi-front-door (45.14s); no Rust runtime tests on laptop. Existing callback/expiry/cancellation/PKCE/signed-token and new concurrency tests still need mini runtime proof.
+- Held outside the two-slot queue, not COMPLETE or green. Continuing only existing conflict repairs N16/N15; new M2 work remains paused.
