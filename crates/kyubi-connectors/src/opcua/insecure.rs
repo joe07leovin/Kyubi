@@ -277,17 +277,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(LOCK_FILE);
         std::fs::File::create(&path).unwrap();
-        let (taken, refused) = kyubi_fs::lease_stress(std::time::Duration::from_secs(5), || {
-            let file = File::open(&path).unwrap();
-            match file.try_lock() {
-                Ok(()) => {
-                    drop(Held(file));
-                    true
+        let (taken, refused) =
+            kyubi_fs::lease_stress(&path, std::time::Duration::from_secs(5), |path| {
+                let file = File::open(path).unwrap();
+                match file.try_lock() {
+                    Ok(()) => {
+                        drop(Held(file));
+                        true
+                    }
+                    Err(std::fs::TryLockError::WouldBlock) => false,
+                    Err(std::fs::TryLockError::Error(e)) => panic!("{e}"),
                 }
-                Err(std::fs::TryLockError::WouldBlock) => false,
-                Err(std::fs::TryLockError::Error(e)) => panic!("{e}"),
-            }
-        });
+            });
         eprintln!("OPC UA folder lock: {taken} takes, {refused} refused");
         assert!(taken > 0);
         assert_eq!(

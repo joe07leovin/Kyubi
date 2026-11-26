@@ -319,16 +319,18 @@ mod lock_tests {
     fn the_log_lock_taken_again_and_again_while_children_start_is_never_found_taken() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("LOCK");
-        let (taken, refused) = kyubi_fs::lease_stress(std::time::Duration::from_secs(5), || {
-            match OsStorage.lock_exclusive(&path) {
+        let (taken, refused) = kyubi_fs::lease_stress(
+            &path,
+            std::time::Duration::from_secs(5),
+            |path| match OsStorage.lock_exclusive(path) {
                 Ok(lock) => {
                     drop(lock);
                     true
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => false,
                 Err(e) => panic!("{e}"),
-            }
-        });
+            },
+        );
         eprintln!("WAL OsLock: {taken} takes, {refused} refused");
         assert!(taken > 0);
         assert_eq!(

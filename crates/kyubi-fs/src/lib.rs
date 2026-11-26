@@ -593,11 +593,15 @@ pub use pinned_text::PinnedText;
 /// Versioned envelope for caller-admitted text pins, not arbitrary filesystem access.
 pub const TEXT_PINS_ENV: &str = PinnedText::ENV;
 
-/// Test support: run `take` (take a lock and drop it; `false` when refused) for `run` while
+/// Test support: lock and release `path` using `take` (`false` when refused) for `run` while
 /// four threads start `true` all the time; how many takes, how many refused.
 #[cfg(all(unix, any(test, feature = "test-support")))]
 #[doc(hidden)]
-pub fn lease_stress(run: std::time::Duration, mut take: impl FnMut() -> bool) -> (u64, u64) {
+pub fn lease_stress(
+    path: &std::path::Path,
+    run: std::time::Duration,
+    mut take: impl FnMut(&std::path::Path) -> bool,
+) -> (u64, u64) {
     use std::sync::atomic::{AtomicBool, Ordering};
     let stop = std::sync::Arc::new(AtomicBool::new(false));
     let starters: Vec<_> = (0..4)
@@ -614,7 +618,7 @@ pub fn lease_stress(run: std::time::Duration, mut take: impl FnMut() -> bool) ->
     let end = std::time::Instant::now() + run;
     while std::time::Instant::now() < end {
         taken += 1;
-        if !take() {
+        if !take(path) {
             refused += 1;
         }
     }
@@ -663,17 +667,16 @@ mod lease_tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mapping.csv");
         let (taken, refused) =
-            super::lease_stress(
-                std::time::Duration::from_secs(5),
-                || match FileLease::acquire(&path) {
+            super::lease_stress(&path, std::time::Duration::from_secs(5), |path| {
+                match FileLease::acquire(path) {
                     Ok(lease) => {
                         drop(lease);
                         true
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => false,
                     Err(e) => panic!("{e}"),
-                },
-            );
+                }
+            });
         eprintln!("FileLease: {taken} takes, {refused} refused");
         assert!(taken > 0);
         assert_eq!(
