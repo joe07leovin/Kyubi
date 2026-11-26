@@ -99,3 +99,9 @@
 
 ## 2026-11-26 18:17 START main-work/ux-owner-review-1126
 - Taking the owner's 16 findings across Names, From drawings, and Learning. One review branch with mini screenshot evidence.
+
+## 2026-11-26 18:38 COMPLETE main-work/ux-owner-review-1126 f82d40bd
+- Names shows concrete mappings, preview and acceptance totals, placement links and historical options. From drawings keeps uploads beside its heading and file facts beside the filename.
+- Learning shows observed extrema, mapped units and named states, with drill-down to retained outliers. Added Rust, Vitest and Cypress coverage including a 1366x768 evidence view.
+- Merged origin/main. Formatting and Clippy passed for the touched crates, as did web typecheck and lint. Tests queued on the mini per owner instruction.
+- Mini verdict and refreshed screenshot comparison pending. The existing 11 PNGs predate these changes.
