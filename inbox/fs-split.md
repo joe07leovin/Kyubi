@@ -45,3 +45,19 @@ AFFECTED RUN PASSED: base origin/main, 133 crates, head 4f171b42
 - The six coupling fixes include an architecture test for each rule. The mini recorded the following line in /tmp/kyubi-coupling.log.
 - AFFECTED RUN PASSED: base origin/main, 133 crates, head 4f171b42
 - GitHub coord includes the original runner commits fa930898 and d71be5f6. Linux build proof remains outstanding.
+
+## 2026-11-26 09:35 COMPLETE main-work/audit-n10 e9c9813f
+- The mini ran baseline 62d8a876 merged with main at 39b31557. The schema changed while the CSV stayed identical. The old review digest stayed identical too. Of 110 role-screen unit tests, only this regression failed.
+- First panic from the mini:
+
+```text
+thread 'front_door::tests::a_schema_change_reaches_the_next_tags_look_without_a_restart' (10597836) panicked at crates/kyubi-role-screen/src/front_door_tests.rs:4503:5:
+assertion `left != right` failed: a review made under the previous schema must have a different revision
+AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
+```
+
+- The fix uses bounded mapping reads and includes schema, dictionary, configured sources and mapping base in the review identity. Added tests for changed inputs, unchanged cache hits and oversized mappings.
+- Merged origin/main 44b339df and passed Windows cargo check for all kyubi-role-screen targets. Fix e9c9813f is queued on the mini.
+
+## 2026-11-26 09:35 START main-work/fs-split merge repair
+- The mini reported that 4f171b42 conflicts with main. Resolved the conflicts locally and started the Windows compile check.
