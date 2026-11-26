@@ -186,3 +186,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 18:29 VERIFIED main-work/audit-n10 26ecc0d3
 - Individual mini run exited 0 in 2.1 minutes.
 - AFFECTED RUN PASSED: base origin/main, 11 crates, head 26ecc0d3
+
+## 2026-11-26 19:14 VERIFIED main-work/audit-n11 f5d39a93
+- The mini reported exit=0 in 1.3 minutes for the document admission and scanning repair. The runner tested merge head fe5ad22f.
+- AFFECTED RUN PASSED: base origin/main, 5 crates, head fe5ad22f
