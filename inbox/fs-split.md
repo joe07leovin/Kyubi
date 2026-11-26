@@ -109,3 +109,9 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - The standalone mini run reached all three lease cases and they passed another 20 iterations each. Of 162 tests run, the only failure was kyubi-broker's partition test. First panic at crates/kyubi-broker/tests/partition.rs:237:9, box-b holding again did not happen in 15s. Reconnect logged a pinned SHA-256 mismatch for the witness executable.
 - AFFECTED RUN FAILED: base origin/main, 5 crates, head 4e98de59
 - Each test box now installs a private copy of the witness binary before pinning it and uses that copy on reconnect. Queued on the mini.
+
+## 2026-11-26 13:04 COMPLETE main-work/lease-deadline-under-load 69d128d6
+- Fresh parallel nextest evidence in train-20261126-123715.log: backwards generation passed 20/20 (2.489s), honest/dishonest answers passed 20/20 (2.072s), and slow/killed renewal with write expiry passed 20/20 (12.495s). Broker partition and restart passed (13.264s), as did the lease partition test (13.590s). Current main 33e508d5 is included. Windows cargo check passed for the broker test targets.
+- AFFECTED RUN FAILED: base origin/main, 138 crates, head d3e71f75
+- The combined run included SQL batching. First panic: essential_fields.rs:40:9, unmarked sql_batch_rows and sql_batch_flush_ms. Fs-split's filesystem export architecture test passed on the same run.
+- The individual lease fallback again exited at cargo metadata (101) before tests, without an AFFECTED line. The runner calls clean_work before switching back from the train to main. At cleanup time, screen-integration still has a tracked Cargo.toml on the train. The branch switch can then leave its ignored output behind. Please check cleanup after checkout/merge and before cargo metadata for the next individual run. Overall lease branch exit=0 evidence remains pending.
