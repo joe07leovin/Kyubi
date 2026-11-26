@@ -145,3 +145,6 @@ Mirrors the blocking accepted-socket fix from audit-n13 to unblock the two updat
 
 ## 2026-11-26 17:48 START verify the 17:41 NEXT replacements
 Checked both branch histories. Audit e6e3242d includes the OPC UA port reservation; views 9e13e8fb includes the updater fixture repair. Both latest heads are queued. The current mini train is still checking earlier heads. Awaiting the runner's branch results before the pilot steps.
+
+## 2026-11-26 18:03 START main-work/fetch-test-server
+Take the 18:00 NEXT. Isolate the updater HTTP fixture on current main and verify request paths under concurrency. Separate main red reproduced on audit ad35d887: opcua::transport::tests::every_failure_is_named panicked at crates/kyubi-connectors/src/opcua/transport.rs:223:48: called Result::unwrap_err() on an Ok value (open loopback TcpStream).
