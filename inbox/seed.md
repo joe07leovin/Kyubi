@@ -73,3 +73,7 @@
 ## 2026-11-26 00:36 START 15c representation source review; generator progress 28ae61fc
 - Pack templates can stage a separate resource per model item, with stable bounded output paths. Added a hostile-name and file-budget test; queued on the mini.
 - Taking the latest representation-layer instruction: review individual symbol licences before selecting assets or rendering any view. Live session and screenshot still pending.
+
+## 2026-11-26 00:38 START 15c representation pack data; source review pushed 1007d0aa
+- docs/research/machine-representation-sources.md records file-level decisions for pump and valve artwork, a standard-derived artwork hold, and five standards used as identifier references. No artwork imported.
+- main-work/ontology-driven-views remains queued on the mini. The generator integration, approval, live session and screenshot are still open.
