@@ -137,3 +137,6 @@ Both takeover heads are pushed and queued. Resumed the owned Git archive: rules 
 
 ## 2026-11-26 21:03 START openMAINT write outcomes
 Repairing the configured acceptance check on updates and the outcome after partial completion of a linked write. Adding regression coverage through the shipped profile.
+
+## 2026-11-26 21:05 COMPLETE adapters/openmaint-profile 94852ff2
+Merged origin/main. Updates now check the configured response predicate even when using an existing ID; an invalid acknowledgement is uncertain. A rejection after a completed linked step is also uncertain, while an initial HTTP rejection still reports its status. Added shipped-profile regressions for success=false on update and HTTP 409 after both cards exist. Changed-crate formatting and locked all-target Clippy passed. Updated branch is queued on the mini.
