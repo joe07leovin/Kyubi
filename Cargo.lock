@@ -3367,9 +3367,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-presentation",
  "parquet",
- "serde",
  "thiserror 2.0.21",
- "toml",
 ]
 
 [[package]]
@@ -4773,7 +4771,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
- "thiserror",
+ "thiserror 2.0.21",
  "tokio",
  "toml",
  "url",
