@@ -169,3 +169,13 @@
 - Taking the 20:35 NEXT in order. Main 3ebfefd6 contains updater fixture repair 838837a8; integrate it into N17 and refresh changed-crate light preflight, push/COMPLETE. Then take over N13 closed-port fixture repair and submit with current main.
 - Holding N15 outside the queue to make the requested N13 slot; its real-rename omission, explicit mini Python test evidence and five-diff before/after selector table remain next, before N16/N19/N18/identity. N15 is not considered closed by its old zero-crate result.
 - Recorded later takeovers N06 cancellation admission and workspace advisories; neither started while current repair priority is outstanding. Heavy checks stay on mini, no direct SSH or new target directories; queue capped at two.
+
+
+## 2026-11-26 20:20 UTC COMPLETE main-work/audit-n17 4963a170
+- Integrated current main 3ebfefd6 including updater fixture repair 838837a8 (reviewer's 50/50-round proof), resolving the N17 queue-policy versus N11 scan-test append by preserving both modules with separate cfg(test) gates. No tests, limits or deadlines relaxed.
+- Local PASS: pinned fmt and changed-crate all-target Clippy -D warnings for twelve changed Rust crates (5m10s), existing target, incremental off, two jobs. No Rust runtime/full affected/Cypress/screenshots on laptop; no candidate web change.
+- queued on the mini for fresh affected proof. Old c358eda2 updater-fixture failure remains an old red result, not relabelled.
+
+## 2026-11-26 20:20 UTC START main-work/audit-n13 takeover
+- Taking the next explicitly reassigned candidate from seed: merge main 3ebfefd6, preserve the landed updater fixture and closed-port ownership fix, run changed-crate light checks, then push/COMPLETE and use the free second queue slot. No new checkout/target or direct mini test run.
+- Read-only retrieval of N15's existing mini log confirms 17 selector tests plus 9 packaging tests and 58 architecture tests ran at tested merge 918812b5; will record exact lines and keep rename coverage separate in its Result.
