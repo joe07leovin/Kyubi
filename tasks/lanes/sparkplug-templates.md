@@ -115,3 +115,16 @@ Check (Linux): fmt; clippy -D warnings on kyubi-context, kyubi-mqtt, kyubi-bin (
 21 Sparkplug), kyubi-context (all), kyubi-bin run_kokonoe: pass; check.py --file --expect-templates 0 failures
 (NCMD/DCMD on the tree now counted as host commands). cargo test --workspace not run here (4.2 GB disk free).
 
+
+## Live trial on the Mac mini, 2026-11-26
+
+The native Kyubi Sparkplug publisher accepted a synthetic tank context snapshot through sequence 1. An independent MQTT 3.1.1 subscriber listened on `spBv1.0/KyubiProof/+/SeedUDT/#` before startup. It decoded the following births from two successive publisher processes sharing the same destination state.
+
+| Publisher PID | NBIRTH bdSeq | Definition | DBIRTH device | Instance template reference |
+| --- | ---: | --- | --- | --- |
+| 16589 | 3 | `_types_/tank`, definition flag true | `proof-tank01` | `tank`, definition flag false |
+| 24328 | 4 | `_types_/tank`, definition flag true | `proof-tank01` | `tank`, definition flag false |
+
+In both sessions the definition and instance carried member `level`, `engUnit` = `metre (m)`, and `Documentation` = `Level: liquid height above the vessel base.`. Each session ended with NDEATH carrying its matching bdSeq. The restart exercised the Kyubi destination process. The Gateway and broker stayed running.
+
+**Gateway readback pending.** Using the mini-local read-only key, the Gateway returned HTTP 403 Forbidden on tag export for both `[MQTT Engine]` and `[MQTT Engine]_types_`. Confirming the UDT definition, instance link and inherited properties in MQTT Engine still requires a provider export or a Tag Browser observation.
