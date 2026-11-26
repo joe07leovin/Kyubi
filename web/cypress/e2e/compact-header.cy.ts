@@ -25,8 +25,8 @@ function capture(name: string) {
     if (win === null) { throw new Error('Missing document window'); }
     const chrome = root.querySelectorAll('.drop-anywhere > header, .drop-anywhere > nav, .drop-anywhere > .view-tabs, .drop-anywhere > .tab-panel > .view-tabs, .doc-file');
     expect(chrome.length, 'at most one subject row below the app bar').to.be.at.most(1);
-    for (const el of root.querySelectorAll('*')) {
-      if (el.getClientRects().length && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())) {
+    for (const el of Array.from(root.querySelectorAll('*'))) {
+      if (el.getClientRects().length && Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())) {
         expect(win.getComputedStyle(el).fontSize, el.tagName).to.equal('14px');
       }
     }
