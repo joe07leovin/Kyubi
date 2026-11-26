@@ -202,3 +202,6 @@ Fixed red mini shape::tests::pack_only_extra_things_relations_and_attributes_pro
 
 ## START main-work/ontology-driven-views | 22:15 wording and live plant
 Captured the accepted connected synthetic overview twice. Use directional labels from the schema pack, then generate the live overview on the mini and verify its actual model counts.
+
+## PROGRESS main-work/ontology-driven-views 24a4a62a | 22:15 handoff
+Accepted synthetic screenshots ten seconds apart are in the Result. Pack supplies directional captions, one fact per line. The mini generated the separate /plant view from the active plant mapping revision with 5 machines, 8 confirmed points, 5 unknown kinds, 5 fallback symbols and 0 links. No matching MQTT Engine node was found. Plant numerical readings have not been verified. Root remains the proof. Files installed in KyubiScreenProof; browser still showed the previous revision. Requested owner scan. Plant screenshot and visual confirmation pending. No COMPLETE.
