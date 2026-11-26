@@ -2,7 +2,7 @@
 //! (its sealed DocumentKept, DocumentEvidence, DocumentDecision and DocumentLinked records): at
 //! start it rebuilds the read side from that log (its checkpoint is the log position) and the
 //! passage index from the encrypted store; then it looks in the documents folder beside the
-//! configuration (`documents/dexpi`, `datasheets`, `logbooks`, `pids`) each refresh, stores
+//! configuration (`documents/dexpi`, `datasheets`, `logbooks`, `pids`, `plc`) each refresh, stores
 //! and seals each new version, and seals the decisions a person applies through the Context
 //! port. Settings: config/documents.toml or the site's copy.
 
@@ -18,16 +18,113 @@ use kyubi_documents::{DocumentRecord, Documents, Kind, Settings};
 use kyubi_engine_api as api;
 use kyubi_profiler::read::Follower;
 use kyubi_security::keyring::KeyRing;
-use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+use kyubi_wal::{BatchPolicy, Batcher, LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
 
 /// The folders a document kind is put in, beside the configuration.
-const FOLDERS: [(&str, Kind); 4] = [
+const FOLDERS: [(&str, Kind); 7] = [
     ("dexpi", Kind::Dexpi),
     ("datasheets", Kind::Datasheet),
     ("logbooks", Kind::Logbook),
     ("pids", Kind::Pid),
+    ("registers", Kind::Registers),
+    ("scada", Kind::Scada),
+    ("plc", Kind::Plc),
 ];
+
+/// One reader run in a confined child: its task name, the child's work, its answer read back.
+/// The plant machine of a program's instance name, with its live tags.
+pub(crate) type PlantOf<'a> = dyn Fn(&str) -> Option<(api::PlantNode, Vec<PlantTag>)> + 'a;
+
+/// A live tag of a plant machine, for what a program file explains.
+pub(crate) struct PlantTag {
+    /// As the screens show it (`DRV-A1/speed`).
+    pub(crate) shown: String,
+    /// Its tag name.
+    pub(crate) tag: String,
+    /// Its signal.
+    pub(crate) signal: String,
+}
+
+struct Confined {
+    task: &'static str,
+    input: fn(&Settings, &[u8]) -> Vec<u8>,
+    work: fn(&[u8]) -> Result<Vec<u8>, String>,
+    answer: fn(&[u8]) -> Result<Vec<kyubi_documents::Finding>, kyubi_documents::Refused>,
+}
+
+/// The document engine's confined readers: one registry for every untrusted parser.
+const CONFINED: [Confined; 2] = [
+    Confined {
+        task: kyubi_documents::workbook::CONFINED_TASK,
+        input: kyubi_documents::workbook::confined_input,
+        work: kyubi_documents::workbook::confined_read,
+        answer: kyubi_documents::workbook::confined_findings,
+    },
+    Confined {
+        task: kyubi_documents::plc::CONFINED_TASK,
+        input: kyubi_documents::plc::confined_input,
+        work: kyubi_documents::plc::confined_read,
+        answer: kyubi_documents::plc::confined_findings,
+    },
+];
+
+/// The confined reader a document needs: a register workbook, a PLC program; none otherwise.
+fn confined_for(kind: Kind, bytes: &[u8]) -> Option<&'static Confined> {
+    match kind {
+        Kind::Registers if kyubi_documents::workbook::is_workbook(bytes) => Some(&CONFINED[0]),
+        Kind::Plc => Some(&CONFINED[1]),
+        _ => None,
+    }
+}
+
+/// Read one document: a workbook or a PLC program in a confined child of this program (no
+/// network, bounded memory, time and answer), every other kind here.
+fn read_document(
+    kind: Kind,
+    bytes: &[u8],
+    settings: &Settings,
+) -> Result<kyubi_documents::Read, kyubi_documents::Refused> {
+    // A unit test's program cannot be the confined child: it reads in place. The child itself,
+    // with the same findings, is proved in crates/kyubi-bin/tests/confined_plc.rs.
+    let Some(reader) = confined_for(kind, bytes).filter(|_| !cfg!(test)) else {
+        return kyubi_documents::read(kind, bytes, settings);
+    };
+    if bytes.len() > settings.document_bytes {
+        return Err(kyubi_documents::Refused(
+            "the document is larger than document_bytes".into(),
+        ));
+    }
+    let failed = |e: &dyn std::fmt::Display| kyubi_documents::Refused(e.to_string());
+    let program = std::env::current_exe().map_err(|e| failed(&e))?;
+    let limits = kyubi_sandbox::Limits::shipped().map_err(|e| failed(&e))?;
+    let answer = kyubi_sandbox::run(
+        &program,
+        reader.task,
+        &(reader.input)(settings, bytes),
+        limits,
+    )
+    .map_err(|e| failed(&e))?;
+    kyubi_documents::Read::of(1, (reader.answer)(&answer)?, settings)
+}
+
+/// The confined child's side: when this program was started to read an untrusted document,
+/// do it and return the exit code; `None` when it was started for anything else.
+pub fn confined_child(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.get(1).and_then(|a| a.to_str()) != Some(kyubi_sandbox::CHILD_ARGUMENT) {
+        return None;
+    }
+    let task = args.get(2).and_then(|a| a.to_str())?;
+    let reader = CONFINED.iter().find(|c| c.task == task)?;
+    let limits = match kyubi_sandbox::Limits::shipped() {
+        Ok(limits) => limits,
+        Err(e) => {
+            eprintln!("{e}");
+            return Some(3);
+        }
+    };
+    Some(kyubi_sandbox::child(limits, reader.work))
+}
 
 /// What the thread holds and the Look reads.
 struct Shared {
@@ -40,14 +137,6 @@ struct Shared {
     hints: std::collections::BTreeMap<String, String>,
     /// Most filing places proposed for one document (settings).
     proposed: usize,
-}
-
-/// The folder a person's uploads of `kind` go to, beside the configuration.
-fn folder_of(kind: Kind) -> &'static str {
-    FOLDERS
-        .iter()
-        .find(|(_, k)| *k == kind)
-        .map_or("datasheets", |(sub, _)| sub)
 }
 
 /// A file's own name: no folder, no control character, not empty, bounded.
@@ -67,8 +156,31 @@ struct Attached {
     name: String,
 }
 
-/// A new document version: its records to seal and its passages.
-type NewVersion = (Vec<DocumentRecord>, Vec<(u32, String)>);
+/// An accepted upload waiting to be sealed (audit N04): what it is, never its bytes.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Receipt {
+    version: String,
+    name: String,
+    kind: String,
+    at_ms: i64,
+}
+
+/// A new document version: its name, its records to seal (`DocumentKept` first) and its
+/// passages.
+struct NewVersion {
+    name: String,
+    version: String,
+    records: Vec<DocumentRecord>,
+    passages: Vec<(u32, String)>,
+}
+
+/// A version that could not be sealed: why, how many times, and when it is tried again.
+struct Wait {
+    reason: String,
+    failures: u32,
+    /// On this process's monotonic clock: a wall clock that jumps never shortens a wait.
+    next: std::time::Instant,
+}
 
 /// A record to seal, and where to say whether it was.
 type Seal = (DocumentRecord, mpsc::SyncSender<bool>);
@@ -80,10 +192,34 @@ pub(crate) struct DocumentSide {
     /// The engine's thread: joined when the side goes, so its log is closed before a next
     /// engine of this process opens it.
     thread: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
-    /// The folder uploads are put in (scanned like every document folder).
-    folder: PathBuf,
+    /// Ends (its sender is dropped) once the engine's thread has closed its log: a test that
+    /// starts the engine again waits for that event (test only).
+    #[cfg(test)]
+    closed: std::sync::Mutex<Option<mpsc::Receiver<()>>>,
     /// Largest document kept.
     document_bytes: usize,
+    /// The configuration, for the site's data keys at each upload.
+    config: PathBuf,
+    /// The document settings an upload is read with.
+    settings: Settings,
+    /// Where kept versions are stored, encrypted.
+    store: Store,
+    /// One receipt per accepted upload not sealed yet (audit N04): its digest, name and kind,
+    /// kept durably before the upload is acknowledged; its bytes are in the store.
+    receipts: PathBuf,
+    /// Uploads acknowledged at once at most (the receipts waiting).
+    receipts_max: usize,
+    /// Receipts are written one at a time (the quota and the duplicate check hold).
+    receiving: std::sync::Mutex<()>,
+    /// Uploads whose receipts went without sealing, with why: shown with the refusals.
+    gone: std::sync::Mutex<std::collections::VecDeque<(String, String)>>,
+    /// The clock an upload is dated by.
+    now: crate::front_door::Clock,
+    /// The documents log's batch limits: a version is sealed in batches within them.
+    batch: BatchPolicy,
+    /// Versions that could not be sealed, by version: tried again after a wait that doubles
+    /// at each failure (`seal_retry_first_ms` to `seal_retry_max_ms`), never in a tight loop.
+    waits: std::sync::Mutex<std::collections::BTreeMap<String, Wait>>,
 }
 
 impl Drop for DocumentSide {
@@ -101,8 +237,27 @@ impl Drop for DocumentSide {
     }
 }
 
+/// The documents log of a site: where it is and how it is written.
+///
+/// # Errors
+/// The site's settings are not valid.
+pub(crate) fn documents_log(config: &Path, edge: kyubi_core::EdgeId) -> anyhow::Result<WalConfig> {
+    let log_dir = kyubi_collector::state::dir(config).join("documents-log");
+    let policy = kyubi_collector::settings::effective(config)?;
+    kyubi_collector::at_rest::chosen(WalConfig::builder(
+        &log_dir,
+        LogId::derived(edge),
+        LogMode::Sealing,
+        Arc::new(kyubi_collector::log_view::NoAlarms),
+    ))
+    .policy(policy.storage)
+    .owners(Arc::new(kyubi_documents::owners()))
+    .build()
+    .map_err(|e| anyhow!("{e}"))
+}
+
 /// The site's data keys, when it has them: documents are kept only encrypted.
-fn ring(config: &Path) -> Option<KeyRing> {
+pub(crate) fn ring(config: &Path) -> Option<KeyRing> {
     KeyRing::existing(
         &kyubi_collector::at_rest::ring_file(config),
         &kyubi_collector::at_rest::keys(config),
@@ -137,16 +292,8 @@ impl DocumentSide {
             .enable_all()
             .build()
             .context("cannot start the document engine")?;
-        let wal = kyubi_collector::at_rest::chosen(WalConfig::builder(
-            &log_dir,
-            LogId::derived(edge),
-            LogMode::Sealing,
-            Arc::new(kyubi_collector::log_view::NoAlarms),
-        ))
-        .policy(policy.storage)
-        .owners(owners.clone())
-        .build()
-        .map_err(|e| anyhow!("{e}"))?;
+        let wal = documents_log(config, edge)?;
+        let batch = BatchPolicy::from(&wal);
         let rebuild = Rebuild {
             wal,
             log_dir,
@@ -155,6 +302,9 @@ impl DocumentSide {
             page,
         };
         let (seal, seals) = mpsc::sync_channel::<Seal>(16);
+        let (closing, closed) = mpsc::channel::<()>();
+        #[cfg(not(test))]
+        drop(closed);
         let side = Arc::new(Self {
             shared: RwLock::new(Shared {
                 documents: Documents::new(&settings),
@@ -165,8 +315,19 @@ impl DocumentSide {
             }),
             seal: Some(seal),
             thread: std::sync::Mutex::new(None),
-            folder: folder.clone(),
             document_bytes: settings.document_bytes,
+            config: config.to_owned(),
+            settings: settings.clone(),
+            store: Store::open(&state.join("documents")).map_err(|e| anyhow!("{e}"))?,
+            receipts: state.join("documents-uploads"),
+            receipts_max: settings.documents,
+            receiving: std::sync::Mutex::new(()),
+            gone: std::sync::Mutex::new(std::collections::VecDeque::new()),
+            #[cfg(test)]
+            closed: std::sync::Mutex::new(Some(closed)),
+            now,
+            batch,
+            waits: std::sync::Mutex::new(std::collections::BTreeMap::new()),
         });
         let worker = Arc::downgrade(&side);
         let config = config.to_owned();
@@ -174,6 +335,7 @@ impl DocumentSide {
         let thread = std::thread::Builder::new()
             .name("kyubi-documents".into())
             .spawn(move || {
+                let _closing = closing;
                 runtime.block_on(async move {
                     let state = state_dir;
                     let mut wal = match rebuild.run(&config, &settings, &store).await {
@@ -195,18 +357,31 @@ impl DocumentSide {
                         let Some(side) = worker.upgrade() else { break };
                         let records =
                             side.scan(&config, &folder, &state, &settings, &store, now().get());
-                        for (records, version_passages) in records {
+                        for new in records {
                             let sealed = match rebuild.writer(&mut wal).await {
-                                Some(writer) => seal_all(writer, &records).await,
-                                None => false,
+                                Some(writer) => side.seal_version(writer, &new).await,
+                                None => Err("the documents log cannot be opened".to_owned()),
                             };
-                            if sealed && let Ok(mut shared) = side.shared.write() {
-                                let version = records.first().and_then(version_of);
-                                for r in records {
-                                    shared.documents.take(r);
+                            match sealed {
+                                Ok(()) => {
+                                    if let Ok(mut waits) = side.waits.lock() {
+                                        waits.remove(&new.version);
+                                    }
+                                    if let Ok(mut shared) = side.shared.write() {
+                                        shared.index.add(&new.version, &new.passages);
+                                    }
                                 }
-                                if let Some(version) = version {
-                                    shared.index.add(&version, &version_passages);
+                                Err(why) => {
+                                    tracing::warn!(
+                                        document = %new.name,
+                                        "document records could not be sealed: {why}"
+                                    );
+                                    side.wait(&new, why);
+                                    // A failed append may have stopped the writer: the next
+                                    // try opens the log again (its recovery runs).
+                                    if let Some(writer) = wal.take() {
+                                        let _ = writer.close().await;
+                                    }
                                 }
                             }
                         }
@@ -215,7 +390,16 @@ impl DocumentSide {
                             Ok((record, done)) => {
                                 let sealed = match rebuild.writer(&mut wal).await {
                                     Some(writer) => {
-                                        seal_all(writer, std::slice::from_ref(&record)).await
+                                        match seal_all(writer, std::slice::from_ref(&record)).await
+                                        {
+                                            Ok(()) => true,
+                                            Err(why) => {
+                                                tracing::warn!(
+                                                    "a document record could not be sealed: {why}"
+                                                );
+                                                false
+                                            }
+                                        }
                                     }
                                     None => false,
                                 };
@@ -267,6 +451,10 @@ impl DocumentSide {
             if self.shared.read().is_ok_and(|s| s.documents.has(&version)) {
                 return;
             }
+            if let Some(waiting) = self.waiting(&version) {
+                rejected.push((name, waiting));
+                return;
+            }
             let Some(ring) = ring.as_ref() else {
                 rejected.push((
                     name,
@@ -276,16 +464,25 @@ impl DocumentSide {
             };
             let read = self.shared.read().map(|s| {
                 s.documents
-                    .keep(&name, kind, &bytes, settings, at_ms)
+                    .keep_with(&name, kind, &bytes, settings, at_ms, read_document)
                     .and_then(|records| passages(kind, &bytes, settings).map(|p| (records, p)))
             });
             match read {
                 Ok(Ok((records, version_passages))) if !records.is_empty() => {
+                    if let Err(why) = fits(&self.batch, &records) {
+                        rejected.push((name, why));
+                        return;
+                    }
                     if let Err(e) = store.put(ring, &bytes) {
                         rejected.push((name, e.to_string()));
                         return;
                     }
-                    found.push((records, version_passages));
+                    found.push(NewVersion {
+                        name,
+                        version,
+                        records,
+                        passages: version_passages,
+                    });
                 }
                 Ok(Err(why)) => rejected.push((name, why.0)),
                 _ => {}
@@ -324,11 +521,13 @@ impl DocumentSide {
                 }
             }
         }
-        // The ask-setup lane's attachments, taken over by the same digest: a file is adopted
-        // only when its bytes hash to its name, under the name its index gives.
+        // The ask-setup lane's attachments, taken over by the same digest. Their bytes are kept
+        // encrypted in this store and their entries (names) in the uploads folder (audit N03).
+        // A plaintext attachment an earlier version left there is moved into the store and its
+        // plaintext removed; one whose bytes do not hash to its name is refused and left.
         let uploads = state.join("uploads");
         if let Ok(entries) = std::fs::read_dir(&uploads) {
-            let names: std::collections::BTreeMap<String, String> =
+            let mut names: std::collections::BTreeMap<String, String> =
                 // Read within the same bound as a document; a larger index is not read at all.
                 std::num::NonZeroUsize::new(settings.document_bytes)
                     .and_then(|limit| kyubi_fs::read_bounded(&uploads.join("index.jsonl"), limit).ok())
@@ -339,22 +538,40 @@ impl DocumentSide {
                     .filter(|a| plain_name(&a.name))
                     .map(|a| (a.digest.to_ascii_lowercase(), a.name))
                     .collect();
-            let mut files: Vec<PathBuf> = entries
+            let is_digest = |n: &str| n.len() == 64 && n.bytes().all(|b| b.is_ascii_hexdigit());
+            let mut plaintext = Vec::new();
+            let mut held = Vec::new();
+            for path in entries
                 .filter_map(Result::ok)
                 .map(|e| e.path())
-                .filter(|p| {
-                    p.is_file()
-                        && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                            n.len() == 64 && n.bytes().all(|b| b.is_ascii_hexdigit())
-                        })
-                })
-                .collect();
-            files.sort();
-            for path in files {
-                let digest = path
+                .filter(|p| p.is_file())
+            {
+                let Some(file) = path
                     .file_name()
-                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
-                    .unwrap_or_default();
+                    .and_then(|n| n.to_str())
+                    .map(str::to_ascii_lowercase)
+                else {
+                    continue;
+                };
+                if is_digest(&file) {
+                    plaintext.push((file, path));
+                } else if let Some(digest) = file.strip_suffix(".json").filter(|d| is_digest(d)) {
+                    // The newest entry's name; the entries are the ask lane's own record.
+                    let name = std::num::NonZeroUsize::new(settings.document_bytes)
+                        .and_then(|limit| kyubi_fs::read_bounded(&path, limit).ok())
+                        .and_then(|bytes| {
+                            serde_json::from_slice::<Vec<serde_json::Value>>(&bytes).ok()
+                        })
+                        .and_then(|e| e.last()?.get("name")?.as_str().map(str::to_owned))
+                        .filter(|n| plain_name(n));
+                    if let Some(name) = name {
+                        names.entry(digest.to_owned()).or_insert(name);
+                    }
+                    held.push(digest.to_owned());
+                }
+            }
+            plaintext.sort();
+            for (digest, path) in plaintext {
                 let name = names
                     .get(&digest)
                     .cloned()
@@ -363,25 +580,64 @@ impl DocumentSide {
                     Ok(bytes) if kyubi_documents::version(&bytes) != digest => {
                         refused.push((name, "its bytes do not match its digest".to_owned()));
                     }
+                    Ok(bytes) => {
+                        let Some(ring) = ring.as_ref() else {
+                            refused.push((
+                                name,
+                                "this site has no data keys yet; documents are kept only encrypted"
+                                    .to_owned(),
+                            ));
+                            continue;
+                        };
+                        match store.put(ring, &bytes) {
+                            Ok(_) => {
+                                if let Err(e) = std::fs::remove_file(&path) {
+                                    tracing::warn!(path = %path.display(), "documents: a plaintext upload could not be removed: {e}");
+                                }
+                                held.push(digest);
+                            }
+                            Err(e) => refused.push((name, e.to_string())),
+                        }
+                    }
+                    Err(why) => refused.push((name, why.to_owned())),
+                }
+            }
+            held.sort();
+            held.dedup();
+            for digest in held {
+                let name = names
+                    .get(&digest)
+                    .cloned()
+                    .unwrap_or_else(|| digest.clone());
+                if self.shared.read().is_ok_and(|s| s.documents.has(&digest)) || !store.has(&digest)
+                {
+                    continue;
+                }
+                let Some(ring) = ring.as_ref() else {
+                    continue;
+                };
+                match store.get(ring, &digest) {
                     Ok(bytes) => match kyubi_documents::filing::guess_kind(&name, &bytes) {
-                        Some(kind) => take(name, kind, bytes),
+                        Some(kind) => take(name, kind, bytes.to_vec()),
                         None => refused.push((name, "no reader for this kind of file".to_owned())),
                     },
-                    Err(why) => refused.push((name, why.to_owned())),
+                    Err(e) => refused.push((name, e.to_string())),
                 }
             }
         }
         drop(take);
         refused.extend(rejected);
+        found.extend(self.take_receipts(store, settings, at_ms, &mut refused));
         if let Ok(mut shared) = self.shared.write() {
             shared.refused = refused;
         }
         found
     }
 
-    /// Take one uploaded file: it goes into the documents folder of its kind (said, or guessed
-    /// from its name and first bytes), where the engine keeps it, reads it and proposes where
-    /// it belongs. The same bytes again are known, not stored twice.
+    /// Take one uploaded file of its kind (said, or guessed from its name and first bytes): it
+    /// is read and kept encrypted in the document store at once, and the engine seals it and
+    /// proposes where it belongs. Nothing is written in plaintext (audit N03): without the
+    /// site's data keys the upload is refused. The same bytes again are known, not kept twice.
     pub(crate) fn upload(
         &self,
         file: &api::DocumentUpload,
@@ -403,10 +659,57 @@ impl DocumentSide {
             .documents
             .has(&version);
         if !known {
-            let dir = self.folder.join(folder_of(kind));
-            std::fs::create_dir_all(&dir).map_err(|_| api::Error::Unavailable)?;
-            let path = dir.join(&file.name);
-            kyubi_fs::save(&path, content).map_err(|_| api::Error::Unavailable)?;
+            let ring = ring(&self.config).ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
+            // Read now, so a file no reader takes is refused before it is acknowledged; the
+            // engine reads it again when it seals it.
+            self.shared
+                .read()
+                .map_err(|_| api::Error::Unavailable)?
+                .documents
+                .keep_with(
+                    &file.name,
+                    kind,
+                    content,
+                    &self.settings,
+                    (self.now)().get(),
+                    read_document,
+                )
+                .and_then(|_| passages(kind, content, &self.settings))
+                .map_err(|_| api::Error::InvalidRequest)?;
+            let _receiving = self.receiving.lock().map_err(|_| api::Error::Unavailable)?;
+            let receipt = self.receipts.join(format!("{version}.json"));
+            if !receipt.is_file() {
+                std::fs::create_dir_all(&self.receipts).map_err(|_| api::Error::Unavailable)?;
+                let waiting = std::fs::read_dir(&self.receipts)
+                    .map_err(|_| api::Error::Unavailable)?
+                    .filter_map(Result::ok)
+                    .filter(|e| e.file_name().to_string_lossy().ends_with(".json"))
+                    .count();
+                // Kept and waiting together within the documents limit: past it a version would
+                // never be kept, so it is refused before it is acknowledged.
+                let kept = self
+                    .shared
+                    .read()
+                    .map_err(|_| api::Error::Unavailable)?
+                    .documents
+                    .kept_count();
+                if waiting.saturating_add(kept) >= self.receipts_max {
+                    return Err(api::Error::Budget);
+                }
+                // The bytes first (encrypted, by their digest), then the receipt: an
+                // acknowledged upload always has both.
+                self.store
+                    .put(&ring, content)
+                    .map_err(|_| api::Error::Unavailable)?;
+                let bytes = serde_json::to_vec(&Receipt {
+                    version: version.clone(),
+                    name: file.name.clone(),
+                    kind: kind.as_str().to_owned(),
+                    at_ms: (self.now)().get(),
+                })
+                .map_err(|_| api::Error::Unavailable)?;
+                kyubi_fs::save(&receipt, &bytes).map_err(|_| api::Error::Unavailable)?;
+            }
         }
         if let Some(from) = &file.from
             && let Ok(mut shared) = self.shared.write()
@@ -419,6 +722,234 @@ impl DocumentSide {
             kind: kind.as_str().to_owned(),
             known,
         })
+    }
+
+    /// The accepted uploads to seal, oldest first, from their receipts: a receipt whose version
+    /// is sealed is removed; at most one version of a name is taken per turn, so its versions
+    /// are sealed one after another, each reading the one before.
+    fn take_receipts(
+        &self,
+        store: &Store,
+        settings: &Settings,
+        at_ms: i64,
+        refused: &mut Vec<(String, String)>,
+    ) -> Vec<NewVersion> {
+        let Ok(entries) = std::fs::read_dir(&self.receipts) else {
+            return Vec::new();
+        };
+        let mut receipts: Vec<(Receipt, PathBuf)> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .filter_map(|path| {
+                let bytes =
+                    kyubi_fs::read_bounded(&path, std::num::NonZeroUsize::new(4096)?).ok()?;
+                Some((serde_json::from_slice::<Receipt>(&bytes).ok()?, path))
+            })
+            .collect();
+        receipts.sort_by(|a, b| (a.0.at_ms, &a.0.version).cmp(&(b.0.at_ms, &b.0.version)));
+        if let Ok(gone) = self.gone.lock() {
+            refused.extend(gone.iter().cloned());
+        }
+        let ring = ring(&self.config);
+        let mut found = Vec::new();
+        let mut names = std::collections::BTreeSet::new();
+        for (receipt, path) in receipts {
+            let sealed = self
+                .shared
+                .read()
+                .is_ok_and(|s| s.documents.has(&receipt.version));
+            if sealed {
+                if let Err(e) = std::fs::remove_file(&path) {
+                    tracing::warn!(path = %path.display(), "documents: a sealed upload's receipt stays: {e}");
+                }
+                continue;
+            }
+            if !names.insert(receipt.name.clone()) {
+                continue;
+            }
+            // Not sealed last time: shown as waiting, with why, until its wait is over.
+            if let Some(waiting) = self.waiting(&receipt.version) {
+                refused.push((receipt.name, waiting));
+                continue;
+            }
+            let (Some(ring), Some(kind)) = (ring.as_ref(), Kind::parse(&receipt.kind)) else {
+                refused.push((
+                    receipt.name,
+                    "waiting: this site has no data keys now".to_owned(),
+                ));
+                continue;
+            };
+            let bytes = match store.get(ring, &receipt.version) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    refused.push((
+                        receipt.name,
+                        format!("waiting: an accepted upload cannot be read from the store: {e}"),
+                    ));
+                    continue;
+                }
+            };
+            let read = self.shared.read().map(|s| {
+                s.documents
+                    .keep_with(&receipt.name, kind, &bytes, settings, at_ms, read_document)
+                    .and_then(|records| passages(kind, &bytes, settings).map(|p| (records, p)))
+            });
+            // A receipt that will never seal goes, said why, so it cannot hold a place in the
+            // queue for ever; one that may seal later (the store or the keys) stays, shown as
+            // waiting with its reason.
+            let done = |why: String, _: &mut Vec<(String, String)>| {
+                if let Ok(mut gone) = self.gone.lock() {
+                    gone.push_back((receipt.name.clone(), why));
+                    // The newest few: the screen says what went, the log is not this list.
+                    while gone.len() > settings.findings.max(1) {
+                        gone.pop_front();
+                    }
+                }
+                if let Err(e) = std::fs::remove_file(&path) {
+                    tracing::warn!(path = %path.display(), "documents: an upload's receipt stays: {e}");
+                }
+            };
+            match read {
+                Ok(Ok((records, version_passages))) if !records.is_empty() => {
+                    // One that can never fit the log is refused once, its receipt gone.
+                    match fits(&self.batch, &records) {
+                        Ok(()) => found.push(NewVersion {
+                            name: receipt.name.clone(),
+                            version: receipt.version.clone(),
+                            records,
+                            passages: version_passages,
+                        }),
+                        Err(why) => done(format!("refused: {why}"), refused),
+                    }
+                }
+                Ok(Ok(_)) => done(
+                    "this version is kept already; its upload adds nothing".to_owned(),
+                    refused,
+                ),
+                Ok(Err(why)) => done(format!("refused: {}", why.0), refused),
+                Err(_) => refused.push((
+                    receipt.name.clone(),
+                    "waiting: the documents engine cannot read its own state".to_owned(),
+                )),
+            }
+        }
+        found
+    }
+
+    /// Why a version waits, while its wait is not over; `None` when it may be tried now.
+    fn waiting(&self, version: &str) -> Option<String> {
+        let waits = self.waits.lock().ok()?;
+        let wait = waits.get(version)?;
+        let left = wait
+            .next
+            .checked_duration_since(std::time::Instant::now())?;
+        Some(format!(
+            "waiting: not sealed ({}); tried {} times, next in {} s",
+            wait.reason,
+            wait.failures,
+            left.as_secs().saturating_add(1)
+        ))
+    }
+
+    /// A version that could not be sealed waits: the first wait, doubled at each failure up to
+    /// the longest (settings).
+    fn wait(&self, new: &NewVersion, reason: String) {
+        let (first, longest) = self
+            .settings
+            .seal_retry()
+            .unwrap_or((Duration::from_secs(2), Duration::from_secs(300)));
+        let Ok(mut waits) = self.waits.lock() else {
+            return;
+        };
+        let failures = waits
+            .get(&new.version)
+            .map_or(1, |w| w.failures.saturating_add(1));
+        let doubled = first
+            .saturating_mul(2_u32.saturating_pow(failures.saturating_sub(1).min(30)))
+            .min(longest);
+        let next = std::time::Instant::now() + doubled;
+        // Bounded: as many as may wait at once (the receipts' limit).
+        if waits.len() >= self.receipts_max.max(1) && !waits.contains_key(&new.version) {
+            return;
+        }
+        waits.insert(
+            new.version.clone(),
+            Wait {
+                reason,
+                failures,
+                next,
+            },
+        );
+    }
+
+    /// Seal one version in batches within the log's limits, in order. Each sealed batch is
+    /// taken into the read side at once, which shows the version only once all of its records
+    /// are in; a seal cut short (a failed batch, a crash) goes on after the last sealed one.
+    async fn seal_version(
+        &self,
+        wal: &mut WalWriter<Sealing>,
+        new: &NewVersion,
+    ) -> Result<(), String> {
+        let expected = match new.records.first() {
+            Some(DocumentRecord::DocumentKept { evidence, .. }) => *evidence,
+            _ => None,
+        };
+        let done = self
+            .shared
+            .read()
+            .ok()
+            .and_then(|s| s.documents.sealing(&new.version));
+        let start = match (done, expected) {
+            (Some((said, taken)), Some(expected))
+                if said == expected && (taken as usize) < new.records.len() =>
+            {
+                1 + taken as usize
+            }
+            _ => 0,
+        };
+        let mut batcher = Batcher::new(self.batch);
+        let mut cursor = start;
+        for record in &new.records[start..] {
+            let record = Record::of(record).map_err(|e| format!("a record is not valid: {e}"))?;
+            let batch = batcher
+                .push(record, tokio::time::Instant::now())
+                .map_err(|e| e.to_string())?;
+            if let Some(batch) = batch {
+                cursor = self.append(wal, batch, &new.records, cursor).await?;
+            }
+        }
+        if !batcher.is_empty() {
+            self.append(wal, batcher.take(), &new.records, cursor)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Append one batch, then take its records (`records[from..]`, as many as the batch) into
+    /// the read side; the position after them.
+    async fn append(
+        &self,
+        wal: &mut WalWriter<Sealing>,
+        batch: Vec<Record>,
+        records: &[DocumentRecord],
+        from: usize,
+    ) -> Result<usize, String> {
+        let count = batch.len();
+        wal.append(batch).await.map_err(|e| e.to_string())?;
+        let to = from.saturating_add(count).min(records.len());
+        if let Ok(mut shared) = self.shared.write() {
+            for record in &records[from..to] {
+                shared.documents.take(record.clone());
+            }
+        }
+        Ok(to)
+    }
+
+    /// The event of the engine's log being closed (test only), taken once.
+    #[cfg(test)]
+    pub(crate) fn closed(&self) -> Option<mpsc::Receiver<()>> {
+        self.closed.lock().ok()?.take()
     }
 
     /// Where a kept version is proposed to be filed, among the model's `targets`.
@@ -506,6 +1037,284 @@ impl DocumentSide {
         Ok(())
     }
 
+    /// The register map: proposals with their evidence and state, and the kept packs.
+    pub(crate) fn register_map(&self, limit: usize) -> Result<api::RegisterMapView, api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        let all = shared.documents.register_proposals();
+        let more = all.len().saturating_sub(limit);
+        Ok(api::RegisterMapView {
+            proposals: all
+                .into_iter()
+                .take(limit)
+                .map(|p| api::RegisterProposalView {
+                    id: p.id,
+                    name: p.name,
+                    point: p.point,
+                    document: p.document,
+                    place: p.place,
+                    state: p.state,
+                    reading: None,
+                })
+                .collect(),
+            more,
+            packs: shared.documents.register_packs().keys().cloned().collect(),
+        })
+    }
+
+    /// Check a register decision before it is reviewed: the proposal exists, a change names a
+    /// readable point, a pack has confirmed registers and checks.
+    pub(crate) fn check_register(
+        &self,
+        decision: &api::RegisterDecision,
+        edit: Option<&api::RegisterEdit>,
+    ) -> Result<(), api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        match decision {
+            api::RegisterDecision::Decide {
+                version,
+                line,
+                action,
+            } => {
+                let id = format!("{version}.{line}");
+                if !shared
+                    .documents
+                    .register_proposals()
+                    .iter()
+                    .any(|p| p.id == id)
+                {
+                    return Err(api::Error::NotFound);
+                }
+                let wants_edit = *action == "change";
+                if wants_edit != edit.is_some() {
+                    return Err(api::Error::InvalidRequest);
+                }
+                if let Some(e) = edit
+                    && (e.name.trim().is_empty()
+                        || !kyubi_register_map::valid_address(
+                            e.point.split(' ').next().unwrap_or(""),
+                        ))
+                {
+                    return Err(api::Error::InvalidRequest);
+                }
+                Ok(())
+            }
+            api::RegisterDecision::KeepPack { name } => {
+                if edit.is_some() {
+                    return Err(api::Error::InvalidRequest);
+                }
+                Self::pack(&shared.documents, name).map(|_| ())
+            }
+        }
+    }
+
+    fn pack(documents: &Documents, name: &str) -> Result<String, api::Error> {
+        let confirmed = documents.confirmed_registers();
+        if confirmed.is_empty() {
+            return Err(api::Error::InvalidRequest);
+        }
+        let about = kyubi_register_map::About {
+            name: name.to_owned(),
+            maker: String::new(),
+            model: name.to_owned(),
+            source: "confirmed on this site from its documents".into(),
+            licence: "this site's own".into(),
+            identity: None,
+        };
+        kyubi_documents::registers::proposed_pack(about, &confirmed)
+            .and_then(|p| p.to_toml().map_err(|e| kyubi_documents::Refused(e.0)))
+            .map_err(|_| api::Error::InvalidRequest)
+    }
+
+    /// Seal a register decision.
+    pub(crate) fn decide_register(
+        &self,
+        decision: &api::RegisterDecision,
+        edit: Option<&api::RegisterEdit>,
+        by: &str,
+        at_ms: i64,
+    ) -> Result<(), api::Error> {
+        self.check_register(decision, edit)?;
+        let record = match decision {
+            api::RegisterDecision::Decide {
+                version,
+                line,
+                action,
+            } => {
+                let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+                let id = format!("{version}.{line}");
+                let proposal = shared
+                    .documents
+                    .register_proposals()
+                    .into_iter()
+                    .find(|p| p.id == id)
+                    .ok_or(api::Error::NotFound)?;
+                let (name, point) = edit.map_or((proposal.name, proposal.point), |e| {
+                    (e.name.clone(), e.point.clone())
+                });
+                DocumentRecord::RegisterDecision {
+                    version: version.clone(),
+                    line: *line,
+                    action: (*action).to_owned(),
+                    name,
+                    point,
+                    by: by.to_owned(),
+                    at_ms,
+                }
+            }
+            api::RegisterDecision::KeepPack { name } => {
+                let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+                DocumentRecord::RegisterPackKept {
+                    name: name.clone(),
+                    pack: Self::pack(&shared.documents, name)?,
+                    by: by.to_owned(),
+                    at_ms,
+                }
+            }
+        };
+        let (done, sealed) = mpsc::sync_channel(1);
+        self.seal
+            .as_ref()
+            .ok_or(api::Error::TryLater)?
+            .try_send((record, done))
+            .map_err(|_| api::Error::TryLater)?;
+        if !sealed.recv().unwrap_or(false) {
+            return Err(api::Error::AuditUnavailable);
+        }
+        Ok(())
+    }
+
+    /// One kept version as the list shows it, with at most `limit` findings.
+    fn document_view(
+        shared: &Shared,
+        k: &kyubi_documents::side::Kept,
+        limit: usize,
+        targets: &[(String, String)],
+    ) -> api::DocumentView {
+        api::DocumentView {
+            name: k.name.clone(),
+            kind: k.kind.as_str().to_owned(),
+            version: k.version.clone(),
+            versions: u32::try_from(shared.documents.history(&k.name).len()).unwrap_or(u32::MAX),
+            pages: k.pages,
+            bytes: k.bytes,
+            at_ms: k.at_ms,
+            links: k.links.clone(),
+            proposed: Self::proposal(shared, &k.version, targets),
+            findings: k
+                .findings
+                .iter()
+                .take(limit)
+                .map(Self::finding_view)
+                .collect(),
+            not_shown: k.findings.len().saturating_sub(limit) as u64,
+            decision: k
+                .decision
+                .as_ref()
+                .map(|(confirmed, by, at_ms)| api::DocumentDecisionView {
+                    confirmed: *confirmed,
+                    by: by.clone(),
+                    at_ms: *at_ms,
+                }),
+            digest: Self::digest(
+                &shared.documents,
+                &k.version,
+                &Self::proposal(shared, &k.version, targets),
+            )
+            .unwrap_or(api::Digest(kyubi_core::Hash32::from_bytes([0; 32]))),
+        }
+    }
+
+    /// One kept version as a file a person reads: the machines it describes (each matched by
+    /// `plant` to the plant machine of that name, with that machine's tags) and a page of its
+    /// findings, copies folded, matching `search`.
+    pub(crate) fn file(
+        &self,
+        version: &str,
+        search: Option<&str>,
+        after: usize,
+        limit: usize,
+        targets: &[(String, String)],
+        plant: &PlantOf<'_>,
+    ) -> Result<api::DocumentFileView, api::Error> {
+        use kyubi_documents::program_file as file;
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        let k = shared.documents.get(version).ok_or(api::Error::NotFound)?;
+        let suffixes = kyubi_documents::plc::Profiles::shipped()
+            .map(|p| p.words.copy_suffixes)
+            .unwrap_or_default();
+        let folded = file::fold(&k.findings, &suffixes);
+        let (page, matching, next) = file::page(&folded, search, after, limit);
+        // Every name the file says, as the plant would write it: a tag the file names is one of
+        // these, or the instance's name with the tag's signal (`DRV_A1.speed`).
+        let named: std::collections::HashSet<String> =
+            k.findings.iter().map(|f| file::plain(&f.subject)).collect();
+        let all = file::machines(&folded);
+        let machines = all
+            .iter()
+            .take(limit)
+            .map(|m| {
+                let found = plant(m.instance);
+                let (machine, tags) = found.map_or((None, Vec::new()), |(n, t)| (Some(n), t));
+                let explained: Vec<&PlantTag> = tags
+                    .iter()
+                    .filter(|t| {
+                        named.contains(&file::plain(&t.tag))
+                            || named.contains(&file::plain(&format!("{}{}", m.instance, t.signal)))
+                    })
+                    .collect();
+                api::ProgramMachineView {
+                    instance: m.instance.to_owned(),
+                    fb_type: m.fb_type.to_owned(),
+                    place: m.place.to_owned(),
+                    line: m.line,
+                    machine,
+                    tags: explained
+                        .iter()
+                        .take(limit)
+                        .map(|t| t.shown.clone())
+                        .collect(),
+                    explained: explained.len() as u64,
+                    tags_total: tags.len() as u64,
+                }
+            })
+            .collect();
+        let mut document = Self::document_view(&shared, k, 0, targets);
+        document.not_shown = k.findings.len() as u64;
+        Ok(api::DocumentFileView {
+            document,
+            reader: k
+                .findings
+                .first()
+                .map(|f| f.how.clone())
+                .unwrap_or_default(),
+            machines,
+            machines_not_shown: all.len().saturating_sub(limit) as u64,
+            findings: page
+                .iter()
+                .map(|f| api::FoldedFindingView {
+                    finding: Self::finding_view(f.finding),
+                    copies: f.copies.iter().map(|c| (*c).to_owned()).collect(),
+                })
+                .collect(),
+            total: k.findings.len() as u64,
+            folded: folded.len() as u64,
+            matching: matching as u64,
+            next: next.map(|n| n as u64),
+        })
+    }
+
+    fn finding_view(f: &kyubi_documents::Finding) -> api::DocumentFindingView {
+        api::DocumentFindingView {
+            kind: f.kind.clone(),
+            subject: f.subject.clone(),
+            value: f.value.clone(),
+            page: f.page,
+            place: f.place.clone(),
+            sure: f.sure.as_str().to_owned(),
+            how: f.how.clone(),
+        }
+    }
+
     /// The Look: the newest version of each name, newest first, and passages for a search.
     pub(crate) fn look(
         &self,
@@ -524,46 +1333,7 @@ impl DocumentSide {
         let documents = newest
             .iter()
             .take(limit)
-            .map(|k| api::DocumentView {
-                name: k.name.clone(),
-                kind: k.kind.as_str().to_owned(),
-                version: k.version.clone(),
-                versions: u32::try_from(shared.documents.history(&k.name).len())
-                    .unwrap_or(u32::MAX),
-                pages: k.pages,
-                bytes: k.bytes,
-                at_ms: k.at_ms,
-                links: k.links.clone(),
-                proposed: Self::proposal(&shared, &k.version, targets),
-                findings: k
-                    .findings
-                    .iter()
-                    .take(limit)
-                    .map(|f| api::DocumentFindingView {
-                        kind: f.kind.clone(),
-                        subject: f.subject.clone(),
-                        value: f.value.clone(),
-                        page: f.page,
-                        place: f.place.clone(),
-                        sure: f.sure.as_str().to_owned(),
-                        how: f.how.clone(),
-                    })
-                    .collect(),
-                not_shown: k.findings.len().saturating_sub(limit) as u64,
-                decision: k.decision.as_ref().map(|(confirmed, by, at_ms)| {
-                    api::DocumentDecisionView {
-                        confirmed: *confirmed,
-                        by: by.clone(),
-                        at_ms: *at_ms,
-                    }
-                }),
-                digest: Self::digest(
-                    &shared.documents,
-                    &k.version,
-                    &Self::proposal(&shared, &k.version, targets),
-                )
-                .unwrap_or(api::Digest(kyubi_core::Hash32::from_bytes([0; 32]))),
-            })
+            .map(|k| Self::document_view(&shared, k, limit, targets))
             .collect();
         let passages = search
             .filter(|s| !s.trim().is_empty())
@@ -675,24 +1445,32 @@ impl Rebuild {
     }
 }
 
-fn version_of(record: &DocumentRecord) -> Option<String> {
-    match record {
-        DocumentRecord::DocumentKept { version, .. } => Some(version.clone()),
-        _ => None,
+/// Whether every record of a version can be sealed within the log's limits: each one valid and
+/// small enough for a batch of its own. One that can never be sealed is refused before any of
+/// it is written, with why.
+fn fits(batch: &BatchPolicy, records: &[DocumentRecord]) -> Result<(), String> {
+    for record in records {
+        let sealed = Record::of(record).map_err(|e| format!("a record is not valid: {e}"))?;
+        let bytes = kyubi_wal::framed_len(&sealed);
+        if bytes > batch.max_bytes {
+            return Err(format!(
+                "one of its records is {bytes} bytes sealed, more than the documents log takes at once ({})",
+                batch.max_bytes
+            ));
+        }
     }
+    Ok(())
 }
 
-async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> bool {
-    let Ok(records) = records
+/// Seal a few records in one append (a person's decision): its reason when it cannot be.
+async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> Result<(), String> {
+    let records = records
         .iter()
         .map(Record::of)
         .collect::<Result<Vec<_>, _>>()
-    else {
-        return false;
-    };
-    let sealed = wal.append(records).await.is_ok();
-    if !sealed {
-        tracing::warn!("document records could not be sealed");
-    }
-    sealed
+        .map_err(|e| format!("a record is not valid: {e}"))?;
+    wal.append(records)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }

@@ -90,8 +90,10 @@ export function Plant() {
   ), JSON.stringify(['machines', pages.after, search]));
   const name = site.kind === 'ready' ? siteName(site.data) : en.r2.unnamedSite;
   return <ListDetail variant="list" list={<Panel title={name} sub={state.kind === 'ready' ? en.r3.machines(state.data.total, state.data.places) : en.loading}>
-    <TextField id="machine-search" type="search" label={en.catalogue.searchMachine} value={search}
-      onChange={(value) => { pages.first(); setSearch(value); }} />
+    <div className="panel-body">
+      <TextField id="machine-search" type="search" label={en.catalogue.searchMachine} value={search}
+        onChange={(value) => { pages.first(); setSearch(value); }} />
+    </div>
     <Show state={state}>{(view) => <>
       {view.total === 0 ? <EmptyState text={m.treeEmpty} /> : view.page.items.length === 0 ? <EmptyState text={en.catalogue.noMachineMatches} /> : <MachineGroups machines={view.page.items} selected={selected} select={setSelected} />}
       <CursorControls label={m.tree} previous={pages.index === 0 ? null : pages.previous} next={view.page.next === null ? null : () => { if (view.page.next !== null) { pages.next(view.page.next); } }} />

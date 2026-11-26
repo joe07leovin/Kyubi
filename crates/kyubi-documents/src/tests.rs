@@ -374,3 +374,84 @@ fn a_persons_notes_on_a_pdf_are_findings_with_page_and_place_and_are_searchable(
 fn read_pid(bytes: &[u8]) -> Vec<Finding> {
     super::read(Kind::Pid, bytes, &settings()).unwrap().findings
 }
+
+fn kept_record(version: &str, evidence: Option<u32>) -> DocumentRecord {
+    DocumentRecord::DocumentKept {
+        name: "example.plcopen.xml".into(),
+        kind: Kind::Plc,
+        version: version.into(),
+        bytes: 1,
+        pages: 1,
+        at_ms: 1,
+        evidence,
+    }
+}
+
+fn evidence_record(version: &str, n: u32) -> DocumentRecord {
+    DocumentRecord::DocumentEvidence {
+        version: version.into(),
+        finding: Finding {
+            kind: "tag".into(),
+            subject: format!("EXAMPLE_V{n}"),
+            value: "INT".into(),
+            page: n,
+            place: String::new(),
+            sure: Sure::High,
+            how: "plc:example".into(),
+        },
+    }
+}
+
+#[test]
+fn a_version_sealed_in_batches_is_shown_only_once_all_of_its_evidence_is_in() {
+    let mut documents = Documents::new(&settings());
+    documents.take(kept_record("v", Some(3)));
+    documents.take(evidence_record("v", 1));
+    documents.take(evidence_record("v", 2));
+    assert!(!documents.has("v"));
+    assert_eq!(documents.sealing("v"), Some((3, 2)));
+    documents.take(evidence_record("v", 3));
+    assert!(documents.has("v"));
+    assert_eq!(documents.sealing("v"), None);
+    assert_eq!(documents.get("v").unwrap().findings.len(), 3);
+    // A start read again differently (other settings) begins the version anew.
+    documents.take(kept_record("w", Some(2)));
+    documents.take(evidence_record("w", 1));
+    documents.take(kept_record("w", Some(1)));
+    assert_eq!(documents.sealing("w"), Some((1, 0)));
+    documents.take(evidence_record("w", 9));
+    assert_eq!(documents.get("w").unwrap().findings.len(), 1);
+    // A version with no findings is shown at once.
+    documents.take(kept_record("x", Some(0)));
+    assert!(documents.has("x"));
+}
+
+#[test]
+fn a_kept_record_of_the_first_kind_version_is_read_and_shown_at_once() {
+    use kyubi_core::RecordKind as _;
+    // Version 1 had no evidence count: the version is shown at once, its evidence as it comes.
+    let mut enc = Encoder::new(b"");
+    enc.text("example.plcopen.xml")
+        .text("plc")
+        .text("v1")
+        .u64(1)
+        .u32(1)
+        .i64(1);
+    let bytes = enc.into_bytes();
+    let mut dec = Decoder::new(&bytes);
+    dec.bytes().unwrap();
+    let read = DocumentRecord::decode_body("DocumentKept", 1, &mut dec).unwrap();
+    assert_eq!(read, kept_record("v1", None));
+    let mut documents = Documents::new(&settings());
+    documents.take(read);
+    assert!(documents.has("v1"));
+    documents.take(evidence_record("v1", 1));
+    assert_eq!(documents.get("v1").unwrap().findings.len(), 1);
+    // Version 2 says how many follow, and reads back the same.
+    let v2 = crate::version(b"EXAMPLE document");
+    let sealed = Record::of(&kept_record(&v2, Some(7))).unwrap();
+    assert_eq!(
+        sealed.open::<DocumentRecord>().unwrap().unwrap(),
+        kept_record(&v2, Some(7))
+    );
+}

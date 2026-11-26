@@ -101,7 +101,15 @@ where
     let Some(DriverRequest::Open(request)) = receive(&mut input).await? else {
         return Err(ServeError::Contract);
     };
-    let mut gate = FenceGate::open(std::path::Path::new(&request.state));
+    // Kept authority that cannot be read refuses the driver: it is never taken as none.
+    let mut gate = match FenceGate::open(std::path::Path::new(&request.state)) {
+        Ok(gate) => gate,
+        Err(reason) => {
+            eprintln!("write driver refused: {reason}");
+            let reason = plain(&reason);
+            return send(&mut output, &DriverReply::Refused { reason }, frame_bytes).await;
+        }
+    };
     let (channel, mut driver) = match target(adapter, &request) {
         Ok(channel) => match open(channel.clone(), request).await {
             Ok((driver, settings)) => {
@@ -151,7 +159,9 @@ where
 
 /// The fencing rule on the package side: writes only from the highest fencing number seen, the
 /// number kept in the package's state folder (`fence`) so a restart does not forget a takeover.
-/// A number that cannot be kept refuses the write: never two writers.
+/// A number that cannot be kept refuses the write: never two writers. A kept number that cannot
+/// be read (damaged, unreadable) refuses the driver and is left as found (audit N01): only a
+/// state folder with no `fence` file at all is a new installation, starting from none.
 struct FenceGate {
     file: Option<std::path::PathBuf>,
     highest: u64,
@@ -160,14 +170,34 @@ struct FenceGate {
 impl FenceGate {
     const FILE: &'static str = "fence";
 
-    fn open(state: &std::path::Path) -> Self {
+    fn open(state: &std::path::Path) -> Result<Self, String> {
         let file = (!state.as_os_str().is_empty()).then(|| state.join(Self::FILE));
-        let highest = file
-            .as_ref()
-            .and_then(|f| std::fs::read_to_string(f).ok())
-            .and_then(|text| text.trim().parse().ok())
-            .unwrap_or(0);
-        Self { file, highest }
+        let highest = match &file {
+            None => 0,
+            Some(path) => Self::kept(path)?,
+        };
+        Ok(Self { file, highest })
+    }
+
+    /// The number kept at `path`: none for a file that is not there (a new installation),
+    /// else the number it holds, or why it cannot be trusted.
+    fn kept(path: &std::path::Path) -> Result<u64, String> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => {
+                return Err(format!(
+                    "the kept fencing number {} cannot be read ({e}); writes are refused until it is repaired",
+                    path.display()
+                ));
+            }
+        };
+        text.trim().parse::<u64>().map_err(|_| {
+            format!(
+                "the kept fencing number {} is damaged; it is left as found and writes are refused until it is repaired",
+                path.display()
+            )
+        })
     }
 
     fn admit(&mut self, fence: u64) -> Result<(), String> {

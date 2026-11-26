@@ -326,6 +326,19 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
         }
         assert!(!ask_setup::uploads_dir(&config).exists());
         let text = "Pump 1 trips above 80 C.\n".to_owned();
+        // Audit N03: without the site's data keys nothing is kept, not even in staging.
+        assert_eq!(
+            api::AskUploads::upload(
+                &*ports,
+                &alice,
+                upload("pumps.md", "text/markdown", text.clone())
+            )
+            .await
+            .err(),
+            Some(api::Error::Refused(api::Reason::NoDataKeys))
+        );
+        assert!(!ask_setup::uploads_dir(&config).exists());
+        ask_setup::data_keys(&config);
         let kept = api::AskUploads::upload(
             &*ports,
             &alice,
@@ -346,7 +359,31 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
         .unwrap();
         let folder = ask_setup::uploads_dir(&config);
         let name = kept.digest.0.to_string();
-        assert_eq!(std::fs::read_to_string(folder.join(&name)).unwrap(), text);
+        // Kept encrypted in the document store; no plaintext copy anywhere the engine writes.
+        assert!(!folder.join(&name).exists());
+        let settings = ask_setup::Settings::load(&config).unwrap();
+        assert_eq!(
+            ask_setup::read_upload(&config, &settings.uploads, &kept.digest)
+                .unwrap()
+                .text,
+            text
+        );
+        let mut files = vec![dir.path().to_path_buf()];
+        while let Some(at) = files.pop() {
+            for entry in std::fs::read_dir(&at).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    files.push(path);
+                } else {
+                    let bytes = std::fs::read(&path).unwrap();
+                    assert!(
+                        !bytes.windows(17).any(|w| w == b"trips above 80 C."),
+                        "{} holds the upload in plaintext",
+                        path.display()
+                    );
+                }
+            }
+        }
         let entries: Vec<api::UploadView> =
             serde_json::from_slice(&std::fs::read(folder.join(format!("{name}.json"))).unwrap())
                 .unwrap();
@@ -355,21 +392,27 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
             ["alice", "bob"]
         );
         // Bytes changed on disk are never sent as the upload.
-        std::fs::write(folder.join(&name), "changed").unwrap();
-        let settings = ask_setup::Settings::load(&config).unwrap();
+        let stored = kyubi_collector::state::dir(&config)
+            .join("documents")
+            .join(format!("{name}.kyd"));
+        let mut bytes = std::fs::read(&stored).unwrap();
+        let last = bytes.len() - 1;
+        bytes[last] ^= 1;
+        std::fs::write(&stored, bytes).unwrap();
         assert_eq!(
             ask_setup::read_upload(&config, &settings.uploads, &kept.digest).err(),
             Some(api::Error::Unavailable)
         );
     });
-    // Every kept upload's access record was sealed before it was kept.
+    // Every upload's access record was sealed before it was kept: the one refused for want of
+    // data keys and the two kept.
     let sealed = closed_access(&config, ports);
     assert_eq!(
         sealed
             .iter()
             .filter(|a| a.phase == "apply" && a.group.as_deref() == Some("context"))
             .count(),
-        2,
+        3,
         "{sealed:?}"
     );
 }

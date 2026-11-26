@@ -46,6 +46,11 @@ pub struct Settings {
     pub source_skew_ms: i64,
     /// Results waiting to be sealed; beyond it a window stays pending and is retried.
     pub max_pending: usize,
+    /// Meanings one input may name, and raw values one binding may map to them.
+    pub max_meanings: usize,
+    /// The engine's budget on the engine bus, when it runs there.
+    #[serde(default)]
+    pub bus: Option<crate::bus::BusSettings>,
 }
 
 impl Settings {
@@ -71,6 +76,7 @@ impl Settings {
             ("max_bindings", self.max_bindings),
             ("samples_per_input", self.samples_per_input),
             ("max_pending", self.max_pending),
+            ("max_meanings", self.max_meanings),
         ];
         if let Some((name, _)) = counts.iter().find(|(_, v)| *v == 0) {
             return Err(format!("{name} must be at least 1"));

@@ -50,6 +50,9 @@ pub struct WalConfig {
     /// default: a configuration built without a choice is refused (it fails closed, never
     /// silently plaintext).
     pub(crate) at_rest: Option<AtRest>,
+    /// What this process has verified of its logs, shared by every open given the same one
+    /// (audit N11); none: every open verifies in full.
+    pub(crate) verified: Option<Arc<crate::verified::Verified>>,
 }
 
 /// How a log keeps its records at rest: the choice every configuration names.
@@ -136,6 +139,7 @@ impl WalConfig {
             read_policy: policy,
             owners: kyubi_core::KindOwners::default(),
             cipher: None,
+            verified: None,
             at_rest: None,
         })
     }
@@ -274,6 +278,13 @@ impl WalConfigBuilder {
     /// Opens even on a file system not trusted with durability, with a warning.
     pub fn allow_unsafe_storage(mut self, allow: bool) -> Self {
         self.0.allow_unsafe_storage = allow;
+        self
+    }
+
+    /// What this process has verified of its logs: an open takes up what an earlier open
+    /// given the same value verified, and verifies only what came after (audit N11).
+    pub fn verified(mut self, verified: Arc<crate::verified::Verified>) -> Self {
+        self.0.verified = Some(verified);
         self
     }
 

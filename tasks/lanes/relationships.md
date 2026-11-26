@@ -79,8 +79,6 @@ Pictures: docs/designs/relationships.built-{1280x720,1366x768}-{light,dark}.png;
 
 ## Not here, and why
 
-- Removing a confirmed relationship: no op yet (the hub keeps a person's claim; a removal needs its
-  own audited claim). Proposed next.
 - The Ask panel (Claude) does not draft relationships: the draft is the engine's own reading with the
   packs' words, so it works without a provider.
 - Per-kind SQL tables (pumps(id, line_id → lines.id)) and real FOREIGN KEY constraints: the SQL output
@@ -106,8 +104,8 @@ Questioned and changed: the mockup's "Propose" has no field for why; the sentenc
 the why (the person's own words).
 
 Open for the next owner of this screen:
-- No way to remove a confirmed relationship yet (needs its own audited op, a person's claim against
-  the link).
+- Removing a confirmed relationship: engine done on main-work/relationship-remove (see below);
+  the Relationships screen has no Remove control yet (Codex).
 - The Claude Ask panel does not draft relationships; the engine's own reading does.
 - Per-kind SQL tables and real FOREIGN KEY constraints are not built (the SQL output writes per
   entity with logical references).
@@ -115,3 +113,45 @@ Open for the next owner of this screen:
 - Proof (rule 16): affected run at 10a04693, base origin/main-work/test, 113 crates: fmt, clippy,
   architecture and web (design-system Cypress) ok; tests fail only on the known collector
   `collector_delivery_follows_synced_appends…`.
+
+## Removing a confirmed relationship (engine, main-work/relationship-remove)
+
+- Change op `remove_relationship {from, relation, to, why}`: refused unless that relation is
+  confirmed (not found), or while a change to it already waits (conflict), or with an empty or
+  over-long why. It waits on Decisions like a proposal (`LinkProposalView.remove = true`; Decisions
+  names it "Remove: A feeds B" so it is never approved as an addition).
+- Approved: sealed in the context hub as the approver's claim that the relation is removed, with why
+  and who proposed it; the confirmed set and the sealed context drop it (the collector reseals with
+  a new version), and it can be proposed again later.
+- Hub subjects are now one per relation kind (`relation<TAB>from<TAB>to`, value `confirmed` or
+  `removed`): two kinds between the same two machines never overwrite each other.
+- For Codex: a Remove control on the Relationships screen sends `remove_relationship` with the
+  person's why; the fake front door answers it.
+- Test: role-screen `a_proposed_relation_waits_for_a_person_and_once_approved…` now also removes it
+  (not-confirmed refused, waits, stands while waiting, approved, gone from graph, set and context,
+  hub says removed, proposable again); web Decisions removal label.
+- Fixed: the flow shape's endpoints were named `from` and `to`, SQL words: a SQL output creating the
+  derived flow table would fail. Now `upstream` / `downstream`; a test refuses a SQL word as any
+  shipped pack's column (sql-sink `no_shipped_schema_pack_names_a_column_with_a_sql_word`).
+- Proof: affected run at a9801159 (base origin/main-work/test, 113 crates): fmt, clippy,
+  architecture, web ok; tests fail only on the known collector test and on
+  kyubi-source-process `a_package_that_stops_before_answering…` (passes alone: load). The rename
+  commit re-ran kyubi-context, kyubi-sql-sink context_links and the role-screen relationship tests.
+
+## The SQL names on Relationships (Codex: "Relationships Look lacks actual SQL table, foreign key, and view metadata")
+
+Branch main-work/relationships-sql-names (from main-work/source-connect-engine).
+- RelationshipsView.kinds: the machine kinds in the model (a SQL output on the model layout keeps a
+  view per kind).
+- RelationshipsView.outputs: each configured output that writes the model to SQL (a sink with a
+  `layout` setting): its id, base table, layout; for one on the shipped model layout (`context`), the
+  exact point register name and the exact view per kind (`plant_kind_centrifugal_pump`), read from
+  that layout's data file, never from the output's code (the architecture keeps the core off the
+  output packages). Another layout's names are its own: none are claimed.
+- Not given: the current tables' exact names. They carry the entity's shape code, which only the
+  output computes; the screen says "current tables, named by shape". The tables, their columns and
+  their references (the foreign keys) are RelationshipsView.tables, as before.
+- Test: role-screen `an_output_on_the_model_layout_names_its_register_and_a_view_per_kind`.
+- Proof: affected run at 27bb265e (base origin/main-work/test, 113 crates): fmt, clippy,
+  architecture, web ok; tests fail only on the collector NTFS test (fixed on
+  main-work/collector-test-fs).

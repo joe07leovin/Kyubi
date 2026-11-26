@@ -1,185 +1,6262 @@
 {
-  "comment": "ONT-001, version 0.1: the equipment classes and signal properties a mapping row may use (equipment_class, signal_property; ADR 0009). Our own wording. A parent names a broader term of the same list. synonyms: other ways a plant writes the term, matched whole and ignoring case (for a class, a tag prefix such as TK in TK-201; for a property, a word of the signal name). isa_letter: the ISA-5.1 first letter of an instrument tag that means the property. units: the code that is stored, how people write it, and the property it measures. must_have/can_have/cannot_have/parts: ADR 0017 rule fields; seed rules for tank and vessel are DRAFT — OT engineer review required before adding rules for other classes.",
+  "comment": "Imported relationships are draft hints. See ontology/NOTICE and draft_rules on each class.",
   "id": "ONT-001",
-  "version": "0.1",
+  "version": "0.2",
   "equipment_classes": [
     {
       "name": "tank",
       "description": "An open or closed container that holds a liquid or solid between process steps.",
       "parent": "vessel",
-      "synonyms": ["tk", "tnk"],
-      "must_have": ["level"],
-      "can_have": ["temperature"]
+      "synonyms": [
+        "tk",
+        "tnk"
+      ],
+      "must_have": [
+        "level"
+      ],
+      "can_have": [
+        "temperature"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/tank",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Tank"
+        }
+      ]
     },
     {
       "name": "vessel",
       "description": "An open or closed container that holds material, often under pressure or temperature.",
-      "can_have": ["level", "temperature", "pressure", "weight"]
+      "can_have": [
+        "level",
+        "temperature",
+        "pressure",
+        "weight"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/vessel",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Vessel"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Vessel"
+          }
+        }
+      ]
     },
     {
       "name": "reactor",
       "description": "A vessel in which a chemical reaction takes place.",
       "parent": "vessel",
-      "synonyms": ["r", "rx", "rct"]
+      "synonyms": [
+        "r",
+        "rx",
+        "rct"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/reactor",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
     },
     {
       "name": "crystallizer",
       "description": "A vessel in which a dissolved substance is made to form crystals.",
-      "parent": "vessel"
+      "parent": "vessel",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/crystallizer",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
     },
     {
       "name": "centrifuge",
       "description": "A machine that separates solids from liquid by spinning.",
-      "synonyms": ["cf"]
+      "synonyms": [
+        "cf",
+        "centrifugal device",
+        "centrifuges"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/centrifuge",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Centrifuge"
+        },
+        {
+          "source": "Wikidata",
+          "version": "2561099766",
+          "licence": "CC0-1.0",
+          "source_id": "Q191134"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Centrifuge"
+          }
+        }
+      ]
     },
     {
       "name": "pump",
       "description": "A machine that moves liquid through pipework.",
-      "synonyms": ["p", "pu", "pmp"]
+      "synonyms": [
+        "p",
+        "pu",
+        "pmp"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/pump",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Pump"
+        },
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=1052"
+        },
+        {
+          "source": "Wikidata",
+          "version": "2534296989",
+          "licence": "CC0-1.0",
+          "source_id": "Q134574"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Pump"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "ambient-humidity",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15099"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "ambient-temperature",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15101"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "axial-load-of-pump-rotor",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15103"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "axial-rotor-position",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15105"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "back-pressure",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15107"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "bearing-temperature",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15109"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "clearance-flow",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15111"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "coolant-temperature",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15113"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "density",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15115"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "differential-pressure",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15117"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "dynamic-viscosity",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15119"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "electronic-temperature",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15121"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "fluid-temperature",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15123"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "housing-temperature",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15125"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "hydraulic-efficiency",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15127"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "inlet-pressure-of-the-installation",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15129"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "installation-total-head",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15131"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "kinematic-viscosity",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15133"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "leakage-rate-of-flow",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15135"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "level",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15137"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "lubricating-oil-consumption",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15139"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "lubricating-oil-pressure",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15141"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "mass-flow-rate",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15143"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "mean-velocity-at-throat",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15145"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "mechanical-efficiency",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15147"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "net-positive-inlet-pressure",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15149"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "net-positive-suction-head",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15151"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "number-of-starts",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15153"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "outlet-pressure-of-the-installation",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15155"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "overall-efficiency",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15157"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "power-loss-due-to-internal-leakage",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15159"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "process-pressure",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15161"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "pump-efficiency",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15163"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "pump-humidity",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15165"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "pump-power-input",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15167"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "pump-power-output",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15169"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "pump-temperature",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15171"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "pump-total-head",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15173"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "radial-load-of-pump-rotor",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15175"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "sound-energy",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15177"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "sound-energy-level",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15179"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "sound-power",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15181"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "sound-power-level",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15183"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "sound-pressure",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15185"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "sound-pressure-level",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15187"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "speed",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15189"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "throughput",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15191"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "total-head-at-inlet-area-of-the-installation",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15193"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "total-head-at-outlet-area-of-the-installation",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15195"
+          }
+        },
+        {
+          "field": "can_have",
+          "target": "volumetric-efficiency",
+          "status": "draft",
+          "provenance": {
+            "source": "Pumps",
+            "version": "1.0.0",
+            "licence": "OPC Foundation MIT License 1.00",
+            "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15197"
+          }
+        }
+      ],
+      "can_have": [
+        "ambient-humidity",
+        "ambient-temperature",
+        "axial-load-of-pump-rotor",
+        "axial-rotor-position",
+        "back-pressure",
+        "bearing-temperature",
+        "clearance-flow",
+        "coolant-temperature",
+        "density",
+        "differential-pressure",
+        "dynamic-viscosity",
+        "electronic-temperature",
+        "fluid-temperature",
+        "housing-temperature",
+        "hydraulic-efficiency",
+        "inlet-pressure-of-the-installation",
+        "installation-total-head",
+        "kinematic-viscosity",
+        "leakage-rate-of-flow",
+        "level",
+        "lubricating-oil-consumption",
+        "lubricating-oil-pressure",
+        "mass-flow-rate",
+        "mean-velocity-at-throat",
+        "mechanical-efficiency",
+        "net-positive-inlet-pressure",
+        "net-positive-suction-head",
+        "number-of-starts",
+        "outlet-pressure-of-the-installation",
+        "overall-efficiency",
+        "power-loss-due-to-internal-leakage",
+        "process-pressure",
+        "pump-efficiency",
+        "pump-humidity",
+        "pump-power-input",
+        "pump-power-output",
+        "pump-temperature",
+        "pump-total-head",
+        "radial-load-of-pump-rotor",
+        "sound-energy",
+        "sound-energy-level",
+        "sound-power",
+        "sound-power-level",
+        "sound-pressure",
+        "sound-pressure-level",
+        "speed",
+        "throughput",
+        "total-head-at-inlet-area-of-the-installation",
+        "total-head-at-outlet-area-of-the-installation",
+        "volumetric-efficiency"
+      ]
     },
     {
       "name": "agitator",
       "description": "A driven stirrer that mixes the contents of a tank or vessel.",
-      "synonyms": ["ag", "agt"]
+      "synonyms": [
+        "ag",
+        "agt"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/agitator",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Agitator"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Agitator"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "agitator-rotor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Agitator.Rotor"
+          }
+        }
+      ],
+      "parts": [
+        "agitator-rotor"
+      ]
     },
     {
       "name": "valve",
       "description": "A device that opens, closes or throttles a flow.",
-      "synonyms": ["xv", "fv", "cv", "hv"]
+      "synonyms": [
+        "xv",
+        "fv",
+        "cv",
+        "hv"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/valve",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
     },
     {
       "name": "boiler",
       "description": "A vessel that heats water to make hot water or steam.",
-      "parent": "vessel"
+      "parent": "vessel",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/boiler",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Boiler"
+        }
+      ]
     },
     {
       "name": "heat-exchanger",
       "description": "A device that moves heat from one stream to another without mixing them.",
-      "synonyms": ["hx", "exchanger"]
+      "synonyms": [
+        "hx",
+        "exchanger",
+        "heat exchanger"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/heat-exchanger",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.HeatExchanger"
+        },
+        {
+          "source": "Wikidata",
+          "version": "2567813457",
+          "licence": "CC0-1.0",
+          "source_id": "Q189124"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.HeatExchanger"
+          }
+        }
+      ]
     },
     {
       "name": "compressor",
       "description": "A machine that raises the pressure of a gas.",
-      "synonyms": ["k", "cp"]
+      "synonyms": [
+        "k",
+        "cp",
+        "gas compressor"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/compressor",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Compressor"
+        },
+        {
+          "source": "Wikidata",
+          "version": "2574394527",
+          "licence": "CC0-1.0",
+          "source_id": "Q178898"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Compressor"
+          }
+        }
+      ]
     },
     {
       "name": "scrubber",
       "description": "A device that removes gas or dust from an air stream with a liquid.",
-      "synonyms": ["sc", "scr"]
+      "synonyms": [
+        "sc",
+        "scr"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/scrubber",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "name": "chamber",
+      "description": "Chamber",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Chamber"
+        }
+      ]
+    },
+    {
+      "name": "chamber-owner",
+      "description": "ChamberOwner",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ChamberOwner"
+        }
+      ],
+      "parts": [
+        "chamber"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "chamber",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ChamberOwner.Chambers"
+          }
+        }
+      ]
+    },
+    {
+      "name": "nozzle",
+      "description": "Nozzle",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Nozzle"
+        }
+      ]
+    },
+    {
+      "name": "access-nozzle",
+      "description": "AccessNozzle",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.AccessNozzle"
+        }
+      ],
+      "parent": "nozzle",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "nozzle",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AccessNozzle"
+          }
+        }
+      ]
+    },
+    {
+      "name": "instrument-nozzle",
+      "description": "InstrumentNozzle",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.InstrumentNozzle"
+        }
+      ],
+      "parent": "nozzle",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "nozzle",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.InstrumentNozzle"
+          }
+        }
+      ]
+    },
+    {
+      "name": "process-nozzle",
+      "description": "ProcessNozzle",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ProcessNozzle"
+        }
+      ],
+      "parent": "nozzle",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "nozzle",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ProcessNozzle"
+          }
+        }
+      ]
+    },
+    {
+      "name": "nozzle-owner",
+      "description": "NozzleOwner",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.NozzleOwner"
+        }
+      ],
+      "parts": [
+        "nozzle"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "nozzle",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.NozzleOwner.Nozzles"
+          }
+        }
+      ]
+    },
+    {
+      "name": "tagged-plant-item",
+      "description": "TaggedPlantItem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.TaggedPlantItem"
+        }
+      ]
+    },
+    {
+      "name": "transmission-driver",
+      "description": "TransmissionDriver",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.TransmissionDriver"
+        }
+      ]
+    },
+    {
+      "name": "transmission-system",
+      "description": "TransmissionSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.TransmissionSystem"
+        }
+      ],
+      "parent": "transmission-driver",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "transmission-driver",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.TransmissionSystem"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "gear-box",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.TransmissionSystem.GearBoxes"
+          }
+        }
+      ],
+      "parts": [
+        "gear-box"
+      ]
+    },
+    {
+      "name": "gear-box",
+      "description": "GearBox",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.GearBox"
+        }
+      ]
+    },
+    {
+      "name": "process-equipment",
+      "description": "ProcessEquipment",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ProcessEquipment"
+        }
+      ],
+      "parts": [
+        "drying-chamber",
+        "motor-as-component",
+        "mount",
+        "spray-nozzle",
+        "transmission-system",
+        "equipment-vent"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "drying-chamber",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ProcessEquipment.DryingChambers"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "motor-as-component",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ProcessEquipment.Motors"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "mount",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ProcessEquipment.Mounts"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "spray-nozzle",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ProcessEquipment.SprayNozzles"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "transmission-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ProcessEquipment.TransmissionSystems"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "equipment-vent",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ProcessEquipment.Vents"
+          }
+        }
+      ]
+    },
+    {
+      "name": "agitator-rotor",
+      "description": "AgitatorRotor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.AgitatorRotor"
+        }
+      ]
+    },
+    {
+      "name": "column-internals-arrangement",
+      "description": "ColumnInternalsArrangement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ColumnInternalsArrangement"
+        }
+      ]
+    },
+    {
+      "name": "column-packings-arrangement",
+      "description": "ColumnPackingsArrangement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ColumnPackingsArrangement"
+        }
+      ],
+      "parent": "column-internals-arrangement",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "column-internals-arrangement",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ColumnPackingsArrangement"
+          }
+        }
+      ]
+    },
+    {
+      "name": "column-section",
+      "description": "ColumnSection",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ColumnSection"
+        }
+      ],
+      "parts": [
+        "column-internals-arrangement"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "column-internals-arrangement",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ColumnSection.Internals"
+          }
+        }
+      ]
+    },
+    {
+      "name": "column-trays-arrangement",
+      "description": "ColumnTraysArrangement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ColumnTraysArrangement"
+        }
+      ],
+      "parent": "column-internals-arrangement",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "column-internals-arrangement",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ColumnTraysArrangement"
+          }
+        }
+      ]
+    },
+    {
+      "name": "tagged-column-section",
+      "description": "TaggedColumnSection",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.TaggedColumnSection"
+        }
+      ]
+    },
+    {
+      "name": "sub-tagged-column-section",
+      "description": "SubTaggedColumnSection",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.SubTaggedColumnSection"
+        }
+      ],
+      "parent": "column-section",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "column-section",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.SubTaggedColumnSection"
+          }
+        }
+      ]
+    },
+    {
+      "name": "displacer",
+      "description": "Displacer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Displacer"
+        }
+      ]
+    },
+    {
+      "name": "filter-unit",
+      "description": "FilterUnit",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.FilterUnit"
+        }
+      ]
+    },
+    {
+      "name": "heat-exchanger-rotor",
+      "description": "HeatExchangerRotor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.HeatExchangerRotor"
+        }
+      ]
+    },
+    {
+      "name": "impeller",
+      "description": "Impeller",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Impeller"
+        }
+      ]
+    },
+    {
+      "name": "mixing-element-assembly",
+      "description": "MixingElementAssembly",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.MixingElementAssembly"
+        }
+      ]
+    },
+    {
+      "name": "mount",
+      "description": "Mount",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Mount"
+        }
+      ]
+    },
+    {
+      "name": "tube-bundle",
+      "description": "TubeBundle",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.TubeBundle"
+        }
+      ]
+    },
+    {
+      "name": "pressure-vessel",
+      "description": "PressureVessel",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.PressureVessel"
+        },
+        {
+          "source": "Wikidata",
+          "version": "2556698663",
+          "licence": "CC0-1.0",
+          "source_id": "Q740460"
+        }
+      ],
+      "parent": "vessel",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "vessel",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.PressureVessel"
+          }
+        }
+      ],
+      "synonyms": [
+        "pressure vessel",
+        "pressurized vessel",
+        "pressurized container",
+        "pressure container"
+      ]
+    },
+    {
+      "name": "silo",
+      "description": "Silo",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Silo"
+        }
+      ],
+      "parent": "vessel",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "vessel",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Silo"
+          }
+        }
+      ]
+    },
+    {
+      "name": "process-column",
+      "description": "ProcessColumn",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ProcessColumn"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ProcessColumn"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "sub-tagged-column-section",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ProcessColumn.ColumnSections"
+          }
+        }
+      ],
+      "parts": [
+        "sub-tagged-column-section"
+      ]
+    },
+    {
+      "name": "air-cooling-system",
+      "description": "AirCoolingSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.AirCoolingSystem"
+        }
+      ],
+      "parent": "heat-exchanger",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "heat-exchanger",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AirCoolingSystem"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "heat-exchanger-rotor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AirCoolingSystem.Rotor"
+          }
+        }
+      ],
+      "parts": [
+        "heat-exchanger-rotor"
+      ]
+    },
+    {
+      "name": "plate-heat-exchanger",
+      "description": "PlateHeatExchanger",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.PlateHeatExchanger"
+        }
+      ],
+      "parent": "heat-exchanger",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "heat-exchanger",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.PlateHeatExchanger"
+          }
+        }
+      ]
+    },
+    {
+      "name": "spiral-heat-exchanger",
+      "description": "SpiralHeatExchanger",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.SpiralHeatExchanger"
+        }
+      ],
+      "parent": "heat-exchanger",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "heat-exchanger",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.SpiralHeatExchanger"
+          }
+        }
+      ]
+    },
+    {
+      "name": "thin-film-evaporator",
+      "description": "ThinFilmEvaporator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ThinFilmEvaporator"
+        }
+      ],
+      "parent": "heat-exchanger",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "heat-exchanger",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ThinFilmEvaporator"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "heat-exchanger-rotor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ThinFilmEvaporator.Rotor"
+          }
+        }
+      ],
+      "parts": [
+        "heat-exchanger-rotor"
+      ]
+    },
+    {
+      "name": "tubular-heat-exchanger",
+      "description": "TubularHeatExchanger",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.TubularHeatExchanger"
+        }
+      ],
+      "parent": "heat-exchanger",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "heat-exchanger",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.TubularHeatExchanger"
+          }
+        }
+      ]
+    },
+    {
+      "name": "heater",
+      "description": "Heater",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Heater"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Heater"
+          }
+        }
+      ]
+    },
+    {
+      "name": "furnace",
+      "description": "Furnace",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Furnace"
+        }
+      ],
+      "parent": "heater",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "heater",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Furnace"
+          }
+        }
+      ]
+    },
+    {
+      "name": "steam-generator",
+      "description": "SteamGenerator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.SteamGenerator"
+        }
+      ],
+      "parent": "heater",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "heater",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.SteamGenerator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "burner",
+      "description": "Burner",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Burner"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Burner"
+          }
+        }
+      ]
+    },
+    {
+      "name": "electric-heater",
+      "description": "ElectricHeater",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ElectricHeater"
+        }
+      ],
+      "parent": "heater",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "heater",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ElectricHeater"
+          }
+        }
+      ]
+    },
+    {
+      "name": "waste-gas-emitter",
+      "description": "WasteGasEmitter",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.WasteGasEmitter"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.WasteGasEmitter"
+          }
+        }
+      ]
+    },
+    {
+      "name": "chimney",
+      "description": "Chimney",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Chimney"
+        }
+      ],
+      "parent": "waste-gas-emitter",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "waste-gas-emitter",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Chimney"
+          }
+        }
+      ]
+    },
+    {
+      "name": "flare",
+      "description": "Flare",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Flare"
+        }
+      ],
+      "parent": "waste-gas-emitter",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "waste-gas-emitter",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Flare"
+          }
+        }
+      ]
+    },
+    {
+      "name": "filter",
+      "description": "Filter",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Filter"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Filter"
+          }
+        }
+      ]
+    },
+    {
+      "name": "liquid-filter",
+      "description": "LiquidFilter",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.LiquidFilter"
+        }
+      ],
+      "parent": "filter",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "filter",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.LiquidFilter"
+          }
+        }
+      ]
+    },
+    {
+      "name": "gas-filter",
+      "description": "GasFilter",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.GasFilter"
+        }
+      ],
+      "parent": "filter",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "filter",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.GasFilter"
+          }
+        }
+      ]
+    },
+    {
+      "name": "mixer",
+      "description": "Mixer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Mixer"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Mixer"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "mixing-element-assembly",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Mixer.MixingElementAssemblies"
+          }
+        }
+      ],
+      "parts": [
+        "mixing-element-assembly"
+      ]
+    },
+    {
+      "name": "static-mixer",
+      "description": "StaticMixer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.StaticMixer"
+        }
+      ],
+      "parent": "mixer",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "mixer",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.StaticMixer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "rotary-mixer",
+      "description": "RotaryMixer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.RotaryMixer"
+        }
+      ],
+      "parent": "mixer",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "mixer",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RotaryMixer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "kneader",
+      "description": "Kneader",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Kneader"
+        }
+      ],
+      "parent": "mixer",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "mixer",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Kneader"
+          }
+        }
+      ]
+    },
+    {
+      "name": "centrifugal-pump",
+      "description": "CentrifugalPump",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.CentrifugalPump"
+        },
+        {
+          "source": "Wikidata",
+          "version": "2545005845",
+          "licence": "CC0-1.0",
+          "source_id": "Q627111"
+        }
+      ],
+      "parent": "pump",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pump",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.CentrifugalPump"
+          }
+        }
+      ],
+      "synonyms": [
+        "centrifugal pump"
+      ]
+    },
+    {
+      "name": "rotary-pump",
+      "description": "RotaryPump",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.RotaryPump"
+        }
+      ],
+      "parent": "pump",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pump",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RotaryPump"
+          }
+        }
+      ]
+    },
+    {
+      "name": "reciprocating-pump",
+      "description": "ReciprocatingPump",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ReciprocatingPump"
+        }
+      ],
+      "parent": "pump",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pump",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ReciprocatingPump"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ejector-pump",
+      "description": "EjectorPump",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.EjectorPump"
+        }
+      ],
+      "parent": "pump",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pump",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.EjectorPump"
+          }
+        }
+      ]
+    },
+    {
+      "name": "air-ejector",
+      "description": "AirEjector",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.AirEjector"
+        }
+      ],
+      "parent": "compressor",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "compressor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AirEjector"
+          }
+        }
+      ]
+    },
+    {
+      "name": "axial-compressor",
+      "description": "AxialCompressor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.AxialCompressor"
+        }
+      ],
+      "parent": "compressor",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "compressor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AxialCompressor"
+          }
+        }
+      ]
+    },
+    {
+      "name": "centrifugal-compressor",
+      "description": "CentrifugalCompressor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.CentrifugalCompressor"
+        }
+      ],
+      "parent": "compressor",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "compressor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.CentrifugalCompressor"
+          }
+        }
+      ]
+    },
+    {
+      "name": "reciprocating-compressor",
+      "description": "ReciprocatingCompressor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ReciprocatingCompressor"
+        }
+      ],
+      "parent": "compressor",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "compressor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ReciprocatingCompressor"
+          }
+        }
+      ]
+    },
+    {
+      "name": "rotary-compressor",
+      "description": "RotaryCompressor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.RotaryCompressor"
+        }
+      ],
+      "parent": "compressor",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "compressor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RotaryCompressor"
+          }
+        }
+      ]
+    },
+    {
+      "name": "stationary-transport-system",
+      "description": "StationaryTransportSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.StationaryTransportSystem"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.StationaryTransportSystem"
+          }
+        }
+      ]
+    },
+    {
+      "name": "conveyor",
+      "description": "Conveyor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Conveyor"
+        }
+      ],
+      "parent": "stationary-transport-system",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "stationary-transport-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Conveyor"
+          }
+        }
+      ]
+    },
+    {
+      "name": "lift",
+      "description": "Lift",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Lift"
+        }
+      ],
+      "parent": "stationary-transport-system",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "stationary-transport-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Lift"
+          }
+        }
+      ]
+    },
+    {
+      "name": "loading-unloading-system",
+      "description": "LoadingUnloadingSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.LoadingUnloadingSystem"
+        }
+      ],
+      "parent": "stationary-transport-system",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "stationary-transport-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.LoadingUnloadingSystem"
+          }
+        }
+      ]
+    },
+    {
+      "name": "mobile-transport-system",
+      "description": "MobileTransportSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.MobileTransportSystem"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.MobileTransportSystem"
+          }
+        }
+      ]
+    },
+    {
+      "name": "forklift-truck",
+      "description": "ForkliftTruck",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ForkliftTruck"
+        }
+      ],
+      "parent": "mobile-transport-system",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "mobile-transport-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ForkliftTruck"
+          }
+        }
+      ]
+    },
+    {
+      "name": "rail-waggon",
+      "description": "RailWaggon",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.RailWaggon"
+        }
+      ],
+      "parent": "mobile-transport-system",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "mobile-transport-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RailWaggon"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ship",
+      "description": "Ship",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Ship"
+        }
+      ],
+      "parent": "mobile-transport-system",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "mobile-transport-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Ship"
+          }
+        }
+      ]
+    },
+    {
+      "name": "transportable-container",
+      "description": "TransportableContainer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.TransportableContainer"
+        }
+      ],
+      "parent": "mobile-transport-system",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "mobile-transport-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.TransportableContainer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "truck",
+      "description": "Truck",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Truck"
+        }
+      ],
+      "parent": "mobile-transport-system",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "mobile-transport-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Truck"
+          }
+        }
+      ]
+    },
+    {
+      "name": "packaging-system",
+      "description": "PackagingSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.PackagingSystem"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.PackagingSystem"
+          }
+        }
+      ]
+    },
+    {
+      "name": "feeder",
+      "description": "Feeder",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Feeder"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Feeder"
+          }
+        }
+      ]
+    },
+    {
+      "name": "spray-nozzle",
+      "description": "SprayNozzle",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.SprayNozzle"
+        }
+      ]
+    },
+    {
+      "name": "blower",
+      "description": "Blower",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Blower"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Blower"
+          }
+        }
+      ]
+    },
+    {
+      "name": "fan",
+      "description": "Fan",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Fan"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Fan"
+          }
+        }
+      ]
+    },
+    {
+      "name": "axial-blower",
+      "description": "AxialBlower",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.AxialBlower"
+        }
+      ],
+      "parent": "blower",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "blower",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AxialBlower"
+          }
+        }
+      ]
+    },
+    {
+      "name": "centrifugal-blower",
+      "description": "CentrifugalBlower",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.CentrifugalBlower"
+        }
+      ],
+      "parent": "blower",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "blower",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.CentrifugalBlower"
+          }
+        }
+      ]
+    },
+    {
+      "name": "axial-fan",
+      "description": "AxialFan",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.AxialFan"
+        }
+      ],
+      "parent": "fan",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "fan",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AxialFan"
+          }
+        }
+      ]
+    },
+    {
+      "name": "radial-fan",
+      "description": "RadialFan",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.RadialFan"
+        }
+      ],
+      "parent": "fan",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "fan",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RadialFan"
+          }
+        }
+      ]
+    },
+    {
+      "name": "screw",
+      "description": "Screw",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Screw"
+        }
+      ]
+    },
+    {
+      "name": "extruder",
+      "description": "Extruder",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Extruder"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Extruder"
+          }
+        }
+      ]
+    },
+    {
+      "name": "rotating-extruder",
+      "description": "RotatingExtruder",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.RotatingExtruder"
+        }
+      ],
+      "parent": "extruder",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "extruder",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RotatingExtruder"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "screw",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RotatingExtruder.Screws"
+          }
+        }
+      ],
+      "parts": [
+        "screw"
+      ]
+    },
+    {
+      "name": "reciprocating-extruder",
+      "description": "ReciprocatingExtruder",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ReciprocatingExtruder"
+        }
+      ],
+      "parent": "extruder",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "extruder",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ReciprocatingExtruder"
+          }
+        }
+      ]
+    },
+    {
+      "name": "agglomerator",
+      "description": "Agglomerator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Agglomerator"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Agglomerator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "briquetting-roller",
+      "description": "BriquettingRoller",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.BriquettingRoller"
+        }
+      ]
+    },
+    {
+      "name": "rotating-pressure-agglomerator",
+      "description": "RotatingPressureAgglomerator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.RotatingPressureAgglomerator"
+        }
+      ],
+      "parent": "agglomerator",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "agglomerator",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RotatingPressureAgglomerator"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "briquetting-roller",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RotatingPressureAgglomerator.BriquettingRollers"
+          }
+        }
+      ],
+      "parts": [
+        "briquetting-roller"
+      ]
+    },
+    {
+      "name": "reciprocating-pressure-agglomerator",
+      "description": "ReciprocatingPressureAgglomerator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ReciprocatingPressureAgglomerator"
+        }
+      ],
+      "parent": "agglomerator",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "agglomerator",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ReciprocatingPressureAgglomerator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pelletizer-disc",
+      "description": "PelletizerDisc",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.PelletizerDisc"
+        }
+      ]
+    },
+    {
+      "name": "rotating-growth-agglomerator",
+      "description": "RotatingGrowthAgglomerator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.RotatingGrowthAgglomerator"
+        }
+      ],
+      "parent": "agglomerator",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "agglomerator",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RotatingGrowthAgglomerator"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "pelletizer-disc",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RotatingGrowthAgglomerator.PelletizerDisc"
+          }
+        }
+      ],
+      "parts": [
+        "pelletizer-disc"
+      ]
+    },
+    {
+      "name": "mill",
+      "description": "Mill",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Mill"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Mill"
+          }
+        }
+      ]
+    },
+    {
+      "name": "crusher",
+      "description": "Crusher",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Crusher"
+        }
+      ],
+      "parent": "mill",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "mill",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Crusher"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "crusher-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Crusher.CrusherElements"
+          }
+        }
+      ],
+      "parts": [
+        "crusher-element"
+      ]
+    },
+    {
+      "name": "crusher-element",
+      "description": "CrusherElement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.CrusherElement"
+        }
+      ]
+    },
+    {
+      "name": "grinder",
+      "description": "Grinder",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Grinder"
+        }
+      ],
+      "parent": "mill",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "mill",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Grinder"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "grinding-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Grinder.GrindingElements"
+          }
+        }
+      ],
+      "parts": [
+        "grinding-element"
+      ]
+    },
+    {
+      "name": "grinding-element",
+      "description": "GrindingElement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.GrindingElement"
+        }
+      ]
+    },
+    {
+      "name": "filtering-centrifuge-drum",
+      "description": "FilteringCentrifugeDrum",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.FilteringCentrifugeDrum"
+        }
+      ]
+    },
+    {
+      "name": "filtering-centrifuge",
+      "description": "FilteringCentrifuge",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.FilteringCentrifuge"
+        }
+      ],
+      "parent": "centrifuge",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "centrifuge",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.FilteringCentrifuge"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "filtering-centrifuge-drum",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.FilteringCentrifuge.FilteringCentrifugeDrum"
+          }
+        }
+      ],
+      "parts": [
+        "filtering-centrifuge-drum"
+      ]
+    },
+    {
+      "name": "sedimental-centrifuge",
+      "description": "SedimentalCentrifuge",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.SedimentalCentrifuge"
+        }
+      ],
+      "parent": "centrifuge",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "centrifuge",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.SedimentalCentrifuge"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "sedimental-centrifuge-drum",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.SedimentalCentrifuge.SedimentalCentrifugeDrum"
+          }
+        }
+      ],
+      "parts": [
+        "sedimental-centrifuge-drum"
+      ]
+    },
+    {
+      "name": "sedimental-centrifuge-drum",
+      "description": "SedimentalCentrifugeDrum",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.SedimentalCentrifugeDrum"
+        }
+      ]
+    },
+    {
+      "name": "drying-chamber",
+      "description": "DryingChamber",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.DryingChamber"
+        }
+      ]
+    },
+    {
+      "name": "dryer",
+      "description": "Dryer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Dryer"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Dryer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "convection-dryer",
+      "description": "ConvectionDryer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ConvectionDryer"
+        }
+      ],
+      "parent": "dryer",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "dryer",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ConvectionDryer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "heated-surface-dryer",
+      "description": "HeatedSurfaceDryer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.HeatedSurfaceDryer"
+        }
+      ],
+      "parent": "dryer",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "dryer",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.HeatedSurfaceDryer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "separator",
+      "description": "Separator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Separator"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Separator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "electrical-separator",
+      "description": "ElectricalSeparator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ElectricalSeparator"
+        }
+      ],
+      "parent": "separator",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "separator",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ElectricalSeparator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "gravitational-separator",
+      "description": "GravitationalSeparator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.GravitationalSeparator"
+        }
+      ],
+      "parent": "separator",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "separator",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.GravitationalSeparator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "mechanical-separator",
+      "description": "MechanicalSeparator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.MechanicalSeparator"
+        }
+      ],
+      "parent": "separator",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "separator",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.MechanicalSeparator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "scrubbing-separator",
+      "description": "ScrubbingSeparator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ScrubbingSeparator"
+        }
+      ],
+      "parent": "separator",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "separator",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ScrubbingSeparator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cooling-tower",
+      "description": "CoolingTower",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.CoolingTower"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.CoolingTower"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cooling-tower-rotor",
+      "description": "CoolingTowerRotor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.CoolingTowerRotor"
+        }
+      ]
+    },
+    {
+      "name": "dry-cooling-tower",
+      "description": "DryCoolingTower",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.DryCoolingTower"
+        }
+      ],
+      "parent": "cooling-tower",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "cooling-tower",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.DryCoolingTower"
+          }
+        }
+      ]
+    },
+    {
+      "name": "spray-cooler",
+      "description": "SprayCooler",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.SprayCooler"
+        }
+      ],
+      "parent": "cooling-tower",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "cooling-tower",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.SprayCooler"
+          }
+        }
+      ]
+    },
+    {
+      "name": "wet-cooling-tower",
+      "description": "WetCoolingTower",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.WetCoolingTower"
+        }
+      ],
+      "parent": "cooling-tower",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "cooling-tower",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.WetCoolingTower"
+          }
+        }
+      ]
+    },
+    {
+      "name": "sieve-element",
+      "description": "SieveElement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.SieveElement"
+        }
+      ]
+    },
+    {
+      "name": "sieve",
+      "description": "Sieve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Sieve"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Sieve"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "sieve-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Sieve.SieveElements"
+          }
+        }
+      ],
+      "parts": [
+        "sieve-element"
+      ]
+    },
+    {
+      "name": "revolving-sieve",
+      "description": "RevolvingSieve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.RevolvingSieve"
+        }
+      ],
+      "parent": "sieve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "sieve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.RevolvingSieve"
+          }
+        }
+      ]
+    },
+    {
+      "name": "stationary-sieve",
+      "description": "StationarySieve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.StationarySieve"
+        }
+      ],
+      "parent": "sieve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "sieve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.StationarySieve"
+          }
+        }
+      ]
+    },
+    {
+      "name": "vibrating-sieve",
+      "description": "VibratingSieve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.VibratingSieve"
+        }
+      ],
+      "parent": "sieve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "sieve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.VibratingSieve"
+          }
+        }
+      ]
+    },
+    {
+      "name": "weigher",
+      "description": "Weigher",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Weigher"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Weigher"
+          }
+        }
+      ]
+    },
+    {
+      "name": "batch-weigher",
+      "description": "BatchWeigher",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.BatchWeigher"
+        }
+      ],
+      "parent": "weigher",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "weigher",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.BatchWeigher"
+          }
+        }
+      ]
+    },
+    {
+      "name": "continuous-weigher",
+      "description": "ContinuousWeigher",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ContinuousWeigher"
+        }
+      ],
+      "parent": "weigher",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "weigher",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ContinuousWeigher"
+          }
+        }
+      ]
+    },
+    {
+      "name": "motor",
+      "description": "Motor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Motor"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Motor"
+          }
+        }
+      ]
+    },
+    {
+      "name": "alternating-current-motor",
+      "description": "AlternatingCurrentMotor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.AlternatingCurrentMotor"
+        }
+      ],
+      "parent": "motor",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "motor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AlternatingCurrentMotor"
+          }
+        }
+      ]
+    },
+    {
+      "name": "combustion-engine",
+      "description": "CombustionEngine",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.CombustionEngine"
+        }
+      ],
+      "parent": "motor",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "motor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.CombustionEngine"
+          }
+        }
+      ]
+    },
+    {
+      "name": "direct-current-motor",
+      "description": "DirectCurrentMotor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.DirectCurrentMotor"
+        }
+      ],
+      "parent": "motor",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "motor",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.DirectCurrentMotor"
+          }
+        }
+      ]
+    },
+    {
+      "name": "motor-as-component",
+      "description": "MotorAsComponent",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.MotorAsComponent"
+        }
+      ],
+      "parent": "transmission-driver",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "transmission-driver",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.MotorAsComponent"
+          }
+        }
+      ]
+    },
+    {
+      "name": "alternating-current-motor-as-component",
+      "description": "AlternatingCurrentMotorAsComponent",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.AlternatingCurrentMotorAsComponent"
+        }
+      ],
+      "parent": "motor-as-component",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "motor-as-component",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AlternatingCurrentMotorAsComponent"
+          }
+        }
+      ]
+    },
+    {
+      "name": "combustion-engine-as-component",
+      "description": "CombustionEngineAsComponent",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.CombustionEngineAsComponent"
+        }
+      ],
+      "parent": "motor-as-component",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "motor-as-component",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.CombustionEngineAsComponent"
+          }
+        }
+      ]
+    },
+    {
+      "name": "direct-current-motor-as-component",
+      "description": "DirectCurrentMotorAsComponent",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.DirectCurrentMotorAsComponent"
+        }
+      ],
+      "parent": "motor-as-component",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "motor-as-component",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.DirectCurrentMotorAsComponent"
+          }
+        }
+      ]
+    },
+    {
+      "name": "electric-generator",
+      "description": "ElectricGenerator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.ElectricGenerator"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ElectricGenerator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "alternating-current-generator",
+      "description": "AlternatingCurrentGenerator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.AlternatingCurrentGenerator"
+        }
+      ],
+      "parent": "electric-generator",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "electric-generator",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AlternatingCurrentGenerator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "direct-current-generator",
+      "description": "DirectCurrentGenerator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.DirectCurrentGenerator"
+        }
+      ],
+      "parent": "electric-generator",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "electric-generator",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.DirectCurrentGenerator"
+          }
+        }
+      ]
+    },
+    {
+      "name": "turbine",
+      "description": "Turbine",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Turbine"
+        }
+      ],
+      "parent": "process-equipment",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-equipment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Turbine"
+          }
+        }
+      ]
+    },
+    {
+      "name": "gas-turbine",
+      "description": "GasTurbine",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.GasTurbine"
+        }
+      ],
+      "parent": "turbine",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "turbine",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.GasTurbine"
+          }
+        }
+      ]
+    },
+    {
+      "name": "steam-turbine",
+      "description": "SteamTurbine",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.SteamTurbine"
+        }
+      ],
+      "parent": "turbine",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "turbine",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.SteamTurbine"
+          }
+        }
+      ]
+    },
+    {
+      "name": "vent",
+      "description": "Vent",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Vent"
+        }
+      ]
+    },
+    {
+      "name": "equipment-vent",
+      "description": "EquipmentVent",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.EquipmentVent"
+        }
+      ],
+      "parent": "vent",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "vent",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.EquipmentVent"
+          }
+        }
+      ]
+    },
+    {
+      "name": "machinery-equipment",
+      "description": "IMachineryEquipmentType",
+      "provenance": [
+        {
+          "source": "Machinery",
+          "version": "1.04.2",
+          "licence": "MIT",
+          "source_id": "http://opcfoundation.org/UA/Machinery/#ns=1;i=1007"
+        }
+      ],
+      "can_have": [
+        "equipment-life"
+      ],
+      "draft_rules": [
+        {
+          "field": "can_have",
+          "target": "equipment-life",
+          "status": "draft",
+          "provenance": {
+            "source": "Machinery",
+            "version": "1.04.2",
+            "licence": "MIT",
+            "source_id": "http://opcfoundation.org/UA/Machinery/#ns=1;i=6109"
+          }
+        }
+      ]
     }
   ],
   "signal_properties": [
     {
       "name": "level",
       "description": "How full a tank or vessel is.",
-      "synonyms": ["lvl"],
-      "isa_letter": "L"
+      "synonyms": [
+        "lvl"
+      ],
+      "isa_letter": "L",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/level",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15137"
+        }
+      ]
     },
     {
       "name": "temperature",
       "description": "How hot or cold the material or equipment is.",
-      "synonyms": ["temp"],
-      "isa_letter": "T"
+      "synonyms": [
+        "temp"
+      ],
+      "isa_letter": "T",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/temperature",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Temperature"
+        }
+      ]
     },
     {
       "name": "pressure",
       "description": "Force per area in a vessel or pipe.",
-      "synonyms": ["press", "pres"],
-      "isa_letter": "P"
+      "synonyms": [
+        "press",
+        "pres"
+      ],
+      "isa_letter": "P",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/pressure",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Pressure"
+        }
+      ]
     },
     {
       "name": "flow",
       "description": "Amount of material passing a point per unit of time.",
-      "isa_letter": "F"
+      "isa_letter": "F",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/flow",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
     },
     {
       "name": "speed",
       "description": "How fast a machine turns or moves.",
-      "synonyms": ["rpm"],
-      "isa_letter": "S"
+      "synonyms": [
+        "rpm"
+      ],
+      "isa_letter": "S",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/speed",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15189"
+        }
+      ]
     },
     {
       "name": "position",
       "description": "Where a movable part is, such as how far a valve is open.",
-      "synonyms": ["pos"],
-      "isa_letter": "Z"
+      "synonyms": [
+        "pos"
+      ],
+      "isa_letter": "Z",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/position",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
     },
     {
       "name": "state",
       "description": "A discrete condition, such as on, off, open, closed or running.",
-      "synonyms": ["running", "on", "off", "open", "closed"]
+      "synonyms": [
+        "running",
+        "on",
+        "off",
+        "open",
+        "closed"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/state",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
     },
     {
       "name": "analysis",
       "description": "A measured composition or quality value that has no more specific property here.",
-      "isa_letter": "A"
+      "isa_letter": "A",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/analysis",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
     },
     {
       "name": "ph",
       "description": "Acidity or alkalinity of a liquid.",
-      "parent": "analysis"
+      "parent": "analysis",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/ph",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
     },
     {
       "name": "conductivity",
       "description": "How well a liquid carries electric current.",
       "parent": "analysis",
-      "synonyms": ["cond"]
+      "synonyms": [
+        "cond"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/conductivity",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
     },
     {
       "name": "weight",
       "description": "Mass of the contents or of a load.",
-      "isa_letter": "W"
+      "isa_letter": "W",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/weight",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
     },
     {
       "name": "power",
-      "description": "Rate of using or delivering energy."
+      "description": "Rate of using or delivering energy.",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/power",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Power"
+        }
+      ]
     },
     {
       "name": "energy",
-      "description": "Total energy used or delivered over time."
+      "description": "Total energy used or delivered over time.",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/energy",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Energy"
+        }
+      ]
     },
     {
       "name": "count",
-      "description": "A number of items or events."
+      "description": "A number of items or events.",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/count",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "name": "voltage",
+      "description": "Electrical potential difference, such as a bus or supply voltage.",
+      "synonyms": [
+        "volt",
+        "volts",
+        "volt-age"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/voltage",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Voltage"
+        }
+      ]
+    },
+    {
+      "name": "frequency",
+      "description": "How often something repeats per second, such as a supply or drive frequency.",
+      "synonyms": [
+        "freq"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/frequency",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Frequency"
+        }
+      ]
+    },
+    {
+      "name": "duration",
+      "description": "A length of time, such as a run time or operating hours.",
+      "synonyms": [
+        "runtime",
+        "run-time",
+        "hours"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "signal_properties/duration",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Time"
+        }
+      ]
+    },
+    {
+      "name": "ambient-humidity",
+      "description": "AmbientHumidity",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15099"
+        }
+      ]
+    },
+    {
+      "name": "ambient-temperature",
+      "description": "AmbientTemperature",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15101"
+        }
+      ]
+    },
+    {
+      "name": "axial-load-of-pump-rotor",
+      "description": "AxialLoadOfPumpRotor",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15103"
+        }
+      ]
+    },
+    {
+      "name": "axial-rotor-position",
+      "description": "AxialRotorPosition",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15105"
+        }
+      ]
+    },
+    {
+      "name": "back-pressure",
+      "description": "BackPressure",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15107"
+        }
+      ]
+    },
+    {
+      "name": "bearing-temperature",
+      "description": "BearingTemperature",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15109"
+        }
+      ]
+    },
+    {
+      "name": "clearance-flow",
+      "description": "ClearanceFlow",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15111"
+        }
+      ]
+    },
+    {
+      "name": "coolant-temperature",
+      "description": "CoolantTemperature",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15113"
+        }
+      ]
+    },
+    {
+      "name": "density",
+      "description": "Density",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15115"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Density"
+        }
+      ]
+    },
+    {
+      "name": "differential-pressure",
+      "description": "DifferentialPressure",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15117"
+        }
+      ]
+    },
+    {
+      "name": "dynamic-viscosity",
+      "description": "DynamicViscosity",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15119"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/DynamicViscosity"
+        }
+      ]
+    },
+    {
+      "name": "electronic-temperature",
+      "description": "ElectronicTemperature",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15121"
+        }
+      ]
+    },
+    {
+      "name": "fluid-temperature",
+      "description": "FluidTemperature",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15123"
+        }
+      ]
+    },
+    {
+      "name": "housing-temperature",
+      "description": "HousingTemperature",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15125"
+        }
+      ]
+    },
+    {
+      "name": "hydraulic-efficiency",
+      "description": "HydraulicEfficiency",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15127"
+        }
+      ]
+    },
+    {
+      "name": "inlet-pressure-of-the-installation",
+      "description": "InletPressureOfTheInstallation",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15129"
+        }
+      ]
+    },
+    {
+      "name": "installation-total-head",
+      "description": "InstallationTotalHead",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15131"
+        }
+      ]
+    },
+    {
+      "name": "kinematic-viscosity",
+      "description": "KinematicViscosity",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15133"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/KinematicViscosity"
+        }
+      ]
+    },
+    {
+      "name": "leakage-rate-of-flow",
+      "description": "LeakageRateOfFlow",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15135"
+        }
+      ]
+    },
+    {
+      "name": "lubricating-oil-consumption",
+      "description": "LubricatingOilConsumption",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15139"
+        }
+      ]
+    },
+    {
+      "name": "lubricating-oil-pressure",
+      "description": "LubricatingOilPressure",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15141"
+        }
+      ]
+    },
+    {
+      "name": "mass-flow-rate",
+      "description": "MassFlow",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15143"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/MassFlowRate"
+        }
+      ]
+    },
+    {
+      "name": "mean-velocity-at-throat",
+      "description": "MeanVelocityAtThroat",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15145"
+        }
+      ]
+    },
+    {
+      "name": "mechanical-efficiency",
+      "description": "MechanicalEfficiency",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15147"
+        }
+      ]
+    },
+    {
+      "name": "net-positive-inlet-pressure",
+      "description": "NetPositiveInletPressure",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15149"
+        }
+      ]
+    },
+    {
+      "name": "net-positive-suction-head",
+      "description": "NetPositiveSuctionHead",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15151"
+        }
+      ]
+    },
+    {
+      "name": "number-of-starts",
+      "description": "NumberOfStarts",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15153"
+        }
+      ]
+    },
+    {
+      "name": "outlet-pressure-of-the-installation",
+      "description": "OutletPressureOfTheInstallation",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15155"
+        }
+      ]
+    },
+    {
+      "name": "overall-efficiency",
+      "description": "OverallEfficiency",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15157"
+        }
+      ]
+    },
+    {
+      "name": "power-loss-due-to-internal-leakage",
+      "description": "PowerLossDueToInternalLeakage",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15159"
+        }
+      ]
+    },
+    {
+      "name": "process-pressure",
+      "description": "ProcessPressure",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15161"
+        }
+      ]
+    },
+    {
+      "name": "pump-efficiency",
+      "description": "PumpEfficiency",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15163"
+        }
+      ]
+    },
+    {
+      "name": "pump-humidity",
+      "description": "PumpHumidity",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15165"
+        }
+      ]
+    },
+    {
+      "name": "pump-power-input",
+      "description": "PumpPowerInput",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15167"
+        }
+      ]
+    },
+    {
+      "name": "pump-power-output",
+      "description": "PumpPowerOutput",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15169"
+        }
+      ]
+    },
+    {
+      "name": "pump-temperature",
+      "description": "PumpTemperature",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15171"
+        }
+      ]
+    },
+    {
+      "name": "pump-total-head",
+      "description": "PumpTotalHead",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15173"
+        }
+      ]
+    },
+    {
+      "name": "radial-load-of-pump-rotor",
+      "description": "RadialLoadOfPumpRotor",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15175"
+        }
+      ]
+    },
+    {
+      "name": "sound-energy",
+      "description": "SoundEnergy",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15177"
+        }
+      ]
+    },
+    {
+      "name": "sound-energy-level",
+      "description": "SoundEnergyLevel",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15179"
+        }
+      ]
+    },
+    {
+      "name": "sound-power",
+      "description": "SoundPower",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15181"
+        }
+      ]
+    },
+    {
+      "name": "sound-power-level",
+      "description": "SoundPowerLevel",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15183"
+        }
+      ]
+    },
+    {
+      "name": "sound-pressure",
+      "description": "SoundPressure",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15185"
+        }
+      ]
+    },
+    {
+      "name": "sound-pressure-level",
+      "description": "SoundPressureLevel",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15187"
+        }
+      ]
+    },
+    {
+      "name": "throughput",
+      "description": "Throughput",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15191"
+        }
+      ]
+    },
+    {
+      "name": "total-head-at-inlet-area-of-the-installation",
+      "description": "TotalHeadAtInletAreaOfTheInstallation",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15193"
+        }
+      ]
+    },
+    {
+      "name": "total-head-at-outlet-area-of-the-installation",
+      "description": "TotalHeadAtOutletAreaOfTheInstallation",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15195"
+        }
+      ]
+    },
+    {
+      "name": "volumetric-efficiency",
+      "description": "VolumetricEfficiency",
+      "provenance": [
+        {
+          "source": "Pumps",
+          "version": "1.0.0",
+          "licence": "OPC Foundation MIT License 1.00",
+          "source_id": "http://opcfoundation.org/UA/Pumps/#ns=1;i=15197"
+        }
+      ]
+    },
+    {
+      "name": "equipment-life",
+      "description": "EquipmentLife",
+      "provenance": [
+        {
+          "source": "Machinery",
+          "version": "1.04.2",
+          "licence": "MIT",
+          "source_id": "http://opcfoundation.org/UA/Machinery/#ns=1;i=6109"
+        }
+      ]
+    },
+    {
+      "name": "acceleration",
+      "description": "Acceleration",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Acceleration"
+        }
+      ]
+    },
+    {
+      "name": "electric-current",
+      "description": "Electric Current",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/ElectricCurrent"
+        }
+      ]
+    },
+    {
+      "name": "length",
+      "description": "Length",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Length"
+        }
+      ]
+    },
+    {
+      "name": "mass",
+      "description": "Mass",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Mass"
+        }
+      ]
+    },
+    {
+      "name": "torque",
+      "description": "Torque",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Torque"
+        }
+      ]
+    },
+    {
+      "name": "velocity",
+      "description": "Velocity",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Velocity"
+        }
+      ]
+    },
+    {
+      "name": "volume",
+      "description": "Volume",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/Volume"
+        }
+      ]
+    },
+    {
+      "name": "volume-flow-rate",
+      "description": "Volume Flow Rate",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/quantitykind/VolumeFlowRate"
+        }
+      ]
     }
   ],
   "units": [
-    { "code": "degC", "display": "°C", "measures": "temperature" },
-    { "code": "degF", "display": "°F", "measures": "temperature" },
-    { "code": "K", "display": "K", "measures": "temperature" },
-    { "code": "bar", "display": "bar", "measures": "pressure" },
-    { "code": "mbar", "display": "mbar", "measures": "pressure" },
-    { "code": "barg", "display": "barg", "measures": "pressure" },
-    { "code": "Pa", "display": "Pa", "measures": "pressure" },
-    { "code": "kPa", "display": "kPa", "measures": "pressure" },
-    { "code": "MPa", "display": "MPa", "measures": "pressure" },
-    { "code": "psi", "display": "psi", "measures": "pressure" },
-    { "code": "m3/h", "display": "m³/h", "measures": "flow" },
-    { "code": "m3/s", "display": "m³/s", "measures": "flow" },
-    { "code": "l/min", "display": "l/min", "measures": "flow" },
-    { "code": "l/h", "display": "l/h", "measures": "flow" },
-    { "code": "l/s", "display": "l/s", "measures": "flow" },
-    { "code": "kg/h", "display": "kg/h", "measures": "flow" },
-    { "code": "t/h", "display": "t/h", "measures": "flow" },
-    { "code": "gpm", "display": "gpm", "measures": "flow" },
-    { "code": "rpm", "display": "rpm", "measures": "speed" },
-    { "code": "rad/s", "display": "rad/s", "measures": "speed" },
-    { "code": "kg", "display": "kg", "measures": "weight" },
-    { "code": "g", "display": "g", "measures": "weight" },
-    { "code": "t", "display": "t", "measures": "weight" },
-    { "code": "pH", "display": "pH", "measures": "ph" },
-    { "code": "W", "display": "W", "measures": "power" },
-    { "code": "kW", "display": "kW", "measures": "power" },
-    { "code": "MW", "display": "MW", "measures": "power" },
-    { "code": "kWh", "display": "kWh", "measures": "energy" },
-    { "code": "MWh", "display": "MWh", "measures": "energy" },
-    { "code": "uS/cm", "display": "µS/cm", "measures": "conductivity" },
-    { "code": "mS/cm", "display": "mS/cm", "measures": "conductivity" },
-    { "code": "pct", "display": "%" },
-    { "code": "m", "display": "m" },
-    { "code": "mm", "display": "mm" },
-    { "code": "s", "display": "s" },
-    { "code": "min", "display": "min" },
-    { "code": "h", "display": "h" }
+    {
+      "code": "degC",
+      "display": "°C",
+      "measures": "temperature",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/degC",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/DEG_C"
+        }
+      ]
+    },
+    {
+      "code": "degF",
+      "display": "°F",
+      "measures": "temperature",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/degF",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "K",
+      "display": "K",
+      "measures": "temperature",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/K",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/K"
+        }
+      ]
+    },
+    {
+      "code": "bar",
+      "display": "bar",
+      "measures": "pressure",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/bar",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/BAR"
+        }
+      ]
+    },
+    {
+      "code": "mbar",
+      "display": "mbar",
+      "measures": "pressure",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/mbar",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/MilliBAR"
+        }
+      ]
+    },
+    {
+      "code": "barg",
+      "display": "barg",
+      "measures": "pressure",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/barg",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "Pa",
+      "display": "Pa",
+      "measures": "pressure",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/Pa",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/PA"
+        }
+      ]
+    },
+    {
+      "code": "kPa",
+      "display": "kPa",
+      "measures": "pressure",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/kPa",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/KiloPA"
+        }
+      ]
+    },
+    {
+      "code": "MPa",
+      "display": "MPa",
+      "measures": "pressure",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/MPa",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/MegaPA"
+        }
+      ]
+    },
+    {
+      "code": "psi",
+      "display": "psi",
+      "measures": "pressure",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/psi",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "m3/h",
+      "display": "m³/h",
+      "measures": "flow",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/m3/h",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "m3/s",
+      "display": "m³/s",
+      "measures": "flow",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/m3/s",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/M3-PER-SEC"
+        }
+      ]
+    },
+    {
+      "code": "l/min",
+      "display": "l/min",
+      "measures": "flow",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/l/min",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "l/h",
+      "display": "l/h",
+      "measures": "flow",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/l/h",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "l/s",
+      "display": "l/s",
+      "measures": "flow",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/l/s",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/L-PER-SEC"
+        }
+      ]
+    },
+    {
+      "code": "kg/h",
+      "display": "kg/h",
+      "measures": "flow",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/kg/h",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "t/h",
+      "display": "t/h",
+      "measures": "flow",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/t/h",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "gpm",
+      "display": "gpm",
+      "measures": "flow",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/gpm",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "rpm",
+      "display": "rpm",
+      "measures": "speed",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/rpm",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "rad/s",
+      "display": "rad/s",
+      "measures": "speed",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/rad/s",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "kg",
+      "display": "kg",
+      "measures": "weight",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/kg",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/KiloGM"
+        }
+      ]
+    },
+    {
+      "code": "g",
+      "display": "g",
+      "measures": "weight",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/g",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/GM"
+        }
+      ]
+    },
+    {
+      "code": "t",
+      "display": "t",
+      "measures": "weight",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/t",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "pH",
+      "display": "pH",
+      "measures": "ph",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/pH",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "W",
+      "display": "W",
+      "measures": "power",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/W",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/W"
+        }
+      ]
+    },
+    {
+      "code": "kW",
+      "display": "kW",
+      "measures": "power",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/kW",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/KiloW"
+        }
+      ]
+    },
+    {
+      "code": "MW",
+      "display": "MW",
+      "measures": "power",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/MW",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/MegaW"
+        }
+      ]
+    },
+    {
+      "code": "kWh",
+      "display": "kWh",
+      "measures": "energy",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/kWh",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "MWh",
+      "display": "MWh",
+      "measures": "energy",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/MWh",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "uS/cm",
+      "display": "µS/cm",
+      "measures": "conductivity",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/uS/cm",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "mS/cm",
+      "display": "mS/cm",
+      "measures": "conductivity",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/mS/cm",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "pct",
+      "display": "%",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/pct",
+          "version": "0.1",
+          "licence": "project-owned"
+        }
+      ]
+    },
+    {
+      "code": "m",
+      "display": "m",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/m",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/M"
+        }
+      ]
+    },
+    {
+      "code": "mm",
+      "display": "mm",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/mm",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/MilliM"
+        }
+      ]
+    },
+    {
+      "code": "s",
+      "display": "s",
+      "measures": "duration",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/s",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/SEC"
+        }
+      ]
+    },
+    {
+      "code": "min",
+      "display": "min",
+      "measures": "duration",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/min",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/MIN"
+        }
+      ]
+    },
+    {
+      "code": "h",
+      "display": "h",
+      "measures": "duration",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/h",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/HR"
+        }
+      ]
+    },
+    {
+      "code": "V",
+      "display": "V",
+      "measures": "voltage",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/V",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/V"
+        }
+      ]
+    },
+    {
+      "code": "Hz",
+      "display": "Hz",
+      "measures": "frequency",
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "units/Hz",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/HZ"
+        }
+      ]
+    },
+    {
+      "code": "A",
+      "display": "A",
+      "measures": "electric-current",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/A"
+        }
+      ]
+    },
+    {
+      "code": "mA",
+      "display": "mA",
+      "measures": "electric-current",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/MilliA"
+        }
+      ]
+    },
+    {
+      "code": "kV",
+      "display": "kV",
+      "measures": "voltage",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/KiloV"
+        }
+      ]
+    },
+    {
+      "code": "J",
+      "display": "J",
+      "measures": "energy",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/J"
+        }
+      ]
+    },
+    {
+      "code": "kJ",
+      "display": "kJ",
+      "measures": "energy",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/KiloJ"
+        }
+      ]
+    },
+    {
+      "code": "cm",
+      "display": "cm",
+      "measures": "length",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/CentiM"
+        }
+      ]
+    },
+    {
+      "code": "m²",
+      "display": "m²",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/M2"
+        }
+      ]
+    },
+    {
+      "code": "m³",
+      "display": "m³",
+      "measures": "volume",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/M3"
+        }
+      ]
+    },
+    {
+      "code": "L",
+      "display": "L",
+      "measures": "volume",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/L"
+        }
+      ]
+    },
+    {
+      "code": "kHz",
+      "display": "kHz",
+      "measures": "frequency",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/KiloHZ"
+        }
+      ]
+    },
+    {
+      "code": "kg/s",
+      "display": "kg/s",
+      "measures": "mass-flow-rate",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/KiloGM-PER-SEC"
+        }
+      ]
+    },
+    {
+      "code": "m/s",
+      "display": "m/s",
+      "measures": "velocity",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/M-PER-SEC"
+        }
+      ]
+    },
+    {
+      "code": "m/s²",
+      "display": "m/s²",
+      "measures": "acceleration",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/M-PER-SEC2"
+        }
+      ]
+    },
+    {
+      "code": "N·m",
+      "display": "N·m",
+      "measures": "torque",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/N-M"
+        }
+      ]
+    },
+    {
+      "code": "Pa·s",
+      "display": "Pa·s",
+      "measures": "dynamic-viscosity",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/PA-SEC"
+        }
+      ]
+    },
+    {
+      "code": "kg/m³",
+      "display": "kg/m³",
+      "measures": "density",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/KiloGM-PER-M3"
+        }
+      ]
+    },
+    {
+      "code": "m²/s",
+      "display": "m²/s",
+      "measures": "kinematic-viscosity",
+      "provenance": [
+        {
+          "source": "QUDT",
+          "version": "3.5.4",
+          "licence": "CC-BY-4.0",
+          "source_id": "http://qudt.org/vocab/unit/M2-PER-SEC"
+        }
+      ]
+    }
   ]
 }

@@ -31,6 +31,20 @@ pub struct Derivation {
     /// Explicitly excluded types; exclusion never removes remote data.
     #[serde(default)]
     pub exclude: Vec<String>,
+    /// Current tables with real foreign keys, and per-kind views, when wanted.
+    #[serde(default)]
+    pub current: Option<crate::current::Policy>,
+}
+/// An entity's shape digest, as table names carry it (the policy's number of characters).
+pub(crate) fn shape(definition: &Definition, policy: &Derivation) -> Result<String, Error> {
+    use sha2::{Digest, Sha256};
+    let digest = kyubi_fs::hex::encode(&Sha256::digest(
+        serde_json::to_vec(definition).map_err(crate::failure)?,
+    ));
+    Ok(digest
+        .get(..policy.shape_chars.get())
+        .ok_or_else(|| Error::Detail("Shape digest length exceeds digest".into()))?
+        .to_owned())
 }
 impl Layout {
     /// Derive each declared type; optional layout entries rename or select its columns.
@@ -44,14 +58,7 @@ impl Layout {
             if policy.exclude.contains(entity) {
                 continue;
             }
-            use sha2::{Digest, Sha256};
-            let digest = kyubi_fs::hex::encode(&Sha256::digest(
-                serde_json::to_vec(definition).map_err(crate::failure)?,
-            ));
-            let shape = digest
-                .get(..policy.shape_chars.get())
-                .ok_or_else(|| Error::Detail("Shape digest length exceeds digest".into()))?
-                .to_owned();
+            let shape = shape(definition, policy)?;
             let bindings = BTreeMap::from([
                 ("shape".into(), shape.clone()),
                 ("table".into(), "{table}".into()),
@@ -138,6 +145,16 @@ impl Layout {
                 denormalization,
             });
         }
+        output.current = match &policy.current {
+            Some(current) => crate::current::project(
+                current,
+                policy,
+                schema,
+                self.context_root.as_deref(),
+                crate::current::point_type(self).as_deref(),
+            )?,
+            None => Vec::new(),
+        };
         crate::context_layout::validate(&output)?;
         Ok(output)
     }

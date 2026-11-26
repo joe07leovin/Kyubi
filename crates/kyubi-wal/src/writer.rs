@@ -70,9 +70,9 @@ pub struct Published {
     pub segment_bytes: Option<u64>,
     /// The durable head.
     pub head: Option<ChainHead>,
-    /// Every segment, with its durable length.
-    pub segments: Vec<SegmentInfo>,
-    /// The sparse index over durable envelopes.
+    /// Every segment, with its durable length; a copy shares the closed ones (audit N09).
+    pub segments: crate::frozen::Frozen<SegmentInfo>,
+    /// The sparse index over durable envelopes; a copy shares the closed segments' entries.
     pub index: SparseIndex,
     /// The head recorded in `ACKED`: never ahead of `head`.
     pub acked: Option<ChainHead>,
@@ -127,14 +127,15 @@ impl Core {
         };
         let now = (config.clock)();
         let acked = recovered.acked;
+        let segment_count = recovered.segments.len();
         let published = Published {
             segment_bytes: recovered
                 .segments
                 .iter()
                 .try_fold(0u64, |total, segment| total.checked_add(segment.len)),
             head: recovered.head,
-            segments: recovered.segments,
-            index: recovered.index,
+            segments: crate::frozen::Frozen::from_vec(recovered.segments, 1),
+            index: open_index(recovered.index, segment_count),
             acked,
         };
         Ok(Self {
@@ -374,6 +375,11 @@ impl Core {
                     .segment_bytes
                     .and_then(|total| total.checked_add(info.len));
                 p.segments.push(info);
+                // The previous segment and its index entries are closed: frozen, shared by
+                // every reader's copy from now on.
+                let open = p.segments.len() - 1;
+                p.segments.freeze_all_but(1);
+                p.index.freeze_before(open);
             });
             // The previous segment is sealed: it takes no more appends.
             if let Some(previous) = self.open.replace(segment) {
@@ -638,4 +644,10 @@ impl LogImport for WalWriter<Importing> {
             .await
             .map_err(|e| import_storage(WalError::Worker(e.to_string())))?
     }
+}
+
+/// The recovered index with the closed segments' entries frozen (all but the last segment's).
+pub(crate) fn open_index(mut index: SparseIndex, segments: usize) -> SparseIndex {
+    index.freeze_before(segments.saturating_sub(1));
+    index
 }

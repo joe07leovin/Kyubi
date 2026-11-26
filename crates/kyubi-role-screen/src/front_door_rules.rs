@@ -39,12 +39,13 @@ impl Ports {
         if let Some(sentence) = sent_sentence(&*book, &self.config, &change)?
             && !self.rule_names(&sentence)?.errors.is_empty()
         {
-            return Err(api::Error::InvalidRequest);
+            return Err(api::Reason::RuleNamesUnknown.into());
         }
         let now = (self.now)().get();
         let mut hasher = Sha256::new();
         hasher.update(change.candidate.digest.0.as_bytes());
         hasher.update(person.as_str().as_bytes());
+        // shape: a change that cannot be written as JSON.
         hasher.update(serde_json::to_vec(&change).map_err(|_| api::Error::InvalidRequest)?);
         hasher.update(now.to_be_bytes());
         let key: [u8; 32] = hasher.finalize().into();
@@ -112,7 +113,7 @@ impl api::Rules for Ports {
                 .transpose()?
                 .unwrap_or_default();
             if !names.errors.is_empty() {
-                return Err(api::Error::InvalidRequest);
+                return Err(api::Reason::RuleNamesUnknown.into());
             }
             book.record(&me.definitions, &person, &change, (me.now)().get())?;
             // Approved with names the model does not have yet: Kyubi holds it until they exist.

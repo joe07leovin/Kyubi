@@ -99,6 +99,23 @@ fn readings_per_second_cover_the_last_whole_seconds_only() {
 }
 
 #[test]
+fn a_source_that_started_moments_ago_is_rated_over_the_seconds_it_has_read() {
+    // Started part way through a second, then 10 readings a second: rated over the 2 whole
+    // seconds after its first, 10 a second, not spread over the 10 s window (the walk saw
+    // 0.0 /s while about 10 a second arrived).
+    let records: Vec<_> = (0..25)
+        .map(|i| reading("press-1", NOW - 2_500 + i * 100))
+        .collect();
+    let view = fed(records).view("press-1", NOW).unwrap();
+    assert_eq!((view.window_readings, view.window_s), (20, 2));
+    // In its first second there is no whole second yet: no rate.
+    let first = fed(vec![reading("press-1", NOW + 10)])
+        .view("press-1", NOW + 20)
+        .unwrap();
+    assert_eq!((first.window_readings, first.window_s), (0, 0));
+}
+
+#[test]
 fn a_reopen_after_a_fault_is_a_reconnect_a_clean_restart_is_not() {
     let flows = fed(vec![
         life("press-1", NOW - 10 * HOUR, SourceTransition::Opened),
@@ -225,4 +242,41 @@ async fn a_rebuild_from_the_log_equals_the_state_built_while_it_ran() {
     assert_eq!(rebuilt, live);
     assert_eq!(rebuilt.views(NOW), live.views(NOW));
     assert!(live.view("line-0", NOW).unwrap().reconnects_24h > 0);
+}
+
+#[test]
+fn kept_flows_resume_to_what_reading_everything_gives() {
+    // Audit N11: a start takes up the kept side and reads only what came after it.
+    let records: Vec<Record> = (0..600)
+        .map(|i| {
+            reading(
+                if i % 3 == 0 { "press-1" } else { "press-2" },
+                NOW + i * 700,
+            )
+        })
+        .collect();
+    let mut chain = Chain::new(LogId::raw(EdgeId::new("edge-a").unwrap()));
+    let sealed: Vec<_> = records
+        .into_iter()
+        .map(|r| chain.append(r).unwrap())
+        .collect();
+    let (before, after) = sealed.split_at(300);
+    let mut whole = Flows::new(settings());
+    let mut first = Flows::new(settings());
+    for e in before {
+        whole.feed(e);
+        first.feed(e);
+    }
+    let mut resumed = Flows::new(settings());
+    assert!(resumed.resume(&first.save()));
+    for e in after {
+        whole.feed(e);
+        resumed.feed(e);
+    }
+    assert_eq!(resumed, whole);
+    let mut other = Flows::new(FlowSettings {
+        rate_window_s: settings().rate_window_s + 1,
+        ..settings()
+    });
+    assert!(!other.resume(&first.save()));
 }

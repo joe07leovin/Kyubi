@@ -19,6 +19,11 @@ fn main() -> std::process::ExitCode {
     if let Some(code) = kyubi_role_workbook::confined_child(&args) {
         return std::process::ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
+    // A confined child reading an untrusted document (a workbook, a PLC program export).
+    #[cfg(feature = "screen")]
+    if let Some(code) = kyubi_role_screen::confined_child(&args) {
+        return std::process::ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
     let roles: Vec<Box<dyn kyubi_base::role::Role>> = vec![
         #[cfg(feature = "central")]
         Box::new(kyubi_role_central::Central),
@@ -56,6 +61,7 @@ fn main() -> std::process::ExitCode {
                 .chain(kyubi_command_contract::owners())
                 .chain(kyubi_rules_contract::owners())
                 .chain(kyubi_health::record::owners())
+                .chain(kyubi_formula::owners())
                 .chain(kyubi_context_contract::owners())
                 .chain(kyubi_context::owners())
                 .chain(kyubi_security::owners())

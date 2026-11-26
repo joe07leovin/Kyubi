@@ -104,6 +104,9 @@ pub struct Pinned {
     owners: kyubi_core::KindOwners,
     /// Only the destinations whose package declares the rules capability (the rules log's).
     rules_only: bool,
+    /// Only these destinations (by connection id), when given: the outputs a derived log's
+    /// owner lists for it.
+    only: Option<std::collections::BTreeSet<String>>,
 }
 impl Pinned {
     /// Pin the destinations, channels and mappings of a configuration.
@@ -130,12 +133,19 @@ impl Pinned {
             policy: Default::default(),
             owners: owners.clone(),
             rules_only: false,
+            only: None,
         })
     }
     /// Keep only the destinations whose package declares the rules capability: the outputs
     /// the rules role attaches to its rules log (rule actions, rule results).
     pub fn rules_only(mut self) -> Self {
         self.rules_only = true;
+        self
+    }
+    /// Keep only these destinations, by connection id: the outputs listed for a derived log
+    /// (formula results). An id no destination has is ignored.
+    pub fn only(mut self, ids: std::collections::BTreeSet<String>) -> Self {
+        self.only = Some(ids);
         self
     }
     /// Keep delivery positions in this folder.
@@ -200,6 +210,13 @@ impl Pinned {
         } else {
             launches
         };
+        let launches: Vec<_> = match &self.only {
+            Some(ids) => launches
+                .into_iter()
+                .filter(|launch| ids.contains(launch.connection.id.as_str()))
+                .collect(),
+            None => launches,
+        };
 
         ensure!(
             self.destinations.len() <= settings.runtime.max_source_workers.get(),
@@ -234,7 +251,10 @@ impl Pinned {
                 kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
                     .context("destination-host settings are invalid")?;
             let (host, policy) = host(
-                &self.edge,
+                Writer {
+                    edge: &self.edge,
+                    site_name: self.channels.context.site_name(),
+                },
                 launch,
                 provider,
                 &root,
@@ -343,9 +363,27 @@ fn namespace(launch: &kyubi_config::installed_sources::Launch) -> Result<String>
         &launch.package.digest,
     ))?))
 }
+/// Who a destination writes for: the box's id (its records' identity) and the site's signed
+/// name for readable rows, when one was signed.
+#[derive(Clone, Copy)]
+pub struct Writer<'a> {
+    /// The box's edge id.
+    pub edge: &'a EdgeId,
+    /// The site's name as its signed set-up gave it ("Porto Plant").
+    pub site_name: Option<&'a str>,
+}
+impl<'a> From<&'a EdgeId> for Writer<'a> {
+    /// A box whose site has no signed name (settings checks, which write nothing).
+    fn from(edge: &'a EdgeId) -> Self {
+        Self {
+            edge,
+            site_name: None,
+        }
+    }
+}
 /// Resolve one pinned package. Same composition is used by review/test and running delivery.
-pub fn host(
-    edge: &EdgeId,
+pub fn host<'a>(
+    writer: impl Into<Writer<'a>>,
     launch: kyubi_config::installed_sources::Launch,
     provider: &dyn CredentialProvider,
     root: &Path,
@@ -353,6 +391,7 @@ pub fn host(
     admission: Arc<kyubi_process::Admission>,
     owners: &kyubi_core::KindOwners,
 ) -> Result<(kyubi_sink_process::Host, DeliveryPolicy)> {
+    let writer = writer.into();
     let manifest = &launch.package.manifest;
     ensure!(
         manifest.resources == ResourceKind::Sink
@@ -403,8 +442,15 @@ pub fn host(
     );
     environment.insert(
         kyubi_adapter_contract::adapter_source::COLLECTOR_ID_ENV.into(),
-        edge.as_str().into(),
+        writer.edge.as_str().into(),
     );
+    // The site's signed name for readable rows ("Porto Plant"); the box's id stays the identity.
+    if let Some(name) = writer.site_name {
+        environment.insert(
+            kyubi_adapter_contract::adapter_sink::SITE_NAME_ENV.into(),
+            name.into(),
+        );
+    }
     let host = kyubi_sink_process::Host::new(
         kyubi_sink_process::Configuration {
             package: launch.package,

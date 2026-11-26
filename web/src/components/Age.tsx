@@ -8,10 +8,17 @@ export interface AgeProps {
 }
 
 /** A moment and how long ago it was: "17:06:40 · 4 s ago". */
-export function Age({ at, now }: AgeProps) {
+export function Age({ at, now, ageFirst = false }: AgeProps & { readonly ageFirst?: boolean }) {
+  const date = en.when(at, now);
+  if (ageFirst) {
+    return <span className="age age-first">
+      <span>{en.age.ago(now - at)}</span>
+      <time className="help truncate" dateTime={new Date(at).toISOString()} title={date}>{date}</time>
+    </span>;
+  }
   return (
     <span className="age">
-      <time dateTime={new Date(at).toISOString()}>{en.when(at, now)}</time>
+      <time dateTime={new Date(at).toISOString()}>{date}</time>
       <span className="help">{en.age.ago(now - at)}</span>
     </span>
   );
