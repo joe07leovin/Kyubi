@@ -77,3 +77,7 @@
 ## 2026-11-26 00:38 START 15c representation pack data; source review pushed 1007d0aa
 - docs/research/machine-representation-sources.md records file-level decisions for pump and valve artwork, a standard-derived artwork hold, and five standards used as identifier references. No artwork imported.
 - main-work/ontology-driven-views remains queued on the mini. The generator integration, approval, live session and screenshot are still open.
+
+## 2026-11-26 12:13 START representation pack and Perspective proof; mini repairs first
+- Merging origin/main and fixing the SQL row-count test, generated retention defaults and sector-pack merge conflict before new representation work. The accepted train passed the earlier generator commit.
+- Then continue representation data, generic views and live multi-kind proof.
