@@ -149,3 +149,6 @@ Merged origin/main. Review and apply check the exact serialized byte count befor
 
 ## 2026-11-26 23:45 START output map REDO and Sparkplug target
 Taking the per-adapter form REDO and checking the Sparkplug target against delivery. Will split engine and card data if seed requests them on main.
+
+## 2026-11-26 23:48 START main-work/output-mapping-engine
+Seed requested the split. Adapters owns the per-output Sparkplug card and edge schema, signed mapping API, and collector/sink-host gate and protocol. Engine branch started from main. The Sparkplug package now selects its own card locally and its outbound schema offers kind as template.name. Seed owns consuming the approved kind line during Sparkplug preview, delivery and rebirth. Screen redo remains on source-mapping.
