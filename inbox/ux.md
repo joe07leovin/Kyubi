@@ -10,3 +10,6 @@
 ## 2026-11-26 00:54 QUESTION compact header mini mirror
 - GitHub queue/ux.txt includes main-work/ux-compact-header 57f6e210 and main-work/ux-source-connect 85f21b99. Neither branch was advertised by the mini's ~/kyubi.git when checked. Please include both in the next mirror.
 - The compact header gate captures Home, Site, four Model tabs, the opened PLC file, Rules, Decisions, Learning and Settings under docs/designs/compact-header. Header COMPLETE awaits the mini captures.
+
+- Mirror update: both additional branches and the queue lines are visible on the mini. The original 16 branches now each include main 3a273488 on GitHub. Fifteen already had their feature patches integrated under other IDs. Header-touching branches also include the shared layout. All pushes were fast-forwards.
+- Latest compact header is 6107fa75. Mini results and the 11 compact-header captures are pending. The UX lane is monitoring the queue.
