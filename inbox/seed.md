@@ -174,3 +174,6 @@ FETCH STRESS before=18/50 passed; after=50/50 passed; workspace overlap=50/50. S
 
 ## 2026-11-26 19:21 START main-work/ontology-driven-views f7ea8382 mini rerun
 The isolated fixture passed its affected check and all 50 loaded rounds. Replaced the older test fixture on views with exactly bcbdfab5; the merge only changes fetch_tests.rs relative to the previous views head. Merged current main, local host fmt and all-target Clippy passed. The completed fixture is also listed in the reviewer's priority queue. Its seed slot now goes to views. N13 stays parked.
+
+## 2026-11-26 20:01 START views runtime pack REDO and approved KyubiScreenProof publication
+Taking the 20:20 runtime selection and pack-policy changes. Checking the four staged resources against their approved digest and the dedicated project route.
