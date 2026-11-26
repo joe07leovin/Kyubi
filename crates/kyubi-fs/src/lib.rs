@@ -144,16 +144,7 @@ impl Drop for FileLease {
 impl FileLease {
     /// Acquire without a waiting queue; network/distributed leases are unsupported.
     pub fn acquire(path: &Path) -> io::Result<Self> {
-        let name = path.file_name().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, "missing lock destination")
-        })?;
-        let mut name = name.to_os_string();
-        name.push(".lock");
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(path.with_file_name(name))?;
+        let file = Self::open(path)?;
         file.try_lock().map_err(|error| match error {
             std::fs::TryLockError::WouldBlock => {
                 io::Error::new(io::ErrorKind::WouldBlock, "destination already owned")
@@ -161,6 +152,27 @@ impl FileLease {
             std::fs::TryLockError::Error(error) => error,
         })?;
         Ok(Self { file })
+    }
+
+    /// Acquire, waiting while another owner holds it: for a step that every owner keeps short
+    /// (making a file that must be made once), never for one a person waits on.
+    pub fn wait(path: &Path) -> io::Result<Self> {
+        let file = Self::open(path)?;
+        file.lock()?;
+        Ok(Self { file })
+    }
+
+    fn open(path: &Path) -> io::Result<std::fs::File> {
+        let name = path.file_name().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "missing lock destination")
+        })?;
+        let mut name = name.to_os_string();
+        name.push(".lock");
+        std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path.with_file_name(name))
     }
 }
 /// Create missing directories and flush each new parent entry before use.

@@ -3,7 +3,7 @@ import type axe from 'axe-core';
 import { en } from '../../src/strings/en';
 
 import { login, reviewClock } from '../support/disposable';
-import { askClaude, sources } from '../../src/test/samples';
+import { askClaude, sources, tag, unsure } from '../../src/test/samples';
 
 declare global { interface Window { axe?: typeof axe } }
 
@@ -51,6 +51,34 @@ function withAsk() {
 }
 
 describe('design-system gate', () => {
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
+      it(`walks a refused name confirmation to the evidence setting, ${theme}, ${String(width)}x${String(height)}`, () => {
+        const evidence = theme === 'dark' ? [{ id: 'drawing', label: 'Checked against the site drawing', needs_shift: false }] : [];
+        const names = unsure([tag('PT-101', { proposed: 'Pressure', machine: 'Press 1' })], { evidence });
+        cy.viewport(width, height);
+        cy.intercept('POST', '/v1/look', (request) => {
+          const body: unknown = request.body;
+          if (typeof body === 'object' && body !== null && 'operation' in body && body.operation === 'unsure') {
+            request.reply({ statusCode: 200, body: names });
+          } else { request.continue(); }
+        });
+        cy.intercept('POST', '/v1/context/review', { statusCode: 400, body: { error: 'refused', code: 'evidence_unknown', message: 'Unknown evidence' } });
+        login('/#/decisions');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
+        cy.contains('button', en.decisions.confirm(1)).click();
+        cy.get('[role="dialog"], dialog[open]').contains('button', en.model.confirm).click();
+        const expected = evidence.length > 0 ? en.confirmationEvidence.accepted(evidence.map((item) => item.label)) : en.confirmationEvidence.empty;
+        cy.contains(expected).should('be.visible');
+        cy.screenshot(`evidence-refusal.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+        cy.contains('a', en.confirmationEvidence.settings).click();
+        cy.contains(en.confirmationEvidence.configuration).should('be.visible');
+        cy.contains(expected).should('be.visible');
+      });
+    }
+  }
+
   it('ships every font face, uses heading weights and makes no outside requests', () => {
     const outside: string[] = [];
     cy.intercept({ url: /^https?:\/\// }, (request) => {

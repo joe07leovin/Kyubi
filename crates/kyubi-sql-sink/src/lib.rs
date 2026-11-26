@@ -256,6 +256,49 @@ pub struct Documents<'a> {
 pub fn policy(default: &str) -> Result<toml::Value, String> {
     kyubi_sink_process::data::toml("policy.toml", default)
 }
+impl profile::SqlPlan {
+    fn declare_records(
+        &self,
+        manifest: &mut kyubi_adapter_contract::adapter::AdapterManifest,
+    ) -> Result<(), String> {
+        if self.context_prepare.is_some() {
+            kyubi_sink_context::enable(manifest)?;
+        }
+        if let Some(contract) = &self.rules_evidence {
+            manifest
+                .sink
+                .as_mut()
+                .ok_or("Missing sink declaration")?
+                .capabilities
+                .insert(kyubi_adapter_contract::adapter_sink::Capability::Rules);
+            manifest.compatibility.speaks.push(
+                kyubi_adapter_contract::adapter_versions::VersionRule {
+                    label: contract.label.clone(),
+                    accepted: vec![contract.version.clone()],
+                    minimum: None,
+                    maximum: None,
+                },
+            );
+        }
+        Ok(())
+    }
+
+    fn record_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
+        let mut peers = if self.context_prepare.is_some() {
+            kyubi_sink_context::speaks()
+        } else {
+            Vec::new()
+        };
+        peers.extend(self.rules_evidence.iter().map(|contract| {
+            kyubi_adapter_contract::adapter_versions::PeerVersion {
+                label: contract.label.clone(),
+                version: Some(contract.version.clone()),
+            }
+        }));
+        peers
+    }
+}
+
 impl Documents<'_> {
     /// Read the generic SQL lifecycle document, if supplied.
     pub fn sql_plan(&self) -> Result<Option<profile::SqlPlan>, String> {
@@ -337,11 +380,8 @@ impl Documents<'_> {
             vec![self.namespace.into()],
             self.compatibility()?,
         )?;
-        if self
-            .sql_plan()?
-            .is_some_and(|p| p.context_prepare.is_some())
-        {
-            kyubi_sink_context::enable(&mut manifest)?;
+        if let Some(plan) = self.sql_plan()? {
+            plan.declare_records(&mut manifest)?;
         }
         Ok(manifest)
     }
@@ -407,19 +447,15 @@ impl<'a, D> Sql<'a, D> {
 #[async_trait]
 impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
-        let renders_context = if let Some(plan) = &self.profile {
-            plan.context_prepare.is_some()
+        if let Some(plan) = &self.profile {
+            plan.record_versions()
         } else {
             self.documents
                 .sql_plan()
                 .ok()
                 .flatten()
-                .is_some_and(|p| p.context_prepare.is_some())
-        };
-        if renders_context {
-            kyubi_sink_context::speaks()
-        } else {
-            Vec::new()
+                .map(|p| p.record_versions())
+                .unwrap_or_default()
         }
     }
     fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
