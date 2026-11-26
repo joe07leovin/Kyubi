@@ -183,3 +183,5 @@ Runtime selection now follows the dictionary's declared representation folder, i
 Publication is separate: all eight approved resources verified and installed in KyubiScreenProof. Scoped API import returned 403. Owner is scanning project files and resetting the MQTT trial; actual Perspective session capture pending.
 
 ## 2026-11-26 20:18 BLOCKED main-work/ontology-driven-views da79092b | The project scan registered KyubiScreenProof. Four separate Perspective sessions on the mini reached the tank, pump, motor and valve URLs (HTTP 200). Each displayed Trial Expired before rendering. The proof broker refused TCP 1883. The lane report includes a session screenshot. Awaiting the owner trial reset for machine screenshots and live binding readback.
+
+## 2026-11-26 20:35 START main-work/ontology-driven-views | 20:35 screen REDO. Broker and trial are active. The proof publisher is running and MQTT Engine exports changing readings. The four sessions still show null. Stage a responsive four-machine overview with explicit site node selection, cleared symbols, unit and range evidence, then verify two samples in Perspective before COMPLETE.
