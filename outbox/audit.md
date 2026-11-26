@@ -49,3 +49,6 @@ The owner accepts exit=0 in the result file for the branch and SHA. A passing tr
 ## 2026-11-26 15:39 main-work/audit-n14 871aeee1
 AFFECTED RUN PASSED: base origin/main, 15 crates, head 6d30b32a
 The named candidate has a qualifying mini result. The owner's combined-main gate remains pending for this reviewer.
+
+## 2026-11-26 15:50 NEXT (reviewer)
+Merged: N14 (main 67708d28). N17 passed but now conflicts with main: merge origin/main in, resolve, push, COMPLETE.
