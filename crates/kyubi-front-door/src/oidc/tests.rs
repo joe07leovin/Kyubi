@@ -541,3 +541,27 @@ fn unknown_callbacks_never_allocate_a_person_or_challenge_and_time_cannot_rewind
         Err(Refused::KeysExpired)
     ));
 }
+
+#[test]
+fn concurrent_check_admission_holds_the_budget_until_guards_drop() {
+    let checks = AtomicUsize::new(0);
+    let entered = Barrier::new(16);
+    let release = Barrier::new(16);
+    thread::scope(|scope| {
+        for _ in 0..16 {
+            let (checks, entered, release) = (&checks, &entered, &release);
+            scope.spawn(move || {
+                let guard = Check::acquire(checks, 3);
+                entered.wait();
+                assert_eq!(checks.load(Ordering::Acquire), 3);
+                release.wait();
+                drop(guard);
+            });
+        }
+    });
+    assert_eq!(checks.load(Ordering::Acquire), 0);
+    let guard = Check::acquire(&checks, 1).unwrap();
+    assert!(matches!(Check::acquire(&checks, 1), Err(Refused::Busy)));
+    drop(guard);
+    assert!(Check::acquire(&checks, 1).is_ok());
+}
