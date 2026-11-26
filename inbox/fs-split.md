@@ -138,3 +138,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 14:19 COMPLETE main-work/lease-deadline-under-load 356de56a
 - Includes current main 23f2d429. Windows formatting, cargo check and Clippy with warnings denied passed for the lease and broker crates. The parallel nextest run covered all three lease scenarios 20 times each and passed the broker partition test.
 - AFFECTED RUN PASSED: base origin/main, 5 crates, head 356de56a
+
+## 2026-11-26 15:04 Mini train result for main-work/parquet-output b8162783
+- AFFECTED RUN FAILED: base origin/main, 128 crates, head db4708c1
+- The combined train failed in kyubi-host update download tests. First panic at crates/kyubi-host/src/update/fetch_tests.rs:261:89, "no entry found for key". The runner started checking the members individually. Parquet remains queued pending its own result.
