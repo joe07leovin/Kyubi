@@ -131,3 +131,6 @@ Merged origin/main and kept the infrastructure dependency traversal plus the pac
 
 ## 2026-11-26 20:45 COMPLETE main-work/source-mapping 283253f1
 Merged main 3ebfefd6 with both source and output mappings. Preserved ontology and mapping decisions, the shared select behaviour and test-only simulator dependencies. Changed-crate fmt and all-target Clippy passed (17 crates); web typecheck, ESLint, Stylelint, build and serial Vitest passed (71 files, 405 tests passed, 4 skipped). Placed two existing 1366x768 light/dark branch captures beside docs/designs/source-map.html. Queued on the mini; no fresh screenshot capture or mini pass claimed.
+
+## 2026-11-26 20:45 START pilot step 13 resumed 0a523b93 (local)
+Both takeover heads are pushed and queued. Resumed the owned Git archive: rules archive writes signed running definitions to a private bare repository, preserves prior commits, and reuses the current commit on retry. Added coverage for signature readback, revision ancestry, budget refusal and concurrent signing-key creation. This is local work in progress. Approval integration, Git proposal rehearsal, stale-base rejection and the restore round-trip still need end-to-end evidence. Step 16 follows.
