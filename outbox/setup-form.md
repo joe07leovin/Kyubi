@@ -6,3 +6,6 @@ Mini reported a merge conflict. Conflicting paths include web/src/features/decis
 ## 2026-11-26 09:35 NEXT main-work/ont-001-cards dbe4e7f3
 The result labels dbe4e7f3 green, but affected checks ran on fac7b5f2. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
 AFFECTED RUN PASSED: base origin/main, 70 crates, head fac7b5f2
+
+## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
+The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.

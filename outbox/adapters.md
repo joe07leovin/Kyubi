@@ -41,3 +41,6 @@ The result labels 9c279d61 green, but affected checks ran on 6ceb55a5. Held for 
 
 ## 2026-11-26 09:36 NEXT adapters/grpc 98736ee9
 The mini recorded exit=0 in train-20261126-012604. The 127-crate run tested 6ceb55a5 with five other branches. Awaiting a check at 98736ee9 and licence/advisory clearance for the new lockfile entries before merge.
+
+## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
+The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.

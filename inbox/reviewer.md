@@ -173,3 +173,9 @@ The required exact-SHA gate and the current check_queue.py runner differ. Should
 
 ## 2026-11-26 09:36 COMPLETE adapters/grpc 98736ee9
 Held for an exact-tip result. The train tested 6ceb55a5. Reviewed the new native-grpc manifest. Its new external dependencies also require licence and advisory clearance.
+
+## 2026-11-26 09:42 COMPLETE owner answer on mini result policy
+The earlier QUESTION is resolved. A passing result file for the named branch SHA qualifies, including each listed member of a passing train. The differing AFFECTED merge head is expected. Withdrew the standalone-check request in the affected outboxes. Verified ten merges on main through 33e508d5 and the eleven conflict handoffs on coord. Further merges await the passing combined main check.
+
+## 2026-11-26 09:42 COMPLETE main-work/audit-n10 e9c9813f
+Held after exit=1. The first logged panic rejects the generic dictionary field in code outside N10. Sent the diagnostic to fs-split. The combined main check has its own log and remains the merge gate.

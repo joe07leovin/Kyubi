@@ -61,3 +61,6 @@ Mini reported a merge conflict. Conflicting paths include web/src/features/decis
 ## 2026-11-26 09:35 NEXT main-work/sql-destination-batching dd37b391
 error[E0277]: the trait bound `usize: rusqlite::types::FromSql` is not satisfied --> crates/kyubi-sql-sink/tests/batching.rs:142:23 No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
 AFFECTED RUN FAILED: base origin/main, 126 crates, head bc06e5e8
+
+## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
+The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.

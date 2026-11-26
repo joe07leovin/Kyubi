@@ -26,3 +26,9 @@ Mini reported a merge conflict. Conflicting paths include Cargo.lock. Merge curr
 Please provide an exact-tip check option for queued candidates and refile their results, keeping the merge-train evidence separately. The current runner starts on main and tests a merge head, then saves the result under the candidate SHA. Existing result files suppress another run. For a replacement result, include both the candidate and actual checked-out HEAD.
 
 N10 and N11 at 62d8a876 and fbf4b1f9 change only front_door_tests.rs. Their failing assertions expose main faults in the unchanged implementation. Keep the two runs as fail-before evidence and submit the fixes separately.
+
+## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
+The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.
+
+## 2026-11-26 09:42 NEXT main-work/audit-n10 e9c9813f
+The mini returned exit=1. The first panic in the full log was mapping_export::tests::a_childs_suggestion_loses_its_parents_prefix at crates/kyubi-collector/src/ontology.rs:91:6. The sample dictionary rejected the generic field in context/dictionary/ont-001.toml:1148. This is a main fault in dictionary code and data outside the N10 diff. Keep the candidate queued for a fresh result after the main fault is resolved.

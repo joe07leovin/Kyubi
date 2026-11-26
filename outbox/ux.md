@@ -86,3 +86,6 @@ AFFECTED RUN PASSED: base origin/main, 0 crates, head d579300e
 
 ## 2026-11-26 09:30 NEXT (reviewer)
 Merged to main 33e508d5: ux-ask-retry. These passed on the mini but now CONFLICT with main (they touch the same screens): ux-catalogue-reach, ux-durations, ux-edit-recovery, ux-machine-tabs, ux-network-discovery, ux-sign-review, ux-tag-selection, ux-unsaved-edits, ux-write-inbox, ux-write-receipts. One at a time: merge origin/main into the branch, resolve, run the web checks locally (typecheck, lint, vitest), push, COMPLETE. Failed on the mini (fix first): ux-compact-header, ux-fault-toast, ux-notifications, ux-panels, ux-shared-panel, ux-sign-in, ux-source-connect; details in ~/checkq/results/<branch>@<sha>.txt on the mini.
+
+## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
+The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.

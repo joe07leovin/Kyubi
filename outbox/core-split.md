@@ -11,3 +11,6 @@ Review found a cancellation leak. In front_door.rs, submit admits a Queued job b
 ## 2026-11-26 09:35 NEXT main-work/test-time 21097aa3
 The result labels 21097aa3 green, but affected checks ran on 36c3c976. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
 AFFECTED RUN PASSED: base origin/main, 126 crates, head 36c3c976
+
+## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
+The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.

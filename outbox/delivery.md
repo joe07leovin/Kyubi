@@ -9,3 +9,6 @@ Mini reported a merge conflict. Conflicting paths include crates/kyubi-connector
 ## 2026-11-26 09:35 NEXT main-work/select-style 99adb64f
 The result labels 99adb64f green, but affected checks ran on 030214db. Held for an exact-SHA run. Hold for the exact-SHA check requested from the runner lane.
 AFFECTED RUN PASSED: base origin/main, 0 crates, head 030214db
+
+## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
+The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.
