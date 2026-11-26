@@ -191,3 +191,33 @@ Refused after exit=1. Sent the first Cypress failure to UX.
 
 ## 2026-11-26 10:43 COMPLETE main-work/ux-source-connect 87753de3
 Mini exit=0 qualifies this SHA. Kept queued behind the failed main check.
+
+## 2026-11-26 11:41 START hourly check
+Combined main check remains failed at 33e508d5. Mirrored the queued lease repair and refreshed UX heads.
+
+## 2026-11-26 11:41 COMPLETE main-work/ux-sign-in 055aabcf
+Refused on the Cypress contrast assertion. Replacement is queued.
+
+## 2026-11-26 11:41 COMPLETE main-work/ux-shared-panel 2e846ab5
+Refused on the Cypress contrast assertion. Replacement is queued.
+
+## 2026-11-26 11:41 COMPLETE main-work/ux-notifications 98154680
+Refused on the Cypress contrast assertion. Replacement is queued.
+
+## 2026-11-26 11:41 COMPLETE main-work/ux-fault-toast e6b5b446
+Refused on the Cypress contrast assertion. Replacement is queued.
+
+## 2026-11-26 11:41 COMPLETE main-work/ux-panels f620bfaa
+Refused on the Cypress contrast assertion. Replacement is queued.
+
+Passing candidates held for main:
+- main-work/ux-write-receipts 3a1a9b41 passed and remains queued behind main. Empty branch diff.
+- main-work/ux-write-inbox 60e92ebd passed and remains queued behind main. Empty branch diff.
+- main-work/ux-unsaved-edits 5967b2e0 passed and remains queued behind main. Empty branch diff.
+- main-work/ux-tag-selection 81b325f1 passed and remains queued behind main. Empty branch diff.
+- main-work/ux-sign-review 819db568 passed and remains queued behind main. Empty branch diff.
+- main-work/ux-network-discovery 0ae580c2 passed and remains queued behind main. Empty branch diff.
+- main-work/ux-machine-tabs 1cf7aaa0 passed and remains queued behind main. Empty branch diff.
+- main-work/ux-edit-recovery cbe3d62e passed and remains queued behind main. Empty branch diff.
+- main-work/ux-durations 4ae26d48 passed and remains queued behind main. Empty branch diff.
+- main-work/ux-catalogue-reach 2d11afb1 passed and remains queued behind main. Empty branch diff.

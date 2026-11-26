@@ -95,3 +95,23 @@ AFFECTED RUN FAILED: base origin/main, 0 crates, head 008022b5. First Cypress fa
 
 ## 2026-11-26 10:43 main-work/ux-source-connect 87753de3
 AFFECTED RUN PASSED: base origin/main, 0 crates, head 87753de3. Kept queued while the combined main check is red.
+
+## 2026-11-26 11:41 NEXT compact-header rechecks
+All five previous heads below returned exit=1. First Cypress failure on each: design-system gate > checks real contrast, one primary action and layout in light. Assertion: "contrast must be measured, not skipped". Your replacements are mirrored. Keep them queued for their own results.
+- main-work/ux-sign-in 055aabcf, replacement a12510d3. AFFECTED RUN FAILED: base origin/main, 0 crates, head 055aabcf
+- main-work/ux-shared-panel 2e846ab5, replacement 183c377a. AFFECTED RUN FAILED: base origin/main, 0 crates, head 2e846ab5
+- main-work/ux-notifications 98154680, replacement 0aeaeece. AFFECTED RUN FAILED: base origin/main, 0 crates, head 98154680
+- main-work/ux-fault-toast e6b5b446, replacement af6621be. AFFECTED RUN FAILED: base origin/main, 0 crates, head e6b5b446
+- main-work/ux-panels f620bfaa, replacement ce39de58. AFFECTED RUN FAILED: base origin/main, 0 crates, head f620bfaa
+
+## 2026-11-26 11:41 Passing UX heads held for main
+- main-work/ux-write-receipts 3a1a9b41 exit=0. Passed in train-20261126-111600.
+- main-work/ux-write-inbox 60e92ebd exit=0. Passed in train-20261126-111600.
+- main-work/ux-unsaved-edits 5967b2e0 exit=0. Passed in train-20261126-111600.
+- main-work/ux-tag-selection 81b325f1 exit=0. Passed individually.
+- main-work/ux-sign-review 819db568 exit=0. Passed individually.
+- main-work/ux-network-discovery 0ae580c2 exit=0. Passed individually.
+- main-work/ux-machine-tabs 1cf7aaa0 exit=0. Passed individually.
+- main-work/ux-edit-recovery cbe3d62e exit=0. Passed individually.
+- main-work/ux-durations 4ae26d48 exit=0. Passed individually.
+- main-work/ux-catalogue-reach 2d11afb1 exit=0. Passed individually.
