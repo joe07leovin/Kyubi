@@ -54,6 +54,14 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   on rows), detail on the right reading the selection. Used: Model (plant tree + machine),
   Rules (rule list + rule), Settings (side menu + section), Home (sites + selected site).
 - **SideMenu**: plain vertical section menu. Used: Settings.
+- **Sections** (owner 2026-11-25, v27 documents-plc.html): a long page's content as a few
+  sections one under another, 32 apart on the spacing scale, one thin rule between them and no
+  box around them; each opens with a heading line (its title with a count on the left, one help
+  sentence on the right). Used: Model › From drawings › a PLC file.
+- **Disclosure** (owner 2026-11-25, v27 documents-plc.html): a section folded under its title
+  line (title with its count, a quieter second count on the right), opened by that line;
+  inside, its own search, the list and a pager. Used: Model › From drawings › a PLC file (All
+  findings).
 
 ## Data display
 - **DataTable**: columns, row state tint (stopped red, late amber), expandable rows (chevron),
@@ -148,6 +156,15 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   beside it), × to remove, a dashed "+ Add a level" at the end. Used: Set up (Schema).
 - **FixedField**: a form line that cannot be typed into: label above, the value as it stands
   or "not in this version". Used: Set up (This box, Part of, Time zone).
+- **Select** (components/Select.tsx, owner 2026-11-25): every select on the screens. The native
+  control without its own arrow (appearance none), one Lucide chevron-down in --select-chevron
+  inset by the field padding, --select-pad-end kept at the end so the chosen text ends in an
+  ellipsis before the chevron; the text field's height, padding, outline and type; focus the
+  fields' ring, disabled and a refused choice (`invalid`, tinted through State.tsx) change the
+  ground. Takes the select's own props and children (options). No raw <select> or CSS on the
+  select element elsewhere (tools/selects.test.ts). Used: Set up (choice, yes/no and duration
+  unit fields), Site › Tags (position), Site › Kept (Add a signal), Site › Writes (point),
+  Decisions (how it was checked), NamingTable (evidence).
 - **TextField**: one labelled text input, label above, the refusal reason under it
   (`role="alert"`, `aria-invalid`). Takes id, label, value, type, placeholder, error. Used:
   Login (token), Set up (site name; later every adapter-declared field).

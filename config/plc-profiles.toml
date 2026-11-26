@@ -22,6 +22,9 @@ limit_words = ["MAX", "MIN", "LIMIT", "LIM", "HIGH", "LOW", "HIHI", "LOLO", "SP"
 units = ["degC", "°C", "degF", "°F", "K", "bar", "mbar", "barg", "Pa", "kPa", "MPa", "psi", "%",
   "rpm", "m3/h", "m³/h", "l/min", "l/h", "kg/h", "t/h", "kW", "W", "MW", "kWh", "A", "mA", "V",
   "kV", "Hz", "mm", "cm", "m", "s", "ms", "min", "h", "kg", "t", "Nm", "mm/s", "m/s"]
+# A symbol named like another with one of these at its end is a copy of it (a backup twin):
+# shown once, with its copies named (case does not matter).
+copy_suffixes = ["Bkp", "_Bkp", "Backup", "_Backup", "Copy", "_Copy"]
 
 # PLCopen TC6 XML, also CODESYS PLCopenXML exports and Beremiz/OpenPLC projects.
 [[profile]]
