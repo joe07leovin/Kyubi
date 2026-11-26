@@ -178,3 +178,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 START codex/pilot-walk-ontology
 - Taking the plant and business ontology extension and per-step acceptance checks before continuing Hashi.
 - N10's combined train: AFFECTED RUN FAILED: base origin/main, 128 crates, head 9d4eab22. First panic in kyubi-host/src/update/fetch_tests.rs:360:9 (connection closed before message completed). Individual N10 and N11 results pending.
+
+## 2026-11-26 COMPLETE codex/pilot-walk-ontology 2afd9186
+- Added eight plant and business ontology scenarios and roadmap-order builder gaps. Every step is covered by an acceptance matrix for idempotency, CDC, sealed outbound effects and p50/p99/p999 under load.
+- Includes current main 02928701. Repository links and diff whitespace checked. Documentation only; no plant runs. Mini submission deferred while N10 and N11 occupy both slots. Resuming Hashi step 19.
