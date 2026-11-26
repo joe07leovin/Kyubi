@@ -754,7 +754,7 @@ fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() 
     }
     let spec = dir.path().join("pack.toml");
     let mut text = std::fs::read_to_string(&spec).unwrap();
-    text.push_str("\n[faceplates.custom-pump]\nsymbol = 'valve'\n");
+    text.push_str("\n[faceplates.custom-pump]\nstyle_class = 'Proof/Quiet'\n[faceplates.custom-pump.site_image]\npath = '/system/images/proof/pump.png'\nlicence = 'site-owned'\nstatus = 'cleared'\n");
     std::fs::write(spec, text).unwrap();
     let override_pack = Pack::load(dir.path(), limits()).unwrap();
     let (_, files) = override_pack.generate(&views, 1, limits()).unwrap();
@@ -768,6 +768,14 @@ fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() 
     assert_ne!(
         inherited,
         overridden["root"]["children"][1]["props"]["source"]
+    );
+    assert_eq!(
+        overridden["root"]["props"]["style"]["classes"],
+        "Proof/Quiet"
+    );
+    assert_eq!(
+        overridden["root"]["children"][1]["props"]["source"],
+        "/system/images/proof/pump.png"
     );
     views.meanings.insert("level".into(), "setpoint".into());
     assert!(

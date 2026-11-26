@@ -1,12 +1,12 @@
 {
-  "custom": {"device": {{ item.first_device }}, "kind": {{ item.name }}, "tagPath":""},
+  "custom": {"device": {{ item.first_device }}, "kind": {{ item.name }}, "tagPath":"","partKinds":[{{#each item.parts as part}}{{ part }}{{#if part_more}},{{/if}}{{/each}}]},
   "params": {"nodePath": "", "instancePath": ""},
   "propConfig": {"params.instancePath":{"paramDirection":"input"},"params.nodePath":{"paramDirection":"input"},"custom.tagPath":{"binding":{"type":"expr","config":{"expression":"if(len({view.params.instancePath}) > 0, {view.params.instancePath}, concat({view.params.nodePath}, '/', {view.custom.device}, '/', {view.custom.kind}))"}}}},
   "props": {"defaultSize": {"width": 640, "height": 480}},
   "root": {
     "type": "ia.container.flex",
     "meta": {"name": "Machine"},
-    "props": {"direction": "column", "style": {"padding": "16px", "gap": "8px", "overflowY": "auto"}},
+    "props": {"direction": "column", "style": {{{#if item.style_class}}"classes":{{ item.style_class }},{{/if}}"padding": "16px", "gap": "8px", "overflowY": "auto"}},
     "children": [
       {"type":"ia.input.dropdown","meta":{"name":"Instance"},"props":{"value":{{ item.first_device }},"options":[{{#each item.instances as machine}}{"label":{{ machine.label }},"value":{{ machine.device }}}{{#if machine_more}},{{/if}}{{/each}}]},"propConfig":{"props.value":{"binding":{"type":"property","config":{"path":"view.custom.device","bidirectional":true}}}}},
       {{#if item.symbol}}{"type":"ia.display.image","meta":{"name":"Symbol"},"position":{"basis":"48px"},"props":{"source":{{ item.symbol }},"fit":{"mode":"contain"}}},{{/if}}
