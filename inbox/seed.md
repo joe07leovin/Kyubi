@@ -148,3 +148,6 @@ Checked both branch histories. Audit e6e3242d includes the OPC UA port reservati
 
 ## 2026-11-26 18:03 START main-work/fetch-test-server
 Take the 18:00 NEXT. Isolate the updater HTTP fixture on current main and verify request paths under concurrency. Separate main red reproduced on audit ad35d887: opcua::transport::tests::every_failure_is_named panicked at crates/kyubi-connectors/src/opcua/transport.rs:223:48: called Result::unwrap_err() on an Ok value (open loopback TcpStream).
+
+## 2026-11-26 18:06 START main-work/fetch-test-server 8523e4cc
+Standalone fixture fix based on main. Qualified URLs, recorded raw path sequence, 404 for unknown targets, per-scenario expectations and a foreign-request regression. Local fmt and all-target Clippy pass. Queued first. Parked views and N13 for the fixture-first order. Preparing matched 50-run baseline and candidate workload.
