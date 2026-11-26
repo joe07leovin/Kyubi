@@ -19,6 +19,9 @@ resume_keep_ms = 30000
 # Mapping changes made on a page.
 review_ms = 300000
 reviews = 64
+# Page changes at once: running ones hold their place until they end (a change past this many
+# running is refused, try later, before anything of it happens); finished ones are kept in the
+# places left, the oldest finished going first.
 jobs = 64
 cell_bytes = 256
 change_file = "kyubi-web.csv"

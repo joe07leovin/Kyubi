@@ -411,7 +411,8 @@ role = "naming"
 title = "ISA-5.1"
 line = "Instrument tags as the drawings name them"
 icon = ["M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z", "M2.5 8h11"]
-machine_types = ["Transmitter", "Controller", "Valve", "Switch"]
-# What each machine type measures.
-measures = { Transmitter = ["value", "status"], Controller = ["setpoint", "output", "mode"], Valve = ["position", "command"], Switch = ["state"] }
+machine_types = ["transmitter", "controller", "valve", "switch"]
+# What each machine type measures. Every type and measure is an ONT-001 word (a test refuses
+# anything else): the dictionary defines them; the card only names a site's starting set.
+measures = { transmitter = ["value", "state"], controller = ["output", "mode"], valve = ["position", "command"], switch = ["state"] }
 example = { address = "TT-101" }

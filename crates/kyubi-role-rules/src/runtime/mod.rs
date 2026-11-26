@@ -4,6 +4,7 @@ mod host;
 pub(crate) mod live;
 mod model;
 pub(crate) mod plans;
+pub(crate) mod replay;
 pub(crate) mod standby;
 pub(crate) mod trial;
 

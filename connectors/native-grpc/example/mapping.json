@@ -1,0 +1,9 @@
+{
+  "capability": "read",
+  "format": {"kind":"json"},
+  "path": ["readings"],
+  "fields": {"key":["key"],"value":["value"]},
+  "value_type": "number",
+  "time_format": "unix_ms",
+  "quality": {}
+}
