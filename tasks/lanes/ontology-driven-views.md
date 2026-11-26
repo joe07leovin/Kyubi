@@ -2,6 +2,14 @@
 
 ## Result on the mini
 
+### Connected overview revision
+
+The mini generator read the three declared links from the confirmed store and emitted the order motor, pump, valve, tank. Its generated manifest SHA-256 is `5c9c7cb8d4bc25f2dd2a741c85f23f8653b2560b4b51d6526ee406b1c42cd9fa`. The installed overview, including the proof node path, has SHA-256 `40fd0435b137a643bb2ef9fdd103fa892775d6d5bbd3dddc999371526ad89703`.
+
+The vessel uses the good sample and confirmed range to draw a clipped liquid fill. Speed and flow retain up to 64 timestamped samples per session. The trend reports how many samples it has collected, shows their elapsed time once three are available, and plots those values. The cards now take their height from their contents. At the last browser check, the Gateway still served the earlier overview. The two captures below verify moving readings on that earlier revision.
+
+The 21:05 mini train failed in `shape::tests::pack_only_extra_things_relations_and_attributes_project_confirmed_values` at `shape.rs:301:9`. Its assertion reported `left: 8`, `right: 7` after the common schema gained the drive shape. The test now derives the expected total from its two input packs and retains its checks on the projected entities and attributes.
+
 ### Moving readings verified in Perspective
 
 The following two screenshots came from the same desktop Perspective session on the mini, ten seconds apart. All four synthetic readings changed in the view.
@@ -24,7 +32,7 @@ The tank's numeric level and range rendered. Its fill was hidden. This revision 
 | Source | What the current path does | Can it write a confirmed feeds relation? |
 |---|---|---|
 | Relationships screen | A person selects the relation and named endpoints. Approval records the decision in the hub and writes the confirmed set beside the mapping. The collector uses that set in its context snapshot. | Yes, following approval. See [approval writer](../../crates/kyubi-role-screen/src/front_door_links.rs) and [confirmed-link store](../../crates/kyubi-collector/src/context_links.rs). |
-| DEXPI P&ID | The document reader resolves connection endpoints through nozzle ownership and emits a connection finding with a source location. The finding needs verification of endpoints and direction. | The reader emits evidence. The confirmed writer is the Relationships approval path. See [DEXPI reader](../../crates/kyubi-documents/src/dexpi.rs). |
+| DEXPI P&ID | The document reader resolves connection endpoints through nozzle ownership and emits a connection finding with a source location. The finding needs verification of endpoints and direction. | The hub records a connection finding as relation evidence with value `connects to:<target>`. Confirming the drawing records a document decision and links the document to its filing targets. It does not persist a machine-to-machine link in `context-links.json`. Today Relationships approval supplies the confirmed directed edge used for the pipe. See the [hub conversion](../../crates/kyubi-role-screen/src/front_door_hub.rs) and [document decision](../../crates/kyubi-role-screen/src/front_door_documents.rs). See [DEXPI reader](../../crates/kyubi-documents/src/dexpi.rs). |
 | PLC program | Program references can support a proposed dependency. A control or data dependency alone does not establish material flow. | No direct confirmed feeds writer was found on the PLC import path. A person can confirm a relationship using the evidence. |
 
 The [synthetic fixture](../../fixtures/perspective-process/context-links.json) declares motor01 drives pump01, pump01 feeds valve01 and valve01 feeds tank01. The common context schema already declared feeds. This change adds drives with distinct driver and driven endpoints. Both relation types are data in the [common schema](../../context/schema/common.toml). Generation reads the approved link store, matches endpoint identities to confirmed machine paths, then orders the cards upstream first. The overview renders feeds as a solid pipe and drives as a dashed coupling. The connected drawing still needs live-session verification.

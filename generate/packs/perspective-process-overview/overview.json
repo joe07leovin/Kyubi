@@ -112,13 +112,13 @@
         "type": "ia.container.flex",
         "meta": {
           "name": "Machines"
-        }, "position":{"grow":1,"shrink":0},
+        }, "position":{"grow":0,"shrink":0},
         "props": {
           "direction": "row",
           "style": {
             "gap": "12px",
-            "alignItems": "stretch",
-            "alignContent": "stretch"
+            "alignItems": "flex-start",
+            "alignContent": "flex-start"
           },
           "wrap": "wrap"
         },
@@ -306,75 +306,88 @@
       ]
     },
     {
-      "type": "ia.display.cylindrical-tank",
-      "meta": {
-        "name": "Vessel"
-      },
-      "props": {
-        "value": 0,
-        "capacity": 100,
-        "liquidColor": "#50879a"
-      },
-      "position": {
-        "display": false, "basis": "155px",
-        "shrink": 0
-      },
-      "custom": {
-        "owner": {{ machine.id }},
-        "member": {{ signal.leaf }}, "measure": {{ json signal.measure }},
-        "suffix": "",
-        "sample": null,
-        "low": {{ json signal.low }},
-        "high": {{ json signal.high }}
-      },
-      "propConfig": {
-        "custom.suffix": {
-          "binding": {
-            "type": "property",
-            "config": {
-              "path": "view.custom.index"
-            },
-            "transforms": [
-              {
-                "type": "script",
-                "code": "\treturn value[self.custom.owner]['suffix'] + '/' + (self.custom.measure or self.custom.member)"
-              }
-            ]
-          }
+  "type": "ia.display.image",
+  "meta": {
+    "name": "Vessel"
+  },
+  "props": {
+    "source": "",
+    "fit": {
+      "mode": "contain"
+    },
+    "style": {
+      "width": "100px",
+      "alignSelf": "flex-start"
+    }
+  },
+  "position": {
+    "display": false,
+    "basis": "110px",
+    "shrink": 0
+  },
+  "custom": {
+    "owner": {{ machine.id }},
+    "member": {{ signal.leaf }},
+    "measure": {{ json signal.measure }},
+    "suffix": "",
+    "sample": null,
+    "low": {{ json signal.low }},
+    "high": {{ json signal.high }}
+  },
+  "propConfig": {
+    "custom.suffix": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.index"
         },
-        "custom.sample": {
-          "binding": {
-            "type": "tag",
-            "config": {
-              "mode": "indirect",
-              "tagPath": "{1}/{2}",
-              "references": {
-                "1": "{view.params.nodePath}",
-                "2": "{this.custom.suffix}"
-              }
-            }
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn value[self.custom.owner]['suffix'] + '/' + (self.custom.measure or self.custom.member)"
           }
-        },
-        "position.display": {
-          "binding": {
-            "type": "expr",
-            "config": {
-              "expression": "(coalesce({this.custom.measure}, {this.custom.member}) = \"level\") && !isNull({this.custom.low}) && !isNull({this.custom.high}) && ({this.custom.high} > {this.custom.low}) && isGood({this.custom.sample}) && !isNull({this.custom.sample})"
-            }
-          }
-        },
-        "props.value": {
-          "binding": {
-            "type": "expr",
-            "config": {
-              "expression": "if({this.custom.high} > {this.custom.low}, 100 * ({this.custom.sample} - {this.custom.low}) / ({this.custom.high} - {this.custom.low}), 0)"
-            }
+        ]
+      }
+    },
+    "custom.sample": {
+      "binding": {
+        "type": "tag",
+        "config": {
+          "mode": "indirect",
+          "tagPath": "{1}/{2}",
+          "references": {
+            "1": "{view.params.nodePath}",
+            "2": "{this.custom.suffix}"
           }
         }
       }
     },
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "(coalesce({this.custom.measure}, {this.custom.member}) = \"level\") && !isNull({this.custom.low}) && !isNull({this.custom.high}) && ({this.custom.high} > {this.custom.low}) && isGood({this.custom.sample}) && !isNull({this.custom.sample})"
+        }
+      }
+    },
+    "props.source": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "this.custom.sample"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tfrom java.lang import String\n\tfrom java.util import Base64\n\tlow, high = self.custom.low, self.custom.high\n\tif value is None or not quality.isGood() or low is None or high is None or high <= low:\n\t    return ''\n\tfraction = max(0.0, min(1.0, (float(value) - low) / (high - low)))\n\ty = 96 - 84 * fraction\n\tsvg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 104\"><defs><clipPath id=\"v\"><rect x=\"11\" y=\"6\" width=\"58\" height=\"90\" rx=\"10\"/></clipPath></defs><rect x=\"11\" y=\"%f\" width=\"58\" height=\"%f\" fill=\"#528c9c\" clip-path=\"url(#v)\"/><g stroke=\"#273c47\" stroke-width=\"2\" fill=\"none\"><rect x=\"11\" y=\"6\" width=\"58\" height=\"90\" rx=\"10\"/><ellipse cx=\"40\" cy=\"12\" rx=\"28\" ry=\"6\"/></g></svg>' % (y, 96-y)\n\treturn 'data:image/svg+xml;base64,' + Base64.getEncoder().encodeToString(String(svg).getBytes('UTF-8'))"
+          }
+        ]
+      }
+    }
+  }
+},
 {
-  "type": "ia.display.sparkline",
+  "type": "ia.display.image",
   "meta": {
     "name": "RecentReadings"
   },
@@ -384,7 +397,10 @@
     "shrink": 0
   },
   "props": {
-    "points": []
+    "source": "",
+    "fit": {
+      "mode": "contain"
+    }
   },
   "custom": {
     "owner": {{ machine.id }},
@@ -393,7 +409,8 @@
     "encoding": {{ json signal.encoding }},
     "suffix": "",
     "sample": null,
-    "capacity": 64
+    "capacity": 64,
+    "samples": []
   },
   "propConfig": {
     "custom.suffix": {
@@ -423,7 +440,7 @@
         }
       },
       "onChange": {
-        "script": "\tif currentValue.quality.isGood() and currentValue.value is not None and self.custom.measure in ('speed', 'flow'):\n\t\tpoints = list(self.props.points or [])\n\t\tpoints.append({'x': currentValue.timestamp.time, 'y': float(currentValue.value)})\n\t\tself.props.points = points[-self.custom.capacity:]"
+        "script": "\tif currentValue.quality.isGood() and currentValue.value is not None and self.custom.measure in ('speed', 'flow'):\n\t\tpoints = list(self.custom.samples or [])\n\t\tpoints.append({'x': currentValue.timestamp.time, 'y': float(currentValue.value)})\n\t\tself.custom.samples = points[-self.custom.capacity:]"
       }
     },
     "position.display": {
@@ -432,6 +449,20 @@
         "config": {
           "expression": "(({this.custom.measure} = \"speed\") || ({this.custom.measure} = \"flow\")) && isGood({this.custom.sample}) && !isNull({this.custom.sample})"
         }
+      }
+    },
+    "props.source": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "this.custom.samples"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tfrom java.lang import String\n\tfrom java.util import Base64\n\tpoints = list(value or [])\n\tif len(points) < 3:\n\t    svg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 45\"><text x=\"2\" y=\"27\" font-family=\"sans-serif\" font-size=\"13\" fill=\"#465d67\">Collecting trend (%d/3)</text></svg>' % len(points)\n\telse:\n\t    ys = [float(p['y']) for p in points]\n\t    xs = [float(p['x']) for p in points]\n\t    low, high = min(ys), max(ys)\n\t    coords = ['%.2f,%.2f' % (3 + 214*(x-xs[0])/max(1,xs[-1]-xs[0]), 17 if high == low else 31-28*(y-low)/(high-low)) for x,y in zip(xs,ys)]\n\t    svg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 50\"><polyline points=\"%s\" stroke=\"#365e6e\" fill=\"none\" stroke-width=\"2\"/><text x=\"3\" y=\"47\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#465d67\">%d samples / %d s</text></svg>' % (' '.join(coords), len(points), (xs[-1]-xs[0])/1000)\n\treturn 'data:image/svg+xml;base64,' + Base64.getEncoder().encodeToString(String(svg).getBytes('UTF-8'))"
+          }
+        ]
       }
     }
   }
