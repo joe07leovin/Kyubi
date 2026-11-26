@@ -30,6 +30,8 @@ enum Mode {
     NoId,
     RelationsBroken,
     CreateRefused,
+    UpdateNotAccepted,
+    RelationRefused,
 }
 
 #[derive(Default)]
@@ -131,6 +133,9 @@ fn cmdbuild(state: Shared) -> impl Fn(&Seen) -> Reply + Send + Sync {
                 else {
                     return Reply::status(404);
                 };
+                if mode == Mode::UpdateNotAccepted {
+                    return Reply::ok("application/json", r#"{"success":false}"#);
+                }
                 for (k, v) in body.as_object().unwrap() {
                     card[k] = v.clone();
                 }
@@ -147,6 +152,9 @@ fn cmdbuild(state: Shared) -> impl Fn(&Seen) -> Reply + Send + Sync {
                 ok(json!(found))
             }
             ("POST", ["classes", _, "cards", _, "relations"]) => {
+                if mode == Mode::RelationRefused {
+                    return Reply::status(409);
+                }
                 if mode == Mode::RelationsBroken {
                     return Reply::Close;
                 }
@@ -450,4 +458,34 @@ fn the_first_profile_form_still_opens_beside_the_new_one() {
         )
         .is_err()
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_existing_card_id_does_not_confirm_an_unaccepted_update() {
+    let (server, state) = stand_in(Mode::UpdateNotAccepted).await;
+    let params = r#"{"code":"A"}"#;
+    assert!(matches!(
+        write(&server, "upsert-equipment", params).await,
+        WriteOutcome::Created(_)
+    ));
+    assert_eq!(
+        write(&server, "upsert-equipment", params).await,
+        WriteOutcome::Uncertain
+    );
+    assert_eq!(cards(&state, "Equipment").len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_relation_leaves_the_linked_write_partially_complete() {
+    let (server, state) = stand_in(Mode::RelationRefused).await;
+    let outcome = write(
+        &server,
+        "place-equipment",
+        r#"{"building":"B","equipment":"E"}"#,
+    )
+    .await;
+    assert_eq!(outcome, WriteOutcome::Uncertain);
+    assert_eq!(cards(&state, "Building").len(), 1);
+    assert_eq!(cards(&state, "Equipment").len(), 1);
+    assert!(state.lock().unwrap().0.relations.is_empty());
 }

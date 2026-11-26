@@ -133,14 +133,16 @@ impl HttpJsonWriteDriver {
         if !response.is_success() {
             return Err(Stop::Rejected(response.status));
         }
-        let Some(pointer) = &call.created_id else {
+        if self.accept.is_none() && call.created_id.is_none() {
             return Ok((response.status, None));
-        };
-        let id = self
-            .answer(&response.body)
-            .and_then(|a| created_id(&a, pointer))
-            .ok_or(Stop::Uncertain)?;
-        Ok((response.status, Some(id)))
+        }
+        let answer = self.answer(&response.body).ok_or(Stop::Uncertain)?;
+        let id = call
+            .created_id
+            .as_ref()
+            .map(|pointer| created_id(&answer, pointer).ok_or(Stop::Uncertain))
+            .transpose()?;
+        Ok((response.status, id))
     }
 
     /// Find the one record whose key the profile names; `None` when there is none.
@@ -324,12 +326,12 @@ impl HttpJsonWriteDriver {
         match self.run(given, command.timeout().duration()).await {
             Ok(outcome) => outcome,
             // Something was already written: whatever stopped later, the outcome is open.
-            Err((Stop::NotSent(_), true)) => WriteOutcome::Uncertain,
+            Err((_, true)) => WriteOutcome::Uncertain,
             Err((Stop::NotSent(reason), false)) => WriteOutcome::NotSent(reason),
-            Err((Stop::Rejected(status), _)) => {
+            Err((Stop::Rejected(status), false)) => {
                 WriteOutcome::Rejected(NativeStatus::new(u32::from(status)))
             }
-            Err((Stop::Uncertain, _)) => WriteOutcome::Uncertain,
+            Err((Stop::Uncertain, false)) => WriteOutcome::Uncertain,
         }
     }
 }
