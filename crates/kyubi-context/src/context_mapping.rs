@@ -240,7 +240,8 @@ pub fn node_identity(levels: &[(String, String)]) -> String {
     )
 }
 
-/// Project only approved meanings, retaining absent/guessed assertions as unknown.
+/// Project only approved rows, placed where they were confirmed; absent or guessed meanings
+/// (measure, unit) are retained as unknown.
 /// The mapping checker and injected resolver remain the sole owners of schema semantics.
 pub fn snapshot(
     engine: &Engine,
@@ -303,16 +304,9 @@ pub fn snapshot_with_links(
             .filter(|k| !row.is_guess(k))
             .cloned()
             .collect();
-        if engine
-            .pack
-            .levels
-            .as_deref()
-            .unwrap_or_default()
-            .iter()
-            .any(|l| row.is_guess(l.field.as_ref().unwrap_or(&l.id)))
-        {
-            continue;
-        }
+        // Where the tag sits is what a person confirmed with the row (placing it in Site › Tags,
+        // confirming its name, or a workbook Yes), proposed or typed: the row is in the model. A
+        // meaning still as Kyubi guessed it (measure, unit) stays unknown below.
         let meaning = engine.point(&fields, &certain);
         let Some(context) = mapping.path else {
             continue;

@@ -1,0 +1,341 @@
+"""Rebuild the canonical seed and its runtime projection from verified public releases."""
+import argparse
+import ast
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+import urllib.request
+import xml.etree.ElementTree as ET
+from collections import Counter
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+CACHE = HERE / ".cache"
+POLICY = json.loads((HERE / "policy.json").read_bytes())
+SOURCES = json.loads((HERE / "sources.json").read_bytes())
+LIMIT = POLICY["limits"]
+SEED = "ontology/ont-001.json"
+PACK = "context/dictionary/ont-001.toml"
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def checked(data, entry):
+    require(len(data) <= LIMIT["bytes"], "source exceeds byte limit")
+    require(hashlib.sha256(data).hexdigest() == entry["sha256"], "source digest mismatch")
+    return data
+
+
+def fetch(entry):
+    CACHE.mkdir(exist_ok=True)
+    path = CACHE / entry["sha256"]
+    if path.exists():
+        with path.open("rb") as stream:
+            return checked(stream.read(LIMIT["bytes"] + 1), entry)
+    request = urllib.request.Request(entry["url"], headers={"User-Agent": "Kyubi-ontology/0.2"})
+    with urllib.request.urlopen(request, timeout=45) as response:
+        data = checked(response.read(LIMIT["bytes"] + 1), entry)
+    atomic(path, data)
+    return data
+
+
+def atomic(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            stream.write(data)
+            stream.close()
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def baseline(path):
+    return subprocess.check_output(["git", "show", POLICY["base"] + ":" + path], cwd=ROOT)
+
+
+def identity(key, identifier):
+    return {**{k: SOURCES[key][k] for k in ("source", "version", "licence")}, "source_id": identifier}
+
+
+def add_origin(row, origin):
+    origins = row.setdefault("provenance", [])
+    if origin not in origins:
+        origins.append(origin)
+
+
+def word(value):
+    require(isinstance(value, str) and 0 < len(value) <= LIMIT["word"]
+            and value == value.strip() and value.isprintable(), "invalid word or unit")
+    return value
+
+
+def slug(value):
+    name = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", word(value)).lower()
+    require(re.fullmatch("[a-z0-9-]+", name), "invalid identifier " + value)
+    return name
+
+
+def hierarchy(rows):
+    require(len(rows) <= LIMIT["entries"], "hierarchy exceeds entry limit")
+    for name in rows:
+        seen = set()
+        while name:
+            require(name in rows, "unknown parent " + name)
+            require(name not in seen, "cyclic hierarchy at " + name)
+            require(len(seen) < LIMIT["depth"], "hierarchy exceeds depth limit")
+            seen.add(name)
+            name = rows[name].get("parent")
+
+
+class Seed:
+    def __init__(self):
+        self.doc = json.loads(baseline(SEED))
+        self.doc.update(version=POLICY["version"], comment="Imported relationships are draft hints. See ontology/NOTICE and draft_rules on each class.")
+        self.groups = {}
+        self.conflicts = []
+        for group in ("equipment_classes", "signal_properties", "units"):
+            key = "code" if group == "units" else "name"
+            self.groups[group] = {r[key]: r for r in self.doc[group]}
+            for row in self.doc[group]:
+                add_origin(row, dict(source="Kyubi", source_id=group + "/" + row[key], version="0.1", licence="project-owned"))
+
+    def term(self, group, name, label, origin):
+        terms = self.groups[group]
+        if name not in terms:
+            require(len(terms) < LIMIT["entries"], "term budget exceeded")
+            terms[name] = dict(name=name, description=word(label))
+        add_origin(terms[name], origin)
+        return terms[name]
+
+    def rule(self, owner, field, target, origin):
+        row = self.groups["equipment_classes"][owner]
+        if field == "parent":
+            if row.get(field) == target:
+                return
+            if field in row:
+                self.conflicts.append(f"{owner}: retained {row[field]}, omitted parent {target}")
+                return
+            row[field] = target
+        else:
+            targets = row.setdefault(field, [])
+            if target not in targets:
+                targets.append(target)
+        row.setdefault("draft_rules", []).append(dict(field=field, target=target, status="draft", provenance=origin))
+
+    def finish(self):
+        for group, rows in self.groups.items():
+            if group != "units":
+                hierarchy(rows)
+            self.doc[group] = list(rows.values())
+        return self.doc
+
+
+def member(node):
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "PROCESS_EQUIPMENT":
+        return node.attr
+    return None
+
+
+def dexpi(seed):
+    # Read the model as syntax. No upstream statement is executed.
+    model = ast.parse(fetch(SOURCES["dexpi"]).decode("utf-8-sig"))
+    require(len(model.body) <= LIMIT["entries"], "model exceeds declaration limit")
+    links = []
+    for stmt in model.body:
+        if not isinstance(stmt, ast.Assign) or not isinstance(stmt.value, ast.Call):
+            continue
+        target = stmt.targets[0]
+        call = stmt.value
+        kind = getattr(call.func, "id", None)
+        args = {k.arg: k.value for k in call.keywords}
+        name = member(target)
+        if name and kind in ("ABSTRACT_CLASS", "CONCRETE_CLASS"):
+            origin = identity("dexpi", "Plant.ProcessEquipment." + name)
+            seed.term("equipment_classes", slug(name), name, origin)
+            parents = [member(p) for p in getattr(args.get("superTypes"), "elts", []) if member(p)]
+            if len(parents) == 1:
+                links.append((slug(name), "parent", slug(parents[0]), origin))
+            elif len(parents) > 1:
+                seed.conflicts.append(f"{name}: omitted multiple local parents {', '.join(parents)}")
+        elif kind == "COMPOSITION_PROPERTY" and isinstance(target, ast.Attribute):
+            owner, part = member(target.value), member(args.get("type"))
+            if owner and part:
+                links.append((slug(owner), "parts", slug(part), identity("dexpi", f"Plant.ProcessEquipment.{owner}.{target.attr}")))
+    for owner, field, target, origin in links:
+        require(target in seed.groups["equipment_classes"], "unknown local class " + target)
+        seed.rule(owner, field, target, origin)
+
+
+def nodeset(seed, key):
+    raw = fetch(SOURCES[key])
+    require(b"<!DOCTYPE" not in raw and b"<!ENTITY" not in raw, "XML declarations refused")
+    root = ET.fromstring(raw)
+    require(len(root) <= LIMIT["entries"], "too many nodes")
+    model = root.find("{*}Models/{*}Model")
+    require(model.get("Version") == SOURCES[key]["version"], "unexpected NodeSet version")
+    uri = model.attrib["ModelUri"]
+    config = POLICY["models"][key]
+    nodes = {n.attrib["NodeId"]: n for n in root if "NodeId" in n.attrib}
+    def origin(n):
+        return identity(key, uri + "#" + n.attrib["NodeId"])
+    cls = nodes[config["class_id"]]
+    seed.term("equipment_classes", config["term"], cls.attrib["BrowseName"].split(":")[-1], origin(cls))
+    node = nodes[config["group"]]
+    for label in reversed(config["group_path"]):
+        require(node.attrib["BrowseName"] == label, "unexpected measurement path")
+        if "ParentNodeId" in node.attrib:
+            node = nodes[node.attrib["ParentNodeId"]]
+    require(node is cls, "measurement group belongs to another class")
+    for n in nodes.values():
+        if n.tag.endswith("}UAVariable") and n.get("ParentNodeId") == config["group"]:
+            label = n.attrib["BrowseName"].split(":")[-1]
+            if label in config["exclude"]:
+                continue
+            name = config["names"].get(label, slug(label))
+            seed.term("signal_properties", name, label, origin(n))
+            seed.rule(config["term"], "can_have", name, origin(n))
+
+
+def qudt(seed):
+    from rdflib import Graph, Namespace, RDF, RDFS
+    q = Namespace("http://qudt.org/schema/qudt/")
+    kinds = Namespace("http://qudt.org/vocab/quantitykind/")
+    units = Namespace("http://qudt.org/vocab/unit/")
+    graphs = {k: Graph().parse(data=fetch(SOURCES[k]), format="turtle") for k in ("kinds", "units")}
+    names = {}
+    for key in POLICY["quantity_kinds"]:
+        uri = kinds[key]
+        require((uri, RDF.type, q.QuantityKind) in graphs["kinds"], "unknown quantity kind " + key)
+        label = sorted(str(v) for v in graphs["kinds"].objects(uri, RDFS.label) if v.language == "en")
+        name = POLICY["quantity_names"].get(key, slug(key))
+        seed.term("signal_properties", name, label[0] if label else key, identity("kinds", str(uri)))
+        names[uri] = name
+    rows = seed.groups["units"]
+    forms = {v.casefold(): r["code"] for r in rows.values() for v in (r["code"], r["display"])}
+    for key in POLICY["units"]:
+        uri = units[key]
+        g = graphs["units"]
+        require((uri, RDF.type, q.Unit) in g, "unknown unit " + key)
+        symbols = sorted({word(str(v)) for v in g.objects(uri, q.symbol)})
+        require(len(symbols) == 1, "missing or ambiguous unit symbol " + key)
+        display = symbols[0]
+        code = POLICY["legacy_units"].get(key, display)
+        if code in rows and key not in POLICY["legacy_units"]:
+            seed.conflicts.append(f"{key}: omitted unreviewed overlap with unit {code}")
+            continue
+        targets = {names[v] for v in g.objects(uri, q.unitForQuantityKind) if v in names}
+        if code not in rows:
+            if any(v.casefold() in forms for v in (code, display)):
+                seed.conflicts.append(f"{key}: omitted colliding unit spelling {display}")
+                continue
+            rows[code] = dict(code=code, display=display)
+            forms.update({v.casefold(): code for v in (code, display)})
+            if len(targets) == 1:
+                rows[code]["measures"] = targets.pop()
+            elif targets:
+                seed.conflicts.append(f"{key}: left measure open among {', '.join(sorted(targets))}")
+        elif targets and rows[code].get("measures") not in targets:
+            seed.conflicts.append(f"{key}: retained original measure for {code} over {', '.join(sorted(targets))}")
+        add_origin(rows[code], identity("units", str(uri)))
+
+
+def wikidata(seed):
+    classes = seed.groups["equipment_classes"]
+    owners = {v.casefold(): r["name"] for r in classes.values() for v in [r["name"], *r.get("synonyms", [])]}
+    for key, src in SOURCES.items():
+        if src["source"] != "Wikidata":
+            continue
+        rev = json.loads(fetch(src))["query"]["pages"][0]["revisions"][0]
+        item = json.loads(rev["slots"]["main"]["content"])
+        require(item["id"] == key and str(rev["revid"]) == src["version"], "wrong Wikidata item or revision")
+        row = classes[src["term"]]
+        add_origin(row, identity(key, key))
+        for term in [item["labels"]["en"], *item["aliases"].get("en", [])]:
+            label = word(term["value"])
+            owner = owners.get(label.casefold())
+            if owner is None:
+                row.setdefault("synonyms", []).append(label)
+                owners[label.casefold()] = row["name"]
+            elif owner != row["name"]:
+                seed.conflicts.append(f"{key}: {label} already belongs to {owner}")
+
+
+def assemble():
+    seed = Seed()
+    dexpi(seed)
+    for key in POLICY["models"]:
+        nodeset(seed, key)
+    qudt(seed)
+    wikidata(seed)
+    return seed.finish(), seed.conflicts
+
+
+def project(doc):
+    # Reuse the existing pack grammar and bindings at the same baseline as the home-grown data.
+    old = baseline(PACK).decode()
+    grammar = old[old.index("[bindings]"):old.index("[[equipment_classes]]")].rstrip()
+    dump = lambda x: json.dumps(x, ensure_ascii=False)
+    out = ["# Generated from ontology/ont-001.json. Attribution travels with this pack.",
+           *[("# " + line).rstrip() for line in (ROOT / "ontology/NOTICE").read_text(encoding="utf-8").splitlines()],
+           'id = ' + dump(doc["id"]), 'version = ' + dump(doc["version"]),
+           next(line for line in old.splitlines() if line.startswith("sorts =")), "sentences = ["]
+    verbs = {"parent": "is a", "must_have": "must have", "can_have": "can have",
+             "cannot_have": "must not have", "parts": "has part"}
+    for group in ("equipment_classes", "signal_properties"):
+        for row in doc[group]:
+            draft = {(r["field"], r["target"]) for r in row.get("draft_rules", [])}
+            for field, verb in verbs.items():
+                for target in ([row[field]] if field == "parent" and field in row else row.get(field, [])):
+                    if (field, target) not in draft:
+                        out.append("  " + dump(f"{row['name']} {verb} {target}") + ",")
+    out.extend(["]", "", grammar])
+    for group in ("equipment_classes", "signal_properties", "units"):
+        for row in doc[group]:
+            out.extend(["", "[[" + group + "]]"])
+            for field in ("name", "description", "synonyms", "isa_letter", "code", "display", "measures"):
+                if field in row:
+                    out.append(field + " = " + dump(row[field]))
+            rules = row.get("draft_rules", [])
+            for field in ("parent", "parts", "can_have"):
+                targets = list(dict.fromkeys(r["target"] for r in rules if r["field"] == field))
+                if targets:
+                    out.append("advisory." + field + " = " + dump(targets[0] if field == "parent" else targets))
+    return "\n".join(out) + "\n"
+
+
+def outputs():
+    doc, conflicts = assemble()
+    counts = {}
+    for group in ("equipment_classes", "signal_properties", "units"):
+        for row in doc[group]:
+            for src in {p["source"] for p in row["provenance"]}:
+                counts.setdefault(src, Counter())[group] += 1
+            for rule in row.get("draft_rules", []):
+                counts[rule["provenance"]["source"]][rule["field"]] += 1
+    for src, totals in counts.items():
+        print(src, dict(totals))
+    print("Final:", {g: len(doc[g]) for g in ("equipment_classes", "signal_properties", "units")})
+    for c in conflicts:
+        print(c)
+    return {SEED: json.dumps(doc, ensure_ascii=False, indent=2) + "\n", PACK: project(doc)}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="compare both generated files without writing")
+    args = parser.parse_args()
+    for filename, content in outputs().items():
+        path = ROOT / filename
+        data = content.encode()
+        if args.check:
+            require(data == path.read_bytes(), "regenerate " + filename)
+        else:
+            atomic(path, data)

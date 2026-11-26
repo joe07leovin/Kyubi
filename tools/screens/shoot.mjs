@@ -201,16 +201,22 @@ async function readingsAt(page) {
  * has a machine (once per run: a confirmed tag stays confirmed). */
 async function oneMachine(page) {
   const auth = { Authorization: `Bearer ${TOKEN}` };
-  const machines = await (await page.request.post(`${BASE}/v1/look`, { headers: auth, data: { operation: 'machines', after: null, limit: 1 } })).json();
-  if (machines.total > 0) { return; }
-  const unsure = await (await page.request.post(`${BASE}/v1/look`, { headers: auth, data: { operation: 'unsure', after: null, limit: 20 } })).json();
+  const post = async (path, data) => {
+    const result = await page.request.post(`${BASE}/v1/${path}`, { headers: auth, data });
+    if (!result.ok()) { throw new Error(`Could not prepare the simulated machine: ${path} returned ${result.status()}`); }
+    return result.json();
+  };
+  const machines = () => post('look', { operation: 'machines', after: null, limit: 1 });
+  if ((await machines()).total > 0) { return; }
+  const unsure = await post('look', { operation: 'unsure', after: null, limit: 20 });
   // A tag with nothing to fix, confirmed as matching a drawing (an evidence kind the view lists).
   const tag = unsure.page.items.find((item) => item.problems.length === 0)?.tag;
-  if (tag === undefined) { return; }
-  const evidence = unsure.evidence.find((e) => !e.needs_shift)?.id ?? '';
-  const review = await (await page.request.post(`${BASE}/v1/context/review`, { headers: auth, data: { resource: 'mapping', candidate: { id: 'mapping', digest: unsure.view }, edit: { edit: 'confirm', tag, evidence } } })).json();
-  await page.request.post(`${BASE}/v1/context/apply`, { headers: auth, data: { digest: review.value.digest, approvals: [] } });
-  await page.waitForTimeout(500);
+  const evidence = unsure.evidence.find((e) => !e.needs_shift)?.id;
+  if (tag === undefined || evidence === undefined) { throw new Error('The simulator has no tag ready to confirm'); }
+  const review = await post('context/review', { resource: 'mapping', candidate: { id: 'mapping', digest: unsure.view }, edit: { edit: 'confirm', tag, evidence } });
+  if (review.state !== 'ready') { throw new Error('The simulated machine could not be reviewed'); }
+  await post('context/apply', { digest: review.value.digest, approvals: [] });
+  if ((await machines()).total === 0) { throw new Error('The confirmed tag did not appear in the machine list'); }
 }
 
 async function sourceConnectAt(page) {
@@ -221,6 +227,47 @@ async function sourceConnectAt(page) {
   return form;
 }
 
+async function openNotifications(page) {
+  await page.getByRole('button', { name: 'Notifications' }).click();
+  const panel = page.getByRole('complementary', { name: 'Notifications' });
+  await panel.waitFor();
+  await panel.evaluate(async (element) => {
+    const shell = element.parentElement;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.all([...(shell?.getAnimations() ?? []), ...element.getAnimations()].map((animation) => animation.finished.catch(() => undefined)));
+    const frame = element.getBoundingClientRect();
+    const close = element.querySelector('.ask-header button')?.getBoundingClientRect();
+    const styles = getComputedStyle(element);
+    if (close === undefined || close.right > frame.right || frame.right > document.documentElement.clientWidth + 1
+        || styles.opacity !== '1' || frame.width < parseFloat(styles.getPropertyValue('--panel-min'))) {
+      throw new Error('Notifications and its close button must fit at the shared panel width');
+    }
+  });
+}
+
+async function checkSourceDates(page) {
+  for (const label of ['Last reading', 'Connected since']) {
+    const fact = page.locator('.fact-pair').filter({ has: page.getByText(label, { exact: true }) });
+    const date = fact.locator('time');
+    await date.waitFor();
+    const fits = await date.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const value = element.closest('dd');
+      return range.getClientRects().length === 1 && element.scrollWidth <= element.clientWidth + 1
+        && value !== null && element.getBoundingClientRect().width <= value.clientWidth;
+    });
+    if (!fits) { throw new Error(`${label} must show its full date on one line`); }
+  }
+}
+
+async function checkEquipmentCodes(page) {
+  const codes = page.locator('.position-card:has(option[value="equipment"]:checked) .position-value > .mono');
+  await codes.first().waitFor();
+  const visible = await codes.evaluateAll((elements) => ['P', 'M'].every((code) => elements.some((element) =>
+    element.textContent === code && element.scrollWidth <= element.clientWidth + 1)));
+  if (!visible) { throw new Error('Equipment must display its one-letter codes in full'); }
+}
 /** name → how to reach it (signed in, theme set). */
 const shots = {
   'source-connect.built-empty': async (p) => { await sourceConnectAt(p); },
@@ -342,6 +389,7 @@ const shots = {
     await p.reload();
     await p.locator('#starting-title').waitFor();
   },
+  'home.built': (p) => open(p, '#/'),
   'site.built': (p) => open(p, '#/site'),
   'ask-transport-error.built': async (p) => {
     await p.route('**/v1/data/ask/draft', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
@@ -354,8 +402,7 @@ const shots = {
   },
   'site-shared-panel.built-notifications': async (p) => {
     await open(p, '#/site');
-    await p.getByRole('button', { name: 'Notifications' }).click();
-    await p.getByRole('complementary', { name: 'Notifications' }).waitFor();
+    await openNotifications(p);
   },
   'site-overview-ask.built': async (p) => {
     await open(p, '#/site', true);
@@ -374,8 +421,7 @@ const shots = {
   },
   'site-overview-notifications.built': async (p) => {
     await open(p, '#/site');
-    await p.getByRole('button', { name: 'Notifications' }).click();
-    await p.getByRole('complementary', { name: 'Notifications' }).waitFor();
+    await openNotifications(p);
   },
   'site-fault-toast.built': async (p) => {
     let failed = false;
@@ -394,7 +440,7 @@ const shots = {
     failed = true;
     await p.locator('.notification-toast').waitFor();
   },
-  'site-in.built': (p) => open(p, '#/site?tab=in'),
+  'site-in.built': async (p) => { await open(p, '#/site?tab=in'); await checkSourceDates(p); },
   'site-readings.built': async (p) => { await readingsAt(p); await p.locator('.readings').scrollIntoViewIfNeeded(); await p.waitForTimeout(800); },
   'site-out.built': (p) => open(p, '#/site?tab=out'),
   'write-receipt.built': async (p) => {
@@ -450,7 +496,22 @@ const shots = {
     await p.getByRole('searchbox', { name: 'Search machines' }).fill('press');
     await p.getByRole('button', { name: /^Select Press/u }).waitFor();
   },
-  'machine.built-now': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine'); },
+  'machine.built-now': async (p) => {
+    await oneMachine(p);
+    await open(p, '#/model?tab=plant&node=machine');
+    const name = await p.locator('.machine-select[aria-current="true"] .truncate').textContent();
+    if (!name) { throw new Error('The selected machine is missing from the list'); }
+    await p.getByRole('heading', { name, exact: true }).waitFor();
+    const padded = await p.locator('.machine-select[aria-current="true"]').evaluate((row) => {
+      const bounds = row.getBoundingClientRect();
+      const label = row.querySelector('.truncate')?.getBoundingClientRect();
+      const count = row.querySelector('small')?.getBoundingClientRect();
+      const padding = parseFloat(getComputedStyle(row).getPropertyValue('--space-3'));
+      return label !== undefined && count !== undefined
+        && label.left - bounds.left >= padding && bounds.right - count.right >= padding;
+    });
+    if (!padded) { throw new Error('The highlighted machine row must pad both sides'); }
+  },
   'machine.built-documents': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=documents'); },
   'machine.built-history': async (p) => { await oneMachine(p); await open(p, '#/model?tab=plant&node=machine&machine=history'); },
   'relationship-remove.built': async (p) => {
@@ -507,6 +568,7 @@ const shots = {
     await p.getByRole('table', { name: 'Writes waiting for approval' }).waitFor();
   },
   'decisions.built': (p) => open(p, '#/decisions'),
+  'decisions-names.built': (p) => open(p, '#/decisions?filter=names'),
   'decisions-learning.built': (p) => open(p, '#/decisions?filter=learning'),
   'learning.built': (p) => open(p, '#/learning'),
   'learning-curve.built': (p) => open(p, '#/learning?pack=pump-curve'),
@@ -514,7 +576,7 @@ const shots = {
   'teach.built': (p) => open(p, '#/learning/teach'),
   'rules.built': (p) => open(p, '#/rules'),
   'rules-new.built': async (p) => { await open(p, '#/rules'); await clickFirst(p, /^New rule$/u); },
-  'site-tags.built': (p) => open(p, '#/site?tab=tags'),
+  'site-tags.built': async (p) => { await open(p, '#/site?tab=tags'); await checkEquipmentCodes(p); },
   'rule-edit.built': (p) => open(p, '#/rules?rule=hot-tank&tab=change'),
   'rule-history.built': (p) => open(p, '#/rules?rule=hot-tank&tab=history'),
   'rule-promote.built': (p) => open(p, '#/rules?rule=hot-tank&tab=sites'),
@@ -522,13 +584,29 @@ const shots = {
   'ask-rules-live.built-drafting': (p) => askRules(p, 0),
   'ask-rules-live.built-ready': (p) => askRules(p, 1),
   'setup-33.built': async (p) => { await setupAt(p, 'Sources'); await clickFirst(p, /^Edit$/u); },
+  'setup-second-reader.built': async (p) => {
+    await setupAt(p, 'Sources');
+    await p.locator('#site-in').waitFor();
+    const rows = p.locator('.added-list > li');
+    for (const name of ['review-reader-1', 'review-reader-2'].slice(await rows.count())) {
+      await p.getByRole('button', { name: /^Add Simulated reader/u }).click();
+      const form = p.getByRole('group', { name: 'New source' });
+      await form.locator('#new-in').fill(name);
+      await form.getByRole('button', { name: 'Add to site' }).click();
+      await p.getByRole('button', { name: `Edit ${name}`, exact: true }).waitFor();
+    }
+    const row = rows.nth(1);
+    await row.getByRole('button', { name: /^Edit/u }).click();
+    await row.locator('.cfgbox').waitFor();
+    await row.locator('.added-row').scrollIntoViewIfNeeded();
+  },
   'setup-2-edit.built': async (p) => { await setupAt(p, 'Schema'); await p.locator('main summary').first().click().catch(() => {}); await clickFirst(p, /Rename/u); },
   'setup-1.built': (p) => setupAt(p, 'Name'),
   'setup-1-templates.built': (p) => open(p, '#/setup?step=name'),
   'setup-2.built': (p) => setupAt(p, 'Schema'),
   'setup-2-preview.built': async (p) => { await setupAt(p, 'Schema'); await clickFirst(p, /^Preview$/u); await p.waitForTimeout(800); },
   'setup-3.built': async (p) => { await setupAt(p, 'Sources'); await realCards(p); },
-  'setup-4.built': (p) => setupAt(p, 'Tag names'),
+  'setup-4.built': async (p) => { await setupAt(p, 'Tag names'); await checkEquipmentCodes(p); },
   'setup-5.built': async (p) => { await setupAt(p, 'Outputs'); await realCards(p); },
   'setup-6.built': (p) => setupAt(p, 'Check and sign'),
 };

@@ -437,8 +437,28 @@ fn entries_of(path: &Path, settings: &UploadSettings) -> Vec<api::UploadView> {
         .unwrap_or_default()
 }
 
-/// Keep a checked upload: its bytes under their SHA-256 (once), and its entry (who, when, name,
-/// type) beside them. The caller holds the uploads lock.
+/// Where uploads' bytes are kept: encrypted in the document store under the site's data keys
+/// (audit N03), never in plaintext. Without keys nothing is kept.
+fn sealed_store(
+    config: &Path,
+) -> Result<
+    (
+        kyubi_documents::store::Store,
+        kyubi_security::keyring::KeyRing,
+    ),
+    api::Error,
+> {
+    let ring = crate::front_door_documents::ring(config)
+        .ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
+    let store =
+        kyubi_documents::store::Store::open(&kyubi_collector::state::dir(config).join("documents"))
+            .map_err(unavailable)?;
+    Ok((store, ring))
+}
+
+/// Keep a checked upload: its bytes encrypted in the document store under their SHA-256 (once),
+/// and its entry (who, when, name, type) in the uploads folder. The caller holds the uploads
+/// lock.
 ///
 /// # Errors
 /// The folder is full, or a file cannot be written.
@@ -450,22 +470,30 @@ pub(crate) fn keep_upload(
     at_ms: i64,
 ) -> Result<api::UploadView, api::Error> {
     check_upload(upload, settings)?;
+    let (store, ring) = sealed_store(config)?;
     let dir = uploads_dir(config);
     kyubi_fs::create_dir_durable(&dir).map_err(unavailable)?;
     let digest = sha(upload.text.as_bytes());
     let name = kyubi_fs::hex::encode(&digest);
-    let content = dir.join(&name);
-    if !content.is_file() {
+    let entries_path = dir.join(format!("{name}.json"));
+    if !entries_path.is_file() {
         let held = std::fs::read_dir(&dir)
             .map_err(unavailable)?
             .filter_map(Result::ok)
-            .filter(|e| e.file_name().to_str().is_some_and(digest_name))
+            .filter(|e| {
+                e.file_name()
+                    .to_str()
+                    .and_then(|n| n.strip_suffix(".json"))
+                    .is_some_and(digest_name)
+            })
             .count();
         if held >= settings.max_files.get() {
             return Err(api::Error::Budget);
         }
-        kyubi_fs::save(&content, upload.text.as_bytes()).map_err(unavailable)?;
     }
+    store
+        .put(&ring, upload.text.as_bytes())
+        .map_err(unavailable)?;
     let view = api::UploadView {
         digest: api::Digest(kyubi_core::Hash32::from_bytes(digest)),
         name: upload.name.trim().to_owned(),
@@ -474,7 +502,6 @@ pub(crate) fn keep_upload(
         by: by.to_owned(),
         at_ms,
     };
-    let entries_path = dir.join(format!("{name}.json"));
     let mut entries = entries_of(&entries_path, settings);
     entries.push(view.clone());
     let excess = entries.len().saturating_sub(settings.entries.get());
@@ -495,12 +522,13 @@ pub(crate) fn read_upload(
 ) -> Result<kyubi_base::role::AskDocument, api::Error> {
     let dir = uploads_dir(config);
     let name = digest.0.to_string();
-    let bytes = match kyubi_fs::read_bounded(&dir.join(&name), settings.max_bytes) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(api::Error::NotFound),
-        Err(e) => return Err(unavailable(e)),
-    };
-    if sha(&bytes) != *digest.0.as_bytes() {
+    let (store, ring) = sealed_store(config)?;
+    if !store.has(&name) {
+        return Err(api::Error::NotFound);
+    }
+    // Decrypted and checked against its digest by the store.
+    let bytes = store.get(&ring, &name).map_err(unavailable)?;
+    if bytes.len() > settings.max_bytes.get() || sha(&bytes) != *digest.0.as_bytes() {
         return Err(unavailable(anyhow!(
             "upload {name} does not match its digest"
         )));
@@ -511,6 +539,20 @@ pub(crate) fn read_upload(
     Ok(kyubi_base::role::AskDocument {
         name: entry.name,
         media_type: entry.media_type,
-        text: String::from_utf8(bytes).map_err(|_| api::Error::Unavailable)?,
+        text: String::from_utf8(bytes.to_vec()).map_err(|_| api::Error::Unavailable)?,
     })
+}
+
+/// A site's data keys for a test: the recovery key and the key ring, as the wizard makes them.
+#[cfg(test)]
+pub(crate) fn data_keys(config: &Path) {
+    let keys = kyubi_collector::at_rest::keys(config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap_or_else(|e| panic!("{e}"));
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_collector::at_rest::ring_file(config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap_or(NonZeroUsize::MIN),
+        1,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
 }

@@ -11,6 +11,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Internal checkpoint state version; an unknown version requests bounded historical recovery.
 pub const STATE_FORMAT: u32 = 3;
+/// The name a checkpoint taken with no rule carries; it is told apart by its definitions.
+const NO_RULES: &str = "no-rules";
+/// The definition hashes of a checkpoint taken with no rule.
+const NO_DEFINITION: Hash32 = Hash32::from_bytes([0; 32]);
+/// A checkpoint taken with no rule, not one of a rule.
+pub fn is_without_rules(checkpoint: &RuleCheckpoint) -> bool {
+    checkpoint.rule_def == NO_DEFINITION && checkpoint.binding_def == NO_DEFINITION
+}
 #[derive(Debug, Serialize, Deserialize)]
 enum Cell {
     Unknown,
@@ -207,6 +215,9 @@ fn decoded(bytes: &[u8]) -> Result<RulesRecord, Error> {
 }
 impl Engine {
     pub(super) fn checkpoint(&mut self, out: &mut Vec<Envelope>) -> Result<(), Error> {
+        if self.plans.is_empty() {
+            return self.checkpoint_without_rules(out);
+        }
         for plan in self.plans.clone() {
             let channels = self
                 .world
@@ -418,6 +429,68 @@ impl Engine {
         }
         Ok(())
     }
+    /// With no rule there is still a state to resume from: the positions, the time and the
+    /// plant context the next rule reads. Without it a restart replays every tick since the
+    /// first (audit N11). One record, marked by zero definition hashes (a rule's definition
+    /// hash is a digest, never zero), with no slot and no channel evidence: what a rule's
+    /// checkpoint keeps of the channels it does not read.
+    fn checkpoint_without_rules(&mut self, out: &mut Vec<Envelope>) -> Result<(), Error> {
+        let state = State {
+            site: self.site.as_str().into(),
+            log: self.log.to_string(),
+            degraded: self.degraded.clone(),
+            paused: self.paused.iter().cloned().collect(),
+            now: self.now,
+            merged: self.world.merged,
+            history_start: self.world.history_start,
+            positions: self
+                .positions
+                .iter()
+                .map(|(l, s)| (l.to_string(), *s))
+                .collect(),
+            input_heads: self
+                .input_heads
+                .iter()
+                .map(|(l, h)| (l.to_string(), h.to_string()))
+                .collect(),
+            retained: self
+                .retained
+                .iter()
+                .filter(|(_, e, _)| {
+                    !matches!(e.record(), Record::RawPayload(_) | Record::DataGap(_))
+                })
+                .map(|(l, e, t)| (l.to_string(), e.id().get(), e.hash().to_string(), *t))
+                .collect(),
+            external_names: Vec::new(),
+            group: Vec::new(),
+            slots: Vec::new(),
+            chained: Vec::new(),
+            chained_refs: Vec::new(),
+            pending_definitions: self.pending_definitions.clone(),
+            definitions: Vec::new(),
+        };
+        let state = serde_json::to_vec(&state)?;
+        if state.len() > self.policy.checkpoint_bytes {
+            // Nothing to degrade without a rule: the restart replays, as before.
+            return Ok(());
+        }
+        let state_digest = Hash32::from_bytes(Sha256::digest(&state).into());
+        let positions = self.positions();
+        self.emit(
+            RulesRecord::RuleCheckpoint(RuleCheckpoint {
+                rule_id: kyubi_rules_contract::rules::RuleId::new(NO_RULES)?,
+                rule_def: NO_DEFINITION,
+                binding_def: NO_DEFINITION,
+                positions,
+                as_of: Vec::new(),
+                state_format: STATE_FORMAT,
+                state: Bytes(state),
+                state_digest,
+            }),
+            out,
+        )
+    }
+
     /// References required to restore a checkpoint group, deduplicated across rules.
     /// # Errors
     /// Refuses unknown formats, corrupt payloads, and incomplete groups.
@@ -461,7 +534,9 @@ impl Engine {
                     "checkpoint belongs to another site or log".into(),
                 ));
             }
-            ids.push(checkpoint.rule_id.as_str().to_owned());
+            if !is_without_rules(&checkpoint) {
+                ids.push(checkpoint.rule_id.as_str().to_owned());
+            }
             if let Some(all) = &mut combined {
                 if all.now != state.now
                     || all.positions != state.positions

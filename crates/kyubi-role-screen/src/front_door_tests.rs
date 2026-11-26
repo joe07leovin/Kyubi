@@ -32,6 +32,11 @@ fn budget() -> api::ReadBudget {
 
 /// A configuration of the test's own; never the repository's config/ or data/.
 fn config_in(dir: &Path) -> PathBuf {
+    config_with(dir, &["isa95-isa88", "isa51"])
+}
+
+/// A configuration in `dir` with the schema `packs`.
+fn config_with(dir: &Path, packs: &[&str]) -> PathBuf {
     let path = dir.join("channels.toml");
     std::fs::write(
         &path,
@@ -41,7 +46,7 @@ fn config_in(dir: &Path) -> PathBuf {
                 dir.join("state").display().to_string(),
                 dir.join("log").display().to_string()
             ),
-            &["isa95-isa88", "isa51"],
+            packs,
             &[("enterprise", "gis"), ("site", "pbg")],
         ),
     )
@@ -51,7 +56,11 @@ fn config_in(dir: &Path) -> PathBuf {
 
 /// The demo plant exported by the pre-fill and stored as it came: every row unsure.
 fn stored_prefill(dir: &Path) -> PathBuf {
-    let config = config_in(dir);
+    stored_prefill_with(dir, config_in(dir))
+}
+
+/// The demo plant exported by the pre-fill and stored under `config`.
+fn stored_prefill_with(dir: &Path, config: PathBuf) -> PathBuf {
     let file = dir.join("first.csv");
     kyubi_base::commands::mapping_export::run(
         &kyubi_base::role::RolePorts::default(),
@@ -157,6 +166,7 @@ fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
         },
         edit: Some(edit),
         relationship: None,
+        register: None,
     }
 }
 
@@ -223,13 +233,17 @@ fn history(config: &Path) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// The sealed access log, read once the engine that wrote it has closed it.
-/// The access log once the ports are gone: dropping the last reference seals every queued
-/// decision and closes the log before it returns, so one read sees them all.
+/// The sealed access log, read once the engine that wrote it has closed it: the last reference
+/// to the ports seals every queued decision and closes the log, whichever thread drops it (the
+/// mapping preparation or the rule-wait check may still hold the ports for a moment).
 fn closed_access(config: &Path, ports: Arc<Ports>) -> Vec<AccessAudit> {
-    let ports = Arc::try_unwrap(ports)
-        .unwrap_or_else(|_| panic!("the test holds the last reference to the ports"));
+    let closed = ports
+        .access
+        .closed()
+        .unwrap_or_else(|| panic!("the access log's close is watched once"));
     drop(ports);
+    // Ends when the log's thread has closed it; no time limit stands in for that event.
+    let _ = closed.recv();
     access(config)
 }
 
@@ -446,10 +460,22 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
             review(&ports, &alice, change(view.view, confirm(missing))).await,
             Err(api::Error::NotFound)
         );
-        for (column, value) in [
-            ("not-a-column".to_owned(), "x".to_owned()),
-            (view.columns[0].column.clone(), "line\nbreak".to_owned()),
-            (view.columns[0].column.clone(), "x".repeat(10_000)),
+        for (column, value, why) in [
+            (
+                "not-a-column".to_owned(),
+                "x".to_owned(),
+                api::Reason::LevelNotInSchema,
+            ),
+            (
+                view.columns[0].column.clone(),
+                "line\nbreak".to_owned(),
+                api::Reason::ValueNotPlain,
+            ),
+            (
+                view.columns[0].column.clone(),
+                "x".repeat(10_000),
+                api::Reason::ValueNotPlain,
+            ),
         ] {
             let edit = api::MappingEdit::Correct {
                 evidence: String::new(),
@@ -458,7 +484,7 @@ fn hostile_changes_are_refused_and_audited_and_nothing_changes() {
             };
             assert_eq!(
                 review(&ports, &alice, change(view.view, edit)).await,
-                Err(api::Error::InvalidRequest)
+                Err(api::Error::Refused(why))
             );
         }
         // A review is bound to its person and used once.
@@ -967,6 +993,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
                 actions: vec![],
                 fields: vec![
                     SetupField {
+                        essential: None,
                         draft: None,
                         id: "endpoint".into(),
                         label: "Endpoint".into(),
@@ -978,6 +1005,7 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
                         apply: None,
                     },
                     SetupField {
+                        essential: None,
                         draft: None,
                         id: "credential".into(),
                         label: "Credential".into(),
@@ -1375,11 +1403,22 @@ fn behaviour_names_tags_on_the_page_and_a_confirmation_carries_its_evidence() {
                 .any(|e| e.id == "requested-start" && e.needs_shift)
         );
 
-        // No name clue for the measure: behaviour proposes it, with its reason in words.
+        // No name clue for the measure: behaviour reads it, with its reason in words. Its name
+        // places it nowhere the schema accepts, so it is not offered to confirm: it is
+        // incomplete and says what is missing.
         let spare = named(&view, SPARE);
         assert_eq!(
-            (spare.state.as_str(), spare.confidence.as_str()),
-            ("proposed", "High")
+            (
+                spare.state.as_str(),
+                spare.unknown.as_str(),
+                spare.confidence.as_str()
+            ),
+            ("unknown", "incomplete", "High")
+        );
+        assert!(
+            spare.problems.iter().any(|p| p.starts_with("Missing: ")),
+            "{:?}",
+            spare.problems
         );
         assert!(
             spare
@@ -2170,6 +2209,7 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
             },
             edit: None,
             relationship: None,
+            register: None,
         };
         run(async {
             let reviewed = review(&ports, &who, change(sheet.digest)).await.unwrap();
@@ -2210,6 +2250,221 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
         "{sheet:?}"
     );
     assert_eq!(view.passages[0].page, 2);
+}
+
+#[test]
+fn two_versions_uploaded_under_one_name_are_both_kept_across_a_restart() {
+    // Audit N04: an acknowledged upload is kept (its bytes encrypted by digest, a receipt
+    // until it is sealed), whatever comes after it under the same name and whenever the
+    // engine stops.
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let upload = |bytes: &[u8]| api::DocumentUpload {
+        name: "example shift note.txt".into(),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(bytes),
+    };
+    let first = b"2026-11-22 06:00 EXAMPLE shift note: pump A started\n";
+    let second = b"2026-11-22 06:00 EXAMPLE shift note: pump A started, then stopped\n";
+    let before = ports(&config);
+    let (a, b) = run(async {
+        let who = person("engineer");
+        (
+            before.upload(&who, upload(first)).await.unwrap(),
+            before.upload(&who, upload(second)).await.unwrap(),
+        )
+    });
+    assert_ne!(a.version, b.version);
+    // Stopped straight after both were acknowledged; started again on the same site once the
+    // first engine has closed its log (whichever thread let go of it last).
+    let closed = before.documents.closed().unwrap();
+    drop(before);
+    let _ = closed.recv();
+    let after = ports(&config);
+    // One entry per name, its newest version first, with how many versions are kept.
+    // A receipt goes on the engine's turn after its version is sealed.
+    let receipts = kyubi_collector::state::dir(&config).join("documents-uploads");
+    let waiting = || receipts.read_dir().is_ok_and(|mut d| d.next().is_some());
+    let mut kept = None;
+    for _ in 0..600 {
+        let view = documents(&after, None);
+        if let Some(entry) = view
+            .documents
+            .iter()
+            .find(|d| d.name == "example shift note.txt" && d.versions == 2)
+            && !waiting()
+        {
+            kept = Some(entry.version.clone());
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let newest = kept.unwrap_or_else(|| {
+        panic!("the two versions were not both kept, or a sealed one's receipt was left")
+    });
+    assert!(newest == a.version || newest == b.version);
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(
+        &kyubi_collector::state::dir(&config).join("documents"),
+    )
+    .unwrap();
+    assert_eq!(&store.get(&ring, &a.version).unwrap()[..], &first[..]);
+    assert_eq!(&store.get(&ring, &b.version).unwrap()[..], &second[..]);
+}
+
+#[test]
+fn uploads_past_the_documents_limit_are_refused_and_nothing_is_stored_for_them() {
+    // Audit N04: kept and waiting versions stay within the documents limit (2 here).
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let shipped = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/documents.toml"),
+    )
+    .unwrap();
+    let limited: String = shipped
+        .lines()
+        .map(|l| {
+            if l.starts_with("documents =") {
+                "documents = 2"
+            } else {
+                l
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(config.with_file_name("documents.toml"), limited).unwrap();
+    let door = ports(&config);
+    let upload = |n: u8| api::DocumentUpload {
+        name: format!("example note {n}.txt"),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD
+            .encode(format!("2026-11-22 06:0{n} EXAMPLE note {n}\n")),
+    };
+    let who = person("engineer");
+    let (first, second, third) = run(async {
+        (
+            door.upload(&who, upload(1)).await,
+            door.upload(&who, upload(2)).await,
+            door.upload(&who, upload(3)).await,
+        )
+    });
+    assert!(first.is_ok() && second.is_ok(), "{first:?} {second:?}");
+    assert_eq!(third, Err(api::Error::Budget));
+    let version = kyubi_documents::version(b"2026-11-22 06:03 EXAMPLE note 3\n");
+    let state = kyubi_collector::state::dir(&config);
+    assert!(
+        !state
+            .join("documents")
+            .join(format!("{version}.kyd"))
+            .exists()
+    );
+    assert!(
+        !state
+            .join("documents-uploads")
+            .join(format!("{version}.json"))
+            .exists()
+    );
+}
+
+#[test]
+fn a_receipt_that_will_never_seal_goes_and_one_that_may_waits_both_shown() {
+    // Audit N04: a receipt never holds a place in the queue unseen.
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let state = kyubi_collector::state::dir(&config);
+    let receipts = state.join("documents-uploads");
+    std::fs::create_dir_all(&receipts).unwrap();
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(&state.join("documents")).unwrap();
+    // Stored, but no reader takes it as what its receipt says (text called a datasheet).
+    let text = b"EXAMPLE plain words, not a datasheet\n";
+    let (refusing, _) = store.put(&ring, text).unwrap();
+    // Not in the store at all (a lost or unreadable copy): it may come back, so it waits.
+    let missing = kyubi_documents::version(b"EXAMPLE bytes never stored\n");
+    for (version, name, kind) in [
+        (&refusing, "example called a datasheet.pdf", "datasheet"),
+        (&missing, "example lost.txt", "logbook"),
+    ] {
+        std::fs::write(
+            receipts.join(format!("{version}.json")),
+            format!(
+                "{{\"version\":\"{version}\",\"name\":\"{name}\",\"kind\":\"{kind}\",\"at_ms\":1}}"
+            ),
+        )
+        .unwrap();
+    }
+    let door = ports(&config);
+    let mut shown = None;
+    for _ in 0..600 {
+        let view = documents(&door, None);
+        let said = |name: &str, word: &str| {
+            view.refused
+                .iter()
+                .any(|r| r.name == name && r.reason.starts_with(word))
+        };
+        if said("example called a datasheet.pdf", "refused:")
+            && said("example lost.txt", "waiting:")
+            && !receipts.join(format!("{refusing}.json")).exists()
+        {
+            shown = Some(view);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let view = shown.unwrap_or_else(|| panic!("{:?}", documents(&door, None).refused));
+    assert!(view.documents.is_empty());
+    // The one that may still seal keeps its receipt.
+    assert!(receipts.join(format!("{missing}.json")).exists());
+}
+
+#[test]
+fn an_upload_without_data_keys_is_refused_and_nothing_is_kept() {
+    // Audit N03: no plaintext staging copy while the site cannot encrypt.
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let refused = run(async {
+        ports
+            .upload(
+                &person("engineer"),
+                api::DocumentUpload {
+                    name: "example note.txt".into(),
+                    kind: None,
+                    from: None,
+                    content: base64::engine::general_purpose::STANDARD
+                        .encode(b"EXAMPLE shift note: seal water valve left open"),
+                },
+            )
+            .await
+    });
+    assert_eq!(refused, Err(api::Error::Refused(api::Reason::NoDataKeys)));
+    let mut folders = vec![dir.path().to_path_buf()];
+    while let Some(at) = folders.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                assert!(
+                    !bytes.windows(10).any(|w| w == b"seal water"),
+                    "{} holds the refused upload",
+                    path.display()
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -2270,7 +2525,50 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
             .unwrap()
     });
     assert_eq!((taken.kind.as_str(), taken.known), ("datasheet", false));
-    let view = documents_kept(&ports, 2);
+    let note = b"2026-11-22 07:00 EXAMPLE shift note: seal water valve left open\n";
+    let noted = run(async {
+        ports
+            .upload(&who, upload("example note.txt", note))
+            .await
+            .unwrap()
+    });
+    let view = documents_kept(&ports, 3);
+    // Audit N03: nothing Kyubi keeps holds an upload or an attachment in plaintext, the
+    // attachment an earlier version left in plaintext included; the documents stay readable.
+    assert!(!uploads.join(&digest).exists());
+    let mut folders = vec![dir.path().to_path_buf()];
+    while let Some(at) = folders.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|x| x == "seg") {
+                // Log segments: an encrypted site's logs are sealed through the process's
+                // at-rest cipher (kyubi_collector::at_rest), which this test does not install.
+                continue;
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                for phrase in [
+                    &b"seal water valve left open"[..],
+                    b"tripped on high temperature",
+                ] {
+                    assert!(
+                        !bytes.windows(phrase.len()).any(|w| w == phrase),
+                        "{} holds {:?} in plaintext",
+                        path.display(),
+                        String::from_utf8_lossy(phrase)
+                    );
+                }
+            }
+        }
+    }
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(
+        &kyubi_collector::state::dir(&config).join("documents"),
+    )
+    .unwrap();
+    assert_eq!(&store.get(&ring, &noted.version).unwrap()[..], &note[..]);
+    assert_eq!(&store.get(&ring, &digest).unwrap()[..], &log[..]);
     // The attachment is adopted by its digest under its indexed name; the damaged one is not.
     let adopted = view.documents.iter().find(|d| d.version == digest).unwrap();
     assert_eq!(
@@ -2306,6 +2604,7 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
         },
         edit: None,
         relationship: None,
+        register: None,
     };
     run(async {
         let reviewed = review(&ports, &who, change).await.unwrap();
@@ -3185,22 +3484,16 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
             .as_deref(),
         Some("rpm")
     );
-    // Kyubi proposes a level per position from its shape, marked as proposed; nothing is placed
-    // until a person places the tags (reviewed, applied, sealed).
-    let proposed: Vec<&str> = first
-        .pattern
-        .positions
-        .iter()
-        .map(|p| p.role.as_str())
-        .collect();
-    assert_eq!(proposed, ["site", "area", "", "equipment", "signal"]);
+    // Kyubi preselects the level it proposes for each position; the person confirms or changes.
     assert!(
         first
+            .pattern
             .positions
             .iter()
-            .all(|c| c.proposed.is_some() == !c.role.is_empty())
+            .zip(&first.positions)
+            .all(|(chosen, read)| Some(&chosen.role) == read.proposal.as_ref().map(|p| &p.role)),
+        "each position starts at its proposal"
     );
-    assert_eq!((first.placed, first.waiting), (0, 18));
     // The person's meanings: what fits is placed where its name says.
     let mut pattern = first.pattern.clone();
     for (position, level) in
@@ -3430,6 +3723,7 @@ fn link_change(digest: api::Digest, change: api::RelationshipChange) -> api::Con
         },
         edit: None,
         relationship: Some(change),
+        register: None,
     }
 }
 
@@ -3743,4 +4037,1273 @@ fn every_configured_point_without_a_row_is_offered_to_name() {
     assert_eq!(ports.name_candidates("setup").unwrap(), 0, "added twice");
     let pattern = tag_pattern(&ports, None, api::TagShow::All);
     assert!(pattern.total > 0, "{pattern:?}");
+}
+
+fn register_map(ports: &Ports) -> api::RegisterMapView {
+    match ports
+        .look_now(
+            api::LookQuery::RegisterMap {
+                limit: NonZeroUsize::new(50).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::RegisterMap(view) => view,
+        _ => panic!("not a register map reply"),
+    }
+}
+
+/// A register list in the documents folder proposes its rows; a person confirms one, changes
+/// one, declines one, and keeps the confirmed ones as a pack; all of it sealed and rebuilt.
+#[test]
+fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    let keys = kyubi_collector::at_rest::keys(&config);
+    kyubi_security::keys::KeyProvider::issue_recovery(&keys).unwrap();
+    kyubi_security::keyring::KeyRing::open_or_create(
+        &kyubi_collector::at_rest::ring_file(&config),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        AT,
+    )
+    .unwrap();
+    let folder = dir.path().join("documents/registers");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("EXAMPLE-EM3.csv"),
+        "Register,Description,Data type,Unit,Word order\n30001,Voltage L1-N,FLOAT32,V,ABCD\n30007,Current L1,FLOAT32,A,CDAB\n40001,Spare,UINT16,,\n",
+    )
+    .unwrap();
+    // A meter at unit 1 already read: its voltage register is sealed in the raw log.
+    run(seal(
+        &config,
+        vec![Record::RawPayload(RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("EXAMPLE-meter").unwrap(),
+                adapter: "modbus".into(),
+                address: ChannelAddress::new("1/input/0/float32/ABCD").unwrap(),
+                encoding: PayloadEncoding::F32Be,
+            },
+            payload: 230.5f32.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(AT),
+            t_mono: MonoNs::new(1),
+            t_origin: None,
+            source_id: None,
+            source_quality: Some(SourceQuality {
+                class: QualityClass::Good,
+                native: None,
+            }),
+            late: None,
+        })],
+    ));
+    let ports = ports(&config);
+    let mut view = register_map(&ports);
+    for _ in 0..600 {
+        if view.proposals.len() == 3 && view.proposals.iter().any(|p| p.reading.is_some()) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        view = register_map(&ports);
+    }
+    assert_eq!(view.proposals.len(), 3, "{view:?}");
+    assert!(
+        view.proposals
+            .iter()
+            .all(|p| p.state == "proposed" && p.document == "EXAMPLE-EM3.csv")
+    );
+    // The latest value comes from the readings read side, by the point it names.
+    let voltage = view
+        .proposals
+        .iter()
+        .find(|p| p.name == "Voltage L1-N")
+        .unwrap();
+    let reading = voltage.reading.as_ref().unwrap();
+    assert_eq!(
+        (
+            reading.source.as_str(),
+            reading.address.as_str(),
+            reading.value.as_deref(),
+            reading.unit.as_deref()
+        ),
+        (
+            "EXAMPLE-meter",
+            "1/input/0/float32/ABCD",
+            Some("230.5"),
+            Some("V")
+        )
+    );
+    assert!(reading.quality.is_some() && reading.at_ms.is_some());
+    assert!(
+        view.proposals
+            .iter()
+            .find(|p| p.name == "Current L1")
+            .unwrap()
+            .reading
+            .is_none(),
+        "nothing reads it"
+    );
+    let id = |name: &str| {
+        view.proposals
+            .iter()
+            .find(|p| p.name == name)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let who = person("engineer");
+    let change = |id: String, register: Option<api::RegisterEdit>| api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new(id).unwrap(),
+            digest: api::Digest(kyubi_core::Hash32::from_bytes([0; 32])),
+        },
+        edit: None,
+        relationship: None,
+        register,
+    };
+    run(async {
+        // A pack before anything is confirmed is refused.
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change("registers.keep-pack.EXAMPLE-EM3".into(), None)
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+        for c in [
+            change(format!("registers.confirm.{}", id("Voltage L1-N")), None),
+            change(
+                format!("registers.change.{}", id("Current L1")),
+                Some(api::RegisterEdit {
+                    name: "Current L1".into(),
+                    point: "input/6/float32/ABCD unit A".into(),
+                }),
+            ),
+            change(format!("registers.decline.{}", id("Spare")), None),
+            change("registers.keep-pack.EXAMPLE-EM3".into(), None),
+        ] {
+            let reviewed = review(&ports, &who, c).await.unwrap();
+            assert!(matches!(
+                apply(&ports, &who, reviewed).await,
+                Ok(api::Progress::Complete { .. })
+            ));
+        }
+        // A change without its point, or to an address nothing can read, is refused.
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change(format!("registers.change.{}", id("Spare")), None)
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+        assert_eq!(
+            review(
+                &ports,
+                &who,
+                change(
+                    format!("registers.change.{}", id("Spare")),
+                    Some(api::RegisterEdit {
+                        name: "Spare".into(),
+                        point: "holding/70000/uint16".into()
+                    })
+                )
+            )
+            .await,
+            Err(api::Error::InvalidRequest)
+        );
+    });
+    let check = |view: api::RegisterMapView| {
+        let state = |name: &str| {
+            view.proposals
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| (p.state.clone(), p.point.clone()))
+                .unwrap()
+        };
+        assert_eq!(
+            state("Voltage L1-N"),
+            ("confirmed".into(), "input/0/float32/ABCD unit V".into())
+        );
+        assert_eq!(
+            state("Current L1"),
+            ("changed".into(), "input/6/float32/ABCD unit A".into())
+        );
+        assert_eq!(state("Spare").0, "declined");
+        assert_eq!(view.packs, ["EXAMPLE-EM3"]);
+    };
+    check(register_map(&ports));
+    drop(ports);
+    // A restart rebuilds it from the documents log.
+    let ports = self::ports(&config);
+    let mut view = register_map(&ports);
+    for _ in 0..600 {
+        if !view.packs.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        view = register_map(&ports);
+    }
+    check(view);
+}
+
+/// Site › Tags on Sparkplug-style names (EXAMPLE values) with the naming and dictionary
+/// packs: each position comes preselected at the level Kyubi proposes, with its
+/// reason and confidence, and the measure position's values carry the dictionary's measure
+/// and unit.
+#[test]
+fn site_tags_preselects_each_position_and_reads_the_measures() {
+    let dir = TempDir::new().unwrap();
+    // The fixture selects the naming and dictionary packs.
+    let config = stored_prefill(dir.path());
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    let signals = [
+        "PV",
+        "busVoltage",
+        "frequency",
+        "actuDayRunTime",
+        "pHValue",
+        "PV",
+    ];
+    let machines = ["DEV1", "DEV2", "MAA2"];
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = format!(
+            "Group/Site/PLC1/AREA3/{}/{}",
+            machines[i % machines.len()],
+            signals[i / machines.len() % signals.len()]
+        );
+        row.uom = String::new();
+    }
+    let file = dir.path().join("sparkplug.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let ports = ports(&config);
+    let view = tag_pattern(&ports, None, api::TagShow::All);
+    assert!(!view.levels.is_empty());
+    let roles: Vec<&str> = view.positions.iter().map(|p| p.role.as_str()).collect();
+    // A complete chain of the schema's levels, right-aligned (the first part is the site-wide
+    // enterprise's one value).
+    assert_eq!(roles, ["", "site", "area", "unit", "equipment", "signal"]);
+    let chosen: Vec<&str> = view
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    assert_eq!(chosen, roles, "the proposal is preselected in the pattern");
+    for position in &view.positions {
+        let proposal = position.proposal.as_ref().unwrap();
+        assert!(!proposal.reason.is_empty() && !proposal.confidence.is_empty());
+    }
+    let measure = |value: &str| {
+        view.positions[5]
+            .values
+            .iter()
+            .find(|v| v.value == value)
+            .and_then(|v| v.measure.clone())
+            .map(|m| (m.measure, m.unit))
+    };
+    assert_eq!(measure("frequency"), Some(("frequency".into(), None)));
+    assert_eq!(measure("busVoltage"), Some(("voltage".into(), None)));
+    assert_eq!(measure("pHValue"), Some(("ph".into(), Some("pH".into()))));
+    assert_eq!(
+        measure("actuDayRunTime").map(|m| m.0),
+        Some("duration".into())
+    );
+    assert_eq!(measure("PV").map(|m| m.0), Some("reading".into()));
+    assert!(view.positions[4].values.iter().all(|v| v.measure.is_none()));
+}
+
+/// The cloud walk's shape (EXAMPLE values): Sparkplug metrics named by their metric path, one
+/// of them shorter. The proposed pattern, confirmed as it stands, places every tag that fits.
+#[test]
+fn site_tags_places_metric_paths_as_proposed() {
+    let dir = TempDir::new().unwrap();
+    // ISA-95 as the cloud walk chose it.
+    let config = stored_prefill_with(dir.path(), config_with(dir.path(), &["isa95"]));
+    let context = kyubi_collector::workspace::load(&config).unwrap().context;
+    let schema = context.mapping_schema().unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    // As set-up leaves them: only the site's defaults, nothing guessed, one area per machine.
+    let metrics = ["PV", "busVoltage", "frequency"];
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = if i == 0 {
+            "AREA5/pHValue".into()
+        } else {
+            let machine = i / 3;
+            let area = if machine % 2 == 0 { 3 } else { 5 };
+            format!("AREA{area}/DEV{machine}/{}", metrics[i % 3])
+        };
+        for column in schema.edit_fields() {
+            row.set_cell(column, String::new());
+        }
+        for (field, value) in context.defaults() {
+            row.set_cell(field, value.clone());
+        }
+        row.guessed.clear();
+    }
+    let file = dir.path().join("metrics.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &file,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let ports = ports(&config);
+    let first = tag_pattern(&ports, None, api::TagShow::Fit);
+    let roles: Vec<&str> = first
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    assert_eq!(roles, ["area", "equipment", "signal"]);
+    let pattern = first.pattern.clone();
+    let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
+    assert_eq!(view.fit, rows.len() as u64 - 1);
+    let evidence = view
+        .evidence
+        .iter()
+        .find(|e| !e.needs_shift)
+        .map(|e| e.id.clone())
+        .unwrap_or_default();
+    let place = api::MappingEdit::Place {
+        pattern,
+        tags: vec![],
+        count: view.fit,
+        digest: view.fit_digest,
+        cells: Default::default(),
+        evidence,
+    };
+    let tester = person("tester");
+    run(async {
+        let reviewed = review(&ports, &tester, change(view.view, place))
+            .await
+            .unwrap();
+        assert_eq!(
+            apply(&ports, &tester, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let after = tag_pattern(&ports, None, api::TagShow::Placed);
+    assert_eq!(after.placed, rows.len() as u64 - 1);
+}
+
+/// Audit N10: the screens' prepared mapping is rebuilt when what it is built from changes, not
+/// only when the mapping's bytes do. A schema chosen in a signed set-up (a settings revision,
+/// the mapping unchanged) shows its levels at the next look, with no restart.
+#[test]
+fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        crate::context_fixture::with_schema(
+            &format!(
+                "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+                dir.path().join("state").display().to_string(),
+                dir.path().join("log").display().to_string()
+            ),
+            &["isa95"],
+            &[("enterprise", "gis"), ("site", "pbg")],
+        ),
+    )
+    .unwrap();
+    let file = dir.path().join("first.csv");
+    kyubi_base::commands::mapping_export::run(
+        &kyubi_base::role::RolePorts::default(),
+        &config,
+        &MappingExportArgs {
+            device: None,
+            demo_plant: true,
+            edge: None,
+            format: Some(MappingFormat::Csv),
+            out: Some(file.clone()),
+            keep: None,
+        },
+        |_, _| panic!("the demo export starts no package"),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = format!("PK{}-P{}-SPD", 1 + i % 2, 100 + i);
+    }
+    let renamed = dir.path().join("renamed.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &renamed,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &renamed, "setup");
+    let ports = ports(&config);
+    let levels = |view: &api::TagPatternView| -> Vec<String> {
+        view.levels.iter().map(|l| l.column.clone()).collect()
+    };
+    let before = levels(&tag_pattern(&ports, None, api::TagShow::All));
+    let mapping = mapping_bytes(&config);
+    ports
+        .apply_schema(
+            &api::SetupDraft {
+                schema: Some("isa88".into()),
+                ..Default::default()
+            },
+            "alice",
+        )
+        .unwrap();
+    assert_eq!(
+        mapping_bytes(&config),
+        mapping,
+        "the mapping itself is unchanged"
+    );
+    let after = levels(&tag_pattern(&ports, None, api::TagShow::All));
+    assert_ne!(after, before, "the new schema's levels, without a restart");
+    // The new schema's place levels, in its order.
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let expected: Vec<String> = schema
+        .path_fields()
+        .iter()
+        .filter(|f| schema.edit_fields().contains(f))
+        .cloned()
+        .collect();
+    assert_eq!(after, expected);
+}
+
+/// A fresh site set up with `pack` (and the site's own `site_levels`), its demo points named
+/// `name(i)`: Site › Tags proposes a pattern, nothing required is missing, Place all succeeds
+/// and Model shows the machines. `company` is a pack the site uploaded first.
+fn place_all_with(
+    pack: &str,
+    company: Option<&str>,
+    site_levels: &[(&str, &str)],
+    still_needed: Option<&[&str]>,
+    name: impl Fn(usize) -> String,
+) {
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid='edge-test'\nstate_dir={:?}\nlog_dir={:?}\n",
+            dir.path().join("state").display().to_string(),
+            dir.path().join("log").display().to_string()
+        ),
+    )
+    .unwrap();
+    if let Some(text) = company {
+        let folder = kyubi_collector::state::schema_packs_dir(&config);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(format!("{pack}.toml")), text).unwrap();
+    }
+    ports(&config)
+        .apply_schema(
+            &api::SetupDraft {
+                schema: Some(pack.into()),
+                site_name: Some("Example Plant".into()),
+                site_levels: site_levels
+                    .iter()
+                    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                    .collect(),
+                ..Default::default()
+            },
+            "alice",
+        )
+        .unwrap();
+    let file = dir.path().join("first.csv");
+    kyubi_base::commands::mapping_export::run(
+        &kyubi_base::role::RolePorts::default(),
+        &config,
+        &MappingExportArgs {
+            device: None,
+            demo_plant: true,
+            edge: None,
+            format: Some(MappingFormat::Csv),
+            out: Some(file.clone()),
+            keep: None,
+        },
+        |_, _| panic!("the demo export starts no package"),
+    )
+    .unwrap();
+    import(&config, &file, "setup");
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let defaults = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .defaults()
+        .clone();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    // As set-up leaves them: the site's values, nothing guessed yet.
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = name(i);
+        for column in schema.edit_fields() {
+            row.set_cell(column, String::new());
+        }
+        for (field, value) in &defaults {
+            if schema.column(field, None).is_some() {
+                row.set_cell(field, value.clone());
+            }
+        }
+        row.guessed.clear();
+    }
+    let renamed = dir.path().join("renamed.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &renamed,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &renamed, "setup");
+    let ports = ports(&config);
+    let view = tag_pattern(&ports, None, api::TagShow::Fit);
+    let roles: Vec<&str> = view
+        .pattern
+        .positions
+        .iter()
+        .map(|p| p.role.as_str())
+        .collect();
+    let missing: Vec<String> = view.missing.iter().map(|l| l.header.clone()).collect();
+    if let Some(expected) = still_needed {
+        // Not given in set-up: said before placing, by the pack's own word for it.
+        assert_eq!(missing, expected, "{pack}");
+        return;
+    }
+    assert!(
+        missing.is_empty(),
+        "{pack}: missing {missing:?} with {roles:?}"
+    );
+    assert!(view.fit > 0, "{pack}: nothing fits {roles:?}");
+    let place = api::MappingEdit::Place {
+        pattern: view.pattern.clone(),
+        tags: vec![],
+        count: view.fit,
+        digest: view.fit_digest,
+        cells: Default::default(),
+        evidence: String::new(),
+    };
+    let tester = person("tester");
+    run(async {
+        let reviewed = review(&ports, &tester, change(view.view, place))
+            .await
+            .unwrap_or_else(|e| panic!("{pack}: Place all refused ({e:?}) with {roles:?}"));
+        assert_eq!(
+            apply(&ports, &tester, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    let api::LookReply::Machines(inventory) = ports
+        .look_now(
+            api::LookQuery::Machines {
+                after: None,
+                limit: NonZeroUsize::new(100).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("machine inventory expected")
+    };
+    assert!(inventory.total > 0, "{pack}: no machines after placing");
+}
+
+/// The placing gate (milestone 1): from set-up to machines on ISA-95, ISA-88 and a company's own
+/// EXAMPLE pack, the required levels coming only from each pack's data (the site's own level
+/// asked in set-up, the others proposed from the names).
+#[test]
+fn place_all_reaches_machines_on_every_pack() {
+    let metrics = ["PV", "busVoltage", "frequency"];
+    // ISA-95: the site from its name, area and machine from the names (process unit optional).
+    place_all_with(
+        "isa95",
+        None,
+        &[("enterprise", "Example Group")],
+        None,
+        |i| format!("AREA{}/DEV{}/{}", 3 + i / 9 % 2, i / 3, metrics[i % 3]),
+    );
+    // ISA-95 with every level in the names: Group/SiteA/PLC1/AREA3/DEV1/PV.
+    place_all_with("isa95", None, &[], None, |i| {
+        format!(
+            "Group/SiteA/PLC{}/AREA{}/DEV{}/{}",
+            1 + i / 9 % 2,
+            3 + i / 9 % 2,
+            i / 3,
+            metrics[i % 3]
+        )
+    });
+    // ISA-88: unit, equipment and signal, every one required.
+    place_all_with("isa88", None, &[], None, |i| {
+        format!("U{}/DEV{}/{}", 200 + i / 9 % 2, i / 3, metrics[i % 3])
+    });
+    // A company's own pack: its plant is named once for the site, lines and machines per tag.
+    let company = r#"
+id = "example-lines"
+extends = ["isa95"]
+topic_template = "{plant}/{line}/{machine}/{point}"
+owner_level = "machine"
+member_template = "{point}"
+
+[[levels]]
+id = "plant"
+label = "Plant"
+
+[[levels]]
+id = "line"
+field = "area"
+
+[[levels]]
+id = "machine"
+field = "equipment"
+
+[[levels]]
+id = "point"
+field = "signal"
+"#;
+    let lines = |i: usize| format!("LINE{}/M{}/{}", 1 + i / 9 % 2, i / 3, metrics[i % 3]);
+    place_all_with(
+        "example-lines",
+        Some(company),
+        &[("plant", "Example Works")],
+        None,
+        lines,
+    );
+    // Its plant not given: Tags says so before anything is placed.
+    place_all_with("example-lines", Some(company), &[], Some(&["Plant"]), lines);
+}
+
+/// A name its schema's own check refuses is not offered (the cloud walk's AREA5/pHValue, which
+/// names no machine): it is unknown because it is incomplete, and says what is missing with the
+/// schema's own word for it.
+#[test]
+fn a_name_its_check_refuses_says_what_is_missing_and_is_not_proposed() {
+    let missing = vec!["Missing: Equipment".to_owned()];
+    assert_eq!(
+        super::shown_state("proposed", &missing, String::new()),
+        ("unknown".to_owned(), "incomplete".to_owned())
+    );
+    assert_eq!(
+        super::shown_state("to_reconfirm", &missing, String::new()),
+        ("unknown".to_owned(), "incomplete".to_owned())
+    );
+    assert_eq!(
+        super::shown_state("proposed", &[], String::new()),
+        ("proposed".to_owned(), String::new())
+    );
+    assert_eq!(
+        super::shown_state("unknown", &missing, "no_clue".into()),
+        ("unknown".to_owned(), "no_clue".to_owned())
+    );
+    let dir = TempDir::new().unwrap();
+    let config = config_with(dir.path(), &["isa95"]);
+    let schema = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .context
+        .mapping_schema()
+        .unwrap();
+    let equipment = schema
+        .edit_fields()
+        .iter()
+        .find(|f| schema.label(f) != f.as_str())
+        .unwrap()
+        .clone();
+    let said = super::plain_problem(
+        &kyubi_context::MappingProblemKind::Context {
+            field: equipment.clone(),
+            reason: "required value is empty".into(),
+        },
+        &schema,
+    );
+    assert_eq!(said, format!("Missing: {}", schema.label(&equipment)));
+}
+
+/// A refused Place says why (owner 2026-11-25): a level the schema does not have, and a level
+/// every tag needs left empty, each as its stated reason, never a bare "not valid".
+#[test]
+fn a_refused_place_says_why() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill_with(dir.path(), config_with(dir.path(), &["isa95"]));
+    let context = kyubi_collector::workspace::load(&config).unwrap().context;
+    let schema = context.mapping_schema().unwrap();
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &mapping_bytes(&config)).unwrap();
+    for (i, row) in rows.iter_mut().enumerate() {
+        row.tag_name = format!("DEV{}/{}", i / 3, ["PV", "busVoltage", "frequency"][i % 3]);
+        for column in schema.edit_fields() {
+            row.set_cell(column, String::new());
+        }
+        row.guessed.clear();
+    }
+    let renamed = dir.path().join("renamed.csv");
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
+        base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
+            &config,
+        ))
+        .unwrap(),
+        captured_at: "2025-11-17T00:00:00Z".into(),
+    };
+    std::fs::write(
+        &renamed,
+        kyubi_mapping_csv::write_mapping_with_metadata(&schema, &rows, Some(&metadata)).unwrap(),
+    )
+    .unwrap();
+    import(&config, &renamed, "setup");
+    let ports = ports(&config);
+    let place = |roles: [&str; 2]| {
+        let mut pattern = tag_pattern(&ports, None, api::TagShow::Fit).pattern;
+        for (position, role) in pattern.positions.iter_mut().zip(roles) {
+            role.clone_into(&mut position.role);
+        }
+        let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
+        let edit = api::MappingEdit::Place {
+            pattern,
+            tags: vec![],
+            count: view.fit,
+            digest: view.fit_digest,
+            cells: Default::default(),
+            evidence: String::new(),
+        };
+        run(review(&ports, &person("tester"), change(view.view, edit)))
+    };
+    assert_eq!(
+        place(["no-such-level", "signal"]).err(),
+        Some(api::Error::Refused(api::Reason::LevelNotInSchema))
+    );
+    // The area and the site are required by ISA-95; the names give only machines and signals.
+    assert_eq!(
+        place(["equipment", "signal"]).err(),
+        Some(api::Error::Refused(api::Reason::RequiredLevelEmpty))
+    );
+}
+
+#[test]
+fn the_part_of_a_name_the_pattern_does_not_place_is_the_one_asked_about() {
+    // `GAA5/pHValue` with only the signal placed: GAA5 is what a person is asked to say.
+    assert_eq!(super::unplaced_part("GAA5/pHValue", &["pHValue"]), "GAA5");
+    // Placed values match whole parts, in any case, and inside a placed value's own parts.
+    assert_eq!(super::unplaced_part("ga-aa5_PV", &["GA", "pv"]), "aa5");
+    assert_eq!(super::unplaced_part("TT101_PV", &["TT101 PV"]), "TT101");
+    // Nothing to split: the name itself.
+    assert_eq!(super::unplaced_part("LIC100", &[]), "LIC100");
+    assert_eq!(super::unplaced_part("", &[]), "");
+}
+
+/// A generated PLCopen XML export with `variables` symbols, each with a comment long enough
+/// that the whole file is several MB. EXAMPLE names only.
+fn generated_plcopen(variables: usize) -> Vec<u8> {
+    let mut xml = String::from(
+        "<?xml version='1.0' encoding='utf-8'?>\n\
+         <project xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns=\"http://www.plcopen.org/xml/tc6_0201\">\n\
+         <fileHeader companyName=\"EXAMPLE\" productName=\"EXAMPLE\" productVersion=\"1\" creationDateTime=\"2026-01-01T00:00:00\"/>\n\
+         <contentHeader name=\"EXAMPLE generated\"><coordinateInfo><fbd><scaling x=\"0\" y=\"0\"/></fbd>\
+         <ld><scaling x=\"0\" y=\"0\"/></ld><sfc><scaling x=\"0\" y=\"0\"/></sfc></coordinateInfo></contentHeader>\n\
+         <types><dataTypes/><pous><pou name=\"EXAMPLE_MAIN\" pouType=\"program\"><interface><localVars>\n",
+    );
+    let comment = "EXAMPLE comment words for a generated symbol. ".repeat(12);
+    for n in 0..variables {
+        xml.push_str(&format!(
+            "<variable name=\"EXAMPLE_V{n}\"><type><INT/></type><documentation><xhtml:p>{comment}{n}</xhtml:p></documentation></variable>\n"
+        ));
+    }
+    xml.push_str(
+        "</localVars></interface><body><ST><xhtml:p>EXAMPLE_V0 := EXAMPLE_V1;</xhtml:p></ST></body></pou></pous></types>\n\
+         <instances><configurations/></instances></project>\n",
+    );
+    xml.into_bytes()
+}
+
+/// Upload `bytes` as a PLC export and wait until it is shown, or panic with what is said.
+fn upload_plc(door: &Ports, name: &str, bytes: &[u8]) -> String {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    run(async {
+        door.upload(
+            &person("engineer"),
+            api::DocumentUpload {
+                name: name.into(),
+                kind: Some("plc".into()),
+                from: None,
+                content: base64::engine::general_purpose::STANDARD.encode(bytes),
+            },
+        )
+        .await
+        .unwrap()
+        .version
+    })
+}
+
+/// The kept document of `version`, waited for.
+fn shown(door: &Ports, version: &str) -> api::DocumentView {
+    for _ in 0..1200 {
+        if let Some(d) = documents(door, None)
+            .documents
+            .into_iter()
+            .find(|d| d.version == version)
+        {
+            return d;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("not kept: {:?}", documents(door, None).refused)
+}
+
+/// Stop the engine and wait until its log is closed.
+fn stop(door: Arc<Ports>) {
+    let closed = door.documents.closed().unwrap();
+    drop(door);
+    let _ = closed.recv();
+}
+
+/// Every evidence record of `version` in the site's documents log (the engine stopped).
+fn evidence_in_log(config: &Path, version: &str) -> usize {
+    let edge = kyubi_collector::workspace::load(config)
+        .unwrap()
+        .edge_id(None)
+        .unwrap();
+    let log = crate::front_door_documents::documents_log(config, edge).unwrap();
+    if !log.dir().join(kyubi_wal::names::MANIFEST_FILE).exists() {
+        return 0;
+    }
+    let reader = kyubi_wal::WalReader::open_detached(log).unwrap();
+    let (mut after, mut count) = (None, 0);
+    loop {
+        let rows = reader
+            .rows_since_blocking(after, kyubi_core::Limit::new(1000).unwrap())
+            .unwrap();
+        let Some(last) = rows.last() else { break };
+        after = Some(last.id());
+        count += rows
+            .iter()
+            .filter_map(|r| r.record().open::<kyubi_documents::DocumentRecord>())
+            .filter(|r| {
+                matches!(r, Ok(kyubi_documents::DocumentRecord::DocumentEvidence { version: v, .. }) if v == version)
+            })
+            .count();
+    }
+    count
+}
+
+#[test]
+fn a_multi_megabyte_plc_export_is_sealed_whole_in_batches() {
+    // A real plant's export holds thousands of symbols: more records than one append of the
+    // documents log takes (batch_records). Sealed in batches, all of them, in order.
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let export = generated_plcopen(5_000);
+    assert!(export.len() > 2_000_000, "{} bytes", export.len());
+    let settings = kyubi_documents::Settings::shipped().unwrap();
+    let findings = kyubi_documents::plc::read("", &export, &settings).unwrap();
+    assert!(findings.len() >= 5_000, "{}", findings.len());
+    let door = ports(&config);
+    let version = upload_plc(&door, "example-generated.plcopen.xml", &export);
+    let kept = shown(&door, &version);
+    assert_eq!(
+        kept.findings.len() as u64 + kept.not_shown,
+        findings.len() as u64
+    );
+    // Its receipt goes once it is sealed.
+    let receipt = kyubi_collector::state::dir(&config)
+        .join("documents-uploads")
+        .join(format!("{version}.json"));
+    for _ in 0..600 {
+        if !receipt.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!receipt.exists());
+    // Durable: a restart rebuilds it whole from the log.
+    stop(door);
+    let again = ports(&config);
+    let kept = shown(&again, &version);
+    assert_eq!(
+        kept.findings.len() as u64 + kept.not_shown,
+        findings.len() as u64
+    );
+}
+
+#[test]
+fn a_seal_cut_short_goes_on_after_a_restart_and_is_never_shown_half_sealed() {
+    use kyubi_core::LogStore as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let export = generated_plcopen(3_000);
+    let settings = kyubi_documents::Settings::shipped().unwrap();
+    let records = kyubi_documents::Documents::new(&settings)
+        .keep_with(
+            "example-cut.plcopen.xml",
+            kyubi_documents::Kind::Plc,
+            &export,
+            &settings,
+            1,
+            kyubi_documents::read,
+        )
+        .unwrap();
+    let version = kyubi_documents::version(&export);
+    // The engine stopped after its first batch: the version's start and 999 of its evidence
+    // are sealed, its bytes stored and its receipt kept.
+    let edge = kyubi_collector::workspace::load(&config)
+        .unwrap()
+        .edge_id(None)
+        .unwrap();
+    let log = crate::front_door_documents::documents_log(&config, edge).unwrap();
+    std::fs::create_dir_all(log.dir()).unwrap();
+    run(async {
+        let mut wal = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(log)
+            .await
+            .unwrap();
+        wal.append(
+            records[..1_000]
+                .iter()
+                .map(|r| kyubi_core::Record::of(r).unwrap())
+                .collect(),
+        )
+        .await
+        .unwrap();
+        wal.close().await.unwrap();
+    });
+    let state = kyubi_collector::state::dir(&config);
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    kyubi_documents::store::Store::open(&state.join("documents"))
+        .unwrap()
+        .put(&ring, &export)
+        .unwrap();
+    std::fs::create_dir_all(state.join("documents-uploads")).unwrap();
+    std::fs::write(
+        state.join("documents-uploads").join(format!("{version}.json")),
+        format!(
+            "{{\"version\":\"{version}\",\"name\":\"example-cut.plcopen.xml\",\"kind\":\"plc\",\"at_ms\":1}}"
+        ),
+    )
+    .unwrap();
+    // Read back as the engine starts: started, not shown.
+    let mut half = kyubi_documents::Documents::new(&settings);
+    for r in &records[..1_000] {
+        half.take(r.clone());
+    }
+    assert!(!half.has(&version));
+    assert_eq!(
+        half.sealing(&version),
+        Some(((records.len() - 1) as u32, 999))
+    );
+    let door = ports(&config);
+    let kept = shown(&door, &version);
+    assert_eq!(
+        kept.findings.len() as u64 + kept.not_shown,
+        (records.len() - 1) as u64
+    );
+    // It went on from where it stopped: each finding sealed once.
+    stop(door);
+    assert_eq!(evidence_in_log(&config, &version), records.len() - 1);
+}
+
+#[test]
+fn a_document_that_can_never_be_sealed_is_refused_once_and_its_receipt_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    // One symbol whose comment alone is larger than a batch of the documents log.
+    let mut xml = String::from_utf8(generated_plcopen(1)).unwrap();
+    xml = xml.replacen(
+        "<xhtml:p>EXAMPLE comment",
+        &format!(
+            "<xhtml:p>{}EXAMPLE comment",
+            "EXAMPLE long words ".repeat(70_000)
+        ),
+        1,
+    );
+    let settings = kyubi_documents::Settings::shipped().unwrap();
+    let longest = kyubi_documents::plc::read("", xml.as_bytes(), &settings)
+        .unwrap()
+        .iter()
+        .map(|f| f.value.len() + f.subject.len())
+        .max()
+        .unwrap();
+    assert!(longest > 1_100_000, "the reader kept {longest} bytes");
+    let door = ports(&config);
+    let version = upload_plc(&door, "example-huge.plcopen.xml", xml.as_bytes());
+    let receipt = kyubi_collector::state::dir(&config)
+        .join("documents-uploads")
+        .join(format!("{version}.json"));
+    let mut said = None;
+    for _ in 0..600 {
+        let view = documents(&door, None);
+        if let Some(r) = view
+            .refused
+            .iter()
+            .find(|r| r.name == "example-huge.plcopen.xml")
+            && !receipt.exists()
+        {
+            said = Some(r.reason.clone());
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let said = said.unwrap_or_else(|| panic!("{:?}", documents(&door, None).refused));
+    assert!(
+        said.starts_with("refused:") && said.contains("more than the documents log takes"),
+        "{said}"
+    );
+    assert!(documents(&door, None).documents.is_empty());
+    stop(door);
+    assert_eq!(evidence_in_log(&config, &version), 0);
+}
+
+#[test]
+fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_a_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    // The documents log cannot be made: something else is where its folder goes.
+    let log_dir = kyubi_collector::state::dir(&config).join("documents-log");
+    std::fs::create_dir_all(log_dir.parent().unwrap()).unwrap();
+    std::fs::write(&log_dir, b"EXAMPLE not a folder").unwrap();
+    let door = ports(&config);
+    let version = upload_plc(&door, "example-wait.plcopen.xml", &generated_plcopen(10));
+    let waiting = || {
+        documents(&door, None)
+            .refused
+            .into_iter()
+            .find(|r| r.name == "example-wait.plcopen.xml")
+            .map(|r| r.reason)
+    };
+    let mut first = None;
+    for _ in 0..600 {
+        if let Some(why) = waiting().filter(|w| w.starts_with("waiting: not sealed")) {
+            first = Some(why);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let first = first.unwrap_or_else(|| panic!("{:?}", documents(&door, None).refused));
+    assert!(
+        first.contains("the documents log cannot be opened"),
+        "{first}"
+    );
+    let tries = |said: &str| -> u32 {
+        said.split("tried ")
+            .nth(1)
+            .and_then(|t| t.split(' ').next())
+            .and_then(|n| n.parse().ok())
+            .unwrap()
+    };
+    let seen = tries(&first);
+    // Shipped waits: 2 s, doubled at each failure. In the next 3 s it is tried once more at
+    // most, never on every turn of the engine.
+    std::thread::sleep(Duration::from_secs(3));
+    // Shown on each turn while it waits (a turn that tries it again shows it on the next).
+    let mut later = None;
+    for _ in 0..100 {
+        later = waiting()
+            .filter(|w| w.starts_with("waiting:"))
+            .map(|w| tries(&w));
+        if later.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let later = later.unwrap();
+    assert!(later <= seen + 1, "tried {seen} then {later} times in 3 s");
+    // The fault cleared: sealed after its wait, its receipt gone.
+    std::fs::remove_file(&log_dir).unwrap();
+    let kept = shown(&door, &version);
+    assert_eq!(kept.name, "example-wait.plcopen.xml");
+}
+
+/// A PLCopen export (EXAMPLE) with one function-block instance named like `machine` and
+/// `alarms` alarm words, each with a backup twin.
+fn program_with_twins(machine: &str, alarms: usize) -> Vec<u8> {
+    let mut xml = String::from(
+        "<?xml version='1.0' encoding='utf-8'?>\n\
+         <project xmlns:xhtml=\"http://www.w3.org/1999/xhtml\" xmlns=\"http://www.plcopen.org/xml/tc6_0201\">\n\
+         <fileHeader companyName=\"EXAMPLE\" productName=\"EXAMPLE\" productVersion=\"1\" creationDateTime=\"2026-01-01T00:00:00\"/>\n\
+         <contentHeader name=\"EXAMPLE twins\"><coordinateInfo><fbd><scaling x=\"0\" y=\"0\"/></fbd>\
+         <ld><scaling x=\"0\" y=\"0\"/></ld><sfc><scaling x=\"0\" y=\"0\"/></sfc></coordinateInfo></contentHeader>\n\
+         <types><dataTypes/><pous><pou name=\"EXAMPLE_ALARMS\" pouType=\"program\"><interface><localVars>\n",
+    );
+    xml.push_str(&format!(
+        "<variable name=\"{machine}\"><type><derived name=\"FB_ExampleCtrl\"/></type></variable>\n"
+    ));
+    for n in 0..alarms {
+        for name in [format!("EXAMPLE_ALARM{n}"), format!("EXAMPLE_ALARM{n}Bkp")] {
+            xml.push_str(&format!(
+                "<variable name=\"{name}\"><type><WORD/></type><documentation><xhtml:p>EXAMPLE alarm word {n}</xhtml:p></documentation></variable>\n"
+            ));
+        }
+    }
+    xml.push_str(
+        "</localVars></interface><body><ST><xhtml:p>EXAMPLE_ALARM0 := EXAMPLE_ALARM1;</xhtml:p></ST></body></pou></pous></types>\n\
+         <instances><configurations/></instances></project>\n",
+    );
+    xml.into_bytes()
+}
+
+fn document_file(
+    door: &Ports,
+    version: &str,
+    search: Option<&str>,
+    after: u64,
+    limit: usize,
+) -> api::DocumentFileView {
+    match door
+        .look_now(
+            api::LookQuery::DocumentFile {
+                version: version.into(),
+                search: search.map(str::to_owned),
+                after,
+                limit: NonZeroUsize::new(limit).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::DocumentFile(view) => view,
+        _ => panic!("not a document file reply"),
+    }
+}
+
+#[test]
+fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searched_and_paged() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let door = ports(&config);
+    // A machine the plant has (one name confirmed), named in the program as PLC programmers
+    // write it.
+    let now = unsure(&door);
+    let tag = now
+        .page
+        .items
+        .iter()
+        .find(|item| item.problems.is_empty())
+        .unwrap()
+        .tag
+        .clone();
+    run(async {
+        let reviewed = review(&door, &person("operator"), change(now.view, confirm(tag)))
+            .await
+            .unwrap();
+        apply(&door, &person("operator"), reviewed).await.unwrap();
+    });
+    let machine = door.prepared().unwrap().machines[0].node.clone();
+    let instance = machine.label.to_uppercase().replace('-', "_");
+    let alarms = 5_000;
+    let export = program_with_twins(&instance, alarms);
+    let version = upload_plc(&door, "example-twins.plcopen.xml", &export);
+    let kept = shown(&door, &version);
+    let page = 50;
+    let file = document_file(&door, &version, None, 0, page);
+    assert_eq!(file.document.version, version);
+    assert!(
+        file.document.findings.is_empty(),
+        "the findings are the page, not the header"
+    );
+    assert_eq!(file.total, kept.findings.len() as u64 + kept.not_shown);
+    // Every alarm word once, its backup twin named beside it.
+    assert!(file.total >= 2 * alarms as u64, "{}", file.total);
+    assert!(
+        file.folded <= file.total - alarms as u64,
+        "{} of {}",
+        file.folded,
+        file.total
+    );
+    assert_eq!(file.matching, file.folded);
+    assert_eq!(file.findings.len(), page);
+    assert_eq!(file.next, Some(page as u64));
+    let alarm = file
+        .findings
+        .iter()
+        .find(|f| f.finding.subject == "EXAMPLE_ALARM0" && f.finding.kind == "tag")
+        .unwrap();
+    assert_eq!(alarm.copies, vec!["EXAMPLE_ALARM0Bkp".to_owned()]);
+    assert!(
+        alarm.finding.place.contains("line "),
+        "{}",
+        alarm.finding.place
+    );
+    // Its machine: the plant's, matched by name, with that machine's tags.
+    assert_eq!(file.machines.len(), 1);
+    let m = &file.machines[0];
+    assert_eq!(
+        (m.instance.as_str(), m.fb_type.as_str()),
+        (instance.as_str(), "FB_ExampleCtrl")
+    );
+    assert_eq!(m.machine.as_ref().map(|n| &n.id), Some(&machine.id));
+    assert_eq!(m.tags_total, machine.measures);
+    assert!(m.explained <= m.tags_total);
+    // Search: a copy's name finds its original; the pages count what matches.
+    let found = document_file(&door, &version, Some("ALARM4999bkp"), 0, page);
+    assert_eq!(found.matching, 1);
+    assert_eq!(found.findings[0].finding.subject, "EXAMPLE_ALARM4999");
+    let tens = document_file(&door, &version, Some("example_alarm49 word"), 0, page);
+    // ALARM49 and ALARM490..499 and ALARM4900..4999: 111 tags.
+    assert_eq!(tens.matching, 111);
+    let last = document_file(&door, &version, Some("example_alarm49 word"), 100, page);
+    assert_eq!((last.findings.len(), last.next), (11, None));
+    // An unknown version is not found.
+    assert!(matches!(
+        door.look_now(
+            api::LookQuery::DocumentFile {
+                version: "ab".repeat(32),
+                search: None,
+                after: 0,
+                limit: NonZeroUsize::MIN,
+            },
+            budget(),
+        ),
+        Err(api::Error::NotFound)
+    ));
 }

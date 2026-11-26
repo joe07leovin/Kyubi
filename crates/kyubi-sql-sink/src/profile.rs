@@ -48,6 +48,31 @@ pub struct SqlPlan {
     pub prepare: Vec<String>,
     /// Dialect-owned idempotent creation template for layout-selected context tables.
     pub context_prepare: Option<String>,
+    /// Creation template for a current table (one row per identity) over `{current_table}`,
+    /// `{current_definitions}`, `{current_keys}` and `{current_references}`; absent: none.
+    #[serde(default)]
+    pub context_current_prepare: Option<String>,
+    /// One FOREIGN KEY clause over `{columns}`, `{target}` and `{target_columns}`.
+    #[serde(default)]
+    pub context_reference: Option<String>,
+    /// A per-kind view over `{view}`, `{current_table}`, `{column}` and `{kind}` (a literal).
+    #[serde(default)]
+    pub context_kind_view: Option<String>,
+    /// Statements adding the readings table's FOREIGN KEY to the point register, over
+    /// `{readings}`, `{name}`, `{columns}`, `{target}`, `{target_columns}`; rows already there
+    /// are not checked. Empty: no readings link.
+    #[serde(default)]
+    pub context_readings_reference: Vec<String>,
+    /// A query answering 0 when that key is not there yet; absent when the statements check.
+    #[serde(default)]
+    pub context_readings_reference_exists: Option<String>,
+    /// Statements giving a readings table made before a layout's added column that column,
+    /// over `{readings}`, `{column}` and `{definition}`. Empty: tables are only ever created.
+    #[serde(default)]
+    pub readings_add_column: Vec<String>,
+    /// A query answering 0 when that column is not there yet; absent when the statements check.
+    #[serde(default)]
+    pub readings_column_exists: Option<String>,
     /// Transaction begin, or absent for acknowledged individual statements.
     pub begin: Option<String>,
     /// Transaction commit; must accompany begin and rollback.
@@ -348,6 +373,11 @@ pub struct Planned<D> {
     plan: SqlPlan,
     table: String,
     layout: crate::layout::Layout,
+    /// Channels in the point register, as committed (log, channel): a reading of one of them
+    /// sends no register write. Bounded by the site's configured channels.
+    registered: std::collections::BTreeSet<(String, String)>,
+    /// Channels registered in the open transaction; counted only once it commits.
+    registering: std::collections::BTreeSet<(String, String)>,
 }
 impl<D: Database> Planned<D> {
     /// Capture the table binding and immutable data plan.
@@ -379,6 +409,8 @@ impl<D: Database> Planned<D> {
             plan,
             layout,
             table: super::table(base)?.into(),
+            registered: Default::default(),
+            registering: Default::default(),
         })
     }
     async fn confirm_context(
@@ -470,6 +502,48 @@ impl<D: Database> Database for Planned<D> {
         for sql in crate::context_layout::prepare(&self.layout, &self.table, &self.plan)? {
             self.driver.statement(&sql).await?;
         }
+        // The readings' FOREIGN KEY to the point register, once.
+        if let Some((exists, statements)) =
+            crate::current::readings_reference(&self.layout, &self.table, &self.plan)?
+        {
+            let there = match exists {
+                Some(query) => self
+                    .driver
+                    .scalar(&query)
+                    .await?
+                    .is_some_and(|n| n.trim() != "0"),
+                None => false,
+            };
+            if !there {
+                for sql in statements {
+                    self.driver.statement(&sql).await?;
+                }
+            }
+        }
+        // Columns the layout added since a readings table was made: that table gains them.
+        if !self.layout.existing && !self.plan.readings_add_column.is_empty() {
+            let readings = self.layout.table(&self.table)?;
+            for (column, definition) in self.layout.added(&self.plan.types)? {
+                let bindings = BTreeMap::from([
+                    ("readings".into(), readings.clone()),
+                    ("column".into(), column),
+                    ("definition".into(), definition),
+                ]);
+                let there = match &self.plan.readings_column_exists {
+                    Some(query) => self
+                        .driver
+                        .scalar(&render(query, &bindings)?)
+                        .await?
+                        .is_some_and(|n| n.trim() != "0"),
+                    None => false,
+                };
+                if !there {
+                    for sql in &self.plan.readings_add_column {
+                        self.driver.statement(&render(sql, &bindings)?).await?;
+                    }
+                }
+            }
+        }
         Ok(())
     }
     async fn preflight(&mut self, row: &Row) -> Result<(), Error> {
@@ -479,10 +553,15 @@ impl<D: Database> Database for Planned<D> {
             for sql in crate::context_layout::prepare(&layout, &self.table, &self.plan)? {
                 self.driver.statement(&sql).await?;
             }
+            // Views name kinds a snapshot brings; DDL stays outside the transaction.
+            for sql in crate::current::views(&layout, &self.table, &self.plan, snapshot)? {
+                self.driver.statement(&sql).await?;
+            }
         }
         Ok(())
     }
     async fn begin(&mut self) -> Result<(), Error> {
+        self.registering.clear();
         if let Some(sql) = &self.plan.begin {
             self.driver.statement(sql).await?;
         }
@@ -522,6 +601,22 @@ impl<D: Database> Database for Planned<D> {
             self.driver.execute(&sql, &params).await?;
         }
         self.confirm_context(&layout, row).await?;
+        // The reading's channel in the point register first: the reading refers to it. Once a
+        // channel is committed there, its readings send nothing more.
+        let channel = row
+            .readable
+            .point_id
+            .clone()
+            .map(|id| (row.log.clone(), id));
+        if channel
+            .as_ref()
+            .is_none_or(|c| !self.registered.contains(c) && !self.registering.contains(c))
+            && let Some((sql, params)) =
+                crate::current::reading(&self.layout, &self.table, &self.plan, row)?
+        {
+            self.driver.execute(&sql, &params).await?;
+            self.registering.extend(channel);
+        }
         for template in if self.layout.existing {
             self.plan.put_existing.as_ref().unwrap_or(&self.plan.put)
         } else {
@@ -558,9 +653,12 @@ impl<D: Database> Database for Planned<D> {
         if let Some(sql) = &self.plan.commit {
             self.driver.statement(sql).await?;
         }
+        self.registered.append(&mut self.registering);
         Ok(())
     }
     async fn rollback(&mut self) {
+        // Nothing this transaction registered is known to be there.
+        self.registering.clear();
         if let Some(sql) = &self.plan.rollback {
             let _ = self.driver.statement(sql).await;
         }
@@ -1092,6 +1190,7 @@ placeholder="$"
         let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
         let mut row = Row {
             site: log.edge.to_string(),
+            site_name: None,
             context: None,
             log_name: log.to_string(),
             log: "abc".into(),
@@ -1197,6 +1296,95 @@ placeholder="$"
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
+mod register_tests {
+    use super::*;
+    /// Records every statement; reads back the evidence it was given, by position.
+    #[derive(Default)]
+    struct Recorder {
+        sent: Vec<String>,
+        evidence: BTreeMap<String, String>,
+    }
+    fn text(param: Option<&Param>) -> String {
+        match param {
+            Some(Param::Text(t)) => t.clone(),
+            _ => String::new(),
+        }
+    }
+    #[async_trait]
+    impl Database for Recorder {
+        fn binds(&self) -> bool {
+            true
+        }
+        async fn statement(&mut self, sql: &str) -> Result<(), Error> {
+            self.sent.push(sql.into());
+            Ok(())
+        }
+        async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
+            if sql.starts_with("INSERT INTO fixture (") {
+                self.evidence
+                    .insert(text(params.get(1)), text(params.get(2)));
+            }
+            self.sent.push(sql.into());
+            Ok(())
+        }
+        async fn query(&mut self, _sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+            Ok(self.evidence.get(&text(params.get(1))).cloned())
+        }
+    }
+    fn reading(channel: &str, position: &str) -> Row {
+        let log = kyubi_core::testing::sample_log();
+        let evidence = kyubi_context_contract::testing::evidence();
+        let mut row = evidence
+            .iter()
+            .map(|e| Row::from_envelope(&log, e).unwrap())
+            .find(|r| r.context.is_none())
+            .unwrap();
+        row.readable.point_id = Some(channel.into());
+        row.position = position.into();
+        row
+    }
+    #[tokio::test]
+    async fn a_channel_is_registered_once_and_forgotten_when_its_transaction_rolls_back() {
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+        let mut database =
+            Planned::with_layout(Recorder::default(), plan, layout, "fixture").unwrap();
+        let registrations = |d: &Planned<Recorder>| {
+            d.driver
+                .sent
+                .iter()
+                .filter(|s| s.contains("INSERT INTO fixture_point_register"))
+                .count()
+        };
+        database.begin().await.unwrap();
+        for position in ["1", "2", "3"] {
+            database.put(&reading("ch-1", position)).await.unwrap();
+        }
+        database.commit().await.unwrap();
+        assert_eq!(
+            registrations(&database),
+            1,
+            "once for three readings of one channel"
+        );
+        database.begin().await.unwrap();
+        database.put(&reading("ch-1", "4")).await.unwrap();
+        database.put(&reading("ch-2", "5")).await.unwrap();
+        database.rollback().await;
+        assert_eq!(registrations(&database), 2, "ch-1 known; ch-2 sent once");
+        database.begin().await.unwrap();
+        database.put(&reading("ch-2", "6")).await.unwrap();
+        database.commit().await.unwrap();
+        assert_eq!(
+            registrations(&database),
+            3,
+            "ch-2 again: its first registration rolled back"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod existing_tests {
     use super::*;
     struct Catalog {
@@ -1262,6 +1450,8 @@ mod existing_tests {
                     plan,
                     layout,
                     table: "fixture".into(),
+                    registered: Default::default(),
+                    registering: Default::default(),
                 };
                 let result = database.prepare().await;
                 if permission || mode == crate::context_layout::History::AppendOnly {
@@ -1300,10 +1490,76 @@ mod existing_tests {
                 plan,
                 layout,
                 table: "fixture".into(),
+                registered: Default::default(),
+                registering: Default::default(),
             };
             let cause = database.prepare().await.unwrap_err().to_string();
             assert!(cause.contains("fixture_assets"), "{cause}");
             assert!(database.driver.statements.is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod added_column_tests {
+    use super::*;
+    /// Records statements; answers the column-exists query with `there`.
+    struct Old {
+        there: &'static str,
+        statements: Vec<String>,
+    }
+    #[async_trait]
+    impl Database for Old {
+        async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+            assert!(
+                sql.contains("'fixture_readings'") && sql.contains("'box'"),
+                "{sql}"
+            );
+            Ok(Some(self.there.into()))
+        }
+        async fn statement(&mut self, sql: &str) -> Result<(), Error> {
+            self.statements.push(sql.into());
+            Ok(())
+        }
+    }
+    async fn prepared(profile: &str, there: &'static str) -> Vec<String> {
+        let mut database = Planned {
+            driver: Old {
+                there,
+                statements: vec![],
+            },
+            plan: toml::from_str(profile).unwrap(),
+            layout: crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
+            table: "fixture".into(),
+            registered: Default::default(),
+            registering: Default::default(),
+        };
+        database.prepare().await.unwrap();
+        database.driver.statements
+    }
+    #[tokio::test]
+    async fn a_readings_table_made_before_the_box_column_gains_it() {
+        let postgres = prepared(
+            include_str!("../../../connectors/native-postgres/sql.toml"),
+            "0",
+        )
+        .await;
+        assert!(postgres.contains(
+            &"ALTER TABLE fixture_readings ADD COLUMN IF NOT EXISTS box VARCHAR(256)".to_owned()
+        ));
+        let mysql = include_str!("../../../connectors/native-mysql/sql.toml");
+        let alter = "ALTER TABLE fixture_readings ADD COLUMN box VARCHAR(256)".to_owned();
+        assert!(prepared(mysql, "0").await.contains(&alter));
+        // Already there: not added twice.
+        assert!(!prepared(mysql, "1").await.contains(&alter));
+        let sqlserver = prepared(
+            include_str!("../../../connectors/native-sqlserver/sql.toml"),
+            "0",
+        )
+        .await;
+        assert!(sqlserver.iter().any(|s| s.starts_with(
+            "IF COL_LENGTH(N'fixture_readings', N'box') IS NULL ALTER TABLE fixture_readings ADD box"
+        )), "{sqlserver:?}");
     }
 }

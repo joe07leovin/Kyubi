@@ -3,7 +3,7 @@ import type axe from 'axe-core';
 import { en } from '../../src/strings/en';
 
 import { login, reviewClock } from '../support/disposable';
-import { askClaude } from '../../src/test/samples';
+import { askClaude, sources, tag, unsure } from '../../src/test/samples';
 
 declare global { interface Window { axe?: typeof axe } }
 
@@ -51,6 +51,34 @@ function withAsk() {
 }
 
 describe('design-system gate', () => {
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
+      it(`walks a refused name confirmation to the evidence setting, ${theme}, ${String(width)}x${String(height)}`, () => {
+        const evidence = theme === 'dark' ? [{ id: 'drawing', label: 'Checked against the site drawing', needs_shift: false }] : [];
+        const names = unsure([tag('PT-101', { proposed: 'Pressure', machine: 'Press 1' })], { evidence });
+        cy.viewport(width, height);
+        cy.intercept('POST', '/v1/look', (request) => {
+          const body: unknown = request.body;
+          if (typeof body === 'object' && body !== null && 'operation' in body && body.operation === 'unsure') {
+            request.reply({ statusCode: 200, body: names });
+          } else { request.continue(); }
+        });
+        cy.intercept('POST', '/v1/context/review', { statusCode: 400, body: { error: 'refused', code: 'evidence_unknown', message: 'Unknown evidence' } });
+        login('/#/decisions');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
+        cy.contains('button', en.decisions.confirm(1)).click();
+        cy.get('[role="dialog"], dialog[open]').contains('button', en.model.confirm).click();
+        const expected = evidence.length > 0 ? en.confirmationEvidence.accepted(evidence.map((item) => item.label)) : en.confirmationEvidence.empty;
+        cy.contains(expected).should('be.visible');
+        cy.screenshot(`evidence-refusal.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+        cy.contains('a', en.confirmationEvidence.settings).click();
+        cy.contains(en.confirmationEvidence.configuration).should('be.visible');
+        cy.contains(expected).should('be.visible');
+      });
+    }
+  }
+
   it('ships every font face, uses heading weights and makes no outside requests', () => {
     const outside: string[] = [];
     cy.intercept({ url: /^https?:\/\// }, (request) => {
@@ -82,8 +110,11 @@ describe('design-system gate', () => {
       expect(plate, `${$title.text()} is a plate's title`).not.to.equal(null);
       if (plate === null) { return; }
       const style = getComputedStyle(plate);
-      expect(style.borderTopLeftRadius).to.equal('8px');
-      expect(style.paddingTop).to.equal('24px');
+      // Flat composition (design standard 2026-11-23): a plate is a transparent region under a
+      // fine rule, never a boxed card (was: an 8px rounded card).
+      expect(style.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
+      expect(style.borderTopWidth).to.equal('1px');
+      expect(style.borderInlineStartWidth).to.equal('0px');
       expect(getComputedStyle($title[0]).fontSize).to.equal('16px');
     });
     // No machine types list on the Schema step (owner 2026-11-23).
@@ -118,28 +149,34 @@ describe('design-system gate', () => {
         expect(getComputedStyle($panel[0]).backgroundColor, 'panel on its own ground').not.to.equal(page);
       });
     });
-    // Secondary actions (owner 2026-11-23): a blued outline with blued text on the ground, never
-    // filled, so they read as buttons and never as the primary.
-    cy.get('.btn').first().then(($primary) => {
-      const blued = getComputedStyle($primary[0]).backgroundColor;
-      cy.get('main .btn-2').first().should(($button) => {
-        const style = getComputedStyle($button[0]);
-        expect(style.backgroundColor, 'secondary is not filled').to.equal('rgba(0, 0, 0, 0)');
-        expect(style.borderTopColor, 'secondary outline is blued').to.equal(blued);
-        expect(style.color, 'secondary text is blued').to.equal(blued);
-      });
+    // Secondary actions (design standard 2026-11-23, superseding the blued outline): transparent,
+    // the functional outline and primary ink, so only the one filled action reads as primary.
+    cy.get('main .btn-2').first().should(($button) => {
+      const style = getComputedStyle($button[0]);
+      const dark = style.colorScheme === 'dark';
+      expect(style.backgroundColor, 'secondary is transparent').to.equal('rgba(0, 0, 0, 0)');
+      expect(style.borderTopColor, 'secondary uses the functional outline').to.equal(dark ? 'rgb(130, 149, 174)' : 'rgb(116, 122, 127)');
+      expect(style.color, 'secondary has primary ink').to.equal(dark ? 'rgb(238, 234, 224)' : 'rgb(17, 18, 19)');
     });
-    // The Ask panel eases in over --dur-base, transform and opacity only.
+    // The shared panel eases in over its motion token.
     cy.contains('button', en.ask).click();
     cy.get('.ask-panel').should(($panel) => {
       const style = getComputedStyle($panel[0]);
       expect(style.animationName).to.equal('k-slide-in');
-      expect(style.animationDuration).to.equal('0.18s');
+      expect(style.animationDuration).to.equal('0.2s');
     });
+    cy.get(`button[aria-label="${en.r3.closeAsk}"]`).click();
+    cy.get('aside.ask-panel').should('not.exist');
   });
 
   it('remembers Ask locally and dismisses only the current fault', () => {
     withAsk();
+    let failed = false;
+    cy.intercept('POST', '/v1/look', (request) => {
+      const body: unknown = request.body;
+      if (typeof body !== 'object' || body === null || !('operation' in body) || body.operation !== 'sources') { return; }
+      request.reply({ body: failed ? sources : { ...sources, sources: sources.sources.slice(0, 1) } });
+    });
     login('/#/');
     cy.get('aside[aria-label="Ask"]').should('not.exist');
     cy.contains('.top-bar button', en.ask).click();
@@ -151,11 +188,14 @@ describe('design-system gate', () => {
     cy.reload();
     cy.get('aside[aria-label="Ask"]').should('be.visible');
     cy.get(`button[aria-label="${en.r3.closeAsk}"]`).click();
-    cy.get(`button[aria-label="${en.r3.hideFault}"]`).click();
+    cy.get('aside.ask-panel').should('not.exist').then(() => { failed = true; });
+    cy.get(`button[aria-label="${en.notifications.dismissToast}"]`).click();
+    cy.get('.notification-toast').should('not.exist');
     cy.get('.band').should('not.exist');
     cy.get('.state-fault').should('have.length.greaterThan', 0);
     cy.reload();
     cy.get('.state-fault').should('have.length.greaterThan', 0);
+    cy.get('.notification-toast').should('not.exist');
     cy.get('.band').should('not.exist');
     cy.get('aside[aria-label="Ask"]').should('not.exist');
     cy.window().then((win) => { expect(win.localStorage.getItem('kyubi.viewer.preferences.v1')).not.to.contain('disposable-screen-check-only'); });
@@ -172,9 +212,9 @@ describe('design-system gate', () => {
         cy.reload();
         cy.get('html').should('have.attr', 'data-theme', theme);
         logo(theme);
+        cy.get('.trend-add select').select(1);
         cy.get('[data-visualiser="trend"]').should('have.attr', 'data-state', 'ready');
         cy.get('[data-visualiser="table"]').should('have.attr', 'data-state', 'ready');
-        cy.get('select').select(1);
         cy.get('iframe[title="Trend"]').should('be.visible');
         cy.wait(1500);
         cy.scrollTo('top', { ensureScrollable: false });
@@ -453,6 +493,41 @@ describe('design-system gate', () => {
       }
     });
   }
+
+  it('adapter cards keep their version on one line beside or under the title, at 1280 and 1024', () => {
+    login('/#/setup?step=sources');
+    for (const [width, height] of [[1280, 720], [1024, 768]] as const) {
+      cy.viewport(width, height);
+      cy.get('.pkg-top small').should('have.length.at.least', 1).each(($version) => {
+        const element = $version[0];
+        const line = parseFloat(getComputedStyle(element).lineHeight) || 16;
+        expect(element.getBoundingClientRect().height, `"${$version.text()}" is one line at ${String(width)}`).to.be.at.most(line * 1.5);
+        expect(element.scrollWidth, `"${$version.text()}" is not cut at ${String(width)}`).to.be.at.most(element.clientWidth + 1);
+      });
+    }
+  });
+
+  it('Site › Tags position cards: value, meaning and count on one row, the measure under it, nothing overlapping', () => {
+    login('/#/site?tab=tags');
+    for (const [width, height] of [[1280, 720], [1024, 768]] as const) {
+      cy.viewport(width, height);
+      cy.get('.position-card').should('have.length.at.least', 3);
+      // The signal position carries what the dictionary reads in each value.
+      cy.get('.position-measure').should('have.length.at.least', 1);
+      cy.get('.position-values').each(($values) => {
+        const parts = $values.find('.position-value > *').toArray().map((e) => ({ e, r: e.getBoundingClientRect() }));
+        for (const [i, a] of parts.entries()) {
+          for (const b of parts.slice(i + 1)) {
+            const overlap = a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1;
+            expect(overlap, `"${a.e.textContent}" and "${b.e.textContent}" overlap at ${String(width)}`).to.equal(false);
+          }
+        }
+        for (const input of $values.find('input').toArray()) {
+          expect(input.getBoundingClientRect().width, `a meaning field at ${String(width)}`).to.be.at.least(96);
+        }
+      });
+    }
+  });
 
   it('grows every box with long site, box, adapter and signal names; nothing is cut or overflows', () => {
     const long = 'Northern-packaging-hall-line-12-filler-and-capper-main-controller';

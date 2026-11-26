@@ -49,6 +49,27 @@ fn node(id: &str) -> Result<PlantNode, Error> {
     })
 }
 
+/// The simulated machine of a program's instance name (`FEED_PUMP` is feed-pump), with its
+/// live tags as the screens show them.
+pub(crate) fn plant_machine(instance: &str) -> Option<(PlantNode, Vec<String>)> {
+    let plain = |s: &str| {
+        s.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect::<String>()
+    };
+    let (id, label, _) = MACHINES.iter().find(|m| plain(m.1) == plain(instance))?;
+    let signals: &[&str] = match *id {
+        "machine" => &["temperature", "pressure", "position"],
+        "feed-pump" => &["flow", "pressure"],
+        _ => &["level", "temperature"],
+    };
+    Some((
+        node(id).ok()?,
+        signals.iter().map(|s| format!("{label}/{s}")).collect(),
+    ))
+}
+
 impl Links {
     pub(crate) fn digest(&self) -> Digest {
         let text = format!("{:?} {:?}", self.waiting, self.confirmed);

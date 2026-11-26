@@ -329,3 +329,207 @@ fn a_soak_shows_the_rules_engine_holds_bounded_memory() {
         "the rules engine holds more and more: {most:?}"
     );
 }
+
+fn test_case(name: &str, values: &[(i64, i64)], expect: api::RuleTestExpect) -> api::RuleTestCase {
+    api::RuleTestCase {
+        name: name.into(),
+        why: "TK-201 ran hot on the night shift".into(),
+        readings: values
+            .iter()
+            .map(|(at, value)| api::RuleTestReading {
+                device: "tank-plc".into(),
+                adapter: "simulator".into(),
+                address: "TT201".into(),
+                encoding: "i64be".into(),
+                at_ms: *at,
+                value: value.to_string(),
+            })
+            .collect(),
+        expect,
+    }
+}
+
+/// The definitions the engine was given, read back from the definitions log.
+fn definitions(config: &Path) -> Vec<kyubi_rules_contract::rules::RuleDefinition> {
+    let log = LogId {
+        edge: EdgeId::new("edge-test").unwrap(),
+        kind: LogKind::Definitions,
+    };
+    let reader =
+        WalReader::open_detached(wal(&crate::book::dir(config), log, &owners()).unwrap()).unwrap();
+    reader
+        .rows_since_blocking(None, Limit::new(10_000).unwrap())
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e.record().open::<RulesRecord>()?.ok()? {
+            RulesRecord::RuleDefinition(d) => Some(d),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_version_whose_tests_do_not_all_pass_is_not_approved_and_its_tests_go_into_its_definition() {
+    use api::RuleTestExpect::{Fires, Quiet};
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let log = || kyubi_collector::definitions_log::Writing::definitions(&config);
+    let book = crate::book::Kept;
+    raw_log(&config, vec![snapshot(), reading(T0 + 1_000, 85)]);
+    book.propose(
+        &log(),
+        "engineer",
+        "Flag tank TK-201 above 80",
+        RULE.as_bytes(),
+        T0,
+    )
+    .unwrap();
+    let tests = |view: &api::RuleView, tests: Vec<api::RuleTestCase>| {
+        change(view.view, api::RuleChange::Tests { version: 1, tests })
+    };
+    let passing = vec![
+        test_case("hot", &[(T0, 70), (T0 + 2_000, 90)], Fires),
+        test_case("cool", &[(T0, 60), (T0 + 2_000, 75)], Quiet),
+    ];
+    // The person who asked keeps tests with the waiting version; approving it approves them.
+    let draft = book.rule(&config, "hot-tank").unwrap();
+    assert!(draft.tests.is_empty());
+    book.record(&log(), "engineer", &tests(&draft, passing.clone()), T0)
+        .unwrap();
+    let ran = book.rule(&config, "hot-tank").unwrap();
+    let outcomes: Vec<_> = ran
+        .tests
+        .iter()
+        .map(|t| (t.outcome, t.note.clone()))
+        .collect();
+    assert_eq!(
+        outcomes,
+        vec![(api::RuleTestOutcome::Passed, None); 2],
+        "{:?}",
+        ran.tests
+    );
+    assert!(!ran.tests[0].fired_at_ms.is_empty() && ran.tests[1].fired_at_ms.is_empty());
+
+    // A test that fails: shown as failed, and the version is not approved.
+    let mut failing = passing.clone();
+    failing.push(test_case("wrong", &[(T0, 95)], Quiet));
+    book.record(&log(), "engineer", &tests(&ran, failing), T0 + 1)
+        .unwrap();
+    let failed = book.rule(&config, "hot-tank").unwrap();
+    assert_eq!(failed.tests[2].outcome, api::RuleTestOutcome::Failed);
+    let send = change(failed.view, api::RuleChange::Send { version: 1 });
+    assert_eq!(
+        book.record(&log(), "supervisor", &send, T0 + 2),
+        Err(api::Error::Refused(api::Reason::RuleTestsFail))
+    );
+    assert!(definitions(&config).is_empty());
+
+    // The failing test taken out, another person approves it; the definition carries its tests.
+    book.record(&log(), "engineer", &tests(&failed, passing.clone()), T0 + 3)
+        .unwrap();
+    let fixed = book.rule(&config, "hot-tank").unwrap();
+    let send = change(fixed.view, api::RuleChange::Send { version: 1 });
+    book.record(&log(), "supervisor", &send, T0 + 4).unwrap();
+    let sealed = definitions(&config);
+    assert_eq!(sealed.len(), 1);
+    assert_eq!(
+        sealed[0].tests_digest,
+        kyubi_rules_contract::rules::tests_digest(
+            &crate::runtime::trial::canonical(&passing).unwrap()
+        )
+    );
+    // An approved version's tests stay as approved.
+    let running = book.rule(&config, "hot-tank").unwrap();
+    assert_eq!(running.tests.len(), 2);
+    assert_eq!(
+        book.check(&config, "engineer", &tests(&running, Vec::new())),
+        Err(api::Error::Refused(api::Reason::RuleState))
+    );
+}
+
+#[test]
+fn a_real_moment_is_the_readings_kept_between_two_times_and_a_longer_one_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let book = crate::book::Kept;
+    // Nothing kept yet: nothing to copy.
+    assert!(
+        book.moment(&config, T0, T0 + 10_000)
+            .unwrap()
+            .readings
+            .is_empty()
+    );
+    raw_log(
+        &config,
+        vec![
+            snapshot(),
+            reading(T0 + 1_000, 85),
+            reading(T0 + 2_000, 86),
+            reading(T0 + 30_000, 90),
+        ],
+    );
+    let moment = book.moment(&config, T0, T0 + 10_000).unwrap();
+    let values: Vec<_> = moment
+        .readings
+        .iter()
+        .map(|r| {
+            (
+                r.at_ms,
+                r.value.as_str(),
+                r.address.as_str(),
+                r.encoding.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        values,
+        vec![
+            (T0 + 1_000, "85", "TT201", "i64be"),
+            (T0 + 2_000, "86", "TT201", "i64be")
+        ]
+    );
+    assert!(!moment.truncated);
+    // Copied into a test as it is, it is a test the book keeps.
+    let case = api::RuleTestCase {
+        name: "copied".into(),
+        why: "the morning it ran hot".into(),
+        readings: moment.readings,
+        expect: api::RuleTestExpect::Fires,
+    };
+    assert_eq!(
+        crate::runtime::trial::check(&[case], Settings::shipped().tests),
+        Ok(())
+    );
+    let hour = Settings::shipped().tests.moment_ms;
+    assert_eq!(
+        book.moment(&config, T0, T0 + hour + 1),
+        Err(api::Error::Refused(api::Reason::SpanInvalid))
+    );
+    assert_eq!(
+        book.moment(&config, T0 + 1, T0),
+        Err(api::Error::Refused(api::Reason::SpanInvalid))
+    );
+}
+
+#[test]
+fn ticks_land_on_every_whole_interval_however_long_a_step_takes() {
+    // Audit N11: the tick a step makes is its wake time rounded down to the interval. Waking
+    // past the next whole interval reaches every one in turn, so no checkpoint boundary is
+    // skipped, whatever a step costs below one interval.
+    let interval = Duration::from_millis(1000);
+    for step_ms in [0_i64, 3, 250, 999] {
+        let mut now = 1_800_000_000_123_i64;
+        let mut last = now.div_euclid(1000);
+        for _ in 0..50 {
+            now += i64::try_from(until_next(now, interval).as_millis()).unwrap();
+            let tick = now.div_euclid(1000);
+            assert_eq!(
+                tick,
+                last + 1,
+                "a whole second was skipped (step {step_ms} ms)"
+            );
+            last = tick;
+            now += step_ms;
+        }
+    }
+}

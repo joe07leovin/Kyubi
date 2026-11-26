@@ -217,6 +217,7 @@ mod tests {
                     }],
                     actions: vec![],
                     fields: vec![SetupField {
+                        essential: None,
                         draft: None,
                         id: "host".into(),
                         label: "host".into(),

@@ -18,7 +18,7 @@ function plant(points: Readonly<Record<string, readonly string[]>>) {
       const start = page.after === null ? 0 : Number(page.after);
       const items = all.slice(start, start + page.limit).map((address) => reading(source ?? '', address));
       const next = start + page.limit < all.length ? String(start + page.limit) : null;
-      return Promise.resolve({ total: all.length, not_tracked: 0, page: { items, next } });
+      return Promise.resolve({ total: all.length, not_tracked: 0, replaying: null, page: { items, next } });
     },
     trend: (): Promise<TrendView> => Promise.resolve({ series: [] }),
   };

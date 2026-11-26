@@ -17,6 +17,9 @@ const DRAFT: &str = "setup-draft";
 /// What a test or browse of one connection found and the readings it saw.
 type Tried = (Vec<api::FoundPoint>, Vec<api::SeenReading>);
 
+/// The settings owner of the site's schema, naming and dictionary packs.
+const SCHEMA_OWNER: &str = "kyubi-schema";
+
 impl Ports {
     fn setup_path(&self) -> PathBuf {
         kyubi_collector::state::dir(&self.config).join("setup-draft.json")
@@ -189,7 +192,7 @@ impl Ports {
         )
         .map_err(|e| {
             tracing::info!("no schema preview for {pack}: {e}");
-            api::Error::InvalidRequest
+            api::Error::Refused(api::Reason::SetupValueInvalid)
         })
     }
 
@@ -261,6 +264,52 @@ impl Ports {
         schemas: std::collections::BTreeSet<String>,
         limit: std::num::NonZeroUsize,
     ) -> Vec<api::TemplateChoice> {
+        let card_limits = self.card_limits();
+        self.loaded_templates(directory, schemas, limit)
+            .into_values()
+            .map(|template| api::TemplateChoice {
+                card: template.card.and_then(|card| {
+                    crate::presentation::checked(card.icon, card.tags, card_limits)
+                        .map_err(|why| {
+                            tracing::warn!(template = %template.id, "its card is not shown: {why}");
+                        })
+                        .ok()
+                }),
+                id: template.id,
+                label: template.label,
+                description: template.description,
+                schema: template.schema,
+                machine_kinds: template
+                    .machine_kinds
+                    .into_iter()
+                    .map(|k| api::TemplateKind {
+                        name: k.name,
+                        measures: k.measures,
+                    })
+                    .collect(),
+                sources: template.sources,
+                outputs: template.outputs,
+                rules: template
+                    .rules
+                    .into_iter()
+                    .map(|r| api::StarterRule {
+                        name: r.name,
+                        sentence: r.sentence,
+                    })
+                    .collect(),
+                stack: template.stack,
+                samples: template.samples,
+            })
+            .collect()
+    }
+
+    /// The site templates this Kyubi offers, checked, by id.
+    fn loaded_templates(
+        &self,
+        directory: &std::path::Path,
+        schemas: std::collections::BTreeSet<String>,
+        limit: std::num::NonZeroUsize,
+    ) -> std::collections::BTreeMap<String, kyubi_context::site_template::SiteTemplate> {
         use kyubi_context::site_template as t;
         let ids = |folder: std::path::PathBuf, kind: &str| -> std::collections::BTreeSet<String> {
             kyubi_context::pack_files::documents(&folder, limit, kind)
@@ -305,43 +354,7 @@ impl Ports {
         for (name, why) in left_out {
             tracing::warn!("the site template {name} is not offered: {why}");
         }
-        let card_limits = self.card_limits();
         templates
-            .into_values()
-            .map(|template| api::TemplateChoice {
-                card: template.card.and_then(|card| {
-                    crate::presentation::checked(card.icon, card.tags, card_limits)
-                        .map_err(|why| {
-                            tracing::warn!(template = %template.id, "its card is not shown: {why}");
-                        })
-                        .ok()
-                }),
-                id: template.id,
-                label: template.label,
-                description: template.description,
-                schema: template.schema,
-                machine_kinds: template
-                    .machine_kinds
-                    .into_iter()
-                    .map(|k| api::TemplateKind {
-                        name: k.name,
-                        measures: k.measures,
-                    })
-                    .collect(),
-                sources: template.sources,
-                outputs: template.outputs,
-                rules: template
-                    .rules
-                    .into_iter()
-                    .map(|r| api::StarterRule {
-                        name: r.name,
-                        sentence: r.sentence,
-                    })
-                    .collect(),
-                stack: template.stack,
-                samples: template.samples,
-            })
-            .collect()
     }
 
     /// Installed packages that read a source or send to an output, with their declared fields.
@@ -445,7 +458,7 @@ impl Ports {
                     id: p.manifest.id.clone(),
                     version: p.manifest.version.clone(),
                     presentation: shown.get(&p.digest).cloned(),
-                    setup: p.manifest.setup,
+                    setup: p.manifest.setup.with_essentials(),
                 })
             })
             .collect())
@@ -547,6 +560,7 @@ impl Ports {
                 Some(by),
             )?;
             tracing::info!("set-up signed by {by}: {outcome}");
+            self.apply_schema(draft, by)?;
             Ok(())
         };
         attempt().map_err(|e| {
@@ -555,9 +569,149 @@ impl Ports {
         })
     }
 
+    /// Store the schema the signed draft chose, with its template's naming and dictionary packs,
+    /// as a reviewed settings revision: Site > Tags offers the schema's levels and the names
+    /// are proposed from its packs. A draft that names no schema keeps the configured one.
+    pub(super) fn apply_schema(&self, draft: &api::SetupDraft, by: &str) -> anyhow::Result<()> {
+        let Some(schema) = draft.schema.as_ref().filter(|s| !s.trim().is_empty()) else {
+            return Ok(());
+        };
+        let channels = kyubi_collector::workspace::load(&self.config)?;
+        let (editing, _) = kyubi_collector::workspace::component_edit(&self.config, SCHEMA_OWNER)?;
+        let mut next = editing.opening.clone();
+        next.values.insert("schema".into(), schema.clone());
+        if let Some(directory) = channels.context_choice(&self.config).directory {
+            let limit = kyubi_collector::settings::bootstrap()
+                .runtime
+                .runtime_input_max_bytes;
+            let company = self
+                .company_packs(limit)
+                .map_err(|e| anyhow::anyhow!("the company schema packs cannot be read: {e:?}"))?;
+            let schemas =
+                kyubi_context::schema_pack::Catalog::load_with(&directory, &company, limit)?
+                    .selectable()
+                    .into_iter()
+                    .collect();
+            // What every new tag starts with: the site's name in the field the pack names for it
+            // (`site_field`) and the site's one value for each level that is not a column of every
+            // tag (the pack's own levels, by its data); other defaults are kept.
+            let catalog =
+                kyubi_context::schema_pack::Catalog::load_with(&directory, &company, limit)?;
+            if let Ok(engine) = catalog.select(&kyubi_context::schema_pack::Selection {
+                packs: vec![schema.clone()],
+                ..Default::default()
+            }) {
+                let mut pairs: std::collections::BTreeMap<String, String> = next
+                    .values
+                    .get("defaults")
+                    .map_or("", String::as_str)
+                    .split(';')
+                    .filter_map(|p| p.split_once('='))
+                    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                    .collect();
+                let plain = |v: &str| v.trim().replace([';', '='], " ");
+                if let Some(name) = draft
+                    .site_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    && let Some(field) = engine
+                        .pack
+                        .card
+                        .as_ref()
+                        .map(|c| c.site_field.clone())
+                        .filter(|f| !f.is_empty())
+                {
+                    pairs.insert(field, plain(name));
+                }
+                for level in engine.place_levels().into_iter().filter(|l| !l.per_tag) {
+                    match draft.site_levels.get(&level.field).map(|v| plain(v)) {
+                        Some(value) if !value.is_empty() => {
+                            pairs.insert(level.field, value);
+                        }
+                        _ => {}
+                    }
+                }
+                next.values.insert(
+                    "defaults".into(),
+                    pairs
+                        .iter()
+                        .map(|(k, v)| format!("{k}={v}"))
+                        .collect::<Vec<_>>()
+                        .join(";"),
+                );
+            }
+            let templates = self.loaded_templates(&directory, schemas, limit);
+            // The chosen template's packs; with none chosen (only a schema card), the packs every
+            // template for that schema starts with, when they agree.
+            let starting: Vec<_> = match &draft.template {
+                Some(id) => templates.get(id).into_iter().collect(),
+                None => templates
+                    .values()
+                    .filter(|t| t.schema.as_ref() == Some(schema))
+                    .collect(),
+            };
+            for (field, pack) in [
+                (
+                    "naming",
+                    starting.iter().map(|t| &t.naming).collect::<Vec<_>>(),
+                ),
+                ("dictionary", starting.iter().map(|t| &t.ontology).collect()),
+            ] {
+                let agreed: std::collections::BTreeSet<_> = pack.into_iter().collect();
+                let have = next.values.get(field).is_some_and(|v| !v.is_empty());
+                if let [Some(pack)] = agreed.into_iter().collect::<Vec<_>>().as_slice()
+                    && (draft.template.is_some() || !have)
+                {
+                    next.values.insert(field.into(), (*pack).clone());
+                }
+            }
+        }
+        if kyubi_collector::workspace::apply_settings(
+            &self.config,
+            &next,
+            kyubi_base::connections::retained_connection_guard,
+            Some(by),
+        )? {
+            tracing::info!("set-up signed by {by}: the site's schema is {schema}");
+        }
+        Ok(())
+    }
+
     /// Test or browse one draft connection through the same steps as `connections template`,
     /// `review`, `test` and `discover`, on a candidate that is never stored. Ok(Err(cause)) is
     /// the package's or host's own refusal; the found points are bounded by `limit`.
+    /// The first field of connection `id` whose value its package's declaration refuses: the
+    /// reason in the declaration's words, and the field. None when every value is accepted (or
+    /// the package is not installed here, which the attempt itself reports).
+    fn field_problem(
+        &self,
+        draft: &api::SetupDraft,
+        id: &str,
+    ) -> Result<Option<(String, String)>, api::Error> {
+        let connection = draft.connection(id).ok_or(api::Error::NotFound)?;
+        let Some(package) = self
+            .packages()?
+            .into_iter()
+            .find(|p| p.id == connection.adapter && p.version == connection.version)
+        else {
+            return Ok(None);
+        };
+        Ok(package.setup.fields.iter().find_map(|field| {
+            // What the package will be given: the value a person typed (or cleared); a value
+            // kept in the secret store; else the field's own default, as the package takes it.
+            let value = match connection.values.get(&field.id) {
+                Some(value) => value.as_str(),
+                None if connection.secrets.contains_key(&field.id) => return None,
+                None => field.default.as_deref().unwrap_or(""),
+            };
+            field
+                .validate_value(value)
+                .err()
+                .map(|reason| (format!("{}: {reason}", field.label), field.id.clone()))
+        }))
+    }
+
     fn try_connection(
         &self,
         draft: &api::SetupDraft,
@@ -671,7 +825,7 @@ impl Ports {
                 let id = self
                     .schema_check(&text)?
                     .id
-                    .ok_or(api::Error::InvalidRequest)?;
+                    .ok_or(api::Error::Refused(api::Reason::SetupValueInvalid))?;
                 (
                     api::SetupEdit::Schema { pack: id.clone() },
                     Some((id, text)),
@@ -703,6 +857,20 @@ impl Ports {
             if !fits {
                 return Err(api::Error::NotFound);
             }
+        }
+        // A site level must be one the chosen schema asks the site for.
+        if let api::SetupEdit::SiteLevel { level, .. } = &edit
+            && !self
+                .setup_choices(api::ReadBudget {
+                    items: std::num::NonZeroUsize::MAX,
+                    bytes: std::num::NonZeroUsize::MAX,
+                })?
+                .schemas
+                .iter()
+                .filter(|s| Some(&s.id) == draft.schema.as_ref())
+                .any(|s| s.site_levels.iter().any(|l| &l.field == level))
+        {
+            return Err(api::Error::NotFound);
         }
         if let api::SetupEdit::Schema { pack } = &edit
             && upload.is_none()
@@ -740,6 +908,7 @@ impl Ports {
         let mut hasher = Sha256::new();
         hasher.update(view.0.as_bytes());
         hasher.update(person.as_str().as_bytes());
+        // shape: an edit that cannot be written as JSON.
         hasher.update(serde_json::to_vec(&edit).map_err(|_| api::Error::InvalidRequest)?);
         hasher.update(now.to_be_bytes());
         let key: [u8; 32] = hasher.finalize().into();
@@ -836,12 +1005,22 @@ impl Ports {
                 let browse = matches!(edit, api::SetupEdit::Browse { .. });
                 let settings = sha(&serde_json::to_vec(&draft.connection(id))
                     .map_err(|_| api::Error::Unavailable)?);
-                Some((
-                    id,
-                    browse,
-                    settings,
-                    self.try_connection(&draft, id, browse, self.screens.page_items.get(), report)?,
-                ))
+                // A value the package's own declaration refuses is named at its field, and the
+                // package is not started for it.
+                let (outcome, field) = match self.field_problem(&draft, id)? {
+                    Some((cause, field)) => (Err(cause), Some(field)),
+                    None => (
+                        self.try_connection(
+                            &draft,
+                            id,
+                            browse,
+                            self.screens.page_items.get(),
+                            report,
+                        )?,
+                        None,
+                    ),
+                };
+                Some((id, browse, settings, outcome, field))
             }
             _ => None,
         };
@@ -859,8 +1038,8 @@ impl Ports {
             return self.keep_draft(&next);
         }
         let next = match worked {
-            Some((id, true, _, Ok((found, _)))) => draft.browsed(id, found)?,
-            Some((id, browse, settings, outcome)) => {
+            Some((id, true, _, Ok((found, _)), _)) => draft.browsed(id, found)?,
+            Some((id, browse, settings, outcome, field)) => {
                 let cause = outcome.as_ref().err().cloned();
                 let preview = outcome.map(|(_, seen)| seen).unwrap_or_default();
                 draft.tested(
@@ -869,6 +1048,7 @@ impl Ports {
                         at_ms: now,
                         ok: cause.is_none() && !browse,
                         cause,
+                        field,
                         settings,
                         preview,
                     },
@@ -911,12 +1091,17 @@ impl Ports {
                             }
                         }
                     }
-                    api::SetupEdit::Certificate { id, field, pem } => {
+                    api::SetupEdit::Certificate {
+                        id,
+                        field,
+                        pem,
+                        name,
+                    } => {
                         return self.keep_certificate(
                             &next,
-                            id,
-                            field,
+                            (id, field),
                             &pem.0,
+                            name.as_deref(),
                             person.as_str(),
                             now,
                         );
@@ -934,15 +1119,15 @@ impl Ports {
     fn keep_certificate(
         &self,
         next: &api::SetupDraft,
-        id: &str,
-        field: &str,
+        (id, field): (&str, &str),
         pem: &str,
+        name: Option<&str>,
         by: &str,
         now: i64,
     ) -> Result<(), api::Error> {
         let read = kyubi_security::pem_file::read(pem).map_err(|why| {
             tracing::info!("certificate for {field} of {id} refused: {why}");
-            api::Error::InvalidRequest
+            api::Error::Refused(api::Reason::SetupValueInvalid)
         })?;
         let folder = kyubi_collector::state::dir(&self.config).join("certificates");
         let path = folder.join(api::certificate_file(id, field));
@@ -973,6 +1158,7 @@ impl Ports {
                 not_after_ms,
                 by: by.to_owned(),
                 at_ms: now,
+                name: name.map(str::to_owned),
             },
         )?;
         self.keep_draft(&certified)

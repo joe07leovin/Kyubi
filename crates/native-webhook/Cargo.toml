@@ -28,6 +28,8 @@ tokio-util = { workspace = true, features = ["codec"] }
 futures-util = { workspace = true, features = ["sink"] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "json", "query"] }
 [dev-dependencies]
+kyubi-fs.workspace = true
+kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-sql-sink = { path = "../kyubi-sql-sink", features = ["test-support"] }
 kyubi-config.workspace = true
 kyubi-sink-process = { workspace = true, features = ["test-support"] }

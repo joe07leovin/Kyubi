@@ -1,7 +1,22 @@
 # Open items — one list, in build order
 
 Status: ✅ done · 🔄 being built · ⏳ next · 🅿 parked. Detail for each item (what, why, decisions,
-proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 2026-11-22.
+proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 2026-11-25 16:00.
+
+## 0. Today (2026-11-25), from the owner's walk on the Mac mini plant run
+| # | Item | Status |
+|---|---|---|
+| 0a | Plant run moved to the Mac mini (launchd, Postgres 16, context layout: current tables, point register, 7 FKs) | ✅ |
+| 0b | Upgrade left stale installed adapters (same version, new bytes): no FK/current tables on the laptop | ✅ main-work/upgrade-current-tables |
+| 0c | Home map skipped the Kyubi box; no gap under the map | ✅ main-work/home-map-middle |
+| 0d | Decisions: one decision drawn as two rows, split header, group padding | ✅ decisions-rows, decisions-group-padding |
+| 0e | Model › Ontology tab designed (v27 types.html) but never built: no relationship diagram | 🔄 main-work/ontology-tab |
+| 0f | Output fit and mapping: one central schema, edge schemas, mapping as sealed contract, drift pause, what arrived, openMAINT profile | 🔄 main-work/output-mapping |
+| 0g | Refusal "This way of confirming is not one this site accepts" does not say what to do (evidence kinds empty) | ⏳ |
+| 0h | Mini: automatic login so Kyubi restarts after a power cut | owner |
+
+## Safety audit (docs/reviews/system-audit-2026-11-23.md)
+Done: N01, N03, N04, N08, N09 · In review: N02 (two-process proof asked) · Next: N05, N06 (P1) · Open: N07, N10–N17, N19 (P2), N18 (P3). N11 is open: the restart work was not N11.
 
 ## 1. Pilot blockers (the first live test)
 | # | Item | Status |
@@ -40,6 +55,7 @@ proof) is in [holes-detail.md](holes-detail.md); this page stays short. Updated 
 | # | Item | Status |
 |---|---|---|
 | 18 | Health guard (memory, CPU, disk, lag; shed load; fail over) + warm standby | ⏳ after R1 |
+| 18b | sealed-link `tls_forgery_cross_site_revocation_and_oversized_body_are_refused` hung past 60 s once, in a full workspace run on the Windows laptop. **Not reproduced, evidence needed**: none in 45 × 3 runs of the test and 6 × 2 runs of the whole test binary under CPU load, and 3 watched full runs (2026-11-25). Ruled out: a child process (the test is in-process), a failed assertion (fails in 4 s), a held connection (the server ends one after 5 s). If it comes back: a dump of the hung process (procdump on Windows, `sample` on the Mac mini) and the "has been running" lines. No timeout or retry as a fix | 🅿 evidence needed |
 | 19 | Security & compliance: SBOM, dependency audit, fuzzing, sandboxed parsers, malware hook, GDPR crypto-shredding, Part 11 signature meaning | ⏳ |
 | 20 | Release signing key; code-signing certificate | owner |
 | 21 | Linux build for testers (cloud session) | 🅿 after the dry test |

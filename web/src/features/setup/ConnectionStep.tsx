@@ -117,6 +117,8 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                   selected={null}
                   onPick={() => undefined}
                   // Each row adds one of this package; nothing is ticked here.
+                  // Add closes any open panel when it starts; the add's end closes only its own form,
+                  // never a panel a person opened while the add was still sending its settings.
                   action={{ label: () => en.catalogue.add, run: (id) => { if (!canLeave()) { return; } edit.clear(); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
                     open: newPack === null ? null : { id: newPack.id, panel: <NewConnection key={newPack.id} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={(connected) => { setAdding(null); setOpen(connected); setDiscovering(connected); }} onCancel={() => { if (canLeave()) { setAdding(null); } }} /> } }}
                   items={packages.map((p) => ({
@@ -744,7 +746,7 @@ function Points({ connection, edit, onBrowse, finishDiscovery }: { readonly conn
               { key: 'place', header: t.pointColumns.place, cell: (p) => <Truncate text={p.path.slice(1).join(' / ')} /> },
               { key: 'latest', header: t.pointColumns.latest, align: 'end', cell: (p) => <span className="mono">{p.details.latest ?? ''}</span> },
               { key: 'address', header: t.pointColumns.address, cell: (p) => <Truncate text={p.channel.address} mono /> },
-              { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.channel.encoding}</span> },
+              { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.details.data_type ?? p.channel.encoding}</span> },
             ]}
           />}
           <CursorControls label={en.catalogue.searchPoints}
