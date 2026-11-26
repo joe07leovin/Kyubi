@@ -25,6 +25,14 @@ use kyubi_engine_api as api;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
 
+#[path = "front_door_revision.rs"]
+mod revision;
+
+fn unavailable_mapping(error: anyhow::Error) -> api::Error {
+    tracing::warn!("screens cannot read the mapping: {error:#}");
+    api::Error::Unavailable
+}
+
 /// The engine's clock, injected so tests can pin it.
 pub(crate) type Clock = fn() -> TimestampMs;
 
@@ -328,8 +336,7 @@ fn guessed_columns(row: &RawMappingRow) -> Vec<String> {
 
 /// The stored mapping prepared for the screens; rebuilt when its bytes change.
 struct Prepared {
-    /// What this was built from (see `Ports::identity`); `None` builds it again at the next look.
-    identity: Option<api::Digest>,
+    identity: api::Digest,
     /// The pack folders its configuration reads (part of its identity).
     folders: Vec<std::path::PathBuf>,
     /// The site's dictionary, for what Site › Tags reads in a value.
@@ -417,21 +424,20 @@ fn flatten(
     Ok(())
 }
 
-fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
-    let channels = kyubi_collector::workspace::load(config)?;
+fn prepare(
+    config: &Path,
+    demo: bool,
+    channels: kyubi_collector::channels::Channels,
+    bytes: &[u8],
+    base: String,
+    identity: api::Digest,
+    view: api::Digest,
+) -> anyhow::Result<Prepared> {
     let schema = channels.context.mapping_schema()?;
-    let store = kyubi_collector::state::store(config);
-    let held = kyubi_collector::mapping_bundle::current(&store)?;
-    let bytes = match std::fs::read(&held.mapping) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => return Err(e).context("cannot read the stored mapping"),
-    };
-    let base = kyubi_collector::mapping_commit::head_digest(&store)?;
     let rows = if bytes.is_empty() {
         Vec::new()
     } else {
-        kyubi_mapping_csv::read_mapping_with(&schema, &bytes)?
+        kyubi_mapping_csv::read_mapping_with(&schema, bytes)?
     };
     let mut unsure: Vec<usize> = (0..rows.len()).filter(|i| is_unsure(&rows[*i])).collect();
     unsure.sort_by(|a, b| {
@@ -504,14 +510,14 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
     Ok(Prepared {
-        identity: None,
+        identity,
         folders: channels.pack_folders(config),
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
         weights,
         naming,
-        view: sha(&bytes),
+        view,
         base,
         rows,
         unsure,
@@ -836,7 +842,7 @@ struct Pending {
 enum Work {
     /// A mapping draft file, stored by `mapping import`; for a group confirmation, what to seal
     /// before it.
-    Mapping(PathBuf, Option<Confirmed>),
+    Mapping(PathBuf, Option<Confirmed>, api::Digest),
     /// A set-up draft edit, made on the draft with this digest.
     Setup {
         base: api::Digest,
@@ -892,7 +898,7 @@ enum Work {
 impl Work {
     /// Remove what the review left on disk.
     fn discard(&self) {
-        if let Self::Mapping(draft, _) = self {
+        if let Self::Mapping(draft, ..) = self {
             let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));
         }
     }
@@ -1213,28 +1219,17 @@ impl Ports {
 
     fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
         let mut cached = self.prepared.lock().map_err(|_| api::Error::Unavailable)?;
-        let folders = cached
-            .as_ref()
-            .map(|p| p.folders.clone())
-            .unwrap_or_default();
-        // Taken before the build: a change while building is seen at the next look.
-        let identity = self.identity(&folders).map_err(|e| {
-            tracing::warn!("screens cannot tell whether the mapping changed: {e:#}");
-            api::Error::Unavailable
-        })?;
-        if let Some(found) = cached
-            .as_ref()
-            .filter(|p| p.identity.as_ref() == Some(&identity))
-        {
+        let capture = revision::Capture::open(&self.config).map_err(unavailable_mapping)?;
+        let folders = cached.as_ref().map_or(&[][..], |p| p.folders.as_slice());
+        let view = capture.identity(folders).map_err(unavailable_mapping)?;
+        if let Some(found) = cached.as_ref().filter(|p| p.identity == view) {
             return Ok(found.clone());
         }
-        let mut fresh = prepare(&self.config, self.demo).map_err(|e| {
-            tracing::warn!("screens cannot read the mapping: {e:#}");
-            api::Error::Unavailable
-        })?;
-        // Pack folders that changed with the configuration were not in the identity taken.
-        fresh.identity = (fresh.folders == folders).then_some(identity);
-        let fresh = Arc::new(fresh);
+        let fresh = Arc::new(
+            capture
+                .build(&self.config, self.demo, folders, view)
+                .map_err(unavailable_mapping)?,
+        );
         self.visit(fresh.rows.len());
         // The learning engine reads signals by the words of the mapping just read; it starts
         // again only when those change, not for every rebuild (a settings revision).
@@ -1247,57 +1242,6 @@ impl Ports {
             self.reads.bind(bindings);
         }
         Ok(fresh)
-    }
-
-    /// What the screens' prepared mapping is built from, without reading the mapping itself:
-    /// the current mapping bundle (bundles are never changed once stored; one holds the mapping,
-    /// its rules and the settings revision with the schema, naming and dictionary choice), the
-    /// configuration's text, and each file in the pack folders it reads (name, size and time).
-    /// Before the first bundle, the mapping file's size and time stand for it.
-    fn identity(&self, folders: &[std::path::PathBuf]) -> anyhow::Result<api::Digest> {
-        let mut hash = Sha256::new();
-        let mut part = |bytes: &[u8]| {
-            hash.update((bytes.len() as u64).to_be_bytes());
-            hash.update(bytes);
-        };
-        let stamp = |path: &std::path::Path| -> anyhow::Result<Vec<u8>> {
-            Ok(match std::fs::metadata(path) {
-                Ok(m) => {
-                    let at = m
-                        .modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map_or(0, |d| d.as_nanos());
-                    [m.len().to_be_bytes().as_slice(), &at.to_be_bytes()].concat()
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-                Err(e) => return Err(e.into()),
-            })
-        };
-        let store = kyubi_collector::state::store(&self.config);
-        match kyubi_collector::mapping_bundle::current_name(&store)? {
-            Some(name) => part(name.as_bytes()),
-            None => part(&stamp(
-                &kyubi_collector::mapping_bundle::current(&store)?.mapping,
-            )?),
-        }
-        part(kyubi_collector::workspace::config_text(&self.config)?.as_bytes());
-        for folder in folders {
-            part(folder.as_os_str().as_encoded_bytes());
-            let mut files: Vec<_> = match std::fs::read_dir(folder) {
-                Ok(entries) => entries.filter_map(Result::ok).map(|e| e.path()).collect(),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-                Err(e) => return Err(e.into()),
-            };
-            files.sort();
-            for file in files {
-                part(file.as_os_str().as_encoded_bytes());
-                part(&stamp(&file)?);
-            }
-        }
-        Ok(api::Digest(kyubi_core::Hash32::from_bytes(
-            hash.finalize().into(),
-        )))
     }
 
     /// Count `items` visited by a look.
@@ -2702,8 +2646,7 @@ impl Ports {
         rows: &[RawMappingRow],
         key: &[u8; 32],
     ) -> anyhow::Result<PathBuf> {
-        let channels = kyubi_collector::workspace::load(&self.config)?;
-        let schema = channels.context.mapping_schema()?;
+        let schema = p.context.mapping_schema()?;
         let metadata = kyubi_context::mapping_revision::ExportMetadata {
             base_digest: p.base.clone(),
             captured_at: kyubi_collector::log_view::utc_text(
@@ -2929,7 +2872,7 @@ impl Ports {
             key,
             caller,
             api::Group::Context,
-            Work::Mapping(draft, confirmed),
+            Work::Mapping(draft, confirmed, p.view),
         )
     }
 
@@ -3357,15 +3300,21 @@ impl api::Context for Ports {
                 })
                 .await;
         }
-        let Work::Mapping(draft, confirmed) = pending.work else {
+        let Work::Mapping(draft, confirmed, reviewed) = pending.work else {
             return Err(api::Error::UnknownReview);
         };
         let owner = caller.clone();
         self.submit(caller, api::Group::Context, move |me| {
+            let before = me.prepared()?;
+            if before.view != reviewed {
+                if let Some(dir) = draft.parent() {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                return Err(api::Error::Conflict);
+            }
             if let Some(confirmed) = &confirmed {
                 me.seal_confirmed(&owner, &draft, confirmed)?;
             }
-            let before = me.prepared()?;
             me.store(&owner, &draft)?;
             // The person's confirmations go to the context hub, which seals them with who.
             if let Some(by) = owner.person.as_ref()

@@ -88,6 +88,15 @@ pub fn store(config: &Path) -> PathBuf {
     dir(config).join(STORE)
 }
 
+/// Mapping store for an already captured configuration, respecting the process state override.
+pub fn store_for_channels(channels: &Channels) -> PathBuf {
+    OVERRIDE
+        .get()
+        .cloned()
+        .unwrap_or_else(|| channels.state_dir())
+        .join(STORE)
+}
+
 /// Refuses to go on while files an earlier version kept beside `config` are still there and the
 /// state folder has none: they are never used in place. `kyubi state migrate` moves them.
 pub fn refuse_old_layout(config: &Path) -> anyhow::Result<()> {
