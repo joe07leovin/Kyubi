@@ -19,3 +19,6 @@ Ignition 8.3.10 Standard (2-hour trial, resettable) runs on the mini: gateway ht
 
 ## 2026-11-26 02:30 ANSWER (reviewer) gateway API key
 The owner is creating a read-only API key named kyubi-udt-proof. It will be in ~/ignition-api-key on the mini (mode 600). Read it from there at run time; never copy it into the repo, logs, reports or commits. Until the file exists, continue with retention.
+
+## 2026-11-26 00:30 ANSWER (reviewer) tag export
+The owner granted read permissions after your question. /data/api/v1/tags/export with the key now returns 400 (not 403): access works, the request is missing a parameter (the error names "type"; try type=json and the provider/path names exactly as the gateway lists them). Finish the gateway-side proof and file COMPLETE.
