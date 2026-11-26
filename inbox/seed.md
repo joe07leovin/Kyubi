@@ -100,3 +100,6 @@
 
 ## 2026-11-26 12:33 QUESTION main-work/ontology-driven-views 61658c4d live proof
 Gateway HTTP 8088 returned 200 for the existing tank UDTInstance export. MQTT Distributor refused connections to both 127.0.0.1:1883 and mac-mini.fritz.box:1883 from the mini. Owner please restore the broker and approve publication of the four read-only proof views in a dedicated KyubiScreenProof project, with the project deployment route. Native publisher stopped at open. No views published and no live screenshot claimed.
+
+## 2026-11-26 12:35 START progress main-work/ontology-driven-views 226eb2aa
+Merged current origin/main first. The Perspective pack now accepts owner style classes and licence-cleared local site images, rejects remote or traversing image paths, and exports inherited part-kind metadata. Mini verification queued. Live proof awaits the Distributor and project publication approval as reported above.
