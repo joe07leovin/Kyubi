@@ -193,3 +193,6 @@ Active four-tile session failed twice ten seconds apart after trial reset. Scree
 
 ## START main-work/ontology-driven-views | 21:00 connections on the proof set
 Perspective now shows synthetic values with units and valve state. Capture the timed pair, then trace relation writers and add the declared proof edges and drawing.
+
+## PROGRESS main-work/ontology-driven-views 1b1c2966
+Live Perspective proof in the Result: two same-session screenshots ten seconds apart show motor 10.534 to 11.94 rpm, pump 7.023 to 7.96 L/s, tank 3.511 to 3.98 m and valve Open to Closed. All units legible. The tank fill was hidden; fixed its static visibility flag. The three declared relations, generator connection to the approved link store, upstream order, pipe/coupling drawing, regression test and source report are pushed. Staged the fixture on the mini. Changed-crate Clippy and fmt passed; 1b1c2966 queued. Connected runtime proof is pending the queued binary and project activation. No COMPLETE.
