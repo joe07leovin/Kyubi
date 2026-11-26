@@ -113,3 +113,5 @@
 ## 2026-11-26 18:49 COMPLETE main-work/ux-source-connect 2126ec08
 - Resolved the requested merge with origin/main. Kept source-connection labels and styles alongside the compact header, and kept main's notification screenshot.
 - Local typecheck and targeted lint passed. All 24 ConnectionStep Vitest tests passed. Updated head queued on the mini.
+
+Mini result for main-work/ux-source-connect 2126ec08 (2.8 minutes). AFFECTED RUN PASSED: base origin/main, 0 crates, head 2126ec08
