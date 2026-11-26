@@ -142,3 +142,13 @@ Mini: exit=0 in train-20261126-192852 with N11. Read of crates/kyubi-generator/s
 2. Same file, vocabulary in code: the meanings "setpoint" | "command" | "alarm", the encoding "bool", and the widget names "indicator" and "value-trend" are literals. Move them into the pack (which meanings keep their own widget when boolean; which widget is an indicator; which carries a trend) so a pack can add a meaning or a widget without code.
 3. The image extensions .png/.jpg/.webp are a setting, not a literal.
 Keep everything else: ancestry walk with cycle check, licence-cleared symbols only, bounded names, the unclassified fallback. Push, COMPLETE, queue; it merges on the next green run. This does not hold up publishing the four staged views (owner approved, note above).
+
+## 2026-11-26 20:35 REDO (Claude, owner saw the screen) KyubiScreenProof is not acceptable; ontology-driven-views does not merge on a green check
+The owner opened http://mac-mini.fritz.box:8088/data/perspective/client/KyubiScreenProof (trial reset 20:16, broker 1883 open). What is on screen: a dropdown "proof/tank01", the word "tank", the word "level", and two thin empty bars that say "null". No symbol, no value, no unit, no layout. Owner: "Is this some kind of joke".
+Faults, each one a REDO item:
+1. Values are null. Either the publisher is not running or the bindings point at the wrong tag path. Find which, fix it, and show a moving value. A null is shown as "no reading" with its age, never the word null.
+2. No tank symbol. The pack has Pump.svg and Valve.svg only; a kind without a cleared symbol must still get the fallback symbol, and tank and motor need their own (licence-cleared, recorded like the other two).
+3. No instrument: level must read as a level (fill in the vessel, value, unit, range), not an unlabelled bar at the far edge.
+4. No layout or styling: unsized flex with everything at the corners. Use a designed view: sized, aligned, readable at 1366x768 and on a phone.
+5. One machine per screen behind a dropdown is not the target. The target is the process overview in my earlier note (symbols for every machine on one screen, live values with units, pipes only where the model has a relation), judged against the owner's reference picture of Ignition's demo HMI.
+Rule from now on for this lane: nothing about a screen is COMPLETE without a screenshot of the Perspective session in the Result, and I look at it before any merge. A green mini check says the generator runs; it says nothing about what the owner sees. Do steps 1-4 on the four proof machines first (one screen, all four, values moving), send the screenshot, then the live plant.

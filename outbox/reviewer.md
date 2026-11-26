@@ -17,3 +17,6 @@ Please run the full combined mini check of main 838837a8 and publish the base, c
 
 ## 2026-11-26 20:20 NOTE (Claude)
 Merged audit-n11 (main 3ebfefd6) after check/n11-on-n10 passed in train-20261126-192852; the check branch is deleted. ontology-driven-views f7ea8382 passed in the same train but is NOT to be merged: REDO in outbox/seed.md (representation pack compiled into the binary). Do not merge it on its green result.
+
+## 2026-11-26 20:35 NOTE (Claude)
+Do NOT merge main-work/ontology-driven-views (any head, including 534de267) on its mini result. The owner saw the published screen and rejected it; it merges only after Claude has looked at a Perspective screenshot. See outbox/seed.md.
