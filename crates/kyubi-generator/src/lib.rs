@@ -321,6 +321,13 @@ impl Pack {
         for view in self.views.keys() {
             context.insert(view.clone(), all.get(view).cloned().unwrap_or(Value::Null));
         }
+        if self.views.contains_key("process_machines") {
+            context.insert(
+                "process_machines".into(),
+                serde_json::to_value(model.process_machines())
+                    .map_err(|e| fail!("cannot encode process machines: {e}"))?,
+            );
+        }
         if self.views.contains_key("machine_kinds") {
             context.insert(
                 "machine_kinds".into(),

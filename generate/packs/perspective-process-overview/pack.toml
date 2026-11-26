@@ -5,7 +5,7 @@ description = "Read-only process overview from confirmed machines, signals and r
 
 [views]
 machine_kinds = 1
-machines = 1
+process_machines = 1
 relations = 1
 
 [[file]]

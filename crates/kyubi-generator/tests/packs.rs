@@ -688,12 +688,37 @@ fn overview_keeps_each_machines_own_members_units_and_range() {
     let kinds = [("A".into(), "tank".into()), ("B".into(), "tank".into())].into();
     let mut views = Views::new(demo().site, signals, vec![]).with_kinds(&kinds);
     views.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let connected = views
+        .clone()
+        .with_relations(vec![("B".into(), "A".into(), "feeds".into())]);
+    let (_, connected_files) = pack("perspective-process-overview")
+        .generate(&connected, 1, limits())
+        .unwrap();
+    let connected_view: serde_json::Value = serde_json::from_slice(
+        &connected_files
+            .iter()
+            .find(|(p, _)| p == "view.json")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert_eq!(
+        connected_view["root"]["children"][1]["custom"]["order"],
+        serde_json::json!(["B", "A"])
+    );
+    assert_eq!(
+        connected_view["custom"]["relations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     let (_, files) = pack("perspective-process-overview")
         .generate(&views, 1, limits())
         .unwrap();
     let (_, bytes) = files.iter().find(|(p, _)| p == "view.json").unwrap();
     let view: serde_json::Value = serde_json::from_slice(bytes).unwrap();
-    let cards = view["root"]["children"][1]["children"].as_array().unwrap();
+    let cards = view["root"]["children"][2]["children"].as_array().unwrap();
     assert_eq!(cards.len(), 2);
     let first = &cards[0]["children"][3]["children"];
     let second = &cards[1]["children"][3]["children"];

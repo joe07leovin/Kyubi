@@ -2,6 +2,33 @@
 
 ## Result on the mini
 
+### Moving readings verified in Perspective
+
+The following two screenshots came from the same desktop Perspective session on the mini, ten seconds apart. All four synthetic readings changed in the view.
+
+| Reading | First capture | Ten seconds later |
+|---|---:|---:|
+| Motor speed | 10.534 rpm | 11.94 rpm |
+| Pump flow | 7.023 L/s | 7.96 L/s |
+| Tank level | 3.511 m | 3.98 m |
+| Valve state | Open | Closed |
+
+![First live Perspective capture](ontology-driven-views-proof/proof-a.png)
+
+![Same Perspective session ten seconds later](ontology-driven-views-proof/proof-b.png)
+
+The tank's numeric level and range rendered. Its fill was hidden. This revision removes the fixed visibility flag that hid the vessel even with good quality. The captures above predate the connection drawing.
+
+### Where the connections come from
+
+| Source | What the current path does | Can it write a confirmed feeds relation? |
+|---|---|---|
+| Relationships screen | A person selects the relation and named endpoints. Approval records the decision in the hub and writes the confirmed set beside the mapping. The collector uses that set in its context snapshot. | Yes, following approval. See [approval writer](../../crates/kyubi-role-screen/src/front_door_links.rs) and [confirmed-link store](../../crates/kyubi-collector/src/context_links.rs). |
+| DEXPI P&ID | The document reader resolves connection endpoints through nozzle ownership and emits a connection finding with a source location. The finding needs verification of endpoints and direction. | The reader emits evidence. The confirmed writer is the Relationships approval path. See [DEXPI reader](../../crates/kyubi-documents/src/dexpi.rs). |
+| PLC program | Program references can support a proposed dependency. A control or data dependency alone does not establish material flow. | No direct confirmed feeds writer was found on the PLC import path. A person can confirm a relationship using the evidence. |
+
+The [synthetic fixture](../../fixtures/perspective-process/context-links.json) declares motor01 drives pump01, pump01 feeds valve01 and valve01 feeds tank01. The common context schema already declared feeds. This change adds drives with distinct driver and driven endpoints. Both relation types are data in the [common schema](../../context/schema/common.toml). Generation reads the approved link store, matches endpoint identities to confirmed machine paths, then orders the cards upstream first. The overview renders feeds as a solid pipe and drives as a dashed coupling. The connected drawing still needs live-session verification.
+
 ### Active overview after the trial reset
 
 The four-machine overview loaded in a desktop Perspective session with trial time remaining. Two captures of the same session ten seconds apart both showed **No reading** for motor speed, pump flow, tank level and valve state. The range separator was garbled. This is a failed screen verification.

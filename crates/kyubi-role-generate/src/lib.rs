@@ -111,6 +111,39 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
             .collect();
     let (mappings, kinds) =
         kyubi_collector::output_schemas::confirmed_for_views(config, &channels)?;
+    // Resolve both the level id and segment against the confirmed machine owners.
+    let mut owners = std::collections::BTreeMap::new();
+    for path in mappings.iter().filter_map(|m| m.path.as_ref()) {
+        if let Some(owner) = &path.owner {
+            let mut levels = Vec::new();
+            let mut segments = Vec::new();
+            for component in path.path.components() {
+                levels.push((component.id.to_string(), component.segment.to_string()));
+                segments.push(component.segment.as_str());
+                if segments.join("/") == *owner {
+                    owners.insert(levels, owner.clone());
+                    break;
+                }
+            }
+        }
+    }
+    let limit = kyubi_collector::settings::effective(config)?
+        .runtime
+        .runtime_input_max_bytes
+        .get();
+    let declared = channels.context.links();
+    let relations =
+        kyubi_collector::context_links::read(&kyubi_collector::state::store(config), limit)?
+            .into_iter()
+            .filter(|link| declared.contains_key(&link.relation))
+            .filter_map(|link| {
+                Some((
+                    owners.get(&link.from)?.clone(),
+                    owners.get(&link.to)?.clone(),
+                    link.relation,
+                ))
+            })
+            .collect();
     let signals = mappings
         .into_iter()
         .map(|m| {
@@ -161,6 +194,7 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
         signals,
         Vec::new(),
     )
+    .with_relations(relations)
     .with_kinds(&kinds)
     .with_parents(parents);
     views.representation_folder = channels

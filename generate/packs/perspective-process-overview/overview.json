@@ -61,6 +61,53 @@
           }
         }
       },
+{
+  "type": "ia.display.image",
+  "meta": {
+    "name": "ProcessConnections"
+  },
+  "position": {
+    "basis": "100px",
+    "shrink": 0
+  },
+  "props": {
+    "source": "",
+    "fit": {
+      "mode": "contain"
+    }
+  },
+  "custom": {
+    "order": [{{#each process_machines as machine}}{{ machine.id }}{{#if machine_more}},{{/if}}{{/each}}],
+    "strokes": {
+      "feeds": "none",
+      "drives": "6 3"
+    }
+  },
+  "propConfig": {
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "len({view.custom.relations}) > 0"
+        }
+      }
+    },
+    "props.source": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.relations"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tfrom xml.sax.saxutils import escape\n\tfrom java.util import Base64\n\tfrom java.lang import String\n\tlabels = list(self.custom.order)\n\tstyles = self.custom.strokes\n\tedges = [e for e in value if e['kind'] in styles]\n\tif not edges:\n\t    return ''\n\tpositions = dict((label, i) for i, label in enumerate(labels))\n\twidth = 210 * len(labels)\n\tparts = []\n\tfor label, index in positions.items():\n\t    x = 105 + index * 210\n\t    parts.append('<circle cx=\"%d\" cy=\"58\" r=\"5\" fill=\"#273c47\"/><text x=\"%d\" y=\"80\" text-anchor=\"middle\">%s</text>' % (x, x, escape(label)))\n\tfor i, edge in enumerate(edges):\n\t    a = 105 + positions[edge['from']] * 210\n\t    b = 105 + positions[edge['to']] * 210\n\t    y = 40 if abs(a-b) == 210 else 12 + (i % 3)*8\n\t    style = styles[edge['kind']]\n\t    parts.append('<path d=\"M%d 52 V%d H%d V48\" fill=\"none\" stroke=\"#315363\" stroke-width=\"3\" stroke-dasharray=\"%s\" marker-end=\"url(#arrow)\"/>' % (a,y,b,style))\n\t    parts.append('<text x=\"%d\" y=\"%d\" text-anchor=\"middle\">%s</text>' % ((a+b)//2,y-4,escape(edge['kind'])))\n\tsvg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 %d 88\" font-size=\"13\" font-family=\"sans-serif\" fill=\"#273c47\"><defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"3\" markerHeight=\"3\" orient=\"auto\"><path d=\"M0 0L10 5L0 10z\" fill=\"#315363\"/></marker></defs>%s</svg>' % (width,''.join(parts))\n\treturn 'data:image/svg+xml;base64,' + Base64.getEncoder().encodeToString(String(svg).getBytes('UTF-8'))"
+          }
+        ]
+      }
+    }
+  }
+},
       {
         "type": "ia.container.flex",
         "meta": {
@@ -76,7 +123,7 @@
           "wrap": "wrap"
         },
         "children": [
-          {{#each machines as machine}}{
+          {{#each process_machines as machine}}{
   "type": "ia.container.flex",
   "meta": {
     "name": "Machine"
@@ -261,8 +308,7 @@
     {
       "type": "ia.display.cylindrical-tank",
       "meta": {
-        "name": "Vessel",
-        "visible": false
+        "name": "Vessel"
       },
       "props": {
         "value": 0,

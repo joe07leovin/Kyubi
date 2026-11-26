@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub const VERSIONS: &[(&str, u32)] = &[
     ("site", 1),
     ("machines", 1),
+    ("process_machines", 1),
     ("machine_kinds", 1),
     ("signals", 1),
     ("schemas", 1),
@@ -264,6 +265,46 @@ impl Views {
         found.dedup();
         self.relations = found;
         self
+    }
+
+    /// Stable upstream-first order. Cycles are drawn once and retain their remaining edges.
+    pub(crate) fn process_machines(&self) -> Vec<&Machine> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let mut remaining: BTreeMap<_, _> = self
+            .machines
+            .iter()
+            .map(|m| (m.id.as_str(), (m, 0usize)))
+            .collect();
+        let mut outgoing: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for edge in &self.relations {
+            if let Some((_, degree)) = remaining.get_mut(edge.to.as_str()) {
+                *degree += 1;
+                outgoing.entry(&edge.from).or_default().push(&edge.to);
+            }
+        }
+        let mut ready: BTreeSet<_> = remaining
+            .iter()
+            .filter(|(_, (_, d))| *d == 0)
+            .map(|(&id, _)| id)
+            .collect();
+        let mut ordered = Vec::new();
+        while let Some(id) = ready
+            .pop_first()
+            .or_else(|| remaining.keys().next().copied())
+        {
+            if let Some((machine, _)) = remaining.remove(id) {
+                ordered.push(machine);
+                for &next in outgoing.get(id).into_iter().flatten() {
+                    if let Some((_, degree)) = remaining.get_mut(next) {
+                        *degree -= 1;
+                        if *degree == 0 {
+                            ready.insert(next);
+                        }
+                    }
+                }
+            }
+        }
+        ordered
     }
 
     /// The views as the template context's values.
