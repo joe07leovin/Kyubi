@@ -178,3 +178,13 @@ Then Site > Tags and Learning as briefed above.
 
 ## 2026-11-26 21:20 REVIEWED (Claude) main-work/ux-owner-review-1126 d0355db1: merges when this head is green on the mini
 Left over, fold into the Site > Tags and Learning builds (do not reopen this branch): Learning table headers and "1,200 readings" still wrap onto two lines, and "Teach something new" is still the lone primary action; From drawings is still inside one grey panel with a blank band under the search row, and shows developer notation to the user ("linked to machine:P-101, site:A1", "Files to kind:dexpi"): say it in plant words ("Linked to pump P-101 at site A1").
+
+## 2026-11-26 21:35 NEXT (Claude, owner) ORDER CHANGED: build Site > Tags NOW, then Learning, then kind-proposals
+The owner looked at the Names screen from ux-owner-review-1126 and asked whether it reflects the design sent today. It does not: it is the old layout with fixes. No more work on Model > Names in any branch.
+Start main-work/site-tags now from docs/designs/site-tags.html (and its screenshot site-tags-1366x900.png) on main:
+- the screen lives at Site > Tags; Model loses the Names tab and shows a count that links there;
+- ONE table (Name from the PLC, Will be placed at, Last value, Why), grouped Fits the pattern / Kyubi suggests / Needs a place; header counts are the sums of the rows;
+- one primary action, "Place N tags", acting on the ticked rows; "Undo last placing"; naming pattern as one folded line; past readings behind a disclosure;
+- no "Name many at once" block, no second "Tags Kyubi is not sure of" table, no "How these names are checked" dropdown above the table: if a checking choice is required before placing, it is asked once inside the place action, not as a gate on the page.
+Done means a 1366x768 screenshot, light and dark, that I compare side by side with site-tags-1366x900.png before any merge. Then Learning from docs/designs/learning-screen.html the same way. kind-proposals moves after both.
+
