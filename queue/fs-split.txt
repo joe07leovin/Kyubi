@@ -1,6 +1,7 @@
 main-work/source-mapping
 main-work/select-style
 main-work/parquet-output
+adapters/http-common
 main-work/fs-split
 main-work/audit-n10
 main-work/audit-n11
