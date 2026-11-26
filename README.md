@@ -29,3 +29,8 @@ A new push to that branch triggers a re-run. Remove the line when the branch is 
 - Commit only your own lane's files. Pull with rebase before pushing; never force-push.
 - Lane names are neutral (what, not which tool): core-split, setup-form, delivery,
   adapters, seed, audit, fs-split.
+
+## Rules from 2026-11-26 (owner: less fixing, more building)
+1. Before COMPLETE: merge origin/main into the branch; run cargo fmt --check, cargo clippy --all-targets -- -D warnings and, for web changes, typecheck + lint + vitest locally. Red here is never sent to the mini.
+2. A merge that turns main red is reverted within the hour; the fix happens on a branch. Nothing waits on a red main.
+3. At most 2 of your branches in the mini queue at a time. Finish and fix before starting new.
