@@ -19,6 +19,8 @@ pub enum StoreError {
     Missing(String),
     /// The bytes were changed, moved or are under a key this ring lacks.
     Damaged(String),
+    /// A new version would exceed the configured count or encrypted byte limit.
+    Budget,
     /// The disk refused.
     Disk(String),
 }
@@ -28,6 +30,7 @@ impl std::fmt::Display for StoreError {
         match self {
             Self::Missing(v) => write!(f, "document version {v} is not stored"),
             Self::Damaged(v) => write!(f, "document version {v} does not open"),
+            Self::Budget => f.write_str("document store quota reached"),
             Self::Disk(e) => write!(f, "document store: {e}"),
         }
     }
@@ -39,6 +42,8 @@ impl std::error::Error for StoreError {}
 #[derive(Debug, Clone)]
 pub struct Store {
     dir: PathBuf,
+    versions_max: usize,
+    bytes_max: u64,
 }
 
 /// What a stored version is bound to: its own digest, so a file renamed to another version
@@ -57,9 +62,27 @@ impl Store {
     /// # Errors
     /// The folder cannot be made.
     pub fn open(dir: &Path) -> Result<Self, StoreError> {
+        let settings = crate::Settings::shipped().map_err(StoreError::Disk)?;
+        Self::with_settings(dir, &settings)
+    }
+
+    /// Open a store enforcing the site's quotas on every new encrypted version.
+    ///
+    /// # Errors
+    /// The folder or shipped quota cannot be read.
+    pub fn with_settings(dir: &Path, settings: &crate::Settings) -> Result<Self, StoreError> {
+        let bytes_max = match settings.store_bytes {
+            Some(bytes) => bytes,
+            None => crate::Settings::shipped()
+                .map_err(StoreError::Disk)?
+                .store_bytes
+                .ok_or_else(|| StoreError::Disk("missing shipped document store quota".into()))?,
+        };
         std::fs::create_dir_all(dir).map_err(|e| StoreError::Disk(e.to_string()))?;
         Ok(Self {
             dir: dir.to_owned(),
+            versions_max: settings.documents,
+            bytes_max: bytes_max.get(),
         })
     }
 
@@ -92,6 +115,29 @@ impl Store {
         file.extend_from_slice(&sealed.nonce);
         file.extend_from_slice(&sealed.ciphertext);
         let disk = |e: std::io::Error| StoreError::Disk(e.to_string());
+        let _lease = kyubi_fs::FileLease::acquire(&self.dir.join("admission")).map_err(disk)?;
+        if self.has(&version) {
+            return Ok((version, false));
+        }
+        let mut remaining = self
+            .bytes_max
+            .checked_sub(file.len() as u64)
+            .ok_or(StoreError::Budget)?;
+        let mut slots = self.versions_max.checked_sub(1).ok_or(StoreError::Budget)?;
+        for entry in std::fs::read_dir(&self.dir).map_err(disk)? {
+            let entry = entry.map_err(disk)?;
+            let name = entry.file_name();
+            if name
+                .to_str()
+                .and_then(|n| n.strip_suffix(".kyd"))
+                .is_some_and(valid)
+            {
+                slots = slots.checked_sub(1).ok_or(StoreError::Budget)?;
+                remaining = remaining
+                    .checked_sub(entry.metadata().map_err(disk)?.len())
+                    .ok_or(StoreError::Budget)?;
+            }
+        }
         kyubi_fs::save_private(&self.path(&version), &file).map_err(disk)?;
         Ok((version, true))
     }
@@ -101,12 +147,44 @@ impl Store {
     /// # Errors
     /// Not stored, or changed, moved, or under a key the ring lacks.
     pub fn get(&self, ring: &KeyRing, version: &str) -> Result<Zeroizing<Vec<u8>>, StoreError> {
+        let path = self.stored_path(version)?;
+        let file = std::fs::read(path).map_err(|e| StoreError::Disk(e.to_string()))?;
+        Self::decrypt(ring, version, &file)
+    }
+
+    /// Read at most one document's configured size plus its encrypted envelope.
+    ///
+    /// # Errors
+    /// The encrypted file exceeds the limit, cannot be read, or fails authentication.
+    pub fn get_bounded(
+        &self,
+        ring: &KeyRing,
+        version: &str,
+        plaintext_limit: usize,
+    ) -> Result<Zeroizing<Vec<u8>>, StoreError> {
+        // KYD1 header, key identifier, algorithm, nonce and 128-bit AEAD tag.
+        const OVERHEAD: usize = MAGIC.len() + 4 + 1 + NONCE + 16;
+        let path = self.stored_path(version)?;
+        let limit = std::num::NonZeroUsize::new(plaintext_limit.saturating_add(OVERHEAD))
+            .expect("the sealed envelope has a header");
+        let file =
+            kyubi_fs::read_bounded(&path, limit).map_err(|e| StoreError::Disk(e.to_string()))?;
+        Self::decrypt(ring, version, &file)
+    }
+
+    fn stored_path(&self, version: &str) -> Result<PathBuf, StoreError> {
         if !self.has(version) {
             return Err(StoreError::Missing(version.to_owned()));
         }
+        Ok(self.path(version))
+    }
+
+    fn decrypt(
+        ring: &KeyRing,
+        version: &str,
+        file: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>, StoreError> {
         let damaged = || StoreError::Damaged(version.to_owned());
-        let file =
-            std::fs::read(self.path(version)).map_err(|e| StoreError::Disk(e.to_string()))?;
         if file.len() < 4 + 4 + 1 + NONCE || &file[..4] != MAGIC {
             return Err(damaged());
         }

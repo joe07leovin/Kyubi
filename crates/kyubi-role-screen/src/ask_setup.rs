@@ -450,9 +450,12 @@ fn sealed_store(
 > {
     let ring = crate::front_door_documents::ring(config)
         .ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
-    let store =
-        kyubi_documents::store::Store::open(&kyubi_collector::state::dir(config).join("documents"))
-            .map_err(unavailable)?;
+    let policy = kyubi_documents::Settings::for_config(config).map_err(unavailable)?;
+    let store = kyubi_documents::store::Store::with_settings(
+        &kyubi_collector::state::dir(config).join("documents"),
+        &policy,
+    )
+    .map_err(unavailable)?;
     Ok((store, ring))
 }
 
