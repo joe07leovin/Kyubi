@@ -33,7 +33,7 @@ describe('Learning', () => {
     expect(detail.textContent).toContain(t.outsideOf(3));
     expect(detail.textContent).toContain('Running');
     expect(detail.textContent).toContain(t.meanSpread(49.9, 0.2));
-    expect(detail.textContent).toContain(t.band(49.1, 50.6) + ' Hz');
+    expect(detail.textContent).toContain(t.band(49.1, 52) + ' Hz');
     fireEvent.click(within(detail).getByRole('button', { name: t.outsideOf(3) }));
     expect(within(detail).getByRole('region', { name: t.outsideTitle }).textContent).toContain('52 Hz');
     // A range is not trained by a person: no Train for it.
