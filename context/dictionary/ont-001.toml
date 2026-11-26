@@ -816,6 +816,18 @@ name = "machinery-equipment"
 description = "IMachineryEquipmentType"
 advisory.can_have = ["equipment-life"]
 
+[[equipment_classes]]
+name = "transmitter"
+description = "An instrument that measures one quantity and sends it as a signal."
+
+[[equipment_classes]]
+name = "controller"
+description = "An instrument or function block that drives an output to hold a setpoint."
+
+[[equipment_classes]]
+name = "switch"
+description = "An instrument that changes state when a quantity crosses a set value."
+
 [[signal_properties]]
 name = "level"
 description = "How full a tank or vessel is."
@@ -854,7 +866,7 @@ isa_letter = "Z"
 [[signal_properties]]
 name = "state"
 description = "A discrete condition, such as on, off, open, closed or running."
-synonyms = ["running", "on", "off", "open", "closed"]
+synonyms = ["running", "on", "off", "open", "closed", "status"]
 
 [[signal_properties]]
 name = "analysis"
@@ -1129,6 +1141,30 @@ description = "Volume"
 [[signal_properties]]
 name = "volume-flow-rate"
 description = "Volume Flow Rate"
+
+[[signal_properties]]
+name = "command"
+description = "What a device is told to do (open, close, start, stop)."
+generic = true
+
+[[signal_properties]]
+name = "load"
+description = "How much of its capacity a machine is using."
+
+[[signal_properties]]
+name = "value"
+description = "The measured value an instrument reports."
+generic = true
+
+[[signal_properties]]
+name = "output"
+description = "The signal a controller sends to its final element."
+generic = true
+
+[[signal_properties]]
+name = "mode"
+description = "How a controller or device is run (manual, automatic, cascade)."
+generic = true
 
 [[units]]
 code = "degC"
