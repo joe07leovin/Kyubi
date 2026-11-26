@@ -47,3 +47,9 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
 
 ## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
+
+## Repair — identity verifier preflight (2026-11-26)
+Cause: pinned Rust deprecates AtomicUsize::fetch_update; -D warnings correctly stops the verifier candidate.
+Changed: the requested try_update rename also failed incompatible_msrv (stable since 1.95, repo minimum 1.89). Use a compare_exchange_weak admission loop with the same AcqRel/Acquire ordering, captured policy budget and RAII release; no lint suppression, MSRV increase or role/nonce/token/limit/acceptance change.
+Tests retained: challenge_capacity_busy_admission_and_one_use_are_explicit and concurrent_replay_has_one_winner_and_signed_load_keeps_state_bounded cover refusal without consuming an attempt, one replay winner and released capacity. Added a synchronized 16-caller admission regression: exactly three held slots, no over-admission, all capacity released. Runtime remains mini-only.
+Integration: current origin/main dd0b8be7 merged; scoped fmt/Clippy results filed in inbox/audit.md. Held outside the two-slot mini queue; no login integration or new M2 slice claimed.

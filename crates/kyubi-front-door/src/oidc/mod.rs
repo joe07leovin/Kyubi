@@ -84,6 +84,25 @@ pub struct Verifier {
     checks: AtomicUsize,
 }
 struct Check<'a>(&'a AtomicUsize);
+impl<'a> Check<'a> {
+    fn acquire(checks: &'a AtomicUsize, limit: usize) -> Result<Self, Refused> {
+        let mut current = checks.load(Ordering::Acquire);
+        loop {
+            if current >= limit {
+                return Err(Refused::Busy);
+            }
+            match checks.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Ok(Self(checks)),
+                Err(next) => current = next,
+            }
+        }
+    }
+}
 impl Drop for Check<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::AcqRel);
@@ -244,12 +263,7 @@ impl Verifier {
         now: Time,
     ) -> Result<Caller, Refused> {
         self.fresh(now.monotonic_ms)?;
-        self.checks
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                (n < self.limits.checks_in_flight.get()).then(|| n + 1)
-            })
-            .map_err(|_| Refused::Busy)?;
-        let _check = Check(&self.checks);
+        let _check = Check::acquire(&self.checks, self.limits.checks_in_flight.get())?;
         // The entropy size is fixed by begin; do not hash an unbounded callback string.
         if nonce.len() != 32 * 2 {
             return Err(Refused::Challenge);

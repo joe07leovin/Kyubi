@@ -99,3 +99,13 @@ before it ships. First set: water and wastewater (ISA-95 + process pack), packag
 (PackML), discrete machining (MTConnect), utilities and energy, buildings and HVAC (BACnet),
 empty. Order on a site: install one box, fill the Form (or start from a template), Settings >
 Deployment > Export; the export follows every later change of the model through Git sync.
+
+## Sealed-log retention (M2 implementation slices)
+
+1. The site chooses one storage target in `engine.storage.retention`. Use `{ days = N }` for age since segment closure or `{ gb = N }` for decimal gigabytes of physical segment data including the active tail. Both take positive whole numbers. Existing configurations keep their history. The planner considers whole segments in recovery order and stops at the first ineligible segment. With a backlog, actual size can exceed the target.
+2. Under the writer lock, establish the configured destinations and their durable delivered prefixes for this log. A handled position can include a refused reading. Pin history at the earliest unresolved record. An absent or unreadable position, an unknown delivery outcome or an empty destination set pins history. Recheck on destination configuration changes. Account for readers rebuilding local state before retiring their input.
+3. Recovery currently verifies the chain from genesis. Before unlinking a segment, persist and sync an authenticated checkpoint naming the log, retired sequence, chain hash, and the first retained segment. Verify continuity at this boundary on open. Readers asking for earlier history need the retained boundary explicitly. Exercise crash points before and after checkpoint replacement and segment removal.
+4. Compression must preserve the exact sealed bytes on recovery and replication. Existing ciphertext generally compresses poorly. Measure encrypted and plaintext operation separately. Bound decoding, verify the chain, and sync a replacement before retiring the original. Include scratch space in the small-disk test and exercise an interrupted replacement.
+5. Run with a small storage budget, a lagging destination and restart. Record the peak physical usage, compressed size, earliest retained ID and the final contiguous sequence confirmed by each destination. Repeat with damaged storage and prove that recovery stops.
+
+The first slice supplies the settings and eligibility calculation. Disk mutation, checkpoint recovery, compression and the small-disk run belong to subsequent slices.
