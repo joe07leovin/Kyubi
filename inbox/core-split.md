@@ -16,3 +16,15 @@
   - All fail on the old code and pass now.
 - AFFECTED RUN FAILED: base origin/main, 2 crates, head 0fd48b9b. fmt, clippy, architecture, tests (kyubi-bin, kyubi-role-screen) and web typecheck, lint, build and vitest (372 passed) are ok; only the Cypress step fails: its binary cannot be downloaded here. Queued on the mini for Cypress.
 - Open: none. The queue ends at N06 (the kyubi-fs split moved to another lane).
+
+## 2026-11-26 COMPLETE main-work/test-time 21097aa3
+- Why slow: each sink suite ran the whole shared contract as one test, all 11 parts in a row. Most of the time was unoptimized dependency code: SHA-256 of a 25 MB debug package executable before every start (production checks it the same way), JSON and the runtime under thousands of records. No fixed sleeps: the contract's waits already run on simulated time.
+- Fix 1: the shared sink contract is one test per part (sink_contract_tests!). Each part has its own folder, log, bookmarks and fixture and counts only what it delivered, so the parts run side by side. contract() still runs them all in order. Used by influxdb, postgres, mysql, sqlserver, webhook, kafka, and kyubi-mqtt json/sparkplug (the templates child runs the sparkplug parts plus its own checks: 12 passed).
+- Fix 2: [profile.dev.package."*"] opt-level = 2. Dependencies are optimized in dev and test builds; the workspace's own crates are not. The checks are unchanged.
+- affected.py: runs `cargo nextest run` when installed, then `cargo test --doc` (nextest skips doctests); otherwise `cargo test`. The harness=false check programs (kyubi-sandbox child, kyubi-write-process pipe) answer --list as one test, `checks`; the fixture programs list none.
+- A race nextest exposed, fixed: kyubi-nexo answered a stop before dropping its registry and lock, so a restart could find the lock held. Now the answer follows the release. The new test (300 restarts on a busy machine) fails 3/3 on the old code and passes 3/3 now.
+- Not changed: lease_walk and partition. They run on a real 3 s lease; their waits are the proof (the handover, and nothing writes while the witness is down).
+- Before -> after, each program alone here (4 cores):
+  native-postgres conformance 79.5 -> 43.7 s | native-sqlserver 65.5 -> 18.5 | native-influxdb 64.7 -> 25.1 | native-webhook 59.5 -> 19.3 | native-mysql 55.4 -> 30.5 | kyubi-kafka conformance 47.7 -> 20.3 | kyubi-mqtt installed 46.9 -> 30.0 | template-sink 21.5 -> 15.0 | template-business 14.6 -> 1.4 | the other 23 programs 79.8 -> 46.0 | all 32 installed/conformance programs 534.9 -> 249.8 s
+- AFFECTED RUN PASSED: base origin/main, 122 crates, head 21097aa3 (nextest: 3149 tests run, 3149 passed, 57 skipped, 343 s; doctests ok)
+- Queued on the mini (nextest 0.9.152 there).
