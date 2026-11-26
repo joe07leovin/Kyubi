@@ -84,7 +84,7 @@ impl Ports {
         Ok(by.into_values().collect())
     }
 
-    /// The pattern Site › Tags shows before a person changes it, when one reads.
+    /// The pattern Site Ã¢â‚¬Âº Tags shows before a person changes it, when one reads.
     fn read_pattern(&self) -> Option<api::NamePattern> {
         self.tag_pattern(None, api::TagShow::All, None, None, NonZeroUsize::MIN)
             .ok()
@@ -226,14 +226,19 @@ impl Ports {
         })
     }
 
-    /// Change one line of a source's signed contract, or sign Kyubi's proposal exactly as
-    /// shown: reviewed against the contract in force, applied as its next version, kept where
-    /// the engine reads it, and the change (who, digests before and after) logged.
-    pub(crate) fn change_source_contract(
+    /// Build the candidate against the current contract and check its exact storage size.
+    /// Review discards the prepared bytes; apply repeats the checks before writing.
+    pub(crate) fn prepare_source_contract(
         &self,
         edit: &api::SetupEdit,
         by: &str,
-    ) -> Result<(), api::Error> {
+    ) -> Result<
+        (
+            kyubi_collector::source_contracts::Prepared,
+            kyubi_output_mapping::Change,
+        ),
+        api::Error,
+    > {
         let (source, change) = match edit {
             api::SetupEdit::SourceContractLine {
                 source,
@@ -289,7 +294,29 @@ impl Ports {
                 api::Error::InvalidRequest
             }
         })?;
-        kyubi_collector::source_contracts::keep(&folder, source, &signed).map_err(|e| {
+        let prepared =
+            kyubi_collector::source_contracts::prepare(&folder, source, &signed, &settings)
+                .map_err(|e| {
+                    tracing::info!("inbound contract change for {source} refused: {e}");
+                    match e {
+                        kyubi_collector::source_contracts::PrepareError::TooLarge { .. } => {
+                            api::Error::Budget
+                        }
+                        kyubi_collector::source_contracts::PrepareError::Encode(_) => {
+                            api::Error::Unavailable
+                        }
+                    }
+                })?;
+        Ok((prepared, change))
+    }
+
+    pub(crate) fn change_source_contract(
+        &self,
+        edit: &api::SetupEdit,
+        by: &str,
+    ) -> Result<(), api::Error> {
+        let (prepared, change) = self.prepare_source_contract(edit, by)?;
+        prepared.keep().map_err(|e| {
             tracing::warn!("{e:#}");
             api::Error::Unavailable
         })?;
