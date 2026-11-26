@@ -1,0 +1,5 @@
+{
+  "query": {"name":"Read","document":"query Read($cursor: String) { readings(after: $cursor) { nodes { key value } pageInfo { endCursor hasNextPage } } }"},
+  "approved_write": {"name":"Set","document":"mutation Set($key: ID!, $value: Float!) { setReading(key: $key, value: $value) { key value } }"},
+  "subscription": {"name":"Watch","document":"subscription Watch($key: ID!) { reading(key: $key) { key value } }"}
+}

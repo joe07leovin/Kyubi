@@ -74,13 +74,10 @@ fn site(health_seconds: u64) -> Site {
 fn signed(site: &Site, version: &str, healthy: bool) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let status = if healthy {
-        let python = std::env::var("KYUBI_TEST_PLUGIN_PYTHON").unwrap();
-        let python = python.replace('\'', "'\"'\"'");
-        // The signed program returns valid JSON larger than the stdout pipe. The updater
-        // must accept it and keep the active version, including through the launcher.
-        format!(
-            "'{python}' -c 'import json,time; print(\" \" * (2 * 1024 * 1024), json.dumps({{\"phase\":\"running\",\"at_ms\":time.time_ns()//1000000,\"instance\":424242}}))'; exit 0"
-        )
+        // POSIX shell only: `date +%N` is GNU (macOS prints "N"). The status is dated the last
+        // millisecond of the second it is written in, never before the switch it follows.
+        // Pad the valid JSON beyond the pipe capacity to exercise concurrent draining.
+        "printf '%*s' 2097152 ''; printf '{\"phase\":\"running\",\"at_ms\":%s,\"instance\":424242}' \"$(( $(date +%s) * 1000 + 999 ))\"; exit 0".to_owned()
     } else {
         "exit 1".into()
     };
@@ -408,4 +405,52 @@ fn a_downgrade_is_judged_against_the_active_version_and_failed_versions_are_not_
         .collect();
     kept.sort();
     assert_eq!(kept, ["9.0.0"]);
+}
+
+/// The healthy stand-in's status is read with a POSIX `date` (no `%N`, as on macOS): its
+/// answer is JSON with a time not before it was asked.
+#[test]
+fn the_stand_in_status_is_readable_with_a_posix_date() {
+    let site = site(5);
+    let release = signed(&site, "9.0.0", true);
+    // A `date` that knows no `%N`: it prints the rest of the format as given, as BSD date does.
+    let shims = tempfile::tempdir().unwrap();
+    let shim = shims.path().join("date");
+    {
+        let _writing = EXECUTABLES.write().unwrap();
+        std::fs::write(
+            &shim,
+            "#!/bin/sh\nfor real in /bin/date /usr/bin/date; do [ -x \"$real\" ] && break; done\n\
+             exec \"$real\" \"$(printf '%s' \"$1\" | sed 's/%\\([0-9]*\\)N/\\1N/g')\"\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(
+            release.path().join("kyubi"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+    let asked = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let output = {
+        let _starting = EXECUTABLES.read().unwrap();
+        Command::new(release.path().join("kyubi"))
+            .args(["status", "--json"])
+            .env("PATH", format!("{}:/usr/bin:/bin", shims.path().display()))
+            .output()
+            .unwrap()
+    };
+    let status: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| {
+        panic!(
+            "not readable ({e}): {}",
+            String::from_utf8_lossy(&output.stdout)
+        )
+    });
+    assert!(
+        status["at_ms"].as_u64().unwrap() as u128 >= asked,
+        "{status}"
+    );
 }

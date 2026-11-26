@@ -18,6 +18,8 @@ Not yours: N01–N06, N08, N09 (done or with the core lane). N11 is open (the re
 | N19 | A branch classifies list settings by English help text |
 | N18 | SQL capabilities compile even when required operations are unsupported |
 
+## NEXT after N07: tasks/lanes/store-changes.md (this builder, in this folder)
+
 ## Rules (rules.md applies in full)
 - Find the cause; fix it whole. No retry, no longer timeout, no "flaky". A test that fails once is a fault.
 - No hardcoded lists or limits: settings or pack data. No new coupling: read the architecture test before adding a dependency.
@@ -71,3 +73,4 @@ Check output: `== fmt: ok`; `== clippy: ok`; `== architecture: ok`; `== tests: o
 `AFFECTED RUN PASSED: base origin/main, 119 crates, head 95c31057` — `powershell -ExecutionPolicy Bypass -File mini-check.ps1`, on the Mac mini.
 Tutorial: `docs/tutorials/self-update.md`; actual signed-update CLI accepts the padded answer, rolls back a failed exit and refuses an oversized answer while keeping 9.0.0 active. `TUTORIAL CHECK PASSED`.
 Limits: native execution verified on macOS; Windows/Linux execution and real service-manager upgrades were not run. No live service or plant evidence changed.
+## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)

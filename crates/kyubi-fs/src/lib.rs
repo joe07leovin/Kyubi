@@ -126,30 +126,53 @@ pub fn private_directory(path: &Path) -> io::Result<()> {
 }
 
 /// Local exclusive ownership using the existing `<destination>.lock` convention.
+///
+/// The lock belongs to the open file, and a child process another thread is starting holds a
+/// copy of every open file until its program starts. Closing the file alone would leave the
+/// lock held by that copy, so a next owner found it taken. Dropping the lease unlocks first,
+/// which releases it for every copy.
 #[derive(Debug)]
 pub struct FileLease {
-    _file: std::fs::File,
+    file: std::fs::File,
+}
+
+impl Drop for FileLease {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
 }
 impl FileLease {
     /// Acquire without a waiting queue; network/distributed leases are unsupported.
     pub fn acquire(path: &Path) -> io::Result<Self> {
-        let name = path.file_name().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, "missing lock destination")
-        })?;
-        let mut name = name.to_os_string();
-        name.push(".lock");
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(path.with_file_name(name))?;
+        let file = Self::open(path)?;
         file.try_lock().map_err(|error| match error {
             std::fs::TryLockError::WouldBlock => {
                 io::Error::new(io::ErrorKind::WouldBlock, "destination already owned")
             }
             std::fs::TryLockError::Error(error) => error,
         })?;
-        Ok(Self { _file: file })
+        Ok(Self { file })
+    }
+
+    /// Acquire, waiting while another owner holds it: for a step that every owner keeps short
+    /// (making a file that must be made once), never for one a person waits on.
+    pub fn wait(path: &Path) -> io::Result<Self> {
+        let file = Self::open(path)?;
+        file.lock()?;
+        Ok(Self { file })
+    }
+
+    fn open(path: &Path) -> io::Result<std::fs::File> {
+        let name = path.file_name().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "missing lock destination")
+        })?;
+        let mut name = name.to_os_string();
+        name.push(".lock");
+        std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path.with_file_name(name))
     }
 }
 impl Drop for FileLease {
@@ -601,3 +624,93 @@ pub use pinned_text::PinnedText;
 
 /// Versioned envelope for caller-admitted text pins, not arbitrary filesystem access.
 pub const TEXT_PINS_ENV: &str = "KYUBI_PACKAGE_DATA_V1";
+
+/// Test support: run `take` (take a lock and drop it; `false` when refused) for `run` while
+/// four threads start `true` all the time; how many takes, how many refused.
+#[cfg(all(unix, any(test, feature = "test-support")))]
+#[doc(hidden)]
+pub fn lease_stress(run: std::time::Duration, mut take: impl FnMut() -> bool) -> (u64, u64) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let starters: Vec<_> = (0..4)
+        .map(|_| {
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = std::process::Command::new("true").status();
+                }
+            })
+        })
+        .collect();
+    let (mut taken, mut refused) = (0, 0);
+    let end = std::time::Instant::now() + run;
+    while std::time::Instant::now() < end {
+        taken += 1;
+        if !take() {
+            refused += 1;
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    for starter in starters {
+        let _ = starter.join();
+    }
+    (taken, refused)
+}
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
+mod lease_tests {
+    use super::FileLease;
+    use std::process::{Command, Stdio};
+
+    /// A child holding a copy of the lease's open file (as one being started by another thread
+    /// does until its program starts) does not keep the lease once its owner dropped it.
+    #[test]
+    fn a_dropped_lease_is_free_while_a_child_still_holds_a_copy_of_its_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mapping.csv");
+        let lease = FileLease::acquire(&path).unwrap();
+        // The child is given the lock's open file as its standard input and lives on.
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::from(lease.file.try_clone().unwrap()))
+            .spawn()
+            .unwrap();
+        assert_eq!(
+            FileLease::acquire(&path).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+            "held while its owner holds it"
+        );
+        drop(lease);
+        let again = FileLease::acquire(&path);
+        let _ = child.kill();
+        let _ = child.wait();
+        again.unwrap();
+    }
+
+    /// Stress (the repro from the review): one thread takes and drops a lease for 5 s while four
+    /// threads start `true` all the time. Nobody else holds it, so no take may be refused.
+    #[test]
+    fn a_lease_taken_again_and_again_while_children_start_is_never_found_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mapping.csv");
+        let (taken, refused) =
+            super::lease_stress(
+                std::time::Duration::from_secs(5),
+                || match FileLease::acquire(&path) {
+                    Ok(lease) => {
+                        drop(lease);
+                        true
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => false,
+                    Err(e) => panic!("{e}"),
+                },
+            );
+        eprintln!("FileLease: {taken} takes, {refused} refused");
+        assert!(taken > 0);
+        assert_eq!(
+            refused, 0,
+            "{refused} of {taken} takes refused with nobody holding it"
+        );
+    }
+}

@@ -603,3 +603,35 @@ async fn invitation_expiry_and_full_decision_quota_preserve_existing_audit() {
     .await
     .unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_started_right_after_shutdown_finds_its_registry_free() {
+    // The stop is answered only once the registry and its lock are gone: a restart right
+    // after shutdown never finds the lock held by the old service.
+    let directory = tempfile::tempdir().unwrap();
+    let settings = settings(directory.path());
+    let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
+    let copies = MemoryCopies::default();
+    let ca = identity("CN=Test CA", true);
+    // A busy machine (as when test programs run side by side) widens any gap between the
+    // answer and the release.
+    let busy = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let spinners: Vec<_> = (0..8)
+        .map(|_| {
+            let busy = busy.clone();
+            std::thread::spawn(move || {
+                while busy.load(std::sync::atomic::Ordering::Relaxed) {
+                    std::hint::spin_loop();
+                }
+            })
+        })
+        .collect();
+    for _ in 0..300 {
+        let service = start(settings.clone(), clock.clone(), &ca, copies.clone()).await;
+        service.shutdown().await.unwrap();
+    }
+    busy.store(false, std::sync::atomic::Ordering::Relaxed);
+    for spinner in spinners {
+        spinner.join().unwrap();
+    }
+}

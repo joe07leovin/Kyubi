@@ -24,6 +24,8 @@ use std::{
 use tokio::sync::{mpsc, oneshot};
 
 type Answer<T> = oneshot::Sender<Result<T, Error>>;
+/// A stop's answer and what it says, sent once the owner (registry and lock) is gone.
+type Stopped = (Answer<()>, Result<(), Error>);
 enum Work {
     Exchange(Peer, Request, Answer<Reply>),
     Admin(Name, Administration, Answer<AdminReply>),
@@ -73,7 +75,13 @@ impl Service {
             match owner {
                 Ok(mut owner) => {
                     let _ = ready.send(Ok(()));
-                    owner.run(receiver);
+                    let stopped = owner.run(receiver);
+                    // The registry and its lock go before the stop is answered, so a service
+                    // started after `shutdown` returns finds them free.
+                    drop(owner);
+                    if let Some((reply, result)) = stopped {
+                        let _ = reply.send(result);
+                    }
                 }
                 Err(error) => {
                     let _ = ready.send(Err(error));
@@ -296,7 +304,8 @@ impl Owner {
             }
         }
     }
-    fn run(&mut self, mut receiver: mpsc::Receiver<Work>) {
+    /// Serve until stopped; a stop's answer is returned, to be sent once this owner is gone.
+    fn run(&mut self, mut receiver: mpsc::Receiver<Work>) -> Option<Stopped> {
         while let Some(work) = receiver.blocking_recv() {
             if let Work::Health(reserve, reply) = work {
                 let result = if !self.accepting.load(Ordering::Acquire) {
@@ -354,14 +363,14 @@ impl Owner {
                 Work::Health(_, _) => unreachable!("health was handled before mutation dispatch"),
                 Work::Stop(reply) => {
                     let result = self.runtime.block_on(self.copies.close());
-                    let _ = reply.send(result);
-                    return;
+                    return Some((reply, result));
                 }
             }
         }
         if let Err(error) = self.runtime.block_on(self.copies.close()) {
             tracing::error!(%error, "central copy shutdown failed");
         }
+        None
     }
     fn sites(&self, after: Option<Name>, limit: NonZeroUsize) -> Result<Page<Site>, Error> {
         let now = self.clock.now_ms();

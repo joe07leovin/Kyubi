@@ -36,8 +36,10 @@ function bytes(value: number): string {
   return `${byteNumber.format(amount)} ${BYTE_UNITS[unit] ?? 'B'}`;
 }
 const plural = (n: number, singular: string, many: string) => `${count(n)} ${n === 1 ? singular : many}`;
-const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID' };
-const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag' };
+/** "a, b and c". */
+const andList = (items: readonly string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`);
+const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID', plc: 'PLC program' };
+const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag', meaning: 'means', constant: 'constant', limit: 'limit', relationship: 'depends on' };
 const DOCUMENT_READERS: Readonly<Record<string, string>> = { dexpi: 'stated by the DEXPI model', rules: 'read from the text', ask: 'read by Ask, quote checked on the page', logbook: 'a dated logbook line', pid: 'a label on the drawing', annotation: 'a note a person added to the page' };
 const SURE_WORDS: Readonly<Record<string, string>> = { high: 'high', medium: 'medium', low: 'low' };
 
@@ -213,6 +215,16 @@ export const en = {
     brand: 'Kyubi', home: 'Kyubi, all sites', crumb: 'Where you are', box: 'This box',
     decisions: (n: number) => `${plural(n, 'decision', 'decisions')} waiting`,
   },
+  confirmationEvidence: {
+    title: 'Confirmation evidence',
+    accepted: (labels: readonly string[]) => `This site accepts ${labels.join('; ')}.`,
+    empty: 'This site has no evidence kinds configured.',
+    pending: 'Reading the evidence kinds for this site.',
+    unavailable: 'The site’s evidence kinds could not be read.',
+    add: 'To add a way to confirm, ask the site administrator to add it to the selected pattern pack.',
+    settings: 'Open confirmation evidence settings',
+    configuration: 'Select the pattern pack under [patterns] in naming-evidence.toml beside the site configuration. In that pack, add an [[evidence]] entry with a unique id and a label. Set needs_shift to true if confirmation requires a change in the readings.',
+  },
   settings: {
     title: 'Settings', viewer: 'Viewing as', person: 'Person', role: 'Role', otherRoles: 'Other roles', otherRolesNote: 'Each role comes with its own login.',
     theme: 'Theme', light: 'Light', dark: 'Dark', session: 'This browser', logout: 'Log out', rest: 'Everything else',
@@ -316,6 +328,36 @@ export const en = {
     uploadRefused: (name: string) => `${name} was not added: not a file Kyubi reads, too large, or not allowed here.`,
     dropHere: 'Drop to add to the documents',
     seeFiling: 'See the filing',
+    title: (kind: string, name: string) => `${kind} · ${name}`,
+    open: 'Open the file', openOf: (name: string) => `Open ${name}`,
+    /** Model › From drawings › a PLC file (v27 documents-plc.html). */
+    file: {
+      back: 'All documents',
+      meta: (size: number, version: number, versions: number) => `One file, no pages · ${bytes(size)} · version ${count(version)} of ${count(versions)} · read by the PLC export reader`,
+      unfiled: 'Nothing is filed until you say so.',
+      fileTo: (targets: readonly string[]) => `File to ${andList(targets)}`,
+      nowhere: 'Kyubi proposes nowhere to file it yet: no machine it names is in the plant.',
+      filed: (by: string) => `Filed by ${by}`,
+      declined: (by: string) => `Not filed: declined by ${by}`,
+      done: 'Filed. The decision is sealed with your name and the time.',
+      machines: (n: number) => `Machines this file describes · ${count(n)}`,
+      machinesMore: (n: number) => `${plural(n, 'machine', 'machines')} more not shown`,
+      noMachines: 'The program declares no machine: no function block of a machine kind.',
+      columns: { machine: 'Machine', type: 'Type in the file', sits: 'Sits in', tags: 'Explains live tags' },
+      inPlant: 'a machine in the plant',
+      notInPlant: 'not in the plant yet',
+      ofTags: (explained: number, total: number) => `${count(explained)} of its ${plural(total, 'tag', 'tags')}`,
+      noTags: 'none of its tags',
+      all: (n: number) => `All findings (${count(n)})`,
+      folded: (n: number) => `${count(n)} after folding copies`,
+      find: 'Find in this file',
+      findHelp: 'A name, a copy’s name, a type or a POU.',
+      columnsAll: { found: 'Found', where: 'Where', by: 'Read by' },
+      copies: (names: readonly string[]) => `+${plural(names.length, 'copy', 'copies')} (${names.join(', ')})`,
+      noMatch: 'No finding holds these words.',
+      what: 'findings', shown: 'The findings on this page, each copy beside what it copies',
+      reader: 'PLC export reader',
+    },
   },
   tags: {
     selectionScope: (visible: number, hidden: number) => `${count(visible)} selected on this page · ${count(hidden)} hidden`,
