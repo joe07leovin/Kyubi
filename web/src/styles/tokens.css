@@ -146,30 +146,28 @@
   --font-heading: 'Jost', 'Futura', 'Century Gothic', sans-serif;
   --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-data: 'Atkinson Hyperlegible Mono', 'Cascadia Mono', ui-monospace, monospace;
-  /* The design scale one step smaller (compact density, small screens first): 12 caption and
-     small body, 14 body, 16 section, 20 page title. Body 1.5, headings 1.2. */
-  --size-caption: 12px;
-  --size-body-sm: 12px;
+  /* Compact content uses one size. The navigation rail keeps its own label size. */
+  --size-rail: 12px;
   --size-body: 14px;
-  --size-h4: 14px;
-  --size-h3: 16px;
-  --size-h2: 20px;
-  --size-h1: 24px;
+  --size-caption: var(--size-body);
+  --size-body-sm: var(--size-body);
+  --size-h4: var(--size-body);
+  --size-h3: var(--size-body);
+  --size-h2: var(--size-body);
+  --size-h1: var(--size-body);
   --lh-body: 1.5;
   --lh-heading: 1.2;
-  --weight-light: 300;
+  --weight-light: 400;
   --weight-regular: 400;
-  --weight-strong: 500;
+  --weight-strong: 600;
   --type-caption: var(--weight-regular) var(--size-caption) / var(--lh-body) var(--font-body);
   --type-label: var(--weight-strong) var(--size-caption) / var(--lh-body) var(--font-body);
   --type-body-sm: var(--weight-regular) var(--size-body-sm) / var(--lh-body) var(--font-body);
   --type-body: var(--weight-regular) var(--size-body) / var(--lh-body) var(--font-body);
   --type-h4: var(--weight-strong) var(--size-h4) / var(--lh-heading) var(--font-heading);
-  --type-h3: var(--weight-regular) var(--size-h3) / var(--lh-heading) var(--font-heading);
-  --type-h2: var(--weight-light) var(--size-h2) / var(--lh-heading) var(--font-heading);
-  /* The five steps every screen uses (owner 2026-11-22), each by size and weight, not colour alone:
-     page title 24 regular, section 16 medium, label 12 medium, body 14 regular, caption 12 regular. */
-  --type-title: var(--weight-regular) var(--size-h1) / var(--lh-heading) var(--font-heading);
+  --type-h3: var(--weight-strong) var(--size-h3) / var(--lh-heading) var(--font-heading);
+  --type-h2: var(--weight-strong) var(--size-h2) / var(--lh-heading) var(--font-heading);
+  --type-title: var(--weight-strong) var(--size-h1) / var(--lh-heading) var(--font-heading);
   --type-section: var(--weight-strong) var(--size-h3) / var(--lh-heading) var(--font-heading);
   --figures: tabular-nums;
   --measure: 70ch;

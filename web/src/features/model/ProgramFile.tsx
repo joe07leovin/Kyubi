@@ -36,9 +36,9 @@ export function ProgramFile({ version, onBack }: { readonly version: string; rea
   );
   return (
     <div className="doc-sections">
-      <p><button type="button" className="linkish" onClick={onBack}>{t.back}</button></p>
+      {state.kind === 'ready' ? null : <button type="button" className="linkish" onClick={onBack}>{t.back}</button>}
       <Show state={state}>{(view) => <>
-        <FileSection view={view} reload={reload} />
+        <FileSection view={view} reload={reload} onBack={onBack} />
         <MachinesSection view={view} />
         <FindingsSection
           view={view}
@@ -58,7 +58,7 @@ export function ProgramFile({ version, onBack }: { readonly version: string; rea
 }
 
 /** The file and its one action. */
-function FileSection({ view, reload }: { readonly view: DocumentFileView; readonly reload: () => void }) {
+function FileSection({ view, reload, onBack }: { readonly onBack: () => void; readonly view: DocumentFileView; readonly reload: () => void }) {
   const { client } = useEngine();
   const engineChange = useEngineChange();
   const cache = useQueryClient();
@@ -77,12 +77,13 @@ function FileSection({ view, reload }: { readonly view: DocumentFileView; readon
   };
   return (
     <section className="doc-file" aria-labelledby="doc-file-name">
-      <div>
-        <p className="caption">{en.documents.kinds[d.kind] ?? d.kind}</p>
+      <div className="doc-file-facts">
         <h3 id="doc-file-name" className="doc-file-name"><Truncate text={d.name} /></h3>
+        <span className="file-kind">{en.documents.kinds[d.kind] ?? d.kind}</span>
         <p className="help">{t.meta(d.bytes, d.versions, d.versions)}</p>
       </div>
       <div className="doc-file-acts">
+        <button type="button" className="linkish" onClick={onBack}>{t.back}</button>
         {d.decision !== null ? (
           <StatusBadge tone={d.decision.confirmed ? 'ok' : 'none'} label={d.decision.confirmed ? t.filed(d.decision.by) : t.declined(d.decision.by)} />
         ) : targets.length === 0 ? <span className="help">{t.nowhere}</span> : <>

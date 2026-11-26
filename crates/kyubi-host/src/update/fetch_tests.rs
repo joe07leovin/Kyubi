@@ -1,0 +1,477 @@
+//! Real loopback network faults and a controlled blocked disk, never a plant installation.
+use super::super::fetch_storage::{self, Action, Answer, Storage};
+use super::*;
+use std::collections::BTreeMap;
+use std::io::{Read as _, Write as _};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+    mpsc,
+};
+use std::time::{Duration, Instant};
+
+struct Server {
+    base: String,
+    paths: Arc<Mutex<Vec<String>>>,
+    stop: Arc<AtomicBool>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+impl Server {
+    fn start(
+        raw: bool,
+        serve: impl Fn(&str, &mut TcpStream, &AtomicBool) + Send + 'static,
+    ) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        listener.set_nonblocking(true).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let paths = Arc::new(Mutex::new(Vec::new()));
+        let flag = stop.clone();
+        let seen = paths.clone();
+        let worker = std::thread::spawn(move || {
+            while !flag.load(Ordering::Acquire) {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(value) => value,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(1));
+                        continue;
+                    }
+                    Err(_) => break,
+                };
+                stream
+                    .set_read_timeout(Some(Duration::from_millis(100)))
+                    .unwrap();
+                stream
+                    .set_write_timeout(Some(Duration::from_millis(100)))
+                    .unwrap();
+                let mut request = Vec::new();
+                if !raw {
+                    let mut byte = [0];
+                    while request.len() < 4096 && !request.ends_with(b"\r\n\r\n") {
+                        match stream.read(&mut byte) {
+                            Ok(1) => request.push(byte[0]),
+                            _ => break,
+                        }
+                    }
+                }
+                let path = String::from_utf8_lossy(&request)
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or("")
+                    .to_owned();
+                seen.lock().unwrap().push(path.clone());
+                serve(&path, &mut stream, &flag);
+            }
+        });
+        Self {
+            base,
+            paths,
+            stop,
+            worker: Some(worker),
+        }
+    }
+    fn stop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(worker) = self.worker.take() {
+            worker.join().unwrap();
+        }
+    }
+}
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+fn hold(stop: &AtomicBool) {
+    while !stop.load(Ordering::Acquire) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+fn response(stream: &mut TcpStream, body: &[u8]) {
+    let header = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(body);
+}
+fn settings() -> Settings {
+    let mut table: toml::Table = toml::from_str(include_str!("../../update.toml")).unwrap();
+    table["fetch"]["connect_ms"] = toml::Value::Integer(50);
+    table["fetch"]["idle_ms"] = toml::Value::Integer(150);
+    table["fetch"]["total_ms"] = toml::Value::Integer(500);
+    Settings::parse(&toml::to_string(&table).unwrap()).unwrap()
+}
+fn installed() -> (tempfile::TempDir, Places, Vec<u8>) {
+    let temp = tempfile::tempdir().unwrap();
+    let places = Places {
+        root: temp.path().to_owned(),
+        program: "active.bin".into(),
+    };
+    std::fs::write(
+        places.root.join(&places.program),
+        b"unchanged active program",
+    )
+    .unwrap();
+    places
+        .save(&super::super::places::State::default())
+        .unwrap();
+    let state = std::fs::read(places.state_file()).unwrap();
+    (temp, places, state)
+}
+fn intact(places: &Places, state: &[u8]) {
+    assert_eq!(
+        std::fs::read(places.root.join(&places.program)).unwrap(),
+        b"unchanged active program"
+    );
+    assert_eq!(std::fs::read(places.state_file()).unwrap(), state);
+}
+fn cleanup(places: &Places) {
+    let folder = places.root.join(STATE_DIR).join("download");
+    let started = Instant::now();
+    loop {
+        if let Ok(lease) = kyubi_fs::FileLease::acquire(&folder) {
+            assert!(
+                !folder.exists(),
+                "owned temporary files remain after lease release"
+            );
+            drop(lease);
+            return;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "cleanup did not release its lease"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+fn bounded_run(
+    places: Places,
+    settings: Settings,
+    base: String,
+    storage: Option<fetch_storage::Client>,
+) -> (
+    mpsc::Receiver<anyhow::Result<ReleaseFolder>>,
+    std::thread::JoinHandle<()>,
+) {
+    let (send, receive) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let result = download(
+            &base,
+            &places,
+            &settings,
+            reqwest::Client::builder().no_proxy().build().unwrap(),
+            storage,
+        );
+        let _ = send.send(result);
+    });
+    (receive, worker)
+}
+
+#[test]
+fn download_headers_body_stall_and_legal_drips_expire_without_switching_version() {
+    for mode in ["headers", "body", "drip"] {
+        let (_temp, places, state) = installed();
+        let sent = Arc::new(AtomicUsize::new(0));
+        let count = sent.clone();
+        let mut server = Server::start(false, move |_, stream, stop| {
+            if mode == "headers" {
+                hold(stop);
+                return;
+            }
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1024\r\nConnection: close\r\n\r\n");
+            if mode == "body" {
+                let _ = stream.write_all(b"{");
+                hold(stop);
+                return;
+            }
+            for _ in 0..1024 {
+                if stop.load(Ordering::Acquire) || stream.write_all(b"x").is_err() {
+                    break;
+                }
+                count.fetch_add(1, Ordering::Relaxed);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        });
+        let (answer, worker) = bounded_run(places.clone(), settings(), server.base.clone(), None);
+        let result = answer.recv_timeout(Duration::from_secs(3));
+        server.stop();
+        worker.join().unwrap();
+        let error = result
+            .expect("download outlived its external watchdog")
+            .err()
+            .expect("stalled download succeeded");
+        let text = format!("{error:#}");
+        if mode == "drip" {
+            assert!(text.contains("fetch total time budget exceeded"), "{text}");
+            assert!(sent.load(Ordering::Relaxed) > 1);
+        } else {
+            assert!(
+                text.contains("fetch idle time budget exceeded")
+                    || text.contains("fetch total time budget exceeded"),
+                "{text}"
+            );
+        }
+        intact(&places, &state);
+        cleanup(&places);
+    }
+}
+
+fn release_files() -> (BTreeMap<String, Vec<u8>>, String) {
+    use sha2::{Digest as _, Sha256};
+    let program = b"disposable downloaded bytes".repeat(100);
+    let manifest = serde_json::to_vec(&release::Manifest {
+        version: release::Version::parse("9.0.0").unwrap(),
+        platform: release::this_platform(),
+        program: "next.bin".into(),
+        sha256: kyubi_fs::hex::encode(Sha256::digest(&program).as_ref()),
+        size: program.len() as u64,
+    })
+    .unwrap();
+    let (private, public) = release::new_key().unwrap();
+    let signature = release::sign(&manifest, &private).unwrap();
+    (
+        BTreeMap::from([
+            (format!("/{MANIFEST}"), manifest),
+            (format!("/{SIGNATURE}"), signature),
+            ("/next.bin".into(), program),
+        ]),
+        public,
+    )
+}
+#[test]
+fn download_signed_release_streams_bounded_writes_and_holds_ownership_until_caller_finishes() {
+    struct Observed {
+        disk: fetch_storage::Disk,
+        maximum: Arc<AtomicUsize>,
+    }
+    impl Storage for Observed {
+        fn perform(&mut self, action: Action) -> anyhow::Result<Answer> {
+            if let Action::Write(bytes) = &action {
+                self.maximum.fetch_max(bytes.len(), Ordering::Relaxed);
+            }
+            self.disk.perform(action)
+        }
+    }
+    let (_temp, places, state) = installed();
+    let (files, public) = release_files();
+    let expected = files["/next.bin"].clone();
+    let mut server = Server::start(false, move |path, stream, _| response(stream, &files[path]));
+    let mut settings = settings();
+    settings.keys = vec![public];
+    settings.fetch.buffer_bytes = std::num::NonZeroUsize::new(64).unwrap();
+    settings.fetch.total_ms = std::num::NonZeroU64::new(3000).unwrap();
+    let folder = places.root.join(STATE_DIR).join("download");
+    let maximum = Arc::new(AtomicUsize::new(0));
+    let storage = fetch_storage::Client::start(
+        Observed {
+            disk: fetch_storage::Disk::new(folder.clone()),
+            maximum: maximum.clone(),
+        },
+        settings.fetch.storage_queue,
+    )
+    .unwrap();
+    let finished = storage.completion();
+    let (answer, worker) = bounded_run(
+        places.clone(),
+        settings.clone(),
+        server.base.clone(),
+        Some(storage),
+    );
+    let result = answer.recv_timeout(Duration::from_secs(5));
+    server.stop();
+    worker.join().unwrap();
+    let fetched = result.unwrap().unwrap();
+    assert_eq!(
+        std::fs::read(fetched.path().join("next.bin")).unwrap(),
+        expected
+    );
+    assert!(
+        kyubi_fs::FileLease::acquire(&folder).is_err(),
+        "lease released while caller still reads"
+    );
+    assert!(maximum.load(Ordering::Relaxed) <= settings.fetch.buffer_bytes.get());
+    assert!(!finished.load(Ordering::Acquire));
+    intact(&places, &state);
+    drop(fetched);
+    cleanup(&places);
+}
+#[test]
+fn download_bad_signature_and_oversized_bodies_never_fetch_a_program_or_change_active_state() {
+    for mode in ["signature", "declared", "streamed"] {
+        let (_temp, places, state) = installed();
+        let (mut files, public) = release_files();
+        files.get_mut(&format!("/{SIGNATURE}")).unwrap()[0] ^= 1;
+        let mut server = Server::start(false, move |path, stream, _| {
+            if mode == "declared" {
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 99999999\r\nConnection: close\r\n\r\n",
+                );
+            } else if mode == "streamed" {
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+                let _ = stream.write_all(&vec![b'x'; 10000]);
+            } else {
+                response(stream, &files[path]);
+            }
+        });
+        let mut settings = settings();
+        settings.keys = vec![public];
+        settings.manifest_bytes = 4096;
+        let (answer, worker) = bounded_run(places.clone(), settings, server.base.clone(), None);
+        let result = answer.recv_timeout(Duration::from_secs(3));
+        server.stop();
+        worker.join().unwrap();
+        let error = result.unwrap().err().expect("hostile download succeeded");
+        let text = format!("{error:#}");
+        assert!(
+            text.contains("signature") || text.contains("byte cap"),
+            "{text}"
+        );
+        assert!(
+            !server
+                .paths
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|p| p == "/next.bin")
+        );
+        intact(&places, &state);
+        cleanup(&places);
+    }
+}
+
+#[test]
+fn download_blocked_storage_expires_but_keeps_its_lease_until_cleanup_finishes() {
+    struct Blocked {
+        disk: fetch_storage::Disk,
+        entered: Option<mpsc::Sender<()>>,
+        release: mpsc::Receiver<()>,
+    }
+    impl Storage for Blocked {
+        fn perform(&mut self, action: Action) -> anyhow::Result<Answer> {
+            if matches!(action, Action::Write(_))
+                && let Some(entered) = self.entered.take()
+            {
+                let _ = entered.send(());
+                let _ = self.release.recv();
+            }
+            self.disk.perform(action)
+        }
+    }
+    let (_temp, places, state) = installed();
+    let (entered, observed) = mpsc::channel();
+    let (release, unblock) = mpsc::channel();
+    let (files, _) = release_files();
+    let mut server = Server::start(false, move |path, stream, _| response(stream, &files[path]));
+    let settings = settings();
+    let folder = places.root.join(STATE_DIR).join("download");
+    let storage = fetch_storage::Client::start(
+        Blocked {
+            disk: fetch_storage::Disk::new(folder.clone()),
+            entered: Some(entered),
+            release: unblock,
+        },
+        settings.fetch.storage_queue,
+    )
+    .unwrap();
+    let finished = storage.completion();
+    let (answer, worker) =
+        bounded_run(places.clone(), settings, server.base.clone(), Some(storage));
+    let began = observed.recv_timeout(Duration::from_secs(3));
+    let result = answer.recv_timeout(Duration::from_secs(3));
+    let owned_while_blocked = kyubi_fs::FileLease::acquire(&folder).is_err();
+    let still_running = !finished.load(Ordering::Acquire);
+    let _ = release.send(());
+    server.stop();
+    worker.join().unwrap();
+    began.unwrap();
+    let error = result.unwrap().err().expect("blocked storage succeeded");
+    assert!(format!("{error:#}").contains("fetch total time budget exceeded"));
+    assert!(
+        owned_while_blocked && still_running,
+        "cancelled I/O lost ownership before completion"
+    );
+    cleanup(&places);
+    intact(&places, &state);
+}
+
+#[test]
+fn download_production_client_refuses_http_and_times_out_a_stalled_tls_handshake() {
+    let (_temp, places, state) = installed();
+    let mut server = Server::start(true, |_, _, stop| hold(stop));
+    let config = settings();
+    let http = fetch(&Source::Https(server.base.clone()), &places, &config)
+        .err()
+        .unwrap();
+    assert!(format!("{http:#}").contains("https") || format!("{http:#}").contains("scheme"));
+    assert!(server.paths.lock().unwrap().is_empty());
+    cleanup(&places);
+    let https = server.base.replacen("http:", "https:", 1);
+    let (send, receive) = mpsc::channel();
+    let site = places.clone();
+    let worker = std::thread::spawn(move || {
+        let _ = send.send(fetch(&Source::Https(https), &site, &config));
+    });
+    let result = receive.recv_timeout(Duration::from_secs(3));
+    server.stop();
+    worker.join().unwrap();
+    let error = result
+        .expect("production client outlived its external watchdog")
+        .err()
+        .expect("stalled TLS handshake succeeded");
+    assert!(
+        error
+            .chain()
+            .filter_map(|e| e.downcast_ref::<reqwest::Error>())
+            .any(|e| e.is_timeout()),
+        "{error:#}"
+    );
+    intact(&places, &state);
+    cleanup(&places);
+}
+
+#[test]
+fn download_storage_failure_is_reported_and_cleans_without_switching_the_program() {
+    struct Full {
+        disk: fetch_storage::Disk,
+    }
+    impl Storage for Full {
+        fn perform(&mut self, action: Action) -> anyhow::Result<Answer> {
+            if matches!(action, Action::Write(_)) {
+                return Err(std::io::Error::from(std::io::ErrorKind::StorageFull).into());
+            }
+            self.disk.perform(action)
+        }
+    }
+    let (_temp, places, state) = installed();
+    let (files, _) = release_files();
+    let mut server = Server::start(false, move |path, stream, _| response(stream, &files[path]));
+    let settings = settings();
+    let storage = fetch_storage::Client::start(
+        Full {
+            disk: fetch_storage::Disk::new(places.root.join(STATE_DIR).join("download")),
+        },
+        settings.fetch.storage_queue,
+    )
+    .unwrap();
+    let (answer, worker) =
+        bounded_run(places.clone(), settings, server.base.clone(), Some(storage));
+    let result = answer.recv_timeout(Duration::from_secs(3));
+    server.stop();
+    worker.join().unwrap();
+    let error = result
+        .unwrap()
+        .err()
+        .expect("full storage accepted the download");
+    assert!(
+        error
+            .chain()
+            .filter_map(|e| e.downcast_ref::<std::io::Error>())
+            .any(|e| e.kind() == std::io::ErrorKind::StorageFull),
+        "{error:#}"
+    );
+    cleanup(&places);
+    intact(&places, &state);
+}
