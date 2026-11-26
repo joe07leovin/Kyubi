@@ -127,4 +127,10 @@ The native Kyubi Sparkplug publisher accepted a synthetic tank context snapshot 
 
 In both sessions the definition and instance carried member `level`, `engUnit` = `metre (m)`, and `Documentation` = `Level: liquid height above the vessel base.`. Each session ended with NDEATH carrying its matching bdSeq. The restart exercised the Kyubi destination process. The Gateway and broker stayed running.
 
-**Gateway readback pending.** Using the mini-local read-only key, the Gateway returned HTTP 403 Forbidden on tag export for both `[MQTT Engine]` and `[MQTT Engine]_types_`. Confirming the UDT definition, instance link and inherited properties in MQTT Engine still requires a provider export or a Tag Browser observation.
+**Gateway readback complete.** Ignition returned HTTP 200 for five scoped exports using `GET /data/api/v1/tags/export` with `provider=MQTT Engine`, `type=json` and a provider-relative `path`. In the Gateway's own tag tree:
+
+- `_types_/tank` is a `UdtType`. Its `level` member is a `Float8` with `engUnit` equal to `metre (m)` and documentation equal to `Level: liquid height above the vessel base.`.
+- `Edge Nodes/KyubiProof/SeedUDT/proof-tank01/tank` is a `UdtInstance` with `typeId=tank`. Its export includes the `level` member. The unit and documentation are defined on the linked type.
+- MQTT Engine recorded `bdSeq=4`, matching the second publisher process above. Both the node and device birth counters reached 3.
+
+[Five scoped MQTT Engine exports](sparkplug-templates-ignition.json)
