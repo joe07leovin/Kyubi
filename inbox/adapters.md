@@ -143,3 +143,6 @@ Merged origin/main. Updates now check the configured response predicate even whe
 
 ## 2026-11-26 22:45 START signed source contract byte limit
 Taking the source-mapping review at 283253f1. Checking the pretty-JSON bytes before review and replace, with exact-limit reopen and over-limit preservation regressions. OpenMAINT passed its own mini check: AFFECTED RUN PASSED: base origin/main, 128 crates, head 94852ff2.
+
+## 2026-11-26 22:53 COMPLETE main-work/source-mapping d36a2bd0
+Merged origin/main. Review and apply check the exact serialized byte count before replacement and report the size and limit on refusal. Added a regression covering exact-limit reopen and one-byte overflow preserving the previous contract. Scoped fmt and all-targets Clippy passed. Queued on the mini.
