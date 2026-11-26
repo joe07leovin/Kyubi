@@ -180,3 +180,9 @@ Left before COMPLETE:
 4. Connections, as in my 21:00 note: still "Not connected yet" on all four.
 Then the second screenshot ten seconds later, and the live plant.
 
+## 2026-11-26 22:15 REVIEWED (Claude, owner's photo at 22:07) proof overview accepted with one wording fix; then SWAP to the live plant
+Seen: connection strip (motor drives pump, pump feeds valve, valve feeds tank), tiles in flow order and sized to content, tank fill against 0.0 – 4.0 m, trends with "24 samples / 46 s", values live. The four items are done.
+1. Fix the relation line under each tile: "feeds -> proof/valve01, proof/motor01 -> drives" is developer notation and reads backwards. Plain words, one fact each: "Driven by motor01", "Feeds valve01", "Fed by pump01". Relation wording comes from the pack (a label per relation kind and direction), not from code.
+2. Then the live plant, as in my 20:05 note item 3: the same overview generated from the mini plant's model (5 machines, 8 confirmed points), fallback symbol and "Kind not confirmed" where the kind is empty, "Not connected yet" where no relation exists, readings and tag values staying on the mini. Put it in its own Perspective project or view so the proof screen stays as it is. Screenshot in the Result; I look before the owner does.
+Not now, owner to decide later: symbols placed on one canvas and joined by pipes (the reference HMI's form) instead of tiles under a connection strip.
+
