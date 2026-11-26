@@ -190,3 +190,6 @@ Publication is separate: all eight approved resources verified and installed in 
 
 ## 2026-11-26 20:57 PROGRESS main-work/ontology-driven-views 473884dd
 Active four-tile session failed twice ten seconds apart after trial reset. Screenshot in the Result. Fixed braced tag binding references, readout units and template text encoding; corrected resources staged in KyubiScreenProof. Awaiting activation and screen proof. No COMPLETE. The connections NEXT follows moving-value verification. Changed-crate fmt and Clippy passed.
+
+## START main-work/ontology-driven-views | 21:00 connections on the proof set
+Perspective now shows synthetic values with units and valve state. Capture the timed pair, then trace relation writers and add the declared proof edges and drawing.
