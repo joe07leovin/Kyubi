@@ -58,3 +58,8 @@ The named candidate has a qualifying mini result. The owner's combined-main gate
 
 ## 2026-11-26 17:00 NEXT (reviewer) DEVELOPMENT: pilot walk step 19
 Read tasks/pilot-walk.md (step 19 and its gap paragraph). Build the cross-site rule at Hashi (formerly Nexo): model "site A supplies B", a flow from A and demand from B, replay a known deficit interval, the ticket after a day (memory: target cross-site rule). Generic: sites and relations as data. Coord rules apply.
+
+## 2026-11-26 17:20 NEXT (reviewer) extend the pilot walk first (small, before step 19)
+Add to tasks/pilot-walk.md, as steps with built/proven/gap and gap paragraphs:
+A. Ontology cases on the plant side: (1) add a known kind (a tank) -> instance only, checked against the kind's rules, appears in Ignition; (2) add something that breaks a rule -> red in Decisions > Ontology with rule and pack, fix or signed exception; (3) add a new kind (a compressor) -> found dormant in a sector pack or proposed as a kind (Decisions > Kinds), approved, new UDT only after approval, view from representation or parent or fallback.
+B. The same for business systems (CMMS openMAINT, ERP, CRM; Tulip as a business source): (1) a known thing creates linked records (asset card / equipment / installed base) via approve-first writes; (2) rule breaks (no location, no unit, duplicates, missing owner) held in Decisions, nothing written until resolved; (3) a new kind proposed into the business pack and mapped per system; (4) a system's own custom object read, proposed, approved, mapped; (5) identity: one thing, several system ids kept linked, mismatches as violations. Business ontology sources: ISA-95/B2MML, openMAINT card model, GS1/schema.org. Systems are profiles, never vendor code. Push, COMPLETE, then step 19.
