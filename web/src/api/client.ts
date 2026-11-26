@@ -40,6 +40,7 @@ import type {
   KeptView,
   WritesView,
   DocumentsView,
+  DocumentFileView,
   DocumentUpload,
   DocumentUploaded,
   LearningView,
@@ -56,6 +57,7 @@ import type {
   RuleChange,
   RulesView,
   RuleView,
+  RuleMomentView,
   RelationshipsView,
   LinkProposalsView,
   LinkDraftView,
@@ -72,7 +74,8 @@ export class Unreachable extends Error {
 
 /** The engine answered with a fixed refusal. */
 export class Refused extends Error {
-  constructor(readonly code: ErrorCode) {
+  /** For a stated reason: the engine's stable code and its one plain sentence. */
+  constructor(readonly code: ErrorCode, readonly reason: string | null = null, readonly said: string | null = null) {
     super(code);
     this.name = 'Refused';
   }
@@ -107,7 +110,8 @@ export class Client {
       throw new Unreachable();
     }
     if (!response.ok) {
-      throw new Refused(d.decode(d.refusal, value).error);
+      const refused = d.decode(d.refusal, value);
+      throw new Refused(refused.error, refused.code, refused.message);
     }
     return decoder(value);
   }
@@ -185,6 +189,11 @@ export class Client {
 
   writes(signal: AbortSignal | null = null): Promise<WritesView> {
     return this.look({ operation: 'writes' }, d.writesView, signal);
+  }
+
+  /** One kept document as a file a person reads: its machines and a page of its findings, copies folded. */
+  documentFile(version: string, search: string | null, after: number, limit: number, signal: AbortSignal | null = null): Promise<DocumentFileView> {
+    return this.look({ operation: 'document_file', version, search, after, limit }, d.documentFileView, signal);
   }
 
   documents(search: string | null, limit: number, signal: AbortSignal | null = null): Promise<DocumentsView> {
@@ -272,6 +281,11 @@ export class Client {
 
   rule(id: string, signal: AbortSignal | null = null): Promise<RuleView> {
     return this.look({ operation: 'rule', id }, d.ruleView, signal);
+  }
+
+  /** The readings Kyubi kept between two times, to copy into a rule test. */
+  ruleMoment(fromMs: number, toMs: number, signal: AbortSignal | null = null): Promise<RuleMomentView> {
+    return this.look({ operation: 'rule_moment', from_ms: fromMs, to_ms: toMs }, d.ruleMomentView, signal);
   }
 
   schemas(signal: AbortSignal | null = null): Promise<SchemasView> {

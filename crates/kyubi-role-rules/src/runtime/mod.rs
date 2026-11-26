@@ -1,9 +1,11 @@
 //! The rules runtime host: approved, running rules run against the site's sealed readings.
+mod formulas;
 mod host;
 pub(crate) mod live;
 mod model;
 pub(crate) mod plans;
 pub(crate) mod standby;
+pub(crate) mod trial;
 
 pub(crate) use host::Host;
 
@@ -20,8 +22,15 @@ pub(crate) struct Settings {
     pub(crate) replay_days: u32,
     /// How much is read back at once and in all.
     pub(crate) reads: Reads,
+    /// A rule version's stored tests; a site file from before them takes the shipped ones.
+    #[serde(default = "shipped_tests")]
+    pub(crate) tests: Tests,
     /// The rules engine's bounds.
     pub(crate) policy: Policy,
+    /// How much promotion exports, checks and receives; a site file from before it takes the
+    /// shipped values.
+    #[serde(default)]
+    pub(crate) promotion: Option<Promotion>,
     /// The file's text, which identifies these settings in what the engine seals.
     #[serde(skip)]
     pub(crate) text: String,
@@ -43,12 +52,51 @@ pub(crate) struct Reads {
     pub(crate) replays_kept: Option<std::num::NonZeroUsize>,
 }
 
+/// How much promotion handles at once.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Promotion {
+    /// Definition files exported, checked or compared in one go, at most.
+    pub(crate) files: std::num::NonZeroUsize,
+    /// Bytes exported in one go, at most.
+    pub(crate) bytes: std::num::NonZeroUsize,
+    /// Versions offered by central that may wait on this site for a decision, at most.
+    pub(crate) waiting_from_central: std::num::NonZeroUsize,
+}
+
+/// The promotion bounds of [`settings`], else the shipped ones.
+pub(crate) fn promotion(config: &Path) -> Promotion {
+    #[expect(clippy::expect_used, reason = "the shipped file is checked by a test")]
+    settings(config)
+        .promotion
+        .or(Settings::shipped().promotion)
+        .expect("the shipped promotion bounds")
+}
+
 impl Reads {
     /// One page, as the log readers take it.
     pub(crate) fn page(self) -> kyubi_core::Limit {
         #[expect(clippy::expect_used, reason = "a nonzero u32 is always a valid page")]
         kyubi_core::Limit::new(self.page_records.get()).expect("a nonzero page")
     }
+}
+
+/// The bounds on a rule version's stored tests.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Tests {
+    /// Tests one version keeps, at most.
+    pub(crate) cases: usize,
+    /// Readings one test holds, at most.
+    pub(crate) readings_per_case: usize,
+    /// Readings copied from a real moment at once, at most.
+    pub(crate) moment_readings: usize,
+    /// The longest real moment that is copied, in milliseconds.
+    pub(crate) moment_ms: i64,
+}
+
+fn shipped_tests() -> Tests {
+    Settings::shipped().tests
 }
 
 /// The site's settings, else the shipped ones, for a reader that must not fail on them. A site

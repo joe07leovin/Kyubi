@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import type { DestinationView, SourcesView } from '../api/types';
+import { en } from '../strings/en';
+import { sources } from '../test/samples';
+import { NEXO_SETUP_HREF, siteFlow, type NexoLink } from './site';
+
+const AT = sources.at_ms;
+const STALE = 60_000;
+const output = (id: string, state: string | null, cause: string | null = null): DestinationView => ({ id, profile: { adapter: 'example-webhook', version: '1', protocol: 'Webhook', address: 'example.test', tags: 0, enabled: true, presentation: null }, state, cause, at_ms: AT, backlog: 0 });
+const view = (outputs: readonly DestinationView[]): SourcesView => ({ ...sources, overview: { ...sources.overview, outputs } });
+
+describe('siteFlow, all sites', () => {
+  it('without a Nexo: site → its Kyubi box → its outputs; the Nexo column stays, not set up, with nothing through it', () => {
+    const flow = siteFlow(view([output('test-db', 'up')]), 'sites', AT, STALE);
+    expect(flow.columns.map((c) => c.title)).toEqual([en.r2.sites, en.r2.boxes, en.r2.nexo, en.r2.outputs]);
+    const nexo = flow.columns[2]?.nodes ?? [];
+    expect(nexo).toHaveLength(1);
+    expect(nexo[0]?.state).toBe('not_set_up');
+    expect(nexo[0]?.action).toEqual({ label: en.r2.nexoSetUp, href: NEXO_SETUP_HREF });
+    expect(flow.links.map((l) => [l.from, l.to])).toEqual([['site:plant', 'edge:edge'], ['edge:edge', 'output:test-db']]);
+    // Data never skips a box, and nothing goes through a Nexo that is not there.
+    expect(flow.links.some((l) => l.from === 'site:plant' && l.to.startsWith('output:'))).toBe(false);
+    expect(flow.links.some((l) => l.from === nexo[0]?.id || l.to === nexo[0]?.id)).toBe(false);
+  });
+
+  it('with a Nexo: the box sends to it and enterprise outputs leave from the Nexo', () => {
+    const link: NexoLink = { id: 'group', name: 'Group', state: 'ok', outputs: [output('lake', 'up')] };
+    const flow = siteFlow(view([output('test-db', 'up')]), 'sites', AT, STALE, link);
+    expect(flow.columns[2]?.nodes.map((n) => n.id)).toEqual(['nexo:group']);
+    expect(flow.columns[3]?.nodes.map((n) => n.id)).toEqual(['output:test-db', 'nexo-output:lake']);
+    expect(flow.links.map((l) => [l.from, l.to])).toEqual([
+      ['site:plant', 'edge:edge'], ['edge:edge', 'output:test-db'], ['edge:edge', 'nexo:group'], ['nexo:group', 'nexo-output:lake'],
+    ]);
+  });
+
+  it('one output stopped: its link from the box is broken, the others are not, and the site needs attention', () => {
+    const flow = siteFlow(view([output('test-db', 'down', 'refused'), output('lake', 'up')]), 'sites', AT, STALE);
+    const states = Object.fromEntries(flow.links.map((l) => [l.to, l.state]));
+    expect(states['output:test-db']).toBe('broken');
+    expect(states['output:lake']).not.toBe('broken');
+    expect(flow.columns[0]?.nodes[0]?.state).toBe('warning');
+  });
+});

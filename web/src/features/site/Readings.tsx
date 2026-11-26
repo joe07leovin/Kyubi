@@ -100,6 +100,9 @@ export function Readings({ source }: { readonly source: string }) {
     <Panel title={s.readings}>
       <Show state={state}>
         {(view, at) => {
+          if (view.replaying !== null) {
+            return <EmptyState text={s.readingsReplaying(view.replaying.read, view.replaying.of)} />;
+          }
           if (view.page.items.length === 0) {
             return <EmptyState text={s.readingsEmpty} />;
           }

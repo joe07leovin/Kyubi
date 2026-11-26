@@ -42,6 +42,7 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
             label: "Inert fixture".into(),
             description: "Not a driver qualification".into(),
             fields: vec![SetupField {
+                essential: None,
                 draft: None,
                 id: "endpoint".into(),
                 label: "Endpoint".into(),
@@ -363,6 +364,7 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
     manifest.format_version = kyubi_adapter_contract::adapter::CREDENTIAL_PACKAGE_VERSION;
     manifest.contract = "source-v4".into();
     manifest.setup.fields.push(SetupField {
+        essential: None,
         draft: None,
         id: "token".into(),
         label: "Token reference".into(),
@@ -807,7 +809,7 @@ fn installed_destination_uses_existing_review_test_apply_and_export_without_engi
             &["test", candidate.to_str().unwrap(), "--trust-runtime"],
             true
         )
-        .contains("Destination destination: settings valid, not connected")
+        .contains("Destination destination: connected;")
     );
     assert!(
         !root.join("raw").exists(),

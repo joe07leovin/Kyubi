@@ -22,6 +22,7 @@ pub mod error;
 mod file_read;
 pub mod format;
 pub mod frame;
+pub mod frozen;
 pub mod fs_kind;
 pub mod header;
 pub mod manifest;
@@ -35,6 +36,7 @@ pub mod storage;
 pub mod tail;
 #[cfg(feature = "test-support")]
 pub mod testing;
+pub mod verified;
 pub mod writer;
 
 pub use acked::{AckedHead, write_acked_head};
@@ -52,4 +54,5 @@ pub use recovery::{
 };
 pub use segment::{Open, Sealed, Segment};
 pub use storage::{LockGuard, OsStorage, Storage, StorageFile};
+pub use verified::Verified;
 pub use writer::{Importing, Mode, Published, Sealing, WalWriter};

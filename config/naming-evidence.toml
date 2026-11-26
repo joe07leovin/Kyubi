@@ -24,6 +24,9 @@ range_margin = 0.5
 # accepted with the others in one step. Absent: the pattern pack's high mark (0.8 in process).
 [confirm]
 # sure_at = 0.8
+# The evidence kind a placing by the naming pattern a person confirmed carries when they name
+# none (Site › Tags, Place); one of the pattern pack's kinds.
+placing = "naming-pattern"
 # One confirmation is sealed in parts of at most tags_per_part tags, at most max_parts parts;
 # a device, address or group label is at most text_bytes long. A larger group is refused.
 tags_per_part = 2048

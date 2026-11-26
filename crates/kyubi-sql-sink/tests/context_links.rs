@@ -94,17 +94,70 @@ fn a_confirmed_feeds_link_is_a_row_of_the_flow_table_and_an_undeclared_one_is_no
         snapshot.things
     );
     let (pump, tank) = (node_identity(&paths[0]), node_identity(&paths[1]));
-    assert_eq!(flows[0].fields["from"].as_deref(), Some(pump.as_str()));
-    assert_eq!(flows[0].fields["to"].as_deref(), Some(tank.as_str()));
+    assert_eq!(flows[0].fields["upstream"].as_deref(), Some(pump.as_str()));
+    assert_eq!(
+        flows[0].fields["downstream"].as_deref(),
+        Some(tank.as_str())
+    );
     // The SQL output's derived layout has a flow table, and the link is its row.
     let layout = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
     let tables = layout.project(&snapshot.schema).unwrap().context;
     let table = tables.iter().find(|t| t.entity == "flow").unwrap();
-    assert_eq!(table.references["from"], "asset");
+    assert_eq!(table.references["upstream"], "asset");
     let documents =
         kyubi_sql_sink::context_layout::documents(&tables, "fixture", &snapshot).unwrap();
     let held = documents[&table.document].as_array().unwrap();
     assert_eq!(held.len(), 1);
     let text = serde_json::to_string(&held[0]).unwrap();
     assert!(text.contains(&pump) && text.contains(&tank), "{text}");
+}
+
+/// Words every SQL dialect reserves; a column named so breaks a SQL output's table.
+const SQL_WORDS: [&str; 24] = [
+    "all",
+    "and",
+    "as",
+    "by",
+    "check",
+    "column",
+    "create",
+    "default",
+    "from",
+    "group",
+    "in",
+    "index",
+    "key",
+    "not",
+    "null",
+    "or",
+    "order",
+    "primary",
+    "references",
+    "select",
+    "table",
+    "to",
+    "user",
+    "where",
+];
+
+#[test]
+fn no_shipped_schema_pack_names_a_column_with_a_sql_word() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema");
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "toml") {
+            continue;
+        }
+        let pack: kyubi_context::schema_pack::SchemaPack =
+            toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        for (entity, definition) in &pack.shape {
+            for attribute in definition.attributes.keys() {
+                assert!(
+                    !SQL_WORDS.contains(&attribute.to_ascii_lowercase().as_str()),
+                    "{}: {entity}.{attribute} is a SQL word",
+                    path.display()
+                );
+            }
+        }
+    }
 }

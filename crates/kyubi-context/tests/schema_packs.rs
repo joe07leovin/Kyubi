@@ -383,3 +383,108 @@ fn presentation_cannot_reference_missing_fields_or_overwrite_source_identity() {
         );
     }
 }
+
+/// ISA-95's enterprise and process unit are optional levels: a machine named straight under its
+/// area (EXAMPLE values) resolves without them, and they are left out of the topic with their
+/// separators; a required level still refuses.
+#[test]
+fn optional_levels_are_left_out_of_the_path_and_topic() {
+    use kyubi_context_contract::context::ContextResolver as _;
+    let engine = catalog().select(&selection("isa95")).unwrap();
+    let mut fields = std::collections::BTreeMap::from([
+        ("site".to_owned(), "Example Plant".to_owned()),
+        ("area".to_owned(), "AREA3".to_owned()),
+        ("equipment".to_owned(), "DEV1".to_owned()),
+        ("signal".to_owned(), "frequency".to_owned()),
+    ]);
+    let resolved = engine.resolve(&fields, "raw").unwrap();
+    assert!(!resolved.topic.contains("//") && !resolved.topic.starts_with('/'));
+    assert_eq!(resolved.topic.matches('/').count(), 3, "{}", resolved.topic);
+    fields.insert("unit".into(), "U200".into());
+    let with_unit = engine.resolve(&fields, "raw").unwrap();
+    assert_eq!(
+        with_unit.topic.matches('/').count(),
+        4,
+        "{}",
+        with_unit.topic
+    );
+    fields.remove("area");
+    assert!(engine.resolve(&fields, "raw").is_err());
+}
+
+#[test]
+fn the_signed_site_name_is_the_default_of_the_packs_site_field() {
+    let named = catalog()
+        .select(&Selection {
+            packs: vec!["isa95".into()],
+            defaults: [("site".into(), " Porto Plant ".into())].into(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(named.site_name(), Some("Porto Plant"));
+    // Not named (or named only with spaces), and no pack at all: no name, never the box id.
+    assert_eq!(
+        catalog().select(&selection("isa95")).unwrap().site_name(),
+        None
+    );
+    let blank = catalog()
+        .select(&Selection {
+            packs: vec!["isa95".into()],
+            defaults: [("site".into(), "  ".into())].into(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(blank.site_name(), None);
+    assert_eq!(Engine::empty(budget()).site_name(), None);
+}
+
+/// The cloud walk's rows as the approved mapping keeps them: placed in Site › Tags (area,
+/// equipment and signal as proposed) and confirmed by a person. The proposal taken stays recorded
+/// as `guessed` (for learning), and the mapping holds no other mark of the person's decision.
+#[test]
+fn a_tag_confirmed_where_kyubi_proposed_it_is_in_the_plant_model() {
+    let engine = catalog().select(&selection("isa95")).unwrap();
+    let channel = channel("Group/SiteA/PLC1/AREA3/DEV1/PV");
+    let mut row = RawMappingRow {
+        device: "d".into(),
+        address: "Group/SiteA/PLC1/AREA3/DEV1/PV".into(),
+        status: "confirmed".into(),
+        guessed: "area=AREA3;equipment=DEV1;signal=pv;signal_property=voltage".into(),
+        ..Default::default()
+    };
+    for (column, value) in [
+        ("site", "Example Plant"),
+        ("area", "AREA3"),
+        ("equipment", "DEV1"),
+        ("signal", "pv"),
+        ("signal_property", "voltage"),
+    ] {
+        row.set_cell(column, value.into());
+    }
+    let build = |row: &RawMappingRow| {
+        kyubi_context::context_mapping::snapshot(
+            &engine,
+            std::slice::from_ref(&channel),
+            std::slice::from_ref(row),
+            "v".into(),
+            1000,
+        )
+        .unwrap()
+    };
+    let snapshot = build(&row);
+    let rows = snapshot.rows();
+    let point = rows.iter().find(|r| r.entity == "point");
+    assert!(point.is_some(), "{rows:?}");
+    assert!(
+        rows.iter().filter(|r| r.entity == "asset").count() >= 2,
+        "{rows:?}"
+    );
+    // The meaning Kyubi guessed and nobody changed stays unknown.
+    assert_eq!(
+        point.unwrap().fields.get("measure").cloned().flatten(),
+        None
+    );
+    // Not confirmed: nothing.
+    row.status = "suggested".into();
+    assert!(build(&row).rows().is_empty());
+}

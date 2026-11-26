@@ -5,7 +5,7 @@ import type { SetupField } from '../../api/types';
 import { en } from '../../strings/en';
 import { DurationField, durationMillis } from './ConnectionStep';
 
-const field: SetupField = { id: 'delay', label: 'Poll delay', help: '', required: true, max_bytes: 64,
+const field: SetupField = { id: 'delay', label: 'Poll delay', help: '', required: true, essential: null, max_bytes: 64,
   default: '1000', draft: null, kind: { type: 'unsigned', unit: 'ms', min: 1, max: 5000 } };
 
 it('keeps decimal typing and pasting intact while previewing the effective milliseconds', async () => {

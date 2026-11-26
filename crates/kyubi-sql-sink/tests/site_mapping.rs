@@ -420,6 +420,7 @@ async fn append_only_removal_is_a_tombstone_and_equal_times_require_ordering() {
     simultaneous.transition(Some(&previous)).unwrap();
     let row = kyubi_sql_sink::Row {
         site: log.edge.to_string(),
+        site_name: None,
         log_name: log.to_string(),
         log: "fixture".into(),
         position: "7".into(),

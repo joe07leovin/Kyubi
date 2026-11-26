@@ -138,6 +138,18 @@ pub struct SetupField {
     /// like a typed value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft: Option<String>,
+    /// Shown first where a person sets the connection up (what it reaches, who it is, what it
+    /// reads); the rest fold under Advanced with their defaults. Absent: see [`Self::is_essential`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub essential: Option<bool>,
+}
+impl SetupField {
+    /// Whether the field is shown first: as the package marks it, else when a person must give
+    /// it (required, no default).
+    pub fn is_essential(&self) -> bool {
+        self.essential
+            .unwrap_or(self.required && self.default.is_none())
+    }
 }
 /// How a running package takes one field's new value, never by a restart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,6 +159,16 @@ pub enum SettingsApply {
     Live,
     /// Drain, reconnect on the same process, resume; nothing admitted is lost.
     Reconnect,
+}
+impl SetupAdapter {
+    /// The same declaration with every field's "shown first" settled (the package's mark, else
+    /// the rule), as the screens receive it: the rule is applied in one place.
+    pub fn with_essentials(mut self) -> Self {
+        for field in &mut self.fields {
+            field.essential = Some(field.is_essential());
+        }
+        self
+    }
 }
 impl SetupAdapter {
     /// What applying `next` over `current` needs: `Ok(None)` when nothing

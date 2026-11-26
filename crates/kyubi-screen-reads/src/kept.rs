@@ -47,6 +47,16 @@ pub struct Account {
     pub check: Check,
 }
 
+/// The account as kept between starts.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedKept {
+    records: u64,
+    by_code: Vec<u64>,
+    head: Option<(u64, [u8; 32])>,
+    from: Option<u64>,
+    broken: Option<(u64, String)>,
+}
+
 /// The log account read side.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kept {
@@ -69,6 +79,41 @@ impl Kept {
             from: None,
             broken: None,
         }
+    }
+
+    /// What a later start resumes from instead of reading the log again (audit N11).
+    pub fn save(&self) -> Vec<u8> {
+        let saved = SavedKept {
+            records: self.records,
+            by_code: self.by_code.clone(),
+            head: self.head.map(|h| (h.id().get(), *h.hash().as_bytes())),
+            from: self.from,
+            broken: self.broken.clone(),
+        };
+        serde_json::to_vec(&saved).unwrap_or_default()
+    }
+
+    /// Take up what [`Kept::save`] kept. False (and nothing changed) for anything else.
+    pub fn resume(&mut self, saved: &[u8]) -> bool {
+        let Ok(saved) = serde_json::from_slice::<SavedKept>(saved) else {
+            return false;
+        };
+        if saved.by_code.len() != self.by_code.len() {
+            return false;
+        }
+        let head = match saved.head {
+            Some((id, hash)) => match SeqId::new(id) {
+                Ok(id) => Some(ChainHead::new(id, kyubi_core::Hash32::from_bytes(hash))),
+                Err(_) => return false,
+            },
+            None => None,
+        };
+        self.records = saved.records;
+        self.by_code = saved.by_code;
+        self.head = head;
+        self.from = saved.from;
+        self.broken = saved.broken;
+        true
     }
 
     /// The account now.

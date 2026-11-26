@@ -96,6 +96,14 @@ pub struct SiteRule {
     /// Declared destination and value.
     pub means: RuleMeans,
 }
+/// The levels of a slash-separated address.
+fn split_levels(address: &str) -> Vec<String> {
+    address
+        .split('/')
+        .filter(|level| !level.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
 /// Split source names on structural separators.
 pub fn split_tag(text: &str) -> Vec<String> {
     text.split(['/', '.', '_', '-', ' '])
@@ -188,21 +196,21 @@ pub struct Prefill<'a> {
 fn words(name: &str) -> Vec<String> {
     let mut out = Vec::new();
     for token in split_tag(name) {
-        let mut word = String::new();
-        let mut previous: Option<char> = None;
-        for c in token.chars() {
-            let boundary = previous.is_some_and(|p| {
-                (p.is_ascii_lowercase() && c.is_ascii_uppercase())
-                    || (p.is_ascii_alphabetic() != c.is_ascii_alphabetic())
-            });
-            if boundary && !word.is_empty() {
-                out.push(std::mem::take(&mut word));
+        for part in crate::mapping_ontology::camel_split(&token) {
+            let mut word = String::new();
+            let mut previous: Option<char> = None;
+            for c in part.chars() {
+                if previous.is_some_and(|p| p.is_ascii_alphabetic() != c.is_ascii_alphabetic())
+                    && !word.is_empty()
+                {
+                    out.push(std::mem::take(&mut word));
+                }
+                word.push(c.to_ascii_lowercase());
+                previous = Some(c);
             }
-            word.push(c.to_ascii_lowercase());
-            previous = Some(c);
-        }
-        if !word.is_empty() {
-            out.push(word);
+            if !word.is_empty() {
+                out.push(word);
+            }
         }
     }
     out
@@ -425,14 +433,20 @@ impl<'a> Prefill<'a> {
         }
         let names: Vec<&str> = names.iter().map(AsRef::as_ref).collect();
         let own = names.last().copied().unwrap_or(tag_name);
+        let parent = names.iter().rev().nth(1).copied().unwrap_or_default();
+        let signal = crate::mapping_suggest::strip_parent_prefix(own, parent).unwrap_or(own);
         let t = &naming.data().targets;
         let mut guess = base;
         let mut object_found = false;
         let mut used = Vec::new();
         let mut coded_measure: Option<String> = None;
+        // An instrument tag is the point's own name or its parent's (`FIC101/PV`); a level
+        // further up (`AREA3`, `PLC1`) or one the path already proposed is not one.
+        let levels: Vec<String> = guess.cells.values().cloned().collect();
         for (depth, name) in names.iter().rev().enumerate() {
             let tokens = split_tag(name);
             if guess.cell(&t.code).is_empty()
+                && (depth == 0 || (depth == 1 && !levels.iter().any(|level| level == name)))
                 && let Some((tag, property, span)) = self.code_in(&tokens)
             {
                 guess.set(&t.code, tag);
@@ -531,8 +545,8 @@ impl<'a> Prefill<'a> {
             guess.set(&t.member, property);
         }
         if guess.cell(&t.property).is_empty()
-            && let Some(found) = self.ontology.suggest_property(uom, own).or_else(|| {
-                split_tag(own)
+            && let Some(found) = self.ontology.suggest_property(uom, signal).or_else(|| {
+                split_tag(signal)
                     .iter()
                     .find_map(|token| self.ontology.suggest_property(None, token))
             })
@@ -541,7 +555,7 @@ impl<'a> Prefill<'a> {
         }
         if guess.cell(&t.code).is_empty()
             && let Some(chosen) =
-                self.weighed_measure(guess.cell(&t.class), uom, own, coded_measure)
+                self.weighed_measure(guess.cell(&t.class), uom, signal, coded_measure)
         {
             guess.set(&t.property, chosen);
         }
@@ -618,6 +632,17 @@ impl<'a> Prefill<'a> {
             return;
         }
         let t = &naming.data().targets;
+        // No browse path (a point offered before its source was browsed, a Sparkplug metric
+        // without a birth): the levels of its slash-separated address.
+        let path: Vec<String> = if variable.path.is_empty() && variable.node.contains('/') {
+            split_levels(&variable.node)
+        } else {
+            variable.path.clone()
+        };
+        let variable = &kyubi_adapter_contract::discovery::BrowseVariable {
+            path,
+            ..variable.clone()
+        };
         let parts = crate::mapping_suggest::suggest_parts(
             &variable.path,
             self.schema.segment_limit().unwrap_or(usize::MAX),
@@ -643,6 +668,7 @@ impl<'a> Prefill<'a> {
             .checked_sub(2)
             .map_or("", |i| variable.path[i].as_str());
         let own = variable.path.last().map_or("", String::as_str);
+        let own = crate::mapping_suggest::strip_parent_prefix(own, parent).unwrap_or(own);
         base.set(
             &t.class,
             self.ontology
@@ -670,6 +696,23 @@ impl<'a> Prefill<'a> {
             },
         )
         .to_owned();
+        // No unit given or read: the one unit the dictionary has for the property (frequency
+        // is measured in Hz); a property with several units (weight: kg, g, t) gets none.
+        let unit = if unit.is_empty() {
+            let measures: Vec<&str> = self
+                .ontology
+                .units()
+                .iter()
+                .filter(|u| u.measures.as_deref() == Some(guess.cell(&t.property)))
+                .map(|u| u.code.as_str())
+                .collect();
+            match measures.as_slice() {
+                [only] if !guess.cell(&t.property).is_empty() => (*only).to_owned(),
+                _ => unit,
+            }
+        } else {
+            unit
+        };
         guess.set(&t.units, unit);
         for field in &naming.data().fields {
             row.set_cell(&field.name, guess.cell(&field.name).to_owned());

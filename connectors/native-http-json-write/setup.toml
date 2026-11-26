@@ -5,6 +5,7 @@ actions = []
 
 [[fields]]
 id = "profile"
+essential = true
 label = "Write profile"
 help = "The write profile file (JSON) of the business system: its actions, fields and where the new id is"
 required = true
@@ -14,6 +15,7 @@ type = "text"
 
 [[fields]]
 id = "connect_timeout_ms"
+essential = false
 label = "Connect within"
 help = "How long reaching the business system may take; not reached in time, nothing was sent. Below 'Answer within' and the point's write time"
 required = false
@@ -27,6 +29,7 @@ unit = "ms"
 
 [[fields]]
 id = "timeout_ms"
+essential = false
 label = "Answer within"
 help = "How long the business system may take to answer; without an answer the write is uncertain and never resent"
 required = false

@@ -123,3 +123,23 @@ async fn a_rebuild_from_the_log_equals_the_account_built_while_it_ran() {
     assert_eq!(live.account().records, 770);
     assert_eq!(live.account().check, Check::Holds { from: 1 });
 }
+
+#[test]
+fn a_kept_account_resumes_to_what_reading_everything_gives() {
+    // Audit N11: a start takes up the kept account and checks the chain from where it stood.
+    let all = sealed(50);
+    let mut whole = Kept::new(log());
+    let mut first = Kept::new(log());
+    for e in &all[..20] {
+        whole.feed(e);
+        first.feed(e);
+    }
+    let mut resumed = Kept::new(log());
+    assert!(resumed.resume(&first.save()));
+    for e in &all[20..] {
+        whole.feed(e);
+        resumed.feed(e);
+    }
+    assert_eq!(resumed, whole);
+    assert!(!Kept::new(log()).resume(b"not an account"));
+}

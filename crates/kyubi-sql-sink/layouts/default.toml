@@ -130,3 +130,14 @@ sql_type = "identity_log"
 json_scope = ""
 influx_name = "site"
 tag = true
+
+# The box's site id, sealed with the record; `site` above carries the site's signed name.
+[[column]]
+name = "box"
+field = "box"
+type = "text"
+sql_type = "short_text"
+json_scope = ""
+influx_name = "box"
+tag = true
+added = true
