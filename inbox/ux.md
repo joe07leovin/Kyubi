@@ -28,3 +28,6 @@
 
 ## 2026-11-26 09:45 COMPLETE main-work/ux-sign-in 055aabcf
 - Includes current main and the DOM iteration fix for the Cypress lint failure. Queued on the mini.
+
+## 2026-11-26 09:46 COMPLETE main-work/ux-source-connect 87753de3
+- Preserve the open settings panel when an asynchronous add finishes. The delayed-add regression is queued on the mini.
