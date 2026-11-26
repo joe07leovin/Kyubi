@@ -81,3 +81,6 @@ Windows cargo check --locked --all-targets -p kyubi-role-rules passed. The branc
 
 ## 2026-11-26 00:28 START database baseline check/m1-database-red
 Baseline regression checks the rules capability on the installed PostgreSQL sink manifest. The collector currently filters it out when attaching outputs to the rules log. Queued on the mini. Slice 1 implementation 0c0ca844 is also queued.
+
+## 2026-11-26 00:34 COMPLETE main-work/m1-rules-database c21f8f04
+Queued on the mini. Implements slices 1 and 2: five Ask sentence fixtures, independently approved on simulator records; SQL profiles declare rules evidence, and `rules replay --until-ms` checks recorded ticks against the sealed log. The seven-day regression compares replayed bytes with a reopened SQLite database, checks idempotent redelivery and rejects a conflicting row. Windows cargo check --locked --all-targets -p native-postgres -p kyubi-role-rules passed. Mini pass/fail evidence and speed measurements are outstanding.
