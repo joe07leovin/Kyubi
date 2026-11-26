@@ -217,3 +217,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base origin/main, 128 crates, head bb9d625d
 - Five-branch train, rehearsal tip only. First panic was shape::tests::pack_only_extra_things_relations_and_attributes_project_confirmed_values at crates/kyubi-context/src/shape.rs:301:9. That file is outside the Hashi diff. The train result does not identify the responsible branch.
 - The mini mirror still resolves Hashi to 9de45f5a. GitHub tip 46ca4bf4 is queued for its own check after the next mirror sync.
+
+## 2026-11-26 VERIFIED main-work/hashi-cross-site-rule 9de45f5a
+- The mini's individual rerun of the rehearsal candidate exited 0 in 19.1 minutes.
+- AFFECTED RUN PASSED: base origin/main, 128 crates, head b59b86f2
+- The submitted live-evaluation and pickup tip 46ca4bf4 remains queued. The Sato/Hashi rename is held for the audit branches per the 20:35 NEXT.
