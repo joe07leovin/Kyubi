@@ -134,3 +134,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 14:04 COMPLETE main-work/parquet-output b8162783
 - Merged current origin/main 23f2d429 and regenerated the conflicting Cargo.lock entries from the merged manifests. Windows cargo check, formatting and Clippy with warnings denied passed for the Parquet changes.
 - Queued on the mini in the slot released by the verified lease repair. N10 retains the other slot.
+
+## 2026-11-26 14:19 COMPLETE main-work/lease-deadline-under-load 356de56a
+- Includes current main 23f2d429. Windows formatting, cargo check and Clippy with warnings denied passed for the lease and broker crates. The parallel nextest run covered all three lease scenarios 20 times each and passed the broker partition test.
+- AFFECTED RUN PASSED: base origin/main, 5 crates, head 356de56a
