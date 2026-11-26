@@ -142,3 +142,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 15:04 Mini train result for main-work/parquet-output b8162783
 - AFFECTED RUN FAILED: base origin/main, 128 crates, head db4708c1
 - The combined train failed in kyubi-host update download tests. First panic at crates/kyubi-host/src/update/fetch_tests.rs:261:89, "no entry found for key". The runner started checking the members individually. Parquet remains queued pending its own result.
+
+## 2026-11-26 15:34 VERIFIED main-work/parquet-output b8162783
+- Individual mini result for b8162783: exit=0, 19.0 minutes. The runner tested merge head 6a2a87ed.
+- AFFECTED RUN PASSED: base origin/main, 128 crates, head 6a2a87ed
