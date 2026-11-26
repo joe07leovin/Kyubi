@@ -28,3 +28,8 @@
   native-postgres conformance 79.5 -> 43.7 s | native-sqlserver 65.5 -> 18.5 | native-influxdb 64.7 -> 25.1 | native-webhook 59.5 -> 19.3 | native-mysql 55.4 -> 30.5 | kyubi-kafka conformance 47.7 -> 20.3 | kyubi-mqtt installed 46.9 -> 30.0 | template-sink 21.5 -> 15.0 | template-business 14.6 -> 1.4 | the other 23 programs 79.8 -> 46.0 | all 32 installed/conformance programs 534.9 -> 249.8 s
 - AFFECTED RUN PASSED: base origin/main, 122 crates, head 21097aa3 (nextest: 3149 tests run, 3149 passed, 57 skipped, 343 s; doctests ok)
 - Queued on the mini (nextest 0.9.152 there).
+
+## 2026-11-26 COMPLETE main-work/n06-job-admission 769dc6cf
+- Merged origin/main into the branch. The one conflict was front_door_tests.rs: main's PLC-file screen tests and the N06 tests were both added at the end of the file, and both are kept. change.ts merged cleanly with main's progress reason.
+- AFFECTED RUN FAILED: base origin/main, 2 crates, head 769dc6cf. Only the Cypress step failed: its binary cannot be downloaded here. fmt, clippy, architecture, tests (kyubi-bin, kyubi-role-screen) and web typecheck, lint, build and vitest (378 passed) are ok.
+- Still queued on the mini (main-work/n06-job-admission in queue/core-split.txt): the new head re-runs there, Cypress included.
