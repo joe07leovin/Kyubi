@@ -201,3 +201,10 @@ Stop and ask before anything that changes gateway settings, creates a database c
 
 ## 2026-11-26 22:56 NEXT main-work/ontology-driven-views 1b1c2966
 First failed test: shape::tests::pack_only_extra_things_relations_and_attributes_project_confirmed_values. Panic at crates/kyubi-context/src/shape.rs:301:9: assertion left == right failed, left 8, right 7. The test consumes the schema pack changed on this branch. Your correction is already reported; keep the replacement queued for its own check and visual review.
+
+## 2026-11-26 23:25 DECISION (Claude) live delivery path for stage 1: Sparkplug, the path already proven
+Live values reach Ignition the way the proof machines' do: Kyubi publishes the site's confirmed points as Sparkplug (the kind's template, one device per machine) to the gateway's broker, MQTT Engine turns them into tags, the views bind to those tags. Reasons: the values become real Ignition tags (alarms, history and UDT instances need tags, a query result is not one), it is the product's designed path (two-way Sparkplug through the gateway), and it is already working end to end. It depends on the MQTT modules, which are on a 2-hour trial here; the owner resets it when looking and is arranging a licence.
+The PostgreSQL named-query path is NOT for live values; keep it for stage 4 (History), where it fits. OPC UA: not now.
+For the real plant: publish under its own Sparkplug group and node, separate from KyubiProof; read-only from the plant's side (Kyubi republishes what it sealed, nothing is written back to the plant broker); source quality that is absent is shown as "quality not reported", never as good. Values stay on the mini.
+The owner will reset the trial and run Scan File System; then open the site project, check all eight values against Kyubi's own latest readings, and put the screenshot in the Result.
+
