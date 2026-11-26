@@ -1,0 +1,14 @@
+namespace = "cip"
+runtime_threads = 2
+frame_bytes = 4096
+timeout_ms = 3000
+poll_ms = 100
+channels = 4096
+pending = 8192
+# Requests in one Multiple Service Packet, at most; and its reply size, bytes.
+services_per_packet = 20
+packet_bytes = 480
+# Multiple Service Packets per poll, at most: the load a poll puts on the controller.
+packets_per_poll = 16
+# Tags one browse may list.
+browse_tags = 20000

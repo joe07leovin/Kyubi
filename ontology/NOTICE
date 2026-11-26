@@ -1,0 +1,43 @@
+ONT-001 seed data attribution
+
+DEXPI Initiative, DEXPI Specification 2.0.1. Copyright 2026, DEXPI.
+https://dexpi.org/specification/2.0.1/html/index.html
+QUDT — Quantities, Units, Dimensions and Types, by QUDT.org, release 3.5.4.
+https://qudt.org/3.5.4/vocab/unit
+https://qudt.org/3.5.4/vocab/quantitykind
+Both are licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+Kyubi selected identifiers, hierarchy and composition declarations, quantity
+labels, symbols and links, normalised names, and merged them with local terms.
+The sources are supplied without warranty. No endorsement is implied.
+
+Wikidata contributors, English labels and aliases, CC0 1.0 Universal.
+https://www.wikidata.org/wiki/Wikidata:Copyright
+https://creativecommons.org/publicdomain/zero/1.0/
+Item identifiers and revisions appear in each entry's provenance.
+
+OPC UA Pumps 1.0.0, OPC Foundation MIT License 1.00.
+Copyright (c) 2005-2021 The OPC Foundation, Inc. All rights reserved.
+OPC UA Machinery 1.04.2, MIT.
+Copyright (c) 2026, OPC Federation AISBL.
+https://github.com/OPCFoundation/UA-Nodeset/tree/ed0b821f6a6f1f0c440c442ed95a9146ae8b7f8d
+Kyubi mapped selected type and variable declarations to classes and draft
+signal relationships. The following permission and disclaimer cover both:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

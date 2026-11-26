@@ -100,8 +100,8 @@ impl WalReader {
                 .iter()
                 .try_fold(0u64, |total, segment| total.checked_add(segment.len)),
             head: None,
-            segments: recovered.segments,
-            index: recovered.index,
+            index: crate::writer::open_index(recovered.index, recovered.segments.len()),
+            segments: crate::frozen::Frozen::from_vec(recovered.segments, 1),
             acked: None,
         };
         Self {
@@ -163,9 +163,10 @@ impl WalReader {
         let Some(head) = snapshot.head else {
             return Ok(Vec::new());
         };
-        let Some((_, successors)) = snapshot.segments.split_first() else {
+        if snapshot.segments.is_empty() {
             return Ok(Vec::new());
-        };
+        }
+        let successors = snapshot.segments.iter().skip(1);
         Ok(snapshot
             .segments
             .iter()
@@ -280,6 +281,8 @@ fn refresh(config: &WalConfig, state: &mut Published) -> Result<(), ReadError> {
             }))
         })?;
         let index = state.segments.len();
+        // The segment before this one is closed: frozen with its index entries.
+        state.index.freeze_before(index);
         state.segments.push(SegmentInfo {
             first_id,
             path: path.clone(),
@@ -291,6 +294,7 @@ fn refresh(config: &WalConfig, state: &mut Published) -> Result<(), ReadError> {
             segment: index,
             offset: SEGMENT_HEADER_LEN as u64,
         });
+        state.segments.freeze_all_but(1);
     }
     state.head = Some(head);
     state.acked = Some(head);

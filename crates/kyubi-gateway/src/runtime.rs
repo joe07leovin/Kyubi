@@ -30,6 +30,8 @@ struct Shared {
     coordinator: Arc<Mutex<Coordinator>>,
     observations: Arc<Mutex<Observations>>,
     sender: ResultSender,
+    /// The site's lease, when the box has one: no number, no write.
+    lease: Option<Arc<kyubi_lease::keeper::Keeper>>,
 }
 /// One approved command waiting to be sent, and who approved it (checked again at sending).
 #[derive(Clone)]
@@ -122,6 +124,36 @@ pub(crate) async fn run(
     settings.validate()?;
     let policy = settings.gateway;
     let digest = config.digest()?;
+    // The lease is checked before anything is opened: the margin rule for the longest write
+    // and a witness on a third machine, else this box does not start writing.
+    let lease = match &config.lease {
+        Some(lease) => {
+            let limit = settings
+                .runtime
+                .runtime_input_max_bytes
+                .min(std::num::NonZeroUsize::from(std::num::NonZeroU16::MAX));
+            let resolve = |reference: &str| -> std::result::Result<String, String> {
+                credentials.validate(reference).map_err(|e| e.to_string())?;
+                credentials
+                    .resolve(reference, limit)
+                    .map(|v| v.expose().to_owned())
+                    .map_err(|e| e.to_string())
+            };
+            let longest = config
+                .points
+                .iter()
+                .map(|p| Duration::from_millis(u64::from(p.write_timeout_ms)))
+                .max()
+                .unwrap_or_default();
+            let witness = lease.witness(&resolve).map_err(|e| anyhow!("lease: {e}"))?;
+            Some(Arc::new(
+                lease
+                    .keeper(witness, longest)
+                    .map_err(|e| anyhow!("lease: {e}"))?,
+            ))
+        }
+        None => None,
+    };
     let (username, password) = config.credentials(
         credentials,
         settings
@@ -191,6 +223,7 @@ pub(crate) async fn run(
         coordinator: Arc::new(Mutex::new(coordinator)),
         observations: Arc::new(Mutex::new(observations)),
         sender: packaged.sender(),
+        lease,
     };
     let (stop_tx, stop) = watch::channel(false);
     let (input_tx, mut input_rx) = mpsc::channel(policy.input_queue.get());
@@ -227,6 +260,17 @@ pub(crate) async fn run(
         )));
     }
     let observer = tokio::spawn(observe(shared.clone(), stop.clone()));
+    // The lease is renewed on its own task, joined at the end; at the stop it is given up here.
+    let keeper = shared.lease.clone().map(|keeper| {
+        let mut stopped = stop.clone();
+        tokio::spawn(async move {
+            keeper
+                .run(async move {
+                    let _ = stopped.changed().await;
+                })
+                .await;
+        })
+    });
     println!(
         "READY gateway {} policy {} (local simulator only)",
         shared.config.edge, digest
@@ -257,6 +301,9 @@ pub(crate) async fn run(
         worker.await??;
     }
     observer.await??;
+    if let Some(keeper) = keeper {
+        keeper.await?;
+    }
     transport.await?;
     let coordinator = Arc::try_unwrap(shared.coordinator)
         .map_err(|_| anyhow!("audit still borrowed"))?
@@ -621,9 +668,29 @@ async fn worker(
                     shared
                         .publish(by, job.id.as_str(), Some(receipt), None)
                         .await;
-                    let outcome = tokio::time::timeout(budget.duration(), driver.write(&operation))
-                        .await
-                        .unwrap_or(WriteOutcome::Uncertain);
+                    // Audit N02: a write starts only under a held lease, carrying its generation;
+                    // without one it is not sent at all.
+                    let fenced = match &shared.lease {
+                        Some(lease) => match lease.may_write() {
+                            Some(generation) => {
+                                driver.set_fence(generation);
+                                false
+                            }
+                            None => true,
+                        },
+                        None => false,
+                    };
+                    let outcome = if fenced {
+                        eprintln!(
+                            "{}: not sent: this box does not hold the site's lease",
+                            job.id.as_str()
+                        );
+                        WriteOutcome::NotSent(kyubi_command_contract::write::NotSentReason::Fenced)
+                    } else {
+                        tokio::time::timeout(budget.duration(), driver.write(&operation))
+                            .await
+                            .unwrap_or(WriteOutcome::Uncertain)
+                    };
                     // An id longer than the setting cannot be read back: uncertain, never claimed.
                     let outcome = match outcome {
                         WriteOutcome::Created(id)

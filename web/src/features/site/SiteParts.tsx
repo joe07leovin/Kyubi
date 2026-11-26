@@ -9,6 +9,7 @@ import { Age } from '../../components/Age';
 import { DetailList } from '../../components/DetailList';
 import { EndList, type FlowEnd } from '../../components/SiteFlow';
 import { StatusBadge } from '../../components/StatusBadge';
+import { Truncate } from '../../components/Truncate';
 import { en } from '../../strings/en';
 import { outputEnd, sourceEnd, tone } from './flow';
 import { ReadingList } from './ReadingList';
@@ -82,13 +83,14 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
       <section aria-labelledby="source-now">
         <h3 id="source-now" className="caption">{s.now}</h3>
         <DetailList rows={[
-          { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} /> },
+          { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} ageFirst /> },
           { label: f.received, value: <span className="figure">{en.count(source.received)}</span> },
           ...(source.down_since_ms === null ? [] : [{ label: f.downSince, value: <Age at={source.down_since_ms} now={at} /> }]),
           ...(source.next_try_ms === null ? [] : [{ label: f.nextTry, value: <span className="figure">{en.when(source.next_try_ms, at)}</span> }]),
           ...(flow === undefined ? [] : [
-            { label: f.rate, value: <span className="figure" title={f.rateHelp(flow.window_s)}>{f.rateOver(flow.window_readings, flow.window_s)}</span> },
-            ...(flow.connected_since_ms === null ? [] : [{ label: f.connectedSince, value: <Age at={flow.connected_since_ms} now={at} /> }]),
+            // No rate before the source's first whole second (window_s 0).
+            ...(flow.window_s === 0 ? [] : [{ label: f.rate, value: <span className="figure" title={f.rateHelp(flow.window_s)}>{f.rateOver(flow.window_readings, flow.window_s)}</span> }]),
+            ...(flow.connected_since_ms === null ? [] : [{ label: f.connectedSince, value: <Age at={flow.connected_since_ms} now={at} ageFirst /> }]),
             { label: f.reconnects, value: <span className="figure">{en.count(flow.reconnects_24h)}</span> },
             { label: f.gaps, value: <span className="line"><span className="figure">{en.count(flow.gaps_24h)}</span>{flow.missing_ms_24h === 0 ? null : <span className="help">{f.missingFor(flow.missing_ms_24h)}</span>}</span> },
           ]),
@@ -98,7 +100,7 @@ function Source({ source, end, at }: { readonly source: SourceView; readonly end
         <h3 id="source-plant" className="caption">{s.plant}</h3>
         <DetailList rows={[
           { label: f.protocol, value: p?.protocol ?? null },
-          { label: f.address, value: p?.address == null ? null : <span className="mono">{p.address}</span> },
+          { label: f.address, value: p?.address == null ? null : <Truncate text={p.address} mono /> },
           { label: f.tags, value: <span className="figure">{en.count(p?.tags ?? 0)}</span> },
           { label: f.access, value: f.readOnly },
         ]} />
@@ -133,19 +135,20 @@ export function Outbound({ view, at }: { readonly view: SourcesView; readonly at
 function Output({ output, end, at }: { readonly output: DestinationView; readonly end: FlowEnd; readonly at: number }) {
   const p = output.profile;
   const flow = useFlows()?.outputs.find((x) => x.output === output.id);
+  const delivery = [
+    ...(flow?.acknowledged == null ? [] : [{ label: f.confirmed, value: <span className="figure">{f.record(flow.acknowledged)}</span> }]),
+    ...(output.backlog === null ? [] : [{ label: t.facts.backlog, value: <span className="figure">{en.count(output.backlog)}</span> }]),
+    ...(output.at_ms === null ? [] : [{ label: t.facts.delivered, value: <Age at={output.at_ms} now={at} /> }]),
+    ...(flow?.records_per_second == null ? [] : [{ label: f.sentPerSecond, value: <span className="figure">{f.perSecond(flow.records_per_second)}</span> }]),
+  ];
   return <>
     <Head end={end} />
     {output.cause === null ? null : <p className="field-problem">{output.cause}</p>}
-    <div className="cols3">
-      <section aria-labelledby="output-now">
+    <div className="cols3 output-facts">
+      {delivery.length === 0 ? null : <section aria-labelledby="output-now">
         <h3 id="output-now" className="caption">{s.now}</h3>
-        <DetailList rows={[
-          { label: t.facts.backlog, value: output.backlog === null ? null : <span className="figure">{en.count(output.backlog)}</span> },
-          { label: t.facts.delivered, value: output.at_ms === null ? null : <Age at={output.at_ms} now={at} /> },
-          ...(flow?.records_per_second == null ? [] : [{ label: f.sentPerSecond, value: <span className="figure">{f.perSecond(flow.records_per_second)}</span> }]),
-          ...(flow?.acknowledged == null ? [] : [{ label: f.confirmed, value: <span className="figure">{f.record(flow.acknowledged)}</span> }]),
-        ]} />
-      </section>
+        <DetailList rows={delivery} />
+      </section>}
       <section aria-labelledby="output-other">
         <h3 id="output-other" className="caption">{s.otherSide}</h3>
         <DetailList rows={[

@@ -1,0 +1,50 @@
+-- current tables, one per entity
+SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND table_name LIKE 'kyubi\_evidence\_current\_%' ORDER BY 1
+kyubi_evidence_current_asset_b8967c0b565cbff9
+kyubi_evidence_current_flow_82e7e96058ac6751
+kyubi_evidence_current_part_7499b49fb42ce004
+kyubi_evidence_current_point_5b59f263652c7741
+
+-- the point register
+SELECT count(*) FROM kyubi_evidence_point_register
+5
+
+-- the point register rows
+SELECT * FROM kyubi_evidence_point_register ORDER BY 1, 2 LIMIT 10
+2b8f36bd5033707bd7981dba163580a0f301e2a2698253b46f037c3ad7029951|00bb0609311b9c93cf441e12b472da9c9ac46c23e660bf812161072896229b43
+2b8f36bd5033707bd7981dba163580a0f301e2a2698253b46f037c3ad7029951|52d96dfcc517d58f080aaaf4bf75f6a0d395e6127f821ab13fa126084f77b494
+2b8f36bd5033707bd7981dba163580a0f301e2a2698253b46f037c3ad7029951|5734c9a97ef61dd1e656f954809fa694ef99a68dc02e4943d9c55ee85fdf9784
+2b8f36bd5033707bd7981dba163580a0f301e2a2698253b46f037c3ad7029951|b90885c0c2d28ab23dd6d29e24210b0a28d529261805eb35ed808f2c1a3e4706
+2b8f36bd5033707bd7981dba163580a0f301e2a2698253b46f037c3ad7029951|e42781f0ba317bca888fd031690825fa849625e57ea643c46bc84f1ec20dff44
+
+-- views per kind
+SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'VIEW' AND table_name LIKE 'kyubi\_evidence\_kind\_%' ORDER BY 1
+kyubi_evidence_kind_vessel
+
+-- rows of the kind view kyubi_evidence_kind_vessel
+SELECT * FROM kyubi_evidence_kind_vessel ORDER BY 1, 2 LIMIT 10
+ad95e70c59cbe832fcb6a2e926538d19a2ac8527f5f66ccfb2dee8ee435b2aa6|vessel|ph-vessel|equipment|2b8f36bd5033707bd7981dba163580a0f301e2a2698253b46f037c3ad7029951|1795596075854|be5a924eb186dcc9cd564fb11963208ecd33f1d7cf957596b9f3c35f88ea3e9d
+
+-- FOREIGN KEY constraints
+SELECT conrelid::regclass || ' ' || pg_get_constraintdef(oid) || ' -> ' || confrelid::regclass FROM pg_constraint WHERE contype = 'f' AND connamespace = current_schema()::regnamespace ORDER BY 1
+kyubi_evidence_context_readings FOREIGN KEY (log_id, point_id) REFERENCES kyubi_evidence_point_register(log, id) NOT VALID -> kyubi_evidence_point_register
+kyubi_evidence_current_flow_82e7e96058ac6751 FOREIGN KEY (log, downstream) REFERENCES kyubi_evidence_current_asset_b8967c0b565cbff9(log, id) -> kyubi_evidence_current_asset_b8967c0b565cbff9
+kyubi_evidence_current_flow_82e7e96058ac6751 FOREIGN KEY (log, upstream) REFERENCES kyubi_evidence_current_asset_b8967c0b565cbff9(log, id) -> kyubi_evidence_current_asset_b8967c0b565cbff9
+kyubi_evidence_current_part_7499b49fb42ce004 FOREIGN KEY (log, child) REFERENCES kyubi_evidence_current_asset_b8967c0b565cbff9(log, id) -> kyubi_evidence_current_asset_b8967c0b565cbff9
+kyubi_evidence_current_part_7499b49fb42ce004 FOREIGN KEY (log, parent) REFERENCES kyubi_evidence_current_asset_b8967c0b565cbff9(log, id) -> kyubi_evidence_current_asset_b8967c0b565cbff9
+kyubi_evidence_current_point_5b59f263652c7741 FOREIGN KEY (log, asset) REFERENCES kyubi_evidence_current_asset_b8967c0b565cbff9(log, id) -> kyubi_evidence_current_asset_b8967c0b565cbff9
+kyubi_evidence_current_point_5b59f263652c7741 FOREIGN KEY (log, id) REFERENCES kyubi_evidence_point_register(log, id) -> kyubi_evidence_point_register
+
+-- current asset table
+SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND table_name LIKE 'kyubi\_evidence\_current\_asset\_%' ORDER BY 1
+kyubi_evidence_current_asset_b8967c0b565cbff9
+
+-- placed machines and areas in kyubi_evidence_current_asset_b8967c0b565cbff9
+SELECT level || '|' || coalesce(kind, '-') || '|' || label FROM kyubi_evidence_current_asset_b8967c0b565cbff9 ORDER BY 1
+area|-|area3
+area|-|area5
+equipment|-|dev1
+equipment|-|dev2
+equipment|vessel|ph-vessel
+site|-|example-plant
+

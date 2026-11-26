@@ -24,6 +24,7 @@ actions = []
 
 [[setup.fields]]
 id = "endpoint"
+essential = true
 label = "PLC4X connection URL"
 help = "Driver-owned URL/options. Do not embed credentials. No network request during package review."
 required = true
@@ -33,6 +34,7 @@ type = "text"
 
 [[setup.fields]]
 id = "request_timeout_ms"
+essential = false
 label = "Read request timeout"
 help = "Milliseconds; capture at open. Keep within the Rust host exchange deadline."
 required = true

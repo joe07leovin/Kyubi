@@ -205,6 +205,14 @@ name = "RuleOffer"
 owner = "kyubi-rules-contract"
 logs = ["definitions"]
 
+# The tests a rule version must pass (example readings and what must happen), canonical JSON; its
+# digest is the version's tests_digest. Sealed with the version's proposal.
+[[kind]]
+code = 38
+name = "RuleTests"
+owner = "kyubi-rules-contract"
+logs = ["definitions"]
+
 [[kind]]
 code = 64
 name = "AccessAudit"

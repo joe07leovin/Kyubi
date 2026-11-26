@@ -12,6 +12,9 @@ use std::{
     time::Duration,
 };
 
+/// The guard a settings change runs under: a retained connection draft must already be applied.
+pub use crate::commands::workspace_ui::retained_connection_guard;
+
 /// The current candidate as `connections export` writes it.
 pub fn exported(config: &Path) -> Result<SourceCandidate> {
     let channels = kyubi_collector::workspace::load(config)?;
@@ -585,7 +588,14 @@ pub async fn probe(
                     let root=std::path::absolute(kyubi_collector::state::dir(config).join(kyubi_collector::run_kokonoe::DIR))?;
                     let (host,_)=kyubi_collector::run_kokonoe::host(&edge,launch,credentials,&root,vec![],admission.clone(),owners)?;
                     host.validate().await?;
-                    println!("Destination {id}: settings valid, not connected; no records delivered or progress changed.");
+                    // The same open and version rule the running output uses; nothing delivered.
+                    let versions = host.check(&kyubi_core::LogId::raw(edge.clone())).await?;
+                    let announced = versions
+                        .iter()
+                        .map(|v| format!("{} {}", v.label, v.version.as_deref().unwrap_or("not announced")))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    println!("Destination {id}: connected; {} accepted; no records delivered or progress changed.", if announced.is_empty() { "no version declared".to_owned() } else { announced });
                 }
                 continue;
             }

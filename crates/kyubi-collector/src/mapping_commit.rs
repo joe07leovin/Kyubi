@@ -250,7 +250,45 @@ pub fn commit_inner_checked(
     if let Some(parent) = store.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
-    let _lock = crate::files::lock_destination(store)?;
+    let lock = crate::files::lock_destination(store)?;
+    commit_holding(
+        &lock,
+        schema,
+        store,
+        mapping,
+        rules,
+        edge,
+        change,
+        expected_base,
+        collection,
+        check,
+    )
+}
+
+/// [`commit_inner_checked`] under a lock the caller already holds on `store` (taken before it
+/// read what it reviewed): no gap in which another writer, or a child process that still holds
+/// a copy of the released lock, could come between the review and the write.
+///
+/// # Errors
+/// As [`commit_inner_checked`]; a lock that is not `store`'s is refused.
+#[allow(clippy::too_many_arguments)]
+pub fn commit_holding(
+    lock: &crate::files::DestinationLock,
+    schema: &kyubi_context::mapping_schema::MappingSchema,
+    store: &Path,
+    mapping: &[u8],
+    rules: Option<&[u8]>,
+    edge: &EdgeId,
+    change: MappingChange,
+    expected_base: &str,
+    collection: Option<CollectionCommit<'_>>,
+    check: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<Bundle> {
+    anyhow::ensure!(
+        lock.holds(store),
+        "the lock held is not the lock of {}",
+        store.display()
+    );
     reconcile(store, &mut std::io::sink())?;
     check()?;
     check_base(schema, store, expected_base, mapping)?;
@@ -628,7 +666,7 @@ mod tests {
         assert_eq!(history(&store).len(), count);
         assert!(mapping_bundle::read_marker(&store).unwrap().is_none());
         // The lock lives in commit, so the stale check and activation share it.
-        let _held = crate::files::lock_destination(&store).unwrap();
+        let held = crate::files::lock_destination(&store).unwrap();
         assert!(
             commit(
                 &schema_fixture::schema(),
@@ -640,6 +678,45 @@ mod tests {
                 &head
             )
             .is_err()
+        );
+        // The lock the caller took before it read what it reviewed is used as it is: nothing
+        // is taken again, so no other holder of a copy of it can come in between.
+        let other = store.with_file_name("other.csv");
+        let wrong = crate::files::lock_destination(&other).unwrap();
+        assert!(
+            commit_holding(
+                &wrong,
+                &schema_fixture::schema(),
+                &store,
+                &second,
+                None,
+                &edge(),
+                change("wrong lock.csv", 0),
+                &head,
+                None,
+                || Ok(()),
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("not the lock of")
+        );
+        commit_holding(
+            &held,
+            &schema_fixture::schema(),
+            &store,
+            &second,
+            None,
+            &edge(),
+            change("held.csv", 0),
+            &head,
+            None,
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(
+            history(&store).len(),
+            count + 1,
+            "the held lock's commit is recorded"
         );
     }
 }

@@ -1,0 +1,3 @@
+id = "native-websocket"
+policy = { interval_ms = 100 }
+channels = [{ protocol = { namespace = "websocket" }, address = "room", encoding = "json" }]

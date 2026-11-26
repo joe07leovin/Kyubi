@@ -10,6 +10,8 @@ export default defineConfig({
   allowCypressEnv: false,
   e2e: {
     baseUrl: process.env.KYUBI_WEB_URL ?? 'http://127.0.0.1:9470',
+    // The real-engine walks start their own Kyubi: cypress.real.config.ts (npm run e2e:real).
+    excludeSpecPattern: ['**/*.real.cy.ts', '**/*.walk.cy.ts'],
     supportFile: false,
     video: false,
     screenshotOnRunFailure: true,
@@ -27,7 +29,7 @@ export default defineConfig({
           // Beside its design: in v27, or a design kept at the top of docs/designs (site-tags.html).
           const design = name.slice(0, name.indexOf('.built-'));
           const top = new URL(`../docs/designs/${design}.html`, import.meta.url);
-          const folder = existsSync(top) ? '../docs/designs/' : '../docs/designs/v27/';
+          const folder = design === 'compact-header' ? '../docs/designs/compact-header/' : existsSync(top) ? '../docs/designs/' : '../docs/designs/v27/';
           copyFileSync(details.path, new URL(`${folder}${name}`, import.meta.url));
         }
         return {};

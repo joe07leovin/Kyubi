@@ -604,6 +604,7 @@ pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
             .stopping(store.clone())
             .alarmed(Arc::new(alarms.clone()))
             .observed(watched.clone());
+    let healthy_watched = Arc::new(Watched::default());
     let mut healthy =
         crate::Supervisor::new("healthy".into(), wal.reader().log().clone(), host.clone())
             .stopping(store.clone())
@@ -621,8 +622,12 @@ pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
             broken_store.clone(),
         )
     };
-    let (healthy_store, healthy_host, healthy_fixture) =
-        (store.clone(), host.clone(), fixture.clone());
+    let (healthy_store, healthy_host, healthy_fixture, healthy_seen) = (
+        store.clone(),
+        host.clone(),
+        fixture.clone(),
+        healthy_watched.clone(),
+    );
     let start_healthy = move || {
         ProcessSink::new(
             "healthy".into(),
@@ -631,6 +636,7 @@ pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
             healthy_fixture.clone(),
             healthy_store.clone(),
         )
+        .map(|sink| sink.observed(healthy_seen.clone()))
     };
     let mut broken_log = wal.reader();
     let mut healthy_log = wal.reader();
@@ -677,6 +683,11 @@ pub async fn restarts<F: Fixture + 'static>(fixture: Arc<F>) {
         1,
         "the other destination was never restarted"
     );
+    // A destination that never failed says it is delivering, once (not "not known").
+    assert!(matches!(
+        healthy_watched.states.lock().unwrap().as_slice(),
+        [kyubi_adapter_contract::operations::DestinationState::Delivering]
+    ));
     let healthy_end = healthy_end.unwrap();
     assert!(healthy_end.clean);
     assert_eq!(healthy_end.position.map(SeqId::get), Some(records));

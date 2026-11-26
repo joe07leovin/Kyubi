@@ -42,6 +42,19 @@ Expect a nonzero exit and a cause naming `sample.toml`, `company.toml`, `tank mu
 have level` and `tank must not have level`. No fallback or live configuration
 activation occurs. Restore the good file to continue using this configuration.
 
+## Trace a seed hint to its source
+
+From the repository root, inspect a measurement Kyubi can suggest for a pump:
+
+```powershell
+$seed = Get-Content ontology/ont-001.json -Raw | ConvertFrom-Json
+$pump = $seed.equipment_classes | Where-Object name -eq 'pump'
+$pump.draft_rules | Where-Object target -eq 'ambient-temperature' |
+  Select-Object status, target, @{Name='source'; Expression={$_.provenance.source}}
+```
+
+Expect one row with `draft`, `ambient-temperature` and `Pumps`. The source ID on that rule identifies the variable in the pinned NodeSet. A pump can omit the measurement. The draft creates no mandatory signal or schema constraint. An empty result means this seed has no matching rule.
+
 ## A setpoint is different from a reading
 
 The offline simulator lists contain one tag each. They supply independent truth

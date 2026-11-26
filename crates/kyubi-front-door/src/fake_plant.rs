@@ -268,12 +268,14 @@ pub(crate) struct Plant {
     state: Mutex<State>,
     /// Site › Tags: the EXAMPLE schema's levels, the ways to confirm, the syntax settings.
     tag_levels: Vec<ColumnView>,
+    /// The place levels in order, the measured one last (the EXAMPLE schema's).
+    tag_hierarchy: Vec<String>,
     tag_evidence: Vec<EvidenceView>,
     syntax: kyubi_syntax::Settings,
 }
 
 /// The EXAMPLE documents: name, kind, version, pages.
-const EXAMPLE_DOCUMENTS: [(&str, &str, &str, u32); 2] = [
+const EXAMPLE_DOCUMENTS: [(&str, &str, &str, u32); 3] = [
     (
         "pumping-a1.dexpi.xml",
         "dexpi",
@@ -286,9 +288,14 @@ const EXAMPLE_DOCUMENTS: [(&str, &str, &str, u32); 2] = [
         "0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b",
         2,
     ),
+    (crate::fake_plc::NAME, "plc", crate::fake_plc::VERSION, 0),
 ];
 /// The simulated gateway's policy digest (EXAMPLE).
 const SIMULATED_POLICY: &str = "5eed000000000000000000000000000000000000000000000000000000000001";
+
+fn simulated_request_id(key: &[u8; 32]) -> String {
+    format!("w-{}", kyubi_fs::hex::encode(&key[..6]))
+}
 
 fn digest(bytes: &[u8]) -> Digest {
     Digest(kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()))
@@ -356,6 +363,10 @@ impl Plant {
             });
         }
         Self {
+            tag_hierarchy: crate::fake_tags::LEVELS
+                .iter()
+                .map(|(id, _)| (*id).to_owned())
+                .collect(),
             tag_levels: crate::fake_tags::LEVELS
                 .iter()
                 .map(|(c, h)| ColumnView {
@@ -559,6 +570,25 @@ impl Plant {
             },
             questions: Vec::new(),
             shifted_at_ms: tag.problems().is_empty().then_some(at_ms),
+            unmatched: if tag.problems().is_empty() {
+                String::new()
+            } else {
+                let parts: Vec<&str> = tag
+                    .name
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|p| !p.is_empty())
+                    .collect();
+                parts
+                    .iter()
+                    .find(|part| !tag.cells.values().any(|v| v.eq_ignore_ascii_case(part)))
+                    .or_else(|| parts.first())
+                    .map_or_else(String::new, |p| (*p).to_owned())
+            },
+            missing: COLUMNS
+                .iter()
+                .filter(|(c, _)| tag.cells.get(*c).is_none_or(String::is_empty))
+                .map(|(_, h)| (*h).to_owned())
+                .collect(),
         }
     }
 
@@ -653,6 +683,7 @@ impl Plant {
                     total: items.len() as u64,
                     not_tracked: 0,
                     page: page(&items, after.as_ref(), *limit)?,
+                    replaying: None,
                 }))
             }
             LookQuery::Plant {
@@ -945,13 +976,24 @@ impl Plant {
                         },
                         ModelTableView {
                             entity: "flow".into(),
-                            columns: vec!["from".into(), "to".into()],
+                            columns: vec!["downstream".into(), "upstream".into()],
                             references: vec![
-                                ("from".into(), "asset".into()),
-                                ("to".into(), "asset".into()),
+                                ("downstream".into(), "asset".into()),
+                                ("upstream".into(), "asset".into()),
                             ],
                         },
                     ],
+                    kinds: vec!["press".into(), "pump".into(), "tank".into()],
+                    outputs: vec![ModelOutputView {
+                        id: "simulated-output".into(),
+                        table: Some("plant".into()),
+                        layout: "context".into(),
+                        register: Some("plant_point_register".into()),
+                        kind_views: ["press", "pump", "tank"]
+                            .into_iter()
+                            .map(|k| (k.to_owned(), format!("plant_kind_{k}")))
+                            .collect(),
+                    }],
                 };
                 state.links.fill(machine.as_str(), &mut view)?;
                 Ok(LookReply::Relationships(Box::new(view)))
@@ -979,7 +1021,9 @@ impl Plant {
                     .enumerate()
                     .find(|(index, _)| selected == format!("signal-{index}"))
                     .map(|(_, tag)| *tag);
-                if !matches!(selected, "site" | "machine") && leaf.is_none() {
+                if (selected == "machine" && confirmed.is_empty())
+                    || (!matches!(selected, "site" | "machine") && leaf.is_none())
+                {
                     return Err(Error::NotFound);
                 }
                 let chosen: Vec<_> = leaf.map_or_else(|| confirmed.clone(), |tag| vec![tag]);
@@ -1112,6 +1156,26 @@ impl Plant {
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
             LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
+            LookQuery::DocumentFile {
+                version,
+                search,
+                after,
+                limit,
+            } => {
+                let all = Self::documents(&state, self.settings.at_ms, None, *limit);
+                let document = all
+                    .documents
+                    .into_iter()
+                    .find(|d| &d.version == version && d.kind == "plc")
+                    .ok_or(Error::NotFound)?;
+                Ok(LookReply::DocumentFile(crate::fake_plc::file(
+                    document,
+                    search.as_deref(),
+                    *after,
+                    limit.get(),
+                    crate::fake_links::plant_machine,
+                )))
+            }
             LookQuery::Documents { search, limit } => Ok(LookReply::Documents(Self::documents(
                 &state,
                 self.settings.at_ms,
@@ -1162,6 +1226,7 @@ impl Plant {
                 points,
             } => Self::trend(&state, signals, *from_ms, *to_ms, *points),
             LookQuery::SetupDraft {} => Ok(LookReply::SetupDraft(SetupDraftView {
+                active: None,
                 view: Self::setup_view(&state)?,
                 draft: state.setup.clone(),
             })),
@@ -1202,6 +1267,7 @@ impl Plant {
                 .at_ms
                 .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
             approval_required: false,
+            command_id: None,
         }))
     }
 
@@ -1240,7 +1306,9 @@ impl Plant {
             .iter()
             .enumerate()
             .map(|(i, (name, kind, version, pages))| {
-                let findings = if *kind == "dexpi" {
+                let mut findings = if *kind == "plc" {
+                    crate::fake_plc::findings()
+                } else if *kind == "dexpi" {
                     vec![
                         finding(
                             "machine",
@@ -1319,9 +1387,20 @@ impl Plant {
                     bytes: 2_048,
                     at_ms: at - 3_600_000 * i64::try_from(i + 1).unwrap_or(1),
                     links: vec!["machine:P-101".into(), "site:A1".into()],
-                    proposed: vec![format!("kind:{kind}"), "area:Pumping station".into()],
-                    not_shown: 0,
-                    findings,
+                    proposed: if *kind == "plc" {
+                        vec![
+                            "machine:press-1".into(),
+                            "machine:feed-pump".into(),
+                            "machine:oil-tank".into(),
+                        ]
+                    } else {
+                        vec![format!("kind:{kind}"), "area:Pumping station".into()]
+                    },
+                    not_shown: findings.len().saturating_sub(limit.get()) as u64,
+                    findings: {
+                        findings.truncate(limit.get());
+                        findings
+                    },
                     decision: state.documents.get(*version).map(|(confirmed, by)| {
                         DocumentDecisionView {
                             confirmed: *confirmed,
@@ -1391,6 +1470,7 @@ impl Plant {
                     value: Some(Number(40.0)),
                     outcome: WriteOutcome::Confirmed,
                     at_ms: at - 3_600_000,
+                    receipt: None,
                 },
                 LastWrite {
                     id: "w-1".into(),
@@ -1399,6 +1479,7 @@ impl Plant {
                     value: Some(Number(120.0)),
                     outcome: WriteOutcome::Rejected,
                     at_ms: at - 7_200_000,
+                    receipt: None,
                 },
             ],
             not_kept: 0,
@@ -1584,6 +1665,10 @@ impl Plant {
                 .at_ms
                 .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
             approval_required: false,
+            command_id: Some(match &change.change {
+                WriteChange::Request { .. } => simulated_request_id(&key),
+                WriteChange::Approve { id } | WriteChange::Refuse { id } => id.clone(),
+            }),
         }))
     }
 
@@ -1622,6 +1707,7 @@ impl Plant {
                     value: target.as_ref().map(|w| w.value),
                     outcome,
                     at_ms: at,
+                    receipt: None,
                 },
             );
         };
@@ -1643,7 +1729,7 @@ impl Plant {
                     .iter()
                     .find(|w| w.source == found.source && w.address == found.address)
                     .map(|w| w.id.clone());
-                let id = format!("w-{}", writes.last.len() + writes.waiting.len() + 1);
+                let id = simulated_request_id(&key);
                 match busy {
                     Some(old) if replace => ended(writes, &old, WriteOutcome::Cancelled),
                     Some(_) => {
@@ -1771,9 +1857,14 @@ impl Plant {
             after,
             limit,
             levels: &self.tag_levels,
+            profile: None,
             evidence: &self.tag_evidence,
             settings: &self.syntax,
             view: Self::view(state),
+            hierarchy: &self.tag_hierarchy,
+            measure: &crate::fake_tags::measure,
+            needed: &[],
+            site_wide: &[],
         }
     }
 
@@ -2010,6 +2101,7 @@ impl Plant {
                     i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
                 ),
                 approval_required: false,
+                command_id: None,
             }));
         }
         if let Some((version, confirmed)) = change.document_decision() {
@@ -2045,6 +2137,7 @@ impl Plant {
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: expires,
             approval_required: false,
+            command_id: None,
         }))
     }
 
@@ -2184,7 +2277,7 @@ impl Plant {
                 direction,
                 id: id.into(),
                 version: "1.0.0".into(),
-                setup: Self::fixture_setup(id, label, description),
+                setup: Self::fixture_setup(id, label, description).with_essentials(),
                 presentation: Some(Self::presentation(direction == Direction::In)),
             })
             .collect(),
@@ -2370,6 +2463,7 @@ impl Plant {
                 .at_ms
                 .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
             approval_required: false,
+            command_id: None,
         }))
     }
 
@@ -2412,6 +2506,8 @@ impl Plant {
                             at_ms: self.settings.at_ms,
                             ok,
                             cause: (!ok).then(|| "connect failed: connection refused".into()),
+                            // The simulated refusal is about the address.
+                            field: (!ok).then(|| "host".into()),
                             settings: Self::setup_view(&state)?,
                             preview: if ok {
                                 ["D:100", "D:101"]
