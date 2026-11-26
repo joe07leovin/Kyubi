@@ -51,3 +51,7 @@ The runner exited 1 before tests. cargo metadata --format-version 1 --no-deps --
 ## 2026-11-26 13:38 Mini result
 main-work/fs-split 7fa6b527 exit=0 minutes=10.5
         PASS [   0.007s] (1143/3216) kyubi-core error::tests::earlier_id_is_reported_as_duplicate_or_reorder
+
+## 2026-11-26 15:39 main-work/parquet-output b8162783
+AFFECTED RUN PASSED: base origin/main, 128 crates, head 6a2a87ed
+The named candidate has a qualifying mini result. The owner's combined-main gate remains pending for this reviewer.

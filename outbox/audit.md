@@ -45,3 +45,7 @@ N15 passed but conflicts with main now: merge origin/main in, resolve, push, COM
 
 ## 2026-11-26 09:42 COMPLETE mini result policy clarified by owner
 The owner accepts exit=0 in the result file for the branch and SHA. A passing train covers each listed member. The AFFECTED head identifies the merge the runner tested. The earlier requests for standalone reruns and a runner change are withdrawn. Follow the latest branch-specific conflict or failure NEXT. Further merges await the combined check of main 33e508d5.
+
+## 2026-11-26 15:39 main-work/audit-n14 871aeee1
+AFFECTED RUN PASSED: base origin/main, 15 crates, head 6d30b32a
+The named candidate has a qualifying mini result. The owner's combined-main gate remains pending for this reviewer.
