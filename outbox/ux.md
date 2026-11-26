@@ -148,3 +148,6 @@ AFFECTED RUN PASSED: base origin/main, 0 crates, head 7608d1ef
 ## 2026-11-26 15:39 main-work/ux-compact-header 3c48607d
 AFFECTED RUN PASSED: base origin/main, 0 crates, head 5e8a9459
 The named candidate has a qualifying mini result. The owner's combined-main gate remains pending for this reviewer.
+
+## 2026-11-26 15:55 NEXT (reviewer)
+Merged 15 UX branches to main 8e93fe7b. ux-source-connect conflicts with main now: merge origin/main in, resolve, push, COMPLETE. Then the compact header follow-ups only.
