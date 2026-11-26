@@ -105,3 +105,7 @@
 - Learning shows observed extrema, mapped units and named states, with drill-down to retained outliers. Added Rust, Vitest and Cypress coverage including a 1366x768 evidence view.
 - Merged origin/main. Formatting and Clippy passed for the touched crates, as did web typecheck and lint. Tests queued on the mini per owner instruction.
 - Mini verdict and refreshed screenshot comparison pending. The existing 11 PNGs predate these changes.
+
+## 2026-11-26 18:43 COMPLETE main-work/ux-owner-review-1126 f82d40bd
+- Local checks complete after the owner's clarification. All 47 Vitest tests across the six affected suites passed. Web typecheck, lint, touched-crate formatting and Clippy passed.
+- Rechecked origin/main before filing. Cypress, refreshed screenshots and the full affected run are queued on the mini.
