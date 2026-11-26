@@ -242,3 +242,12 @@ Refused both after exit=1 at cargo metadata, status 101. No test or panic was re
 
 ## 2026-11-26 13:38 COMPLETE main-work/audit-n13 00f0114a
 Refused after exit=1. Compiler reported duplicate Drop implementations for FileLease and an invalid _file field. Sent NEXT to seed.
+
+## 2026-11-26 14:43 START hourly review
+Verified main advanced through four merges by the other reviewer. The outstanding owner question on the combined main check remains open.
+
+## 2026-11-26 14:43 COMPLETE observed merges on main
+Lease repair 356de56a landed as bbd79856, sector packs 7883fdcc as f69e5ae9, retention 75312be7 as f15ff63b, and compact header 93724f39 as dd0b8be7. Each has an exit=0 mini result. The compact-header queue entry now tracks a newer head, 3c48607d, so it stays queued.
+
+## 2026-11-26 14:43 COMPLETE main-work/ontology-driven-views 226eb2aa
+Refused after exit=1. The legacy dictionary comparison failed on the semantic_role values introduced by the branch. Sent NEXT to seed.

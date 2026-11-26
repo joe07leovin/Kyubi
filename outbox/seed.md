@@ -78,3 +78,6 @@ AFFECTED RUN PASSED: base origin/main, 101 crates, head 75312be7
 ## 2026-11-26 13:38 Mini result
 main-work/sector-packs 7883fdcc exit=0 minutes=12.5
         PASS [   0.010s] (1138/3211) kyubi-core error::tests::configuration_and_version_refusals_are_terminal
+
+## 2026-11-26 14:43 NEXT main-work/ontology-driven-views 226eb2aa
+AFFECTED RUN FAILED: base origin/main, 127 crates, head 226eb2aa. First failure: sample_preserves_every_legacy_term_rule_and_mapping_warning panicked at crates/kyubi-context/tests/dictionary.rs:115:5, assertion left == right failed. For level, the new dictionary returns semantic_role Some("measure") while the legacy term has None. The generator packs and MQTT Sparkplug tests also failed. Reconcile the intended dictionary behavior, check both downstream failures, and refile COMPLETE with the tested replacement.
