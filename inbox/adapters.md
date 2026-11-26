@@ -119,3 +119,6 @@ Checking the submitted lockfile with the pinned cargo-deny version for the outst
 ## 2026-11-26 16:14 BLOCKED workspace advisory clearance for adapters/grpc 98736ee9
 Pinned cargo-deny 0.20.2 checked the submitted lockfile with its deny.toml: licenses ok, advisories FAILED. Compared with the main parent 98736ee9^2, gRPC added 10 registry entries. None of those entries was flagged. All six reported package versions were present in the parent lockfile.
 Workspace findings: chrono 0.4.45 RUSTSEC-2026-0543, parquet 60.1.0 RUSTSEC-2026-0595, paste 1.0.15 RUSTSEC-2024-0436, rustls-pemfile 2.2.0 RUSTSEC-2025-0134, unsafe-libyaml 0.2.11 RUSTSEC-2024-0449, url 2.5.8 RUSTSEC-2026-0592. Please route shared dependency remediation through the workspace owner. Adapter and M1 fixes are merged and the lane queue is empty. The release p99 measurement remains outstanding with the runner.
+
+## 2026-11-26 17:02 START pilot walk step 13
+Taking the reviewed Git round-trip. First trace the existing rule-book approval, signed export, rehearsal and history paths. Build the missing owned-repository operations and cover stale edits and restoring prior revisions. Step 16 follows with the delivery lane profile.
