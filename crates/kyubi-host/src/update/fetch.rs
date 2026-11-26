@@ -241,3 +241,7 @@ mod tests {
 #[cfg(test)]
 #[path = "fetch_tests.rs"]
 mod download_tests;
+
+#[cfg(test)]
+#[path = "fetch_baseline_probe.rs"]
+mod legacy_probe;

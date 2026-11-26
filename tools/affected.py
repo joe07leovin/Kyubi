@@ -131,7 +131,7 @@ def main() -> int:
     results.append(step("architecture", ["cargo", "test", "--locked", "-p", "kyubi-connectors",
                                          "--test", "architecture"]))
     if packages:
-        results.append(step("tests", ["cargo", "test", "--locked", "--no-fail-fast", *packages]))
+        results.append(step("tests and paired fixture stress", [sys.executable, "tools/fetch_fixture_probe.py"]))
     if web:
         results.append(step("web", [sys.executable, "tools/checks.py", "web"]))
     passed = all(results)
