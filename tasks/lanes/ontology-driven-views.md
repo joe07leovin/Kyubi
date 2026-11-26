@@ -2,6 +2,14 @@
 
 ## Result on the mini
 
+### Active overview after the trial reset
+
+The four-machine overview loaded in a desktop Perspective session with trial time remaining. Two captures of the same session ten seconds apart both showed **No reading** for motor speed, pump flow, tank level and valve state. The range separator was garbled. This is a failed screen verification.
+
+![Active four-machine overview with missing readings](ontology-driven-views-proof/overview-before-binding-fix.png)
+
+The generated indirect bindings contained bare property paths. The corrected templates use numbered substitutions with braced Perspective property references. The overview now formats each value together with its unit. The corrupted text was already present in the source template. A generator regression test checks a non-ASCII engineering unit at the byte level and the range separator in the parsed view. The corrected resources were generated on the mini and installed only in KyubiScreenProof. Manifest SHA-256 is `3da93b1ad6928f6d644d7b9784f49643bef688a1c2bae9fa2ade2e258488a4bf` and installed overview SHA-256 is `8766992861f40d6606234d7eaf9a70b2cfcd59df2c550416b6c3045b36f0fda6`. The last session still showed the earlier revision. Completion requires two session screenshots ten seconds apart showing all four readings change.
+
 ### Four-machine retry
 
 Two Gateway tag exports ten seconds apart confirmed that all four synthetic readings changed under `KyubiProof/ScreenDemo`.

@@ -682,7 +682,7 @@ out = "view.json"
 #[test]
 fn overview_keeps_each_machines_own_members_units_and_range() {
     let signals = vec![
-        signal("A", "level", "L", "f64be", "m", Some((0.0, 4.0))),
+        signal("A", "level", "L", "f64be", "µm", Some((0.0, 4.0))),
         signal("B", "temperature", "T", "f64be", "", None),
     ];
     let kinds = [("A".into(), "tank".into()), ("B".into(), "tank".into())].into();
@@ -699,9 +699,20 @@ fn overview_keeps_each_machines_own_members_units_and_range() {
     let second = &cards[1]["children"][3]["children"];
     assert_eq!(first[2]["custom"]["member"], "level");
     assert_eq!(first[2]["custom"]["high"], 4.0);
-    assert_eq!(first[1]["children"][1]["custom"]["unit"], "m");
+    assert_eq!(first[1]["children"][0]["custom"]["unit"], "µm");
     assert_eq!(second[2]["custom"]["member"], "temperature");
     assert!(second[2]["custom"]["high"].is_null());
+    let readout = &first[1]["children"][0];
+    let tag = &readout["propConfig"]["props.text"]["binding"]["config"];
+    assert_eq!(tag["references"]["1"], "{view.params.nodePath}");
+    assert_eq!(tag["references"]["2"], "{this.custom.suffix}");
+    assert!(
+        first[4]["propConfig"]["props.text"]["binding"]["config"]["expression"]
+            .as_str()
+            .unwrap()
+            .contains('–')
+    );
+    assert!(bytes.windows("µm".len()).any(|w| w == "µm".as_bytes()));
     assert_eq!(view["custom"]["relations"], serde_json::json!([]));
 }
 

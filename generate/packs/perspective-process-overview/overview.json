@@ -65,13 +65,13 @@
         "type": "ia.container.flex",
         "meta": {
           "name": "Machines"
-        },
+        }, "position":{"grow":1,"shrink":0},
         "props": {
           "direction": "row",
           "style": {
             "gap": "12px",
             "alignItems": "stretch",
-            "alignContent": "flex-start"
+            "alignContent": "stretch"
           },
           "wrap": "wrap"
         },
@@ -90,7 +90,7 @@
       "borderRadius": "5px",
       "backgroundColor": "#ffffff",
       "minWidth": "0",
-      "maxWidth": "460px"
+      "boxSizing":"border-box"
     }
   },
   "children": [
@@ -208,13 +208,14 @@
           "props": {
             "text": "No reading",
             "style": {
-              "fontSize": "29px",
+              "whiteSpace": "normal", "overflowWrap": "anywhere", "fontSize": "clamp(19px, 2.3vw, 29px)",
               "fontWeight": 600,
               "fontVariantNumeric": "tabular-nums",
               "color": "#19333d"
             }
           },
           "custom": {
+            "unit": {{ json signal.unit }}, "ucum": {{ json signal.ucum }}, "kind": {{ json machine.kind }}, "lastGood": null,
             "owner": {{ machine.id }},
             "member": {{ signal.leaf }}, "measure": {{ json signal.measure }},
             "suffix": ""
@@ -239,32 +240,19 @@
                 "type": "tag",
                 "config": {
                   "mode": "indirect",
-                  "tagPath": "{node}/{suffix}",
+                  "tagPath": "{1}/{2}",
                   "references": {
-                    "node": "view.params.nodePath",
-                    "suffix": "this.custom.suffix"
+                    "1": "{view.params.nodePath}",
+                    "2": "{this.custom.suffix}"
                   }
                 },
                 "transforms": [
                   {
                     "type": "script",
-                    "code": "\tif value is None or not quality.isGood():\n\t    if timestamp is None:\n\t        return 'No reading \u00c3\u201a\u00c2\u00b7 no sample received'\n\t    age = max(0, (system.date.now().time - timestamp.time) // 1000)\n\t    return 'No reading \u00c3\u201a\u00c2\u00b7 %d s at last update' % age\n\treturn str(value)"
+                    "code": "\tif value is None or not quality.isGood():\n\t    last = self.custom.lastGood\n\t    if last is None:\n\t        return 'No reading'\n\t    return 'No reading (last good: %s)' % system.date.format(last, 'HH:mm:ss')\n\tself.custom.lastGood = timestamp\n\tif self.custom.measure == 'state' and self.custom.kind == 'valve':\n\t    return 'Open' if value else 'Closed'\n\tunit = self.custom.ucum or self.custom.unit or ''\n\treturn (unicode(value) + ' ' + unit).strip()"
                   }
                 ]
               }
-            }
-          }
-        },
-        {
-          "type": "ia.display.label",
-          "meta": {
-            "name": "Unit"
-          }, "custom":{"unit": {{ json signal.unit }}, "code": {{ json signal.ucum }}}, "propConfig":{"props.text":{"binding":{"type":"expr","config":{"expression":"coalesce({this.custom.code}, {this.custom.unit}, \"\")"}}}},
-          "props": {
-            "text": "",
-            "style": {
-              "color": "#465d67",
-              "fontSize": "17px"
             }
           }
         }
@@ -282,7 +270,7 @@
         "liquidColor": "#50879a"
       },
       "position": {
-        "basis": "115px",
+        "display": false, "basis": "155px",
         "shrink": 0
       },
       "custom": {
@@ -313,15 +301,15 @@
             "type": "tag",
             "config": {
               "mode": "indirect",
-              "tagPath": "{node}/{suffix}",
+              "tagPath": "{1}/{2}",
               "references": {
-                "node": "view.params.nodePath",
-                "suffix": "this.custom.suffix"
+                "1": "{view.params.nodePath}",
+                "2": "{this.custom.suffix}"
               }
             }
           }
         },
-        "meta.visible": {
+        "position.display": {
           "binding": {
             "type": "expr",
             "config": {
@@ -338,7 +326,70 @@
           }
         }
       }
-    }{{#if signal.range}},
+    },
+{
+  "type": "ia.display.sparkline",
+  "meta": {
+    "name": "RecentReadings"
+  },
+  "position": {
+    "display": false,
+    "basis": "60px",
+    "shrink": 0
+  },
+  "props": {
+    "points": []
+  },
+  "custom": {
+    "owner": {{ machine.id }},
+    "measure": {{ json signal.measure }},
+    "member": {{ signal.leaf }},
+    "encoding": {{ json signal.encoding }},
+    "suffix": "",
+    "sample": null,
+    "capacity": 64
+  },
+  "propConfig": {
+    "custom.suffix": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.index"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn value[self.custom.owner]['suffix'] + '/' + (self.custom.measure or self.custom.member)"
+          }
+        ]
+      }
+    },
+    "custom.sample": {
+      "binding": {
+        "type": "tag",
+        "config": {
+          "mode": "indirect",
+          "tagPath": "{1}/{2}",
+          "references": {
+            "1": "{view.params.nodePath}",
+            "2": "{this.custom.suffix}"
+          }
+        }
+      },
+      "onChange": {
+        "script": "\tif currentValue.quality.isGood() and currentValue.value is not None and self.custom.measure in ('speed', 'flow'):\n\t\tpoints = list(self.props.points or [])\n\t\tpoints.append({'x': currentValue.timestamp.time, 'y': float(currentValue.value)})\n\t\tself.props.points = points[-self.custom.capacity:]"
+      }
+    },
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "(({this.custom.measure} = \"speed\") || ({this.custom.measure} = \"flow\")) && isGood({this.custom.sample}) && !isNull({this.custom.sample})"
+        }
+      }
+    }
+  }
+}{{#if signal.range}},
     {
   "type": "ia.display.label",
   "meta": {
@@ -361,7 +412,7 @@
       "binding": {
         "type": "expr",
         "config": {
-          "expression": "concat({this.custom.low}, \" Ã¢â‚¬â€œ \", {this.custom.high}, \" \", {this.custom.unit})"
+          "expression": "concat({this.custom.low}, \" \u2013 \", {this.custom.high}, \" \", {this.custom.unit})"
         }
       }
     }
@@ -394,7 +445,7 @@
         "transforms": [
           {
             "type": "script",
-            "code": "\towner = self.custom.owner\n\tedges = [edge['kind'] + ' \u00c3\u00a2\u00e2\u20ac\u00a0\u00e2\u20ac\u2122 ' + edge['to'] for edge in value if edge['from'] == owner]\n\tedges += [edge['from'] + ' \u00c3\u00a2\u00e2\u20ac\u00a0\u00e2\u20ac\u2122 ' + edge['kind'] for edge in value if edge['to'] == owner]\n\treturn ', '.join(edges) if edges else 'Not connected yet'"
+            "code": "\towner = self.custom.owner\n\tedges = [edge['kind'] + ' -> ' + edge['to'] for edge in value if edge['from'] == owner]\n\tedges += [edge['from'] + ' -> ' + edge['kind'] for edge in value if edge['to'] == owner]\n\treturn ', '.join(edges) if edges else 'Not connected yet'"
           }
         ]
       }
