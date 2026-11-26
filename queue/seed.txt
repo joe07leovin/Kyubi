@@ -1,2 +1,2 @@
-main-work/fetch-test-server
+main-work/ontology-driven-views
 proof/fetch-test-server-50
