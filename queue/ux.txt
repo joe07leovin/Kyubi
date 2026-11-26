@@ -15,3 +15,4 @@ main-work/ux-tag-selection
 main-work/ux-unsaved-edits
 main-work/ux-write-inbox
 main-work/ux-write-receipts
+main-work/ux-source-connect
