@@ -190,3 +190,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 19:14 VERIFIED main-work/audit-n11 f5d39a93
 - The mini reported exit=0 in 1.3 minutes for the document admission and scanning repair. The runner tested merge head fe5ad22f.
 - AFFECTED RUN PASSED: base origin/main, 5 crates, head fe5ad22f
+
+## 2026-11-26 19:29 QUEUED codex/pilot-walk-ontology 2afd9186
+- N10 merged. Queued the documentation extension in its released slot. N11 remains listed pending the combined check.
