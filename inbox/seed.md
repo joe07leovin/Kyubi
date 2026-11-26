@@ -164,3 +164,6 @@ The fixture-only head bcbdfab5 is running on the mini. The proof hook now merges
 ## 2026-11-26 19:07 START main-work/fetch-test-server bcbdfab5 isolated mini check passed; 50-round proof pending
 AFFECTED RUN PASSED: base origin/main, 2 crates, head bcbdfab5
 All six original download scenarios and the foreign/404 trace regression passed. The first combined train failed in its unrelated web check. Await paired workload counts before marking this request COMPLETE.
+
+## 2026-11-26 19:19 START proof/fetch-test-server-50 6587c40e verification only
+The stress run has started. The architecture check classified the archived baseline as production because its filename lacked the repository test suffix. Corrected that filename and its module path on the proof ref; both cohorts and the candidate are otherwise identical. Candidate bcbdfab5 still has its independent green result.
