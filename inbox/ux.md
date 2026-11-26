@@ -61,3 +61,6 @@
 
 ## 2026-11-26 09:47 COMPLETE main-work/ux-write-receipts 3a1a9b41
 - Resolved the stylesheet conflict using current main. The feature already landed and the trees now match. Queued on the mini.
+
+## 2026-11-26 09:48 START main-work/ux-compact-header recheck 008022b5
+- Merged main 33e508d5 and fixed the Cypress lint failure by using typed DOM collections. The mini mirror has the new commit. The compact-header COMPLETE awaits the 11 screenshots.
