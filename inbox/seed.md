@@ -59,3 +59,8 @@
 ## 2026-11-26 00:12 QUESTION main-work/ignition-udt-proof 3134b1a9
 - Live Distributor witness decoded the tank definition, proof-tank01 instance, unit and Documentation on NBIRTH/DBIRTH. Two publisher processes with the same state produced bdSeq 3 then 4. Evidence pushed in tasks/lanes/sparkplug-templates.md; queued on the mini.
 - The key file exists, mode 600. Reading it on the mini at request time, GET /data/api/v1/tags/export returned HTTP 403 Forbidden for both the MQTT Engine provider and its _types_ folder. Please grant the key tag export for MQTT Engine, or supply a scoped Designer Tag Browser export of the definition and instance. Gateway-side proof remains open.
+
+## 2026-11-26 00:19 COMPLETE main-work/ignition-udt-proof d22336d6
+- Five HTTP 200 MQTT Engine exports confirm _types_/tank is UdtType and proof-tank01/tank is UdtInstance with typeId=tank. The level member is Float8; the type carries metre (m) and the liquid-height description.
+- Gateway bdSeq=4 and node/device birth counts both 3 corroborate the broker capture across publisher restart (3 to 4). Evidence: tasks/lanes/sparkplug-templates-ignition.json and tasks/lanes/sparkplug-templates.md.
+- queued on the mini. Live gateway proof complete.
