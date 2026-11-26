@@ -100,8 +100,9 @@ pub(crate) fn remove_marker(store: &Path) -> anyhow::Result<()> {
 pub fn current(store: &Path) -> anyhow::Result<Bundle> {
     let dir = bundles_dir(store);
     let pointer = dir.join(CURRENT);
-    let text = match std::fs::read_to_string(&pointer) {
-        Ok(text) => text,
+    let limit = crate::settings::bootstrap().runtime.runtime_input_max_bytes;
+    let text = match kyubi_fs::read_bounded(&pointer, limit) {
+        Ok(bytes) => String::from_utf8(bytes).context("invalid mapping bundle pointer")?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Ok(Bundle {
                 mapping: store.to_owned(),
