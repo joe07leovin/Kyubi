@@ -115,7 +115,12 @@ fn hold(stop: &AtomicBool) {
         std::thread::sleep(Duration::from_millis(1));
     }
 }
-fn response(stream: &mut TcpStream, body: &[u8]) {
+fn response(stream: &mut TcpStream, files: &BTreeMap<String, Vec<u8>>, path: &str) {
+    let Some(body) = files.get(path) else {
+        let _ = stream
+            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        return;
+    };
     let header = format!(
         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
@@ -285,7 +290,7 @@ fn download_signed_release_streams_bounded_writes_and_holds_ownership_until_call
     let (_temp, places, state) = installed();
     let (files, public) = release_files();
     let expected = files["/next.bin"].clone();
-    let mut server = Server::start(false, move |path, stream, _| response(stream, &files[path]));
+    let mut server = Server::start(false, move |path, stream, _| response(stream, &files, path));
     let mut settings = settings();
     settings.keys = vec![public];
     settings.fetch.buffer_bytes = std::num::NonZeroUsize::new(64).unwrap();
@@ -340,7 +345,7 @@ fn download_bad_signature_and_oversized_bodies_never_fetch_a_program_or_change_a
                 let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
                 let _ = stream.write_all(&vec![b'x'; 10000]);
             } else {
-                response(stream, &files[path]);
+                response(stream, &files, path);
             }
         });
         let mut settings = settings();
@@ -391,7 +396,7 @@ fn download_blocked_storage_expires_but_keeps_its_lease_until_cleanup_finishes()
     let (entered, observed) = mpsc::channel();
     let (release, unblock) = mpsc::channel();
     let (files, _) = release_files();
-    let mut server = Server::start(false, move |path, stream, _| response(stream, &files[path]));
+    let mut server = Server::start(false, move |path, stream, _| response(stream, &files, path));
     let settings = settings();
     let folder = places.root.join(STATE_DIR).join("download");
     let storage = fetch_storage::Client::start(
@@ -474,7 +479,7 @@ fn download_storage_failure_is_reported_and_cleans_without_switching_the_program
     }
     let (_temp, places, state) = installed();
     let (files, _) = release_files();
-    let mut server = Server::start(false, move |path, stream, _| response(stream, &files[path]));
+    let mut server = Server::start(false, move |path, stream, _| response(stream, &files, path));
     let settings = settings();
     let storage = fetch_storage::Client::start(
         Full {
