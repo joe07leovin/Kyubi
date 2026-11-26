@@ -211,3 +211,9 @@
 - Audit closure still needs fresh mini off/on/restart runs comparing independently read document WAL and learned ranges; no runtime/platform acceptance claim. This refresh does not add a new Cargo headless profile or change packaging.
 - Held, not COMPLETE, no third queue line. Latest read-only result lookup still finds no result files for N17 4963a170 / N13 d9cce230; both remain queued and unmerged. N15 860c4013 is ready next with its rename regression, 20 passing light tests and requested exact mini-log evidence/five-diff comparison already in Result.
 - After slots open: submit N15 then N16 with then-current main, followed by N19/N18/identity per NEXT. New N06/advisory work remains unstarted while existing checks are outstanding.
+
+
+## 2026-11-26 22:45 UTC START N17 qualifying mini evidence; N19 held refresh
+- Read-only mini result for main-work/audit-n17@4963a170.txt now exists: `main-work/audit-n17 4963a170 exit=0 minutes=18.3`; `AFFECTED RUN PASSED: base origin/main, 102 crates, head 1f955ac7`. This qualifies under the owner's train policy. No direct mini build/test run. N13 d9cce230 result file is not present yet. N17 remains queued until the reviewer merges it.
+- Taking next existing held repair N19: merge current main ee794ff5, preserve typed field declarations/validation across Rust and web consumers, run only scoped Rust light checks plus required web typecheck/lint/focused Vitest. Read Kyubi UI skill; no layout/theme redesign or new library planned. N16 is already refreshed at ed309bfa; N15 rename/evidence remains ready at 860c4013.
+- Two-slot cap preserved. N19 will be pushed held unless a slot opens; no new feature task while existing candidates await review/proof.
