@@ -78,3 +78,6 @@
 
 ## 2026-11-26 00:27 START mini verification main-work/m1-ask-simulator 0c0ca844
 Windows cargo check --locked --all-targets -p kyubi-role-rules passed. The branch exercises five sentence fixtures through Ask, proposal, approval, and simulator execution, plus rejection of undeclared settings in trigger expressions. Please run the baseline check/m1-ask-triggers-red independently from this fix. For slice 3, please also return the before/after release-mode measurements for lag_scales_with_changes_when_five_percent_change through the mini queue; the standard affected run skips the ignored throughput benchmark.
+
+## 2026-11-26 00:28 START database baseline check/m1-database-red
+Baseline regression checks the rules capability on the installed PostgreSQL sink manifest. The collector currently filters it out when attaching outputs to the rules log. Queued on the mini. Slice 1 implementation 0c0ca844 is also queued.
