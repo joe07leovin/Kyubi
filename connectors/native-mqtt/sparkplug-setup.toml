@@ -4,12 +4,14 @@ description = "Sealed evidence with broker-confirmed delivery"
 actions = []
 [[fields]]
 id = "host"
+essential = true
 label = "Broker host"
 help = "Hostname or address, without credentials"
 required = true
 max_bytes = 253
 [[fields]]
 id = "port"
+essential = true
 label = "Broker port"
 help = "Listener port supplied by the broker owner"
 required = true
@@ -21,12 +23,14 @@ max = 65535
 unit = "port"
 [[fields]]
 id = "client_id"
+essential = false
 label = "Client identity"
 help = "Unique broker session identity; replica sessions receive an independent suffix"
 required = true
 max_bytes = 1024
 [[fields]]
 id = "tls"
+essential = false
 label = "Use TLS"
 help = "Enable encrypted, authenticated broker transport"
 required = true
@@ -36,12 +40,14 @@ default = "true"
 type = "boolean"
 [[fields]]
 id = "ca_file"
+essential = true
 label = "CA certificate file"
 help = "Absolute public CA certificate path when TLS is enabled"
 required = false
 max_bytes = 4096
 [[fields]]
 id = "username"
+essential = true
 label = "Username reference"
 help = "Registered provider:name reference; never an inline value"
 required = false
@@ -50,6 +56,7 @@ max_bytes = 4096
 type = "reference"
 [[fields]]
 id = "password"
+essential = true
 label = "Password reference"
 help = "Registered provider:name reference; never an inline value"
 required = false
@@ -58,6 +65,7 @@ max_bytes = 4096
 type = "reference"
 [[fields]]
 id = "cache_records"
+essential = false
 label = "Compacted evidence capacity"
 help = "Latest states, unresolved gaps and unconfirmed batch evidence; delivery stops at capacity rather than dropping evidence"
 required = true
@@ -70,6 +78,7 @@ max = 1000000
 unit = "records"
 [[fields]]
 id = "cache_bytes"
+essential = false
 label = "Compacted evidence byte budget"
 help = "Maximum package-owned restart database bytes, including database pages"
 required = true
@@ -83,6 +92,7 @@ unit = "bytes"
 
 [[fields]]
 id = "group"
+essential = true
 label = "Group"
 help = "Stable Sparkplug identity supplied by the site owner"
 required = true
@@ -90,6 +100,7 @@ max_bytes = 1024
 
 [[fields]]
 id = "edge_node"
+essential = true
 label = "Edge Node"
 help = "Stable Sparkplug identity supplied by the site owner"
 required = true
@@ -97,6 +108,7 @@ max_bytes = 1024
 
 [[fields]]
 id = "publish_unmapped"
+essential = false
 label = "Publish unmapped signals"
 help = "Explicitly opt in to publishing collected signals without an approved contextual path; only applies to JSON"
 required = true
@@ -106,12 +118,14 @@ default = "false"
 type = "boolean"
 [[fields]]
 id = "allow"
+essential = false
 label = "Allowed path prefixes"
 help = "Optional comma-separated canonical path prefixes; empty allows every mapped point"
 required = false
 max_bytes = 16384
 [[fields]]
 id = "deny"
+essential = false
 label = "Excluded path prefixes"
 help = "Optional comma-separated canonical path prefixes; exclusion wins over allowance"
 required = false
@@ -119,18 +133,21 @@ max_bytes = 16384
 
 [[fields]]
 id = "failover_brokers"
+essential = false
 label = "Additional brokers in failover order"
 help = "Optional comma-separated mqtt://host:port or mqtts://host:port addresses; never include credentials"
 required = false
 max_bytes = 16384
 [[fields]]
 id = "client_cert_file"
+essential = false
 label = "Client certificate file"
 help = "Optional absolute public client certificate path for mutual TLS; pair with a private key reference"
 required = false
 max_bytes = 4096
 [[fields]]
 id = "client_key"
+essential = false
 label = "Client private key reference"
 help = "Optional provider:name reference containing the PEM private key; never inline key material"
 required = false
@@ -140,6 +157,7 @@ type = "reference"
 
 [[fields]]
 id = "layout"
+essential = false
 label = "Publication layout"
 help = "Logical document key in the reviewed package data inventory; never an arbitrary path"
 required = false

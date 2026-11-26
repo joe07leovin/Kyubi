@@ -106,3 +106,7 @@ Touch kyubi-core or the contract crates; a second CUSUM or follower; depend on R
 | Load (release, this container) | 1,000 pole tags: 363 ns a reading, 2,184 bytes a tag; 200 balances (600 tags): 332 ns a reading, 984 bytes a balance |
 | Affected run (head f16ff8b3, 236 s, 12 crates) | fmt, clippy, architecture ok; tests: only `collector_delivery_follows_synced_appends_without_reopening_or_waiting_for_acked` (expected storage refusal) |
 | Not covered | balances proposed from model relations (context engine on the bus, item 11); sealing in a log (R1 bus); a drift slower than `level_shift` can show as a near pole |
+
+### Follow-up qualification
+
+The settings validator and sealed reader share the bounds in `config/maths-fit-limits.toml`. The balance engine closes eligible windows before consuming a reading that needs a new window. The tests exercise one open slot at rollover, a full set of declared balances receiving unrelated traffic, oversized fit settings and the last representable timestamp. The original load example and tutorial 043 still exercise both rows.

@@ -1,5 +1,5 @@
 import { en } from '../strings/en';
-import type { Fault } from './FaultBanner';
+import type { Fault } from '../lib/notifications';
 import { DismissButton } from './DismissButton';
 import { tone } from './State';
 

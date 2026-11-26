@@ -27,6 +27,12 @@ pub fn schema_folder() -> Option<PathBuf> {
     data_folder("context", "schema").map(|f| f.join("schema"))
 }
 
+/// One of the shipped context folders (`naming`, `dictionary`), for a site whose settings
+/// name no folder.
+pub fn context_folder(inner: &str) -> Option<PathBuf> {
+    data_folder("context", inner).map(|f| f.join(inner))
+}
+
 /// The folder of packs: the one given, else deploy/ beside the program, else the repository's.
 pub fn packs_folder(given: Option<PathBuf>) -> anyhow::Result<PathBuf> {
     if let Some(folder) = given {
@@ -49,6 +55,8 @@ mod tests {
         let folder = schema_folder().expect("context/schema");
         assert!(folder.ends_with("schema") && folder.is_dir());
         assert!(data_folder("deploy", "packs").is_some());
+        assert!(context_folder("naming").is_some_and(|f| f.ends_with("naming")));
+        assert!(context_folder("dictionary").is_some());
         assert!(data_folder("context", "no-such-folder").is_none());
     }
 }

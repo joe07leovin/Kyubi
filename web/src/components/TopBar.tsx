@@ -27,12 +27,12 @@ export function TopBar({ crumb, box, askOpen, onAsk, noticesOpen, onNotices, has
       </nav>
       <div className="top-right">
         {box === null ? null : <span className="mono" title={en.shell.box}>{box}</span>}
-        <button type="button" className="linkish notification-bell" aria-expanded={noticesOpen} aria-label={en.notifications.title} onClick={onNotices}>
+        <button type="button" id="notifications-toggle" className="linkish notification-bell" aria-expanded={noticesOpen} aria-label={en.notifications.title} onClick={onNotices}>
           <Icon name="bell" />
           {hasFault || hasWarning ? <span className="notification-dot" {...tone(hasFault ? 'fault' : 'warn')} /> : null}
         </button>
         {toast}
-        <button type="button" className="linkish" aria-expanded={askOpen} onClick={onAsk}>{en.ask}</button>
+        <button type="button" id="ask-toggle" className="linkish" aria-expanded={askOpen} onClick={onAsk}>{en.ask}</button>
       </div>
     </header>
   );

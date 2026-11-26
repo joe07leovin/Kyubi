@@ -1,0 +1,35 @@
+[pack]
+name = "EXAMPLE variable-frequency drive"
+maker = "EXAMPLE"
+model = "EXAMPLE-VFD"
+source = "Written for Kyubi as an example of a common drive status layout"
+licence = "Apache-2.0 OR MIT"
+
+[pack.identity]
+vendor = "EXAMPLE"
+product_code = "EXAMPLE-VFD"
+
+[[point]]
+name = "Drive state"
+address = "holding/0/uint16"
+quantity = "run_state"
+meanings = { "0" = "stopped", "1" = "running", "2" = "fault" }
+
+[[point]]
+name = "Motor speed"
+address = "holding/1/uint16"
+unit = "rpm"
+
+[[point]]
+name = "Motor current"
+address = "holding/2/uint16"
+unit = "A"
+scale = 0.1
+quantity = "current"
+
+[[point]]
+name = "Output frequency"
+address = "holding/3/uint16"
+unit = "Hz"
+scale = 0.01
+quantity = "frequency"
