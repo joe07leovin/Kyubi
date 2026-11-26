@@ -53,7 +53,7 @@ flowchart TB
 ## Working now
 
 - Install as a service on Windows, Linux (.deb/.rpm), macOS (.pkg), container and Helm; browser
-  first-run wizard; signed self-update with roll-back; deploy scripts and a starter historian.
+  first-run wizard; signed self-update with roll-back and bounded downloads; deploy scripts and a starter historian.
 - 24 adapter packages (OPC UA, Sparkplug B, MQTT, Modbus, IEC 104, FINS, BACnet, DNP3, REST in,
   any SQL database in, openMAINT, eMaint, Tulip, Maximo, SAP; SQL, InfluxDB, Kafka, webhook,
   email/Teams/Slack out).
