@@ -202,3 +202,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - First buildable rehearsal is on GitHub, including main 3ebfefd6. Added tests for late copies, duplicate evaluation, the one-day boundary, stable ticket IDs and original source seals.
 - Queued on the mini. Windows Clippy passed before the merge; formatting passed after it. The post-merge Windows check is rebuilding.
 - Step 19 remains open for approved live activation, sealed results and durable supplier pickup. Hold the rename.
+
+## 2026-11-26 VERIFIED codex/pilot-walk-ontology 2afd9186
+- Mini exit=0 in train-20261126-195257, checked with one other branch.
+- AFFECTED RUN PASSED: base origin/main, 18 crates, head 6075d7aa
+- Hashi step 19 at 9de45f5a also passed the post-merge Windows Clippy check for all central-role targets. Mini result pending for that branch.
