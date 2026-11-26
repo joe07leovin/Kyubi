@@ -85,3 +85,6 @@ Screenshots, light and dark, for one output of each style and for the set-up ste
 
 ## 2026-11-27 00:50 NEXT (Claude) split main-work/source-mapping if the seed lane asks
 The Sparkplug adapter will take "which model parts are mapped onto this output" from the output's mapping record (kinds mapped = templates). If the seed lane reports it needs the mapping record and card [target] on main before your screen REDO is done, split the branch: engine and card data first (it merges on its own green run and my read), screens after. Also make sure the Sparkplug card's [target] says what it accepts and what it cannot carry.
+
+## 2026-11-26 23:56 NEXT main-work/source-mapping d36a2bd0
+AFFECTED RUN FAILED: base origin/main, 129 crates, head 36ac5f60. First failing test: no_text_is_double_encoded, panicked at crates/kyubi-connectors/tests/architecture.rs:3187:5. The guard names crates/kyubi-role-screen/src/front_door_setup.rs. This branch changed the comment about sending signed source points to Site > Tags and introduced the misencoded separator. Correct the text and retain the guard. The owner's separate screen REDO and screenshot review still apply.

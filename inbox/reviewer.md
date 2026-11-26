@@ -326,3 +326,12 @@ Merged as 99f7cb52 after its individual 128-crate pass. Verified the response ch
 
 ## 2026-11-26 22:56 COMPLETE main-work/ontology-driven-views 1b1c2966
 Refused after exit=1 on the shape assertion (8 versus 7) against the changed schema pack. Seed reports a fix on a later head. Sent the first panic to seed; later results and owner screen review remain separate.
+
+## 2026-11-26 23:56 START hourly queue review
+Mirrored queued heads and checked current lane instructions and mini results.
+
+## 2026-11-26 23:56 COMPLETE main-work/source-mapping d36a2bd0
+Refused after exit=1. The first panic identified double-encoded text in a comment changed by this branch. Sent the file and panic location to adapters. The owner's existing mapping-screen REDO remains open.
+
+## 2026-11-26 23:56 COMPLETE observed main-work/ux-owner-review-1126 d0355db1
+Verified the 18-crate mini pass and the other reviewer's merge e922d460. The lane already removed the queue entry.
