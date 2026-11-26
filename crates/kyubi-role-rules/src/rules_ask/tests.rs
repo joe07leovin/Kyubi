@@ -290,6 +290,24 @@ async fn local_chat_stub_can_supply_a_checked_draft() {
         socket.read_exact(&mut body).await.unwrap();
         let body: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(body["response_format"]["type"], "json_schema");
+        fn offers(schema: &Value, key: &str) -> bool {
+            match schema {
+                Value::Object(fields) => {
+                    fields
+                        .get("properties")
+                        .is_some_and(|p| p.get(key).is_some())
+                        || fields.values().any(|child| offers(child, key))
+                }
+                Value::Array(items) => items.iter().any(|child| offers(child, key)),
+                _ => false,
+            }
+        }
+        for trigger in ["on_change", "every", "on_rise", "on_fall", "hysteresis"] {
+            assert!(
+                offers(&body["response_format"]["json_schema"]["schema"], trigger),
+                "a constrained Ask provider cannot propose {trigger}"
+            );
+        }
         assert!(!body.to_string().contains("x-api-key"));
         socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",response.len()).as_bytes()).await.unwrap();
     });
