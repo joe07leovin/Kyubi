@@ -1,5 +1,6 @@
 [package]
 name = "kyubi-front-door"
+description = "Bounded authenticated HTTP entrance and OIDC ID-token checks, built on axum, ring, base64 and serde"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,6 +8,9 @@ publish.workspace = true
 [features]
 test-support = ["kyubi-core/test-support", "dep:async-trait", "dep:kyubi-schema-choices", "dep:kyubi-data-sql"]
 [dependencies]
+# Already locked through rustls / HTTP auth; ID-token signature verification and JOSE encoding.
+ring = "0.17"
+base64 = "0.22"
 kyubi-fs.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-credentials.workspace = true
@@ -40,6 +44,8 @@ zeroize.workspace = true
 toml.workspace = true
 thiserror.workspace = true
 [dev-dependencies]
+# Disposable fixture public-key extraction; signing/verification still uses ring.
+rsa.workspace = true
 kyubi-data-sql.workspace = true
 kyubi-schema-choices.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }

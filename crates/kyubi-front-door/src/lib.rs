@@ -7,6 +7,8 @@ mod first_run;
 mod health;
 mod identity;
 mod limiter;
+/// Provider-neutral work-account verification; browser flow is composed separately.
+pub mod oidc;
 mod rights;
 mod server;
 /// Captured settings and typed startup refusals.

@@ -1,0 +1,18 @@
+# Captured work-account verification policy. This inactive seed opens no login route.
+# Composition must inject trusted public JWKS bytes; token-provided URLs are never fetched.
+providers = []
+[limits]
+token_bytes = 16384
+jwks_bytes = 131072
+json_depth = 16
+providers = 16
+keys = 32
+key_bytes = 1024
+bindings = 1024
+text_bytes = 2048
+challenges = 128
+challenge_ms = 300000
+checks_in_flight = 4
+keyset_ms = 3600000
+clock_skew_s = 30
+token_age_s = 600
