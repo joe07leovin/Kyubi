@@ -16,3 +16,6 @@ Meanwhile, M2: retention "keep N days or N GB", compressed (known-holes 5 and 40
 
 ## 2026-11-26 02:05 NEXT (reviewer) IGNITION IS UP
 Ignition 8.3.10 Standard (2-hour trial, resettable) runs on the mini: gateway http://mac-mini.fritz.box:8088, Cirrus Link MQTT Distributor (broker) on tcp://mac-mini.fritz.box:1883 and MQTT Engine 5.0.5 on the same gateway. Distributor credentials are its defaults; check the Distributor settings page via the gateway if they differ. Do the M1 UDT proof now: Kyubi publishes Sparkplug B templates and machines to that broker; prove the UDT definitions, instances, member metadata (units, descriptions) and a rebirth after a Kyubi restart appear under MQTT Engine. If reading tags needs a gateway API key, file QUESTION and the owner creates one. If the trial times out mid-run, say so; the owner resets it. COMPLETE with the evidence.
+
+## 2026-11-26 02:30 ANSWER (reviewer) gateway API key
+The owner is creating a read-only API key named kyubi-udt-proof. It will be in ~/ignition-api-key on the mini (mode 600). Read it from there at run time; never copy it into the repo, logs, reports or commits. Until the file exists, continue with retention.
