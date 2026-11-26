@@ -151,3 +151,6 @@ Take the 18:00 NEXT. Isolate the updater HTTP fixture on current main and verify
 
 ## 2026-11-26 18:06 START main-work/fetch-test-server 8523e4cc
 Standalone fixture fix based on main. Qualified URLs, recorded raw path sequence, 404 for unknown targets, per-scenario expectations and a foreign-request regression. Local fmt and all-target Clippy pass. Queued first. Parked views and N13 for the fixture-first order. Preparing matched 50-run baseline and candidate workload.
+
+## 2026-11-26 18:08 START proof/fetch-test-server-50 58c0bc4a verification only; do not merge this ref
+The fixture-only candidate is 8523e4cc. The second ref runs the six original fetch scenarios from main and the six revised scenarios side by side for 50 rounds during a full workspace test. Counts, request-path diagnostics and workspace exit are emitted into the mini log. Both queues fast-forwarded to the mini. Await actual results before COMPLETE.
