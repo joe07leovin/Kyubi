@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 struct Server {
     base: String,
+    prefix: String,
     paths: Arc<Mutex<Vec<String>>>,
     stop: Arc<AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
@@ -23,7 +24,14 @@ impl Server {
         serve: impl Fn(&str, &mut TcpStream, &AtomicBool) + Send + 'static,
     ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let prefix = format!(
+            "/fixture-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        let base = format!("http://{}{prefix}", listener.local_addr().unwrap());
+        let route = prefix.clone();
         listener.set_nonblocking(true).unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let paths = Arc::new(Mutex::new(Vec::new()));
@@ -39,37 +47,63 @@ impl Server {
                     }
                     Err(_) => break,
                 };
+                // The listener polls for shutdown; an accepted stream waits for its request.
+                stream.set_nonblocking(false).unwrap();
+                if raw {
+                    serve("", &mut stream, &flag);
+                    continue;
+                }
                 stream
-                    .set_read_timeout(Some(Duration::from_millis(100)))
+                    .set_read_timeout(Some(Duration::from_secs(1)))
                     .unwrap();
                 stream
                     .set_write_timeout(Some(Duration::from_millis(100)))
                     .unwrap();
                 let mut request = Vec::new();
-                if !raw {
-                    let mut byte = [0];
-                    while request.len() < 4096 && !request.ends_with(b"\r\n\r\n") {
-                        match stream.read(&mut byte) {
-                            Ok(1) => request.push(byte[0]),
-                            _ => break,
-                        }
+                let mut byte = [0];
+                while request.len() < 4096 && !request.ends_with(b"\r\n\r\n") {
+                    match stream.read(&mut byte) {
+                        Ok(1) => request.push(byte[0]),
+                        _ => break,
                     }
                 }
-                let path = String::from_utf8_lossy(&request)
-                    .split_whitespace()
-                    .nth(1)
-                    .unwrap_or("")
-                    .to_owned();
-                seen.lock().unwrap().push(path.clone());
-                serve(&path, &mut stream, &flag);
+                let request = String::from_utf8_lossy(&request);
+                let Some(path) = request
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                else {
+                    continue;
+                };
+                seen.lock().unwrap().push(path.to_owned());
+                let name = path
+                    .strip_prefix(&route)
+                    .and_then(|rest| rest.strip_prefix('/'));
+                if !request.ends_with("\r\n\r\n")
+                    || !name.is_some_and(|name| [MANIFEST, SIGNATURE, "next.bin"].contains(&name))
+                {
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
+                    continue;
+                }
+                serve(&path[route.len()..], &mut stream, &flag);
             }
         });
         Self {
             base,
+            prefix,
             paths,
             stop,
             worker: Some(worker),
         }
+    }
+    fn assert_paths(&self, names: &[&str]) {
+        let expected: Vec<_> = names
+            .iter()
+            .map(|name| format!("{}/{name}", self.prefix))
+            .collect();
+        assert_eq!(*self.paths.lock().unwrap(), expected);
     }
     fn stop(&mut self) {
         self.stop.store(true, Ordering::Release);
@@ -83,12 +117,55 @@ impl Drop for Server {
         self.stop();
     }
 }
+#[test]
+fn foreign_and_unknown_requests_get_404_and_the_next_valid_request_is_served() {
+    let mut server = Server::start(false, |path, stream, _| {
+        assert_eq!(path, format!("/{MANIFEST}"));
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .unwrap();
+    });
+    let addr = server
+        .base
+        .strip_prefix("http://")
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap();
+    let paths = [
+        format!("/other/{MANIFEST}"),
+        format!("{}/absent", server.prefix),
+        format!("{}/{MANIFEST}", server.prefix),
+    ];
+    for (path, expected) in paths.iter().zip(["404", "404", "200"]) {
+        let mut client = TcpStream::connect(addr).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        write!(
+            client,
+            "GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut reply = String::new();
+        client.read_to_string(&mut reply).unwrap();
+        assert_eq!(reply.split_whitespace().nth(1), Some(expected), "{path}");
+    }
+    server.stop();
+    assert_eq!(*server.paths.lock().unwrap(), paths);
+}
+
 fn hold(stop: &AtomicBool) {
     while !stop.load(Ordering::Acquire) {
         std::thread::sleep(Duration::from_millis(1));
     }
 }
-fn response(stream: &mut TcpStream, body: &[u8]) {
+fn response(stream: &mut TcpStream, files: &BTreeMap<String, Vec<u8>>, path: &str) {
+    let Some(body) = files.get(path) else {
+        let _ = stream
+            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        return;
+    };
     let header = format!(
         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
@@ -199,6 +276,7 @@ fn download_headers_body_stall_and_legal_drips_expire_without_switching_version(
         let result = answer.recv_timeout(Duration::from_secs(3));
         server.stop();
         worker.join().unwrap();
+        server.assert_paths(&[MANIFEST]);
         let error = result
             .expect("download outlived its external watchdog")
             .err()
@@ -258,7 +336,7 @@ fn download_signed_release_streams_bounded_writes_and_holds_ownership_until_call
     let (_temp, places, state) = installed();
     let (files, public) = release_files();
     let expected = files["/next.bin"].clone();
-    let mut server = Server::start(false, move |path, stream, _| response(stream, &files[path]));
+    let mut server = Server::start(false, move |path, stream, _| response(stream, &files, path));
     let mut settings = settings();
     settings.keys = vec![public];
     settings.fetch.buffer_bytes = std::num::NonZeroUsize::new(64).unwrap();
@@ -283,6 +361,7 @@ fn download_signed_release_streams_bounded_writes_and_holds_ownership_until_call
     let result = answer.recv_timeout(Duration::from_secs(5));
     server.stop();
     worker.join().unwrap();
+    server.assert_paths(&[MANIFEST, SIGNATURE, "next.bin"]);
     let fetched = result.unwrap().unwrap();
     assert_eq!(
         std::fs::read(fetched.path().join("next.bin")).unwrap(),
@@ -313,7 +392,7 @@ fn download_bad_signature_and_oversized_bodies_never_fetch_a_program_or_change_a
                 let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
                 let _ = stream.write_all(&vec![b'x'; 10000]);
             } else {
-                response(stream, &files[path]);
+                response(stream, &files, path);
             }
         });
         let mut settings = settings();
@@ -323,19 +402,16 @@ fn download_bad_signature_and_oversized_bodies_never_fetch_a_program_or_change_a
         let result = answer.recv_timeout(Duration::from_secs(3));
         server.stop();
         worker.join().unwrap();
+        if mode == "signature" {
+            server.assert_paths(&[MANIFEST, SIGNATURE]);
+        } else {
+            server.assert_paths(&[MANIFEST]);
+        }
         let error = result.unwrap().err().expect("hostile download succeeded");
         let text = format!("{error:#}");
         assert!(
             text.contains("signature") || text.contains("byte cap"),
             "{text}"
-        );
-        assert!(
-            !server
-                .paths
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|p| p == "/next.bin")
         );
         intact(&places, &state);
         cleanup(&places);
@@ -364,7 +440,7 @@ fn download_blocked_storage_expires_but_keeps_its_lease_until_cleanup_finishes()
     let (entered, observed) = mpsc::channel();
     let (release, unblock) = mpsc::channel();
     let (files, _) = release_files();
-    let mut server = Server::start(false, move |path, stream, _| response(stream, &files[path]));
+    let mut server = Server::start(false, move |path, stream, _| response(stream, &files, path));
     let settings = settings();
     let folder = places.root.join(STATE_DIR).join("download");
     let storage = fetch_storage::Client::start(
@@ -386,6 +462,7 @@ fn download_blocked_storage_expires_but_keeps_its_lease_until_cleanup_finishes()
     let _ = release.send(());
     server.stop();
     worker.join().unwrap();
+    server.assert_paths(&[MANIFEST]);
     began.unwrap();
     let error = result.unwrap().err().expect("blocked storage succeeded");
     assert!(format!("{error:#}").contains("fetch total time budget exceeded"));
@@ -447,7 +524,7 @@ fn download_storage_failure_is_reported_and_cleans_without_switching_the_program
     }
     let (_temp, places, state) = installed();
     let (files, _) = release_files();
-    let mut server = Server::start(false, move |path, stream, _| response(stream, &files[path]));
+    let mut server = Server::start(false, move |path, stream, _| response(stream, &files, path));
     let settings = settings();
     let storage = fetch_storage::Client::start(
         Full {
@@ -461,6 +538,7 @@ fn download_storage_failure_is_reported_and_cleans_without_switching_the_program
     let result = answer.recv_timeout(Duration::from_secs(3));
     server.stop();
     worker.join().unwrap();
+    server.assert_paths(&[MANIFEST]);
     let error = result
         .unwrap()
         .err()
