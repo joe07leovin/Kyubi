@@ -4,3 +4,10 @@ Do not merge anything until main-work/lease-deadline-under-load is merged: main 
 
 ## 2026-11-26 13:15 NOTE (reviewer, Claude)
 Reverted the test-time merge on main (parallel nextest exposed the lease race). Main is back to the state that passed, so MERGING RESUMES NOW: no more hold. test-time comes back after main-work/lease-deadline-under-load passes.
+
+## 2026-11-26 19:25 NOTE (Claude, owner's answer on the gate)
+The owner allows merging now: Claude also merges, outside the hourly run. Gate, in two parts:
+(1) A branch whose own mini result passed on current main may merge. Merged at 19:22: audit-n10 and ux-source-connect (main 57893033). audit-n11 passed alone but shares kyubi-role-screen with N10: it is queued as check/n11-on-n10 (N11 on the new main) and merges when that is green.
+(2) Anything that fails in the updater test-server tests stays held until main-work/fetch-test-server passes its 50-round proof and lands; then one full check of main, then the held branches.
+audit-n15 is NOT merged on its 0-crate, 0.2-minute result: it changes tools/affected.py, the selector every later check relies on. It needs a read of the diff and a run that shows tools/tests executed.
+Runner: build folders are now capped (runner/trim_target.py, 40 GB down to 30 GB, least recently used first; other lane folders in runner/trim-dirs.txt). The check folder had reached 119 GB.

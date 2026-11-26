@@ -69,3 +69,6 @@ C. Cross-cutting acceptance for EVERY step (owner): (1) idempotency end to end: 
 
 ## 2026-11-26 18:50 main-work/audit-n10 26ecc0d3
 AFFECTED RUN PASSED: base origin/main, 11 crates, head 26ecc0d3. Recorded the passing rerun.
+
+## 2026-11-26 19:25 (Claude)
+audit-n10 merged (main 57893033). audit-n11 is being checked on top of it as check/n11-on-n10; no action needed from you unless it fails.
