@@ -1,0 +1,20 @@
+== the site as the walk left it (program 85a8a3e1abc2)
+registry native-postgres: packages: 0.1.0 66483f7c43d2 | replaced: 
+postgres-1 pinned to:     0.1.0 66483f7c43d2
+== the new program: native-postgres rebuilt, other bytes, the same version
+packaged the new program
+digest = "a31c8490aa4aa0da4300a0e714ba697367ce6fee254e7435349f2b5ff5f9bb1b"
+== kyubi run with the new program, before the adapters are set (the first lines it says)
+2026-11-25T12:52:52.244920Z  WARN kyubi_base::launch: installed native-postgres (0.1.0 66483f7c43d2) differs from the bundled native-postgres (0.1.0 a31c8490aa4a); run `kyubi adapters bundled --set` with the adapters to keep, native-postgres among them
+Kyubi: installed native-postgres (0.1.0 66483f7c43d2) differs from the bundled native-postgres (0.1.0 a31c8490aa4a); run `kyubi adapters bundled --set` with the adapters to keep, native-postgres among them
+== kyubi adapters bundled --set native-mqtt-in,native-postgres (what every installer runs)
+replaced native-postgres: 0.1.0 66483f7c43d2 with the bundled 0.1.0 a31c8490aa4a; connections pinned to it run the bundled bytes
+exit 0
+registry native-postgres: packages: 0.1.0 a31c8490aa4a | replaced: 66483f7c43d2->a31c8490aa4a
+postgres-1 pinned to:     0.1.0 66483f7c43d2
+== kyubi run again: no warning; the running output is the new object
+running native-postgres processes:
+  object a31c8490aa4a…
+registry digest:  a31c8490aa4a…
+warnings this start: 0
+rows in kyubi_evidence: 481 before, 489 after

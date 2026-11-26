@@ -166,7 +166,7 @@ pub(crate) fn process(
         .unwrap_or_else(|| kyubi_collector::state::store(config));
     // Held from before the stored file is read until the new one is in place. A check writes
     // nothing, not even the lock file, so it never creates the state folder either.
-    let _lock = match mode {
+    let import_lock = match mode {
         Mode::Import => {
             // On a first run the state folder may not exist yet; the lock lives in it, so make it
             // before taking the lock (the check branch stays read-only and skips this).
@@ -459,10 +459,14 @@ pub(crate) fn process(
         "Storing the mapping",
         kyubi_collector::settings::presentation(config)?,
     );
-    // Commit owns the write lock and checks the reviewed base again. A race
-    // after this preview is refused rather than overwriting another import.
-    drop(_lock);
-    let stored = kyubi_collector::mapping_commit::commit(
+    // The lock taken before the stored mapping was read is held through the write: no gap
+    // between the review and the commit (a released lock could still be held for a moment by
+    // a child process another thread is starting). Commit checks the reviewed base again.
+    let Some(lock) = import_lock.as_ref() else {
+        return Err(anyhow!("a confirmed import holds no lock; this is a bug"));
+    };
+    let stored = kyubi_collector::mapping_commit::commit_holding(
+        lock,
         &schema,
         &store,
         &bytes,
@@ -470,6 +474,8 @@ pub(crate) fn process(
         &edge,
         change,
         expected_base,
+        None,
+        || Ok(()),
     );
     storing.finish_and_clear();
     let stored = stored?;

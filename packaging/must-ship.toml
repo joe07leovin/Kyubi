@@ -1,0 +1,30 @@
+# The read adapters every bundle must ship (owner, milestone 1): one protocol per entry, met by
+# any of its packages. tools/package_adapters.py --coverage reports which are missing; making a
+# bundle says so on its last line.
+[[read]]
+protocol = "Modbus TCP and RTU"
+packages = ["native-modbus-read"]
+
+[[read]]
+protocol = "OPC UA"
+packages = ["native-opcua"]
+
+[[read]]
+protocol = "MQTT and Sparkplug B"
+packages = ["native-mqtt-in"]
+
+[[read]]
+protocol = "Siemens S7"
+packages = ["native-s7-read"]
+
+[[read]]
+protocol = "Rockwell EtherNet/IP (CIP)"
+packages = ["native-cip-read"]
+
+[[read]]
+protocol = "OPC DA (Windows)"
+packages = ["native-opcda-read"]
+
+[[read]]
+protocol = "SQL databases (PostgreSQL, SQL Server, MySQL)"
+packages = ["native-sql-in"]

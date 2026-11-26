@@ -116,3 +116,15 @@ fn cli_inventory_matches_the_context_capable_backend_and_library_inventory() {
     .unwrap();
     assert_eq!(actual, expected);
 }
+
+#[tokio::test]
+async fn encrypted_wal_keeps_readable_webhook_fields() {
+    let f = fixture(None);
+    kyubi_sql_sink::qualification::encrypted(&f).await;
+    let body = std::fs::read_to_string(f.receipts().with_extension("documents.jsonl")).unwrap();
+    let row: serde_json::Value = serde_json::from_str(body.trim()).unwrap();
+    assert_eq!(row["readable"]["point"], "temperature");
+    assert_eq!(row["readable"]["value_i64"], 42);
+    assert_eq!(row["readable"]["source_time_ms"], 1_700_000_000_000_i64);
+    assert_eq!(row["readable"]["observed_time_ms"], 1_700_000_000_001_i64);
+}

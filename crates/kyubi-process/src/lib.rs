@@ -119,13 +119,31 @@ impl Admission {
     }
 }
 
+/// Marks the error output ended when the reader stops, however it stops.
+struct Ended(tokio::sync::watch::Sender<bool>);
+impl Drop for Ended {
+    fn drop(&mut self) {
+        let _ = self.0.send(true);
+    }
+}
+
 /// The last bytes a child wrote to its error output, bounded by the caller's setting.
 #[derive(Debug, Clone)]
 pub struct ErrorTail {
     kept: NonZeroUsize,
     bytes: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<u8>>>,
+    /// True once the error output has ended (the child and anything it left closed it).
+    ended: tokio::sync::watch::Receiver<bool>,
 }
 impl ErrorTail {
+    /// Once everything the child wrote to its error output has been kept: its exit comes
+    /// before the reader has taken the last bytes, so a caller that shows what a stopped child
+    /// said waits for this, not for the exit alone.
+    pub async fn ended(&self) {
+        let mut ended = self.ended.clone();
+        let _ = ended.wait_for(|ended| *ended).await;
+    }
+
     /// The kept bytes as one line of text: invalid UTF-8 replaced, control characters
     /// turned into spaces, surrounding space trimmed. Never longer than the setting.
     pub fn text(&self) -> String {
@@ -211,13 +229,17 @@ impl ManagedChild {
         kept: NonZeroUsize,
     ) -> io::Result<(Self, ErrorTail)> {
         let mut child = Self::spawn_with(spec, permit, Stdio::piped())?;
+        let (end, ended) = tokio::sync::watch::channel(false);
         let tail = ErrorTail {
             kept,
             bytes: std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new())),
+            ended,
         };
         if let Some(mut stderr) = child.get()?.stderr.take() {
             let bytes = tail.bytes.clone();
             tokio::spawn(async move {
+                // Dropped (ended) however the reading stops.
+                let _end = Ended(end);
                 use tokio::io::AsyncReadExt;
                 let mut buffer = [0_u8; 8192];
                 while let Ok(read) = stderr.read(&mut buffer).await {

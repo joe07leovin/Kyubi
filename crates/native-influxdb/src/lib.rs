@@ -34,6 +34,8 @@ pub struct Native {
     org: String,
     bucket: String,
     layout: Option<kyubi_sql_sink::layout::Layout>,
+    /// The site's signed name for readable points (`site` tag); the box keeps its own tag.
+    site_name: Option<String>,
 }
 #[async_trait]
 impl Backend for Native {
@@ -74,6 +76,7 @@ impl Backend for Native {
             &DOCUMENTS.delivery().map_err(failure)?,
         )?);
         self.log = Some(log);
+        self.site_name = kyubi_sql_sink::site_name();
         self.credentials = credentials;
         self.org = s.values["org"].clone();
         self.bucket = s.values["bucket"].clone();
@@ -84,7 +87,8 @@ impl Backend for Native {
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
         for envelope in envelopes {
             let row = kyubi_sql_sink::Row::from_envelope(log, &envelope)
-                .map_err(|e| Error::Detail(e.to_string()))?;
+                .map_err(|e| Error::Detail(e.to_string()))?
+                .named(self.site_name.as_deref());
             let body = self
                 .layout
                 .as_ref()

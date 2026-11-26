@@ -15,6 +15,26 @@ replay_records = 100000
 # Drafts whose replay is remembered (the Rules screen's "would have fired"), at most.
 replays_kept = 256
 
+# A rule version's stored tests (the Rules screen's Tests).
+[tests]
+# Tests one version keeps, at most.
+cases = 50
+# Readings one test holds, at most.
+readings_per_case = 2000
+# Readings copied from a real moment at once, at most.
+moment_readings = 2000
+# The longest real moment that is copied, in milliseconds (one hour).
+moment_ms = 3600000
+
+# How much promotion (export, promote-check, drift, receive) handles at once.
+[promotion]
+# Definition files exported, checked or compared in one go.
+files = 10000
+# Bytes exported in one go.
+bytes = 67108864
+# Versions offered by central that may wait on this site for a decision.
+waiting_from_central = 100
+
 # The rules engine's bounds (kyubi-rules-engine Policy).
 [policy]
 document_bytes = 65536

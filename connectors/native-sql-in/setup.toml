@@ -6,6 +6,7 @@ actions = []
 
 [[fields]]
 id = "dialect"
+essential = true
 label = "Database"
 help = "The database product; each is a dialect file of this package"
 required = true
@@ -17,6 +18,7 @@ options = [{value="postgres",label="PostgreSQL"},{value="timescale",label="Times
 
 [[fields]]
 id = "host"
+essential = true
 label = "Host"
 help = "Database server name or address"
 required = true
@@ -27,6 +29,7 @@ type = "text"
 
 [[fields]]
 id = "port"
+essential = true
 label = "Port"
 help = "PostgreSQL 5432, MySQL and MariaDB 3306, SQL Server 1433"
 required = true
@@ -40,6 +43,7 @@ unit = "port"
 
 [[fields]]
 id = "database"
+essential = true
 label = "Database name"
 help = "The database (catalog) to read"
 required = true
@@ -49,6 +53,7 @@ type = "text"
 
 [[fields]]
 id = "tls"
+essential = false
 label = "Connection security"
 help = "Require TLS on any network you do not fully control"
 required = true
@@ -60,6 +65,7 @@ options = [{value="required",label="TLS required"},{value="disabled",label="No T
 
 [[fields]]
 id = "username"
+essential = true
 label = "User"
 help = "A login with read rights only; kept in the secret store"
 required = true
@@ -69,6 +75,7 @@ type = "reference"
 
 [[fields]]
 id = "password"
+essential = true
 label = "Password"
 help = "Kept in the secret store, never in the settings"
 required = true
@@ -78,6 +85,7 @@ type = "reference"
 
 [[fields]]
 id = "profile"
+essential = false
 label = "What to read"
 help = "A shipped system profile, or this site's own profile file (profile.toml)"
 required = true
@@ -89,6 +97,7 @@ options = [{value="reads",label="The tables or query chosen here"},{value="site"
 
 [[fields]]
 id = "reads"
+essential = false
 label = "Reads"
 help = "What to read, as profile text (the set-up screen writes it when you tick tables or check a SELECT)"
 required = false
@@ -98,6 +107,7 @@ type = "text"
 
 [[fields]]
 id = "table"
+essential = true
 label = "Table"
 help = "For a system profile: the table it reads, when the system lets you name it"
 required = false
@@ -107,6 +117,7 @@ type = "text"
 
 [[fields]]
 id = "query"
+essential = true
 label = "Own SELECT (Advanced)"
 help = "One read-only SELECT instead of ticking tables: its first column names the thing, a time column is the reading's time and change column, every other column is a value; checked before it is kept"
 required = false
@@ -117,6 +128,7 @@ type = "text"
 
 [[fields]]
 id = "every_s"
+essential = false
 label = "Read every"
 help = "The database is read at most this often"
 required = false
@@ -130,6 +142,7 @@ unit = "s"
 
 [[fields]]
 id = "points"
+essential = false
 label = "Selected signals"
 help = "JSON array of addresses (read/key/column); Browse lists what the database holds"
 required = true

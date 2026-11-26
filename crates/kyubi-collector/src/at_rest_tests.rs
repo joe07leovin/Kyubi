@@ -468,3 +468,73 @@ async fn the_rules_log_stays_sealed_whatever_the_cipher() {
     writer.close().await.unwrap();
     assert_eq!(sealed[0].record(), &record);
 }
+
+/// Encryption on: what the sink host replays is opened with the site's key, and passed to an
+/// output with its inner record beside the sealed (encrypted) bytes; off, nothing is added.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_output_is_given_the_opened_record_beside_its_encrypted_evidence() {
+    use kyubi_adapter_contract::adapter_sink::{
+        decode_chain, decode_delivery, host_wire, opened_of, to_delivery, with_opened,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let keys = StoreKeys::with_rounds(dir.path().join("store"), NonZeroU32::MIN);
+    keys.issue_recovery().unwrap();
+    let ring = KeyRing::open_or_create(
+        &dir.path().join("keyring.json"),
+        &keys,
+        NonZeroUsize::new(1 << 20).unwrap(),
+        1,
+    )
+    .unwrap();
+    let cipher = Arc::new(AtRest(ring));
+    let log_dir = dir.path().join("log");
+    let mut writer = WalWriter::<Sealing>::open(config(&log_dir, Some(cipher.clone())))
+        .await
+        .unwrap();
+    let written = kyubi_core::testing::sample_records(1..4);
+    writer.append(written.clone()).await.unwrap();
+    writer.close().await.unwrap();
+    let page = Limit::new(100).unwrap();
+    let replayed = WalReader::open_detached(config(&log_dir, Some(cipher)))
+        .unwrap()
+        .rows_since_blocking(None, page)
+        .unwrap();
+    let inside = decode_chain(&replayed.iter().map(host_wire).collect::<Vec<_>>()).unwrap();
+    let (bytes, old) = to_delivery(&inside);
+    let package = with_opened(decode_delivery(&bytes, &old).unwrap(), &opened_of(&inside)).unwrap();
+    let sealed = WalReader::open_detached(config(&log_dir, None))
+        .unwrap()
+        .rows_since_blocking(None, page)
+        .unwrap();
+    for ((got, record), sealed) in package.iter().zip(&written).zip(&sealed) {
+        assert_eq!(
+            got.record(),
+            record,
+            "the output reads the record as written"
+        );
+        assert_eq!(
+            got.to_bytes(),
+            sealed.to_bytes(),
+            "its evidence is the encrypted original"
+        );
+        assert!(
+            sealed
+                .record()
+                .open::<kyubi_security::keyring::Encrypted>()
+                .is_some()
+        );
+    }
+    // Encryption off: the replay is the stored records, nothing opened.
+    let plain_dir = dir.path().join("plain");
+    let mut plain = WalWriter::<Sealing>::open(config(&plain_dir, None))
+        .await
+        .unwrap();
+    plain.append(written.clone()).await.unwrap();
+    plain.close().await.unwrap();
+    let rows = WalReader::open_detached(config(&plain_dir, None))
+        .unwrap()
+        .rows_since_blocking(None, page)
+        .unwrap();
+    assert!(opened_of(&rows).is_empty());
+    assert_eq!(host_wire(&rows[0]), rows[0].to_wire());
+}

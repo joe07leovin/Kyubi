@@ -368,3 +368,32 @@ fn a_thousand_signals_over_three_days_answer_within_one_ring_each() {
     assert_eq!(trends.bucket_bytes(), 1000 * 2496 * 48);
     eprintln!("1,000 signals x 3 days: 8-signal query took {took:?}");
 }
+
+#[test]
+fn a_kept_read_side_resumes_to_what_reading_everything_gives() {
+    // Audit N11: a start takes up the kept side and reads only what came after it.
+    let values: Vec<(i64, f64)> = (0..3 * DAY / MINUTE_MS)
+        .map(|i| (i * MINUTE_MS, (i % 97) as f64 * 0.1 + 1e-9))
+        .collect();
+    let (before, after) = values.split_at(values.len() / 2);
+    let mut whole = shipped();
+    let mut first = shipped();
+    for (at, value) in before {
+        whole.observe("example-source", "example-point", *at, *value);
+        first.observe("example-source", "example-point", *at, *value);
+    }
+    let mut resumed = shipped();
+    assert!(resumed.resume(&first.save()));
+    assert_eq!(resumed, first);
+    for (at, value) in after {
+        whole.observe("example-source", "example-point", *at, *value);
+        resumed.observe("example-source", "example-point", *at, *value);
+    }
+    assert_eq!(resumed, whole);
+    // Kept with other resolutions: not taken up, nothing changed.
+    let mut other = Trends::new(Settings::shipped().unwrap());
+    let mut saved = first.save();
+    saved[0] ^= 0xff;
+    assert!(!other.resume(&saved));
+    assert_eq!(other, shipped());
+}

@@ -4,18 +4,21 @@ description = "Ordered sealed evidence; idempotent producer; broker-confirmed de
 actions = []
 [[fields]]
 id = "brokers"
+essential = true
 label = "Bootstrap brokers"
 help = "Comma-separated host:port addresses; no credentials in the address"
 required = true
 max_bytes = 4096
 [[fields]]
 id = "topic"
+essential = true
 label = "Topic"
 help = "Existing destination topic; keyed by source channel identity"
 required = true
 max_bytes = 249
 [[fields]]
 id = "security_protocol"
+essential = false
 label = "Connection security"
 help = "Choose TLS for production; plaintext is for explicitly isolated fixtures"
 required = true
@@ -26,12 +29,14 @@ type = "choice"
 options = [{value="plaintext",label="Plaintext"},{value="ssl",label="TLS"},{value="sasl_ssl",label="TLS and SASL"},{value="sasl_plaintext",label="SASL without TLS"}]
 [[fields]]
 id = "ca_file"
+essential = true
 label = "CA certificate file"
 help = "Absolute public CA certificate path on the package host"
 required = false
 max_bytes = 4096
 [[fields]]
 id = "sasl_mechanism"
+essential = false
 label = "SASL mechanism"
 help = "Required for SASL connections"
 required = false
@@ -41,6 +46,7 @@ type = "choice"
 options = [{value="PLAIN",label="PLAIN"},{value="SCRAM-SHA-256",label="SCRAM SHA-256"},{value="SCRAM-SHA-512",label="SCRAM SHA-512"}]
 [[fields]]
 id = "username"
+essential = true
 label = "Username reference"
 help = "Registered provider:name reference, never an inline username"
 required = false
@@ -49,6 +55,7 @@ max_bytes = 4096
 type = "reference"
 [[fields]]
 id = "password"
+essential = true
 label = "Password reference"
 help = "Registered provider:name reference, never an inline password"
 required = false

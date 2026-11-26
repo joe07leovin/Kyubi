@@ -61,6 +61,7 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
             label: "Upgrade fixture".into(),
             description: "Disposable delivery qualification".into(),
             fields: vec![SetupField {
+                essential: None,
                 draft: None,
                 id: "endpoint".into(),
                 label: "Endpoint".into(),
@@ -327,7 +328,8 @@ async fn collector_delivery_follows_synced_appends_without_reopening_or_waiting_
         arguments: vec!["{artifact}".into()],
     };
     let faults = kyubi_wal::testing::FaultyStorage::new();
-    faults.set_filesystem("ntfs");
+    // A file system the storage check trusts on every platform (ntfs only on Windows).
+    faults.set_filesystem("ext4");
     let config = WalConfig::builder(
         root.path().join("wal"),
         sample_log(),

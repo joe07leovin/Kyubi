@@ -3,7 +3,7 @@ import { ListDetail } from '../../components/ListDetail';
 import { DetailList } from '../../components/DetailList';
 import { Freshness } from '../../components/Age';
 import { Quantity } from '../../components/Quantity';
-import type { MachineView } from '../../api/types';
+import type { MachinesView, MachineView } from '../../api/types';
 import { useSite, siteName } from '../../app/site';
 import { Show } from '../../app/Polled';
 import { useEngine, usePages, usePoll } from '../../app/engine';
@@ -12,6 +12,7 @@ import { CursorControls } from '../../components/CursorControls';
 import { Panel } from '../../components/Panel';
 import { Upload } from '../../components/Upload';
 import { Table } from '../../components/Table';
+import { TextField } from '../../components/TextField';
 import { Truncate } from '../../components/Truncate';
 import { en } from '../../strings/en';
 import { TabPanel } from '../../components/TabPanel';
@@ -57,17 +58,44 @@ function Signals({ id }: { readonly id: string }) {
   </>}</Show>;
 }
 
+export async function findMachinePage(
+  load: (after: string | null) => Promise<MachinesView>, after: string | null, query: string,
+): Promise<MachinesView> {
+  const search = query.trim().toLocaleLowerCase();
+  let cursor = after;
+  const visited = new Set<string>();
+  for (;;) {
+    const view = await load(cursor);
+    if (search === '') { return view; }
+    const items = view.page.items.filter((machine) =>
+      [machine.node.label, machine.place, machine.kind ?? ''].some((part) => part.toLocaleLowerCase().includes(search)));
+    const next = view.page.next;
+    if (items.length > 0 || next === null || visited.has(next)) {
+      return { ...view, page: { ...view.page, items, next: next !== null && visited.has(next) ? null : next } };
+    }
+    visited.add(next);
+    cursor = next;
+  }
+}
+
 /** The engine supplies owners and places; no browser vocabulary or signal-tree inference. */
 export function Plant() {
   const { settings } = useEngine();
   const [site] = useSite();
   const pages = usePages('plant');
   const [selected, setSelected] = useUrlState('node');
-  const [state] = usePoll((client, signal) => client.machines({ after: pages.after, limit: settings.page_items }, signal), `machines:${pages.after ?? ''}`);
+  const [search, setSearch] = useUrlState('machine-search');
+  const [state] = usePoll((client, signal) => findMachinePage(
+    (after) => client.machines({ after, limit: settings.page_items }, signal), pages.after, search,
+  ), JSON.stringify(['machines', pages.after, search]));
   const name = site.kind === 'ready' ? siteName(site.data) : en.r2.unnamedSite;
   return <ListDetail variant="list" list={<Panel title={name} sub={state.kind === 'ready' ? en.r3.machines(state.data.total, state.data.places) : en.loading}>
+    <div className="panel-body">
+      <TextField id="machine-search" type="search" label={en.catalogue.searchMachine} value={search}
+        onChange={(value) => { pages.first(); setSearch(value); }} />
+    </div>
     <Show state={state}>{(view) => <>
-      {view.total === 0 ? <EmptyState text={m.treeEmpty} /> : <MachineGroups machines={view.page.items} selected={selected} select={setSelected} />}
+      {view.total === 0 ? <EmptyState text={m.treeEmpty} /> : view.page.items.length === 0 ? <EmptyState text={en.catalogue.noMachineMatches} /> : <MachineGroups machines={view.page.items} selected={selected} select={setSelected} />}
       <CursorControls label={m.tree} previous={pages.index === 0 ? null : pages.previous} next={view.page.next === null ? null : () => { if (view.page.next !== null) { pages.next(view.page.next); } }} />
     </>}</Show>
   </Panel>} detail={selected === '' ? <Panel title={m.measures}><EmptyState text={m.selectMachine} /></Panel> : <Selected key={selected} id={selected} open={setSelected} />} />;
