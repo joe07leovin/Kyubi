@@ -1,4 +1,3 @@
-import { useAttention } from './Faults';
 import { useMemo } from 'react';
 import { useMappingChange } from './mappingChange';
 import type { UnsureView } from '../api/types';
@@ -47,7 +46,6 @@ function useWatching(): readonly [Readonly<Record<string, number>>, (machine: st
 
 export function Naming({ state, reload, pages }: Unsure) {
   const { settings, now } = useEngine();
-  const attention = useAttention();
   const [evidence, setEvidence] = useUrlState('evidence');
   const [watching, watch] = useWatching();
   // Done or refused, the list is looked at again from its first page: a stale view is replaced
@@ -89,7 +87,7 @@ export function Naming({ state, reload, pages }: Unsure) {
                 onEvidence={setEvidence}
                 watching={watching}
                 onWatch={(machine, on) => { watch(machine, on ? now() : null); }}
-                primary={!attention.visible && !sureShown}
+                primary={!sureShown}
                 onAsk={(ask) => { mapping.ask(ask, view.view); }}
               />
             </>

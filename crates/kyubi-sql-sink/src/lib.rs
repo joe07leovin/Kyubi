@@ -1,6 +1,8 @@
 //! Shared sealed-row identity and transaction orchestration. Drivers own SQL dialects.
 /// Shared temporal context projection using reviewed layout identifiers.
 pub mod context_layout;
+/// Current tables with real foreign keys, and per-kind views.
+pub mod current;
 /// Default normalized table derivation.
 pub mod derive;
 /// Validation of destination-owned tables through reviewed catalog queries.
@@ -21,6 +23,9 @@ pub use values::Param;
 pub struct Row {
     /// Immutable site identity, sealed or the original box for older evidence.
     pub site: String,
+    /// The site's name as its signed set-up gave it ("Porto Plant"), for readable rows; None
+    /// when no name was signed. Never part of the evidence key.
+    pub site_name: Option<String>,
     /// Complete log name from the host header.
     pub log_name: String,
     /// Full log identity, independent of the destination session.
@@ -43,6 +48,7 @@ impl Row {
     pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Result<Self, RowRefused> {
         Ok(Self {
             site: envelope.site(log)?.to_string(),
+            site_name: None,
             log_name: log.to_string(),
             log: log.genesis().to_string(),
             position: envelope.id().get().to_string(),
@@ -53,6 +59,19 @@ impl Row {
                 .transpose()?,
         })
     }
+    /// The same row carrying the site's signed name.
+    #[must_use]
+    pub fn named(mut self, site_name: Option<&str>) -> Self {
+        self.site_name = site_name.map(str::to_owned);
+        self
+    }
+}
+/// The site's signed name the host gives a destination (`SITE_NAME_ENV`); None when not named.
+pub fn site_name() -> Option<String> {
+    std::env::var(kyubi_adapter_contract::adapter_sink::SITE_NAME_ENV)
+        .ok()
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
 }
 /// The reviewed table is an unqualified ASCII identifier, never a SQL fragment.
 pub fn table(value: &str) -> Result<&str, Error> {
@@ -143,12 +162,21 @@ pub async fn deliver(
     log: &LogId,
     envelopes: Vec<Envelope>,
 ) -> Result<SeqId, Error> {
+    deliver_named(database, log, None, envelopes).await
+}
+/// [`deliver`], with readable rows carrying the site's signed name.
+pub async fn deliver_named(
+    database: &mut dyn Database,
+    log: &LogId,
+    site_name: Option<&str>,
+    envelopes: Vec<Envelope>,
+) -> Result<SeqId, Error> {
     let through = envelopes.last().ok_or(Error::Protocol)?.id();
-    match transaction(database, log, &envelopes).await {
+    match transaction(database, log, site_name, &envelopes).await {
         Ok(()) => Ok(through),
         Err((index, error)) if index < envelopes.len() && database.refused(&error) => {
             if index > 0 {
-                transaction(database, log, &envelopes[..index])
+                transaction(database, log, site_name, &envelopes[..index])
                     .await
                     .map_err(|(_, error)| error)?;
             }
@@ -180,17 +208,23 @@ fn site_refused(error: RowRefused) -> Error {
 async fn transaction(
     database: &mut dyn Database,
     log: &LogId,
+    site_name: Option<&str>,
     envelopes: &[Envelope],
 ) -> Result<(), (usize, Error)> {
+    let row = |index: usize, envelope: &Envelope| {
+        Row::from_envelope(log, envelope)
+            .map(|row| row.named(site_name))
+            .map_err(|e| (index, site_refused(e)))
+    };
     for (index, envelope) in envelopes.iter().enumerate() {
         database
-            .preflight(&Row::from_envelope(log, envelope).map_err(|e| (index, site_refused(e)))?)
+            .preflight(&row(index, envelope)?)
             .await
             .map_err(|e| (index, e))?;
     }
     database.begin().await.map_err(|e| (envelopes.len(), e))?;
     for (index, envelope) in envelopes.iter().enumerate() {
-        let row = Row::from_envelope(log, envelope).map_err(|e| (index, site_refused(e)))?;
+        let row = row(index, envelope)?;
         if let Err(error) = database.put(&row).await {
             database.rollback().await;
             return Err((index, error));
@@ -348,6 +382,7 @@ pub struct Sql<'a, D> {
     profile: Option<profile::SqlPlan>,
     _driver: std::marker::PhantomData<D>,
     log: Option<LogId>,
+    site_name: Option<String>,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
 }
 impl<'a, D> Sql<'a, D> {
@@ -364,6 +399,7 @@ impl<'a, D> Sql<'a, D> {
             profile: None,
             _driver: std::marker::PhantomData,
             log: None,
+            site_name: None,
             peers: Vec::new(),
         }
     }
@@ -471,12 +507,14 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             .map_err(|error| Error::Detail(format!("Destination table preparation: {error}")))?;
         self.database = Some(database);
         self.log = Some(log);
+        self.site_name = site_name();
         Ok(())
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
-        let result = deliver(
+        let result = deliver_named(
             self.database.as_mut().ok_or(Error::Io)?.as_mut(),
             self.log.as_ref().ok_or(Error::Protocol)?,
+            self.site_name.as_deref(),
             envelopes,
         )
         .await;
@@ -714,6 +752,10 @@ pub mod qualification {
                 confirmed: Arc::default(),
                 policy: documents.delivery().unwrap(),
             })
+        }
+        /// The installed host, as the connection Test and the running output use it.
+        pub fn host(&self) -> &Host {
+            &self.host
         }
         /// Independent remote rows, not local delivery acknowledgements.
         pub fn rows(&self) -> Vec<serde_json::Value> {
@@ -958,6 +1000,99 @@ pub mod qualification {
                 "value {seq} did not arrive exactly as a value"
             );
         }
+    }
+    /// Deliver a reading from an encrypted WAL through the installed process and check its seal.
+    pub async fn encrypted(fixture: &Arc<Installed>) {
+        use kyubi_core::{LogStore as _, testing::RecordingAlarms};
+        use kyubi_security::keyring::{Encrypted, KeyRing};
+        use kyubi_security::keys::{KeyProvider as _, StoreKeys};
+        use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter, config::RecordCipher};
+        use std::num::{NonZeroU32, NonZeroUsize};
+
+        struct Cipher(KeyRing);
+        impl RecordCipher for Cipher {
+            fn encrypt(
+                &self,
+                log: &LogId,
+                record: &kyubi_core::Record,
+            ) -> Result<kyubi_core::Record, String> {
+                self.0
+                    .encrypt_record(log, record)
+                    .map_err(|error| error.to_string())
+            }
+            fn decrypt(
+                &self,
+                log: &LogId,
+                record: &kyubi_core::Record,
+            ) -> Result<kyubi_core::Record, String> {
+                self.0
+                    .decrypt_record(log, record)
+                    .map_err(|error| error.to_string())
+            }
+        }
+
+        let state = tempfile::tempdir().unwrap();
+        let keys = StoreKeys::with_rounds(state.path().join("keys"), NonZeroU32::MIN);
+        keys.issue_recovery().unwrap();
+        let ring = KeyRing::open_or_create(
+            &state.path().join("keyring.json"),
+            &keys,
+            NonZeroUsize::new(1 << 20).unwrap(),
+            1,
+        )
+        .unwrap();
+        let log = kyubi_core::testing::sample_log();
+        let config = WalConfig::builder(
+            state.path().join("log"),
+            log.clone(),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::default()),
+        )
+        .cipher(Arc::new(Cipher(ring)))
+        .build()
+        .unwrap();
+        let mut writer = WalWriter::<Sealing>::open(config).await.unwrap();
+        use kyubi_core::*;
+        let reading = Record::RawPayload(RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("fixture").unwrap(),
+                adapter: "fixture".into(),
+                address: ChannelAddress::new("temperature").unwrap(),
+                encoding: PayloadEncoding::I64Be,
+            },
+            payload: 42_i64.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(1_700_000_000_001),
+            t_mono: MonoNs::new(1),
+            t_origin: Some(TimestampMs::new(1_700_000_000_000)),
+            source_id: None,
+            source_quality: None,
+            late: None,
+        });
+        let sealed = writer.append(vec![reading]).await.unwrap();
+        assert!(sealed[0].record().open::<Encrypted>().unwrap().is_ok());
+        let mut reader = writer.reader();
+        let positions = Arc::new(kyubi_sink_process::FilePositions::new(
+            state.path().join("positions"),
+        ));
+        let mut sink = kyubi_sink_process::ProcessSink::new(
+            "encrypted".into(),
+            fixture.policy(),
+            conformance::host(),
+            fixture.clone(),
+            positions,
+        )
+        .unwrap();
+        let mut session = fixture.host.open(&log).await.unwrap();
+        while sink.turn(&mut reader, &mut *session).await.unwrap() {}
+        session.close().await.unwrap();
+        writer.close().await.unwrap();
+        let rows = fixture.rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0]["evidence"],
+            kyubi_fs::hex::encode(&sealed[0].to_bytes())
+        );
     }
     /// Keep an unavailable remote from confirming or storing any batch.
     pub async fn blocked(fixture: Arc<Installed>) {

@@ -1,13 +1,17 @@
+# One level for PostgreSQL 14 through 18: every statement in sql.toml (ON CONFLICT, json_agg,
+# json_build_object, to_regclass, pg_index.indnkeyatts, DO blocks, NOT VALID foreign keys) and
+# the extended-query wire protocol are the same across these majors. A major whose SQL or wire
+# differs gets its own level here, never a number in code.
 [[speaks]]
 label = "PostgreSQL server"
-minimum = "16"
-maximum = "16.99"
+minimum = "14"
+maximum = "18.99"
 [[serves]]
-level = "postgresql-16"
+level = "postgresql-14-18"
 shape = "readable-evidence-v2"
 [[serves]]
-level = "postgresql-16"
+level = "postgresql-14-18"
 shape = "sealed-sql-row-v1"
 [[serves]]
-level = "postgresql-16"
+level = "postgresql-14-18"
 shape = "timescaledb-ordinary-table-v1"

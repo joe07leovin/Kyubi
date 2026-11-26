@@ -1,0 +1,19 @@
+# Build budgets (tasks/lanes/build-diet.md). Read by tools/build_budget.py, tools/affected.py,
+# tools/build_setup.py and the CI build budget check. Change the numbers here, never in code.
+
+# Room a build needs on the target folder's drive, in GB. Below it, stale parts of the target
+# go first (other profiles, incremental caches, other targets); the profile about to build goes
+# last, only when the disk cannot hold it otherwise. Every removal is logged with its size.
+# Always left free for the rest of the system.
+reserve_gb = 2
+# Extra room a build needs when its profile is already built (a warm, incremental-free rebuild).
+warm_build_gb = 3
+# Room a build needs when its profile is not built yet (a cold build of the workspace).
+cold_build_gb = 12
+
+# The target folder after a full test build (cargo test --workspace --no-run), in GB.
+max_target_gb = 8
+
+# Wall-clock budgets, in minutes.
+max_merge_minutes = 30
+max_release_minutes = 15

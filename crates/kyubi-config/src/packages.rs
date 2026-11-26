@@ -35,6 +35,10 @@ struct BundledPackage {
     digest: String,
 }
 
+/// A bundled package whose installed bytes differ: the installed packages of its id before,
+/// and the bundled package.
+pub type Replaced = (Vec<InstalledAdapter>, InstalledAdapter);
+
 /// One package of the bundled catalogue, admitted against its pin.
 pub struct Bundled {
     /// The package folder beside the program.
@@ -47,6 +51,35 @@ pub struct Bundled {
 #[serde(deny_unknown_fields)]
 struct Registry {
     packages: Vec<InstalledAdapter>,
+    /// Pins a bundled replacement serves: an installed version's old digest and the digest of
+    /// the bundled bytes that replaced it ([`DirectoryPackages::replace_bundled_each`]). A
+    /// connection pinned to the old digest runs the replacing package, so an upgrade needs no
+    /// collection change (which an install cannot make on a site that encrypts its logs).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    replaced: std::collections::BTreeMap<String, String>,
+}
+
+impl Registry {
+    /// Every pin this registry serves: each installed package, and each pin a bundled
+    /// replacement serves (the replacing package under the pinned digest), with the digest of
+    /// the object that holds its bytes.
+    fn served(&self) -> Vec<(InstalledAdapter, String)> {
+        let mut out: Vec<_> = self
+            .packages
+            .iter()
+            .map(|p| (p.clone(), p.digest.clone()))
+            .collect();
+        for (old, new) in &self.replaced {
+            if let Some(package) = self.packages.iter().find(|p| &p.digest == new)
+                && !self.packages.iter().any(|p| &p.digest == old)
+            {
+                let mut pinned = package.clone();
+                pinned.digest = old.clone();
+                out.push((pinned, new.clone()));
+            }
+        }
+        out
+    }
 }
 
 /// Whether this box may install a package: the one place the installation key will decide.
@@ -72,6 +105,9 @@ impl Entitlement for AllFree {
 pub struct DirectoryPackages {
     root: PathBuf,
     limits: PackageLimits,
+    /// The bundled package id being replaced by [`Self::replace_bundled_each`]: only then may
+    /// its registered version give way to other bytes of the same version.
+    replacing: Option<String>,
 }
 
 /// One installed package as this process verified it: the hash of its manifest bytes, for
@@ -178,6 +214,73 @@ impl DirectoryPackages {
         Ok(())
     }
 
+    /// The bundled packages installed here whose bytes are not the bundled ones, by id: the
+    /// installed packages of it (none of them the bundled digest) and the bundled package.
+    fn stale(
+        &self,
+        catalog: &Path,
+    ) -> Result<std::collections::BTreeMap<String, (Vec<InstalledAdapter>, Bundled)>, String> {
+        let (registry, _) = self.registry()?;
+        Ok(self
+            .bundled(catalog)?
+            .into_iter()
+            .filter_map(|b| {
+                let installed: Vec<_> = registry
+                    .packages
+                    .iter()
+                    .filter(|p| p.manifest.id == b.package.manifest.id)
+                    .cloned()
+                    .collect();
+                (!installed.is_empty() && installed.iter().all(|p| p.digest != b.package.digest))
+                    .then(|| (b.package.manifest.id.clone(), (installed, b)))
+            })
+            .collect())
+    }
+
+    /// The bundled packages installed here whose bytes are not the bundled ones: each with the
+    /// installed packages of its id and the bundled package. An upgrade that replaced the
+    /// program left them; `adapters bundled --set` replaces them.
+    ///
+    /// # Errors
+    /// The catalogue cannot be admitted or the registry cannot be read.
+    pub fn stale_bundled(&self, catalog: &Path) -> Result<Vec<Replaced>, String> {
+        Ok(self
+            .stale(catalog)?
+            .into_values()
+            .map(|(installed, bundled)| (installed, bundled.package))
+            .collect())
+    }
+
+    /// Install the bundled bytes of each installed package in `ids` whose bytes differ from the
+    /// bundled ones: a newer version is added beside the old one, other bytes of the same
+    /// version replace it in the registry (the old object is kept). Each such id gets its result
+    /// in `each`: the installed packages of it before, and the bundled one now installed. An id
+    /// whose bundled bytes are installed already is left as it is.
+    ///
+    /// # Errors
+    /// The catalogue cannot be admitted; nothing is installed then.
+    pub fn replace_bundled_each(
+        &mut self,
+        catalog: &Path,
+        ids: &[String],
+        each: &mut dyn FnMut(&str, Result<Replaced, String>),
+    ) -> Result<(), String> {
+        let mut stale = self.stale(catalog)?;
+        for id in ids {
+            let Some((old, bundled)) = stale.remove(id) else {
+                continue;
+            };
+            self.replacing = Some(id.clone());
+            let result = self
+                .install_admitted(vec![bundled])
+                .and_then(|mut done| done.pop().ok_or_else(|| "nothing installed".to_owned()))
+                .map(|new| (old, new));
+            self.replacing = None;
+            each(id, result);
+        }
+        Ok(())
+    }
+
     /// Unregister the installed package `id` (every version of it). Its stored object is kept,
     /// so installing it again reconciles the same bytes; nothing is executed or deleted.
     ///
@@ -190,6 +293,8 @@ impl DirectoryPackages {
         let (mut registry, _) = self.registry()?;
         let before = registry.packages.len();
         registry.packages.retain(|p| p.manifest.id != id);
+        let kept: Vec<String> = registry.packages.iter().map(|p| p.digest.clone()).collect();
+        registry.replaced.retain(|_, to| kept.contains(to));
         if registry.packages.len() == before {
             return Err(format!("{id} is not installed"));
         }
@@ -230,20 +335,23 @@ impl DirectoryPackages {
                 .to_str()
                 .ok_or("Bundled package path must be UTF-8")?
                 .to_owned();
-            let review = self.review(&source).map_err(|error| error.to_string())?;
-            if review.package.digest != bundled.digest {
+            // Admitted by its pin: the package as it is on disk. Installing it reviews it
+            // against the registry (an installed version with other bytes is no reason to
+            // refuse the catalogue: it is what an upgrade replaces).
+            let package = self.capture(Path::new(&source))?;
+            if package.digest != bundled.digest {
                 return Err("Bundled package differs from its distribution pin".into());
             }
             if bundled
                 .id
                 .as_ref()
-                .is_some_and(|id| *id != review.package.manifest.id)
+                .is_some_and(|id| *id != package.manifest.id)
             {
                 return Err("Bundled package id differs from its manifest's".into());
             }
             candidates.push(Bundled {
                 folder: path,
-                package: review.package,
+                package,
             });
         }
         Ok(candidates)
@@ -293,11 +401,11 @@ impl DirectoryPackages {
     pub fn artifacts(&self) -> Result<Vec<(InstalledAdapter, PathBuf)>, String> {
         let (registry, _) = self.registry()?;
         registry
-            .packages
+            .served()
             .into_iter()
-            .map(|package| {
+            .map(|(package, object)| {
                 let path = self.regular(
-                    &self.root.join(OBJECTS).join(&package.digest),
+                    &self.root.join(OBJECTS).join(&object),
                     package.manifest.entry.artifact(),
                 )?;
                 Ok((package, path))
@@ -309,7 +417,11 @@ impl DirectoryPackages {
         if !root.is_absolute() {
             return Err("Package storage must be absolute".into());
         }
-        Ok(Self { root, limits })
+        Ok(Self {
+            root,
+            limits,
+            replacing: None,
+        })
     }
 
     fn registry(&self) -> Result<(Registry, String), String> {
@@ -569,11 +681,13 @@ impl DirectoryPackages {
                     .map_err(|error| error.to_string())?;
             }
         }
-        if registry.packages.iter().any(|p| {
-            p.manifest.id == package.manifest.id
-                && p.manifest.version == package.manifest.version
-                && p.digest != package.digest
-        }) {
+        if self.replacing.as_deref() != Some(package.manifest.id.as_str())
+            && registry.packages.iter().any(|p| {
+                p.manifest.id == package.manifest.id
+                    && p.manifest.version == package.manifest.version
+                    && p.digest != package.digest
+            })
+        {
             return Err(
                 "This adapter version is already registered with different contents".into(),
             );
@@ -657,7 +771,9 @@ impl PackageRepository for DirectoryPackages {
         &self,
     ) -> Result<Vec<InstalledAdapter>, kyubi_adapter_contract::adapter::PackageRepositoryError>
     {
-        self.registry().map(|r| r.0.packages).map_err(Into::into)
+        self.registry()
+            .map(|r| r.0.served().into_iter().map(|(p, _)| p).collect())
+            .map_err(Into::into)
     }
     fn review(
         &self,
@@ -762,6 +878,31 @@ impl PackageRepository for DirectoryPackages {
         if actual.digest != proposal.package.digest {
             return Err("Installed object integrity mismatch".into());
         }
+        // A bundled replacement: the same version's other bytes leave the registry (their
+        // object is kept, as an unregistered package's is).
+        // Connections pinned to the old bytes are served the new ones (`replaced`).
+        if self.replacing.as_deref() == Some(actual.manifest.id.as_str()) {
+            let old: Vec<String> = registry
+                .packages
+                .iter()
+                .filter(|p| {
+                    p.manifest.id == actual.manifest.id
+                        && p.manifest.version == actual.manifest.version
+                        && p.digest != actual.digest
+                })
+                .map(|p| p.digest.clone())
+                .collect();
+            registry.packages.retain(|p| !old.contains(&p.digest));
+            for to in registry.replaced.values_mut() {
+                if old.contains(to) {
+                    to.clone_from(&actual.digest);
+                }
+            }
+            for digest in old {
+                registry.replaced.insert(digest, actual.digest.clone());
+            }
+            registry.replaced.remove(&actual.digest);
+        }
         registry.packages.push(actual.clone());
         if self.registry()?.1 != proposal.expected {
             return Err("Package registry changed during installation; review again".into());
@@ -843,6 +984,7 @@ mod tests {
                 label: "Fixture".into(),
                 description: "Not an executable adapter".into(),
                 fields: vec![kyubi_adapter_contract::connection_setup::SetupField {
+                    essential: None,
                     draft: None,
                     id: "endpoint".into(),
                     label: "Endpoint".into(),
@@ -891,6 +1033,87 @@ mod tests {
         assert!(repository.review(source.to_str().unwrap()).is_err());
         fs::write(&path, original).unwrap();
         assert!(repository.review(source.to_str().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn an_upgrade_replaces_the_installed_bundled_bytes_of_the_same_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let distribution = dir.path().join("distribution");
+        fs::create_dir(&distribution).unwrap();
+        let a = candidate(&distribution, "independent-a");
+        let catalog = distribution.join("catalog.toml");
+        let pin = |path: &Path| hash(&fs::read(path.join(MANIFEST_FILE)).unwrap());
+        let write_catalog = |digest: String| {
+            let data = DistributionCatalog {
+                version: 1,
+                packages: vec![BundledPackage {
+                    directory: "independent-a".into(),
+                    id: None,
+                    digest,
+                }],
+            };
+            fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
+        };
+        write_catalog(pin(&a));
+        let mut repository = DirectoryPackages::new(dir.path().join("managed"), limits()).unwrap();
+        let chosen: std::collections::BTreeSet<String> = ["independent-a".into()].into();
+        let old = repository
+            .install_bundled_chosen(&catalog, &chosen)
+            .unwrap()
+            .remove(0);
+        assert!(repository.stale_bundled(&catalog).unwrap().is_empty());
+        // A new program brings other bytes under the same id and version.
+        let artifact = b"the new build's bridge bytes, never executed either";
+        fs::write(a.join("bridge.jar"), artifact).unwrap();
+        let mut manifest: AdapterManifest =
+            toml::from_str(&fs::read_to_string(a.join(MANIFEST_FILE)).unwrap()).unwrap();
+        manifest.files[0].sha256 = hash(artifact);
+        manifest.files[0].bytes = artifact.len() as u64;
+        fs::write(a.join(MANIFEST_FILE), toml::to_string(&manifest).unwrap()).unwrap();
+        write_catalog(pin(&a));
+        let stale = repository.stale_bundled(&catalog).unwrap();
+        assert_eq!(stale.len(), 1);
+        assert_eq!(stale[0].0[0].digest, old.digest);
+        // A plain install still refuses other bytes for a registered version.
+        assert!(
+            repository
+                .install_bundled_chosen(&catalog, &chosen)
+                .is_err()
+        );
+        let mut results = Vec::new();
+        repository
+            .replace_bundled_each(&catalog, &["independent-a".into()], &mut |id, r| {
+                results.push((id.to_owned(), r));
+            })
+            .unwrap();
+        let (_, replaced) = results.pop().unwrap();
+        let (before, new) = replaced.unwrap();
+        assert_eq!(before[0].digest, old.digest);
+        assert_ne!(new.digest, old.digest);
+        assert_eq!(new.manifest.version, old.manifest.version);
+        // The registry keeps only the new bytes of that version; a connection still pinned to
+        // the old digest is served them, so what runs is the new bytes either way.
+        let (registry, _) = repository.registry().unwrap();
+        assert_eq!(registry.packages.len(), 1);
+        assert_eq!(registry.packages[0].digest, new.digest);
+        let served = repository.artifacts().unwrap();
+        assert_eq!(served.len(), 2);
+        for digest in [&new.digest, &old.digest] {
+            let (package, path) = served.iter().find(|(p, _)| &p.digest == digest).unwrap();
+            assert_eq!(package.manifest.version, old.manifest.version);
+            assert_eq!(fs::read(path).unwrap(), artifact);
+        }
+        assert!(
+            repository
+                .installed()
+                .unwrap()
+                .iter()
+                .any(|p| p.digest == old.digest)
+        );
+        assert!(repository.stale_bundled(&catalog).unwrap().is_empty());
+        // Unregistered: no pin is served any more.
+        repository.unregister("independent-a").unwrap();
+        assert!(repository.artifacts().unwrap().is_empty());
     }
 
     #[test]

@@ -1,0 +1,4 @@
+EXAMPLE/Edge2/Mixer/Area1/Tank1/Level	-	{"key":"EXAMPLE/Edge2/Mixer/Area1/Tank1/Level","value":3.9568,"time_ms":1700000000000,"status":["no_birth_seen"],"topic":"spBv1.0/EXAMPLE/DDATA/Edge2/Mixer"}
+EXAMPLE/Edge2/Mixer/Area1/Tank1/Speed	1	{"key":"EXAMPLE/Edge2/Mixer/Area1/Tank1/Speed","value":1450,"time_ms":1700000000000,"quality":1,"status":["no_birth_seen"],"topic":"spBv1.0/EXAMPLE/DDATA/Edge2/Mixer"}
+EXAMPLE/Edge2/Mixer/Area1/Tank1/Running	-	{"key":"EXAMPLE/Edge2/Mixer/Area1/Tank1/Running","value":true,"time_ms":1700000000000,"status":["no_birth_seen"],"topic":"spBv1.0/EXAMPLE/DDATA/Edge2/Mixer"}
+EXAMPLE/Edge2/Mixer/Area1/Tank1/Mode	-	{"key":"EXAMPLE/Edge2/Mixer/Area1/Tank1/Mode","value":"auto","time_ms":1700000000000,"status":["no_birth_seen"],"topic":"spBv1.0/EXAMPLE/DDATA/Edge2/Mixer"}

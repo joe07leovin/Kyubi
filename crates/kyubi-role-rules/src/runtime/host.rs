@@ -90,10 +90,24 @@ impl Start for Prepared {
                             }
                         };
                     let interval = running.interval();
+                    // Ended and joined once the bus has stopped.
+                    let watchdog = match running.watchdog() {
+                        Ok(watchdog) => Some(watchdog),
+                        Err(error) => {
+                            tracing::warn!("rules runtime: no watchdog: {error}");
+                            None
+                        }
+                    };
                     loop {
+                        // Wake just past the next whole interval of the wall clock, not one
+                        // interval after the last step: a step's own time made the ticks drift
+                        // and skip a second now and then, and a skipped boundary second was a
+                        // checkpoint not sealed, so a restart replayed back to the one before
+                        // (audit N11).
+                        let wait = until_next(kyubi_collector::log_view::now().get(), interval);
                         tokio::select! {
                             () = stop.cancelled() => break,
-                            () = tokio::time::sleep(interval) => {}
+                            () = tokio::time::sleep(wait) => {}
                         }
                         if let Err(error) =
                             running.step(kyubi_collector::log_view::now().get()).await
@@ -102,7 +116,11 @@ impl Start for Prepared {
                             tracing::warn!("rules runtime: {error:#}");
                         }
                     }
-                    let _ = finished.send(running.close().await);
+                    let closed = running.close().await;
+                    if let Some(watchdog) = watchdog {
+                        watchdog.end();
+                    }
+                    let _ = finished.send(closed);
                 });
             });
         Box::pin(async move {
@@ -119,6 +137,36 @@ impl Start for Prepared {
     }
 }
 
+/// From `now_ms` to just past the next whole multiple of `interval` (the tick a capture then
+/// rounds down to is that multiple).
+fn until_next(now_ms: i64, interval: Duration) -> Duration {
+    let every = i64::try_from(interval.as_millis())
+        .unwrap_or(i64::MAX)
+        .max(1);
+    // Exactly on a whole interval (the step ended there): that one is the next tick.
+    let to_next = match now_ms.rem_euclid(every) {
+        0 => 0,
+        into => every - into,
+    };
+    Duration::from_millis(u64::try_from(to_next).unwrap_or(0) + 1)
+}
+
+/// The bus's watchdog thread, and the sender whose drop ends it.
+struct Watchdog {
+    alive: std::sync::mpsc::Sender<()>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl Watchdog {
+    /// End the watchdog and wait for its thread.
+    fn end(self) {
+        drop(self.alive);
+        if self.thread.join().is_err() {
+            tracing::warn!("rules runtime: the watchdog thread panicked");
+        }
+    }
+}
+
 /// An open host: the engine bus (with the rules engine on it) and the logs it reads.
 pub(crate) struct Running {
     config: PathBuf,
@@ -132,6 +180,14 @@ pub(crate) struct Running {
     outputs: Option<kyubi_collector::run_kokonoe::KokonoeTasks>,
     /// A live reader of the rules log (its writer is the bus's), for the outputs.
     rules: kyubi_wal::WalReader,
+    /// A live reader of the formula results' log, when the site binds formulas.
+    formulas: Option<kyubi_wal::WalReader>,
+    /// The outputs listed for the formula results.
+    formula_outputs: Option<kyubi_collector::run_kokonoe::KokonoeTasks>,
+    /// One engine call longer than this is said by the watchdog.
+    stall: Duration,
+    /// Shutdown waits this long for each engine to finish.
+    finish: Duration,
 }
 
 /// The rules log as the bus holds it: the engine's own log, closed on stop.
@@ -226,13 +282,12 @@ impl Running {
             super::EngineLimits::load(config)?,
         );
         let mut bus = kyubi_engine::Bus::new();
-        let rules_reader = writer.reader();
-        bus.register(Box::new(rules), Box::new(RulesLog(writer)))
-            .map_err(|e| anyhow::anyhow!("{e}"))?;
-        // The health guard: a keep engine, the bus's governor, sealing what it sees and does in
-        // its own log beside the rules log.
+        // The health guard first (audit N08): a keep engine and the bus's governor, stepped
+        // before the engines it governs, sealing what it sees and does in its own log beside
+        // the rules log.
         let health = kyubi_health::settings::Settings::for_config(config)?;
         let budget = health.engine;
+        let times = health.bus_times()?;
         let health_dir = rules_dir.join("health");
         std::fs::create_dir_all(&health_dir)?;
         let health_log =
@@ -250,6 +305,28 @@ impl Running {
         bus.register(Box::new(guard), Box::new(RulesLog(health_log)))
             .map_err(|e| anyhow::anyhow!("{e}"))?;
         bus.govern("health").map_err(|e| anyhow::anyhow!("{e}"))?;
+        let rules_reader = writer.reader();
+        bus.register(Box::new(rules), Box::new(RulesLog(writer)))
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        // The formula engine, when the site binds formulas: its results in their own log.
+        let formulas = match super::formulas::engine(
+            config,
+            &kyubi_collector::workspace::sources(&channels),
+            log(LogKind::Raw),
+        )? {
+            Some(engine) => {
+                let formulas_dir = super::formulas::packs(config).join("results");
+                std::fs::create_dir_all(&formulas_dir)?;
+                let writer =
+                    WalWriter::<Sealing>::open(wal(&formulas_dir, log(LogKind::Derived), owners)?)
+                        .await?;
+                let reader = writer.reader();
+                bus.register(Box::new(engine), Box::new(RulesLog(writer)))
+                    .map_err(|e| anyhow::anyhow!("{e}"))?;
+                Some(reader)
+            }
+            None => None,
+        };
         let mut running = Self {
             config: config.to_owned(),
             owners: owners.clone(),
@@ -260,6 +337,10 @@ impl Running {
             interval,
             outputs: None,
             rules: rules_reader,
+            formulas,
+            formula_outputs: None,
+            stall: Duration::from_millis(times.stall_ms.get()),
+            finish: Duration::from_millis(times.finish_ms.get()),
         };
         running.refresh_readers();
         running
@@ -345,16 +426,44 @@ impl Running {
             &self.owners,
         )?
         .rules_only()
-        .with_credentials(credentials)?
+        .with_credentials(credentials.clone())?
         .build()?;
         self.outputs = Some(kyubi_collector::run_kokonoe::KokonoeTasks::spawn(
             prepared,
             &self.rules,
         ));
+        // The outputs listed for the formula results read their log the same way.
+        let listed = super::formulas::outputs(&self.config)?;
+        if let Some(reader) = &self.formulas
+            && !listed.is_empty()
+        {
+            let prepared = kyubi_collector::run_kokonoe::Pinned::capture(
+                kokonoe,
+                &channels,
+                &configured,
+                &edge,
+                &self.config,
+                &self.owners,
+            )?
+            .only(listed)
+            .with_positions(super::formulas::packs(&self.config).join("positions"))
+            .with_credentials(credentials)?
+            .build()?;
+            self.formula_outputs = Some(kyubi_collector::run_kokonoe::KokonoeTasks::spawn(
+                prepared, reader,
+            ));
+        }
         Ok(())
     }
 
     async fn close(self) -> anyhow::Result<()> {
+        if let Some(outputs) = self.formula_outputs {
+            for (output, report) in outputs.finish().await {
+                if report.is_none() {
+                    tracing::warn!(output = %output, "a formula results output did not stop cleanly");
+                }
+            }
+        }
         if let Some(outputs) = self.outputs {
             for (output, report) in outputs.finish().await {
                 if report.is_none() {
@@ -362,7 +471,44 @@ impl Running {
                 }
             }
         }
-        self.bus.stop().await.map_err(|e| anyhow::anyhow!("{e}"))
+        // Each engine gets the settings' time to finish; one that does not is said and its log
+        // and every later one still close.
+        let finish = self.finish;
+        let deadline: &dyn Fn() -> kyubi_engine::EngineFuture<'static, ()> =
+            &move || Box::pin(tokio::time::sleep(finish));
+        self.bus
+            .stop_within(Some(deadline))
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+
+    /// Watch the bus from its own thread: while one engine has been in a single call for longer
+    /// than the settings' stall time, say which engine and which call, once per stall time. The
+    /// thread ends when the returned sender is dropped (the host's thread ends).
+    fn watchdog(&self) -> std::io::Result<Watchdog> {
+        let (alive, ended) = std::sync::mpsc::channel::<()>();
+        let watch = self.bus.watch();
+        let stall = self.stall;
+        let thread = std::thread::Builder::new()
+            .name("rules-watchdog".into())
+            .spawn(move || {
+                // Woken by the host ending, or once per stall time to look.
+                while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                    ended.recv_timeout(stall)
+                {
+                    if let Some(busy) = watch.busy()
+                        && busy.since.elapsed() >= stall
+                    {
+                        tracing::warn!(
+                            engine = %busy.engine,
+                            call = busy.call,
+                            seconds = busy.since.elapsed().as_secs(),
+                            "an engine has not returned from one call; the bus waits for it"
+                        );
+                    }
+                }
+            })?;
+        Ok(Watchdog { alive, thread })
     }
 }
 

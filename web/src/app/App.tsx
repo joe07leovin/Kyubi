@@ -7,11 +7,13 @@ import { DropAnywhere, Upload } from '../components/Upload';
 import { useEngine } from './engine';
 import { AskRule } from '../features/rules/AskRule';
 import { AskData } from '../features/ask-data/AskData';
+import { RightPanel } from '../components/RightPanel';
 import { NotificationsPanel } from '../components/NotificationsPanel';
 import { TopBar, type Crumb } from '../components/TopBar';
 import { FaultToast } from '../components/FaultToast';
 import { useFaultToast } from './faultToast';
 import { useAttention } from './Faults';
+import type { Fault } from '../lib/notifications';
 import { PreferencesContext, usePreferences } from '../components/Preferences';
 import { useViewerPreferences } from './preferences';
 import { useLocationHash } from './url';
@@ -21,7 +23,7 @@ import { FirstRun } from '../features/auth/FirstRun';
 import { firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
 import { EngineContext, usePoll, type Engine } from './engine';
-import { siteName, useSite } from './site';
+import { useSite } from './site';
 import { useDecisionCount } from './decisions';
 import { useLeaving } from './motion';
 import { icon, screenFor, screens } from './registry';
@@ -182,26 +184,66 @@ export function App({ fetcher, now = systemClock }: AppProps) {
 function Workspace() {
   const preferences = usePreferences();
   const { askOpen, setAskOpen } = preferences;
-  const { client } = useEngine();
+  const { client, settings } = useEngine();
   const [noticesOpen, setNoticesOpen] = useState(false);
-  const showAsk = askOpen && !noticesOpen;
-  const askLeaving = useLeaving(showAsk && !noticesOpen);
   const hash = useLocationHash();
   const [site] = useSite();
   const entry = screenFor(hash);
+  const [askMode, setAskMode] = useState(() => entry.id === 'rules' ? 'rule' : 'data');
+  const active = noticesOpen ? 'notifications' : askOpen ? 'ask' : null;
+  const leaving = useLeaving(active !== null, '--panel-motion');
+  const closePanel = () => {
+    setNoticesOpen(false);
+    setAskOpen(false);
+    document.getElementById(active === 'notifications' ? 'notifications-toggle' : 'ask-toggle')?.focus();
+  };
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (!askOpen) { setAskMode(entry.id === 'rules' ? 'rule' : 'data'); }
+        setNoticesOpen(false);
+        setAskOpen(true);
+        [...document.querySelectorAll<HTMLTextAreaElement>('.ask-panel [data-ask] textarea')]
+          .find((input) => input.closest('[hidden], [inert]') === null)?.focus();
+      }
+      if (event.key === 'Escape' && active !== null && !event.defaultPrevented) {
+        setNoticesOpen(false);
+        setAskOpen(false);
+        document.getElementById(active === 'notifications' ? 'notifications-toggle' : 'ask-toggle')?.focus();
+      }
+    };
+    window.addEventListener('keydown', keydown);
+    return () => { window.removeEventListener('keydown', keydown); };
+  }, [active, askOpen, entry.id, setAskOpen]);
   const waiting = useDecisionCount();
   const attention = useAttention();
-  const toast = useFaultToast(attention.state.kind === 'faults' ? attention.state.faults : [], attention.ready, showAsk || askLeaving || noticesOpen);
+  const faults = attention.state.kind === 'faults' ? attention.state.faults : [];
+  const toast = useFaultToast(faults, attention.ready, active !== null || leaving);
+  const [priorFaults, setPriorFaults] = useState<readonly Fault[]>([]);
+  const [earlier, setEarlier] = useState<readonly Fault[]>([]);
+  if (attention.ready && attention.state.kind !== 'offline' && (
+    priorFaults.length !== faults.length || priorFaults.some((prior) => !faults.some((fault) => fault.id === prior.id))
+  )) {
+    const resolved = priorFaults.filter((prior) => !faults.some((fault) => fault.id === prior.id));
+    setPriorFaults(faults);
+    if (resolved.length > 0) { setEarlier([...resolved, ...earlier.filter((prior) => !resolved.some((fault) => prior.id === fault.id))].slice(0, settings.page_items)); }
+  }
   const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined });
   const Screen = entry.Screen;
-  const siteLabel = site.kind === 'ready' ? siteName(site.data) : null;
+  // No crumb for a site not named yet (set-up names it when signed): never "Site not named".
+  const siteLabel = site.kind === 'ready' ? (site.data.overview.site?.label ?? null) : null;
   const crumb: Crumb[] = entry.id === 'home' ? [{ label: en.r2.allSites }] : [
     ...(siteLabel === null || entry.id === 'site' ? [] : [{ label: siteLabel, href: '#/site' }]),
     { label: entry.id === 'site' ? (siteLabel ?? en.nav.site) : en.nav[entry.id] },
   ];
   return (
-    <div className={`shell shell-ask-${showAsk || askLeaving || noticesOpen ? 'open' : 'closed'}`}>
-      <TopBar crumb={crumb} box={site.kind === 'ready' ? site.data.overview.collector : null} askOpen={showAsk} onAsk={() => { setNoticesOpen(false); setAskOpen(!showAsk); }}
+    <div className={`shell shell-ask-${active !== null ? 'open' : 'closed'}`}>
+      <TopBar crumb={crumb} box={site.kind === 'ready' ? site.data.overview.collector : null} askOpen={active === 'ask'} onAsk={() => {
+        if (!askOpen) { setAskMode(entry.id === 'rules' ? 'rule' : 'data'); }
+        setNoticesOpen(false);
+        setAskOpen(active !== 'ask');
+      }}
         noticesOpen={noticesOpen} onNotices={() => { setNoticesOpen(!noticesOpen); }}
         hasFault={attention.state.kind === 'faults' || attention.state.kind === 'offline'}
         hasWarning={attention.state.kind === 'stale'}
@@ -217,14 +259,18 @@ function Workspace() {
         {Screen === null ? null : <Screen key={entry.route} />}
         </DropAnywhere>
       </main>
-      {noticesOpen ? <NotificationsPanel state={attention.state} now={attention.now} waiting={waiting} onClose={() => { setNoticesOpen(false); }} /> : null}
-      {noticesOpen || (!showAsk && !askLeaving) ? null : <AskPanelOf leaving={askLeaving} upload={<Upload client={client} />} screen={en.nav[entry.id]} onClose={() => { setAskOpen(false); }}>{entry.id === 'rules' ? <AskRule /> : <AskData />}</AskPanelOf>}
+      <RightPanel active={active} leaving={leaving} screen={en.nav[entry.id]} onClose={closePanel}
+        ask={<AskPanelOf upload={<Upload client={client} />}>
+          <div hidden={askMode === 'rule'}><AskData attach={<Upload client={client} label={en.notifications.attach} />} /></div>
+          <div hidden={askMode !== 'rule'}><AskRule /></div>
+        </AskPanelOf>}
+        notices={<NotificationsPanel state={attention.state} now={attention.now} waiting={waiting} earlier={earlier} />} />
     </div>
   );
 }
 
 /** The Ask panel with Ask's setup read through the one engine cache. */
-function AskPanelOf({ screen, onClose, children, upload, leaving = false }: { readonly screen: string; readonly onClose: () => void; readonly children?: ReactNode; readonly upload?: ReactNode; readonly leaving?: boolean }) {
+function AskPanelOf({ children, upload }: { readonly children?: ReactNode; readonly upload?: ReactNode }) {
   const [setup] = usePoll((client, signal) => client.askSetup(signal), 'ask-setup');
-  return <AskPanel leaving={leaving} upload={upload} screen={screen} onClose={onClose} setup={setup.kind === 'ready' ? setup.data : null}>{children}</AskPanel>;
+  return <AskPanel upload={upload} setup={setup.kind === 'ready' ? setup.data : null}>{children}</AskPanel>;
 }

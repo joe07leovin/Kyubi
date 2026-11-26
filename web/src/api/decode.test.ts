@@ -9,7 +9,12 @@ import * as d from './decode';
 
 describe('the engine contract', () => {
   it('has exactly the error codes the engine has', () => {
-    expect([...d.errorCodes].sort()).toEqual([...contract.errors].sort());
+    expect([...d.errorCodes].sort()).toEqual([...contract.errors, 'refused'].sort());
+  });
+  it('reads a stated reason: its code and plain sentence, and as a job\'s failure', () => {
+    expect(d.decode(d.refusal, contract.refusal)).toEqual({ error: 'refused', code: 'required_level_empty', message: contract.refusal.message });
+    expect(contract.reasons.length).toBeGreaterThan(0);
+    expect(d.decode(d.progress, contract.failed)).toEqual({ state: 'failed', error: 'refused', reason: 'not_placed' });
   });
   it('decodes every view the engine sends', () => {
     expect(d.decode(d.screenSettings, contract.screens).page_items).toBe(contract.screens.page_items);
@@ -40,6 +45,9 @@ describe('the engine contract', () => {
     expect(rule.sites[0]?.box).toBe('edge-1');
     expect(rule.proposed?.after[0]?.was).toBe('temperature is above 80 °C');
     expect(rule.when[0]?.now).toBeNull();
+    expect(rule.tests.map((t) => t.outcome)).toEqual(['passed', 'not_run']);
+    expect(rule.tests[0]?.case.readings[0]?.value).toBe('82.5');
+    expect(d.decode(d.ruleMomentView, contract.rule_moment).truncated).toBe(true);
     const flows = d.decode(d.flowsView, contract.flows);
     expect(flows.sources[0]?.reconnects_24h).toBe(2);
     expect(flows.outputs[0]?.sends.targets[0]?.value).toBe('plant/cork');
@@ -71,6 +79,7 @@ describe('the engine contract', () => {
       'look:screens': ok(contract.screens),
       'look:sources': ok(contract.sources),
       'look:documents': ok(contract.documents),
+      'look:document_file': ok(contract.document_file),
       'look:readings': ok(contract.readings),
       'look:plant': ok(contract.plant), 'look:machines': ok(contract.machines),
       'look:unsure': ok(contract.unsure), 'look:measures': ok(contract.measures),
@@ -81,6 +90,7 @@ describe('the engine contract', () => {
       'look:schema_preview': ok(contract.schema_preview),
       'look:rules': ok(contract.rules),
       'look:rule': ok(contract.rule),
+      'look:rule_moment': ok(contract.rule_moment),
       'look:relationships': ok(contract.relationships),
       'look:link_proposals': ok(contract.link_proposals),
       'look:link_draft': ok(contract.link_draft),
@@ -94,6 +104,10 @@ describe('the engine contract', () => {
     const client = new Client('t', fake.fetcher);
     await client.screens();
     expect((await client.documents('high temperature alarm', 1)).model).toBe('hashed-ngram');
+    const program = await client.documentFile('ab'.repeat(32), 'alarm', 50, 1);
+    expect(program.findings[0]?.copies).toEqual(['alarmFQ1Bkp']);
+    expect(program.machines[0]?.machine?.label).toBe('DRV-A1');
+    expect([program.total, program.folded, program.next]).toEqual([5_012, 2_506, 50]);
     await client.sources();
     await client.readings({ after: '10', limit: 1 });
     await client.plant('n1', { after: null, limit: 1 });
@@ -110,6 +124,7 @@ describe('the engine contract', () => {
     expect((await client.schemaPreview('isa95', ['Enterprise', 'Site'], 'Cork packaging')).sample.topic).toBe('Group/Site A');
     expect((await client.rules()).items).toHaveLength(3);
     expect((await client.rule('hot-tank')).versions[1]?.running).toBe(true);
+    expect((await client.ruleMoment(1_000, 61_000)).readings[0]?.encoding).toBe('f32be');
     const edit = contract.edits[0];
     if (edit?.edit !== 'confirm' || edit.tag === undefined) {
       throw new Error('the first sample edit is a confirm');
@@ -137,7 +152,9 @@ describe('the engine contract', () => {
     expect(fake.calls[contract.queries.length + 7]?.body).toEqual(linked);
     const decision: RelationshipChange = { operation: 'decide_relationship', proposal: 'l1', approve: true };
     expect(decision).toEqual(contract.link_decision);
-    const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }];
+    const removal: RelationshipChange = { operation: 'remove_relationship', from: 'n1', relation: 'feeds', to: 'n5', why: 'the line was cut' };
+    expect(removal).toEqual(contract.link_removal);
+    const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }, { change: 'tests', version: 2, tests: d.decode(d.ruleView, contract.rule).tests.slice(0, 1).map((t) => t.case) }];
     expect(changes).toEqual(contract.rule_changes);
   });
   it('sends every mapping edit exactly as the engine reads it', async () => {

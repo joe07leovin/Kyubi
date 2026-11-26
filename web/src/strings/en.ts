@@ -36,8 +36,10 @@ function bytes(value: number): string {
   return `${byteNumber.format(amount)} ${BYTE_UNITS[unit] ?? 'B'}`;
 }
 const plural = (n: number, singular: string, many: string) => `${count(n)} ${n === 1 ? singular : many}`;
-const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID' };
-const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag' };
+/** "a, b and c". */
+const andList = (items: readonly string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`);
+const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID', plc: 'PLC program' };
+const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag', meaning: 'means', constant: 'constant', limit: 'limit', relationship: 'depends on' };
 const DOCUMENT_READERS: Readonly<Record<string, string>> = { dexpi: 'stated by the DEXPI model', rules: 'read from the text', ask: 'read by Ask, quote checked on the page', logbook: 'a dated logbook line', pid: 'a label on the drawing', annotation: 'a note a person added to the page' };
 const SURE_WORDS: Readonly<Record<string, string>> = { high: 'high', medium: 'medium', low: 'low' };
 
@@ -88,7 +90,7 @@ function when(at: number, now: number): string {
 const STARTERS: Readonly<Record<string, string>> = { historian: 'Historian · long-term history for reports, a table per machine kind; you run it', dashboards: 'Dashboards · one wall screen per machine kind; you run it' };
 /** Sealed record kinds in plant words; a kind not listed shows as the log names it. */
 const KEPT_KINDS: Readonly<Record<string, string>> = { RawPayload: 'Readings', DataGap: 'Gaps', GapRecovery: 'Gaps filled', GapRecoveryDedupe: 'Gaps filled', SourceLifecycle: 'Source starts and stops', SourcePosition: 'Source positions', RuntimeConfig: 'Settings changes', MappingChange: 'Naming changes', MappingChangeProvenance: 'Naming changes', CheckResult: 'Checks', Tombstone: 'Removals', CommandAudit: 'Write requests', CommandExecution: 'Writes', ContextSnapshot: 'Model snapshots', BusinessObservation: 'Business records', BusinessActionAudit: 'Business actions', BusinessExecution: 'Business actions' };
-const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range' };
+const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothing to go on', stopped: 'Unknown: it has not moved', conflict: 'Unknown: the clues disagree', weak: 'Unknown: the clues are too weak', out_of_range: 'Unknown: outside every known range', incomplete: 'Unknown: the name is not complete' };
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -101,6 +103,10 @@ export const en = {
   },
   notifications: {
     newFault: 'New fault', dismissToast: 'Dismiss fault notification',
+    resize: 'Resize side panel', attach: 'Attach a file',
+    openDraft: 'Open the draft', ruleExample: 'Alarm when tank 301 level drops below 20 %',
+    examples: ['What was the pressure on line 2 last shift?', 'Which pumps ran longest this week?'],
+    description: (name: string, reason: string) => `${name} · ${reason}`,
     title: 'Notifications', close: 'Close notifications', now: 'Now', waiting: 'Waiting for you',
     earlier: 'Earlier', clear: 'No current faults or warnings.', review: 'Review decisions',
     cannotConnect: (name: string, cause: string) => `${name} can’t connect (${cause})`,
@@ -110,6 +116,9 @@ export const en = {
   },
   /** The packages that came with Kyubi as cards: the first run, Settings and set-up share them. */
   catalogue: {
+    searchPoints: 'Search discovered points', noPointMatches: 'No points match this search.',
+    searchMachine: 'Search machines', noMachineMatches: 'No machines match this search.',
+    trendPages: 'Available signal pages',
     idAndVersion: (id: string, version: string) => (version === '' ? id : `${id} · ${version}`),
     suggested: 'Suggested',
     search: 'Search',
@@ -170,7 +179,7 @@ export const en = {
     siteSummary: (_sources: number, faults: number, warnings: number) => `${plural(1, 'site', 'sites')}. ${plural(faults, 'fault', 'faults')}, ${plural(warnings, 'warning', 'warnings')}.`,
     sites: 'Sites', siteColumns: { site: 'Site', sources: 'Sources', outputs: 'Outputs', signatures: 'Signatures', state: 'State' },
     affected: 'Affected now', needs: 'Needs', reaches: 'Also reaches', noFault: 'No fault reported.',
-    shared: 'What they share', edge: 'Kyubi edge', sources: 'Sources', outputs: 'Outputs', flow: 'Data flow',
+    shared: 'What they share', edge: 'Kyubi edge', boxes: 'Kyubi boxes', nexo: 'Nexo', nexoNotSetUp: 'Model, cross-site rules, replica and sealed vault for all sites.', nexoSetUp: 'Set up a Nexo', sources: 'Sources', outputs: 'Outputs', flow: 'Data flow',
     notSetup: 'Not set up', testing: 'In testing', stopped: 'Stopped', late: 'Late', notKnown: 'Not known yet', healthy: 'Working', sending: 'Sending',
     faultTitle: 'A connection needs attention', more: (n: number) => `Show ${count(n)} more`, openSource: 'Open source', openOutputs: 'See outputs',
     routing: 'Known outputs of this collector; effects beyond it are not established.', oldView: 'This view is not live: its observations are old.',
@@ -205,6 +214,16 @@ export const en = {
   shell: {
     brand: 'Kyubi', home: 'Kyubi, all sites', crumb: 'Where you are', box: 'This box',
     decisions: (n: number) => `${plural(n, 'decision', 'decisions')} waiting`,
+  },
+  confirmationEvidence: {
+    title: 'Confirmation evidence',
+    accepted: (labels: readonly string[]) => `This site accepts ${labels.join('; ')}.`,
+    empty: 'This site has no evidence kinds configured.',
+    pending: 'Reading the evidence kinds for this site.',
+    unavailable: 'The site’s evidence kinds could not be read.',
+    add: 'To add a way to confirm, ask the site administrator to add it to the selected pattern pack.',
+    settings: 'Open confirmation evidence settings',
+    configuration: 'Select the pattern pack under [patterns] in naming-evidence.toml beside the site configuration. In that pack, add an [[evidence]] entry with a unique id and a label. Set needs_shift to true if confirmation requires a change in the readings.',
   },
   settings: {
     title: 'Settings', viewer: 'Viewing as', person: 'Person', role: 'Role', otherRoles: 'Other roles', otherRolesNote: 'Each role comes with its own login.',
@@ -257,6 +276,7 @@ export const en = {
       sends: 'Each message', sendsTo: (label: string) => label, sentPerSecond: 'Records per second', perSecond: (n: number) => `${count(n)} /s`, confirmed: 'Confirmed up to', record: (n: number) => `record ${count(n)}`, batch: 'Per batch', records: (n: number) => plural(n, 'record', 'records'), order: 'Order', sealOrder: 'as sealed, one after another' },
     missing: 'Not found among this site’s sources.', back: 'Back to the site',
     trends: {
+      empty: 'Choose a signal to see its trend and latest value.',
       title: 'Trends of kept readings', range: 'Range', signals: 'Signals in this view',
       ranges: (ms: number) => ms >= DAY_MS ? `${String(Math.round(ms / DAY_MS))} d` : `${String(Math.round(ms / HOUR_MS))} h`,
       removeMark: '×',
@@ -308,8 +328,40 @@ export const en = {
     uploadRefused: (name: string) => `${name} was not added: not a file Kyubi reads, too large, or not allowed here.`,
     dropHere: 'Drop to add to the documents',
     seeFiling: 'See the filing',
+    title: (kind: string, name: string) => `${kind} · ${name}`,
+    open: 'Open the file', openOf: (name: string) => `Open ${name}`,
+    /** Model › From drawings › a PLC file (v27 documents-plc.html). */
+    file: {
+      back: 'All documents',
+      meta: (size: number, version: number, versions: number) => `One file, no pages · ${bytes(size)} · version ${count(version)} of ${count(versions)} · read by the PLC export reader`,
+      unfiled: 'Nothing is filed until you say so.',
+      fileTo: (targets: readonly string[]) => `File to ${andList(targets)}`,
+      nowhere: 'Kyubi proposes nowhere to file it yet: no machine it names is in the plant.',
+      filed: (by: string) => `Filed by ${by}`,
+      declined: (by: string) => `Not filed: declined by ${by}`,
+      done: 'Filed. The decision is sealed with your name and the time.',
+      machines: (n: number) => `Machines this file describes · ${count(n)}`,
+      machinesMore: (n: number) => `${plural(n, 'machine', 'machines')} more not shown`,
+      noMachines: 'The program declares no machine: no function block of a machine kind.',
+      columns: { machine: 'Machine', type: 'Type in the file', sits: 'Sits in', tags: 'Explains live tags' },
+      inPlant: 'a machine in the plant',
+      notInPlant: 'not in the plant yet',
+      ofTags: (explained: number, total: number) => `${count(explained)} of its ${plural(total, 'tag', 'tags')}`,
+      noTags: 'none of its tags',
+      all: (n: number) => `All findings (${count(n)})`,
+      folded: (n: number) => `${count(n)} after folding copies`,
+      find: 'Find in this file',
+      findHelp: 'A name, a copy’s name, a type or a POU.',
+      columnsAll: { found: 'Found', where: 'Where', by: 'Read by' },
+      copies: (names: readonly string[]) => `+${plural(names.length, 'copy', 'copies')} (${names.join(', ')})`,
+      noMatch: 'No finding holds these words.',
+      what: 'findings', shown: 'The findings on this page, each copy beside what it copies',
+      reader: 'PLC export reader',
+    },
   },
   tags: {
+    selectionScope: (visible: number, hidden: number) => `${count(visible)} selected on this page · ${count(hidden)} hidden`,
+    noneYet: 'No tags to name yet: they appear when a source sends readings.',
     title: 'Tags', search: 'Search names or places', show: 'Show',
     shows: { all: (n: number) => `All ${count(n)}`, placed: (n: number) => `Placed ${count(n)}`, waiting: (n: number) => `Waiting ${count(n)}` },
     band: (step: number, of: number, title: string) => `Setting up this site · step ${count(step)} of ${count(of)}, ${title}`,
@@ -319,16 +371,15 @@ export const en = {
     kindFound: (kind: string, n: number) => `${kind} \u00b7 ${count(n)} found`,
     readFrom: (sources: string) => `Kyubi read this from the names ${sources} sent: `,
     positionsOf: (n: number, patterned: number, total: number) => ` has ${plural(n, 'position', 'positions')}; ${count(patterned)} of the ${count(total)} names have them. For each position, say what it is and what its values mean. Changes apply to every tag.`,
-    positionIs: (n: number) => `Position ${count(n)} is`, valuesOf: (n: number) => `Values of position ${count(n)}`, ignore: 'Ignore',
+    positionIs: (n: number) => `Position ${count(n)} is`, valuesOf: (n: number) => `Values of position ${count(n)}`, ignore: 'Ignore', proposed: (reason: string, confidence: string) => `Proposed: ${reason} (${confidence})`, measureOf: (measure: string, unit: string | null) => (unit === null ? measure : `${measure}, ${unit}`),
     position: (n: number, values: number) => `Position ${count(n)} · ${plural(values, 'value', 'values')}`,
     typed: (n: number, machines: number) => `Position ${count(n)} · ${plural(machines, 'machine', 'machines')} · letter = type, number = which one`,
     more: (n: number) => `${count(n)} more values, each its own meaning`,
     showAll: (n: number) => `Show all ${count(n)}`, showFewer: (n: number) => `Show the first ${count(n)}`,
     findValue: (n: number) => `Find a value of position ${count(n)}`,
     meaningOf: (value: string) => `What ${value} means`,
-    typedValue: (letters: string) => `${letters}…`,
     waiting: (n: number) => `Waiting · ${count(n)}`,
-    fit: (n: number) => `${count(n)} fit the pattern`, ready: 'Ready', fitLead: 'Each goes where its name says.', placeAll: (n: number) => `Place all ${count(n)}`,
+    fit: (n: number) => `${count(n)} fit the pattern`, ready: 'Ready', fitLead: 'Each goes where its name says.', missingLevels: (levels: readonly string[]) => `Still needed before placing: ${levels.join(', ')}. Name a position as each, or give the site's value in set-up.`, placeAll: (n: number) => `Place all ${count(n)}`,
     misfit: (n: number) => `${count(n)} don’t fit`, needLook: 'Need a look', misfitLead: 'Kyubi suggests a place from values and drawings.', review: (n: number) => `Review ${count(n)}`,
     noLevel: 'Say which level at least one position is, then place.',
     columns: { name: 'Name from the source', place: 'Will be placed at', placed: 'Placed at', why: 'Why', last: 'Last value' },
@@ -486,15 +537,21 @@ export const en = {
     noPacks: 'No learning pack on this box. Put one in config/learning beside your settings.',
   },
   decisions: {
+    writeWaiting: 'Writes waiting for approval', reviewWrite: 'Review write',
     filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',
+    /** What a person can do when the naming pattern does not place a part of the name. */
+    notInPattern: (part: string, level: string) => `${part} is not in the naming pattern yet: say what it is (${/^[aeiou]/i.test(level) ? 'an' : 'a'} ${level.toLowerCase()}?)`,
+    groupCount: (n: number) => `${count(n)} ${n === 1 ? 'name' : 'names'}`,
+    confirmGroup: (n: number, what: string) => `Confirm ${count(n)} in ${what}`,
     learningKind: 'Learning', learningWaiting: (n: number) => `${plural(n, 'model version', 'model versions')} waiting for approval`,
     version: (label: string, version: string) => `${label} · ${version}`, approve: 'Approve', refuse: 'Refuse',
     approveOf: (what: string) => `Approve ${what}`, refuseOf: (what: string) => `Refuse ${what}`,
     learningDone: 'Recorded with your name and the time.',
     linkKind: 'Relationship', linksWaiting: (n: number) => `${count(n)} ${n === 1 ? 'relationship waits' : 'relationships wait'} for a person`,
     link: (from: string, word: string, to: string) => `${from} ${word} ${to}`,
+    linkRemoval: (from: string, word: string, to: string) => `Remove: ${from} ${word} ${to}`,
     proposedBy: (by: string) => `proposed by ${by}`,
     turnDown: 'Turn down', turnDownOf: (what: string) => `Turn down ${what}`,
     linkDone: 'Recorded with your name and the time. Approved relationships are in the model and every output.',
@@ -508,6 +565,18 @@ export const en = {
     openRule: 'Open', ruleKind: 'Rules', empty: 'Nothing waits for a decision.',
   },
   setup: {
+    savedRevision: 'Saved draft revision', activeRevision: 'Active collection revision',
+    noPriorConnection: 'No active connection is being replaced.',
+    priorUnavailable: 'Comparison not available. Kyubi could not read the active settings.',
+    reviewTest: (at: string) => ` · Tested ${at}`, reviewDetails: 'Settings and point changes',
+    reviewReplaces: (adapter: string) => `Replaces the active ${adapter} connection.`,
+    reviewAdds: (adapter: string) => `Starts a new ${adapter} connection.`,
+    reviewSecretChanged: 'Secret reference changed', reviewSecretKept: 'Secret value hidden',
+    reviewValue: (before: string | null, after: string | null) => `${before ?? 'Unset'} → ${after ?? 'Unset'}`,
+    reviewAddedPoints: 'Points added', reviewRemovedPoints: 'Points removed',
+    adapterComparisonUnavailable: 'Comparison not available. Kyubi could not read the adapter details.',
+    signWithoutComparison: 'Signing still applies the new settings.',
+    reviewAcknowledgement: 'I reviewed this draft revision.',
     newSite: 'New site',
     title: (site: string) => `Set up ${site}`,
     unnamed: 'a new site',
@@ -625,7 +694,7 @@ export const en = {
     fromTemplate: (label: string) => `From the template ${label}`, typical: 'typical',
     starterRules: 'Starter rules · off until switched on in Rules', ruleOff: 'off until switched on in Rules', samplesTitle: 'Names look like',
     schemaTabs: { label: 'Schema', setup: 'Set up', preview: 'Preview', pickFirst: 'Choose a schema on Set up first.' },
-    schemaTiles: 'Schemas', levelsInOrder: 'Levels, in order', valueNamed: 'A value is named', publishedAs: 'Output sample', moreFields: 'More fields', company: 'Company', machineTypesCount: (n: number) => `Machine types (${String(n)}) ›`, machineTypesWhy: 'What kinds of machines exist and what each measures; filled from the schema', topic: 'Topic', payload: 'Message', recommended: 'Recommended', structure: 'Structure', customise: 'Customise', flat: 'One flat list of tags, named as the drawings name them.', typesUnder: (types: readonly string[]) => `(${types.join(', ')})`, typesBeside: (types: readonly string[]) => `· ${types.join(', ')}`,
+    schemaTiles: 'Schemas', levelsInOrder: 'Levels, in order', siteLevels: 'This site', siteLevelsHelp: 'The schema has these levels once for the whole site, not per tag. Every tag starts with them.', valueNamed: 'A value is named', publishedAs: 'Output sample', moreFields: 'More fields', company: 'Company', machineTypesCount: (n: number) => `Machine types (${String(n)}) ›`, machineTypesWhy: 'What kinds of machines exist and what each measures; filled from the schema', topic: 'Topic', payload: 'Message', recommended: 'Recommended', structure: 'Structure', customise: 'Customise', flat: 'One flat list of tags, named as the drawings name them.', typesUnder: (types: readonly string[]) => `(${types.join(', ')})`, typesBeside: (types: readonly string[]) => `· ${types.join(', ')}`,
     reset: 'Reset', renameLevel: (level: string) => `Rename ${level}`, removeLevel: (level: string) => `Remove ${level}`, addLevel: '+ Add a level', newLevel: 'New level', was: (old: string) => `was ${old}`, levelName: 'Level name', removeMark: '\u00d7',
     typeColumns: { type: 'Machine type', measures: 'Measures', change: 'Change' }, addType: '+ Add a machine type', typeName: 'Machine type', typeMeasures: 'Measures, comma between', typeDone: 'Done', editType: (name: string) => `Change ${name}`, removeType: (name: string) => `Remove ${name}`, noTypes: 'No machine types yet.',
     shapeRefused: 'This Kyubi cannot keep changed levels or machine types yet. Reset them to go on with the pack as it is.',
@@ -635,7 +704,6 @@ export const en = {
       connected: 'connected', down: 'not connected', sending: 'sending', reading: 'reading', late: 'late', noDelivery: 'nothing delivered yet', off: 'not started',
       line: (rate: number | null, tags: number) => [rate === null ? null : `${tenths.format(rate)}/s`, plural(tags, 'tag', 'tags')].filter((x) => x !== null).join(' · '),
     },
-    network: { title: 'On your network', none: 'Nothing found on the network yet.' },
     addSide: (direction: 'in' | 'out') => (direction === 'in' ? 'Add a source' : 'Add an output'),
     search: (n: number) => `Search ${count(n)}`, searchLabel: (direction: 'in' | 'out') => (direction === 'in' ? 'Search the adapters that read' : 'Search the adapters that send'),
     adapters: (direction: 'in' | 'out', n: number) => `${direction === 'in' ? 'Adapters' : 'Output adapters'} · ${count(n)}`,
@@ -752,6 +820,7 @@ export const en = {
     timeout: 'Kyubi did not answer in time. Nothing was confirmed; look again before retrying.',
     budget: 'That is more than Kyubi shows at once.',
     invalid_request: 'Kyubi cannot accept this as it stands.',
+    refused: 'Kyubi refused this change.',
     unknown_review: 'This change was not reviewed, or the review ran out. Start again.',
     conflict: 'Someone changed the mapping since you opened this. The list has been loaded again; look at it before you confirm.',
     approval_required: 'This needs a separate approval.',
@@ -777,6 +846,9 @@ export const en = {
     noValue: 'no value',
   },
   data: {
+    draftStopped: 'The draft stopped updating.', resultStopped: 'The result stopped updating.',
+    job: (id: string) => `Job ${id}.`, noUpdate: 'No update was received.',
+    lastUpdate: (at: string) => `Last update ${at}.`, retryRead: 'Retry reading this job',
     intro: 'Ask a question about the data. Kyubi writes one read-only query over the read sides, shows it, and runs it when you choose.',
     label: 'Ask a question about the data', placeholder: 'Which sources are not reading?', ask: 'Ask',
     askFailed: 'Could not start. Ask may not be set up here.', runFailed: 'Could not run the query.',
@@ -864,6 +936,7 @@ export const en = {
     noSpark: 'No values in the last 10 minutes', noSparkMark: '–',
     sparkLabel: (low: number, high: number) => `Last 10 minutes, from ${String(low)} to ${String(high)}`,
     readingsEmpty: 'No readings yet. They appear here as soon as a source delivers one.',
+    readingsReplaying: (read: number, of: number) => `Reading the log back after the start: ${count(read)} of ${count(of)} records. The latest readings show once it is current.`,
     notTracked: (n: number) => `${count(n)} readings from points beyond the configured limit are not shown.`,
     showRaw: 'Show raw',
     readingColumns: { point: 'Tag', meaning: 'Meaning', value: 'Value', quality: 'Quality', at: 'Time' },

@@ -1,0 +1,112 @@
+# The PLC program reader's vendor export profiles (crates/kyubi-documents, plc). Data, never
+# code: one generic IEC 61131-3 reader (Structured Text, and LD/FBD as a graph of named elements)
+# is pointed at where each export keeps its declarations, code, variables and networks. A new
+# export format is a new profile here.
+
+# Words the reader knows (IEC 61131-3 and common practice).
+[words]
+# Elementary data types: a variable of one of these is a symbol, never a machine.
+elementary = ["BOOL", "BYTE", "WORD", "DWORD", "LWORD", "SINT", "INT", "DINT", "LINT", "USINT",
+  "UINT", "UDINT", "ULINT", "REAL", "LREAL", "TIME", "LTIME", "DATE", "TIME_OF_DAY", "TOD",
+  "DATE_AND_TIME", "DT", "STRING", "WSTRING", "CHAR", "WCHAR", "ANY", "BIT"]
+# Standard function blocks: instances of these are logic, not machines.
+standard_blocks = ["TON", "TOF", "TP", "CTU", "CTD", "CTUD", "R_TRIG", "F_TRIG", "SR", "RS",
+  "TIMER", "COUNTER", "LTON", "LTOF", "LTP"]
+# A function-block type named with one of these prefixes is a machine kind, even when its
+# declaration is not in the same export.
+machine_prefixes = ["FB_", "AOI_", "UDT_FB_"]
+# Variable names holding one of these words are alarm limits or setpoints (case does not matter).
+limit_words = ["MAX", "MIN", "LIMIT", "LIM", "HIGH", "LOW", "HIHI", "LOLO", "SP", "SETPOINT",
+  "THRESHOLD", "ALARM", "TRIP"]
+# Units read from a comment: a word in square brackets ([degC]), or one of these as a word.
+units = ["degC", "°C", "degF", "°F", "K", "bar", "mbar", "barg", "Pa", "kPa", "MPa", "psi", "%",
+  "rpm", "m3/h", "m³/h", "l/min", "l/h", "kg/h", "t/h", "kW", "W", "MW", "kWh", "A", "mA", "V",
+  "kV", "Hz", "mm", "cm", "m", "s", "ms", "min", "h", "kg", "t", "Nm", "mm/s", "m/s"]
+# A symbol named like another with one of these at its end is a copy of it (a backup twin):
+# shown once, with its copies named (case does not matter).
+copy_suffixes = ["Bkp", "_Bkp", "Backup", "_Backup", "Copy", "_Copy"]
+
+# PLCopen TC6 XML, also CODESYS PLCopenXML exports and Beremiz/OpenPLC projects.
+[[profile]]
+name = "plcopen-tc6"
+extensions = [".xml", ".plcopen"]
+root = "project"
+units = ["pou", "dataType", "configuration", "resource"]
+unit_name = "name"
+code = ["ST"]
+fb_types = { element = "pou", name = "name", when_attr = "pouType", when = "functionBlock" }
+variables = { element = "variable", name = "name", type_child = "type", address_attr = "address", comment_child = "documentation", constant_parent_attr = "constant" }
+enums = { element = "dataType", name = "name", value = "value", value_name = "name", value_number = "value" }
+graph = { id = "localId", reference = "refLocalId", outputs = ["coil", "outVariable", "inOutVariable"], leaves = ["contact", "inVariable"], names = ["variable", "expression"], negated = "negated", blocks = ["block"], block_type = "typeName" }
+
+# Beckhoff TwinCAT 3 objects (.TcPOU, .TcDUT, .TcGVL): Structured Text in CDATA.
+[[profile]]
+name = "twincat"
+extensions = [".tcpou", ".tcdut", ".tcgvl", ".tcio"]
+root = "TcPlcObject"
+units = ["POU", "DUT", "GVL", "Method", "Action", "Property", "Itf"]
+unit_name = "Name"
+declarations = ["Declaration"]
+code = ["ST"]
+
+# Rockwell Studio 5000 / RSLogix 5000 exports (.L5X).
+[[profile]]
+name = "rockwell-l5x"
+extensions = [".l5x"]
+root = "RSLogix5000Content"
+units = ["Program", "Routine", "AddOnInstructionDefinition", "Controller"]
+unit_name = "Name"
+code_lines = { container = "STContent", line = "Line" }
+fb_types = { element = "AddOnInstructionDefinition", name = "Name" }
+variables = { element = "Tag", name = "Name", type_attr = "DataType", comment_child = "Description" }
+rungs = { element = "Rung", text = "Text", outputs = ["OTE", "OTL", "OTU"], open = ["XIC"], closed = ["XIO"] }
+
+# Siemens TIA Portal (S7-1200/1500) Openness XML exports of blocks and PLC tag tables; SCL
+# sources are read by the structured-text profile.
+[[profile]]
+name = "tia-openness"
+extensions = [".xml"]
+root = "Document"
+units = ["SW.Blocks.FB", "SW.Blocks.FC", "SW.Blocks.OB", "SW.Blocks.GlobalDB", "SW.Tags.PlcTagTable"]
+unit_name = "ID"
+variables = { element = "Member", name = "Name", type_attr = "Datatype", comment_child = "Comment" }
+tags = { element = "SW.Tags.PlcTag", name = "Name", type_child = "DataTypeName", address_child = "LogicalAddress", comment_child = "Comment" }
+
+# Schneider EcoStruxure Control Expert (Unity Pro) XML exchange files (.XEF, .ZEF unpacked).
+[[profile]]
+name = "schneider-control-expert"
+extensions = [".xef"]
+root = "FEFExchangeFile"
+units = ["program", "FBSource", "DDTSource"]
+unit_name = "name"
+code = ["STSource"]
+fb_types = { element = "FBSource", name = "nameOfFBType" }
+variables = { element = "variables", name = "name", type_attr = "typeName", address_attr = "topologicalAddress", comment_child = "comment" }
+
+# Mitsubishi GX Works2/3 label and device-comment exports (CSV or tab-separated).
+[[profile]]
+name = "mitsubishi-gxworks"
+extensions = [".csv", ".txt"]
+text = true
+table = { delimiters = ["\t", ",", ";"], name = ["Label Name", "Device Name", "Device"], type = ["Data Type"], address = ["Assign (Device/Label)", "Device Name", "Device"], comment = ["Comment", "Comment1"], initial = ["Initial Value"], marker = ["Label Name", "Device Name"] }
+
+# Omron Sysmac Studio variable tables (copied or exported as tab-separated text); Sysmac
+# programs export as PLCopen XML (plcopen-tc6).
+[[profile]]
+name = "omron-sysmac"
+extensions = [".csv", ".txt"]
+text = true
+table = { delimiters = ["\t", ","], name = ["Name"], type = ["Data Type"], address = ["AT"], comment = ["Comment"], initial = ["Initial Value"], marker = ["Network Publish", "Retain", "AT"] }
+
+# Plain Structured Text sources: Siemens SCL, CODESYS/OpenPLC .st, IEC text exports.
+[[profile]]
+name = "structured-text"
+extensions = [".st", ".scl", ".iecst", ".exp", ".txt"]
+text = true
+
+# Beremiz SVGHMI pages: widgets bound to variables, with their state animations.
+[[profile]]
+name = "svghmi"
+extensions = [".svg"]
+root = "svg"
+hmi = { label = "inkscape:label", widget = '^HMI:(\w+)@/?(\S+)$', states = ["Switch", "Animate", "Multistate", "Meter"] }

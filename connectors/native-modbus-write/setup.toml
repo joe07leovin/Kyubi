@@ -5,6 +5,7 @@ actions = []
 
 [[fields]]
 id = "unit_id"
+essential = true
 label = "Unit id"
 help = "The Modbus unit (slave) id of the device"
 required = false
@@ -18,6 +19,7 @@ unit = "id"
 
 [[fields]]
 id = "word_order"
+essential = false
 label = "Word order"
 help = "For 32 and 64-bit values over several registers: big (high word first, the Modbus default) or little"
 required = false
@@ -29,6 +31,7 @@ options = [{ value = "big", label = "High word first" }, { value = "little", lab
 
 [[fields]]
 id = "timeout_ms"
+essential = false
 label = "Answer within"
 help = "How long the device may take to confirm a write; without an answer it is uncertain"
 required = false
