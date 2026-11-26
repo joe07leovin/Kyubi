@@ -1029,7 +1029,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .stack-choices { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .stack-choices legend { padding: 0; margin-bottom: var(--space-1); }
 
-/* Model › From drawings: one section per document, its findings, its decision. */
+/* Model â€º From drawings: one section per document, its findings, its decision. */
 .documents-search { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; margin: 0 0 var(--space-4); }
 .documents-search input { min-width: var(--search-min); flex: 1 1 var(--search-min); }
 .documents-passages { display: flex; flex-direction: column; gap: var(--space-3); margin: 0 0 var(--space-4); }
@@ -1276,7 +1276,7 @@ h3.caption, .flow-heading, .flow-heading:last-child, .field-label, th, dt, .fact
 .ask-input:has(.checked-text) { flex-direction: column; align-items: stretch; }
 .ask-input:has(.checked-text) > .btn-2, .ask-input:has(.checked-text) > .help { align-self: flex-end; }
 
-/* Site › Tags (docs/designs/site-tags.html). */
+/* Site â€º Tags (docs/designs/site-tags.html). */
 .step-band { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font: var(--type-body-sm); }
 .step-foot { display: flex; justify-content: space-between; gap: var(--space-3); }
 .step-foot a { text-decoration: none; }
@@ -1360,7 +1360,7 @@ main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--s
 .site-detail { min-width: 0; }
 .output-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--flow-min)), 1fr)); }
 
-/* Site › In readings (owner live 2026-11-23): a tag name never wraps letter by letter; it ends
+/* Site â€º In readings (owner live 2026-11-23): a tag name never wraps letter by letter; it ends
    in an ellipsis, the whole name on hover. A source's own JSON shows its value; the raw text on
    demand. */
 .reading-tag { display: inline-flex; min-width: var(--reading-tag-min); max-width: var(--reading-tag-max); }
@@ -1400,7 +1400,7 @@ main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--s
   border-color: var(--outline-functional);
 }
 
-/* Site › In › Latest readings (docs/designs/site-readings.html): a plate; groups by origin path;
+/* Site â€º In â€º Latest readings (docs/designs/site-readings.html): a plate; groups by origin path;
    rows one line each (Truncate), drawn only while on screen (positions from the list). */
 .readings-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
 .readings-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -1421,7 +1421,7 @@ main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--s
 .spark { width: 100%; height: var(--space-4); }
 .spark polyline { fill: none; stroke: var(--blued); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 
-/* Model › a machine › Relationships (docs/designs/relationships.html): the neighbourhood drawn
+/* Model â€º a machine â€º Relationships (docs/designs/relationships.html): the neighbourhood drawn
    (lines under, boxes over, each a button), the facts in words, the kind's rules, the tables. */
 .relationships { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 /* Beside the machine list the tab is one column: the drawing full width, then the words. */
@@ -1598,7 +1598,7 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 /* What goes where (output mapping): Kyubi's model left, the output's fields right, one line
    between each mapped pair. States by tint only. */
 .contract-row[data-mapped='no'] .contract-line { border-top-color: transparent; }
-.contract-map select { width: 100%; }
+.contract-map .select-box { width: 100%; }
 
 /* ---------- Maps (owner-approved docs/designs/site-out-map.md): output and source maps ---------- */
 /* Aperture (owner 2026-11-25): a window one depth level down from its holder, like the NOMOS date
