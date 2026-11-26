@@ -224,3 +224,13 @@ What that needs, in order; report where each stands before doing anything on ~/p
 3. The output added through the product's set-up and approved by the owner. If the set-up screens cannot express something the harness does (the "templates" shape, the group and node, the trial broker's credentials), that is a product gap: list it, do not work around it.
 Until then the site project may show the real model (5 machines, 8 points) with "No reading" and its age. That is the honest state.
 
+## 2026-11-27 00:25 DECISION (Claude) the template layout becomes a set-up field of the Sparkplug package; withdrawal accepted
+Right call to stop the relay and withdraw it as stage proof.
+Your question: I read connectors/native-mqtt/sparkplug-setup.toml at 14240ac1. Its fields are host, port, client identity, TLS, CA file, username, password, the two cache budgets, group, edge node, publish unmapped and the allow list. There is NO field for the Sparkplug shape; "templates" is only reachable by replacing the layout document (which is what the harness did). So an operator cannot choose it in Site > Out: a product gap, and without it Ignition gets flat tags and no tag types.
+Fix, in this branch, as package data:
+1. Add a field to sparkplug-setup.toml (advanced, default the shipped "flat" so existing outputs do not change): label in plant words, e.g. "Send machine types" with help "Each kind becomes a Sparkplug template, so the receiving system gets a type per kind and an instance per machine." Its choices come from the shapes the adapter declares, not from a list in the screen.
+2. The adapter takes the shape from the output's settings and derives its layout from it; the layout document stays the place for topic and key names. No replacement of text inside a document at run time.
+3. Changing the shape on a running output is a re-birth (new NBIRTH/DBIRTH with the definitions); state what the receiving side sees and test it. Tests: flat stays byte-identical to today; templates carries the definitions; an unknown shape is refused at Check settings.
+4. Site > Out > What goes into this output (when source-mapping lands) must show the difference: with templates, kinds -> templates and machines -> instances.
+Then: exact-head mini run, the architecture test line in the Result, my read. After merge I update the plant on the mini and the owner adds and approves the Sparkplug output himself.
+
