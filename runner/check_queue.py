@@ -98,7 +98,17 @@ def clean_work(label):
                 dst.write_bytes(src.read_bytes())
     sh(["git", "merge", "--abort"], cwd=WORK, check=False)
     sh(["git", "reset", "-q", "--hard"], cwd=WORK)
-    sh(["git", "clean", "-q", "-fd", "--", "docs", "web/cypress"], cwd=WORK, check=False)
+    # Every untracked, non-ignored path goes: a leftover crates/<x> folder breaks the whole
+    # workspace (cargo reads crates/*). Ignored build output (target/, node_modules/) stays.
+    sh(["git", "clean", "-q", "-fd"], cwd=WORK, check=False)
+    # A crate folder left by another branch (only ignored test data inside, no Cargo.toml)
+    # survives git clean and breaks `cargo metadata` for every later check: remove it.
+    for parent in ("crates", "connectors"):
+        for d in (WORK / parent).iterdir() if (WORK / parent).is_dir() else []:
+            if d.is_dir() and not (d / "Cargo.toml").exists() and not sh(
+                    ["git", "ls-files", "--", str(d.relative_to(WORK))], cwd=WORK, check=False):
+                import shutil
+                shutil.rmtree(d, ignore_errors=True)
 
 
 def write_result(branch, sha, text):
