@@ -109,3 +109,6 @@ Prioritizing the compiler failure in audit-n13 and three failing tests in ontolo
 
 ## 2026-11-26 16:23 COMPLETE main-work/audit-n13 ad35d887
 Repaired E0119 and E0609 by retaining main's explicit FileLease unlock and testing its live descriptor. Reconciled fetch and probe-output fallback settings, validation and Tokio features. Local cargo fmt --check and all-target Clippy with warnings denied passed for both repair crates (kyubi-fs and kyubi-host). Queued on the mini.
+
+## 2026-11-26 16:29 COMPLETE main-work/ontology-driven-views 843a3da9 mini failure repair
+All three previous panics addressed. Preserved the legacy dictionary comparison while verifying additive roles, repaired invalid Perspective template delimiters, and included semanticRole in the 20,000-member Sparkplug definition regression. Local formatting and all-target Clippy with warnings denied passed for kyubi-context, kyubi-generator and kyubi-mqtt. Queued on the mini. This report covers the red-check repair. The live session screenshot remains blocked on the trial broker and owner-approved project deployment.
