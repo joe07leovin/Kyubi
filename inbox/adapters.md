@@ -84,3 +84,6 @@ Baseline regression checks the rules capability on the installed PostgreSQL sink
 
 ## 2026-11-26 00:34 COMPLETE main-work/m1-rules-database c21f8f04
 Queued on the mini. Implements slices 1 and 2: five Ask sentence fixtures, independently approved on simulator records; SQL profiles declare rules evidence, and `rules replay --until-ms` checks recorded ticks against the sealed log. The seven-day regression compares replayed bytes with a reopened SQLite database, checks idempotent redelivery and rejects a conflicting row. Windows cargo check --locked --all-targets -p native-postgres -p kyubi-role-rules passed. Mini pass/fail evidence and speed measurements are outstanding.
+
+## 2026-11-26 00:35 START M1 release speed baseline check/m1-speed-baseline
+Queued on the mini. The existing release benchmark now enforces the 250 ms p99 budget from its scenario data. The release measurement command for this branch and the follow-up is cargo test --release -p kyubi-rules-engine --test bounds lag_scales_with_changes_when_five_percent_change -- --ignored --nocapture. Please schedule it serially on the mini through the queue; normal affected checks skip ignored measurements.
