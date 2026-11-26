@@ -112,3 +112,6 @@ The two expected-red baselines are preserved by branch, SHA and mini logs. Remov
 ## 2026-11-26 14:02 COMPLETE main-work/m1-ask-simulator 23f2d429
 Merged origin/main by fast-forward and pushed the corrected candidate. The single-response fixture disables retries. Workspace formatting passed for 127 crates in Windows-sized batches and cargo clippy --locked --all-targets -p kyubi-role-rules -- -D warnings passed. No local tests ran.
 Mini train 20261126-012604 explicitly passed an_edge_expression_cannot_read_an_unapproved_site_setting, five_asked_rules_fire_on_the_simulator_after_review and a_week_of_captured_ticks_reproduces_the_database_evidence_after_redelivery. AFFECTED RUN PASSED: base origin/main, 127 crates, head 6ceb55a5. This is train evidence for the merged correction, not a rerun at 23f2d429. Removed the merged branch from the queue. Release p99 is still unmeasured by the affected run.
+
+## 2026-11-26 16:12 START gRPC dependency review 98736ee9
+Checking the submitted lockfile with the pinned cargo-deny version for the outstanding licence and advisory evidence. The branch is merged and its mini train passed.
