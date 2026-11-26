@@ -163,10 +163,11 @@ impl Store {
         plaintext_limit: usize,
     ) -> Result<Zeroizing<Vec<u8>>, StoreError> {
         // KYD1 header, key identifier, algorithm, nonce and 128-bit AEAD tag.
-        const OVERHEAD: usize = MAGIC.len() + 4 + 1 + NONCE + 16;
+        const ENCODED_ENVELOPE_BYTES: usize = MAGIC.len() + 4 + 1 + NONCE + 16;
         let path = self.stored_path(version)?;
-        let limit = std::num::NonZeroUsize::new(plaintext_limit.saturating_add(OVERHEAD))
-            .expect("the sealed envelope has a header");
+        let limit =
+            std::num::NonZeroUsize::new(plaintext_limit.saturating_add(ENCODED_ENVELOPE_BYTES))
+                .ok_or(StoreError::Budget)?;
         let file =
             kyubi_fs::read_bounded(&path, limit).map_err(|e| StoreError::Disk(e.to_string()))?;
         Self::decrypt(ring, version, &file)

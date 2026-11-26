@@ -61,6 +61,20 @@ impl WatchedFolders {
         files
     }
 
+    /// A slow reader holds one input. Each later file is opened only when requested.
+    fn inputs(
+        &mut self,
+        limit: usize,
+    ) -> impl Iterator<Item = (String, Kind, Result<Vec<u8>, &'static str>)> {
+        self.batch().into_iter().filter_map(move |(kind, path)| {
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                return None;
+            }
+            Some((name, kind, read_watched(&path, limit)))
+        })
+    }
+
     fn batch(&mut self) -> Vec<(Kind, PathBuf)> {
         let mut files = Vec::new();
         let mut remaining = self.entries_per_refresh;
@@ -89,6 +103,17 @@ impl WatchedFolders {
         }
         files
     }
+}
+
+fn read_watched(path: &Path, document_bytes: usize) -> Result<Vec<u8>, &'static str> {
+    let limit = std::num::NonZeroUsize::new(document_bytes).ok_or("larger than document_bytes")?;
+    kyubi_fs::read_bounded(path, limit).map_err(|_| {
+        if path.metadata().is_ok_and(|m| m.len() > limit.get() as u64) {
+            "larger than document_bytes"
+        } else {
+            "cannot be read"
+        }
+    })
 }
 
 /// One reader run in a confined child: its task name, the child's work, its answer read back.
@@ -258,7 +283,7 @@ impl ReceiptScan {
             }
             let Ok(bytes) = kyubi_fs::read_bounded(
                 &path,
-                std::num::NonZeroUsize::new(4096).expect("nonzero receipt size"),
+                std::num::NonZeroUsize::new(4096).unwrap_or(std::num::NonZeroUsize::MIN),
             ) else {
                 continue;
             };
@@ -621,26 +646,8 @@ impl DocumentSide {
                 _ => {}
             }
         };
-        let read = |path: &Path| -> Result<Vec<u8>, &'static str> {
-            let limit = std::num::NonZeroUsize::new(settings.document_bytes)
-                .ok_or("larger than document_bytes")?;
-            kyubi_fs::read_bounded(path, limit).map_err(|_| {
-                if path.metadata().is_ok_and(|m| m.len() > limit.get() as u64) {
-                    "larger than document_bytes"
-                } else {
-                    "cannot be read"
-                }
-            })
-        };
-        for (kind, path) in folders.batch() {
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            if name.starts_with('.') {
-                continue;
-            }
-            match read(&path) {
+        for (name, kind, input) in folders.inputs(settings.document_bytes) {
+            match input {
                 Ok(bytes) => take(name, kind, bytes),
                 Err(why) => refused.push((name, why.to_owned())),
             }
@@ -685,7 +692,7 @@ impl DocumentSide {
                 } else {
                     continue;
                 };
-                if !names.contains_key(&digest) {
+                if let std::collections::btree_map::Entry::Vacant(entry) = names.entry(digest) {
                     let name = std::num::NonZeroUsize::new(settings.document_bytes)
                         .and_then(|limit| kyubi_fs::read_bounded(&entry_path, limit).ok())
                         .and_then(|bytes| {
@@ -694,7 +701,7 @@ impl DocumentSide {
                         .and_then(|e| e.last()?.get("name")?.as_str().map(str::to_owned))
                         .filter(|n| plain_name(n));
                     if let Some(name) = name {
-                        names.insert(digest, name);
+                        entry.insert(name);
                     }
                 }
             }
@@ -704,7 +711,7 @@ impl DocumentSide {
                     .get(&digest)
                     .cloned()
                     .unwrap_or_else(|| digest.clone());
-                match read(&path) {
+                match read_watched(&path, settings.document_bytes) {
                     Ok(bytes) if kyubi_documents::version(&bytes) != digest => {
                         refused.push((name, "its bytes do not match its digest".to_owned()));
                     }
@@ -790,6 +797,7 @@ impl DocumentSide {
             .documents
             .has(&version);
         if !known {
+            let _receiving = self.receiving.lock().map_err(|_| api::Error::Unavailable)?;
             let ring = ring(&self.config).ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
             // Read now, so a file no reader takes is refused before it is acknowledged; the
             // engine reads it again when it seals it.
@@ -807,7 +815,6 @@ impl DocumentSide {
                 )
                 .and_then(|_| passages(kind, content, &self.settings))
                 .map_err(|_| api::Error::InvalidRequest)?;
-            let _receiving = self.receiving.lock().map_err(|_| api::Error::Unavailable)?;
             let receipt = self.receipts.join(format!("{version}.json"));
             if !receipt.is_file() {
                 std::fs::create_dir_all(&self.receipts).map_err(|_| api::Error::Unavailable)?;
@@ -1589,3 +1596,7 @@ async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> R
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+#[path = "front_door_document_scan_tests.rs"]
+mod scan_tests;

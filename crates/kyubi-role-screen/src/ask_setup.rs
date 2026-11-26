@@ -496,7 +496,10 @@ pub(crate) fn keep_upload(
     }
     store
         .put(&ring, upload.text.as_bytes())
-        .map_err(unavailable)?;
+        .map_err(|error| match error {
+            kyubi_documents::store::StoreError::Budget => api::Error::Budget,
+            error => unavailable(error),
+        })?;
     let view = api::UploadView {
         digest: api::Digest(kyubi_core::Hash32::from_bytes(digest)),
         name: upload.name.trim().to_owned(),
