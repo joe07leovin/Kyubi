@@ -230,3 +230,10 @@
 - Read newest audit NEXT/result: reviewer confirms N17 4963a170 qualifies (102 crates, tested merge 1f955ac7), held pending the requested full post-fixture main check. N13 d9cce230 has no result file yet on read-only lookup. Both queue entries remain; no heavy laptop check or direct mini build/test started.
 - Taking the next existing held repair N18 after N16/N19 refreshes: merge current main e922d460, preserve required transaction operations and the optional parameter port, reuse the shared coordinator, retain driver/conformance and failure regressions. Derive changed Rust crates and run only their light fmt/Clippy. No new dependency or trait-per-method refactor.
 - Push held under the two-slot cap; no new feature/advisory task or third queue entry.
+
+
+## 2026-11-26 23:52 UTC START N18 refreshed and pushed — held for queue slot
+- main-work/audit-n18 4fd78aad integrates main e922d460. Only Result-history append conflicted; retained both histories. Required prepare/begin/put/commit/rollback remain explicit; optional Parameters port and the existing shared transaction coordinator remain unchanged. No trait-per-method refactor, new dependency, limit change or assertion relaxation.
+- Local PASS: pinned fmt and all-target Clippy -D warnings (1m44s) for six changed crates plus direct consumers of the public SQL trait, ten total. Includes actual PostgreSQL/MySQL/SQL Server/HTTP implementations, rules evidence consumer, and compiled conformance/capability tests. Existing target, two jobs, incremental off. No runtime SQL/Docker, full affected/workspace, ignored or web gate run on laptop.
+- Fresh mini transaction/rollback/replay, compile-fail docs and database/platform proof remain pending; no real-server or runtime green claimed. Held, not COMPLETE, no third queue entry.
+- Queue remains N17 4963a170 (reviewer acknowledges exit=0 / 102 crates, held for full post-fixture main check) and N13 d9cce230 (no result file on latest read-only lookup). N15/N16/N19 remain prepared ahead of N18 in review order. Next held refreshes: identity-verify then identity-code-flow; N06/advisories not started out of order.
