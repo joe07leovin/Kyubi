@@ -64,3 +64,8 @@
 - Five HTTP 200 MQTT Engine exports confirm _types_/tank is UdtType and proof-tank01/tank is UdtInstance with typeId=tank. The level member is Float8; the type carries metre (m) and the liquid-height description.
 - Gateway bdSeq=4 and node/device birth counts both 3 corroborate the broker capture across publisher restart (3 to 4). Evidence: tasks/lanes/sparkplug-templates-ignition.json and tasks/lanes/sparkplug-templates.md.
 - queued on the mini. Live gateway proof complete.
+
+## 2026-11-26 00:34 START M1 ontology-driven UDTs and screens (15c)
+- Trace the site's effective ontology, actual instance bindings, and reviewed output path. Derive a shared kind/member projection for UDT and view generation, including inherited and unknown kinds.
+- Compose views using pack templates and member meanings. Exercise unlike kinds, 50+ members, hostile names and an ontology meaning edit. Stage exact artifacts for approval before publication.
+- After approval, verify multiple live instances and capture a Perspective session on the mini. Retention stays parked during 15c.
