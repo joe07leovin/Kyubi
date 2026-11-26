@@ -160,3 +160,7 @@ Preserved the TLS handshake regression separately from the HTTP trace: the insec
 
 ## 2026-11-26 19:01 START proof/fetch-test-server-50 6b9a55f7 verification only
 The fixture-only head bcbdfab5 is running on the mini. The proof hook now merges cleanly with both queued audit branches. The matched six-test cohorts include the signed-release and header/body-stall cases called out at 18:50. N13 stays parked. Awaiting measured before/after results.
+
+## 2026-11-26 19:07 START main-work/fetch-test-server bcbdfab5 isolated mini check passed; 50-round proof pending
+AFFECTED RUN PASSED: base origin/main, 2 crates, head bcbdfab5
+All six original download scenarios and the foreign/404 trace regression passed. The first combined train failed in its unrelated web check. Await paired workload counts before marking this request COMPLETE.
