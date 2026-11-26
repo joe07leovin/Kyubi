@@ -224,7 +224,11 @@ impl kyubi_engine::EngineLog for RulesLog {
     }
 }
 
-fn wal(dir: &Path, log: LogId, owners: &kyubi_core::KindOwners) -> anyhow::Result<WalConfig> {
+pub(super) fn wal(
+    dir: &Path,
+    log: LogId,
+    owners: &kyubi_core::KindOwners,
+) -> anyhow::Result<WalConfig> {
     Ok(kyubi_collector::at_rest::chosen(WalConfig::builder(
         dir,
         log,
@@ -233,6 +237,21 @@ fn wal(dir: &Path, log: LogId, owners: &kyubi_core::KindOwners) -> anyhow::Resul
     ))
     .owners(owners.clone())
     .build()?)
+}
+
+pub(super) fn fresh_engine(
+    site: kyubi_rules_contract::rules::SiteId,
+    log: LogId,
+    settings: Settings,
+) -> anyhow::Result<Engine> {
+    Ok(Engine::new(
+        site,
+        log,
+        Vec::new(),
+        crate::book::shipped_pack()?,
+        settings.policy,
+        Hash32::from_bytes(Sha256::digest(settings.text.as_bytes()).into()),
+    )?)
 }
 
 impl Running {
@@ -261,16 +280,7 @@ impl Running {
         let writer =
             WalWriter::<Sealing>::open(wal(&rules_dir, log(LogKind::Rules), owners)?).await?;
         let page = settings.reads.page();
-        let mut digest = Sha256::new();
-        digest.update(settings.text.as_bytes());
-        let engine = Engine::new(
-            site,
-            log(LogKind::Rules),
-            Vec::new(),
-            crate::book::shipped_pack()?,
-            settings.policy,
-            Hash32::from_bytes(digest.finalize().into()),
-        )?;
+        let engine = fresh_engine(site, log(LogKind::Rules), settings)?;
         let interval =
             Duration::from_millis(u64::try_from(engine.policy().tick_interval).unwrap_or(1000));
         let rules = kyubi_rules_engine::engine::RulesEngine::new(

@@ -1,0 +1,53 @@
+{
+  "note": "Kyubi core vocabulary: words the schema packs' set-up cards name that no imported source has. Hand-kept here so a regeneration keeps them. A synonym is another way a plant writes an existing word (status is a state). Setpoint is already one of ONT-001's sorts, so it is not a measure. Vocabulary only: no parent, part or measure rules. A word marked generic names what sort of signal it is, not what it measures: it is never read from a signal's name.",
+  "source": "Kyubi core vocabulary",
+  "version": "0.2",
+  "licence": "none",
+  "equipment_classes": [
+    {
+      "name": "transmitter",
+      "description": "An instrument that measures one quantity and sends it as a signal."
+    },
+    {
+      "name": "controller",
+      "description": "An instrument or function block that drives an output to hold a setpoint."
+    },
+    {
+      "name": "switch",
+      "description": "An instrument that changes state when a quantity crosses a set value."
+    }
+  ],
+  "signal_properties": [
+    {
+      "name": "command",
+      "description": "What a device is told to do (open, close, start, stop).",
+      "generic": true
+    },
+    {
+      "name": "load",
+      "description": "How much of its capacity a machine is using."
+    },
+    {
+      "name": "value",
+      "description": "The measured value an instrument reports.",
+      "generic": true
+    },
+    {
+      "name": "output",
+      "description": "The signal a controller sends to its final element.",
+      "generic": true
+    },
+    {
+      "name": "mode",
+      "description": "How a controller or device is run (manual, automatic, cascade).",
+      "generic": true
+    }
+  ],
+  "synonyms": [
+    {
+      "word": "status",
+      "of": "state",
+      "group": "signal_properties"
+    }
+  ]
+}
