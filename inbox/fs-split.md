@@ -82,3 +82,11 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base fd78f2da, 127 crates, head 33e508d5
 - All three multi-threaded tests now wait for the real pinned fixture to open before issuing a timed lease request. The slow/killed case checks write permission immediately before and exactly at TTL minus margin.
 - Queued on the mini. Each case requires 20 fresh iterations in one invocation and fails on the first error. COMPLETE awaits that evidence.
+
+## 2026-11-26 11:49 COMPLETE main-work/lease-deadline-under-load 4e98de59
+- Before the fix, all three package tests timed out on their first grant in main-after-merges-33e508d5.log. AFFECTED RUN FAILED: base fd78f2da, 127 crates, head 33e508d5
+- After the fix, parallel nextest in train-20261126-113314.log recorded PASS for each package test. Each case ran its full scenario 20 times, failing on the first error:
+    - backwards generation: 20/20, 3.073s
+    - honest and dishonest answers: 20/20, 2.989s
+    - slow or killed renewal and write expiry: 20/20, 13.258s
+- Windows cargo check passed for all kyubi-lease targets and features. The branch includes origin/main 33e508d5. The combined train is still running; its overall AFFECTED result is pending.
