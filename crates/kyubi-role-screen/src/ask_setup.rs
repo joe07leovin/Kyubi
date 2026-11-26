@@ -450,9 +450,12 @@ fn sealed_store(
 > {
     let ring = crate::front_door_documents::ring(config)
         .ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
-    let store =
-        kyubi_documents::store::Store::open(&kyubi_collector::state::dir(config).join("documents"))
-            .map_err(unavailable)?;
+    let policy = kyubi_documents::Settings::for_config(config).map_err(unavailable)?;
+    let store = kyubi_documents::store::Store::with_settings(
+        &kyubi_collector::state::dir(config).join("documents"),
+        &policy,
+    )
+    .map_err(unavailable)?;
     Ok((store, ring))
 }
 
@@ -493,7 +496,10 @@ pub(crate) fn keep_upload(
     }
     store
         .put(&ring, upload.text.as_bytes())
-        .map_err(unavailable)?;
+        .map_err(|error| match error {
+            kyubi_documents::store::StoreError::Budget => api::Error::Budget,
+            error => unavailable(error),
+        })?;
     let view = api::UploadView {
         digest: api::Digest(kyubi_core::Hash32::from_bytes(digest)),
         name: upload.name.trim().to_owned(),

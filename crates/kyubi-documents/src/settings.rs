@@ -28,6 +28,12 @@ pub struct Settings {
     pub tag_pattern: String,
     /// Documents kept at most by the read side (older versions of a name stay sealed).
     pub documents: usize,
+    /// Maximum watched directory entries visited per refresh, including skipped entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_entries: Option<std::num::NonZeroUsize>,
+    /// Total encrypted version bytes on disk. Older site settings use the shipped quota.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store_bytes: Option<std::num::NonZeroU64>,
     /// The embedding model of the passage index (a pack name).
     pub embedding: String,
     /// Dimensions of a passage vector.

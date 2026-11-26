@@ -103,3 +103,6 @@ Limits: native focused execution is macOS; other platforms are covered by portab
   `cargo clippy --locked --all-targets -p kyubi-host -p kyubi-connectors -- -D warnings`
   finished successfully (5m 16s), pinned toolchain, existing target, two jobs, incremental off.
   Runtime settings and architecture tests remain queued on the mini; no Rust tests ran locally.
+
+### N13 takeover main integration — 2026-11-26
+Integrated main 3ebfefd6, retaining its exact 50-round-verified updater HTTP server implementation and foreign/404 regression. N13's incomplete-request test is retained against the new fixture's assigned path/authority instead of restoring its stale server; original timeout and negative assertion retained. Closed-port OPC UA tests retain bound non-listening sockets so a parallel fixture cannot reuse the refused address. Health probe still reuses managed process ownership, bounded concurrent drain and one deadline; no operating budget or behavior weakened. Local pinned fmt and all-target Clippy -D warnings passed for ten changed crates (8m10s). No local runtime or full affected run. Fresh mini proof remains pending; prior platform results do not certify this merged candidate.
