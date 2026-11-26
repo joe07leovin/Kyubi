@@ -212,3 +212,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Rehearse the A-supplies-B rule over acknowledged copies, then evaluate a signed and pinned rule. A continuous one-day deficit seals a ticket request with both source positions. Supplier pickup checks the central seal, destination site, policy and expiry, and returns the original site receipt on a valid retry.
 - Tests added for late evidence, duplicate evaluation, the exact deadline, changed request contents, wrong-site pickup, expiry and repeated pickup. Merged main ee794ff5. Windows formatting and all-target central-role Clippy passed. Queued on the mini.
 - Evaluation and pickup are explicit commands. The supplier receipt covers durable acceptance into its local inbox. Downstream CMMS ticket creation and a two-Sato run on the pilot plant remain unverified.
+
+## 2026-11-26 21:44 Mini train main-work/hashi-cross-site-rule 9de45f5a
+- AFFECTED RUN FAILED: base origin/main, 128 crates, head bb9d625d
+- Five-branch train, rehearsal tip only. First panic was shape::tests::pack_only_extra_things_relations_and_attributes_project_confirmed_values at crates/kyubi-context/src/shape.rs:301:9. That file is outside the Hashi diff. The train result does not identify the responsible branch.
+- The mini mirror still resolves Hashi to 9de45f5a. GitHub tip 46ca4bf4 is queued for its own check after the next mirror sync.
