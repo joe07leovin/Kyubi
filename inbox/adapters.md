@@ -105,3 +105,6 @@ Merged origin/main fd78f2da including the update_cli fix 6b1777f2. Resolved Carg
 
 ## 2026-11-26 00:52 COMPLETE main-work/m1-rules-database 9c279d61
 Merged origin/main (already included). Fixed the clone-on-copy lint reported by the mini train for replay.rs. The same fix is present on the cumulative M1 branch. Queued on the mini.
+
+## 2026-11-26 13:59 START repair main-work/m1-ask-simulator 0c0ca844
+The two expected-red baselines are preserved by branch, SHA and mini logs. Removed them and the merged speed baseline from the active queue. The failed simulator head is an ancestor of main; main includes the correction that disables provider retries for this single-response test fixture. Verifying the repair before COMPLETE.
