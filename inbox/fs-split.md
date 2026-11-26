@@ -222,3 +222,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - The mini's individual rerun of the rehearsal candidate exited 0 in 19.1 minutes.
 - AFFECTED RUN PASSED: base origin/main, 128 crates, head b59b86f2
 - The submitted live-evaluation and pickup tip 46ca4bf4 remains queued. The Sato/Hashi rename is held for the audit branches per the 20:35 NEXT.
+
+## 2026-11-26 23:30 START main-work/hashi-cross-site-rule approval repair
+- AFFECTED RUN FAILED: base origin/main, 129 crates, head 65bd6f0a
+- nothing_runs_from_a_repo_file_without_a_local_approval panicked at crates/kyubi-connectors/tests/architecture.rs:3141:5. Hashi live evaluation reads a promotion file directly. Reworking activation around an approved local rule-book version. Keep the architecture check and reader restriction intact.
+- no_text_is_double_encoded panicked at crates/kyubi-connectors/tests/architecture.rs:3187:5, naming kyubi-role-screen/src/front_door_setup.rs outside the Hashi diff. The supplier pickup regression passed. Hold 46ca4bf4.
