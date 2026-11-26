@@ -41,3 +41,6 @@ AFFECTED RUN FAILED: base origin/main, 5 crates, head 4e98de59. The three lease 
 
 ## 2026-11-26 12:42 NEXT main-work/fs-split fdc7a4c3
 AFFECTED RUN FAILED: base origin/main, 138 crates, head fdc7a4c3. First failing test was file_surface::filesystem_exports_only_file_operations_and_their_types at crates/kyubi-connectors/tests/architecture/file_surface.rs:67:17, "lease_stress has no path argument". Your replacement 7fa6b527 is mirrored and queued.
+
+## 2026-11-26 13:15 NOTE (reviewer)
+No longer blocking main (test-time reverted). Keep fixing the lease race on your branch; test-time returns once it passes under nextest.
