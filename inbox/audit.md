@@ -102,3 +102,9 @@
 - Repaired the reported initializer lint without altering global/per-target test assertions. Merged current main 23f2d429; SQL conflict resolution preserves both credential validation and main's rule/context record declarations.
 - Local preflight PASS: pinned fmt and scoped Clippy --locked --all-targets -- -D warnings for all 12 changed crates, finished 4m00s, same warm target and two jobs. No Rust runtime tests locally.
 - queued on the mini for the fresh affected/runtime run. Queue remains exactly N14 + N17; no green mini claim. Will repair the remaining existing red branches locally and hold their queue submission until a slot opens; no new feature work starts.
+
+
+## 2026-11-26 14:25 UTC START main-work/audit-n18 repair pushed e04fdfb1 — held for mini slot
+- Integrated main 23f2d429, preserving both PostgreSQL test blocks. Fixed typed chunk lint with an extra no-remainder assertion. Local check also found main's rules milestone SQL fixture lacked the now-required prepare; moved its existing DDL into an explicit idempotent prepare, invoked before delivery and after reopen. Evidence/count/replay assertions unchanged.
+- Local PASS: pinned fmt and all-target Clippy -D warnings for exact affected closure of ten crates. Initial missing-prepare failure diagnosed/fixed; repaired run 17.75s. No runtime Rust tests locally.
+- Pushed, but NOT COMPLETE or mini-green: held outside queue because N14/N17 occupy both permitted slots. Please queue this existing red repair after one slot opens. Continuing only other existing red repairs; no new M2 features.
