@@ -49,3 +49,6 @@
 - Site chooses positive whole days or decimal GB. Planner counts the active tail, retains it, and stops at the slowest delivered prefix. Missing confirmations and empty destination sets pin history.
 - Tests added for invalid settings, cutoffs, unknown seal times, and lag. queued on the mini; AFFECTED RUN pending.
 - Runtime pruning, checkpoint recovery, compression and small-disk proof remain open. A handled bookmark alone cannot prove every row was delivered.
+
+## 2026-11-26 00:02 START M1 live Ignition UDT proof
+- Using the mini trial gateway and a dedicated Sparkplug node for the proof. Checking the MQTT Engine tag browse and the Kyubi publisher entry point.
