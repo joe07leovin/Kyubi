@@ -680,6 +680,32 @@ out = "view.json"
 }
 
 #[test]
+fn overview_keeps_each_machines_own_members_units_and_range() {
+    let signals = vec![
+        signal("A", "level", "L", "f64be", "m", Some((0.0, 4.0))),
+        signal("B", "temperature", "T", "f64be", "", None),
+    ];
+    let kinds = [("A".into(), "tank".into()), ("B".into(), "tank".into())].into();
+    let mut views = Views::new(demo().site, signals, vec![]).with_kinds(&kinds);
+    views.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let (_, files) = pack("perspective-process-overview")
+        .generate(&views, 1, limits())
+        .unwrap();
+    let (_, bytes) = files.iter().find(|(p, _)| p == "view.json").unwrap();
+    let view: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+    let cards = view["root"]["children"][1]["children"].as_array().unwrap();
+    assert_eq!(cards.len(), 2);
+    let first = &cards[0]["children"][3]["children"];
+    let second = &cards[1]["children"][3]["children"];
+    assert_eq!(first[2]["custom"]["member"], "level");
+    assert_eq!(first[2]["custom"]["high"], 4.0);
+    assert_eq!(first[1]["children"][1]["custom"]["unit"], "m");
+    assert_eq!(second[2]["custom"]["member"], "temperature");
+    assert!(second[2]["custom"]["high"].is_null());
+    assert_eq!(view["custom"]["relations"], serde_json::json!([]));
+}
+
+#[test]
 fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() {
     let profile = pack("perspective-machine-views");
     let mut signals = Vec::new();
@@ -748,7 +774,7 @@ fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() 
             .contains("data:image/svg+xml")
     );
     assert!(
-        !first["unfamiliar"]
+        first["unfamiliar"]
             .to_string()
             .contains("data:image/svg+xml")
     );

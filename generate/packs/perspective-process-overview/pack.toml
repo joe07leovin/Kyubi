@@ -1,0 +1,17 @@
+name = "perspective-process-overview"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "Read-only process overview from confirmed machines, signals and relations."
+
+[views]
+machine_kinds = 1
+machines = 1
+relations = 1
+
+[[file]]
+template = "overview.json"
+out = "view.json"
+
+[[file]]
+template = "resource.json"
+out = "resource.json"

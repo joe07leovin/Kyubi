@@ -67,6 +67,7 @@ impl Symbol {
 #[serde(deny_unknown_fields)]
 struct Policy {
     fallback_role: String,
+    fallback_symbol: Option<String>,
     boolean_role: String,
     boolean_encodings: BTreeSet<String>,
     preserve_boolean_meanings: BTreeSet<String>,
@@ -164,7 +165,11 @@ pub(crate) fn project(
         let known = seen
             .iter()
             .any(|name| data.kinds.contains_key(*name) || overrides.contains_key(*name));
-        let image = image.flatten();
+        let image = image.flatten().or_else(|| {
+            data.symbols
+                .get(policy.fallback_symbol.as_ref()?)
+                .and_then(Symbol::image)
+        });
         let mut members = BTreeMap::new();
         for machine in &machines {
             for signal in &machine.signals {

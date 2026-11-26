@@ -1,0 +1,415 @@
+{
+  "params": {
+    "nodePath": ""
+  },
+  "custom": {
+    "kinds": {{ json machine_kinds }},
+    "relations": {{ json relations }},
+    "index": {}
+  },
+  "propConfig": {
+    "params.nodePath": {
+      "paramDirection": "input"
+    },
+    "custom.index": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.kinds"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tindex = {}\n\tfor group in value:\n\t    for item in group['instances']:\n\t        index[item['label']] = {'suffix': item['device'] + ('/' + group['name'] if group['name'] else ''), 'symbol': group['symbol']}\n\treturn index"
+          }
+        ]
+      }
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "width": 1366,
+      "height": 768
+    }
+  },
+  "root": {
+    "type": "ia.container.flex",
+    "meta": {
+      "name": "Process"
+    },
+    "props": {
+      "direction": "column",
+      "style": {
+        "padding": "clamp(12px, 3vw, 38px)",
+        "gap": "20px",
+        "color": "#19333d",
+        "backgroundColor": "#f1f5f4",
+        "overflowY": "auto"
+      }
+    },
+    "children": [
+      {
+        "type": "ia.display.label",
+        "meta": {
+          "name": "Title"
+        },
+        "props": {
+          "text": "Process overview",
+          "style": {
+            "fontSize": "28px",
+            "fontWeight": 600
+          }
+        }
+      },
+      {
+        "type": "ia.container.flex",
+        "meta": {
+          "name": "Machines"
+        },
+        "props": {
+          "direction": "row",
+          "style": {
+            "gap": "12px",
+            "alignItems": "stretch",
+            "alignContent": "flex-start"
+          },
+          "wrap": "wrap"
+        },
+        "children": [
+          {{#each machines as machine}}{
+  "type": "ia.container.flex",
+  "meta": {
+    "name": "Machine"
+  },
+  "props": {
+    "direction": "column",
+    "style": {
+      "gap": "4px",
+      "padding": "20px",
+      "border": "1px solid #c8d3d6",
+      "borderRadius": "5px",
+      "backgroundColor": "#ffffff",
+      "minWidth": "0",
+      "maxWidth": "460px"
+    }
+  },
+  "children": [
+    {
+      "type": "ia.display.image",
+      "meta": {
+        "name": "Symbol"
+      },
+      "props": {
+        "source": "",
+        "fit": {
+          "mode": "contain"
+        },
+        "style": {
+          "width": "80px",
+          "height": "68px",
+          "alignSelf": "flex-start"
+        }
+      },
+      "position": {
+        "basis": "68px",
+        "shrink": 0
+      },
+      "custom": {
+        "owner": {{ machine.id }}
+      },
+      "propConfig": {
+        "props.source": {
+          "binding": {
+            "type": "property",
+            "config": {
+              "path": "view.custom.index"
+            },
+            "transforms": [
+              {
+                "type": "script",
+                "code": "\treturn value[self.custom.owner]['symbol']"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "ia.display.label",
+      "meta": {
+        "name": "MachineName"
+      },
+      "props": {
+        "text": {{ machine.id }},
+        "style": {
+          "fontSize": "21px",
+          "fontWeight": 600
+        }
+      }
+    },
+    {
+      "type": "ia.display.label",
+      "meta": {
+        "name": "Kind"
+      }, "custom":{"kind": {{ json machine.kind }}}, "propConfig":{"props.text":{"binding":{"type":"expr","config":{"expression":"coalesce({this.custom.kind}, \"Kind not confirmed\")"}}}},
+      "props": {
+        "text": "Kind not confirmed",
+        "style": {
+          "fontSize": "14px",
+          "color": "#526976"
+        }
+      }
+    },
+    {{#each machine.signals as signal}}{
+  "type": "ia.container.flex",
+  "meta": {
+    "name": "Signal"
+  },
+  "props": {
+    "direction": "column",
+    "style": {
+      "gap": "2px",
+      "paddingTop": "8px"
+    }
+  },
+  "children": [
+    {
+      "type": "ia.display.label",
+      "meta": {
+        "name": "Measure"
+      },
+      "props": {
+        "text": {{ signal.leaf }},
+        "style": {
+          "color": "#445a65",
+          "fontSize": "14px"
+        }
+      }
+    },
+    {
+      "type": "ia.container.flex",
+      "meta": {
+        "name": "ReadingRow"
+      },
+      "props": {
+        "direction": "row",
+        "style": {
+          "gap": "8px",
+          "alignItems": "baseline",
+          "minHeight": "48px"
+        }
+      },
+      "children": [
+        {
+          "type": "ia.display.label",
+          "meta": {
+            "name": "Reading"
+          },
+          "props": {
+            "text": "No reading",
+            "style": {
+              "fontSize": "29px",
+              "fontWeight": 600,
+              "fontVariantNumeric": "tabular-nums",
+              "color": "#19333d"
+            }
+          },
+          "custom": {
+            "owner": {{ machine.id }},
+            "member": {{ signal.leaf }}, "measure": {{ json signal.measure }},
+            "suffix": ""
+          },
+          "propConfig": {
+            "custom.suffix": {
+              "binding": {
+                "type": "property",
+                "config": {
+                  "path": "view.custom.index"
+                },
+                "transforms": [
+                  {
+                    "type": "script",
+                    "code": "\treturn value[self.custom.owner]['suffix'] + '/' + (self.custom.measure or self.custom.member)"
+                  }
+                ]
+              }
+            },
+            "props.text": {
+              "binding": {
+                "type": "tag",
+                "config": {
+                  "mode": "indirect",
+                  "tagPath": "{node}/{suffix}",
+                  "references": {
+                    "node": "view.params.nodePath",
+                    "suffix": "this.custom.suffix"
+                  }
+                },
+                "transforms": [
+                  {
+                    "type": "script",
+                    "code": "\tif value is None or not quality.isGood():\n\t    if timestamp is None:\n\t        return 'No reading \u00c3\u201a\u00c2\u00b7 no sample received'\n\t    age = max(0, (system.date.now().time - timestamp.time) // 1000)\n\t    return 'No reading \u00c3\u201a\u00c2\u00b7 %d s at last update' % age\n\treturn str(value)"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "type": "ia.display.label",
+          "meta": {
+            "name": "Unit"
+          }, "custom":{"unit": {{ json signal.unit }}, "code": {{ json signal.ucum }}}, "propConfig":{"props.text":{"binding":{"type":"expr","config":{"expression":"coalesce({this.custom.code}, {this.custom.unit}, \"\")"}}}},
+          "props": {
+            "text": "",
+            "style": {
+              "color": "#465d67",
+              "fontSize": "17px"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "ia.display.cylindrical-tank",
+      "meta": {
+        "name": "Vessel",
+        "visible": false
+      },
+      "props": {
+        "value": 0,
+        "capacity": 100,
+        "liquidColor": "#50879a"
+      },
+      "position": {
+        "basis": "115px",
+        "shrink": 0
+      },
+      "custom": {
+        "owner": {{ machine.id }},
+        "member": {{ signal.leaf }}, "measure": {{ json signal.measure }},
+        "suffix": "",
+        "sample": null,
+        "low": {{ json signal.low }},
+        "high": {{ json signal.high }}
+      },
+      "propConfig": {
+        "custom.suffix": {
+          "binding": {
+            "type": "property",
+            "config": {
+              "path": "view.custom.index"
+            },
+            "transforms": [
+              {
+                "type": "script",
+                "code": "\treturn value[self.custom.owner]['suffix'] + '/' + (self.custom.measure or self.custom.member)"
+              }
+            ]
+          }
+        },
+        "custom.sample": {
+          "binding": {
+            "type": "tag",
+            "config": {
+              "mode": "indirect",
+              "tagPath": "{node}/{suffix}",
+              "references": {
+                "node": "view.params.nodePath",
+                "suffix": "this.custom.suffix"
+              }
+            }
+          }
+        },
+        "meta.visible": {
+          "binding": {
+            "type": "expr",
+            "config": {
+              "expression": "(coalesce({this.custom.measure}, {this.custom.member}) = \"level\") && !isNull({this.custom.low}) && !isNull({this.custom.high}) && ({this.custom.high} > {this.custom.low}) && isGood({this.custom.sample}) && !isNull({this.custom.sample})"
+            }
+          }
+        },
+        "props.value": {
+          "binding": {
+            "type": "expr",
+            "config": {
+              "expression": "if({this.custom.high} > {this.custom.low}, 100 * ({this.custom.sample} - {this.custom.low}) / ({this.custom.high} - {this.custom.low}), 0)"
+            }
+          }
+        }
+      }
+    }{{#if signal.range}},
+    {
+  "type": "ia.display.label",
+  "meta": {
+    "name": "Range"
+  },
+  "props": {
+    "text": "",
+    "style": {
+      "fontSize": "13px",
+      "color": "#435d68"
+    }
+  },
+  "custom": {
+    "low": {{ json signal.low }},
+    "high": {{ json signal.high }},
+    "unit": {{ json signal.unit }}
+  },
+  "propConfig": {
+    "props.text": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "concat({this.custom.low}, \" Ã¢â‚¬â€œ \", {this.custom.high}, \" \", {this.custom.unit})"
+        }
+      }
+    }
+  }
+}{{/if}}
+  ]
+},{{/each}}
+    {
+  "type": "ia.display.label",
+  "meta": {
+    "name": "Connections"
+  },
+  "props": {
+    "text": "",
+    "style": {
+      "color": "#536973",
+      "fontSize": "13px"
+    }
+  },
+  "custom": {
+    "owner": {{ machine.id }}
+  },
+  "propConfig": {
+    "props.text": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.relations"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\towner = self.custom.owner\n\tedges = [edge['kind'] + ' \u00c3\u00a2\u00e2\u20ac\u00a0\u00e2\u20ac\u2122 ' + edge['to'] for edge in value if edge['from'] == owner]\n\tedges += [edge['from'] + ' \u00c3\u00a2\u00e2\u20ac\u00a0\u00e2\u20ac\u2122 ' + edge['kind'] for edge in value if edge['to'] == owner]\n\treturn ', '.join(edges) if edges else 'Not connected yet'"
+          }
+        ]
+      }
+    }
+  }
+}
+  ],
+  "position": {
+    "basis": "245px",
+    "grow": 1,
+    "shrink": 1
+  }
+}{{#if machine_more}},{{/if}}{{/each}}
+        ]
+      }
+    ]
+  }
+}

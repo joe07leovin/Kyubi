@@ -2,6 +2,29 @@
 
 ## Result on the mini
 
+### Four-machine retry
+
+Two Gateway tag exports ten seconds apart confirmed that all four synthetic readings changed under `KyubiProof/ScreenDemo`.
+
+| Proof tag | 20:32:41 UTC | 20:32:51 UTC |
+|---|---:|---:|
+| Tank level (m) | 2.090 | 2.081 |
+| Pump flow (L/s) | 4.180 | 4.162 |
+| Motor speed (rpm) | 6.270 | 6.243 |
+| Valve open indication | true | false |
+
+After the trial reset, all four original detail pages rendered but showed null readings. Their view input `nodePath` had an empty default. A query parameter sent by the browser goes into `page.props.urlParams`. The four installed resources now set their proof node explicitly. [Perspective page parameters](https://docs.inductiveautomation.com/docs/8.3/ignition-modules/perspective/pages-in-perspective)
+
+![Tank detail with missing readings](ontology-driven-views-proof/tank.png)
+
+The [pump](ontology-driven-views-proof/pump.png), [motor](ontology-driven-views-proof/motor.png) and [valve](ontology-driven-views-proof/valve.png) captures show the same failed session proof.
+
+The mini generated the new `perspective-process-overview` resources from the four synthetic machines with its existing binary. The proof fixture uses a 0 to 4 m display scale for the tank. The new files are `com.inductiveautomation.perspective/views/overview/{view.json,resource.json}` under KyubiScreenProof. The page configuration maps both `/` and `/overview` to this view. Its generated manifest SHA-256 is `47eaad1cb6316558b877885c381c257598889a62daf756999d6b03005747c51c`. The installed view with the proof node default has SHA-256 `aecb44ae54cd3ef358e4e32b52cc8ff805b36a762a36d990bbc866c91f24fdee`.
+
+Desktop and phone sessions still returned the old tank-only page after installation. Visual review and moving-value verification on the overview await activation. To revert just this addition, restore the root route to tank, remove the overview route and remove the overview view folder from KyubiScreenProof.
+
+### Original project installation
+
 The approved project is `KyubiScreenProof`. Its four generated resources came from `~/kyubi-seed/.live-15c/model-preview/views`. The SHA-256 of `generated-set.json` is `e65c0e13fba9b8acc0c7d6d48f3b9b0fc704e3feb166154a5f9adf4819d42d7e`. All eight generated files matched their manifest digests before installation.
 
 The project files are under `~/ignition/data/projects/KyubiScreenProof/`. The following list is relative to that folder.

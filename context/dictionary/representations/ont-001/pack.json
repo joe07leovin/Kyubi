@@ -248,7 +248,8 @@
         "electric-current",
         "power"
       ],
-      "parent": "process-equipment"
+      "parent": "process-equipment",
+      "symbol": "motor"
     },
     "motor-as-component": {
       "parent": "transmission-driver"
@@ -411,7 +412,8 @@
         "level",
         "temperature"
       ],
-      "parent": "vessel"
+      "parent": "vessel",
+      "symbol": "tank"
     },
     "thin-film-evaporator": {
       "parent": "heat-exchanger",
@@ -563,6 +565,7 @@
     ],
     "boolean_role": "boolean",
     "fallback_role": "unknown",
+    "fallback_symbol": "equipment",
     "indicator_widgets": [
       "indicator"
     ],
@@ -581,6 +584,26 @@
     ]
   },
   "symbols": {
+    "equipment": {
+      "author": "Kyubi contributors",
+      "file": "Equipment.svg",
+      "licence": "Apache-2.0",
+      "revision": "1",
+      "sha256": "89e09bb77ef6d66a268b8b1b3f18b2c74c7bd03a6d3f2ba2a5cc2868450bed39",
+      "source": "Equipment.svg",
+      "status": "cleared",
+      "uri": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjczYzQ3IiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cmVjdCB4PSIxMCIgeT0iMTUiIHdpZHRoPSI0NCIgaGVpZ2h0PSIzNCIgcng9IjUiLz48cGF0aCBkPSJNMyAzMmg3bTQ0IDBoNyIvPjwvZz48L3N2Zz4K"
+    },
+    "motor": {
+      "author": "Kyubi contributors",
+      "file": "Motor.svg",
+      "licence": "Apache-2.0",
+      "revision": "1",
+      "sha256": "7ef9c972a2f320ecaaf6f41284aa50b38d97964dc35088f15edd7a5625036f7f",
+      "source": "Motor.svg",
+      "status": "cleared",
+      "uri": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjczYzQ3IiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48Y2lyY2xlIGN4PSIzMiIgY3k9IjMyIiByPSIyMSIvPjxwYXRoIGQ9Ik00IDMyaDdtNDIgMGg3TTIyIDQxVjIzbDEwIDEzIDEwLTEzdjE4Ii8+PC9nPjwvc3ZnPgo="
+    },
     "pump": {
       "author": "Snipre",
       "file": "Pump.svg",
@@ -590,6 +613,16 @@
       "source": "https://commons.wikimedia.org/w/index.php?title=File:Pump.svg&oldid=652059960",
       "status": "cleared",
       "uri": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSItMiAtMiA0IDQiPg0KPGcgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjAuMDYiPg0KICAgIDxjaXJjbGUgZmlsbD0iI2ZmZiIgcj0iMSIvPg0KICAgIDxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZS1saW5lam9pbj0iYmV2ZWwiIGQ9Im0wLC0xIGwxLDEgLTEsMSIvPg0KPC9nPg0KPC9zdmc+"
+    },
+    "tank": {
+      "author": "Kyubi contributors",
+      "file": "Tank.svg",
+      "licence": "Apache-2.0",
+      "revision": "1",
+      "sha256": "8d380cf94f704373d65fb01399262e75db4aa75d0fb09d1ee63b0394263390c4",
+      "source": "Tank.svg",
+      "status": "cleared",
+      "uri": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjczYzQ3IiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48ZWxsaXBzZSBjeD0iMzIiIGN5PSIxMSIgcng9IjIxIiByeT0iNyIvPjxwYXRoIGQ9Ik0xMSAxMXYzOGMwIDEwIDQyIDEwIDQyIDBWMTEgTTExIDQ4YzAgMTAgNDIgMTAgNDIgMCIvPjwvZz48L3N2Zz4K"
     },
     "valve": {
       "author": "Snipre",
