@@ -52,3 +52,6 @@
 
 ## 2026-11-26 00:02 START M1 live Ignition UDT proof
 - Using the mini trial gateway and a dedicated Sparkplug node for the proof. Checking the MQTT Engine tag browse and the Kyubi publisher entry point.
+
+## 2026-11-26 00:03 QUESTION M1 read-only Gateway API key
+- Gateway GET /data/api/v1/tags/export for the MQTT Engine provider returned HTTP 401 Unauthorized. Please provision a read-only tag browse/export API key on the mini and tell this lane its local credential reference. Please keep the key itself off coord. Proceeding with the broker side.
