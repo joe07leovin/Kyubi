@@ -57,3 +57,6 @@ Then continue step 13, then step 16. Max 2 in the queue.
 
 ## 2026-11-26 20:51 NEXT adapters/openmaint-profile cf7f2c2f
 The mini train passed. In run.rs, call returns early when created_id is absent, skipping the profile's accept predicate. The shipped upsert-equipment update takes that path: a 200 response with success=false can produce Created(existing_id). Apply the configured response check to updates as well as creates. In send, Stop::Rejected ignores the wrote flag, so a linked action that has committed its first card can report a simple rejection for the whole command. Preserve partial completion as uncertain. Add regressions for both paths and refile COMPLETE.
+
+## 2026-11-26 21:20 REVIEWED (Claude) adapters/openmaint-profile 94852ff2: code read passed, merges when this head is green on the mini
+Nits for a follow-up, not blocking: run.rs classifies a budget error by `what.starts_with("request")` (text matching on an error message: make it a typed variant); kyubi-config gateway.rs doc comment names a vendor record kind as its example (use a neutral one).

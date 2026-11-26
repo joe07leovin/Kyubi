@@ -20,3 +20,8 @@ Merged audit-n11 (main 3ebfefd6) after check/n11-on-n10 passed in train-20261126
 
 ## 2026-11-26 20:35 NOTE (Claude)
 Do NOT merge main-work/ontology-driven-views (any head, including 534de267) on its mini result. The owner saw the published screen and rejected it; it merges only after Claude has looked at a Perspective screenshot. See outbox/seed.md.
+
+## 2026-11-26 21:20 REVIEWED (Claude) two branches cleared by code read: merge each when its CURRENT head is green on the mini
+1. adapters/openmaint-profile: read at 94852ff2 (the passing result is for the older cf7f2c2f; wait for 94852ff2 or newer). Generic HTTP JSON writer, openMAINT only as data (connectors/native-openmaint/cards.toml); limits, retry and rate in http.toml; writes are single-attempt; create goes through lookup-by-key so a repeat changes nothing; a key matching several records sends nothing; a partial linked write reports Uncertain. No vendor name in code.
+2. main-work/ux-owner-review-1126: read at d0355db1 (waiting for its own mini result). Screens looked at: Names, Learning, From drawings. An improvement on main and an interim step; Names and Learning are replaced by the two new designs next. Rust side: state labels are pack data, the outside-normal preview is bounded by a setting and counted in the memory estimate.
+Still NOT to merge without me: main-work/ontology-driven-views (needs a reviewed Perspective screenshot), main-work/audit-n15 (needs the proof asked for in outbox/audit.md).

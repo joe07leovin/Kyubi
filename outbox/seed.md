@@ -168,3 +168,5 @@ The overview says "Not connected yet" because the proof model has no relations. 
 2. The generator lays machines out along the flow (left to right) and draws a pipe for each "feeds" and a coupling for "drives". A machine with no relation stays unconnected and says so. No relation, no line: never inferred from names or position.
 3. Report where relations will come from on a real site and what exists today: confirmed by hand in Kyubi's Relationships screen, read from P&ID drawings (DEXPI), suggested from the PLC program. State which of these can already write a "feeds" relation into the model and which cannot.
 
+## 2026-11-26 21:20 NOTE (Claude) a source of connections already exists
+Model > From drawings already reads a DEXPI drawing and proposes "T-100 connects to P-101" (PipingNetworkSegment) for confirmation. For item 3 of my 21:00 note: check whether a confirmed "connects to" finding lands in the model as a relation the overview generator can read, and use that same relation for the pipes rather than a second one.

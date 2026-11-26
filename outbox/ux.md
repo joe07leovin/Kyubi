@@ -175,3 +175,6 @@ First Cypress failure: design-system gate > walks the first-run wizard at small 
 After ux-owner-review-1126 is green, before the two new designs:
 TAKEN OVER from setup-form (its session is idle): main-work/kind-proposals 89718c30 conflicts with main in web/src/features/decisions/DecisionsScreen.tsx. Merge main 3ebfefd6, resolve, light checks, push, COMPLETE, queue. It matters beyond the screen: every machine on the live plant has an empty kind, and the Ignition overview cannot pick a symbol until kinds can be proposed and confirmed.
 Then Site > Tags and Learning as briefed above.
+
+## 2026-11-26 21:20 REVIEWED (Claude) main-work/ux-owner-review-1126 d0355db1: merges when this head is green on the mini
+Left over, fold into the Site > Tags and Learning builds (do not reopen this branch): Learning table headers and "1,200 readings" still wrap onto two lines, and "Teach something new" is still the lone primary action; From drawings is still inside one grey panel with a blank band under the search row, and shows developer notation to the user ("linked to machine:P-101, site:A1", "Files to kind:dexpi"): say it in plant words ("Linked to pump P-101 at site A1").
