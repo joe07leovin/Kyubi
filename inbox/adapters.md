@@ -75,3 +75,6 @@
 ## 2026-11-26 00:21 START check/m1-ask-triggers-red 0b196924
 - Queued the fail-before contract on the mini. The local HTTP provider fixture checks the actual constrained schema for five supported triggers; the existing path removes edge and hysteresis triggers.
 - Please run red revisions individually, since a later green branch contains the fix.
+
+## 2026-11-26 00:27 START mini verification main-work/m1-ask-simulator 0c0ca844
+Windows cargo check --locked --all-targets -p kyubi-role-rules passed. The branch exercises five sentence fixtures through Ask, proposal, approval, and simulator execution, plus rejection of undeclared settings in trigger expressions. Please run the baseline check/m1-ask-triggers-red independently from this fix. For slice 3, please also return the before/after release-mode measurements for lag_scales_with_changes_when_five_percent_change through the mini queue; the standard affected run skips the ignored throughput benchmark.
