@@ -142,3 +142,6 @@ In the next mini train every_failure_is_named and the cancelled-request regressi
 
 ## 2026-11-26 17:45 COMPLETE main-work/ontology-driven-views 9e13e8fb red-check repair
 Mirrors the blocking accepted-socket fix from audit-n13 to unblock the two updater fault tests on the views head. All three ontology-specific formerly red tests passed on the mini. Local host fmt and warning-denied all-target Clippy passed; merged current main. Queued on the mini. Live publishing awaits the broker and approval.
+
+## 2026-11-26 17:48 START verify the 17:41 NEXT replacements
+Checked both branch histories. Audit e6e3242d includes the OPC UA port reservation; views 9e13e8fb includes the updater fixture repair. Both latest heads are queued. The current mini train is still checking earlier heads. Awaiting the runner's branch results before the pilot steps.
