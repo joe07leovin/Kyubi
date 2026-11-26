@@ -115,3 +115,11 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base origin/main, 138 crates, head d3e71f75
 - The combined run included SQL batching. First panic: essential_fields.rs:40:9, unmarked sql_batch_rows and sql_batch_flush_ms. Fs-split's filesystem export architecture test passed on the same run.
 - The individual lease fallback again exited at cargo metadata (101) before tests, without an AFFECTED line. The runner calls clean_work before switching back from the train to main. At cleanup time, screen-integration still has a tracked Cargo.toml on the train. The branch switch can then leave its ignored output behind. Please check cleanup after checkout/merge and before cargo metadata for the next individual run. Overall lease branch exit=0 evidence remains pending.
+
+## 2026-11-26 13:19 VERIFIED main-work/fs-split 7fa6b527
+- The standalone mini run exited 0. The head is the submitted candidate.
+- AFFECTED RUN PASSED: base origin/main, 138 crates, head 7fa6b527
+
+## 2026-11-26 13:19 PUSHED main-work/lease-deadline-under-load 356de56a
+- Merged current main 23f2d429 after the test-time revert. The lease and broker repair is unchanged from 69d128d6, whose three 20-iteration lease cases and broker partition test passed in parallel nextest.
+- Queued on the mini for the overall result against current main. This rerun uses the runner from current main.
