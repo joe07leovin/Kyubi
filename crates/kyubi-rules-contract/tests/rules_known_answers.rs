@@ -560,3 +560,24 @@ fn ruletests_known_answer() {
         include_str!("../../../fixtures/rules/RuleTests.hex"),
     );
 }
+
+#[test]
+fn encoding_refuses_duplicate_input_positions_with_the_contract_reason() {
+    let log = LogId::raw(EdgeId::new("source").expect("fixture edge"));
+    let position = r::Position { log, seq: 1 };
+    let record = r::RulesRecord::Tick(r::Tick {
+        event_time: 0,
+        positions: vec![position.clone(), position],
+    });
+    let reason = record
+        .validate()
+        .expect_err("duplicate input position")
+        .to_string();
+    assert_eq!(
+        record
+            .to_record()
+            .expect_err("invalid evidence")
+            .to_string(),
+        reason
+    );
+}

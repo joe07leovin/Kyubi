@@ -107,6 +107,8 @@
   --border-strong: var(--edge-3);
   --text-primary: var(--fg-1);
   --text-secondary: var(--fg-2);
+  /* The one colour of a select's chevron, both themes. */
+  --select-chevron: var(--text-secondary);
   --text-muted: var(--fg-3);
   --line-read: var(--fg-2);
   --accent-primary: var(--blued);
@@ -206,6 +208,8 @@
   /* Every field (input, textarea, select, file): 8px above and below, 12px at the sides. */
   --field-pad-block: var(--space-2);
   --field-pad-inline: 12px;
+  /* A select keeps room at its end for its chevron: the field padding, the icon and 8px. */
+  --select-pad-end: calc(var(--field-pad-inline) + var(--icon) + var(--space-2));
   /* A row in a list (a source in the flow, a version): 12px at the sides. */
   --row-pad-inline: 12px;
   --disabled: 0.5;
