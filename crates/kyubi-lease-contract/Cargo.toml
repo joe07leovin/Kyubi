@@ -1,0 +1,21 @@
+[package]
+name = "kyubi-lease-contract"
+description = "The lease contract, with no protocol in it (audit N02): the lease and its answers, the witness interface, the compare-and-swap core a witness keeps, and the frame contract between a box's write gateway and a witness package."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-process.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "time"] }
+kyubi-process.workspace = true
+
+[lints]
+workspace = true

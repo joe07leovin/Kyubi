@@ -417,6 +417,7 @@ impl Look for FakeEngine {
             | LookQuery::Guard {}
             | LookQuery::Writes {}
             | LookQuery::Documents { .. }
+            | LookQuery::DocumentFile { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),
             LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
             LookQuery::Packages {} => self.packages.view().map(LookReply::Packages),
@@ -427,11 +428,13 @@ impl Look for FakeEngine {
                 cursor,
             } => crate::fake_tags::syntax(&text, context, cursor).map(LookReply::Syntax),
             // The fake plant keeps no rules, no custom schemas, no grammar packs and no context hub.
+            LookQuery::RegisterMap { .. } => Ok(LookReply::RegisterMap(Default::default())),
             LookQuery::Why { .. }
             | LookQuery::EvidenceConflicts { .. }
             | LookQuery::Viewer {}
             | LookQuery::Rules {}
             | LookQuery::Rule { .. }
+            | LookQuery::RuleMoment { .. }
             | LookQuery::Schemas {}
             | LookQuery::Schema { .. }
             | LookQuery::SignalNames { .. } => Err(Error::Unsupported),

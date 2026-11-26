@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
@@ -17,6 +18,13 @@ function installed(visualisers: unknown[]) {
     : Promise.reject(new Error(`unexpected ${url}`))));
 }
 
+async function chooseSignal() {
+  const picker = await screen.findByRole('combobox', { name: t.add });
+  const first = within(picker).getAllByRole('option')[1]?.getAttribute('value');
+  if (first === undefined || first === null) { throw new Error('A signal fixture is required'); }
+  await userEvent.selectOptions(picker, first);
+}
+
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -25,6 +33,10 @@ describe('Kept: trends drawn by installed visualisers', () => {
     installed(both);
     const { node } = engineFor({ 'look:readings': ok(readings) }, <Trends />);
     const { container } = render(node);
+    expect(await screen.findByText(t.empty)).toBeTruthy();
+    expect(container.querySelector('iframe')).toBeNull();
+    expect((await screen.findByRole('combobox', { name: t.add })).classList.contains('select')).toBe(true);
+    await chooseSignal();
     const trend = await screen.findByTitle('Trend');
     const table = await screen.findByTitle('Latest');
     for (const frame of [trend, table]) {
@@ -40,6 +52,7 @@ describe('Kept: trends drawn by installed visualisers', () => {
     installed([both[0]]);
     const { node } = engineFor({ 'look:readings': ok(readings) }, <Trends />);
     render(node);
+    await chooseSignal();
     expect(await screen.findByTitle('Trend')).toBeTruthy();
     expect(screen.queryByTitle('Latest')).toBeNull();
     expect(screen.getByRole('group', { name: t.range })).toBeTruthy();
@@ -48,6 +61,7 @@ describe('Kept: trends drawn by installed visualisers', () => {
     installed([]);
     const { node } = engineFor({ 'look:readings': ok(readings) }, <Trends />);
     render(node);
+    await chooseSignal();
     expect(await screen.findByText(t.none)).toBeTruthy();
   });
   it('adds and removes signals and changes the range at once, saved for the person', async () => {

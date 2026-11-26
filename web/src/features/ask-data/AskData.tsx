@@ -9,6 +9,7 @@ import { Table } from '../../components/Table';
 import { useEngine } from '../../app/engine';
 import { useUrlState } from '../../app/url';
 import { CheckedText } from '../../app/CheckedText';
+import { within } from '../../lib/timers';
 import { en } from '../../strings/en';
 
 const t = en.data;
@@ -20,11 +21,14 @@ const seconds = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)} s`;
 const shown = (value: DataValue) => (value === null ? t.none : String(value));
 
 /** The Ask panel's part on every screen but Rules: ask, see the query, run it. */
-export function AskData() {
-  const { client } = useEngine();
-  const [draftJob, setDraftJob] = useUrlState('data-ask');
-  const [runJob, setRunJob] = useUrlState('data-run');
+export function AskData({ attach }: { readonly attach?: React.ReactNode }) {
+  const { client, settings, now } = useEngine();
+  const [lastDraft, rememberDraft] = useState('');
+  const [lastRun, rememberRun] = useState('');
+  const [draftJob, setDraftJob] = useUrlState('data-ask', lastDraft);
+  const [runJob, setRunJob] = useUrlState('data-run', lastRun);
   const [sentence, setSentence] = useState('');
+  const [asked, setAsked] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const views = useQuery({ queryKey: ['engine', 'data-views'], retry: false, queryFn: ({ signal }) => client.dataViews(signal) });
@@ -33,16 +37,16 @@ export function AskData() {
     enabled: draftJob !== '',
     retry: false,
     refetchOnWindowFocus: false,
-    queryFn: ({ signal }) => client.askDataDraft(draftJob, signal),
-    refetchInterval: (q) => (q.state.data?.state === 'drafting' ? POLL_MS : false),
+    queryFn: ({ signal }) => within(settings.change_wait_ms, (deadline) => client.askDataDraft(draftJob, AbortSignal.any([signal, deadline]))),
+    refetchInterval: (q) => (q.state.status !== 'error' && q.state.data?.state === 'drafting' ? POLL_MS : false),
   });
   const answer = useQuery({
     queryKey: ['engine', 'data-run', runJob],
     enabled: runJob !== '',
     retry: false,
     refetchOnWindowFocus: false,
-    queryFn: ({ signal }) => client.dataAnswer(runJob, signal),
-    refetchInterval: (q) => (q.state.data?.state === 'running' ? POLL_MS : false),
+    queryFn: ({ signal }) => within(settings.change_wait_ms, (deadline) => client.dataAnswer(runJob, AbortSignal.any([signal, deadline]))),
+    refetchInterval: (q) => (q.state.status !== 'error' && q.state.data?.state === 'running' ? POLL_MS : false),
   });
   const ask = (event: { preventDefault: () => void }) => {
     event.preventDefault();
@@ -50,7 +54,7 @@ export function AskData() {
     setProblem(null);
     client
       .askDataStart(sentence.trim())
-      .then((handle) => { setDraftJob(handle.id); setRunJob(''); setSentence(''); })
+      .then((handle) => { setAsked(sentence.trim()); rememberDraft(handle.id); rememberRun(''); setDraftJob(handle.id); setRunJob(''); setSentence(''); })
       .catch(() => { setProblem(t.askFailed); })
       .finally(() => { setBusy(false); });
   };
@@ -59,7 +63,7 @@ export function AskData() {
     setProblem(null);
     client
       .dataRun(sql)
-      .then((handle) => { setRunJob(handle.id); })
+      .then((handle) => { rememberRun(handle.id); setRunJob(handle.id); })
       .catch(() => { setProblem(t.runFailed); })
       .finally(() => { setBusy(false); });
   };
@@ -70,7 +74,12 @@ export function AskData() {
   return (
     <>
       <div className="ask-body">
-        {current === null ? <p>{t.intro}</p> : (
+        {draft.isError ? <>
+          {(current?.sentence ?? asked) === '' ? null : <blockquote className="asked"><p>{current?.sentence ?? asked}</p></blockquote>}
+          <ReadIssue title={t.draftStopped} job={draftJob} at={draft.dataUpdatedAt} now={now()}
+            busy={draft.isFetching} retry={() => { void draft.refetch(); }} />
+        </> : current === null ? <><p>{t.intro}</p><div className="ask-suggestions">{en.notifications.examples.map((question) =>
+          <button key={question} type="button" className="btn-2" onClick={() => { setSentence(question); }}>{question}</button>)}</div></> : (
           <>
             <blockquote className="asked"><p>{current.sentence}</p></blockquote>
             {current.state === 'drafting' ? <p role="status">{t.drafting(seconds(current.elapsed_ms))}</p> : null}
@@ -79,12 +88,14 @@ export function AskData() {
               <>
                 <p className="caption">{t.query(current.provider)}</p>
                 <pre className="command-help" aria-label={t.queryLabel}>{current.text}</pre>
-                <div className="acts"><button type="button" className="btn-2" disabled={busy || answer.data?.state === 'running'} onClick={() => { run(current.text ?? ''); }}>{t.run}</button></div>
+                <div className="acts"><button type="button" className="btn-2" disabled={busy || answer.isError || answer.data?.state === 'running'} onClick={() => { run(current.text ?? ''); }}>{t.run}</button></div>
               </>
             ) : null}
           </>
         )}
-        {answer.data === undefined ? null : <Answer answer={answer.data} />}
+        {answer.isError ? <ReadIssue title={t.resultStopped} job={runJob} at={answer.dataUpdatedAt} now={now()}
+          busy={answer.isFetching} retry={() => { void answer.refetch(); }} />
+          : answer.data === undefined ? null : <Answer answer={answer.data} />}
         {problem === null ? null : <p className="field-problem" role="alert">{problem}</p>}
         {views.data === undefined ? null : (
           <details>
@@ -95,10 +106,21 @@ export function AskData() {
       </div>
       <form className="ask-input" onSubmit={ask}>
         <CheckedText id="ask-data-text" label={t.label} hideLabel context="ask" value={sentence} placeholder={t.placeholder} onChange={setSentence} onEnter={() => { if (!busy && sentence.trim() !== '') { ask({ preventDefault: () => undefined }); } }} />
-        <button type="submit" className="btn-2" disabled={busy || sentence.trim() === ''}>{t.ask}</button>
+        <div className="ask-submit">{attach}<button type="submit" className="btn" data-primary disabled={busy || sentence.trim() === ''}>{t.ask}</button></div>
       </form>
     </>
   );
+}
+
+function ReadIssue({ title, job, at, now, busy, retry }: {
+  readonly title: string; readonly job: string; readonly at: number; readonly now: number;
+  readonly busy: boolean; readonly retry: () => void;
+}) {
+  return <div className="stack">
+    <p className="field-problem" role="alert">{title}</p>
+    <p className="caption">{t.job(job)} {at === 0 ? t.noUpdate : t.lastUpdate(en.when(at, now))}</p>
+    <button type="button" className="btn-2" disabled={busy} onClick={retry}>{t.retryRead}</button>
+  </div>;
 }
 
 function Answer({ answer }: { readonly answer: DataAnswerView }) {

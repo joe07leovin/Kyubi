@@ -35,6 +35,12 @@ pub struct Limits {
     pub tables: usize,
     /// Time columns preferred as a table's change column, in this order.
     pub change_columns: Vec<String>,
+    /// Connections to the server open at once, at most.
+    pub pool_size: usize,
+    /// Seconds an idle connection is kept.
+    pub pool_idle_s: u64,
+    /// Seconds a connection is used for at most, then replaced.
+    pub pool_lifetime_s: u64,
 }
 
 /// A version the database reports, and the query that asks for it.

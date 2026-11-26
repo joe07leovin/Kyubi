@@ -53,7 +53,7 @@ const cases: readonly Case[] = [
     panel: en.sources.readings,
     Screen: SiteScreen,
     view: 'look:readings',
-    empty: { total: 0, not_tracked: 0, page: { items: [], next: null } },
+    empty: { total: 0, not_tracked: 0, replaying: null, page: { items: [], next: null } },
     emptyText: en.sources.readingsEmpty,
     full: readings,
     // A named tag sits at its place in the model: its last part is the signal.

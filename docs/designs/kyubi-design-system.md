@@ -1,5 +1,8 @@
 # Kyubi design system (owner 2026-11-18)
 
+> **Superseded where they differ by [design-standard-2026-11-23.md](design-standard-2026-11-23.md)** (owner-approved): flat composition instead of plates for every region; states as labelled marks with tint only for field errors, a selected exception or one notice; new token values, functional outline, chart palette, contrast checks.
+
+
 Binds every screen, with docs/designs/kyubi-ui-components.md (which parts) and
 .claude/skills/kyubi-ui-design/SKILL.md (how to judge). Values live in web/src/styles/tokens.css;
 v26 supplies the base colours, this file the rules. Kyubi is an operations tool: priorities are

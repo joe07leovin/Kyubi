@@ -6,6 +6,7 @@ actions = []
 
 [[fields]]
 id = "listen"
+essential = true
 label = "Listen address"
 help = "Numeric IP:port; HTTP behind a trusted TLS proxy outside loopback"
 required = true
@@ -14,6 +15,7 @@ default = "127.0.0.1:8096"
 
 [[fields]]
 id = "token"
+essential = true
 label = "Token reference"
 help = "env:NAME resolved by the host; clear only for explicit unauthenticated loopback mode"
 required = false
@@ -24,6 +26,7 @@ type = "reference"
 
 [[fields]]
 id = "unauthenticated_loopback"
+essential = false
 label = "Explicit local fixture without authentication"
 help = "Only permitted for a loopback bind; production uses the token reference"
 required = true
@@ -34,6 +37,7 @@ type = "boolean"
 
 [[fields]]
 id = "points"
+essential = true
 label = "Selected series fields"
 help = "JSON array of measurement, tags and field objects; unselected fields are explicitly refused"
 required = true
@@ -42,6 +46,7 @@ default = "[{\"measurement\":\"cpu\",\"tags\":{\"host\":\"fixture\"},\"field\":\
 
 [[fields]]
 id = "expected_interval_ms"
+essential = false
 label = "Expected delivery interval"
 help = "Silence after delivery reports one loss; 0 disables detection for send-on-change sources. GET /status reports disabled. Default comes from policy.toml."
 required = true
@@ -54,6 +59,7 @@ unit = "ms"
 
 [[fields]]
 id = "decoder"
+essential = false
 label = "Wire language"
 help = "The translation core's decoder module that reads request bodies"
 required = false

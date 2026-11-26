@@ -177,6 +177,140 @@ pub(crate) fn take_over_command(
     Ok(())
 }
 
+/// The `[lease]` of a write gateway's configuration.
+fn lease_of(gateway: &Path) -> anyhow::Result<kyubi_lease::keeper::LeaseSettings> {
+    let text = std::fs::read_to_string(gateway)
+        .map_err(|e| anyhow::anyhow!("{}: {e}", gateway.display()))?;
+    let table: toml::Table = toml::from_str(&text)?;
+    let lease = table.get("lease").cloned().ok_or_else(|| {
+        anyhow::anyhow!(
+            "{} has no [lease]: this site has no witness",
+            gateway.display()
+        )
+    })?;
+    Ok(lease.try_into()?)
+}
+
+fn witness_of(
+    lease: &kyubi_lease::keeper::LeaseSettings,
+    credentials: &dyn kyubi_credentials::CredentialProvider,
+) -> anyhow::Result<std::sync::Arc<dyn kyubi_lease_contract::Witness>> {
+    let limit = std::num::NonZeroUsize::new(64 * 1024).unwrap_or(std::num::NonZeroUsize::MIN);
+    let resolve = |reference: &str| -> Result<String, String> {
+        credentials.validate(reference).map_err(|e| e.to_string())?;
+        credentials
+            .resolve(reference, limit)
+            .map(|v| v.expose().to_owned())
+            .map_err(|e| e.to_string())
+    };
+    lease.witness(&resolve).map_err(anyhow::Error::msg)
+}
+
+/// Which box holds the site, as the witness holds the lease (audit N02).
+pub(crate) fn witness_status(
+    gateway: &Path,
+    credentials: &dyn kyubi_credentials::CredentialProvider,
+) -> anyhow::Result<()> {
+    let lease = lease_of(gateway)?;
+    let witness = witness_of(&lease, credentials)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    match runtime.block_on(witness.read()) {
+        Ok(Some(held)) if held.holder.is_empty() => println!(
+            "No box holds the site (the lease was given up at fencing number {}).",
+            held.generation
+        ),
+        Ok(Some(held)) => println!(
+            "{} holds the site with fencing number {}{}.",
+            held.holder,
+            held.generation,
+            if held.holder == lease.me {
+                " (this box)"
+            } else {
+                ""
+            }
+        ),
+        Ok(None) => println!("No box ever held the site at this witness."),
+        Err(e) => println!("{e}; no box can take over until the witness answers."),
+    }
+    if lease.take_file.exists() {
+        println!(
+            "This box was asked to take over: its write gateway takes the lease once the witness gives it."
+        );
+    }
+    Ok(())
+}
+
+/// The hand-over through the witness: who hands over is sealed in this box's health log, then
+/// this box's write gateway is asked to take the lease. The witness gives it only once the old
+/// holder's lease ran out by its rules; until then nothing changes (audit N02).
+pub(crate) fn take_over_at_witness(
+    config: &Path,
+    gateway: &Path,
+    by: &str,
+    owners: &kyubi_core::KindOwners,
+    credentials: &dyn kyubi_credentials::CredentialProvider,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(!by.trim().is_empty(), "say who hands over (--by)");
+    let lease = lease_of(gateway)?;
+    // The witness must answer now: a hand-over to a witness that cannot be reached is refused.
+    let witness = witness_of(&lease, credentials)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let held = runtime
+        .block_on(witness.read())
+        .map_err(|e| anyhow::anyhow!("{e}: no hand-over without the witness"))?;
+    let (holder, generation) = held.map_or((String::new(), 0), |l| (l.holder, l.generation));
+    let channels = kyubi_collector::workspace::load(config)?;
+    let edge = channels.edge_id(None)?;
+    let dir = super::host::dir(config).join("health");
+    std::fs::create_dir_all(&dir)?;
+    let wal = kyubi_collector::at_rest::chosen(WalConfig::builder(
+        &dir,
+        LogId {
+            edge,
+            kind: LogKind::Derived,
+        },
+        LogMode::Sealing,
+        Arc::new(log_view::NoAlarms),
+    ))
+    .owners(owners.clone())
+    .build()?;
+    let at_ms = log_view::now().get();
+    runtime.block_on(async {
+        let mut writer = WalWriter::<Sealing>::open(wal).await?;
+        writer
+            .append(vec![Record::of(&HealthEvent {
+                watch: "standby".into(),
+                said: format!(
+                    "asked to take the site over at the witness from {} (fencing number {generation}), handed over by {by}",
+                    if holder.is_empty() { "no holder" } else { &holder }
+                ),
+                measured: None,
+                at_ms,
+            })?])
+            .await?;
+        writer.record_acked_head().await?;
+        writer.close().await?;
+        anyhow::Ok(())
+    })?;
+    if let Some(parent) = lease.take_file.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    kyubi_fs::save(&lease.take_file, format!("by {by} at {at_ms}\n").as_bytes())?;
+    println!(
+        "Asked this box's write gateway to take the site over. The witness gives it the lease once {}'s has run out; `kyubi standby status --gateway` shows when.",
+        if holder.is_empty() {
+            "the old holder"
+        } else {
+            &holder
+        }
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -281,5 +415,62 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    struct Token;
+    impl kyubi_credentials::CredentialProvider for Token {
+        fn resolve(
+            &self,
+            reference: &str,
+            limit: std::num::NonZeroUsize,
+        ) -> Result<kyubi_credentials::SecretValue, kyubi_credentials::CredentialError> {
+            assert_eq!(reference, "env:EXAMPLE_TOKEN");
+            kyubi_credentials::SecretValue::new(kyubi_lease::testing::TOKEN.to_owned(), limit)
+        }
+    }
+
+    #[test]
+    fn a_hand_over_goes_through_the_witness_and_is_refused_without_it() {
+        // Audit N02: the person's hand-over is sealed, then this box's gateway is asked to take
+        // the lease; with the witness unreachable nothing is asked.
+        let far = tokio::runtime::Runtime::new().unwrap();
+        let api = far.block_on(kyubi_lease::testing::FakeApi::start());
+        let dir = tempfile::tempdir().unwrap();
+        let config = config(dir.path(), "box-b");
+        let gateway = dir.path().join("gateway.toml");
+        let take = dir.path().join("lease-take");
+        std::fs::write(
+            &gateway,
+            format!(
+                "edge = 'box-b'\n[lease]\nme = 'box-b'\nboxes = ['box-a.example', 'box-b.example']\nttl_ms = 3000\nmargin_ms = 800\ndrift_ms = 300\ntake_file = {take:?}\n[lease.kubernetes]\nserver = '{}'\nnamespace = 'example-site'\nname = 'example-writer'\ntoken = 'env:EXAMPLE_TOKEN'\ncall_ms = 1000\nanswer_bytes = 65536\nplaintext_fixture = true\n",
+                api.url
+            ),
+        )
+        .unwrap();
+        // No one ever held the site: the hand-over is still sealed and asked.
+        take_over_at_witness(&config, &gateway, "example-engineer", &owners(), &Token).unwrap();
+        assert!(
+            std::fs::read_to_string(&take)
+                .unwrap()
+                .starts_with("by example-engineer")
+        );
+        witness_status(&gateway, &Token).unwrap();
+        // Without a person: refused before anything.
+        assert!(take_over_at_witness(&config, &gateway, " ", &owners(), &Token).is_err());
+        // The witness down: refused, and no new request is left.
+        std::fs::remove_file(&take).unwrap();
+        api.set(kyubi_lease::testing::Mode::Cut);
+        let refused =
+            take_over_at_witness(&config, &gateway, "example-engineer", &owners(), &Token)
+                .unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .contains("no hand-over without the witness"),
+            "{refused}"
+        );
+        assert!(!take.exists());
+        drop(api);
+        drop(far);
     }
 }

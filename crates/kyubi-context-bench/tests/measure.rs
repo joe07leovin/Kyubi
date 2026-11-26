@@ -1145,10 +1145,11 @@ fn accepted_study_totals_and_amended_draft_gate_hold_for_every_role_and_field() 
     };
     assert_eq!(
         legacy(&shipped.roles[study]),
+        // Run time, voltage and frequency in the dictionary: 9 more right, 2 fewer wrong.
         Counts {
-            right: 2216,
-            wrong: 166,
-            unsure: 4418,
+            right: 2225,
+            wrong: 164,
+            unsure: 4411,
             uncovered: 844
         }
     );

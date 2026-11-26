@@ -795,6 +795,7 @@ mod tests {
         )
         .unwrap();
         let settings = crate::ask_setup::Settings::load(&config).unwrap();
+        crate::ask_setup::data_keys(&config);
         let kept = crate::ask_setup::keep_upload(
             &config,
             &settings.uploads,

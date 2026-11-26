@@ -130,6 +130,39 @@ impl Channels {
         selection
     }
 
+    /// The folders the selected schema, naming and dictionary packs are read from, and the
+    /// site's uploaded schema packs: what a view built from this configuration depends on
+    /// besides the configuration and the mapping.
+    pub fn pack_folders(&self, config: &Path) -> Vec<PathBuf> {
+        let beside = |d: &PathBuf| {
+            if d.is_absolute() {
+                d.clone()
+            } else {
+                config.parent().unwrap_or(Path::new(".")).join(d)
+            }
+        };
+        let mut folders: Vec<PathBuf> = [
+            self.context_choice(config).directory,
+            self.naming_selection
+                .directory
+                .as_ref()
+                .map(beside)
+                .or_else(|| crate::deploy_folder::context_folder("naming")),
+            self.dictionary_selection
+                .directory
+                .as_ref()
+                .map(beside)
+                .or_else(|| crate::deploy_folder::context_folder("dictionary")),
+            Some(crate::state::schema_packs_of(self)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        folders.sort();
+        folders.dedup();
+        folders
+    }
+
     /// Resolve relative schema directories at the composition root, including draft previews.
     pub(crate) fn load_context(&mut self, config: &Path) -> anyhow::Result<()> {
         let limit = crate::settings::bootstrap().runtime.runtime_input_max_bytes;
@@ -151,14 +184,13 @@ impl Channels {
         let naming = if self.naming_selection.packs.is_empty() {
             kyubi_context::naming_pack::Naming::default()
         } else {
-            let directory =
-                self.naming_selection.directory.as_ref().ok_or_else(|| {
-                    anyhow!("[naming] directory is required when packs are selected")
-                })?;
-            let directory = if directory.is_absolute() {
-                directory.clone()
-            } else {
-                config.parent().unwrap_or(Path::new(".")).join(directory)
+            // No folder named: the naming packs shipped beside the program.
+            let directory = match &self.naming_selection.directory {
+                Some(d) if d.is_absolute() => d.clone(),
+                Some(d) => config.parent().unwrap_or(Path::new(".")).join(d),
+                None => crate::deploy_folder::context_folder("naming").ok_or_else(|| {
+                    anyhow!("[naming] directory is required when packs are selected: no naming packs are shipped beside the program")
+                })?,
             };
             kyubi_context::naming_pack::Naming::load(
                 &directory,
@@ -170,17 +202,13 @@ impl Channels {
         let dictionary = if self.dictionary_selection.packs.is_empty() {
             Default::default()
         } else {
-            let directory = self
-                .dictionary_selection
-                .directory
-                .as_ref()
-                .ok_or_else(|| {
-                    anyhow!("[dictionary] directory is required when packs are selected")
-                })?;
-            let directory = if directory.is_absolute() {
-                directory.clone()
-            } else {
-                config.parent().unwrap_or(Path::new(".")).join(directory)
+            // No folder named: the dictionary packs shipped beside the program.
+            let directory = match &self.dictionary_selection.directory {
+                Some(d) if d.is_absolute() => d.clone(),
+                Some(d) => config.parent().unwrap_or(Path::new(".")).join(d),
+                None => crate::deploy_folder::context_folder("dictionary").ok_or_else(|| {
+                    anyhow!("[dictionary] directory is required when packs are selected: no dictionary packs are shipped beside the program")
+                })?,
             };
             kyubi_context::dictionary_pack::Dictionary::load(
                 &directory,

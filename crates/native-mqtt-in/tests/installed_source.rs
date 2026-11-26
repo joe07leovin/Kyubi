@@ -38,6 +38,47 @@ async fn installed_shared_source_contract() {
     .await;
 }
 
+/// Kyubi joins a running Sparkplug edge node (DDATA only, never a birth; EXAMPLE names): the
+/// installed package through the shared host suite (browse, chosen points, readings sealed
+/// through the host's admission). A reading the host refuses fails it.
+#[tokio::test(flavor = "multi_thread")]
+async fn installed_sparkplug_ddata_without_births_passes_the_host() {
+    let binary = std::path::Path::new(env!("CARGO_BIN_EXE_native-mqtt-in"));
+    let mut simulator = std::process::Command::new(binary);
+    simulator.args(["simulate", "--sparkplug-ddata"]);
+    let channel = |address: &str| WireChannel {
+        settings: Default::default(),
+        protocol: WireProtocol {
+            namespace: DOCUMENTS.policy().unwrap().namespace,
+        },
+        address: address.into(),
+        encoding: "json".into(),
+    };
+    kyubi_push_source::installed_fixture::with_simulator(
+        binary,
+        |path, hash, bytes| DOCUMENTS.manifest(path, hash, bytes),
+        simulator,
+        vec![
+            channel("EXAMPLE/Edge2/Mixer/Area1/Tank1/Level"),
+            channel("EXAMPLE/Edge2/Mixer/Area1/Tank1/Running"),
+        ],
+        std::num::NonZeroU64::new(100).unwrap(),
+        |settings, endpoint| {
+            let (host, port) = endpoint.rsplit_once(':').unwrap();
+            for (key, value) in [
+                ("host", host),
+                ("port", port),
+                ("tls", "false"),
+                ("language", "sparkplug-b.json"),
+                ("topics", r#"["spBv1.0/EXAMPLE/#"]"#),
+            ] {
+                settings.values.insert(key.into(), value.into());
+            }
+        },
+    )
+    .await;
+}
+
 /// Live settings through the shared host check: every live and reconnect field
 /// changed while the installed package runs, on the same process, against two
 /// loopback brokers; numbered readings are neither lost nor doubled.

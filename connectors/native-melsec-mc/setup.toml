@@ -6,6 +6,7 @@ actions = []
 
 [[fields]]
 id = "endpoint"
+essential = true
 label = "Endpoint"
 help = "Reviewed protocol setting; no device write permission"
 required = true
@@ -14,6 +15,7 @@ default = "127.0.0.1:5007"
 
 [[fields]]
 id = "points"
+essential = true
 label = "Declared addresses"
 help = "JSON array of protocol addresses; Browse discovers supported points"
 required = true
