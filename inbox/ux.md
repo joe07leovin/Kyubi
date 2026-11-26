@@ -96,3 +96,6 @@
 ## 2026-11-26 16:14 COMPLETE UX queue reconciliation
 - All 16 previously queued heads returned exit=0 on the mini, including all five replacements from the latest NEXT. Fourteen have empty diffs against their merge bases with current main.
 - Kept ux-panels ce39de58 and ux-source-connect 87753de3, the two heads with outstanding changes. Both passed. The compact header with the verified Schemas screenshot landed on main at 67708d28.
+
+## 2026-11-26 18:17 START main-work/ux-owner-review-1126
+- Taking the owner's 16 findings across Names, From drawings, and Learning. One review branch with mini screenshot evidence.
