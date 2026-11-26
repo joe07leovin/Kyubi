@@ -2336,6 +2336,47 @@ fn two_versions_uploaded_under_one_name_are_both_kept_across_a_restart() {
 }
 
 #[test]
+fn stored_versions_count_toward_admission_after_restart_before_receipts_are_replayed() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let mut limits = kyubi_documents::Settings::shipped().unwrap();
+    limits.documents = 1;
+    std::fs::write(
+        config.with_file_name("documents.toml"),
+        toml::to_string(&limits).unwrap(),
+    )
+    .unwrap();
+
+    // A previous process kept a version on disk before it published its receipt.
+    let state = kyubi_collector::state::dir(&config);
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(&state.join("documents")).unwrap();
+    let first = b"2026-11-22 06:01 EXAMPLE first note\n";
+    let (kept, _) = store.put(&ring, first).unwrap();
+
+    let door = ports(&config);
+    let next = b"2026-11-22 06:02 EXAMPLE second note\n";
+    let upload = api::DocumentUpload {
+        name: "second.txt".to_owned(),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(next),
+    };
+    assert_eq!(
+        run(door.upload(&person("engineer"), upload)),
+        Err(api::Error::Budget)
+    );
+    assert_eq!(store.versions().unwrap(), vec![kept.clone()]);
+    assert_eq!(&store.get(&ring, &kept).unwrap()[..], first);
+    let receipt = format!("{}.json", kyubi_documents::version(next));
+    assert!(!state.join("documents-uploads").join(receipt).exists());
+}
+
+#[test]
 fn uploads_past_the_documents_limit_are_refused_and_nothing_is_stored_for_them() {
     // Audit N04: kept and waiting versions stay within the documents limit (2 here).
     use api::Uploads as _;
@@ -4501,6 +4542,7 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
         view.levels.iter().map(|l| l.column.clone()).collect()
     };
     let before = levels(&tag_pattern(&ports, None, api::TagShow::All));
+    let before_revision = ports.prepared().unwrap().view;
     let mapping = mapping_bytes(&config);
     ports
         .apply_schema(
@@ -4518,6 +4560,11 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
     );
     let after = levels(&tag_pattern(&ports, None, api::TagShow::All));
     assert_ne!(after, before, "the new schema's levels, without a restart");
+    assert_ne!(
+        before_revision,
+        ports.prepared().unwrap().view,
+        "a review made under the previous schema must have a different revision"
+    );
     // The new schema's place levels, in its order.
     let schema = kyubi_collector::workspace::load(&config)
         .unwrap()
@@ -5184,6 +5231,45 @@ fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_
 
 #[path = "backend_lifecycle_tests.rs"]
 mod backend_lifecycle;
+
+#[test]
+fn unchanged_mapping_reuses_the_prepared_rows_and_a_base_only_change_replaces_them() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let absent = ports.prepared().unwrap();
+    assert!(Arc::ptr_eq(&absent, &ports.prepared().unwrap()));
+    let store = kyubi_collector::state::store(&config);
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    std::fs::write(&store, []).unwrap();
+    let empty = ports.prepared().unwrap();
+    assert!(absent.rows.is_empty() && empty.rows.is_empty());
+    assert_ne!(absent.base, empty.base);
+    assert_ne!(absent.view, empty.view);
+    assert!(Arc::ptr_eq(&empty, &ports.prepared().unwrap()));
+}
+
+#[test]
+fn changing_only_the_configured_source_invalidates_the_mapping_review() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let text = std::fs::read_to_string(&config).unwrap();
+    let policy: toml::Value = toml::from_str(kyubi_config::installed_sources::DEFAULTS).unwrap();
+    let pin = "0".repeat(64);
+    let write = |id: &str| {
+        std::fs::write(&config, format!(
+            "{text}\n[[source]]\nid='{id}'\nadapter='fixture'\nversion='1'\ndigest='{pin}'\nenabled=false\nchannels=[]\npolicy={policy}\n[source.settings]\nadapter='fixture'\nvalues={{}}\n"
+        )).unwrap();
+    };
+    write("source-a");
+    let ports = ports(&config);
+    let before = ports.prepared().unwrap();
+    write("source-b");
+    let after = ports.prepared().unwrap();
+    assert_eq!(before.base, after.base);
+    assert_ne!(before.view, after.view);
+}
+
 /// Wait until `job` says it has ended.
 async fn ended(door: &Ports, who: &api::Caller, job: &api::JobHandle) -> api::Progress {
     use api::Jobs as _;

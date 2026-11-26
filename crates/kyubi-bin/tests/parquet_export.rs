@@ -114,6 +114,58 @@ async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() 
     );
 
     {
+        use kyubi_security::keys::KeyProvider as _;
+        let state = temp.path().join("site-state");
+        let config = temp.path().join("channels.toml");
+        let encrypted = temp.path().join("export.envelope");
+        let opened = temp.path().join("opened.parquet");
+        kyubi_security::keys::StoreKeys::new(state.join("secrets"))
+            .issue_recovery()
+            .unwrap();
+        std::fs::write(
+            temp.path().join("encryption.toml"),
+            "encrypt = true\nrotate_days = 0\n",
+        )
+        .unwrap();
+        let at_site = || {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_kyubi"));
+            cmd.arg("--config").arg(&config).arg("--state").arg(&state);
+            cmd
+        };
+        let result = at_site()
+            .args(["export-parquet", "--log"])
+            .arg(&log)
+            .args(["--from", "1", "--batch-rows", "1"])
+            .arg(&encrypted)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let said = String::from_utf8(result.stdout).unwrap();
+        assert!(said.contains("Kyubi encrypted envelope") && said.contains("keys open-file"));
+        assert!(
+            std::fs::read(&encrypted)
+                .unwrap()
+                .starts_with(kyubi_collector::at_rest::STREAM_MAGIC)
+        );
+        let result = at_site()
+            .args(["keys", "open-file"])
+            .arg(&encrypted)
+            .arg(&opened)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert_eq!(std::fs::read(opened).unwrap(), std::fs::read(&one).unwrap());
+    }
+
+    {
         let python = std::env::var_os("KYUBI_PARQUET_DUCKDB_PYTHON").unwrap_or_else(|| {
             panic!("set KYUBI_PARQUET_DUCKDB_PYTHON to Python with duckdb installed")
         });

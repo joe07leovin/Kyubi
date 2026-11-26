@@ -5,6 +5,7 @@
 //! data folder is not touched.
 
 mod fetch;
+mod fetch_storage;
 mod health;
 mod places;
 mod settings;
@@ -222,7 +223,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             let folder = fetch::fetch(&source, &places, &settings)?;
             let current = active_version(&places)?;
             let checked = release::check(
-                &folder,
+                folder.path(),
                 &trust(&settings)?,
                 &release::this_platform(),
                 current,
@@ -252,10 +253,10 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         } => {
             refuse_container(&settings)?;
             let folder = match file {
-                Some(file) => file,
+                Some(file) => fetch::ReleaseFolder::local(file),
                 None => fetch::fetch(&fetch::source_of(&settings)?, &places, &settings)?,
             };
-            update(&places, &settings, &folder, allow_downgrade, &config)
+            update(&places, &settings, folder.path(), allow_downgrade, &config)
         }
         Command::Scheduled { config } => {
             refuse_container(&settings)?;
@@ -264,7 +265,7 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 return Ok(ExitCode::SUCCESS);
             }
             let folder = fetch::fetch(&fetch::source_of(&settings)?, &places, &settings)?;
-            update(&places, &settings, &folder, false, &config)
+            update(&places, &settings, folder.path(), false, &config)
         }
     }
 }
