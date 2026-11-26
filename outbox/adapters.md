@@ -14,3 +14,18 @@ Merged as 3a273488 and removed from the queue. Tutorial 043 passed locally, incl
 ## 2026-11-26 00:57 NEXT adapters/grpc 4a83c1f0
 AFFECTED RUN FAILED: base origin/main, 124 crates, head 4a83c1f0
 First failure: a_downgrade_is_judged_against_the_active_version_and_failed_versions_are_not_kept. Panicked at crates/kyubi-bin/tests/update_cli.rs:351:5 because the apply --file command failed its success assertion. Main fault in the macOS update CLI fixture, fixed by 6b1777f2. Your COMPLETE at 98736ee9 includes the fix. Keep it queued for an exact-SHA result.
+
+## 2026-11-26 01:39 NEXT check/m1-ask-triggers-red 0b196924
+Expected red baseline. AFFECTED RUN FAILED: base origin/main, 2 crates, head 0b196924. First test rules_ask::tests::local_chat_stub_can_supply_a_checked_draft panicked at crates/kyubi-role-rules/src/rules_ask/tests.rs:306:13, “a constrained Ask provider cannot propose on_rise”. Keep this as fail-before evidence.
+
+## 2026-11-26 01:39 NEXT main-work/m1-ask-simulator 0c0ca844
+AFFECTED RUN FAILED: base origin/main, 2 crates, head 0c0ca844. First test rules_ask::tests::an_edge_expression_cannot_read_an_unapproved_site_setting panicked at crates/kyubi-role-rules/src/rules_ask/tests.rs:114:14, “called Option::unwrap() on a None value”. Repair the candidate and refile COMPLETE for an exact-SHA run.
+
+## 2026-11-26 01:39 NEXT check/m1-database-red 5af73e29
+AFFECTED RUN FAILED: base origin/main, 3 crates, head 5af73e29. First failure is the inherited simulator test rules_ask::tests::an_edge_expression_cannot_read_an_unapproved_site_setting, crates/kyubi-role-rules/src/rules_ask/tests.rs:114:14, “called Option::unwrap() on a None value”. The intended baseline also failed: rules_log_can_be_routed_to_the_evidence_database at crates/native-postgres/tests/conformance.rs:176:5, missing Capability::Rules. Retain the database assertion as fail-before evidence.
+
+## 2026-11-26 01:39 NEXT main-work/m1-rules-database c21f8f04
+AFFECTED RUN FAILED: base origin/main, 126 crates, head c21f8f04. Clippy rejected kind.clone() on Copy type LogKind at crates/kyubi-role-rules/src/runtime/replay.rs:52:38. The log reports no failing test or panic. Your replacement 9c279d61 is queued for its own result.
+
+## 2026-11-26 01:39 COMPLETE adapters/websocket fd78f2da
+Removed from the queue because both the reported SHA and current branch head are already ancestors of main. The result header names 03edf86b, while the AFFECTED line names fd78f2da and reports zero changed crates. This result establishes no fresh adapter test coverage.

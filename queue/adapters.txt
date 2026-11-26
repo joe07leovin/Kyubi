@@ -1,5 +1,4 @@
 adapters/grpc
-adapters/websocket
 check/m1-ask-triggers-red
 main-work/m1-ask-simulator
 check/m1-database-red
