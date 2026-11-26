@@ -4,6 +4,14 @@ licence = "Apache-2.0"
 description = "Read-only process overview from confirmed machines, signals and relations."
 
 [values]
+card_border = "1px solid #c8d3d6"
+page_width = 1366
+page_height = 768
+node_path = ""
+tag_provider = "MQTT Engine"
+tag_path_prefix = "Edge Nodes/"
+trend_samples = 64
+quality_unreported = "quality not reported"
 other_forward = "Related to"
 other_back = "Related to"
 
@@ -19,3 +27,17 @@ out = "view.json"
 [[file]]
 template = "resource.json"
 out = "resource.json"
+
+[values.palette]
+text = "#19333d"
+canvas = "#f1f5f4"
+outline = "#273c47"
+connection = "#315363"
+secondary = "#465d67"
+trace = "#365e6e"
+liquid = "#528c9c"
+kind = "#526976"
+relation = "#536973"
+measure = "#445a65"
+surface = "#ffffff"
+range = "#435d68"

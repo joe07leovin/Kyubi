@@ -98,7 +98,7 @@ struct PackFile {
     /// The pack's own words (a server name, a folder): `values.<name>` in templates; a site
     /// changes them in its copy of the pack.
     #[serde(default)]
-    values: BTreeMap<String, String>,
+    values: BTreeMap<String, toml::Value>,
     /// The grid a pack that reads the `diagram` view draws on.
     #[serde(default)]
     grid: Option<diagram::Grid>,
@@ -151,7 +151,7 @@ pub struct Pack {
     pub cites: Vec<String>,
     views: BTreeMap<String, u32>,
     maps: Vec<MapSpec>,
-    values: BTreeMap<String, String>,
+    values: BTreeMap<String, toml::Value>,
     grid: Option<diagram::Grid>,
     import: Option<import::Spec>,
     files: Vec<(FileSpec, kyubi_templates::Template)>,

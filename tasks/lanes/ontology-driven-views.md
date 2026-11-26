@@ -2,6 +2,27 @@
 
 ## Result on the mini
 
+### Stage 1 Sparkplug readback
+
+The site has its own Sparkplug group and node on the mini's Gateway broker, separate from the synthetic proof. A mini-local presentation relay reads sealed records with the site's read-only Kyubi CLI and passes the latest confirmed numeric samples to the native Kyubi Sparkplug adapter. The relay uses its own delivery sequence. It does not send commands or configuration to the plant source. There is one device per machine. All five kinds are unconfirmed, so the adapter exposes the confirmed members without assigning a machine-kind template.
+
+| Verification on the mini | Count |
+|---|---:|
+| Confirmed channels matched by device and address | 8 |
+| Devices found by their generated MQTT Engine tag paths | 5 |
+| Numeric tags found | 8 |
+| Tag values equal to the corresponding latest Kyubi readings from one comparison snapshot | 8 |
+| Tags observed changing during comparison | 8 |
+| Explicit source quality flags supplied | 0 |
+
+The comparison took two sampling rounds. The second round matched all eight point values from the same Kyubi snapshot. Plant readings, tag names and addresses stayed on the mini. Source quality is absent throughout this snapshot. The site view is configured to show **quality not reported** alongside the readings. Gateway tag transport quality is a separate signal. This stage uses the running proof relay; durable service installation, restart recovery and source-quality transitions have not been demonstrated by this proof.
+
+The installed site view digest is `674cd7c7c9d334d4a78aaa1aa256f1c03675e3b937216c521d08a8793a38ce58`. At the last check the site client returned HTTP 404 pending owner activation. Gateway tag readback succeeded; the site Perspective screenshot remains pending.
+
+### Generator architecture gate
+
+The architecture test reads representation packs, common context link declarations and generate-pack templates and checks string literals in the sources of both generator crates. New settings include allowed symbol states, the site image path prefix, the two kind-ID naming fields, indicator flag, page dimensions, trend capacity, palette and tag-provider settings. The exact-head architecture test result is pending the mini run.
+
 ### Site project, stage 1
 
 The mini generated a separate Perspective project with its name derived from the confirmed site. It combines [site project resources](../../generate/packs/perspective-site-project) and the existing [overview pack](../../generate/packs/perspective-process-overview). The root page is the five-machine overview. Installation created a new directory and refused to overwrite any existing project. KyubiScreenProof was left as it was. The site-specific resources and identities are kept on the mini.

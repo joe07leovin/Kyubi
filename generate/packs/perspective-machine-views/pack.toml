@@ -16,3 +16,9 @@ out = "view.json"
 each = "machine_kinds"
 template = "resource.json"
 out = "resource.json"
+
+[values]
+page_width = 640
+page_height = 480
+node_path = ""
+trend_samples = 64

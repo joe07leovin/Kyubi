@@ -560,15 +560,20 @@
     "u64be"
   ],
   "policy": {
+    "allowed_symbol_states": [
+      "cleared"
+    ],
     "boolean_encodings": [
       "bool"
     ],
     "boolean_role": "boolean",
     "fallback_role": "unknown",
     "fallback_symbol": "equipment",
+    "indicator_flag": "indicator",
     "indicator_widgets": [
       "indicator"
     ],
+    "kind_id_prefix": "kind/",
     "preserve_boolean_meanings": [
       "setpoint",
       "command",
@@ -579,9 +584,11 @@
       ".jpg",
       ".webp"
     ],
+    "site_image_prefix": "/system/images/",
     "trend_widgets": [
       "value-trend"
-    ]
+    ],
+    "unclassified_id": "unclassified/"
   },
   "symbols": {
     "equipment": {

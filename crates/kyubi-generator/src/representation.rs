@@ -26,8 +26,20 @@ struct SiteImage {
 }
 
 impl SiteImage {
-    fn source(&self, extensions: &BTreeSet<String>) -> Option<&str> {
-        let path = self.path.strip_prefix("/system/images/")?;
+    fn source(
+        &self,
+        extensions: &BTreeSet<String>,
+        allowed: &BTreeSet<String>,
+        prefix: &str,
+    ) -> Option<&str> {
+        if !prefix.starts_with('/')
+            || prefix.starts_with("//")
+            || !prefix.ends_with('/')
+            || prefix.split('/').any(|s| s == ".." || s == ".")
+        {
+            return None;
+        }
+        let path = self.path.strip_prefix(prefix)?;
         let safe_path = path.split('/').all(|part| {
             !part.is_empty()
                 && !part.starts_with('.')
@@ -36,7 +48,7 @@ impl SiteImage {
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
         });
         (safe_path
-            && self.status == "cleared"
+            && allowed.contains(&self.status)
             && !self.licence.trim().is_empty()
             && extensions
                 .iter()
@@ -54,8 +66,8 @@ struct Symbol {
 }
 
 impl Symbol {
-    fn image(&self) -> Option<&str> {
-        (self.status == "cleared"
+    fn image(&self, allowed: &BTreeSet<String>) -> Option<&str> {
+        (allowed.contains(&self.status)
             && !self.licence.is_empty()
             && self.sha256.len() == 64
             && self.uri.starts_with("data:image/svg+xml;base64,"))
@@ -66,6 +78,11 @@ impl Symbol {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Policy {
+    indicator_flag: String,
+    allowed_symbol_states: BTreeSet<String>,
+    unclassified_id: String,
+    kind_id_prefix: String,
+    site_image_prefix: String,
     fallback_role: String,
     fallback_symbol: Option<String>,
     boolean_role: String,
@@ -128,9 +145,17 @@ pub(crate) fn project(
             for rule in overrides.get(name).into_iter().chain(base) {
                 if image.is_none() {
                     if let Some(site_image) = &rule.site_image {
-                        image = Some(site_image.source(&policy.site_image_extensions));
+                        image = Some(site_image.source(
+                            &policy.site_image_extensions,
+                            &policy.allowed_symbol_states,
+                            &policy.site_image_prefix,
+                        ));
                     } else if let Some(id) = &rule.symbol {
-                        image = Some(data.symbols.get(id).and_then(Symbol::image));
+                        image = Some(
+                            data.symbols
+                                .get(id)
+                                .and_then(|s| s.image(&policy.allowed_symbol_states)),
+                        );
                     }
                 }
                 if let Some(class) = &rule.style_class
@@ -168,7 +193,7 @@ pub(crate) fn project(
         let image = image.flatten().or_else(|| {
             data.symbols
                 .get(policy.fallback_symbol.as_ref()?)
-                .and_then(Symbol::image)
+                .and_then(|s| s.image(&policy.allowed_symbol_states))
         });
         let mut members = BTreeMap::new();
         for machine in &machines {
@@ -204,7 +229,7 @@ pub(crate) fn project(
                     .get(role)
                     .ok_or_else(|| fail!("missing widget for {role}"))?;
                 let metric = json!({"name":name, "encoding":signal.encoding, "meaning":meaning,
-                    "widget":widget,"indicator":policy.indicator_widgets.contains(widget),"trend":policy.trend_widgets.contains(widget) && signal.encoding.as_ref().is_some_and(|e|data.numeric_encodings.contains(e))});
+                    "widget":widget,(policy.indicator_flag.as_str()):policy.indicator_widgets.contains(widget),"trend":policy.trend_widgets.contains(widget) && signal.encoding.as_ref().is_some_and(|e|data.numeric_encodings.contains(e))});
                 if let Some(previous) = members.insert(name.to_owned(), metric.clone())
                     && previous != metric
                 {
@@ -220,9 +245,9 @@ pub(crate) fn project(
                 .unwrap_or(usize::MAX)
         });
         let id = if kind.is_empty() {
-            "unclassified/".to_owned()
+            policy.unclassified_id.clone()
         } else {
-            format!("kind/{kind}")
+            format!("{}{kind}", policy.kind_id_prefix)
         };
         let mut instances = Vec::new();
         for machine in machines {
@@ -246,29 +271,58 @@ mod tests {
     use super::*;
     #[test]
     fn site_image_requires_clearance_and_a_local_image_resource() {
-        let extensions = BTreeSet::from([".png".to_string()]);
+        let extensions = BTreeSet::from([".testimage".to_string()]);
         let mut image = SiteImage {
-            path: "/system/images/proof/symbol.png".into(),
+            path: "/test-assets/proof/symbol.testimage".into(),
             licence: "site-owned".into(),
-            status: "licence-hold".into(),
+            status: "held-test".into(),
         };
-        assert_eq!(image.source(&extensions), None);
-        image.status = "cleared".into();
-        assert_eq!(image.source(&extensions), Some(image.path.as_str()));
-        image.path = "/system/images/../unreviewed.png".into();
-        assert_eq!(image.source(&extensions), None);
+        assert_eq!(
+            image.source(
+                &extensions,
+                &BTreeSet::from(["usable-test".into()]),
+                "/test-assets/"
+            ),
+            None
+        );
+        image.status = "usable-test".into();
+        assert_eq!(
+            image.source(
+                &extensions,
+                &BTreeSet::from(["usable-test".into()]),
+                "/test-assets/"
+            ),
+            Some(image.path.as_str())
+        );
+        image.path = "/test-assets/../unreviewed.testimage".into();
+        assert_eq!(
+            image.source(
+                &extensions,
+                &BTreeSet::from(["usable-test".into()]),
+                "/test-assets/"
+            ),
+            None
+        );
     }
 
     #[test]
     fn held_symbol_never_leaves_the_representation_layer() {
         let mut symbol = Symbol {
-            status: "cleared".into(),
+            status: "usable-test".into(),
             licence: "public domain".into(),
             sha256: "a".repeat(64),
             uri: "data:image/svg+xml;base64,QQ==".into(),
         };
-        assert!(symbol.image().is_some());
-        symbol.status = "licence-hold".into();
-        assert!(symbol.image().is_none());
+        assert!(
+            symbol
+                .image(&BTreeSet::from(["usable-test".into()]))
+                .is_some()
+        );
+        symbol.status = "held-test".into();
+        assert!(
+            symbol
+                .image(&BTreeSet::from(["usable-test".into()]))
+                .is_none()
+        );
     }
 }
