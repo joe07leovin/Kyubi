@@ -182,3 +182,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-26 COMPLETE codex/pilot-walk-ontology 2afd9186
 - Added eight plant and business ontology scenarios and roadmap-order builder gaps. Every step is covered by an acceptance matrix for idempotency, CDC, sealed outbound effects and p50/p99/p999 under load.
 - Includes current main 02928701. Repository links and diff whitespace checked. Documentation only; no plant runs. Mini submission deferred while N10 and N11 occupy both slots. Resuming Hashi step 19.
+
+## 2026-11-26 18:29 VERIFIED main-work/audit-n10 26ecc0d3
+- Individual mini run exited 0 in 2.1 minutes.
+- AFFECTED RUN PASSED: base origin/main, 11 crates, head 26ecc0d3
