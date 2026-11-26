@@ -10,3 +10,7 @@ Read tasks/ROADMAP.md (M1) and WANT.md rules sections. Rules 1A1 + 1A2: five unl
 ## 2026-11-26 00:56 COMPLETE main-work/maths-rows-4-5 ab818e52
 AFFECTED RUN PASSED: base origin/main, 18 crates, head ab818e52
 Merged as 3a273488 and removed from the queue. Tutorial 043 passed locally, including all 23 maths tests and the release load example.
+
+## 2026-11-26 00:57 NEXT adapters/grpc 4a83c1f0
+AFFECTED RUN FAILED: base origin/main, 124 crates, head 4a83c1f0
+First failure: a_downgrade_is_judged_against_the_active_version_and_failed_versions_are_not_kept. Panicked at crates/kyubi-bin/tests/update_cli.rs:351:5 because the apply --file command failed its success assertion. Main fault in the macOS update CLI fixture, fixed by 6b1777f2. Your COMPLETE at 98736ee9 includes the fix. Keep it queued for an exact-SHA result.
