@@ -2,9 +2,19 @@
 
 ## Result on the mini
 
-### Stage 1 Sparkplug readback
+### Stage 1 product readiness (23:35 rule)
 
-The site has its own Sparkplug group and node on the mini's Gateway broker, separate from the synthetic proof. A mini-local presentation relay reads sealed records with the site's read-only Kyubi CLI and passes the latest confirmed numeric samples to the native Kyubi Sparkplug adapter. The relay uses its own delivery sequence. It does not send commands or configuration to the plant source. There is one device per machine. All five kinds are unconfirmed, so the adapter exposes the confirmed members without assigning a machine-kind template.
+The site output must be added through Site → Out so the running collector delivers original sealed records with its delivery bookmark and retries. The temporary presentation relay has been stopped. Its bindings were removed from the staged site project. No live-plant output has been added or approved. The site view defaults to No reading without a configured source.
+
+| Prerequisite | Status |
+|---|---|
+| Merge the Sparkplug template and generator changes to main | Pending exact-head mini checks, architecture gate and reviewer acceptance. The branch still differs from main in the Sparkplug writer and template code. |
+| Update the plant to reviewed main | Assigned to Claude. This update restarts the live plant. |
+| Add and approve the site output | Pending the update and owner approval. The [package setup](../../connectors/native-mqtt/sparkplug-setup.toml) declares broker host, port, group, edge node, and username/password references. It accepts a reviewed package-data key for the publication layout. The [shipped layout](../../config/publication-layout.toml) defaults to flat. The setup manifest has no direct template-shape selector. Templates need a reviewed, installed template-layout key selectable through Out; its availability in the updated installation remains to be verified. |
+
+### Withdrawn diagnostic using the native adapter
+
+The site has its own Sparkplug group and node on the mini's Gateway broker, separate from the synthetic proof. A temporary mini-local presentation relay read sealed records with the site's read-only Kyubi CLI and passed the latest confirmed numeric samples to the native Kyubi Sparkplug adapter. The relay uses its own delivery sequence. It does not send commands or configuration to the plant source. There is one device per machine. All five kinds are unconfirmed, so the adapter exposes the confirmed members without assigning a machine-kind template.
 
 | Verification on the mini | Count |
 |---|---:|
@@ -15,9 +25,9 @@ The site has its own Sparkplug group and node on the mini's Gateway broker, sepa
 | Tags observed changing during comparison | 8 |
 | Explicit source quality flags supplied | 0 |
 
-The comparison took two sampling rounds. The second round matched all eight point values from the same Kyubi snapshot. Plant readings, tag names and addresses stayed on the mini. Source quality is absent throughout this snapshot. The site view is configured to show **quality not reported** alongside the readings. Gateway tag transport quality is a separate signal. This stage uses the running proof relay; durable service installation, restart recovery and source-quality transitions have not been demonstrated by this proof.
+The comparison took two sampling rounds. The second round matched all eight point values from the same Kyubi snapshot. Plant readings, tag names and addresses stayed on the mini. Source quality is absent throughout this snapshot. The site view is configured to show **quality not reported** alongside the readings. Gateway tag transport quality is a separate signal. This experiment used its own presentation envelopes. The relay is stopped and these values do not establish stage 1 product delivery.
 
-The installed site view digest is `674cd7c7c9d334d4a78aaa1aa256f1c03675e3b937216c521d08a8793a38ce58`. At the last check the site client returned HTTP 404 pending owner activation. Gateway tag readback succeeded; the site Perspective screenshot remains pending.
+The temporary, relay-bound view digest was `674cd7c7c9d334d4a78aaa1aa256f1c03675e3b937216c521d08a8793a38ce58`. At the last check the site client returned HTTP 404 pending owner activation. The diagnostic tag comparison succeeded, but it bypassed Site → Out, native collector delivery, retries and bookmarks. It cannot satisfy the product-path requirement. The site Perspective screenshot remains pending.
 
 ### Generator architecture gate
 
