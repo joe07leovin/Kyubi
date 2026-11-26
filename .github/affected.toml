@@ -8,6 +8,12 @@ checks = ["affected"]
 [checks.affected]
 command = ["{python}", "-m", "unittest", "tools.tests.test_affected"]
 
+[checks.seed-ontology]
+command = ["{python}", "tools/seed_ontology/check.py"]
+
+[checks.sector-packs]
+command = ["{python}", "-m", "unittest", "tools.tests.test_sector_packs"]
+
 [checks.build-tools]
 command = ["{python}", "-m", "unittest", "tools.test_build_setup", "tools.test_build_budget"]
 
@@ -43,6 +49,17 @@ command = ["{python}", "-m", "unittest", "tools.tests.test_sbom"]
 
 [checks.brand]
 command = ["{python}", "-m", "unittest", "tools.tests.test_brand_images"]
+
+[[inputs]]
+paths = ["tools/seed_ontology/*", "ontology/*", "context/dictionary/ont-001.toml"]
+reason = "Seed reproducibility and hostile-input checks retained from the integrated main gate."
+checks = ["seed-ontology"]
+
+[[inputs]]
+paths = ["ontology/*", "tools/tests/test_sector_packs.py"]
+reason = "Provisioned sector packs and site vocabulary consumed by runtime and cross-platform fixtures."
+crates = ["kyubi-context", "kyubi-collector"]
+checks = ["sector-packs"]
 
 [[inputs]]
 paths = ["config/ask-setup.toml"]

@@ -58,3 +58,9 @@ Gate: queued on the mini via coord; AST parsing and git diff --check only on the
 Tutorial: `docs/tutorials/selected-checks.md`; preview actual inputs, refusal, regression/negative-control and real gate commands.
 Load/security: duplicate inputs do not repeat selection work or commands; no shell evaluation; escaping/symlink paths and unknown consumers refuse; frozen old code runs only inside a test namespace.
 Limits: selection/renderer fixtures are portable but platform execution and mini result remain pending; dynamic Rust includes need a reviewed map entry. Actual cloud, Helm cluster and platform installation are not claimed.
+
+## Repair — N15 main integration (2026-11-26)
+Integration: merged origin/main dd0b8be7; main's seed gate was retained by Git but its new ontology inputs were unclassified. Normal --list --path tools/seed_ontology/import_seed.py reproduced refusal (exit 2) before any build or test.
+Changed: declare that existing seed check in affected.toml, map seed/ontology/dictionary inputs to it, and remove the duplicate imperative path switch. Sector pack inputs also select their existing cross-platform tests and actual context/collector consumers. No ignored path, catch-all owner or reduced gate.
+Regression: seed tool, generated dictionary, core ontology, nested pack and provisioner inputs retain exact check/owner sets; all original hostile/unknown-input and frozen pre-fix negative controls retained. No Python or Rust runtime tests on laptop; queued mini proof still required.
+Local proof: Python syntax/TOML PASS; no-build selection previews PASS (original seed preview refused before repair). Pinned fmt and all-target Clippy -D warnings for kyubi-connectors PASS (1m23s); actual diff selects 0 Rust crates and affected/package external checks. Python/runtime proof remains mini-only. Held outside the two-slot queue, not COMPLETE or mini green.

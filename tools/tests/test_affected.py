@@ -111,6 +111,25 @@ class Owners(unittest.TestCase):
             with self.assertRaises(SelectionError):
                 select(["connectors/new/adapter.toml"], {"reader": source.parent.parent}, root, policy)
 
+    def test_main_seed_and_sector_inputs_keep_their_checks_and_consumers(self):
+        seed = self.picked(["tools/seed_ontology/import_seed.py"])
+        self.assertEqual(seed.checks, {"affected", "seed-ontology"})
+        self.assertFalse(seed.crates)
+        self.assertEqual(self.policy["checks"]["seed-ontology"]["command"],
+                         ["{python}", "tools/seed_ontology/check.py"])
+        for path in ["ontology/ont-001.json", "ontology/site_packs.py",
+                     "ontology/packs/manufacturing/pack.json"]:
+            with self.subTest(path=path):
+                picked = self.picked([path])
+                self.assertEqual(picked.checks, {"affected", "seed-ontology", "sector-packs"})
+                self.assertTrue({"kyubi-context", "kyubi-collector"} <= picked.crates)
+        dictionary = self.picked(["context/dictionary/ont-001.toml"])
+        self.assertIn("seed-ontology", dictionary.checks)
+        self.assertIn("kyubi-context", dictionary.crates)
+        sectors = self.picked(["tools/tests/test_sector_packs.py"])
+        self.assertEqual(sectors.checks, {"affected", "sector-packs"})
+        self.assertEqual(sectors.crates, {"kyubi-context", "kyubi-collector"})
+
     def test_additional_map_owner_and_check_need_no_selector_edit(self):
         policy = copy.deepcopy(self.policy)
         policy["inputs"].append({"paths": ["company/custom.json"], "crates": ["kyubi-documents"],
