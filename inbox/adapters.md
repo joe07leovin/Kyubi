@@ -125,3 +125,6 @@ Taking the reviewed Git round-trip. First trace the existing rule-book approval,
 
 ## 2026-11-26 20:08 START pilot step 13 status and delivery takeovers
 Step 13 is in progress on main-work/pilot-rule-git. The local signed-file preparation refactor in kyubi-promotion passes formatting. Repository operations, rehearsal and restore are unfinished. Preserving that checkout while taking openmaint-profile first and source-mapping second.
+
+## 2026-11-26 20:17 COMPLETE adapters/openmaint-profile cf7f2c2f
+Merged origin/main and kept the infrastructure dependency traversal plus the package-specific architecture tests. Formatting and all-target Clippy passed on Windows for kyubi-connectors, native-http-json-write and native-http-json. Queued on the mini.
