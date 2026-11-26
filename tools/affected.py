@@ -38,8 +38,8 @@ def run(cmd: list[str], **kw) -> str:
 
 def changed_files(base: str) -> list[str]:
     merge_base = run(["git", "merge-base", base, "HEAD"]).strip()
-    committed = run(["git", "diff", "--name-only", "-z", merge_base, "HEAD"]).split("\0")
-    working = run(["git", "diff", "--name-only", "-z", "HEAD"]).split("\0")
+    committed = run(["git", "diff", "--no-renames", "--name-only", "-z", merge_base, "HEAD"]).split("\0")
+    working = run(["git", "diff", "--no-renames", "--name-only", "-z", "HEAD"]).split("\0")
     untracked = run(["git", "ls-files", "--others", "--exclude-standard", "-z"]).split("\0")
     return sorted(set(committed + working + untracked) - {""})
 

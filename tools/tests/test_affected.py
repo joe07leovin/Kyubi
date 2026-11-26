@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import contextlib
 import copy
+from functools import partial
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -28,6 +30,18 @@ REGRESSIONS = {
 }
 
 
+def selector_at(revision):
+    result = subprocess.run(["git", "show", f"{revision}:tools/affected.py"], cwd=ROOT,
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise AssertionError(f"cannot read selector at {revision}: {result.stderr.strip()}")
+    before = result.stdout
+    namespace = {"__file__": str(ROOT / "tools/affected.py"),
+                 "__name__": "affected_before", "__package__": ""}
+    exec(compile(before, namespace["__file__"], "exec"), namespace)
+    return namespace
+
+
 class Owners(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -46,15 +60,53 @@ class Owners(unittest.TestCase):
         self.assertIn("cloud", self.picked(["packaging/helm/templates/statefulset.yaml"]).checks)
 
     def test_the_same_four_assertions_reject_the_actual_previous_selector(self):
-        before = subprocess.run(["git", "show", f"{BEFORE}:tools/affected.py"], cwd=ROOT,
-                                check=True, capture_output=True, text=True).stdout
-        namespace = {"__file__": str(ROOT / "tools/affected.py"), "__name__": "affected_before"}
-        exec(compile(before, namespace["__file__"], "exec"), namespace)
+        namespace = selector_at(BEFORE)
         for path, owner in REGRESSIONS.items():
             with self.subTest(path=path), self.assertRaises(AssertionError):
                 selected, _ = namespace["touched_crates"]([path], self.dirs)
                 self.assertIn(owner, selected)
         print("NEGATIVE CONTROL: four ownership assertions fail on actual pre-fix source")
+
+    def test_real_staged_and_committed_renames_keep_both_input_owners(self):
+        previous = selector_at("8ed03607")
+        # Real Git, isolated from the caller's repository, index, hooks and signing settings.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        # Pass env to children: restoring os.environ can remove empty Git values on Windows.
+        with tempfile.TemporaryDirectory(prefix="affected-rename-") as temp:
+            root = Path(temp)
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=root, env=env, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init", "-q", "--initial-branch=main")
+            for key, value in {"user.name": "Fixture", "user.email": "fixture@example.invalid",
+                               "commit.gpgsign": "false", "core.autocrlf": "false",
+                               "core.hooksPath": str(root / "no-hooks"), "diff.renames": "true"}.items():
+                git("config", "--local", key, value)
+            (root / "config").mkdir()
+            (root / "docs").mkdir()
+            (root / "config/documents.toml").write_text("fixture = true\n", encoding="utf-8")
+            git("add", "config/documents.toml")
+            git("commit", "-qm", "before")
+            base = git("rev-parse", "HEAD")
+            git("mv", "config/documents.toml", "docs/moved.md")
+            self.assertIn("R100", git("diff", "--cached", "--name-status", "HEAD"))
+            for stage in ["staged", "committed"]:
+                if stage == "committed":
+                    git("commit", "-qm", "after")
+                with self.subTest(stage=stage):
+                    with mock.patch.object(affected, "ROOT", root), \
+                         mock.patch.object(affected, "run", partial(affected.run, env=env)):
+                        names = affected.changed_files(base)
+                    self.assertEqual(names, ["config/documents.toml", "docs/moved.md"])
+                    self.assertTrue({"kyubi-documents", "kyubi-role-screen"} <= self.picked(names).crates)
+                    with mock.patch.dict(previous, ROOT=root, run=partial(previous["run"], env=env)):
+                        missed = previous["changed_files"](base)
+                    self.assertEqual(missed, ["docs/moved.md"], "negative control must reproduce the omission")
+                    self.assertFalse(self.picked(missed).crates)
+        print("NEGATIVE CONTROL: actual 8ed03607 loses the old owner for staged and committed Git renames")
 
     def test_workflow_and_deployment_have_scoped_executable_checks(self):
         workflow = self.picked([".github/workflows/check.yml"])

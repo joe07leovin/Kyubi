@@ -95,3 +95,33 @@ Limits: native focused execution is macOS; other platforms are covered by portab
 
 ### N15 queued submission — 2026-11-26
 Merged current main 8e93fe7b; sole conflict was the N14/N15 Result append, resolved by keeping both histories. No gate selection, policy ownership or test assertion changed in this merge. Local PASS: changed Python syntax/TOML; normal no-build selection preview (0 Rust crates, affected/package checks, no web); pinned architecture-crate fmt/all-target Clippy -D warnings (59.80s). Fresh Python/runtime/architecture proof is queued on the mini; prior held status above is historical, not a green result.
+
+## Result — N15 rename REDO and selection evidence (2026-11-26)
+Cause/fix: Git collapsed a real config-to-docs rename to its destination in both committed and working diffs. Both diff calls now use --no-renames, preserving deleted-source and added-destination ownership. No config/data was moved in this checkout.
+Regression: the new real-Git test failed before the fix (only docs/moved.md); it now passes for staged and committed renames with both document owners retained. Actual 8ed03607 remains a negative control for both states. Fixture Git uses explicit child environments, avoiding a diagnosed Windows empty Git-config value leak; existing assertions and four-input negative controls remain.
+Light proof: Python 3.13 `-m unittest -v tools.tests.test_affected tools.tests.test_package_chart`: `Ran 20 tests in 29.290s` / `OK`; both old-code controls printed. No Rust or web source changed in this repair; no Cargo build/test, Cypress, screenshots or full affected run on laptop.
+Prior mini evidence is for candidate 8ed03607, tested merge 918812b5, not this rename repair. Source: `~/checkq/results/main-work_audit-n15@8ed03607.log`, result exit=0. Architecture: 58 passed. Exact log excerpts:
+```text
+== affected: /Users/xiaojoe/.local/bin/python3 -m unittest tools.tests.test_affected
+Ran 17 tests in 1.109s
+OK
+NEGATIVE CONTROL: four ownership assertions fail on actual pre-fix source
+== affected: ok
+== package: /Users/xiaojoe/.local/bin/python3 -m unittest tools.tests.test_package_chart tools.tests.test_package_card tools.tests.test_release_screens
+Ran 9 tests in 0.015s
+OK
+== package: ok
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 918812b5
+```
+Five whole real commit diffs from this week, each SHA^ to SHA (no cherry-picked path subset). Old selector from main 3ebfefd6, new selector on this branch, both using the current 128-crate graph. Both always select fmt and architecture; Rust below means Clippy plus tests of that affected set. Previews only; none of these five gates was executed.
+
+| Real diff | Old selected checks | New selected checks |
+|---|---|---|
+| web-only `7608d1ef` (2 files) | common; web | common; web; affected |
+| single-crate `bcbdfab5` (1 files) | common; Rust (2 crates) | common; Rust (2 crates); affected |
+| core-crate `e7c837a8` (9 files) | common; Rust (128 crates) | common; Rust (128 crates); affected |
+| docs-only `1007d0aa` (1 files) | common | common; affected |
+| tools-only `f8078a8a` (5 files) | common | common; affected; build-tools |
+
+The core diff e7c837a8 includes Cargo.lock, so both selectors intentionally pick the whole workspace. The single-crate diff bcbdfab5 changes only host's HTTP fixture; web 7608d1ef changes only web files; docs 1007d0aa only one Markdown document; tools f8078a8a only five tool/budget files. Full paths and UTC dates were checked against Git.
+Submission: main 3ebfefd6 merged. Held outside the two-slot queue (N17/N13); no fresh mini pass or COMPLETE for the rename repair. This is a gate/tooling change, with no plant data, WAL, credentials, protocol behavior or operating limit changed.
