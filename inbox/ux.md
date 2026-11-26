@@ -90,3 +90,9 @@
 ## 2026-11-26 14:11 COMPLETE main-work/ux-compact-header 3c48607d
 - All 11 screenshots were inspected and are committed beside the approved mock in docs/designs/compact-header. Schemas now shows the populated list. Captures use a 1366x768 viewport at 2x.
 - AFFECTED RUN PASSED: base origin/main, 0 crates, head 93724f39 (38 design-system cases and all 11 compact-header cases). Final head includes the verified Schemas image and merge of main 23f2d429. No web code changed after that pass. Final head queued on the mini.
+
+## 2026-11-26 16:14 START reconcile UX queue with two-branch limit
+
+## 2026-11-26 16:14 COMPLETE UX queue reconciliation
+- All 16 previously queued heads returned exit=0 on the mini, including all five replacements from the latest NEXT. Fourteen have empty diffs against their merge bases with current main.
+- Kept ux-panels ce39de58 and ux-source-connect 87753de3, the two heads with outstanding changes. Both passed. The compact header with the verified Schemas screenshot landed on main at 67708d28.
