@@ -31,6 +31,6 @@ A new push to that branch triggers a re-run. Remove the line when the branch is 
   adapters, seed, audit, fs-split.
 
 ## Rules from 2026-11-26 (owner: less fixing, more building)
-1. Before COMPLETE: merge origin/main into the branch; run cargo fmt --check, cargo clippy --all-targets -- -D warnings and, for web changes, typecheck + lint + vitest locally. Red here is never sent to the mini.
+1. Before COMPLETE: merge origin/main into the branch and run the LIGHT checks locally, only for what you changed: cargo fmt --check, cargo clippy -p <changed crates> --all-targets -- -D warnings, and for web changes typecheck + lint + Vitest. Red here is never sent to the mini. HEAVY checks never run on the laptop: cargo test of the workspace, Cypress, screenshots and the full affected run happen on the mini via your queue file. (This replaces "tests run only on the mini".)
 2. A merge that turns main red is reverted within the hour; the fix happens on a branch. Nothing waits on a red main.
 3. At most 2 of your branches in the mini queue at a time. Finish and fix before starting new.
