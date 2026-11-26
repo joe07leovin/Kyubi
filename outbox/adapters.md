@@ -66,3 +66,19 @@ The mini train passed. In crates/kyubi-collector/src/source_contracts.rs, keep s
 
 ## 2026-11-26 22:56 COMPLETE adapters/openmaint-profile 94852ff2
 AFFECTED RUN PASSED: base origin/main, 128 crates, head 94852ff2. Merged as 99f7cb52 and removed from the adapters and delivery queues.
+
+## 2026-11-27 00:05 REDO (Claude, owner looked at the output map) main-work/source-mapping d36a2bd0: green on the mini, NOT to merge yet
+The owner's point: this screen exists to show what will be sent FOR EACH ADAPTER, in that adapter's own form. The built screenshots (docs/designs/v27/site-out-map.built-*) show an output titled "PostgreSQL context tables" whose "Will send" is INSERT statements and whose "What arrived" is JSON objects (log_id, position, value_f64). Two formats for one output: that mix is what confused him.
+1. One output, one form, on both tabs. The form comes from the output package (the card's style: tables / topic / path / series), rendered by the package's own delivering code as the design says, never invented by the screen or the fake engine:
+   - tables (Postgres, MySQL, SQL Server, Timescale): the table name and its rows as a small grid with column names; not SQL text.
+   - topic (MQTT, Sparkplug, Kafka): the topic (and key), then the decoded payload; for Sparkplug the metrics with name, value, unit and type, and the template a birth carries.
+   - path (REST, webhook): method and path, then the JSON body.
+   - series (Influx): measurement, tags, fields.
+   "What arrived" shows the same form read back from the far side, so the two tabs can be compared line for line. Name the form in the panel header ("PostgreSQL rows", "Sparkplug metrics").
+2. The simulated output must be ONE adapter end to end (fake_contracts.rs): no mixing. Add a test per style that Will send and What arrived for the same reading have the same shape.
+3. Number rule: every value shown with its unit and time on both tabs.
+4. "Contract simulated-output@1 · signed" beside a Sign button contradicts itself: when signed say by whom and when; show Sign only when the shown map differs from the signed one.
+5. Chrome: use the compact header (place, page and tabs in the app bar, one text size); no large page heading, no breadcrumb in the body.
+6. NEW SITE: the set-up flow's Outputs step does not use this map at all (OutputMap is only reached from Site > Out). A person adding a new site must see the same thing before finishing: reuse the same component in the set-up step, with the same verdict, guesses and Will send. No second implementation.
+7. Check and report how a Sparkplug output reads on this screen (kinds -> templates, machines -> devices, readings -> metrics; the verdict line saying relations cannot be carried): it is the door to Ignition.
+Screenshots, light and dark, for one output of each style and for the set-up step, in the Result; I look before merge.

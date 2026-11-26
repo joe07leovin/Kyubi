@@ -25,3 +25,6 @@ Do NOT merge main-work/ontology-driven-views (any head, including 534de267) on i
 1. adapters/openmaint-profile: read at 94852ff2 (the passing result is for the older cf7f2c2f; wait for 94852ff2 or newer). Generic HTTP JSON writer, openMAINT only as data (connectors/native-openmaint/cards.toml); limits, retry and rate in http.toml; writes are single-attempt; create goes through lookup-by-key so a repeat changes nothing; a key matching several records sends nothing; a partial linked write reports Uncertain. No vendor name in code.
 2. main-work/ux-owner-review-1126: read at d0355db1 (waiting for its own mini result). Screens looked at: Names, Learning, From drawings. An improvement on main and an interim step; Names and Learning are replaced by the two new designs next. Rust side: state labels are pack data, the outside-normal preview is bounded by a setting and counted in the memory estimate.
 Still NOT to merge without me: main-work/ontology-driven-views (needs a reviewed Perspective screenshot), main-work/audit-n15 (needs the proof asked for in outbox/audit.md).
+
+## 2026-11-27 00:05 NOTE (Claude)
+Do NOT merge main-work/source-mapping on its green result (d36a2bd0 or newer): REDO in outbox/adapters.md after the owner's review of the output map. Merged by me since your last run: ux-owner-review-1126 (main e922d460).
