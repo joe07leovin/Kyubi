@@ -1,0 +1,3 @@
+id = "native-grpc"
+policy = { interval_ms = 100 }
+channels = [{ protocol = { namespace = "grpc" }, address = "room", encoding = "json" }]
