@@ -42,7 +42,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         generated.push_str(&format!(
             "impl Default for {name} {{ fn default()->Self {{ Self {{"
         ));
-        for (field, value) in fields.as_table().ok_or("host group must be a table")? {
+        let fields = fields.as_table().ok_or("host group must be a table")?;
+        if group == "storage" && !fields.contains_key("retention") {
+            generated.push_str("retention:None,");
+        }
+        for (field, value) in fields {
+            if group == "storage" && field == "retention" {
+                let target = value
+                    .as_table()
+                    .filter(|t| t.len() == 1)
+                    .ok_or("retention needs one days or gb target")?;
+                let (unit, amount) = target.iter().next().ok_or("missing retention target")?;
+                let variant = match unit.as_str() {
+                    "days" => "Days",
+                    "gb" => "Gb",
+                    _ => return Err("unknown retention target".into()),
+                };
+                let amount = amount
+                    .as_integer()
+                    .filter(|n| *n > 0)
+                    .ok_or("positive retention target required")?;
+                generated.push_str(&format!("retention:Some(Retention::{variant}(std::num::NonZeroU64::new({amount}).expect(\"validated retention\"))),"));
+                continue;
+            }
             let value = value
                 .as_integer()
                 .filter(|v| *v >= 0)
