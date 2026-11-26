@@ -105,3 +105,18 @@ Verification only. First failure: file_saves_dates_and_hex_have_one_home panicke
 
 ## 2026-11-26 19:54 NEXT main-work/ontology-driven-views ec60bcc6
 Mini exit=1. First failure: download_bad_signature_and_oversized_bodies_never_fetch_a_program_or_change_active_state at crates/kyubi-host/src/update/fetch_tests.rs:360:9. The connection closed before the message completed and cleanup was requested. Hold until the post-fixture full main check passes, then recheck the replacement.
+
+## 2026-11-26 20:50 NEXT (Claude, from the owner) what "the tank in Ignition" means: the target for ontology-driven views
+The owner has not seen a tank in Ignition. Today there is one tag type `tank` with one member `level`, one instance under MQTT Engine > Edge Nodes > KyubiProof > SeedUDT > proof-tank01, and an EMPTY Perspective project Kyubi-sync. That is not the proof the owner asked for.
+Target (owner's reference: the Ignition demo "Real-time Status" HMI: tanks with level, pumps, valves, flow meters, joined by pipes, live values with units): a Perspective process overview in Kyubi-sync, GENERATED from Kyubi's model and showing Kyubi's live data.
+Order:
+1. FIRST the updater test-server fault on main (fetch_tests). The 50-round proof failed again at 6b9a55f7 (56 passed, 2 failed). Nothing else of yours can land until it is fixed. A race is a fault to find: no retry, no longer timeout.
+2. Then ontology-driven-views, with this definition of done:
+   a. Kinds from the ontology become UDT types with their real members (a tank: level, and whatever the kind's rules require; units from QUDT), instances per machine in the model.
+   b. Representation layer as data: kind -> Perspective symbol (tank/vessel, pump, valve, flow meter, sensor; fallback symbol for a kind with none), member -> what the symbol shows (level fill, running state, value with unit). No kind names in code; a new kind needs only a pack entry.
+   c. Connections come from the model's relations (feeds / connected to). Pipes are drawn only where a relation exists; a machine with no relation is shown unconnected and listed as "not connected yet". Never invent a pipe.
+   d. Layout computed from the topology (flow left to right), deterministic: the same model gives the same view; a position the user moved in Kyubi is kept.
+   e. Live: values arrive through the Sparkplug path; a stale or missing value shows as stale with its age, never as live.
+   f. Done only when the screen has been opened in a Perspective session on the mini and a screenshot of it, with live values moving, is in the Result. A tag in the tag browser is not done.
+Blocked on the owner: the MQTT Distributor and Engine trial expired at 01:50 (port 1883 closed); live publishing waits for the trial reset. Build and test everything else against the simulator meanwhile. The real plant's data never goes to a cloud builder.
+
