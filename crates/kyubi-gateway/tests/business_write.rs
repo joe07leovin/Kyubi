@@ -40,25 +40,10 @@ fn now() -> i64 {
     .unwrap()
 }
 fn fixture_executable() -> PathBuf {
-    let directory = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_owned();
-    std::fs::read_dir(&directory)
-        .unwrap()
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| {
-                    name.starts_with("fixture_package-")
-                        && (path.extension().is_none() || name.ends_with(".exe"))
-                })
-        })
-        .max_by_key(|path| std::fs::metadata(path).unwrap().modified().unwrap())
-        .expect("build the fixture package target too: cargo test -p kyubi-gateway")
+    static BUILT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    BUILT
+        .get_or_init(|| kyubi_lease::testing::test_program("kyubi-gateway", "fixture_package"))
+        .clone()
 }
 type Manifest =
     fn(String, String, u64) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String>;

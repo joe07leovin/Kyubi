@@ -241,6 +241,7 @@ mod tests {
         };
         let config = Config {
             fence_file: None,
+            lease: None,
             resolved_operating: None,
             launches: Some(crate::config::Launches {
                 driver: launch.clone(),

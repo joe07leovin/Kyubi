@@ -1226,3 +1226,40 @@ async fn the_door_says_who_is_asking_and_the_set_up_draft_round_trips_over_the_l
         .unwrap();
     assert_eq!(hostile.status(), 400);
 }
+
+#[tokio::test]
+async fn tls_material_without_a_key_or_with_damaged_pem_is_refused_at_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let (certificate, key, _) = certificate();
+    let good = dir.path().join("public.pem");
+    std::fs::write(&good, &certificate).unwrap();
+    // A PEM block whose body is not base64.
+    let damaged = dir.path().join("damaged.pem");
+    std::fs::write(
+        &damaged,
+        "-----BEGIN CERTIFICATE-----\n!!!! EXAMPLE not base64 !!!!\n-----END CERTIFICATE-----\n",
+    )
+    .unwrap();
+    let start = |certificate: &std::path::Path, key: &str| {
+        let mut cfg = settings();
+        cfg.tls = Some(settings::Tls {
+            client_ca: None,
+            certificate: certificate.to_owned(),
+            private_key_reference: "test:key".into(),
+        });
+        let mut secrets = Secrets::new();
+        secrets.0.insert("test:key".into(), key.to_owned());
+        let engine = engine();
+        async move { Server::bind(cfg, engine.ports(), Arc::new(secrets)).await }
+    };
+    // The key reference holds a certificate, not a key.
+    assert!(matches!(
+        start(&good, &certificate).await,
+        Err(settings::StartError::Tls)
+    ));
+    assert!(matches!(
+        start(&damaged, &key).await,
+        Err(settings::StartError::ClientPem(_))
+    ));
+    assert!(start(&good, &key).await.is_ok());
+}

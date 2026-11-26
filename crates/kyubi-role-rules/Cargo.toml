@@ -12,6 +12,8 @@ kyubi-promotion.workspace = true
 kyubi-collector.workspace = true
 kyubi-engine.workspace = true
 kyubi-health.workspace = true
+kyubi-lease.workspace = true
+kyubi-lease-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-base = { path = "../kyubi-base" }
@@ -43,6 +45,10 @@ url.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "sync", "process", "io-util"] }
 
 [dev-dependencies]
+kyubi-sql-sink = { path = "../kyubi-sql-sink" }
+rusqlite.workspace = true
+kyubi-sink-process.workspace = true
+kyubi-lease = { workspace = true, features = ["test-support"] }
 kyubi-collector = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-base = { path = "../kyubi-base", features = ["test-support"] }

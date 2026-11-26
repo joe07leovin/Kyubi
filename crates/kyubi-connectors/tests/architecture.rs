@@ -177,7 +177,7 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 29] = [
+const NEW: [&str; 31] = [
     "kyubi-register-map",
     "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
@@ -208,6 +208,10 @@ const NEW: [&str; 29] = [
     "kyubi-rules-lang",
     "kyubi-rules-engine",
     "kyubi-nexo",
+    // One writer per site: the lease and its witnesses (audit N02).
+    "kyubi-lease",
+    // The lease contract a witness package serves (audit N02), with no protocol in it.
+    "kyubi-lease-contract",
 ];
 const ADAPTERS: &[&str] = &[
     "kyubi-wal",
@@ -595,6 +599,9 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             // implement is the command contract's.
             "kyubi-command-contract",
             WRITE_PROCESS,
+            // The lease frame contract a witness package serves to the write gateway (audit
+            // N02), as the command contract is for write packages.
+            "kyubi-lease-contract",
         ]
         .map(str::to_owned),
     );
@@ -611,13 +618,24 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             "Source family {family} crosses its ports: {dependencies:?}"
         );
     }
-    let infrastructure = allowed.clone();
-    for (name, package) in &workspace {
-        if installed_package(package) && !package.targets.iter().any(|target| target.is_bin()) {
-            let dependencies = normal_workspace_deps(package, &workspace);
-            if dependencies.is_subset(&infrastructure) {
-                allowed.insert(name.clone());
+    // A shared package library may itself reuse another shared library. Start at
+    // the allowed leaves and admit each layer only after all its dependencies pass.
+    let libraries: Vec<_> = workspace
+        .iter()
+        .filter(|(_, package)| {
+            installed_package(package) && !package.targets.iter().any(|target| target.is_bin())
+        })
+        .map(|(name, package)| (name, normal_workspace_deps(package, &workspace)))
+        .collect();
+    loop {
+        let previous = allowed.len();
+        for (name, dependencies) in &libraries {
+            if dependencies.is_subset(&allowed) {
+                allowed.insert((*name).clone());
             }
+        }
+        if allowed.len() == previous {
+            break;
         }
     }
     for (name, package) in &workspace {
