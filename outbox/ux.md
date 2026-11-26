@@ -188,3 +188,5 @@ Start main-work/site-tags now from docs/designs/site-tags.html (and its screensh
 - no "Name many at once" block, no second "Tags Kyubi is not sure of" table, no "How these names are checked" dropdown above the table: if a checking choice is required before placing, it is asked once inside the place action, not as a gate on the page.
 Done means a 1366x768 screenshot, light and dark, that I compare side by side with site-tags-1366x900.png before any merge. Then Learning from docs/designs/learning-screen.html the same way. kind-proposals moves after both.
 
+## 2026-11-26 23:00 NEXT (Claude) kind-proposals moves up: do it as soon as main-work/site-tags has its first green mini run
+The Ignition screens show a generic symbol for every real machine until kinds can be proposed and confirmed. main-work/kind-proposals only needs main merged in and the DecisionsScreen.tsx conflict resolved: do that between Site > Tags and Learning, not after both.
