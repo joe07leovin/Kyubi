@@ -177,3 +177,7 @@ The isolated fixture passed its affected check and all 50 loaded rounds. Replace
 
 ## 2026-11-26 20:01 START views runtime pack REDO and approved KyubiScreenProof publication
 Taking the 20:20 runtime selection and pack-policy changes. Checking the four staged resources against their approved digest and the dedicated project route.
+
+## 2026-11-26 20:09 COMPLETE main-work/ontology-driven-views 534de267 runtime data REDO
+Runtime selection now follows the dictionary's declared representation folder, including inherited selection. The bounded loader reports missing, oversized or malformed data. Roles, encoding/widget behavior and site image extensions are pack data. Added second-dictionary generation and refusal regressions. Local changed-crate fmt and all-target Clippy passed. Merged origin/main; queued on the mini.
+Publication is separate: all eight approved resources verified and installed in KyubiScreenProof. Scoped API import returned 403. Owner is scanning project files and resetting the MQTT trial; actual Perspective session capture pending.
