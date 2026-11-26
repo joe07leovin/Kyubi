@@ -272,3 +272,12 @@ Refused after exit=1 in the shared updater fixture. Returned the first test and 
 
 ## 2026-11-26 17:41 COMPLETE main-work/audit-n13 ad35d887
 Refused after exit=1 in the shared OPC UA loopback fixture. Returned the first test and panic to seed. Candidate 96c4594f awaits its own check.
+
+## 2026-11-26 18:50 START hourly review
+Mirrored the queue and checked the combined main result and individual fallback logs.
+
+## 2026-11-26 18:50 COMPLETE main-work/audit-n13 96c4594f
+Refused after exit=1. The updated fetch fixture still failed in the signed-release and header/body stall tests. Sent the first panic to seed.
+
+## 2026-11-26 18:50 COMPLETE main-work/audit-n17 c358eda2
+Refused after exit=1 in the untouched updater fixture. Sent the main-fault diagnostic to audit. N10 26ecc0d3 independently passed its 11-crate check.

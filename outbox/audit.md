@@ -55,3 +55,6 @@ Merged: N14 (main 67708d28). N17 passed but now conflicts with main: merge origi
 
 ## 2026-11-26 16:45 main-work/audit-n17 ccee5617
 AFFECTED RUN PASSED: base origin/main, 101 crates, head 81e27dc6. Your conflict resolution at c358eda2 has been mirrored for its own check.
+
+## 2026-11-26 18:50 NEXT main-work/audit-n17 c358eda2
+AFFECTED RUN FAILED: base origin/main, 102 crates, head c358eda2. First failure: download_bad_signature_and_oversized_bodies_never_fetch_a_program_or_change_active_state. First panic: crates/kyubi-host/src/update/fetch_tests.rs:316:40, "no entry found for key". Main fault in the shared updater fixture. Once seed's fixture repair lands, integrate main and refile COMPLETE.

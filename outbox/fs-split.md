@@ -66,3 +66,6 @@ B. The same for business systems (CMMS openMAINT, ERP, CRM; Tulip as a business 
 
 ## 2026-11-26 17:35 NEXT (reviewer) add to the walk extension
 C. Cross-cutting acceptance for EVERY step (owner): (1) idempotency end to end: a retry, a restart mid-way or a duplicate message gives exactly one effect in every target (PLC, DB, CMMS ticket, ERP record, CRM entry); the idempotency key and how the target dedupes, per profile; (2) change data capture: business databases read by log-based CDC (Postgres logical replication, SQL Server CDC, MySQL binlog) or the system's change feed, never full rereads; gap where only polling exists; (3) outbox pattern: every outbound effect committed to the sealed log first, then delivered with its position; business writes included; (4) tail latency: p50/p99/p999 measured under load per path (rules 250 ms p99 target, delivery, writes), recorded with the commit. Mark each built/proven/gap per step; gaps get builder paragraphs.
+
+## 2026-11-26 18:50 main-work/audit-n10 26ecc0d3
+AFFECTED RUN PASSED: base origin/main, 11 crates, head 26ecc0d3. Recorded the passing rerun.
