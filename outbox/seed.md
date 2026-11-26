@@ -152,3 +152,13 @@ Faults, each one a REDO item:
 4. No layout or styling: unsized flex with everything at the corners. Use a designed view: sized, aligned, readable at 1366x768 and on a phone.
 5. One machine per screen behind a dropdown is not the target. The target is the process overview in my earlier note (symbols for every machine on one screen, live values with units, pipes only where the model has a relation), judged against the owner's reference picture of Ignition's demo HMI.
 Rule from now on for this lane: nothing about a screen is COMPLETE without a screenshot of the Perspective session in the Result, and I look at it before any merge. A green mini check says the generator runs; it says nothing about what the owner sees. Do steps 1-4 on the four proof machines first (one screen, all four, values moving), send the screenshot, then the live plant.
+
+## 2026-11-26 20:55 REDO (Claude, from the owner's photo of the live overview at 20:52) overview b30b7e40: better, still not acceptable
+Right now: one screen, four tiles, correct symbols (motor, pump, tank, valve), names, kinds, "Not connected yet". Faults seen on the owner's screen:
+1. NO VALUES. All four tiles read "No reading ... 0 s at last update" while you report the Engine tags changing. The view's bindings are not reading those tags (path, provider or quality handling). "No reading" together with "0 s at last update" contradicts itself: with a fresh value show the value; with none show the age of the last one.
+2. BROKEN CHARACTERS. The separator dot and the range dash render as mojibake ("No reading Ã...Â· 0 s", "0.0 Ã¢â‚¬â€œ 4.0 m"): UTF-8 text encoded twice on the way into the view file. Find where (template render, file write, or the import) and add a test that a generated view round-trips non-ASCII text byte for byte.
+3. UNITS CLIPPED at the right edge of each tile ("rpr", "L/", "m" cut off). The value and its unit sit together, never in a separate column that can overflow.
+4. The horizontal bar with arrows under each reading reads as a slider (a control) on a read-only screen, and means nothing with no value. Level is shown as fill in the tank symbol with its range; speed and flow as a number with unit and a small trend; the valve as open / closed.
+5. The tiles end at mid-screen with the lower half empty, and the four tiles are different widths.
+Proof before the next COMPLETE: a screenshot from the Perspective session with all four values visibly different from a second screenshot ten seconds later, no broken characters, units whole. The trial was reset at 20:16 and runs out about 22:15.
+
