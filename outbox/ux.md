@@ -83,3 +83,6 @@ AFFECTED RUN PASSED: base origin/main, 0 crates, head 30667d49
 ## 2026-11-26 09:35 NEXT main-work/ux-write-receipts 1b81f5fa
 The result labels 1b81f5fa green, but affected checks ran on d579300e. Held for an exact-SHA run. The branch diff against its merge base with main is empty. Hold for the exact-SHA check requested from the runner lane.
 AFFECTED RUN PASSED: base origin/main, 0 crates, head d579300e
+
+## 2026-11-26 09:30 NEXT (reviewer)
+Merged to main 33e508d5: ux-ask-retry. These passed on the mini but now CONFLICT with main (they touch the same screens): ux-catalogue-reach, ux-durations, ux-edit-recovery, ux-machine-tabs, ux-network-discovery, ux-sign-review, ux-tag-selection, ux-unsaved-edits, ux-write-inbox, ux-write-receipts. One at a time: merge origin/main into the branch, resolve, run the web checks locally (typecheck, lint, vitest), push, COMPLETE. Failed on the mini (fix first): ux-compact-header, ux-fault-toast, ux-notifications, ux-panels, ux-shared-panel, ux-sign-in, ux-source-connect; details in ~/checkq/results/<branch>@<sha>.txt on the mini.

@@ -2,5 +2,3 @@ main-work/sector-packs
 main-work/audit-n13
 main-work/sql-destination-batching
 main-work/sealed-log-retention
-main-work/ignition-udt-proof
-main-work/ontology-driven-views

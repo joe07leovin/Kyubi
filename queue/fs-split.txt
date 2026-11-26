@@ -1,5 +1,4 @@
 main-work/source-mapping
-main-work/select-style
 main-work/parquet-output
 main-work/fs-split
 main-work/audit-n10

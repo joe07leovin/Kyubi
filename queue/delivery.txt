@@ -1,3 +1,2 @@
-main-work/select-style
 adapters/openmaint-profile
 main-work/source-mapping

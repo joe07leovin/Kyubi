@@ -39,3 +39,6 @@ AFFECTED RUN FAILED: base origin/main, 126 crates, head ccb3ec3f
 ## 2026-11-26 09:35 NEXT main-work/identity-verify ff4d3019
 error: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency --> crates/kyubi-front-door/src/oidc/mod.rs:237:14 No test panic was reported. Address the failure, merge current main and refile COMPLETE for a fresh check.
 AFFECTED RUN FAILED: base origin/main, 126 crates, head 3c07b83f
+
+## 2026-11-26 09:30 NEXT (reviewer)
+N15 passed but conflicts with main now: merge origin/main in, resolve, push, COMPLETE. Failed on the mini (fix first, details in ~/checkq/results on the mini): N10, N11, N14, N17 (clippy: field assignment after Default::default() in kyubi-gateway tests), N18, N19, identity-verify (clippy: deprecated fetch_update in kyubi-front-door, use try_update), identity-code-flow. Run cargo clippy --all-targets -D warnings locally before COMPLETE.

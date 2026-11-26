@@ -1,5 +1,4 @@
 # UX branches found unpushed on the laptop 2026-11-26, backed up and queued by the reviewer
-main-work/ux-ask-retry
 main-work/ux-panels
 main-work/ux-catalogue-reach
 main-work/ux-durations
