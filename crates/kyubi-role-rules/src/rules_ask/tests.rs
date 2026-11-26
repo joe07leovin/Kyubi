@@ -851,3 +851,61 @@ async fn the_next_try_gets_the_checkers_exact_reason() {
         Some("The rule failed Kyubi's check: /result: \"alarm\" is a required property")
     );
 }
+
+/// Recorded provider for the simulator: the checked document still goes through Ask's
+/// schema, language, unit, expression and site checks.
+pub(crate) async fn tank_draft(
+    sentence: &str,
+    id: &str,
+    trigger: Value,
+    condition: &str,
+) -> anyhow::Result<Vec<u8>> {
+    let limits = limits();
+    let tank = Thing {
+        names: vec!["TK-201".into()],
+        kind: "tank".into(),
+        readings: vec![Reading {
+            kind: "tank".into(),
+            path: vec![],
+            measure: "temperature".into(),
+            sort: "reading".into(),
+            unit: "Cel".into(),
+        }],
+        relations: vec![],
+    };
+    let slice = select(
+        sentence,
+        &[tank],
+        &Default::default(),
+        BTreeSet::new(),
+        BTreeSet::new(),
+        &limits,
+    )?;
+    let mut reply = answer();
+    let rule = &mut reply["rule"];
+    rule["id"] = json!(id);
+    rule["about"] = json!(sentence);
+    rule["scope"] = json!({"for_each":{"kind":"tank"}});
+    rule["inputs"] = json!({"input_1":{"of":"this","measure":"temperature","unit":"Cel","sort":"reading","quality":"good","hold_up_to":"10s"}});
+    rule["when"] = json!([trigger]);
+    rule["result"] = json!({"name":id,"kind":"event","condition":condition});
+    rule["tests"] = json!(format!("rules/{id}.test.yaml"));
+    reply["tests"] = json!([{"name":"warm","inputs":{"input_1":[85]},"expected":true}]);
+    let provider = Recorded::new(vec![Ok(reply.to_string())]);
+    Ok(draft_one(&provider, &slice, sentence, &limits, &pack())
+        .await?
+        .rule
+        .canonical_yaml()?)
+}
+
+#[tokio::test]
+async fn an_edge_expression_cannot_read_an_unapproved_site_setting() {
+    let answer = tank_draft(
+        "Flag TK-201 when its temperature rises",
+        "edge",
+        json!({"on_rise":"input_1 > settings.private"}),
+        "true",
+    )
+    .await;
+    assert!(answer.is_err());
+}
