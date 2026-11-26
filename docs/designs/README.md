@@ -39,3 +39,4 @@ Engine designs (technical, read with the lane brief named inside each):
 
 Records of how each was made: tasks/lanes/ui-mockup.md, tasks/lanes/ui-onboarding.md.
 The working web screen is built in phase 2, after the front door is connected to the engine.
+| icons/ (sato.svg, hashi.svg, preview) | Place icons: Sato (a site's Kyubi, two houses with swept roofs) and Hashi (multi-site bridge, formerly Nexo); outline, 1.5 stroke, 24 grid, for components/Icon.tsx | 2026-11-26 | Approved |

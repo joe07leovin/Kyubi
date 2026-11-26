@@ -226,3 +226,63 @@ fn the_named_line_and_the_published_topic_agree() {
         }
     }
 }
+
+/// ONT-001 is the one source of machine kinds and measures: a pack's card only names them. Every
+/// shipped card's machine types and measures are ONT-001 words; anything else is refused here.
+#[test]
+fn every_card_names_only_ont_001_kinds_and_measures() {
+    let dictionary = kyubi_context::dictionary_pack::Dictionary::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/dictionary"),
+        &["ONT-001".into()],
+        LIMIT,
+    )
+    .unwrap();
+    let ontology = &dictionary.ontology;
+    let mut cards = 0;
+    let mut unknown = Vec::new();
+    for entry in std::fs::read_dir(shipped()).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|x| x != "toml") {
+            continue;
+        }
+        let pack: toml::Value = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let Some(card) = pack.get("card") else {
+            continue;
+        };
+        cards += 1;
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let types: Vec<&str> = card
+            .get("machine_types")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        for kind in &types {
+            if !ontology.has_class(kind) {
+                unknown.push(format!("{name}: machine type {kind}"));
+            }
+        }
+        if let Some(measures) = card.get("measures").and_then(toml::Value::as_table) {
+            for (kind, list) in measures {
+                if !types.contains(&kind.as_str()) {
+                    unknown.push(format!(
+                        "{name}: measures for {kind}, not one of its machine types"
+                    ));
+                }
+                for m in list
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(toml::Value::as_str)
+                {
+                    if !ontology.has_property(m) {
+                        unknown.push(format!("{name}: measure {m} of {kind}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(cards >= 4, "{cards} cards");
+    assert!(unknown.is_empty(), "not ONT-001 words: {unknown:#?}");
+}
