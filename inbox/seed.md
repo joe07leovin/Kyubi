@@ -157,3 +157,6 @@ The fixture-only candidate is 8523e4cc. The second ref runs the six original fet
 
 ## 2026-11-26 18:38 START main-work/fetch-test-server bcbdfab5 and proof/fetch-test-server-50 c27d6e1c
 Preserved the TLS handshake regression separately from the HTTP trace: the insecure source must reach no socket; the timed-out TLS handshake must reach one. Local all-target Clippy and formatting passed. Queue order remains fixture, then verification-only ref. The previous mini batch is still running.
+
+## 2026-11-26 19:01 START proof/fetch-test-server-50 6b9a55f7 verification only
+The fixture-only head bcbdfab5 is running on the mini. The proof hook now merges cleanly with both queued audit branches. The matched six-test cohorts include the signed-release and header/body-stall cases called out at 18:50. N13 stays parked. Awaiting measured before/after results.
