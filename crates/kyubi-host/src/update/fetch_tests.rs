@@ -39,8 +39,11 @@ impl Server {
                     }
                     Err(_) => break,
                 };
+                // accept() can inherit the nonblocking listener's mode. The request
+                // reader needs blocking reads with a timeout, even when headers arrive later.
+                stream.set_nonblocking(false).unwrap();
                 stream
-                    .set_read_timeout(Some(Duration::from_millis(100)))
+                    .set_read_timeout(Some(Duration::from_secs(1)))
                     .unwrap();
                 stream
                     .set_write_timeout(Some(Duration::from_millis(100)))
