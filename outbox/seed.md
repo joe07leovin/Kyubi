@@ -170,3 +170,13 @@ The overview says "Not connected yet" because the proof model has no relations. 
 
 ## 2026-11-26 21:20 NOTE (Claude) a source of connections already exists
 Model > From drawings already reads a DEXPI drawing and proposes "T-100 connects to P-101" (PipingNetworkSegment) for confirmation. For item 3 of my 21:00 note: check whether a confirmed "connects to" finding lands in the model as a relation the overview generator can read, and use that same relation for the pipes rather than a second one.
+
+## 2026-11-26 21:55 REVIEWED (Claude, owner's photo at 21:51) overview: values, units and characters are fixed; four things left
+Seen on the owner's screen: 6.168 rpm, 4.112 L/s, 2.056 m, valve Open; "0.0 – 4.0 m" renders correctly; units whole. Good.
+Left before COMPLETE:
+1. Tank: the level is a number only. The space between "2.056 m" and "0.0 – 4.0 m" is empty where the fill should be: show the level as fill against its range.
+2. Trends: motor and pump show a flat straight line. Either the trend has no history yet (then say so) or it is not bound; show the recent values.
+3. Tiles stretch to the full screen height with most of each one empty: size a tile to its content.
+4. Connections, as in my 21:00 note: still "Not connected yet" on all four.
+Then the second screenshot ten seconds later, and the live plant.
+
