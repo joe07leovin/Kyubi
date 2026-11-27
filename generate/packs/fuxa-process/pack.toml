@@ -23,6 +23,7 @@ broker = "mqtt://127.0.0.1:1883"
 root = "kokonoe"
 suffix = "state"
 field = "value"
+timestamp = "sourceTime"
 [values.connections.drives]
 width = "2"
 [values.connections.feeds]
@@ -54,5 +55,10 @@ out = "site.json"
 template = "project.sql"
 out = "project.sql"
 
+[[file]]
+template = "freshness.js"
+out = "freshness.js"
+
 [integers]
+stale_seconds = 15
 drawing_span = 640

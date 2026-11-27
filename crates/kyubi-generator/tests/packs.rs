@@ -1020,6 +1020,74 @@ fn perspective_menu_and_process_view_share_display_names_without_changing_instan
 }
 
 #[test]
+fn filed_points_reach_both_viewers_without_moving_an_unchanged_machine() {
+    use kyubi_generator::views::DrawingPoint;
+    let a = "area/a";
+    let b = "area/b";
+    let mut model = Views::new(
+        demo().site,
+        vec![
+            signal(a, "speed", "Speed", "f64be", "rpm", None),
+            signal(b, "level", "Level", "f64be", "m", Some((0., 4.))),
+        ],
+        vec![],
+    )
+    .with_kinds(
+        &[(a.into(), "motor".into()), (b.into(), "tank".into())]
+            .into_iter()
+            .collect(),
+    )
+    .with_relations(vec![(a.into(), b.into(), "feeds".into())]);
+    model.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let point = |x, y| DrawingPoint {
+        frame: ("version".into(), "drawing".into()),
+        size: [100, 100],
+        offset: [x, y],
+    };
+    model.drawing_points.insert(a.into(), point(10, 20));
+    model.drawing_points.insert(b.into(), point(30, 40));
+    for move_b in [false, true] {
+        if move_b {
+            model.drawing_points.insert(b.into(), point(30, 50));
+        }
+        let (_, fuxa) = pack("fuxa-process").generate(&model, 1, limits()).unwrap();
+        let svg = fuxa
+            .iter()
+            .find(|(path, _)| path.ends_with("/area.svg"))
+            .unwrap();
+        let svg = std::str::from_utf8(&svg.1).unwrap();
+        assert!(svg.contains("translate(99 163)"));
+        assert!(svg.contains(if move_b {
+            "translate(227 355)"
+        } else {
+            "translate(227 291)"
+        }));
+        assert!(!svg.contains("Automatic layout"));
+        let (_, perspective) = pack("perspective-site-project")
+            .generate(&model, 1, limits())
+            .unwrap();
+        let canvas = perspective
+            .iter()
+            .find(|(path, _)| path.ends_with("processCanvas/view.json"))
+            .unwrap();
+        let canvas: serde_json::Value = serde_json::from_slice(&canvas.1).unwrap();
+        let nodes = canvas["root"]["children"][0]["children"]
+            .as_array()
+            .unwrap();
+        let position = |owner: &str| {
+            nodes
+                .iter()
+                .find(|n| n["meta"]["name"] == "Equipment" && n["custom"]["owner"] == owner)
+                .unwrap()["position"]
+                .clone()
+        };
+        assert_eq!(position(a)["x"], 106);
+        assert_eq!(position(a)["y"], 170);
+        assert_eq!(position(b)["y"], if move_b { 362 } else { 298 });
+    }
+}
+
+#[test]
 fn fifth_machine_on_a_branch_gets_its_own_column_and_pipe_from_the_pump() {
     let assets = [
         ("transfer/drive", "motor"),

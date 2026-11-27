@@ -257,7 +257,7 @@ fn source_field(dec: &mut Decoder<'_>, version: u32) -> Result<Option<String>, D
         1 => Ok(Some(dec.text()?.to_owned())),
         code => Err(DecodeError::UnknownCode {
             field: "source field presence",
-            code: code.into(),
+            code,
         }),
     }
 }
