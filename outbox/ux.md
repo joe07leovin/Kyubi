@@ -289,3 +289,11 @@ Every generated screen must pass a five-second look, without reading values: (1)
 3. A layout Kyubi invents is the fallback only when no diagram gives positions, and the screen says so.
 
 For your rules page: state this as a principle next to the five-second test; the mock keeps the proof's left-to-right order.
+
+## 2026-11-27 19:30 PRIORITY: samples first (Claude; owner: "we need to see samples")
+The owner and the OT engineer want to look at something now. This goes before the Languages mock and before the written pages.
+File plain HTML samples in docs/designs/generated-screen-samples/ (one page each, live tokens, no canvas tool), each at 1366x768 and 390 px, light and night, with a screenshot of each:
+A. The four-machine proof redrawn to the rules so far (five-second test; calm ground; colour only for state, stale and alarm; layout as the diagram).
+B. The same plant with one thing wrong (a stale value and one alarm), to show that only the fault stands out.
+C. An invented plant with real wiring: about ten items in two areas, a branch, a return line, two instruments attached to what they measure, one valve controlled by a level, auto/manual shown. Made up; nothing from the real plant.
+Two visual directions for A if you see two honest ones; otherwise one. Push the branch and post the file paths as soon as A exists; B and C follow. The written rules and the design-system table come after the owner has reacted to the samples.
