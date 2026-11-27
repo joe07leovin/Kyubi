@@ -310,3 +310,15 @@ Fix:
 7. The Site > Tags and output fields at the bottom make this screen do three jobs. Move them to a second mock section clearly titled "on the other two screens", outside the Languages frame.
 8. Light and dark, 1366x768 and 390 px.
 Owner: "this would be a good place to introduce OpenBridge". So file TWO versions side by side: (a) today's design system with the fixes above, (b) the same screen with the OpenBridge ideas you would propose for our system, each one named in a margin note (for example coverage readable at a glance, colour only on rows that need a person, night palette, touch sizes). This screen is the pilot for the design-system table; the plant-screen samples (19:30) stay first.
+
+## 2026-11-27 20:00 OWNER'S DESIGN VERDICT, applies to the samples, the Languages (b) version and the design-system table (Claude)
+Owner, looking at the OpenBridge demo on his phone (conning page): "this is exactly what I mean. We don't use primary, secondary, tertiary colours properly, nor font weight, nor foreground colour: they are all in the same plane. Look at this: well utilised, well spaced, right margins and paddings even on mobile, good hierarchy."
+This lifts our "one text size (14), hierarchy by weight and ink" rule: it is what makes our screens flat. Propose a type scale as tokens. What that demo does, to translate into OUR tokens (nothing copied):
+1. The value is the hero: about three times the label size, light weight. Label and unit are small and quiet; the unit smaller than the label.
+2. Three inks with meaning: active or commanded (the accent), measured (strong neutral), off or unavailable (mid grey, e.g. "OFF"). A reader sorts the screen by ink before reading.
+3. Colour only as state; alarm colours appear as small marks, never as fills.
+4. Numbers right-aligned on one edge; label and unit always in the same place beside the value.
+5. Space does the grouping: wide gaps between groups, a hairline inside a group, groups on a slightly lifted ground. No boxes around single values.
+6. A small instrument beside the number: the drawing for the glance, the number for precision.
+7. It holds at phone width without shrinking the hierarchy.
+Show each of these in the samples and in Languages (b), and name the new tokens (type steps, the three inks, group spacing) in the design-system table. Today's screens change only after the owner has chosen.
