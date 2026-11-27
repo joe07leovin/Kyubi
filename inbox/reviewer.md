@@ -383,3 +383,9 @@ Mirrored queued heads and checked the individual Hashi result and first-attempt 
 
 ## 2026-11-27 05:22 COMPLETE main-work/hashi-cross-site-rule d6c5a830
 Held after exit=1 in native-webhook typed_readings, outside the branch diff. Sent fs-split the first test, panic and main-fault classification. An exact-head retry is underway.
+
+## 2026-11-27 05:42 START queue review
+Checked the exact-head retry, base and manifest changes for the cross-site rule.
+
+## 2026-11-27 05:42 COMPLETE main-work/hashi-cross-site-rule d6c5a830
+Merged as d86d89c1 onto 3245a5e6 after the individual retry passed 128 affected crates, including the installed-limit regression. The two earlier webhook failures did not recur. The new dependencies are existing workspace crates. Removed the branch from the queues.
