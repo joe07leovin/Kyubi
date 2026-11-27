@@ -23,7 +23,7 @@ impl Ports {
         let units = crate::front_door_learning::units(&prepared.rows, prepared.ontology.units());
         self.reads
             .with_learning(|learning| {
-                crate::front_door_learning::view(&learning.engine.look(), &units)
+                crate::front_door_learning::view(&learning.engine.look(), &units, &prepared.rows)
             })
             .ok_or(api::Error::Unavailable)
     }
@@ -36,6 +36,21 @@ impl Ports {
         }
         let id = change.candidate.id.as_str();
         match (change.resource, &change.change) {
+            (api::LearningResource::Pack, api::LearningChange::Answer { seq, .. }) => {
+                let sample = view
+                    .packs
+                    .iter()
+                    .find(|p| p.id == id)
+                    .into_iter()
+                    .flat_map(|p| &p.ranges)
+                    .filter_map(|r| r.display.as_ref())
+                    .flat_map(|d| &d.outside)
+                    .find(|s| s.seq == *seq)
+                    .ok_or(api::Error::NotFound)?;
+                if sample.fault.is_some() {
+                    return Err(api::Error::Conflict);
+                }
+            }
             (api::LearningResource::Pack, api::LearningChange::Train {}) => {
                 let pack = view
                     .packs
@@ -103,6 +118,9 @@ impl Ports {
                     .reads
                     .with_learning(|learning| {
                         match change.change {
+                            api::LearningChange::Answer { seq, fault } => {
+                                learning.engine.answer(id, seq, fault, person, now)
+                            }
                             api::LearningChange::Train {} => {
                                 learning.engine.train(id, now).map(|_| ())
                             }

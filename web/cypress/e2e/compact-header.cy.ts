@@ -56,7 +56,7 @@ describe('Shared compact header', () => {
       cy.get(ready).first().should('be.visible');
 
       if (name === 'learning') {
-        cy.get('.learning-detail tbody tr').each(($row) => {
+        cy.contains('.learning-detail table caption', en.learning.ranges).closest('table').find('tbody tr').each(($row) => {
           const cells = $row.find('td');
           expect(cells.eq(1).text()).to.match(/^(Stopped|Running)$/);
           for (const index of [2, 3]) { expect(cells.eq(index).text()).to.match(/ (Hz|A)$/); }
@@ -65,9 +65,43 @@ describe('Shared compact header', () => {
       }
       capture(name);
       if (name === 'learning') {
-        cy.contains('button', en.learning.outsideOf(3)).click();
-        cy.get(`section[aria-label="${en.learning.outsideTitle}"] li`).should('have.length', 3);
+        cy.get(`section[aria-label="${en.learning.outsideTitle}"] tbody tr`).should('have.length', 3);
         capture('learning-outside');
+      }
+    });
+  }
+  for (const theme of ['light', 'dark']) {
+    it(`opens outside-normal readings in the ${theme} Learning screen`, () => {
+      cy.viewport(1366, 768);
+      login('/#/settings');
+      cy.contains('button', theme === 'dark' ? en.settings.dark : en.settings.light).click();
+      cy.get('nav a[href="#/learning"]').click();
+      cy.get('html').should('have.attr', 'data-theme', theme);
+      cy.contains('button', en.learning.fault).should('be.visible');
+      cy.contains('button', en.learning.noFault).should('be.visible');
+      cy.document().then((doc) => doc.fonts.ready);
+      cy.get('.learning-detail').closest('main').scrollTo('top', { ensureScrollable: false });
+      cy.scrollTo('top', { ensureScrollable: false });
+      cy.get('.learning-detail h2').first().should((heading) => {
+        const bar = heading[0].ownerDocument.querySelector('.top-bar');
+        expect(heading[0].getBoundingClientRect().top).to.be.at.least(bar?.getBoundingClientRect().bottom ?? 0);
+      });
+      cy.screenshot(`learning-screen.built-1366x768-${theme}`, { capture: 'viewport', overwrite: true });
+      cy.get('nav a[href="#/decisions"]').click();
+      cy.contains('.view-tabs button', en.decisions.kinds.learning).click();
+      cy.contains('button', en.learning.noFault).should('be.visible');
+      if (theme === 'dark') {
+        cy.contains('tbody tr', 'VSD-1').within(() => {
+          cy.contains('button', en.learning.noFault).click();
+        });
+        cy.contains('[role="status"]', en.learning.answerSaved).should('be.visible');
+        cy.get('nav a[href="#/learning"]').click();
+        cy.contains('tbody tr', 'VSD-1').within(() => {
+          cy.contains('span', en.learning.noFault).should('be.visible');
+          cy.contains('button', en.learning.trend).click();
+
+        });
+        cy.get('.detail-row iframe').should('be.visible');
       }
     });
   }

@@ -38,6 +38,18 @@ impl Stats {
         self.high = self.high.max(value);
     }
 
+    /// Score a labelled reading without including that reading in the fitted band.
+    pub fn outside_without(&self, value: f64, spreads: f64, warm_up: u64) -> Option<bool> {
+        let n = self.count.checked_sub(1)?;
+        if n < warm_up || n < 2 {
+            return None;
+        }
+        let mean = self.mean - (value - self.mean) / n as f64;
+        let m2 = (self.m2 - (value - self.mean) * (value - mean)).max(0.0);
+        let spread = (m2 / (n - 1) as f64).sqrt().max(f64::EPSILON);
+        Some((value - mean).abs() > spreads * spread)
+    }
+
     /// The spread (sample standard deviation); zero below two readings.
     pub fn spread(&self) -> f64 {
         if self.count < 2 {
