@@ -359,3 +359,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base origin/main, 75 crates, head adb8b1e0
 - Verified the retained mini log: round 43/50, with_encryption_at_rest_the_webhook_still_carries_values, typed_readings.rs:162:35, called Result::unwrap() on an Err value: Protocol. Both sibling cases passed. That log does not distinguish transport failure from an HTTP refusal.
 - Queued diagnostics on current main. On failure they capture the transport error or HTTP status, fixture endpoint, how many bodies reached the route, and macOS socket state. Same 50-round test and deadlines.
+
+## 2026-11-27 START main-work/webhook-birth-race 9828c222 — client connection setup
+- AFFECTED RUN FAILED: base origin/main, 5 crates, head a0c79546
+- Mini round 2/50: both failing cases reported macOS errno 49 on TCP connect to the shared listener (127.0.0.1:64212). Their routes had received 0/4 bodies, both in plaintext delivery. No HTTP refusal was recorded. The socket-state count was empty and does not establish port exhaustion.
+- Candidate 9828c222 lets each test client establish its connection before the next starts. The receiver signals on its first request; the rest of each batch can overlap. Original delivery calls, checks, deadlines and 50 fresh processes retained. Queued on the mini.
