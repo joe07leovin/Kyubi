@@ -23,24 +23,172 @@ pub(crate) fn decode_policy(body: &[u8]) -> Result<ConfigurationPolicy, Configur
             policy.validate()?;
             Ok(policy)
         }
-        Err(_) if obsolete(body) => Err(ConfigurationError::Obsolete),
-        Err(_) => Err(ConfigurationError::Invalid),
+        Err(_) => carried(body).map(|carried| carried.policy),
     }
 }
-/// A revision an earlier development layout wrote: every section it has is a current section,
-/// but some current section is missing. It is refused, never upgraded.
-fn obsolete(body: &[u8]) -> bool {
-    let Ok(serde_json::Value::Object(old)) = serde_json::from_slice(body) else {
-        return false;
+/// A revision an earlier version wrote, read in this version's layout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Carried {
+    /// Every stored value this version still names, the shipped default for the rest.
+    pub policy: ConfigurationPolicy,
+    /// Settings this version has and the stored revision did not: they took the default.
+    pub added: Vec<String>,
+    /// Settings the stored revision had and this version no longer has.
+    pub dropped: Vec<String>,
+}
+/// Carries a stored revision of an earlier layout into the current one, so an upgrade keeps a
+/// site's settings: each stored value whose setting still exists is kept, a setting the old
+/// layout did not have takes the shipped default, a setting that no longer exists is dropped
+/// and named. Refused, naming the setting, when a kept value is not valid here; nothing of a
+/// site's own choice is ever replaced by a default silently.
+pub(crate) fn carried(body: &[u8]) -> Result<Carried, ConfigurationError> {
+    use serde_json::Value;
+    // A key named twice is damage, not an earlier layout: one of the two values would win unseen.
+    if !unique_keys(body) {
+        return Err(ConfigurationError::Invalid);
+    }
+    let Ok(Value::Object(old)) = serde_json::from_slice::<Value>(body) else {
+        return Err(ConfigurationError::Invalid);
     };
-    let Some(serde_json::Value::Object(current)) = bootstrap_policy()
-        .ok()
-        .and_then(|policy| serde_json::to_value(policy).ok())
-    else {
-        return false;
+    let defaults =
+        serde_json::to_value(bootstrap_policy()?).map_err(|_| ConfigurationError::Invalid)?;
+    let mut kept = Vec::new();
+    let mut added = Vec::new();
+    let mut dropped = Vec::new();
+    leaves(
+        &Value::Object(old),
+        &defaults,
+        "",
+        &mut kept,
+        &mut added,
+        &mut dropped,
+    );
+    let fits = |candidate: &Value| {
+        serde_json::from_value::<ConfigurationPolicy>(candidate.clone())
+            .ok()
+            .is_some_and(|policy| policy.validate().is_ok())
     };
-    old.keys().all(|key| current.contains_key(key))
-        && current.keys().any(|key| !old.contains_key(key))
+    let mut merged = defaults.clone();
+    for (path, value) in &kept {
+        set(&mut merged, path, value.clone());
+    }
+    if !fits(&merged) {
+        // Name the stored value this version cannot take: the first that fails on its own.
+        for (path, value) in &kept {
+            let mut alone = defaults.clone();
+            set(&mut alone, path, value.clone());
+            if !fits(&alone) {
+                return Err(ConfigurationError::NotCarried {
+                    setting: path.clone(),
+                });
+            }
+        }
+        return Err(ConfigurationError::Invalid);
+    }
+    let policy: ConfigurationPolicy =
+        serde_json::from_value(merged).map_err(|_| ConfigurationError::Invalid)?;
+    policy.validate()?;
+    Ok(Carried {
+        policy,
+        added,
+        dropped,
+    })
+}
+/// Whether no object in `body` names a key twice.
+fn unique_keys(body: &[u8]) -> bool {
+    use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+    struct Unique;
+    impl<'de> DeserializeSeed<'de> for Unique {
+        type Value = ();
+        fn deserialize<D: Deserializer<'de>>(self, from: D) -> Result<(), D::Error> {
+            from.deserialize_any(Unique)
+        }
+    }
+    impl<'de> Visitor<'de> for Unique {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a JSON value")
+        }
+        fn visit_bool<E>(self, _: bool) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_i64<E>(self, _: i64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_u64<E>(self, _: u64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_f64<E>(self, _: f64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_str<E>(self, _: &str) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_unit<E>(self) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<(), A::Error> {
+            while items.next_element_seed(Unique)?.is_some() {}
+            Ok(())
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<(), A::Error> {
+            let mut seen = std::collections::BTreeSet::new();
+            while let Some(key) = fields.next_key::<String>()? {
+                if !seen.insert(key) {
+                    return Err(A::Error::custom("a key is named twice"));
+                }
+                fields.next_value_seed(Unique)?;
+            }
+            Ok(())
+        }
+    }
+    let mut from = serde_json::Deserializer::from_slice(body);
+    Unique.deserialize(&mut from).is_ok() && from.end().is_ok()
+}
+/// Walks stored and default settings together: stored leaves the defaults also name are kept,
+/// default leaves the stored revision lacks are added, stored leaves without a default are dropped.
+fn leaves(
+    old: &serde_json::Value,
+    defaults: &serde_json::Value,
+    path: &str,
+    kept: &mut Vec<(String, serde_json::Value)>,
+    added: &mut Vec<String>,
+    dropped: &mut Vec<String>,
+) {
+    use serde_json::Value;
+    let (Value::Object(old), Value::Object(defaults)) = (old, defaults) else {
+        kept.push((path.to_owned(), old.clone()));
+        return;
+    };
+    let join = |path: &str, key: &str| {
+        if path.is_empty() {
+            key.to_owned()
+        } else {
+            format!("{path}.{key}")
+        }
+    };
+    for (key, value) in old {
+        let child = join(path, key);
+        match defaults.get(key) {
+            Some(default) => leaves(value, default, &child, kept, added, dropped),
+            None => dropped.push(child),
+        }
+    }
+    for key in defaults.keys().filter(|key| !old.contains_key(*key)) {
+        added.push(join(path, key));
+    }
+}
+fn set(root: &mut serde_json::Value, path: &str, value: serde_json::Value) {
+    let mut at = root;
+    let mut parts = path.split('.').peekable();
+    while let Some(part) = parts.next() {
+        let Some(next) = at.get_mut(part) else { return };
+        if parts.peek().is_none() {
+            *next = value;
+            return;
+        }
+        at = next;
+    }
 }
 
 /// Apply a numeric candidate using the same typed policy validation as full documents.
@@ -253,6 +401,7 @@ impl Database {
             .map_err(error)?;
         }
         schema(&tx)?;
+        Self::carry(&tx, at)?;
         tx.commit().map_err(error)?;
         kyubi_fs::sync_dir(parent).map_err(|_| ConfigurationError::Unavailable)?;
         let value = Self { db };
@@ -271,6 +420,47 @@ impl Database {
         let value = Self { db };
         value.snapshot()?;
         Ok(value)
+    }
+    /// An upgrade keeps a site's settings: when the desired revision was written in an earlier
+    /// layout and carries into this one, the carried policy is stored as a new revision whose
+    /// parent is the old one (which stays, so the step can be read and undone). A revision that
+    /// does not carry is left untouched; reading it then says which setting stopped it.
+    fn carry(db: &Connection, at: TimestampMs) -> Result<(), ConfigurationError> {
+        let current: String = db
+            .query_row("SELECT digest FROM desired WHERE singleton=1", [], |r| {
+                r.get(0)
+            })
+            .map_err(error)?;
+        let body: Vec<u8> = db
+            .query_row(
+                "SELECT body FROM revisions WHERE digest=?",
+                params![current],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        if serde_json::from_slice::<ConfigurationPolicy>(&body).is_ok() {
+            return Ok(());
+        }
+        // Only a revision whose own hash still holds is carried: a damaged store is never
+        // repaired with defaults (reading it says it is invalid).
+        let Ok(old) = Self::load(db, &current) else {
+            return Ok(());
+        };
+        let parent = old.revision;
+        let by = ActorId::new("upgrade").map_err(|_| ConfigurationError::Invalid)?;
+        let body = serde_json::to_vec(&old.policy).map_err(|_| ConfigurationError::Invalid)?;
+        let revision = digest(Some(parent), &by, at, &body);
+        db.execute(
+            "INSERT INTO revisions VALUES (?,?,?,?,?)",
+            params![revision.to_string(), current, by.as_str(), at.get(), body],
+        )
+        .map_err(error)?;
+        db.execute(
+            "UPDATE desired SET digest=? WHERE singleton=1",
+            params![revision.to_string()],
+        )
+        .map_err(error)?;
+        Ok(())
     }
     fn load(db: &Connection, revision: &str) -> Result<ConfigurationSnapshot, ConfigurationError> {
         let size: i64 = db
@@ -425,44 +615,116 @@ impl ConfigurationRepository for Database {
 #[allow(clippy::unwrap_used)]
 mod obsolete_tests {
     use super::*;
-    /// Revisions written by development layouts 1 to 6 are refused with a clear cause.
+    /// Where a named setting sits, found in the shipped policy and never typed here.
+    fn section_of(current: &serde_json::Value, setting: &str) -> String {
+        current
+            .as_object()
+            .unwrap()
+            .iter()
+            .find(|(_, fields)| fields.get(setting).is_some())
+            .map(|(section, _)| section.clone())
+            .unwrap()
+    }
+    /// An upgrade keeps a site's settings: a revision an earlier layout wrote is carried into
+    /// this one, value by value, and a value that cannot be is named.
     #[test]
-    fn earlier_development_revisions_are_refused_not_upgraded() {
-        let mut old: Vec<Vec<u8>> = [
+    fn earlier_revisions_are_carried_into_this_layout_and_a_value_that_cannot_be_is_named() {
+        let shipped = bootstrap_policy().unwrap();
+        let current = serde_json::to_value(shipped).unwrap();
+        // A whole section the older layout did not have yet: the shipped defaults.
+        for missing in ["inspection", "packages", "fault_controls"] {
+            let mut body = current.clone();
+            body.as_object_mut().unwrap().remove(missing);
+            let got = carried(&serde_json::to_vec(&body).unwrap()).unwrap();
+            assert_eq!(got.policy, shipped);
+            assert_eq!(got.added, [missing.to_owned()]);
+            assert!(got.dropped.is_empty());
+        }
+        // One setting added inside a section (what stopped the first real upgrade), while the
+        // site's own value elsewhere is kept, and a setting that no longer exists is dropped.
+        let queue = section_of(&current, "live_queue");
+        let was = current[&queue]["live_queue"].as_u64().unwrap();
+        let (grown, new_setting) = current
+            .as_object()
+            .unwrap()
+            .iter()
+            .find_map(|(section, fields)| {
+                let name = fields.as_object()?.keys().find(|k| *k != "live_queue")?;
+                (section != &queue).then(|| (section.clone(), name.clone()))
+            })
+            .unwrap();
+        let mut body = current.clone();
+        body[&queue]["live_queue"] = serde_json::json!(was * 2);
+        body[&grown].as_object_mut().unwrap().remove(&new_setting);
+        body[&grown]["gone_setting"] = serde_json::json!(1);
+        let got = carried(&serde_json::to_vec(&body).unwrap()).unwrap();
+        let after = serde_json::to_value(got.policy).unwrap();
+        assert_eq!(after[&queue]["live_queue"], serde_json::json!(was * 2));
+        assert_eq!(after[&grown][&new_setting], current[&grown][&new_setting]);
+        assert_eq!(got.added, [format!("{grown}.{new_setting}")]);
+        assert_eq!(got.dropped, [format!("{grown}.gone_setting")]);
+        // A stored value this version cannot take is named; nothing is replaced silently.
+        let mut bad = body.clone();
+        bad[&queue]["live_queue"] = serde_json::json!("many");
+        assert_eq!(
+            carried(&serde_json::to_vec(&bad).unwrap()),
+            Err(ConfigurationError::NotCarried {
+                setting: format!("{queue}.live_queue")
+            })
+        );
+        // Every layout this project ever wrote either carries or names what stops it.
+        for old in [
             &include_bytes!("../tests/fixtures/policy-v1.json")[..],
             &include_bytes!("../tests/fixtures/policy-v2.json")[..],
             &include_bytes!("../tests/fixtures/policy-v3.json")[..],
             &include_bytes!("../tests/fixtures/policy-v4.json")[..],
-        ]
-        .map(<[u8]>::to_vec)
-        .into();
-        let current = serde_json::to_value(bootstrap_policy().unwrap()).unwrap();
-        for missing in ["inspection", "packages", "fault_controls"] {
-            let mut body = current.clone();
-            body.as_object_mut().unwrap().remove(missing);
-            old.push(serde_json::to_vec(&body).unwrap());
+        ] {
+            match carried(old) {
+                Ok(got) => got.policy.validate().unwrap(),
+                Err(ConfigurationError::NotCarried { setting }) => assert!(!setting.is_empty()),
+                Err(other) => panic!("an old layout gave no cause: {other:?}"),
+            }
         }
-        for body in &old {
-            assert_eq!(decode_policy(body), Err(ConfigurationError::Obsolete));
-        }
+        // The store: read-only readers are served the carried policy; the next open that may
+        // write stores it as a new revision on top of the old one, which stays.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.db");
-        let db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
-        let first = db.snapshot().unwrap();
-        let hash = digest(None, &first.by, first.at, &old[3]);
-        db.db
-            .execute(
-                "UPDATE revisions SET digest=?,body=?",
-                params![hash.to_string(), old[3]],
-            )
+        let old_body = serde_json::to_vec(&body).unwrap();
+        let hash = {
+            let db = Database::open(&path, shipped, TimestampMs::new(1)).unwrap();
+            let first = db.snapshot().unwrap();
+            let hash = digest(None, &first.by, first.at, &old_body);
+            db.db
+                .execute(
+                    "UPDATE revisions SET digest=?,body=?",
+                    params![hash.to_string(), old_body],
+                )
+                .unwrap();
+            db.db
+                .execute("UPDATE desired SET digest=?", params![hash.to_string()])
+                .unwrap();
+            hash
+        };
+        let read = Database::read(&path).unwrap().snapshot().unwrap();
+        assert_eq!(read.revision, hash);
+        assert_eq!(serde_json::to_value(read.policy).unwrap(), after);
+        let opened = Database::open(&path, shipped, TimestampMs::new(2)).unwrap();
+        let now = opened.snapshot().unwrap();
+        assert_eq!(now.parent, Some(hash));
+        assert_eq!(now.by.as_str(), "upgrade");
+        assert_eq!(serde_json::to_value(now.policy).unwrap(), after);
+        let history = opened
+            .history(now.revision, std::num::NonZeroUsize::new(8).unwrap())
             .unwrap();
-        db.db
-            .execute("UPDATE desired SET digest=?", params![hash.to_string()])
-            .unwrap();
-        assert_eq!(db.snapshot(), Err(ConfigurationError::Obsolete));
+        assert_eq!(history.len(), 2);
+        // Opened again: nothing more to carry, no further revision.
+        drop(opened);
+        let again = Database::open(&path, shipped, TimestampMs::new(3)).unwrap();
+        assert_eq!(again.snapshot().unwrap().revision, now.revision);
     }
     #[test]
-    fn current_revisions_still_decode_and_unknown_or_duplicate_ones_are_invalid() {
+    fn current_revisions_still_decode_a_duplicate_is_invalid_and_an_unknown_setting_is_dropped_by_name()
+     {
         let policy = bootstrap_policy().unwrap();
         let modern = serde_json::to_string(&policy).unwrap();
         assert_eq!(decode_policy(modern.as_bytes()), Ok(policy));
@@ -480,10 +742,11 @@ mod obsolete_tests {
             .as_object_mut()
             .unwrap()
             .insert("unknown_packages".into(), serde_json::json!({}));
-        assert_eq!(
-            decode_policy(&serde_json::to_vec(&unknown).unwrap()),
-            Err(ConfigurationError::Invalid)
-        );
+        // A setting this version does not have (a later or an earlier one did): dropped, by name.
+        let got = carried(&serde_json::to_vec(&unknown).unwrap()).unwrap();
+        assert_eq!(got.policy, policy);
+        assert_eq!(got.dropped, ["unknown_packages".to_owned()]);
+        assert!(got.added.is_empty());
     }
 }
 
