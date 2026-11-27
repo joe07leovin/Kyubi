@@ -336,3 +336,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-27 START main-work/webhook-birth-race backlog review
 - Sizing each receiver for its single serial webhook client and rerunning the same concurrent proof.
+
+## 2026-11-27 START main-work/webhook-birth-race 32717f92 — replacement proof
+- Each receiver now admits the single client that delivers its readings serially. The port allocation lock still covers listen. Queued the new head for 50 rounds on the mini.
