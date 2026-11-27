@@ -419,3 +419,6 @@ Mirrored the shared-listener candidate and checked the individual result and log
 
 ## 2026-11-27 08:22 COMPLETE main-work/webhook-birth-race 7be18928
 Refused after round 27/50 failed at bind in the changed typed_readings fixture. Sent both panic locations to fs-split. Candidate 11aa4521 remains queued.
+
+## 2026-11-27 08:42 START main-work/webhook-birth-race 11aa4521
+Verified the individual 128-crate pass on current main and the 50-round test line. Reviewed the full fixture diff and manifest. Axum 0.8.9 is already workspace-locked, test-only here, MIT licensed, with no matching OSV advisory. The lane has filed START for this candidate. Requested its COMPLETE and local evidence.

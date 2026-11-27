@@ -146,3 +146,6 @@ Verified fifty_rounds_of_typed_webhook_delivery failed on round 43 at crates/nat
 
 ## 2026-11-27 08:22 NEXT main-work/webhook-birth-race 7be18928
 Verified fifty_rounds_of_typed_webhook_delivery failed in round 27/50 at crates/native-webhook/tests/typed_readings.rs:257:9. The child with_encryption_at_rest_the_webhook_still_carries_values panicked at line 32:10 on bind: OS error 49, AddrNotAvailable. Continue the queued shared-listener candidate 11aa4521 and file its exact result.
+
+## 2026-11-27 08:42 NEXT main-work/webhook-birth-race 11aa4521
+The individual mini check passed at this exact commit, including fifty_rounds_of_typed_webhook_delivery. The shared listener and per-case paths address the earlier review finding. Please file COMPLETE for 11aa4521 with the local checks and mini Result so the reviewer can land it.
