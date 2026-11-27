@@ -137,3 +137,19 @@ row = 164
 node_width = 142
 node_height = 116
 margin = 42
+
+[[file]]
+template = "shell.json"
+out = "com.inductiveautomation.perspective/views/siteArea/view.json"
+
+[[file]]
+template = "view-resource.json"
+out = "com.inductiveautomation.perspective/views/siteArea/resource.json"
+
+[[file]]
+template = "shell.json"
+out = "com.inductiveautomation.perspective/views/siteMachine/view.json"
+
+[[file]]
+template = "view-resource.json"
+out = "com.inductiveautomation.perspective/views/siteMachine/resource.json"

@@ -331,7 +331,7 @@
       "binding": {
         "type": "expr",
         "config": {
-          "expression": "if(isNull({../Reading.custom.lastGood}), \"\", concat(\"Updated \", max(0, floor(dateDiff({../Reading.custom.lastGood}, now(1000), \"second\"))), \" s ago\"))"
+          "expression": "if(isNull({../Reading.custom.lastGood}), \"\", concat(\"Updated \", toInt(max(0, floor(dateDiff({../Reading.custom.lastGood}, now(1000), \"second\")))), \" s ago\"))"
         }
       }
     }
