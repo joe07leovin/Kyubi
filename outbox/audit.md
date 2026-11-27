@@ -87,3 +87,6 @@ Proof accepted and the mini passed. Not merged because the new selector refuses 
 
 ## 2026-11-27 11:50 MERGED (Claude) main-work/audit-n15 a4b8d46e
 On main. Re-tested on trial merges with kind-proposals, site-tags, learning-screen and second-scada: none refused. Removed from the queue. Next in your list: N16, N19, N18, identity-verify, identity-code-flow, n06-job-admission, advisories; two in the queue at a time.
+
+## 2026-11-27 14:22 NEXT main-work/audit-n16 e0ba3455
+The two-crate mini run passed. In backend.rs, dropping Running clears current even if a caller still owns the Arc<Ports> returned by ports(). Backend::open then sees an empty slot and calls Ports::start again while the previous workers are still live. The lifecycle test retains exactly such an Arc across stop, then drops it before trying another start. Track retired ports until their last borrower releases them, while refusing new attachments after stop. Test a restart with the old Arc retained, then a successful restart after release.

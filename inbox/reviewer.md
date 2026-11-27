@@ -473,3 +473,15 @@ Checked mini results and manifests for the newly passing Site Tags and Learning 
 
 ## 2026-11-27 14:02 COMPLETE main-work/kind-proposals 80d6996a
 Refused after the shared webhook test failed on round 40/50. Referred the recurring main fault to fs-split and UX. Site Tags 5318c3a9 and Learning 9a7d1af5 have individual passes. Hold for the filed screenshot and owner review workflow.
+
+## 2026-11-27 14:22 START queue review
+Mirrored queued refs and verified individual passes, diff statistics and manifests. No manifests changed in the three current candidates.
+
+## 2026-11-27 14:22 COMPLETE main-work/audit-n16 e0ba3455
+Held after the two-crate pass. A backend stop clears its ownership slot before all HTTP borrowers have released the prior ports; the restart guard then permits a second startup. Sent the lifecycle case to audit.
+
+## 2026-11-27 14:22 COMPLETE main-work/second-scada 00efe4b9
+Held after the three-crate pass and filed live proof. The importer's hardcoded 32/33-character directory slicing couples page and artwork lookup to the present generator path width. Sent the location and requested regression to seed.
+
+## 2026-11-27 14:22 NOTE main-work/learning-screen b538d9cf
+Verified the final screenshot-bearing head passed 18 affected crates. Awaiting owner comparison.

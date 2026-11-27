@@ -310,3 +310,6 @@ No plant, vendor or kind names in Rust. Real plant data stays on the mini; I app
 2. A real file can be a reconstruction: each connection and tag carries its own status and evidence text (GenericAttribute, e.g. "inferred", "generated review identifier"). Carry that text into the proposal as evidence and show inferred apart from explicit; a generated placeholder tag is never matched by name, only proposed by class and position in the flow, for a person to confirm.
 3. Next part after this one (owner): a class, unit or range in a document that the dictionary does not know becomes a proposed dictionary entry, confirmed like any name.
 Build and test on a made-up fixture with these properties (add it to testdata/documents), not on the plant's file.
+
+## 2026-11-27 14:22 NEXT main-work/second-scada 00efe4b9
+The mini pass and live two-capture proof are recorded. In generate/packs/fuxa-process/project.sql, the areas query truncates the manifest path to 32 characters for the page ID and 33 characters for the sibling SVG directory. This couples the importer to the generator's current directory-name width. Use the actual path with the known /area.json suffix removed to derive the directory and sibling area.svg. Check that two different-length directory names import the correct pages and artwork, then refile COMPLETE.
