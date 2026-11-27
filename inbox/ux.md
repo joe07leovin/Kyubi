@@ -272,3 +272,9 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## START main-work/add-source-repeat
 - Reproducing the Sources chooser with one installed package among 30 distinct packages; the stale-captures run remains independent.
+
+## COMPLETE main-work/add-source-repeat b704a6ad
+- Reproduced repeat MQTT cards with one installed package, 29 other catalogue entries and repeated upgrade pins.
+- Setup lists eligible bundled packages and installed releases once; searching or selecting a suggestion opens the corresponding card only.
+- Merged current main 7cc58710. Local typecheck, lint and 43 focused Vitest cases passed.
+- Queued on the mini; the Cypress door fixture checks 30 cards by count, a single MQTT Add, search for the last reader, and reopen. Reviewer owns the engine half and request queue.
