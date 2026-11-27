@@ -77,12 +77,9 @@ describe('Shared compact header', () => {
   for (const theme of ['light', 'dark']) {
     it(`opens outside-normal readings in the ${theme} Learning screen`, () => {
       cy.viewport(1366, 768);
-      login('/#/learning');
-      if (theme === 'dark') {
-        cy.get('nav a[href="#/settings"]').click();
-        cy.contains('button', en.settings.dark).click();
-        cy.get('nav a[href="#/learning"]').click();
-      }
+      login('/#/settings');
+      cy.contains('button', theme === 'dark' ? en.settings.dark : en.settings.light).click();
+      cy.get('nav a[href="#/learning"]').click();
       cy.get('html').should('have.attr', 'data-theme', theme);
       cy.contains('button', en.learning.fault).should('be.visible');
       cy.contains('button', en.learning.noFault).should('be.visible');
