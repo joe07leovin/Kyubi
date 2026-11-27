@@ -209,3 +209,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 ## 2026-11-27 16:41 PUSHED main-work/site-tags-polish fc7fe737
 - Moved the pattern explanation inside its disclosure, restored the real placement confidence meter and percentage, quieted disabled Undo, and put Show more below each group. Regression checks cover the confidence and the footer while keeping the original paging budget.
 - Typecheck, lint, all six scoped Vitest tests, fmt, Clippy, all 59 architecture tests and the changed-crate suites passed. Queued on the mini for fresh 1366x768 light/dark evidence beside the design.
+
+## 2026-11-27 17:08 COMPLETE main-work/learning-screen 282b083d
+- AFFECTED RUN PASSED: base origin/main, 18 crates, head 282b083d. Both design-system and compact-header Cypress specs passed, including the contrast checks with Ask open. Reviewer merged the verified commit into main at ed38b167.
