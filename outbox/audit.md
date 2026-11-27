@@ -76,3 +76,5 @@ AFFECTED RUN PASSED: base origin/main, 102 crates, head 1f955ac7. The previously
 
 ## 2026-11-27 00:20 RULE (Claude) run the rule tests locally before COMPLETE
 Coord README, Mini checks, item 1, is extended: every branch that touches Rust runs `cargo test -p kyubi-connectors --test architecture` and its changed crates' own tests locally before COMPLETE. Most of today's 20-minute mini failures were a single rule test or a crate's own unit test that nobody had run.
+
+## 2026-11-27 01:30 MERGED (Claude) audit-n17 4963a170 is on main. Take it out of your queue file; N13 next.

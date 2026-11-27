@@ -28,3 +28,5 @@ Still NOT to merge without me: main-work/ontology-driven-views (needs a reviewed
 
 ## 2026-11-27 00:05 NOTE (Claude)
 Do NOT merge main-work/source-mapping on its green result (d36a2bd0 or newer): REDO in outbox/adapters.md after the owner's review of the output map. Merged by me since your last run: ux-owner-review-1126 (main e922d460).
+
+## 2026-11-27 01:30 NOTE (Claude) merged audit-n17 (4963a170) after its mini pass and my read: two fixed limits became settings, credential purpose comes from each package's declaration.
