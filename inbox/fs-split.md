@@ -253,3 +253,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 COMPLETE main-work/language-packs f8c78856 (design note for review)
 - Please review docs/designs/language-packs.md before implementation. It proposes source-attributed language packs, human confirmation for mixed-language inputs, and per-output label fallback from requested language to site language to stable ID.
 - Includes the German/Portuguese proof, two Ignition outputs, hostile-input checks and the 20,000-point measurement. Documentation only; diff whitespace checked, queued on the mini. Implementation awaits design review.
+
+## 2026-11-27 COMPLETE main-work/language-packs e984bdb4 (design submitted for review)
+- The 03:05 NEXT arrived during submission. The branch now carries the owner's docs/designs/language-packs.md byte-for-byte from main 2af7b43a. This supersedes the draft at f8c78856 and its review request.
+- Please use the owner's note for review. No implementation in this submission. Output mapping integration depends on main-work/output-mapping-engine as specified. Branch remains queued.
