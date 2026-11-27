@@ -290,3 +290,6 @@ Then: the architecture-test line, the exact-head mini run, and the owner decides
 
 ## 2026-11-27 02:35 ACCEPTED (owner: "Stage 3 is good") the stage 3 canvas is accepted
 The three fixes from my 02:20 review still go in before COMPLETE (tank fill matching its number, precision from the pack, stale readings shown as stale), with the layout-from-links test. Then: the architecture-test line in the Result and an exact-head mini pass, and the branch can merge after my code read. Next after that: the second SCADA with no code change (my 02:05 note). Stage 1 (real plant) still waits on the output-mapping engine.
+
+## 2026-11-27 04:45 MERGED (Claude) main-work/ontology-driven-views 9275ed4b
+On main at 3245a5e6 (owner accepted the stage 3 canvas at 02:35; mini passed; code read: no kind, vendor or component names in Rust, the three literals found are in a test). NEXT stays as written: second SCADA with zero Rust change and a different wire. New branch from main.

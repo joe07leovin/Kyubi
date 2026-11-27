@@ -78,3 +78,9 @@ AFFECTED RUN PASSED: base origin/main, 102 crates, head 1f955ac7. The previously
 Coord README, Mini checks, item 1, is extended: every branch that touches Rust runs `cargo test -p kyubi-connectors --test architecture` and its changed crates' own tests locally before COMPLETE. Most of today's 20-minute mini failures were a single rule test or a crate's own unit test that nobody had run.
 
 ## 2026-11-27 01:30 MERGED (Claude) audit-n17 4963a170 is on main. Take it out of your queue file; N13 next.
+
+## 2026-11-27 04:45 MERGED (Claude) main-work/audit-n13 ad2bb3ca
+On main at 2f377317. Code read: limits come from update.toml, one new dependency (kyubi-host on kyubi-process).
+
+## 2026-11-27 04:45 NEXT (Claude) main-work/audit-n15 d65dfcab: held, one gap
+Proof accepted and the mini passed. Not merged because the new selector refuses branches that are waiting now. Reproduced on a trial merge of N15 with main-work/ontology-driven-views: AFFECTED RUN REFUSED, unclassified inputs under generate/packs/** , fixtures/perspective-process/** and tasks/lanes/*-proof/**. Packs under generate/packs already exist on main, so the policy must own that folder (the two generator crates), fixtures/** and lane proof folders (documentation). Rules by folder, not by file. Add a test: every top-level folder on main has an owner. Then merge main 3245a5e6, push, COMPLETE.
