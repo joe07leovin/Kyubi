@@ -189,3 +189,5 @@ Drawing parser checkpoint 10adf5f4 passed all 47 kyubi-documents tests (includin
 
 ## 2026-11-27 22:29 BLOCKED main-work/drawing-reader 10adf5f4
 Pushed the unfinished parser for review and added its mini queue entry. Waiting for origin/main-work/findings-contract; will build directly on that branch as instructed.
+
+Drawing-reader integration resumed against seed's 41ead11f and current main. The document reader emits typed frame and position data and item/other_item links from plain graphs, compressed graphs and static SVG. Fixture tests cover source identity, explicit versus inferred connections, and proposal-only filing. Local regression found HMI SVG routing precedence; fixed at 623ec839 and validating.
