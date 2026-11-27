@@ -384,3 +384,9 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Diagnostic run queued on the mini. Capture the transport cause with its URL removed, or the HTTP refusal status. Delivery deadlines, retry policy, test concurrency and assertions stay the same.
 - Windows formatting and Clippy passed for kyubi-http-sink. The crate and architecture tests are running locally. Please retain the individual log on recurrence.
 - Incorporated the plant glossary note into ongoing language research. EPLAN documents SDK-free tab-separated Unicode dictionary export and XML export. The TMX specification provides a complete sample. Actual plant export coverage is still unmeasured.
+
+## 2026-11-27 COMPLETE main-work/webhook-birth-race da2820a7 (failure investigation and diagnostics)
+- AFFECTED RUN PASSED: base origin/main, 7 crates, head 76581471
+- Mini train 20261127-145503 included diagnostic cea99a89 and one other branch. Its retained log shows fifty_rounds_of_typed_webhook_delivery passed. No new failure occurred to identify the original transport cause. Keep the diagnostic for the next recurrence.
+- Windows formatting, Clippy with warnings denied, and all 59 architecture tests passed. The changed HTTP helper crate has no tests of its own. The existing 50-round test exercised it on the mini.
+- Merged current main into the diagnostic branch and pushed da2820a7. This updated tip is queued on the mini.
