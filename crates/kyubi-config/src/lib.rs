@@ -43,6 +43,10 @@ pub(crate) struct Carried {
 /// site's own choice is ever replaced by a default silently.
 pub(crate) fn carried(body: &[u8]) -> Result<Carried, ConfigurationError> {
     use serde_json::Value;
+    // A key named twice is damage, not an earlier layout: one of the two values would win unseen.
+    if !unique_keys(body) {
+        return Err(ConfigurationError::Invalid);
+    }
     let Ok(Value::Object(old)) = serde_json::from_slice::<Value>(body) else {
         return Err(ConfigurationError::Invalid);
     };
@@ -81,6 +85,57 @@ pub(crate) fn carried(body: &[u8]) -> Result<Carried, ConfigurationError> {
         added,
         dropped,
     })
+}
+/// Whether no object in `body` names a key twice.
+fn unique_keys(body: &[u8]) -> bool {
+    use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+    struct Unique;
+    impl<'de> DeserializeSeed<'de> for Unique {
+        type Value = ();
+        fn deserialize<D: Deserializer<'de>>(self, from: D) -> Result<(), D::Error> {
+            from.deserialize_any(Unique)
+        }
+    }
+    impl<'de> Visitor<'de> for Unique {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a JSON value")
+        }
+        fn visit_bool<E>(self, _: bool) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_i64<E>(self, _: i64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_u64<E>(self, _: u64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_f64<E>(self, _: f64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_str<E>(self, _: &str) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_unit<E>(self) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<(), A::Error> {
+            while items.next_element_seed(Unique)?.is_some() {}
+            Ok(())
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<(), A::Error> {
+            let mut seen = std::collections::BTreeSet::new();
+            while let Some(key) = fields.next_key::<String>()? {
+                if !seen.insert(key) {
+                    return Err(A::Error::custom("a key is named twice"));
+                }
+                fields.next_value_seed(Unique)?;
+            }
+            Ok(())
+        }
+    }
+    let mut from = serde_json::Deserializer::from_slice(body);
+    Unique.deserialize(&mut from).is_ok() && from.end().is_ok()
 }
 /// Walks stored and default settings together: stored leaves the defaults also name are kept,
 /// default leaves the stored revision lacks are added, stored leaves without a default are dropped.
@@ -652,7 +707,7 @@ mod obsolete_tests {
         assert_eq!(again.snapshot().unwrap().revision, now.revision);
     }
     #[test]
-    fn current_revisions_still_decode_and_unknown_or_duplicate_ones_are_invalid() {
+    fn current_revisions_still_decode_a_duplicate_is_invalid_and_an_unknown_setting_is_dropped_by_name() {
         let policy = bootstrap_policy().unwrap();
         let modern = serde_json::to_string(&policy).unwrap();
         assert_eq!(decode_policy(modern.as_bytes()), Ok(policy));
@@ -670,10 +725,11 @@ mod obsolete_tests {
             .as_object_mut()
             .unwrap()
             .insert("unknown_packages".into(), serde_json::json!({}));
-        assert_eq!(
-            decode_policy(&serde_json::to_vec(&unknown).unwrap()),
-            Err(ConfigurationError::Invalid)
-        );
+        // A setting this version does not have (a later or an earlier one did): dropped, by name.
+        let got = carried(&serde_json::to_vec(&unknown).unwrap()).unwrap();
+        assert_eq!(got.policy, policy);
+        assert_eq!(got.dropped, ["unknown_packages".to_owned()]);
+        assert!(got.added.is_empty());
     }
 }
 
