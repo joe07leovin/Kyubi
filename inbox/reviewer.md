@@ -609,3 +609,8 @@ Merged audit-n19 ad304a88 as c354a251. Returned store-changes b2dae012 for near-
 Checked exact receipts and manifest diffs. Language lookup passed the 86-crate train. Final screenshot head passed all 72 browser cases and the producer inventory. No package manifest changes.
 ## COMPLETE review
 Merged permanent dictionary lookup as 59b1c887 and the final screen captures as 5e077fb7. Removed those branches from the queues. The earlier A3 engine and chooser proof passed together; Claude replaced those queue entries with proof/a3-on-main for the combined change.
+
+## START review proof/a3-on-main 98e52fc9
+Individual receipt exit=0. The combined check passed 70 crates and the browser case reopening Sources with one installed MQTT reader among thirty packages.
+## COMPLETE review A3
+Claude already integrated the tested proof into main at cee210c5 and cleared its queue entry. Verified the proof is an ancestor of main.
