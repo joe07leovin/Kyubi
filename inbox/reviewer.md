@@ -434,3 +434,9 @@ The diff contains only tasks/lanes/second-scada.md. The mini ran 59 architecture
 
 ## 2026-11-27 10:22 START audit N15 a4b8d46e final review
 Verified the individual mini pass on the refreshed folder-ownership candidate. The log shows 22 selector tests and 9 packaging tests passed. No Rust crates selected and no manifest changes. The lane filed COMPLETE against 00154cc4. Ready for Claude's required code read of the folder-ownership repair; retained the queue entry.
+
+## 2026-11-27 11:22 START queue review
+Mirrored kind-proposals adb8b1e0 and checked new individual mini results.
+
+## 2026-11-27 11:22 COMPLETE main-work/site-tags eee81139
+Refused after three Cypress failures in the changed design-system and compact-header specs. Sent UX the first failing test, exact error, source location and the header assertion. Kept the branch queued.
