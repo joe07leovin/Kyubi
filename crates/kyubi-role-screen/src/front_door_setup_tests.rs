@@ -1593,6 +1593,7 @@ fn placed_tags_upgrade_to_a_signed_inbound_contract_and_a_name_it_does_not_read_
             digest: view.fit_digest,
             cells: Default::default(),
             evidence: evidence.clone(),
+            fix_past_from: None,
         };
         let tester = person("tester");
         run(async {
