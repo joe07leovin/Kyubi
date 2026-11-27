@@ -278,3 +278,9 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - Setup lists eligible bundled packages and installed releases once; searching or selecting a suggestion opens the corresponding card only.
 - Merged current main 7cc58710. Local typecheck, lint and 43 focused Vitest cases passed.
 - Queued on the mini; the Cypress door fixture checks 30 cards by count, a single MQTT Add, search for the last reader, and reopen. Reviewer owns the engine half and request queue.
+
+## PUSHED main-work/stale-captures 0eea90e4
+- The corrected Tags check passed on the mini. Collected 42 distinct current Tags, Learning and Decisions capture paths from that run and verified the PNG files.
+- Two assertions on the selected control border failed in the independent design-standard spec. Updated those to the current edge token; selected foreground and background assertions stay in place.
+- Typecheck and changed-file lint passed. Related Vitest found no tests for this Cypress-only edit. Latest main merged.
+- The branch remains queued for the full Cypress capture inventory verdict.
