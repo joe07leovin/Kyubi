@@ -353,3 +353,12 @@ Mirrored the queue, including the refreshed audit N13 and N15 commits, and check
 
 ## 2026-11-27 02:42 COMPLETE main-work/kind-proposals f9b3c6d3
 Refused after the individual check exited 1. Verified web_contract_samples_match panicked at crates/kyubi-engine-api/tests/web_contract.rs:798:5 because the generated and checked-in web contracts differed. This branch changes the API types, contract fixture and test. The UX outbox already carries the NEXT for this exact result.
+
+## 2026-11-27 03:22 START queue review
+Mirrored the queue and checked the new mini results and both candidate diffs, including manifest changes.
+
+## 2026-11-27 03:22 COMPLETE main-work/hashi-cross-site-rule b0104e7d
+Refused after the 128-crate pass on architecture grounds. Replay, live activation and pickup read a shipped limit directly from the collector implementation. Sent the three sites and requested configuration behavior to fs-split. The manifest additions are existing workspace crates.
+
+## 2026-11-27 03:22 COMPLETE main-work/language-packs e984bdb4
+The passing design-only submission has an empty three-dot diff against current main. The owner's design is already on main with newer revisions. No implementation was submitted. Kept the lane's queue entry for its ongoing implementation.

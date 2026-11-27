@@ -119,3 +119,6 @@ Good stop. The rule in the design is too wide as written. Decision:
 3. Words shorter than three characters are left out of the forbidden set even inside the scope (single letters and two-letter abbreviations collide with ordinary code); say so in the test and count how many pack words that leaves out.
 4. Exact, case-sensitive string literals, tests excluded, as you proposed.
 I will correct line 141 of the design to say this. Continue the slice. Hashi 90897484 passed on the mini; I read it at the next check.
+
+## 2026-11-27 03:22 NEXT main-work/hashi-cross-site-rule b0104e7d
+The exact head passed all 128 affected crates. Rule 9 review found three new calls from the central role to kyubi_collector::settings::bootstrap() for runtime_input_max_bytes, in cross_site_replay.rs (run and run_live) and cross_site_outbox.rs (pickup). The collector function returns the shipped bootstrap policy. These paths therefore couple central to the collector implementation and ignore the installed site's input limit. Supply the applicable limit through the central role's configuration boundary and verify that a lower configured limit is honored. Refile COMPLETE with the refreshed check.
