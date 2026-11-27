@@ -312,3 +312,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - Verified and collected all four v27/setup-1-templates images at both sizes in light and dark from outputs-20261127-212659.
 - Latest main merged; only the walk report and retrieved PNGs differ from the passing head. Previously verified typecheck and lint.
 - Final head remains in the UX queue for verification. Handed-back add-source-repeat b704a6ad also passed the mini.
+
+## START sample A/B/C visual acceptance review
+- Checking the 12 mini captures against the five-second and topology criteria before the owner's comparison.
