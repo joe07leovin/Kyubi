@@ -1,0 +1,8 @@
+{
+  "screen-demo": "Water Demonstration Works",
+  "proof": "Transfer Station",
+  "proof/tank01": "Balance Tank",
+  "proof/motor01": "Pump Drive",
+  "proof/pump01": "Transfer Pump",
+  "proof/valve01": "Tank Inlet Valve"
+}

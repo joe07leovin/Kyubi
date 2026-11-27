@@ -1,4 +1,3 @@
-{{- if .Values.settings }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -6,10 +5,19 @@ metadata:
   labels:
     {{- include "kyubi.labels" . | nindent 4 }}
 data:
+  runtime-probes.toml: |
+    bind = "127.0.0.1:{{ .Values.probes.port }}"
+    frame_bytes = {{ .Values.probes.frameBytes }}
+    deadline_ms = {{ .Values.probes.deadlineMs }}
+    progress_ms = {{ .Values.probes.progressMs }}
+    recovery_ms = {{ mul .Values.probes.startupPeriodSeconds .Values.probes.startupFailureThreshold 1000 }}
+    connections = {{ .Values.probes.connections }}
+    storage_reserve_bytes = {{ .Values.probes.storageReserveBytes }}
+  {{- if .Values.settings }}
   kyubi.toml: |
     {{- .Values.settings | nindent 4 }}
+  {{- end }}
   {{- range $name, $text := .Values.settingsFiles }}
   {{ $name }}: |
     {{- $text | nindent 4 }}
   {{- end }}
-{{- end }}

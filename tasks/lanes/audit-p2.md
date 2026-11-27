@@ -46,6 +46,33 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | schema-formula-link | Formula groups (members_where), refusing a ratio averaged over members, record inputs filtered by field (OTIF per customer), schema computed fields, explain and replay (known-holes 15b) |
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
 
+## Result — N07 (BUILT)
+Commit: code verified at `53ba1de2`; the final branch commit adds this Result only.
+Cause: `packaging/helm/templates/statefulset.yaml:68–82` used retained status/TCP reachability as runtime health.
+Fix: opt-in bounded loopback probes observe the current role owner, progress and evidence storage; startup, liveness and readiness have separate meanings. Full/corrupt storage stays visibly blocked, not a restart loop.
+Tests: current CLI, readable stopped snapshot, stale/killed owner, recovery, healthy idle, unavailable copy store, volume/cancellation/admission and malformed/oversized frames; normal callers and WAL format retained.
+Old-code red: the original chart fails the new status-probe assertion; the old lease implementation fails the deterministic copied-descriptor regression. New typed probe tests include positive controls; not every new test was separately executed on an old binary.
+Check output: `== fmt: ok`; `== clippy: ok`; `== architecture: ok`; `== tests: ok`.
+`AFFECTED RUN PASSED: base origin/main, 119 crates, head 53ba1de2` — `powershell -ExecutionPolicy Bypass -File mini-check.ps1`, on the Mac mini.
+Chart: installed pinned Helm lints/renders both roles and refuses 12 invalid configurations; `CHART CHECK PASSED`.
+Gate prerequisites: explicitly release a lease despite copied descriptors; replace GNU-only fixture time with the declared Python clock; provision the existing pinned DuckDB fixture on the mini. Focused base 124, filesystem 10, updater 6 and Parquet 1 passed; no expectation or timeout relaxed.
+Load/security: excess connections/frames refuse under configured budgets; cancellation keeps the storage permit until actual completion; stopped/malformed listeners never fall back to cached status. Regression coverage is in `kyubi-process` health, runtime CLI, WAL writer and Nexo tests.
+Tutorial: `docs/tutorials/048-runtime-probes.md`.
+Limits: native checks ran on macOS; Windows/Linux execution and a real Kubernetes deployment were not run here. No live plant or evidence data changed.
+
+## Result — N13 (BUILT)
+Commit: code verified at `95c31057`; the final branch commit adds this Result only. Stacked on gated N07 (`1b81e55e`).
+Cause: `crates/kyubi-host/src/update/health.rs:27–59` waited for exit before draining stdout, so a healthy large answer filled the pipe and triggered rollback.
+Fix: reuse the shared child owner, read a bounded whole JSON document concurrently with exit, under one captured deadline; stop/reap before returning errors and retain cancellation cleanup.
+Settings: `probe_output_bytes` comes from update.toml; older settings inherit only this new shipped policy, while explicit zero/overflow refuses. No new engine dependency or hardcoded operating limit.
+Old-code red: the unchanged wait-before-drain algorithm times out on the valid large-answer regression in an isolated mini worktree (`/tmp/n13-pipe-red.log`). Other cases are explicit negative/cleanup controls, not all individually run on an old binary.
+Focused: 33 host tests and 6 normal updater CLI tests passed (`/tmp/n13-focused.log`).
+Load: several pipe capacities of valid JSON finish; oversize stdout refuses its captured cap and the child is absent afterward.
+Failure/security: silent child expires and is reaped; bad JSON and failed exit refuse without echoing fixture secrets; cancellation uses the existing owner to kill/reap; malformed explicit settings refuse.
+Check output: `== fmt: ok`; `== clippy: ok`; `== architecture: ok`; `== tests: ok`.
+`AFFECTED RUN PASSED: base origin/main, 119 crates, head 95c31057` — `powershell -ExecutionPolicy Bypass -File mini-check.ps1`, on the Mac mini.
+Tutorial: `docs/tutorials/self-update.md`; actual signed-update CLI accepts the padded answer, rolls back a failed exit and refuses an oversized answer while keeping 9.0.0 active. `TUTORIAL CHECK PASSED`.
+Limits: native execution verified on macOS; Windows/Linux execution and real service-manager upgrades were not run. No live service or plant evidence changed.
 ## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
 
 ## Result — N16 (candidate; mini gate queued)
@@ -63,6 +90,98 @@ Cause: both N16 and main appended tests at the same end of front_door_tests.rs; 
 Changed: retain both the backend_lifecycle module and main's ended helper plus program-file/cross-site tests. Main's independent changes to lib.rs are preserved. All-target Clippy then exposed the old occupied-port fixture lacking its backend owner: start it through Service, assert it survives HTTP bind failure, and shut it down explicitly; no test removed or weakened.
 Integration: origin/main dd0b8be7 merged; scoped fmt/Clippy result filed in inbox/audit.md. Lifecycle runtime, byte-identical document WAL/learned ranges, refusal/cancellation and main's added tests remain mini-only. Held outside the two-slot queue, not mini green.
 
+
+## Result — N15 (candidate; mini gate queued)
+Cause: `tools/affected.py:touched_crates` ignored runtime config, tools, deployment and workflow inputs, selecting no behavior tests for the audit's four examples.
+Changed: reviewed `.github/affected.toml` ownership/check data; transitive Cargo consumers preserved; literal external Rust includes select their readers; unknown inputs and invalid rules refuse before any build/cleanup.
+Scoped: additive rules and de-duplicated external checks; documentation-only edits run selector tests, not all crate tests; previews cannot override the actual gate diff. Git paths now use NUL delimiters, preserving spaces/newlines.
+Proof added: all four actual old-selector cases fail the same owner assertions; current selection, workflow/deploy consumers, dependency kinds, map extension, external-check failure, hostile paths, unknown rules, combined load and no-workspace documentation cases.
+Packaging: one portable disposable chart-renderer fixture verifies shipped templates/schema/places and installer input refusal; no system installer or service is run.
+Gate: queued on the mini via coord; AST parsing and git diff --check only on the laptop. No affected gate or regression execution is yet claimed green.
+Tutorial: `docs/tutorials/selected-checks.md`; preview actual inputs, refusal, regression/negative-control and real gate commands.
+Load/security: duplicate inputs do not repeat selection work or commands; no shell evaluation; escaping/symlink paths and unknown consumers refuse; frozen old code runs only inside a test namespace.
+Limits: selection/renderer fixtures are portable but platform execution and mini result remain pending; dynamic Rust includes need a reviewed map entry. Actual cloud, Helm cluster and platform installation are not claimed.
+
+## Repair — N15 main integration (2026-11-26)
+Integration: merged origin/main dd0b8be7; main's seed gate was retained by Git but its new ontology inputs were unclassified. Normal --list --path tools/seed_ontology/import_seed.py reproduced refusal (exit 2) before any build or test.
+Changed: declare that existing seed check in affected.toml, map seed/ontology/dictionary inputs to it, and remove the duplicate imperative path switch. Sector pack inputs also select their existing cross-platform tests and actual context/collector consumers. No ignored path, catch-all owner or reduced gate.
+Regression: seed tool, generated dictionary, core ontology, nested pack and provisioner inputs retain exact check/owner sets; all original hostile/unknown-input and frozen pre-fix negative controls retained. No Python or Rust runtime tests on laptop; queued mini proof still required.
+Local proof: Python syntax/TOML PASS; no-build selection previews PASS (original seed preview refused before repair). Pinned fmt and all-target Clippy -D warnings for kyubi-connectors PASS (1m23s); actual diff selects 0 Rust crates and affected/package external checks. Python/runtime proof remains mini-only. Held outside the two-slot queue, not COMPLETE or mini green.
+
+### N15 queued submission — 2026-11-26
+Merged current main 8e93fe7b; sole conflict was the N14/N15 Result append, resolved by keeping both histories. No gate selection, policy ownership or test assertion changed in this merge. Local PASS: changed Python syntax/TOML; normal no-build selection preview (0 Rust crates, affected/package checks, no web); pinned architecture-crate fmt/all-target Clippy -D warnings (59.80s). Fresh Python/runtime/architecture proof is queued on the mini; prior held status above is historical, not a green result.
+
+## Result — N15 rename REDO and selection evidence (2026-11-26)
+Cause/fix: Git collapsed a real config-to-docs rename to its destination in both committed and working diffs. Both diff calls now use --no-renames, preserving deleted-source and added-destination ownership. No config/data was moved in this checkout.
+Regression: the new real-Git test failed before the fix (only docs/moved.md); it now passes for staged and committed renames with both document owners retained. Actual 8ed03607 remains a negative control for both states. Fixture Git uses explicit child environments, avoiding a diagnosed Windows empty Git-config value leak; existing assertions and four-input negative controls remain.
+Light proof: Python 3.13 `-m unittest -v tools.tests.test_affected tools.tests.test_package_chart`: `Ran 20 tests in 29.290s` / `OK`; both old-code controls printed. No Rust or web source changed in this repair; no Cargo build/test, Cypress, screenshots or full affected run on laptop.
+Prior mini evidence is for candidate 8ed03607, tested merge 918812b5, not this rename repair. Source: `~/checkq/results/main-work_audit-n15@8ed03607.log`, result exit=0. Architecture: 58 passed. Exact log excerpts:
+```text
+== affected: /Users/xiaojoe/.local/bin/python3 -m unittest tools.tests.test_affected
+Ran 17 tests in 1.109s
+OK
+NEGATIVE CONTROL: four ownership assertions fail on actual pre-fix source
+== affected: ok
+== package: /Users/xiaojoe/.local/bin/python3 -m unittest tools.tests.test_package_chart tools.tests.test_package_card tools.tests.test_release_screens
+Ran 9 tests in 0.015s
+OK
+== package: ok
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 918812b5
+```
+Five whole real commit diffs from this week, each SHA^ to SHA (no cherry-picked path subset). Old selector from main 3ebfefd6, new selector on this branch, both using the same 128-crate graph captured at 3ebfefd6. Both always select fmt and architecture; Rust below means Clippy plus tests of that affected set. Previews only; none of these five gates was executed.
+
+| Real diff | Old selected checks | New selected checks |
+|---|---|---|
+| web-only `7608d1ef` (2 files) | common; web | common; web; affected |
+| single-crate `bcbdfab5` (1 files) | common; Rust (2 crates) | common; Rust (2 crates); affected |
+| core-crate `e7c837a8` (9 files) | common; Rust (128 crates) | common; Rust (128 crates); affected |
+| docs-only `1007d0aa` (1 files) | common | common; affected |
+| tools-only `f8078a8a` (5 files) | common | common; affected; build-tools |
+
+The core diff e7c837a8 includes Cargo.lock, so both selectors intentionally pick the whole workspace. The single-crate diff bcbdfab5 changes only host's HTTP fixture; web 7608d1ef changes only web files; docs 1007d0aa only one Markdown document; tools f8078a8a only five tool/budget files. Full paths and UTC dates were checked against Git.
+Submission: main 3ebfefd6 merged. Held outside the two-slot queue (N17/N13); no fresh mini pass or COMPLETE for the rename repair. This is a gate/tooling change, with no plant data, WAL, credentials, protocol behavior or operating limit changed.
+
+### N15 current-main proof refresh — 2026-11-27
+Integrated main e922d460 cleanly (merge 6c21b289). Tooling-only candidate; selector code, required regression assertions, actual mini excerpts and five whole-diff comparison above are preserved. Local Python 3.13 focused selector/package-chart suite: Ran 20 tests in 215.590s, OK, exit 0. Both negative controls printed: actual 8ed03607 loses the old owner for staged and committed Git renames; the earlier source fails the four ownership assertions. No Cargo build or full gate was invoked for this Python-only repair.
+The recorded mini lines remain evidence for 8ed03607 tested at 918812b5, not a fresh mini pass for the rename fix. This refresh is held behind N13 qualification; not COMPLETE or queued. N13 light checks passed but the newly required local Rust runtime proof is blocked by laptop storage; no later Rust/advisory task started out of order.
+
+
+### N15 proof closure — 2026-11-27
+Integrated current main bc1a8b4f (merge b185624e), retaining N17's independent Result history. Grouped N15's existing proof with its own finding rather than adding another competing EOF append beside queued N13. No selector behavior, ownership policy, test assertion or Rust code changed in this refresh.
+Local Python 3.13 focused selector/package-chart suite: Ran 20 tests in 34.285s, OK, exit 0. Both actual old-code negative controls passed: four ownership assertions fail before the selector fix; staged and committed real Git renames lose the old owner before --no-renames. Normal tools/affected.py --list: changed files 8, touched/affected Rust crates 0, external checks affected/package, no web. No Cargo build or full affected gate was run on the laptop for this tooling-only candidate.
+Requested evidence is above: exact earlier mini log lines showing test_affected and test_package_chart executed and passed, plus old/new selections for five entire real diffs (web, single crate, core plus lockfile, docs, tools). The comparison explicitly names its captured graph revision and is a selection preview, not five executed gates. Earlier mini pass is 8ed03607 tested at 918812b5; fresh rename-candidate heavy proof is pending, not misrepresented by that old result.
+Disk guard stayed above the unchanged 5 GiB floor (minimum 23.786 GiB), no cleanup. Source/data/WAL/credential semantics untouched. Queued second after N13 via coord, at most two branches. Builder ready for review, not reviewer DONE.
+
+### N15 folder-ownership closure — 2026-11-27
+Reviewer accepted d65dfcab's proof and mini pass but reproduced refusal when combined with ontology-driven-views. Current main 00154cc4 (including required 3245a5e6 and merged N13) is integrated. This repair changes ownership data/tests and the existing tutorial only; selector logic and Rust code/dependencies are unchanged.
+Cause: folder homes were absent from the reviewed map, so dynamic generator/fixture readers and binary lane captures had no declared owners. Added recursive folder rules for generate/ (both generator components), fixtures/ (shared generator/ingestion/rule fixture consumers), and lane *-proof/ captures as documentation. The requested main-folder inventory also exposed rules-packs/, syntax/ and testdata/; these now declare their existing consumers, rather than a workspace-wide fallback. Literal include readers remain additive and unrelated unknown folders/behavior inputs still refuse.
+Regression evidence: the four new tests failed before the data fix (unclassified nested templates, fixtures and captures; inventory listed five missing data homes). The inventory recognizes existing structural Cargo/connector/web ownership and compares the real NUL-delimited Git tree of origin/main with validated reviewed rules, without a frozen folder list. It checks home ownership, not blanket acceptance of every new file within a home. Nested future pack/fixture names, existing literal readers, proof-only selection, unknown lane scripts, unknown top-level folders and bounded explicit consumer sets are covered; all original hostile-path/failure/old-code controls remain.
+Local Python 3.13 focused gate: Ran 24 tests in 81.553s, OK, exit 0; both previous negative controls printed. Normal --list previews: generator template has 2 direct/3 expanded consumers; perspective fixture has 5 direct/39 expanded consumers; nested lane proof has 0 Rust consumers, only affected external checks; unknown new folder refuses with exit 2. No selected Rust gate was executed by these previews.
+Original-path replay: refreshed ontology-driven-views at 9275ed4b, compared against the reviewed d65dfcab common baseline, and combined its 70 actual changed paths with N15's 8. The old d65dfcab policy reproduces refusal across all three reported families. The repaired policy classifies all 78, including 13 pack files, one fixture and 26 lane paths. Its preserved Cargo.lock change selects all 128 crates in the preview; this is the existing lockfile rule, not a new fallback or an executed workspace gate. No peer code was merged or compiled for this replay.
+Evidence: target/n15-folders-before.log, n15-inventory-before.log, n15-folders-final.log, n15-folder-*.log, n15-trial-replay.log and n15-trial-paths.txt. Tutorial extended with verified no-build pack/proof examples. Storage guard remained above 5 GiB (minimum 21.543 GiB); no cleanup, new target, user data/WAL/credential or test-limit change. No Cargo build/full-workspace/ignored/UI gate on laptop for this Python/TOML repair. Earlier accepted mini proof is not reused as a fresh pass for this changed ownership map; fresh mini verification queued via coord after push.
+
+## Result — N17 (candidate; depends on seed-owned N13)
+Cause: global dispatch 10, document seal queue 16, updater sleep 50 ms and SQL field-name purpose inference bypassed declared owner policy/metadata.
+Changed here: typed gateway.dispatch_per_s in host policy, default 10, admission ceiling retained; typed document seal_queue in document settings, default 16, checked against captured host admission capacity before allocation. Both activate on owner restart.
+Metadata: seven native SQL-family packages supply credentials.toml; manifest/reference coverage validation extracted once and reused. SQL and profile capture refuse invalid declarations; profiles inherit or explicitly override. No names choose purpose; existing package credential meanings/bounds preserved in data.
+Tests: non-default global/per-point dispatch behavior and serde/admission refusal; non-default document queue, exact FIFO/backpressure/disconnection and zero/missing refusal; renamed fields with equivalent purpose/limits plus missing/duplicate/unknown/non-reference/zero/hostile declaration refusal.
+Updater: seed's N13 (7943fd9e, inherited 7c164734 fix) removes the polling loop completely. This branch does not duplicate that change; updater closure requires N13 merged and the combined revision gated.
+Gate: queued on the mini; only editor rustfmt, TOML/reference inspection and git diff --check locally. No builds/tests on this laptop; old-code/current regression execution and affected gate remain pending, not BUILT.
+Tutorial: docs/tutorials/declared-operating-policy.md; disposable budget/credential checks, no target writes or real credential resolution.
+Safety: point rate ceilings, separate approval, immutable evidence and uncertain-write behavior preserved. No engine dependency edge/new external dependency. Shared contract consumers must be checked by the affected gate; no full-workspace command requested.
+Limits: not a complete literal audit or platform/load certification. Default budgets preserved; development configs missing new required fields refuse explicitly. Profile/packaged data rollout still uses existing reviewed installation.
+
+
+## N17 mini repair — local preflight passed; mini pending
+
+- Merged `origin/main` at `23f2d429`. SQL conflict resolution retains credential declaration
+  validation plus main's rule-evidence/context record declarations; neither behavior was dropped.
+- Constructed the dispatch-budget fixture with its non-default field in the initializer.
+  The same global/per-target assertions and rejection cases remain; no production policy change.
+- Local PASS: pinned fmt plus Clippy `--locked --all-targets -- -D warnings` for all twelve
+  changed crates (contract, documents, gateway, SQL sink, screen composition and seven native
+  consumers), existing target reused, two jobs, incremental off. Clippy finished in 4m 00s.
+- No Rust runtime tests ran locally. Fresh affected/runtime proof remains queued on the mini.
 
 ## Result — N14 (candidate; mini gate queued)
 Cause: `crates/kyubi-host/src/update/fetch.rs` had only byte caps; an idle or drip-feeding source could wait indefinitely, and synchronous file work blocked the async timer path.
@@ -94,3 +213,25 @@ Limits: native focused execution is macOS; other platforms are covered by portab
 
 ### N16 held candidate refresh — current main ee794ff5
 Merged current main, retaining the independent backend lifecycle module plus both N10 prepared-cache identity regressions and N14 Result history. Main's N11 scan limits and tests remain intact; no production policy, deadline or assertion was relaxed. Local PASS: pinned fmt and all-target Clippy -D warnings for kyubi-role-screen only (2m53s; native environment setup occurred before compilation), existing target, two jobs, incremental off. Runtime off/on/restart WAL/learned-range equivalence remains a fresh mini proof item. Held outside the two-slot queue, not COMPLETE or runtime green.
+
+### N13 takeover main integration — 2026-11-26
+Integrated main 3ebfefd6, retaining its exact 50-round-verified updater HTTP server implementation and foreign/404 regression. N13's incomplete-request test is retained against the new fixture's assigned path/authority instead of restoring its stale server; original timeout and negative assertion retained. Closed-port OPC UA tests retain bound non-listening sockets so a parallel fixture cannot reuse the refused address. Health probe still reuses managed process ownership, bounded concurrent drain and one deadline; no operating budget or behavior weakened. Local pinned fmt and all-target Clippy -D warnings passed for ten changed crates (8m10s). No local runtime or full affected run. Fresh mini proof remains pending; prior platform results do not certify this merged candidate.
+
+### N13 current-main refresh — 2026-11-27
+Integrated main e922d460 without conflicts. Preserved the main updater HTTP fixture repair and N13 incomplete-header regression; closed-port sockets remain bound through refusal checks. No product or test assertion changed in this refresh.
+Local light proof: per-changed-crate pinned cargo fmt --check and all-target Clippy -D warnings for base/bin/collector/connectors/fs/host/nexo/process/role-central/wal PASS; Clippy finished in 4m20s, combined invocation 325.4s. The initial workspace formatting invocation hit Windows command-length error 206 before Clippy; checking the same ten crates separately resolved the invocation problem. No formatter or rule was weakened.
+New coordinator rule at 2026-11-27 00:20 requires local architecture and changed-crate runtime tests before COMPLETE. Not run: C: has 2.06 GiB free versus the checked-in 5 GiB warm-build requirement. Existing build-budget dry run finds only 1.5 GiB reclaimable in this lane's target; deleting it would leave 3.5 GiB, still insufficient and without its cache. Nothing was deleted; no target, user data, WAL or credentials moved. BLOCKED on storage for local runtime proof; not COMPLETE and no fresh mini pass claimed. Candidate held outside the queue until that proof can run. N17 remains qualified but reviewer-held.
+
+### N17 post-pass main integration — 2026-11-26
+Reviewer 15:50 reports N17 passed on the mini. Merged current main 67708d28; the sole conflict was the N14/N17 Result append, resolved by retaining both sections and their evidence. No production code or assertions changed by the resolution. Local scoped fmt and all-target Clippy passed for the twelve changed crates (4m31s). Main then advanced to 8e93fe7b with only UI/capture/result files; merged that too, with no candidate web change or Rust input change. Post-merge preflight is recorded in the audit inbox; fresh integration proof remains queued, not yet green.
+
+### N17 updater-fixture integration — 2026-11-26
+Integrated main 3ebfefd6 including updater fixture repair 838837a8 (reviewer reports 50/50 rounds). The sole conflict appends N17 queue-policy tests and main N11 document-scan tests: retain both modules with independent cfg(test) gates. No assertion, production limit or deadline changed in this resolution. Local changed-crate light preflight and fresh mini submission are recorded in the audit inbox; prior failed result is not relabelled green.
+
+### N13 Windows closure and current-main integration — 2026-11-27
+Integrated main b8f1a606, preserving N13/N17 Result histories in the documentation-only conflict. Final main bc1a8b4f adds only language-pack design/roadmap documents; merged it after testing, with no Rust, build input or runtime change requiring a repeat.
+Local proof: pinned per-package fmt and all-target Clippy -D warnings passed for the ten changed Rust crates. Required architecture suite passed 59/59. Each changed crate's library and own integration targets ran locally; final per-target results, de-duplicated across targeted repairs, are 839 passed, 0 failed, 30 existing ignored. Connectors' 260 include its 59 architecture checks; other package totals are base 124, fs 13, process 15, nexo 7, host 43, WAL 164, collector 156, central role 6, CLI 51. Ignored/live-Docker cases were not enabled or claimed verified.
+Diagnosed failures, retained in the logs: collector sector_catalog ignored the configured interpreter and launched PATH Python 3.8.5, which lacks tomllib. The test now uses existing KYUBI_TEST_PLUGIN_PYTHON, like other fixtures. No assertion, data, language requirement or production code changed. Its existing regression failed before the fix and passed with configured Python 3.13 afterward; collector-only fmt/Clippy also passed. The CLI Parquet test then exposed a missing runner prerequisite, KYUBI_PARQUET_DUCKDB_PYTHON. The already-installed pinned DuckDB 2.0.0 fixture was used; no installation/code change. Only the failed/unrun CLI targets were resumed, all passed.
+Normal CLI verification: first-run installation, runtime-probe evidence, signed updater acceptance/rollback/refusal, update-download failure paths, independent Parquet readback and WAL/workspace commands passed. Host regressions verify large stdout drain, captured byte cap, timeout, invalid output, cancellation kill/reap and incomplete HTTP headers. The read-only session's three compile-fail cases passed unchanged. No test limit/golden/guard was weakened.
+Evidence retained in target/n13-resume-local.log, n13-remaining-local.log, n13-cli-pending.log and n13-final-test-summary.json. Disk monitor captured the unchanged checked-in 5 GiB floor throughout; lowest observed free was 5.046 GiB, with no threshold stop. No cleanup, new Cargo target, workspace/ignored gate, user-data/WAL/credential change or live service-manager action. Web assets were not built (existing missing web/dist build warning); no UI acceptance claimed.
+Fresh heavy affected/platform verification is queued on the mini via coord after this push; these local Windows results do not claim a fresh macOS/Linux/real-device pass. This entry supersedes the earlier storage blocker; builder candidate ready for review, not reviewer DONE.

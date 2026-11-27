@@ -77,6 +77,7 @@ pub struct Settings {
     pub program_bytes: u64,
     pub health_seconds: u64,
     pub probe_every_seconds: u64,
+    pub probe_output_bytes: NonZeroUsize,
     pub probe: Vec<String>,
     pub keep_versions: usize,
     pub window: Option<Window>,
@@ -117,18 +118,21 @@ impl Settings {
 
     pub fn parse(text: &str) -> anyhow::Result<Self> {
         let mut table: toml::Table = toml::from_str(text)?;
-        if !table.contains_key("fetch") {
-            let shipped: toml::Table = toml::from_str(include_str!("../../update.toml"))?;
-            table.insert(
-                "fetch".into(),
-                shipped
-                    .get("fetch")
-                    .cloned()
-                    .ok_or_else(|| anyhow::anyhow!("shipped fetch policy is missing"))?,
-            );
+        let shipped: toml::Table = toml::from_str(include_str!("../../update.toml"))?;
+        for key in ["fetch", "probe_output_bytes"] {
+            if !table.contains_key(key) {
+                let value = shipped
+                    .get(key)
+                    .ok_or_else(|| anyhow::anyhow!("shipped {key} is missing"))?;
+                table.insert(key.into(), value.clone());
+            }
         }
         let s: Self = toml::Value::Table(table).try_into()?;
         s.fetch.validate()?;
+        anyhow::ensure!(
+            s.probe_output_bytes.checked_add(1).is_some(),
+            "probe_output_bytes cannot represent an overflow sentinel"
+        );
         anyhow::ensure!(
             s.keep_versions >= 2,
             "keep_versions must be at least 2: the active version and the one to go back to"

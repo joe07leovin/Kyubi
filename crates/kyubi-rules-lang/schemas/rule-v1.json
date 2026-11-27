@@ -689,6 +689,134 @@
       "type": "string",
       "maxLength": 48,
       "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    },
+    "cross_site": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 48,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+        },
+        "relation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "supply": {
+          "type": "object",
+          "properties": {
+            "site": {
+              "type": "string",
+              "minLength": 1
+            },
+            "collector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "channel": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "site",
+            "collector",
+            "channel",
+            "unit"
+          ],
+          "additionalProperties": false
+        },
+        "demand": {
+          "type": "object",
+          "properties": {
+            "site": {
+              "type": "string",
+              "minLength": 1
+            },
+            "collector": {
+              "type": "string",
+              "minLength": 1
+            },
+            "channel": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "site",
+            "collector",
+            "channel",
+            "unit"
+          ],
+          "additionalProperties": false
+        },
+        "hold_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "delay_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_observations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ticket": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target": {
+              "type": "string",
+              "minLength": 1
+            },
+            "entity": {
+              "type": "string",
+              "minLength": 1
+            },
+            "policy": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "valid_for_ms": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "action",
+            "target",
+            "entity",
+            "policy",
+            "valid_for_ms"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "relation",
+        "supply",
+        "demand",
+        "hold_ms",
+        "delay_ms",
+        "max_observations",
+        "ticket"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -697,11 +825,38 @@
     "version",
     "about",
     "owner",
-    "scope",
-    "inputs",
-    "when",
-    "result",
     "tests"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "required": [
+        "scope",
+        "inputs",
+        "when",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "cross_site"
+        ]
+      }
+    },
+    {
+      "required": [
+        "cross_site"
+      ],
+      "propertyNames": {
+        "enum": [
+          "schema",
+          "id",
+          "version",
+          "about",
+          "owner",
+          "tests",
+          "cross_site"
+        ]
+      }
+    }
+  ]
 }
