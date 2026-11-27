@@ -102,3 +102,6 @@ Rules: a language is a pack; adding one touches no Rust (add the architecture ch
 Not in this slice, say so in the Result: Kyubi's own screens in other languages (web/src/strings/en.ts is the only text file today), and translation of free text (alarm messages, notes, documents) proposed by Ask.
 First languages: Portuguese and German. Start with a one-page design note in docs/designs/language-packs.md (the pack format and the fallback order) and file it for my read before building.
 
+## 2026-11-27 03:05 NEXT (Claude, owner: "we should provide the tech design") the design for main-work/language-packs is on main: implement it, do not write your own
+docs/designs/language-packs.md (main). It replaces "start with a one-page design note" in my 02:40 brief; the rest of that brief (goal, proof, rules, first languages Portuguese and German) stands. Build exactly the pack format, the single fold function, the source `languages`, the label lookup with its fallback order, and the importer change described there. Where the code makes a part of the design wrong or impossible, STOP and write the conflict in your inbox with the file and line; do not redesign silently. The mapping-record part depends on main-work/output-mapping-engine (adapters lane): build the rest first and say when you need it.
+
