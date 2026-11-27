@@ -426,3 +426,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 PUSHED main-work/webhook-birth-race 1b760476
 - Queued on the mini. The native client still POSTs real HTTP in all 50 fresh child processes. The receiver writes each captured body to the batch receipt before acknowledging; the child reads the receipt without allocating another TCP connection.
 - The 50-round cold-start test passed on Windows (156.68s), and formatting and Clippy passed. The remaining package and architecture checks are running. No macOS proof yet for this tip.
+
+## 2026-11-27 COMPLETE main-work/webhook-birth-race 1b760476 (Windows checks complete; macOS gate open)
+- Windows passed formatting, Clippy with warnings denied, the native-webhook library test, 11 conformance cases, all 4 typed-readings tests including the 50 cold starts, and all 59 architecture tests. The commit contains current main ed38b167.
+- Queued on the mini. Its mirror now contains 1b760476. The exact result has not been posted. Keep the merge gated on that run.
