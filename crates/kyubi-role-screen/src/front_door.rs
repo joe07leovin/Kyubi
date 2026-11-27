@@ -2370,6 +2370,7 @@ impl Ports {
                 stale_after_ms: self.screens.stale_after_ms,
                 change_wait_ms: self.screens.change_wait_ms,
                 card_values: self.screens.card_values,
+                calls_at_once: budget.calls,
             })),
             Q::Status {} => {
                 let policy = kyubi_collector::settings::effective(&self.config)

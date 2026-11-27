@@ -1905,6 +1905,7 @@
     "view": "abababababababababababababababababababababababababababababababab"
   },
   "screens": {
+    "calls_at_once": 4,
     "card_values": 12,
     "change_wait_ms": 600000,
     "page_items": 100,

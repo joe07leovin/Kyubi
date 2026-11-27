@@ -347,6 +347,7 @@ fn samples() -> serde_json::Value {
             stale_after_ms: std::num::NonZeroU64::new(15000).unwrap(),
             change_wait_ms: std::num::NonZeroU64::new(600000).unwrap(),
             card_values: std::num::NonZeroUsize::new(12).unwrap(),
+            calls_at_once: std::num::NonZeroUsize::new(4).unwrap(),
         },
         "sources": SourcesView {
             overview,
