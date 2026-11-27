@@ -99,6 +99,40 @@ fn reconstructed_evidence_is_attached_to_its_own_item_or_connection() {
 }
 
 #[test]
+fn branched_drawing_retains_the_return_and_instrument_attachment() {
+    let findings = dexpi::read(&fixture("branched-return.dexpi.xml"), &settings()).unwrap();
+    let endpoints = |kind| {
+        findings
+            .iter()
+            .filter(|f| f.kind == kind)
+            .map(|f| (f.item.as_deref().unwrap(), f.other_item.as_deref().unwrap()))
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(
+        endpoints("connection"),
+        [
+            ("feed", "pump"),
+            ("pump", "receiver"),
+            ("pump", "recycle"),
+            ("recycle", "feed"),
+        ]
+        .into_iter()
+        .collect()
+    );
+    assert_eq!(
+        endpoints("on"),
+        [("level", "receiver")].into_iter().collect()
+    );
+    assert_eq!(
+        findings
+            .iter()
+            .filter(|f| f.kind == "position" && f.item.is_some())
+            .count(),
+        5
+    );
+}
+
+#[test]
 fn inline_geometry_stays_with_the_identified_item() {
     let read = read(
         Kind::Dexpi,
