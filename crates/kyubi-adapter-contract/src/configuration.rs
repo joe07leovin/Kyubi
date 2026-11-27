@@ -247,6 +247,8 @@ pub struct PublishingPolicy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GatewayPolicy {
+    /// Global approved dispatches per second; captured at gateway startup.
+    pub dispatch_per_s: NonZeroU32,
     /// Verified raw observations scanned per poll; cache is unavailable while catching up.
     pub observation_rows: NonZeroU32,
     /// result timeout ms; milliseconds.
@@ -446,6 +448,7 @@ impl ConfigurationPolicy {
             || self.publishing.shutdown_slack_ms.get() > max_timer_ms
             || self.publishing.idle_ack_ms.get() > max_timer_ms
             || self.gateway.result_timeout_ms.get() > max_timer_ms
+            || u128::from(self.gateway.dispatch_per_s.get()) > max_capacity as u128
             || self.gateway.input_queue.get() > max_capacity
             || self.gateway.reconnect_ms.get() > max_timer_ms
             || self.gateway.health_ms.get() > max_timer_ms

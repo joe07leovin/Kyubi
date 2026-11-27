@@ -15,6 +15,9 @@ pub const RANGE_HIGH: &str = "range_high";
 /// The measure's readable label and its meaning from the selected dictionary.
 pub const MEANING: &str = "meaning";
 
+/// The selected ontology role of a confirmed member.
+pub const SEMANTIC_ROLE: &str = "semantic_role";
+
 /// The fields `mapping` can state; a fact nobody confirmed is absent.
 pub fn row_fields(engine: &Engine, mapping: &ChannelMapping) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
@@ -36,6 +39,16 @@ pub fn row_fields(engine: &Engine, mapping: &ChannelMapping) -> BTreeMap<String,
         out.insert(RANGE_HIGH.into(), range.max().to_string());
     }
     if let Some(measure) = &mapping.measure {
+        if let Some(role) = engine
+            .dictionary
+            .ontology
+            .properties()
+            .iter()
+            .find(|p| &p.name == measure)
+            .and_then(|p| p.semantic_role.as_ref())
+        {
+            out.insert(SEMANTIC_ROLE.into(), role.clone());
+        }
         let label = crate::mapping_suggest::readable_name(measure);
         let meaning = match engine.dictionary.descriptions.get(measure) {
             Some(text) => format!("{label}: {text}"),

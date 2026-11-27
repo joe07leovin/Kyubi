@@ -95,6 +95,8 @@ const unknownWhy: Readonly<Record<string, string>> = { no_clue: 'Unknown: nothin
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 
+const placementFields: Readonly<Record<string, string>> = { machine: 'a machine', area: 'an area' };
+
 export const en = {
   changePartial: (completed: number, total: number) => `${count(completed)} of ${count(total)} changes were saved. The remaining changes stopped. Check the current changes before continuing.`,
   unsaved: {
@@ -335,8 +337,8 @@ export const en = {
     /** Model › From drawings › a PLC file (v27 documents-plc.html). */
     file: {
       back: 'All documents',
-      meta: (size: number, version: number, versions: number) => `One file, no pages · ${bytes(size)} · version ${count(version)} of ${count(versions)} · read by the PLC export reader`,
-      unfiled: 'Nothing is filed until you say so.',
+      meta: (size: number, version: number, versions: number) => `${bytes(size)} · version ${count(version)} of ${count(versions)} · read by the PLC export reader`,
+      unfiled: 'Nothing filed yet',
       fileTo: (targets: readonly string[]) => `File to ${andList(targets)}`,
       nowhere: 'Kyubi proposes nowhere to file it yet: no machine it names is in the plant.',
       filed: (by: string) => `Filed by ${by}`,
@@ -510,10 +512,11 @@ export const en = {
     rowLine: (kind: string, inputs: readonly string[]) => `${kind} · ${inputs.join(', ')}`,
     head: (kind: string) => `Learned · ${kind} · on this box`,
     learnsFrom: 'Learns from', signals: 'Signals', target: 'Predicts', state: 'Operating state from', readings: 'Readings seen',
-    readingsOf: (n: number) => count(n),
+    readingsOf: (n: number) => plural(n, 'reading', 'readings'),
     checked: 'Checked against', outside: 'Outside their band', outsideOf: (n: number) => plural(n, 'reading', 'readings'),
     ranges: 'Normal range per state', rangeColumns: { input: 'Signal', state: 'State', mean: 'Mean ± spread', band: 'Lowest to highest', readings: 'Readings' },
-    stateWord: (n: number) => (n === 0 ? 'stopped (0)' : `running (${count(n)})`),
+    unlabelledState: 'State not labelled', noRangeUnit: 'Unit not mapped', observed: 'Observed minimum to maximum',
+    outsideTitle: 'Readings outside the learned band', outsideRecent: (n: number, total: number) => `Showing ${count(n)} of ${count(total)} readings`,
     meanSpread: (mean: number, spread: number) => `${figure(mean)} ± ${figure(spread)}`,
     band: (low: number, high: number) => `${figure(low)} to ${figure(high)}`,
     noRanges: 'No range yet: each state needs its warm-up readings first.',
@@ -622,7 +625,10 @@ export const en = {
     check: 'Check settings', checking: 'Checking…', checkHelp: 'Checks the settings. Sends nothing.',
     testOk: (at: string) => `Connected · last test reading ${at}.`,
     checkOk: (at: string) => `Settings valid at ${at}; it sends once you sign.`,
-    testFailed: (at: string, cause: string) => `No sample at ${at}: ${cause}`,
+    testFailed: (at: string, cause: string) => {
+      const reason = cause.trim();
+      return reason === '' ? `No sample at ${at}.` : `No sample at ${at}: ${reason}${/[.!?]$/u.test(reason) ? '' : '.'}`;
+    },
     browse: 'Choose points', browsing: 'Browsing…', browseHelp: 'Asks the source what it has. Reads only.',
     noneFound: 'Browse found no points yet.',
     connecting: 'Starting the adapter and connecting…',
@@ -1098,6 +1104,11 @@ export const en = {
       toName: (n: number) => `${String(n)} to name`,
       becomes: (name: string) => `\u2192 ${name}`,
       machineLine: (machine: string, n: number) => `${machine === '' ? 'No machine yet' : machine} · ${String(n)} to name`,
+      historyOptions: 'Historical readings',
+      needsPlacement: (fields: readonly string[]) => `Needs ${new Intl.ListFormat('en', { type: 'conjunction' }).format(fields.map((field) => placementFields[field.toLowerCase()] ?? field.toLowerCase()))}`,
+      checkPlacement: 'Check name and placement',
+      example: (source: string, target: string) => `${source} → ${target}`,
+      previewCount: (shown: number, total: number) => shown === total ? `Show ${count(total)}` : `Preview ${count(shown)} of ${count(total)}`,
       fixPast: 'Fix the past too',
       fixPastFrom: 'From',
       fixPastHelp: 'Outputs that can rewrite their rows do; the others receive a correction record from that time.',

@@ -311,7 +311,7 @@ def project(doc):
     dump = lambda x: json.dumps(x, ensure_ascii=False)
     out = ["# Generated from ontology/ont-001.json. Attribution travels with this pack.",
            *[("# " + line).rstrip() for line in (ROOT / "ontology/NOTICE").read_text(encoding="utf-8").splitlines()],
-           'id = ' + dump(doc["id"]), 'version = ' + dump(doc["version"]),
+           'id = ' + dump(doc["id"]), 'representation_folder = "representations/ont-001"', 'version = ' + dump(doc["version"]),
            next(line for line in old.splitlines() if line.startswith("sorts =")), "sentences = ["]
     verbs = {"parent": "is a", "must_have": "must have", "can_have": "can have",
              "cannot_have": "must not have", "parts": "has part"}
@@ -323,12 +323,15 @@ def project(doc):
                     if (field, target) not in draft:
                         out.append("  " + dump(f"{row['name']} {verb} {target}") + ",")
     out.extend(["]", "", grammar])
+    roles = json.loads((ROOT / "context/dictionary/representations/ont-001/pack.json").read_bytes())["meanings"]
     for group in ("equipment_classes", "signal_properties", "units"):
         for row in doc[group]:
             out.extend(["", "[[" + group + "]]"])
             for field in ("name", "description", "synonyms", "isa_letter", "generic", "code", "display", "measures"):
                 if field in row:
                     out.append(field + " = " + dump(row[field]))
+                    if group == "signal_properties" and field == "name" and row[field] in roles:
+                        out.append("semantic_role = " + dump(roles[row[field]]))
             rules = row.get("draft_rules", [])
             for field in ("parent", "parts", "can_have"):
                 targets = list(dict.fromkeys(r["target"] for r in rules if r["field"] == field))

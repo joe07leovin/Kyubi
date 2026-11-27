@@ -43,6 +43,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 id = "ONT-001"
+representation_folder = "representations/ont-001"
 version = "0.2"
 sorts = ["reading", "setpoint", "state", "alarm"]
 sentences = [
@@ -830,339 +831,418 @@ description = "An instrument that changes state when a quantity crosses a set va
 
 [[signal_properties]]
 name = "level"
+semantic_role = "measure"
 description = "How full a tank or vessel is."
 synonyms = ["lvl"]
 isa_letter = "L"
 
 [[signal_properties]]
 name = "temperature"
+semantic_role = "measure"
 description = "How hot or cold the material or equipment is."
 synonyms = ["temp"]
 isa_letter = "T"
 
 [[signal_properties]]
 name = "pressure"
+semantic_role = "measure"
 description = "Force per area in a vessel or pipe."
 synonyms = ["press", "pres"]
 isa_letter = "P"
 
 [[signal_properties]]
 name = "flow"
+semantic_role = "measure"
 description = "Amount of material passing a point per unit of time."
 isa_letter = "F"
 
 [[signal_properties]]
 name = "speed"
+semantic_role = "measure"
 description = "How fast a machine turns or moves."
 synonyms = ["rpm"]
 isa_letter = "S"
 
 [[signal_properties]]
 name = "position"
+semantic_role = "measure"
 description = "Where a movable part is, such as how far a valve is open."
 synonyms = ["pos"]
 isa_letter = "Z"
 
 [[signal_properties]]
 name = "state"
+semantic_role = "state"
 description = "A discrete condition, such as on, off, open, closed or running."
 synonyms = ["running", "on", "off", "open", "closed", "status"]
 
 [[signal_properties]]
 name = "analysis"
+semantic_role = "measure"
 description = "A measured composition or quality value that has no more specific property here."
 isa_letter = "A"
 
 [[signal_properties]]
 name = "ph"
+semantic_role = "measure"
 description = "Acidity or alkalinity of a liquid."
 
 [[signal_properties]]
 name = "conductivity"
+semantic_role = "measure"
 description = "How well a liquid carries electric current."
 synonyms = ["cond"]
 
 [[signal_properties]]
 name = "weight"
+semantic_role = "measure"
 description = "Mass of the contents or of a load."
 isa_letter = "W"
 
 [[signal_properties]]
 name = "power"
+semantic_role = "measure"
 description = "Rate of using or delivering energy."
 
 [[signal_properties]]
 name = "energy"
+semantic_role = "measure"
 description = "Total energy used or delivered over time."
 
 [[signal_properties]]
 name = "count"
+semantic_role = "measure"
 description = "A number of items or events."
 
 [[signal_properties]]
 name = "voltage"
+semantic_role = "measure"
 description = "Electrical potential difference, such as a bus or supply voltage."
 synonyms = ["volt", "volts", "volt-age"]
 
 [[signal_properties]]
 name = "frequency"
+semantic_role = "measure"
 description = "How often something repeats per second, such as a supply or drive frequency."
 synonyms = ["freq"]
 
 [[signal_properties]]
 name = "duration"
+semantic_role = "measure"
 description = "A length of time, such as a run time or operating hours."
 synonyms = ["runtime", "run-time", "hours"]
 
 [[signal_properties]]
 name = "ambient-humidity"
+semantic_role = "measure"
 description = "AmbientHumidity"
 
 [[signal_properties]]
 name = "ambient-temperature"
+semantic_role = "measure"
 description = "AmbientTemperature"
 
 [[signal_properties]]
 name = "axial-load-of-pump-rotor"
+semantic_role = "measure"
 description = "AxialLoadOfPumpRotor"
 
 [[signal_properties]]
 name = "axial-rotor-position"
+semantic_role = "measure"
 description = "AxialRotorPosition"
 
 [[signal_properties]]
 name = "back-pressure"
+semantic_role = "measure"
 description = "BackPressure"
 
 [[signal_properties]]
 name = "bearing-temperature"
+semantic_role = "measure"
 description = "BearingTemperature"
 
 [[signal_properties]]
 name = "clearance-flow"
+semantic_role = "measure"
 description = "ClearanceFlow"
 
 [[signal_properties]]
 name = "coolant-temperature"
+semantic_role = "measure"
 description = "CoolantTemperature"
 
 [[signal_properties]]
 name = "density"
+semantic_role = "measure"
 description = "Density"
 
 [[signal_properties]]
 name = "differential-pressure"
+semantic_role = "measure"
 description = "DifferentialPressure"
 
 [[signal_properties]]
 name = "dynamic-viscosity"
+semantic_role = "measure"
 description = "DynamicViscosity"
 
 [[signal_properties]]
 name = "electronic-temperature"
+semantic_role = "measure"
 description = "ElectronicTemperature"
 
 [[signal_properties]]
 name = "fluid-temperature"
+semantic_role = "measure"
 description = "FluidTemperature"
 
 [[signal_properties]]
 name = "housing-temperature"
+semantic_role = "measure"
 description = "HousingTemperature"
 
 [[signal_properties]]
 name = "hydraulic-efficiency"
+semantic_role = "measure"
 description = "HydraulicEfficiency"
 
 [[signal_properties]]
 name = "inlet-pressure-of-the-installation"
+semantic_role = "measure"
 description = "InletPressureOfTheInstallation"
 
 [[signal_properties]]
 name = "installation-total-head"
+semantic_role = "measure"
 description = "InstallationTotalHead"
 
 [[signal_properties]]
 name = "kinematic-viscosity"
+semantic_role = "measure"
 description = "KinematicViscosity"
 
 [[signal_properties]]
 name = "leakage-rate-of-flow"
+semantic_role = "measure"
 description = "LeakageRateOfFlow"
 
 [[signal_properties]]
 name = "lubricating-oil-consumption"
+semantic_role = "measure"
 description = "LubricatingOilConsumption"
 
 [[signal_properties]]
 name = "lubricating-oil-pressure"
+semantic_role = "measure"
 description = "LubricatingOilPressure"
 
 [[signal_properties]]
 name = "mass-flow-rate"
+semantic_role = "measure"
 description = "MassFlow"
 
 [[signal_properties]]
 name = "mean-velocity-at-throat"
+semantic_role = "measure"
 description = "MeanVelocityAtThroat"
 
 [[signal_properties]]
 name = "mechanical-efficiency"
+semantic_role = "measure"
 description = "MechanicalEfficiency"
 
 [[signal_properties]]
 name = "net-positive-inlet-pressure"
+semantic_role = "measure"
 description = "NetPositiveInletPressure"
 
 [[signal_properties]]
 name = "net-positive-suction-head"
+semantic_role = "measure"
 description = "NetPositiveSuctionHead"
 
 [[signal_properties]]
 name = "number-of-starts"
+semantic_role = "measure"
 description = "NumberOfStarts"
 
 [[signal_properties]]
 name = "outlet-pressure-of-the-installation"
+semantic_role = "measure"
 description = "OutletPressureOfTheInstallation"
 
 [[signal_properties]]
 name = "overall-efficiency"
+semantic_role = "measure"
 description = "OverallEfficiency"
 
 [[signal_properties]]
 name = "power-loss-due-to-internal-leakage"
+semantic_role = "measure"
 description = "PowerLossDueToInternalLeakage"
 
 [[signal_properties]]
 name = "process-pressure"
+semantic_role = "measure"
 description = "ProcessPressure"
 
 [[signal_properties]]
 name = "pump-efficiency"
+semantic_role = "measure"
 description = "PumpEfficiency"
 
 [[signal_properties]]
 name = "pump-humidity"
+semantic_role = "measure"
 description = "PumpHumidity"
 
 [[signal_properties]]
 name = "pump-power-input"
+semantic_role = "measure"
 description = "PumpPowerInput"
 
 [[signal_properties]]
 name = "pump-power-output"
+semantic_role = "measure"
 description = "PumpPowerOutput"
 
 [[signal_properties]]
 name = "pump-temperature"
+semantic_role = "measure"
 description = "PumpTemperature"
 
 [[signal_properties]]
 name = "pump-total-head"
+semantic_role = "measure"
 description = "PumpTotalHead"
 
 [[signal_properties]]
 name = "radial-load-of-pump-rotor"
+semantic_role = "measure"
 description = "RadialLoadOfPumpRotor"
 
 [[signal_properties]]
 name = "sound-energy"
+semantic_role = "measure"
 description = "SoundEnergy"
 
 [[signal_properties]]
 name = "sound-energy-level"
+semantic_role = "measure"
 description = "SoundEnergyLevel"
 
 [[signal_properties]]
 name = "sound-power"
+semantic_role = "measure"
 description = "SoundPower"
 
 [[signal_properties]]
 name = "sound-power-level"
+semantic_role = "measure"
 description = "SoundPowerLevel"
 
 [[signal_properties]]
 name = "sound-pressure"
+semantic_role = "measure"
 description = "SoundPressure"
 
 [[signal_properties]]
 name = "sound-pressure-level"
+semantic_role = "measure"
 description = "SoundPressureLevel"
 
 [[signal_properties]]
 name = "throughput"
+semantic_role = "measure"
 description = "Throughput"
 
 [[signal_properties]]
 name = "total-head-at-inlet-area-of-the-installation"
+semantic_role = "measure"
 description = "TotalHeadAtInletAreaOfTheInstallation"
 
 [[signal_properties]]
 name = "total-head-at-outlet-area-of-the-installation"
+semantic_role = "measure"
 description = "TotalHeadAtOutletAreaOfTheInstallation"
 
 [[signal_properties]]
 name = "volumetric-efficiency"
+semantic_role = "measure"
 description = "VolumetricEfficiency"
 
 [[signal_properties]]
 name = "equipment-life"
+semantic_role = "measure"
 description = "EquipmentLife"
 
 [[signal_properties]]
 name = "acceleration"
+semantic_role = "measure"
 description = "Acceleration"
 
 [[signal_properties]]
 name = "electric-current"
+semantic_role = "measure"
 description = "Electric Current"
 
 [[signal_properties]]
 name = "length"
+semantic_role = "measure"
 description = "Length"
 
 [[signal_properties]]
 name = "mass"
+semantic_role = "measure"
 description = "Mass"
 
 [[signal_properties]]
 name = "torque"
+semantic_role = "measure"
 description = "Torque"
 
 [[signal_properties]]
 name = "velocity"
+semantic_role = "measure"
 description = "Velocity"
 
 [[signal_properties]]
 name = "volume"
+semantic_role = "measure"
 description = "Volume"
 
 [[signal_properties]]
 name = "volume-flow-rate"
+semantic_role = "measure"
 description = "Volume Flow Rate"
 
 [[signal_properties]]
 name = "command"
+semantic_role = "command"
 description = "What a device is told to do (open, close, start, stop)."
 generic = true
 
 [[signal_properties]]
 name = "load"
+semantic_role = "measure"
 description = "How much of its capacity a machine is using."
 
 [[signal_properties]]
 name = "value"
+semantic_role = "unknown"
 description = "The measured value an instrument reports."
 generic = true
 
 [[signal_properties]]
 name = "output"
+semantic_role = "unknown"
 description = "The signal a controller sends to its final element."
 generic = true
 
 [[signal_properties]]
 name = "mode"
+semantic_role = "state"
 description = "How a controller or device is run (manual, automatic, cascade)."
 generic = true
 

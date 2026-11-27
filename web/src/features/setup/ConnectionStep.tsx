@@ -718,6 +718,9 @@ function Points({ connection, edit, onBrowse, finishDiscovery }: { readonly conn
   const offset = pageIndex * size;
   const visible = found.slice(offset, offset + size);
   const groupOf = (point: FoundPoint) => point.group ?? point.path[0] ?? '';
+  const placeOf = (point: FoundPoint) => (point.path[0] === groupOf(point) ? point.path.slice(1) : point.path).join(' / ');
+  const hasNames = connection.found.some((point) => point.name?.trim());
+  const hasPlaces = connection.found.some((point) => placeOf(point).trim());
   const [chosen, setChosen] = useState<readonly string[]>(connection.points);
   useMarkDraft('connection-points', chosen.length !== connection.points.length || chosen.some((point) => !connection.points.includes(point)));
   const selected = new Set(chosen);
@@ -756,8 +759,8 @@ function Points({ connection, edit, onBrowse, finishDiscovery }: { readonly conn
             }}
             columns={[
               { key: 'use', header: t.pointColumns.use, cell: (p) => <input type="checkbox" aria-label={t.choosePoint(p.channel.address)} checked={selected.has(p.channel.address)} onChange={() => { toggle(p.channel.address); }} /> },
-              { key: 'name', header: t.pointColumns.name, cell: (p) => <Truncate text={p.name ?? ''} /> },
-              { key: 'place', header: t.pointColumns.place, cell: (p) => <Truncate text={p.path.slice(1).join(' / ')} /> },
+              ...(hasNames ? [{ key: 'name', header: t.pointColumns.name, cell: (p: FoundPoint) => <Truncate text={p.name ?? ''} /> }] : []),
+              ...(hasPlaces ? [{ key: 'place', header: t.pointColumns.place, cell: (p: FoundPoint) => <Truncate text={placeOf(p)} /> }] : []),
               { key: 'latest', header: t.pointColumns.latest, align: 'end', cell: (p) => <span className="mono">{p.details.latest ?? ''}</span> },
               { key: 'address', header: t.pointColumns.address, cell: (p) => <Truncate text={p.channel.address} mono /> },
               { key: 'encoding', header: t.pointColumns.encoding, cell: (p) => <span className="mono">{p.details.data_type ?? p.channel.encoding}</span> },
