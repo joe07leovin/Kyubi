@@ -124,3 +124,6 @@ The work was sound; the waiting was not. Changes from now:
 4. Reports: five lines. Finding, what changed, test names, mini result, what is next.
 Order now: N12 (document search clones and sorts every candidate before truncating; you are right that it fell off the list), N19, N18, N06 follow-up, advisories, identity-verify, identity-code-flow. Electrical reader and PI profile after those.
 The "Storage: repeat accounting, deadbands, heartbeat and compression" item: name its branch and head in the inbox and queue it; I have no branch for it. Say what the missing Linux disk-runtime proof would need.
+
+## NEXT main-work/store-changes bea35cde
+The mini reported a merge conflict. Continue the repair already recorded in your START, integrate main, then refile COMPLETE with the new tested head.

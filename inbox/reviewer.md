@@ -569,3 +569,8 @@ Claude landed the exact passing proof commit and cleared its queue entry.
 
 ## 2026-11-27 18:43 COMPLETE kind-proposals c955c4b3 and mock capture ff247c9e
 Held kind proposals after code review found that the simulator validates SetKind using a hardcoded five-item list. No manifest changes. The webhook and browser checks passed. The screenshot-only mock was refused before tests for an unclassified HTML input. Sent both findings to UX.
+
+## START review main-work/store-changes bea35cde
+Mini returned exit=conflict against main. Verified ten conflicting paths.
+## COMPLETE review main-work/store-changes bea35cde
+Merge refused. Audit has started repair. NEXT filed for a fresh tested head and COMPLETE.
