@@ -699,6 +699,8 @@ struct Definition {
     #[serde(default)]
     fields: Vec<SetupField>,
     compatibility: Compatibility,
+    /// Complete override when Reference fields change; otherwise inherit base declaration data.
+    credentials: Option<Vec<kyubi_credentials::CredentialDeclaration>>,
     sql: SqlPlan,
 }
 /// Captured profile bytes and their derived metadata, owned for the process lifetime.
@@ -709,6 +711,7 @@ pub struct Profile {
     versions: String,
     delivery: String,
     rating: String,
+    credentials: String,
 }
 impl Profile {
     /// Read an explicit package-assembly input, never an installed runtime path.
@@ -772,6 +775,13 @@ impl Profile {
         let setup = toml::to_string(&setup).map_err(|_| "Cannot capture profile descriptor")?;
         let versions = toml::to_string(&definition.compatibility)
             .map_err(|_| "Cannot capture compatibility")?;
+        let credentials = match &definition.credentials {
+            Some(credentials) => toml::to_string(&super::CredentialFile {
+                credentials: credentials.clone(),
+            })
+            .map_err(|_| "Cannot encode credential declarations")?,
+            None => base.credentials.to_owned(),
+        };
         let captured = Self {
             definition,
             raw,
@@ -779,11 +789,13 @@ impl Profile {
             versions,
             delivery: base.delivery.into(),
             rating: base.rating.into(),
+            credentials,
         };
         let docs = captured.documents();
         if captured.plan().verify_wait_ms > docs.delivery()?.ack_timeout_ms.get() {
             return Err("Readback exceeds delivery budget".into());
         }
+        docs.credential_requirements()?;
         docs.declaration()?.initial_draft()?;
         Ok(captured)
     }
@@ -804,6 +816,7 @@ impl Profile {
         Documents {
             sql: None,
             setup: &self.setup,
+            credentials: &self.credentials,
             versions: &self.versions,
             delivery: &self.delivery,
             rating: &self.rating,
@@ -1104,6 +1117,7 @@ timestamp="TIMESTAMP"
     #[test]
     fn inventory_binds_captured_profile_and_runtime_requires_bundle_local_path() {
         let base = Documents {
+            credentials: "credentials=[]",
             sql: None,
             setup: r#"id="generic"
 label="Generic"
