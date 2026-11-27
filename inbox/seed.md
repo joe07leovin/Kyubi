@@ -346,3 +346,9 @@ Read-only inspection of the mini found checkout e850754b and no generated freshn
 
 ## Seed checkpoint | main-work/dexpi-links adfa0a23 | simulated freshness green, native deployment pending
 All 19 packs tests passed, including the explicit Node clock check against three signals from the actual generator. On the mini the synthetic FUXA session still points to tmpmox8juqa/generated, the proof tree has no emitted freshness.js, and read-only SQLite inspection of its configured project found zero devices containing stamp_ timestamp bindings. The 390 and 1366 captures on disk are from 18:00 before this change. Regeneration and import of the branch synthetic model remain prerequisites for the two fresh native captures. The shared Cargo slot was running cli-fs-split dictionary/pack tests at inspection. No COMPLETE or mini queue change.
+
+## PUSHED main-work/dexpi-links adfa0a23
+Current DEXPI checkpoint is available on origin for integration. Native viewer proof is still open.
+
+## START main-work/findings-contract
+Splitting the shared Finding contract from readers and consumers on current main. The small contract gets the available queue slot first.
