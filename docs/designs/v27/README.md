@@ -49,13 +49,7 @@ Ask rules, live: ask-rules-live.html (2026-11-21; the real Claude draft for the 
 Install: install-wizard.html (2026-11-21; Windows, macOS and Linux installers ask only the box's role, then one browser wizard on every system: admin, recovery key, first site; ?v=win|mac|lin|web).
 First run: first-login.html (sign in) and first-run.html (empty Kyubi: one start, three steps, what is already on the network). Screens closed 2026-11-20; the other six Settings pages follow the Settings pattern without mocks.
 
-Built screens (web pass, 2026-11-20): beside each file, `<file>.built-<width>x<height>-<theme>.png`
-at 1280x720 and 1366x768, light and dark, taken against the fake engine (simulator data only):
-site (Overview), site-in, site-out, site-kept, decisions, rules, rule-edit, rule-history,
-rule-promote, ask-rules (sample rules answered at the browser: the front door serves no rules
-yet), and setup-1 to setup-6 with setup-33 (a source's
-settings open in place) and setup-2-edit (a level renamed, a machine type added). Site keeps
-the fake engine's stopped-source banner; the other shots hide it so the screen shows.
+See the [current screen index](../README.md). Cypress images use `.built-` and Playwright images use `.playwright-` in their filenames.
 
 Model · Schemas (schemas.html, owner 2026-11-20): one model shown many ways. Each schema is data (levels bound to ontology types, naming rules, a filter, hand overrides); Kyubi computes each schema's names as a read side kept current from the log; each output and API face picks a schema and a protocol; names sent back are looked up to the one real signal. Kyubi is the site's namespace: one model, any number of schemas.
 
