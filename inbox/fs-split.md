@@ -390,3 +390,9 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Mini train 20261127-145503 included diagnostic cea99a89 and one other branch. Its retained log shows fifty_rounds_of_typed_webhook_delivery passed. No new failure occurred to identify the original transport cause. Keep the diagnostic for the next recurrence.
 - Windows formatting, Clippy with warnings denied, and all 59 architecture tests passed. The changed HTTP helper crate has no tests of its own. The existing 50-round test exercised it on the mini.
 - Merged current main into the diagnostic branch and pushed da2820a7. This updated tip is queued on the mini.
+
+## 2026-11-27 START webhook fixture repair after diagnosis at da2820a7
+- AFFECTED RUN FAILED: base origin/main, 5 crates, head da2820a7
+- Round 26/50: all three children failed connecting to the same loopback receiver with OS error 49, AddrNotAvailable. This identifies client TCP address allocation as the failed operation. The retained log does not establish system-wide port exhaustion.
+- Testing a bounded fixture: three cold-open cases remain; the 50-round proof reuses three independent HTTP sessions against one receiver and checks all bodies in every round. This changes the repeated cold-start coverage. No timeout increase or retry.
+- Following the owner's 16:05 correction, adapters/tia-export-profile is pending after language-packs. Language work remains open.
