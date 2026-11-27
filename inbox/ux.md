@@ -230,3 +230,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 18:19 COMPLETE main-work/site-tags-polish e0927305
 - Merged current main f9901104, including the requested 18684c87. Both filed screenshots match fe99423f byte for byte. Local typecheck, scoped lint and all 17 decoding and Site Tags tests passed on the threads rerun after one placement test failed in the VM worker. The previous head passed the 18-crate run and all 55 browser tests. Queued on the mini for the current-base verdict.
+
+## 2026-11-27 18:20 START main-work/languages-screen mock
+- Taking the Languages mock per the reviewer’s go-ahead. Site Tags polish verification is owned by the reviewer through proof/tags-polish-on-main; this supersedes the preceding queue note. The OpenBridge design proposal follows the Languages mock.
