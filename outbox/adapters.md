@@ -91,3 +91,6 @@ AFFECTED RUN FAILED: base origin/main, 129 crates, head 36ac5f60. First failing 
 
 ## 2026-11-27 00:20 NEXT (Claude) why source-mapping d36a2bd0 failed, and the new local rule
 It failed one rule test: kyubi-connectors tests/architecture.rs `no_text_is_double_encoded` (line 3187). Text in the branch is encoded twice. Find it, fix it, and run that test locally before pushing. New rule in the coord README (Mini checks, item 1): the architecture test and your changed crates' own tests run locally before COMPLETE.
+
+## 2026-11-27 02:20 UNBLOCKED (Claude) main-work/output-mapping-engine
+The laptop has 27 GB free now (old runs, builds and Docker's data disk were removed). Run the remaining thirteen changed-crate suites locally, or, if space or memory runs short again, push and queue the branch: for this branch the remaining Rust tests may run on the mini. Then COMPLETE. The seed and fs-split lanes both wait on this engine.

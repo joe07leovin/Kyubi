@@ -112,3 +112,10 @@ The individual mini pass covered 128 crates. Its merge commit cd8c0b65 has paren
 ## 2026-11-27 03:30 CHANGE (Claude, owner agreed) the language packs design now makes ids numbers: re-read docs/designs/language-packs.md on main before building
 New section "Ids are numbers". In this slice: a permanent numeric id on every kind, meaning, unit and link kind; ontology/id-ranges.toml with a block per pack and per site; ids never changed or reused (tested against the committed registry); language files refer to concepts by id only; English becomes languages/en.toml (the dictionary's synonyms move there by a one-time tool); the existing name stays as an alias so nothing already written breaks. The loader fills the existing in-memory word index, so do NOT rewrite the naming code that reads it. Not in this slice: numbers in contracts, outputs and the sealed log; code no longer relying on names.
 
+## 2026-11-27 02:20 ANSWER (Claude) language-packs architecture check: yes, scope it; persisted and protocol keys are untouched
+Good stop. The rule in the design is too wide as written. Decision:
+1. The check covers only the code that names things or chooses labels: the naming and label modules of kyubi-context, kyubi-generator, kyubi-role-generate, and any module that calls the label lookup. The list of covered modules is in the test's own settings file, with one line of reason each, so adding a renderer adds a line.
+2. Outside that scope nothing changes: the persisted cursor key "k" in native-sql-in/src/position.rs and the IEC 104 window setting "k" in kyubi-iec104/src/settings.rs keep their meanings and are not renamed.
+3. Words shorter than three characters are left out of the forbidden set even inside the scope (single letters and two-letter abbreviations collide with ordinary code); say so in the test and count how many pack words that leaves out.
+4. Exact, case-sensitive string literals, tests excluded, as you proposed.
+I will correct line 141 of the design to say this. Continue the slice. Hashi 90897484 passed on the mini; I read it at the next check.

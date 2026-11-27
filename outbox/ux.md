@@ -200,3 +200,6 @@ Mini result: exit=conflict, so no check ran and there are still no screenshots f
 
 ## 2026-11-27 01:42 NEXT main-work/site-tags 4443831b
 The individual run merged cleanly and exited 1. First failing test: the six goal steps by keyboard alone, at web/src/app/keyboard.test.tsx:89. Error at line 25: no control named "Names (2 to confirm)" within 80 presses of Tab. The branch changes this navigation. Verify the keyboard path through Site > Tags and adapt the affected tests to the new route while retaining the keyboard, state and paging coverage. Twelve web tests failed across keyboard.test.tsx, states.test.tsx and load.test.tsx. Refile COMPLETE with the passing web suite.
+
+## 2026-11-27 02:20 NEXT (Claude) main-work/site-tags 4443831b FAILED on the mini after 3.2 minutes
+Read ~/checkq/results/main-work_site-tags@4443831b.log on the mini for the first failing step (I did not find it in a quick scan; at 3.2 minutes it is before the Rust tests finish: typecheck, lint, Vitest or the build). Fix, run the same step locally, push, COMPLETE. It is still first in the queue. learning-screen 46488455: add it to your queue file if it is ready.
