@@ -9,6 +9,7 @@ use kyubi_sql_sink::{credential, failure};
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: None,
     setup: include_str!("../../../connectors/native-influxdb/setup.toml"),
+    credentials: include_str!("../../../connectors/native-influxdb/credentials.toml"),
     delivery: include_str!("../../../connectors/native-influxdb/delivery.toml"),
     versions: include_str!("../../../connectors/native-influxdb/versions.toml"),
     rating: include_str!("../../../connectors/native-influxdb/rating.toml"),

@@ -449,41 +449,27 @@ pub fn read_bounded(path: &Path, limit: std::num::NonZeroUsize) -> std::io::Resu
 mod tests {
     use super::*;
     #[test]
-    fn a_dropped_lease_is_free_at_once_while_other_threads_start_processes() {
-        // A lease is a lock on its `.lock` file's open description. A child process another
-        // thread is starting holds a copy of that description from fork to exec, so closing
-        // the file alone leaves the lock held for that moment, and the next owner of the same
-        // destination is refused as if another writer were running.
-        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-        let stop = std::sync::Arc::new(AtomicBool::new(false));
-        let started = std::sync::Arc::new(AtomicUsize::new(0));
-        let spawning: Vec<_> = (0..2)
-            .map(|_| {
-                let (stop, started) = (stop.clone(), started.clone());
-                std::thread::spawn(move || {
-                    while !stop.load(Ordering::Relaxed) {
-                        let _ = std::process::Command::new(std::env::current_exe().unwrap())
-                            .arg("--list")
-                            .stdout(std::process::Stdio::null())
-                            .status();
-                        started.fetch_add(1, Ordering::Relaxed);
-                    }
-                })
-            })
-            .collect();
+    fn a_copied_descriptor_cannot_extend_a_dropped_lease() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mapping.csv");
-        // Take and drop the lease over and over until a hundred children have started.
-        let mut refused = 0_usize;
-        while started.load(Ordering::Relaxed) < 100 {
-            refused += usize::from(FileLease::acquire(&path).is_err());
-        }
-        stop.store(true, Ordering::Relaxed);
-        for thread in spawning {
-            thread.join().unwrap();
-        }
-        assert_eq!(refused, 0, "a dropped lease was still held");
+        let lease = FileLease::acquire(&path).unwrap();
+        let copied = lease.file.try_clone().unwrap();
+        assert_eq!(
+            FileLease::acquire(&path).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        drop(lease);
+        let next = FileLease::acquire(&path).unwrap();
+        // The stale copy must neither retain the old ownership nor release the new one.
+        drop(copied);
+        assert_eq!(
+            FileLease::acquire(&path).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        drop(next);
+        FileLease::acquire(&path).unwrap();
     }
+
     #[test]
     fn a_file_rewritten_in_place_with_its_length_and_times_put_back_is_not_unchanged() {
         use std::io::Write as _;

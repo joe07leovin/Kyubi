@@ -600,11 +600,19 @@ pub(crate) fn mappings_at(
     configured: &[SourceChannel],
 ) -> anyhow::Result<Vec<kyubi_context::ChannelMapping>> {
     let rows = confirmed_rows(file, channels)?;
+    checked_mappings(&rows, channels, configured)
+}
+
+pub(crate) fn checked_mappings(
+    rows: &[RawMappingRow],
+    channels: &Channels,
+    configured: &[SourceChannel],
+) -> anyhow::Result<Vec<kyubi_context::ChannelMapping>> {
     if rows.is_empty() {
         return Ok(Vec::new());
     }
     let catalog = channels.mapping_catalog.as_deref().unwrap_or(configured);
-    let checked = kyubi_context::context_mapping::check(&channels.context, catalog, &rows).map_err(|found| {
+    let checked = kyubi_context::context_mapping::check(&channels.context, catalog, rows).map_err(|found| {
         anyhow!(
             "the stored mapping no longer fits the configuration ({} problems; run `kyubi mapping check`)",
             found.len()

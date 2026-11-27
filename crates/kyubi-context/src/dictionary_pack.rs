@@ -25,6 +25,7 @@ pub struct Bindings {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Word {
+    semantic_role: Option<String>,
     name: String,
     description: String,
     #[serde(default)]
@@ -84,6 +85,7 @@ struct Grammar {
 struct Pack {
     id: String,
     version: String,
+    representation_folder: Option<String>,
     #[serde(default)]
     extends: Vec<String>,
     grammar: Grammar,
@@ -105,6 +107,8 @@ struct Pack {
 /// Captured dictionary, including descriptions for presentation. Never implicitly selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dictionary {
+    /// Representation data from the last selected layer that declares a folder.
+    pub representation_folder: Option<std::path::PathBuf>,
     /// Selected identifiers in layer order.
     pub id: String,
     /// Selected implementation/data versions in layer order.
@@ -119,6 +123,7 @@ pub struct Dictionary {
 impl Default for Dictionary {
     fn default() -> Self {
         Self {
+            representation_folder: None,
             id: String::new(),
             version: String::new(),
             ontology: Ontology::new(vec![], vec![], vec![]),
@@ -167,6 +172,21 @@ impl Dictionary {
                 return Err(format!(
                     "{source}: select dictionary parents before their child"
                 ));
+            }
+            if let Some(folder) = &pack.representation_folder {
+                if folder.is_empty()
+                    || !folder.split('/').all(|segment| {
+                        !segment.is_empty()
+                            && segment != "."
+                            && segment != ".."
+                            && segment
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                    })
+                {
+                    return Err(format!("{source}: invalid representation_folder"));
+                }
+                result.representation_folder = Some(directory.join(folder));
             }
             result.apply(pack, source)?;
         }
@@ -220,6 +240,9 @@ impl Dictionary {
                     if old.isa_letter != word.isa_letter && word.isa_letter.is_some() {
                         return Err(format!("{source}: child changes letter for {}", word.name));
                     }
+                    if let Some(role) = &word.semantic_role {
+                        old.semantic_role = Some(role.clone());
+                    }
                     old.generic |= word.generic;
                     for synonym in &word.synonyms {
                         if !old.synonyms.contains(synonym) {
@@ -228,6 +251,7 @@ impl Dictionary {
                     }
                 } else {
                     let mut term = Term::new(&word.name).with_synonyms(word.synonyms.clone());
+                    term.semantic_role = word.semantic_role.clone();
                     term.isa_letter = word.isa_letter;
                     term.generic = word.generic;
                     terms.push(term);

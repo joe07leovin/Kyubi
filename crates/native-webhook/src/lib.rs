@@ -11,6 +11,7 @@ use kyubi_sql_sink::{credential, failure};
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: None,
     setup: include_str!("../../../connectors/native-webhook/setup.toml"),
+    credentials: include_str!("../../../connectors/native-webhook/credentials.toml"),
     delivery: include_str!("../../../connectors/native-webhook/delivery.toml"),
     versions: include_str!("../../../connectors/native-webhook/versions.toml"),
     rating: include_str!("../../../connectors/native-webhook/rating.toml"),

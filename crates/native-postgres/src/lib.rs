@@ -8,6 +8,7 @@ use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: Some(include_str!("../../../connectors/native-postgres/sql.toml")),
     setup: include_str!("../../../connectors/native-postgres/setup.toml"),
+    credentials: include_str!("../../../connectors/native-postgres/credentials.toml"),
     delivery: include_str!("../../../connectors/native-postgres/delivery.toml"),
     versions: include_str!("../../../connectors/native-postgres/versions.toml"),
     rating: include_str!("../../../connectors/native-postgres/rating.toml"),

@@ -1670,6 +1670,10 @@ mod templates {
         assert_eq!(
             props,
             [
+                (
+                    "semanticRole",
+                    PropertyValue::String(Some("measure".into()))
+                ),
                 ("engUnit", PropertyValue::String(Some("m".into()))),
                 ("engLow", PropertyValue::Double(Some(0.0))),
                 ("engHigh", PropertyValue::Double(Some(5.0))),
