@@ -957,6 +957,34 @@ fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() 
 }
 
 #[test]
+fn viewers_read_the_same_site_precision_and_state_words() {
+    let mut model = demo();
+    model.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let mut formats = Vec::new();
+    for (name, suffix, field) in [
+        (
+            "perspective-site-project",
+            "processCanvas/view.json",
+            "readingFormat",
+        ),
+        ("perspective-process-overview", "view.json", "readingFormat"),
+        ("fuxa-process", "site.json", "reading_format"),
+    ] {
+        let (_, files) = pack(name).generate(&model, 1, limits()).unwrap();
+        let (_, bytes) = files
+            .iter()
+            .find(|(path, _)| path.ends_with(suffix))
+            .unwrap();
+        let document: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+        let format = document.get("custom").unwrap_or(&document)[field].clone();
+        assert_eq!(format["by_meaning"]["speed"], 0);
+        assert_eq!(format["states"]["valve"]["state"][1], "Open");
+        formats.push(format);
+    }
+    assert!(formats.windows(2).all(|pair| pair[0] == pair[1]));
+}
+
+#[test]
 fn perspective_menu_and_process_view_share_display_names_without_changing_instance_ids() {
     let mut views = demo();
     views.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));

@@ -77,6 +77,13 @@ fn reconstructed_evidence_is_attached_to_its_own_item_or_connection() {
         .find(|f| f.kind == "connection" && f.value == "REVIEW-3")
         .unwrap();
     assert!(inferred.place.contains("edge-bc"));
+    assert_eq!(inferred.status.as_deref(), Some("inferred"));
+    assert_eq!(inferred.item.as_deref(), Some("pump-b"));
+    assert_eq!(inferred.other_item.as_deref(), Some("valve-c"));
+    assert_eq!(inferred.sure, Sure::High);
+    assert!(read.findings.iter().any(|f| f.kind == "machine"
+        && f.item.as_deref() == Some("valve-c")
+        && f.status.as_deref() == Some("generated review identifier")));
     assert_eq!(
         pairs(&inferred.place),
         [

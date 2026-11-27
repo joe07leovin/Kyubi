@@ -114,9 +114,15 @@ impl ReadingFormat {
             let fill = self.fill_member.get(kind);
             if let Some(signals) = machine["signals"].as_array_mut() {
                 for signal in signals {
-                    let meaning = signal["measure"].as_str().or_else(|| signal["leaf"].as_str()).unwrap_or_default();
+                    let meaning = signal["measure"]
+                        .as_str()
+                        .or_else(|| signal["leaf"].as_str())
+                        .unwrap_or_default();
                     let labels = states.and_then(|members| members.get(meaning));
-                    let ranged = signal["low"].as_f64().zip(signal["high"].as_f64()).is_some_and(|(lo,hi)| lo < hi);
+                    let ranged = signal["low"]
+                        .as_f64()
+                        .zip(signal["high"].as_f64())
+                        .is_some_and(|(lo, hi)| lo < hi);
                     let draws_fill = ranged && fill.is_some_and(|member| member == meaning);
                     signal["has_state_words"] = json!(labels.is_some());
                     signal["show_value"] = json!(labels.is_none());

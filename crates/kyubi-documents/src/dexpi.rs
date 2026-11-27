@@ -110,7 +110,13 @@ fn geometry(node: &Node, tag: &str, id: &str, findings: &mut Vec<Finding>) {
 }
 
 /// Preserve the document author's attribute names and values at the owning element.
-fn attributes(node: &Node, subject: &str, place: &str, findings: &mut Vec<Finding>) {
+fn attributes(
+    node: &Node,
+    subject: &str,
+    place: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<String> {
+    let mut status = None;
     for group in node
         .children
         .iter()
@@ -121,11 +127,15 @@ fn attributes(node: &Node, subject: &str, place: &str, findings: &mut Vec<Findin
                 && child.namespace == node.namespace
                 && let (Some(name), Some(value)) = (child.attr("Name"), child.attr("Value"))
             {
+                if matches!(name, "TagStatus" | "Status") && status.is_none() {
+                    status = Some(value.to_owned());
+                }
                 let pair = serde_json::json!([name, value]).to_string();
                 findings.push(finding("attribute", subject, &pair, place));
             }
         }
     }
+    status
 }
 
 #[derive(Clone, Copy)]
@@ -163,7 +173,7 @@ fn walk<'a>(
         let place = format!("{local} {id}");
         let first = findings.len();
         findings.push(finding(kind, tag, &class, &place));
-        attributes(node, tag, &place, findings);
+        let status = attributes(node, tag, &place, findings);
         geometry(node, tag, id, findings);
         if let Some(on) = tagged.filter(|_| local != "Equipment") {
             let mut link = finding("on", tag, on.tag, &place);
@@ -173,6 +183,7 @@ fn walk<'a>(
         let id = node.attr("ID").filter(|s| !s.is_empty());
         for finding in &mut findings[first..] {
             finding.item = id.map(str::to_owned);
+            finding.status.clone_from(&status);
         }
         here = Some(SourceItem { tag, id });
     }
@@ -233,8 +244,15 @@ fn connections(
             let mut link = finding("connection", from.tag, to.tag, &place);
             link.item = from.id.map(str::to_owned);
             link.other_item = to.id.map(str::to_owned);
+            let first = findings.len();
+            let status = attributes(connection, from.tag, &place, findings);
+            for attribute in &mut findings[first..] {
+                attribute.item.clone_from(&link.item);
+                attribute.other_item.clone_from(&link.other_item);
+                attribute.status.clone_from(&status);
+            }
+            link.status = status;
             findings.push(link);
-            attributes(connection, from.tag, &place, findings);
         }
     }
     // Instruments associated with an item elsewhere in the file.

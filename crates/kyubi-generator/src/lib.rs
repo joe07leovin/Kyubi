@@ -347,7 +347,10 @@ impl Pack {
         if self.views.contains_key("machine_kinds") || self.views.contains_key("reading_format") {
             let data = representation::load(model, limits)?;
             if self.views.contains_key("reading_format") {
-                if let Some(machines) = context.get_mut("process_machines").and_then(Value::as_array_mut) {
+                if let Some(machines) = context
+                    .get_mut("process_machines")
+                    .and_then(Value::as_array_mut)
+                {
                     data.reading_format.signals(machines);
                 }
                 context.insert(
