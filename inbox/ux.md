@@ -145,3 +145,8 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 00:37 PUSHED main-work/site-tags 4443831b
 - Fixed the mini merge conflict reported for 875bc759. Retained the existing Site Tags redirect and combined the styles. Typecheck, lint and 9 focused Vitest tests passed. Existing mini queue entry will retry this head.
+
+## 2026-11-27 00:46 PUSHED main-work/learning-screen 46488455
+- Outside-normal readings open first, with observed prior range, machine and state, mapped units, trend, and a shared operator answer in Learning and Decisions. Updated ranges score the retained answers with the classified reading excluded from the fit.
+- Typecheck, lint, 32 focused Vitest tests, format and four-crate Clippy passed. The mini walk covers classification and light/dark captures at 1366x768.
+- Awaiting a mini queue slot (Site Tags and kind-proposals occupy both) and confirmation of where to run the additional Rust tests required by the new rule. Visual comparison is pending.
