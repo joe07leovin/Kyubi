@@ -270,3 +270,6 @@ Everything in the rules must be expressible as representation-pack data the gene
 Same source, same limit (philosophy only, nothing copied). Read docs/designs/kyubi-design-system.md against the OpenBridge guideline and file a third part:
 3. docs/designs/design-system-additions.md: a short table, one row per idea worth taking: the idea, what we have today (with the section), the proposed change to OUR tokens or rules, which screens it touches, and what it costs. Candidates to judge, not a list to accept: ambient palettes beyond light and dark (dusk, night for control rooms), alarm priority levels and their colours, glance reading of values and states, touch sizes for tablets at the line, how disabled, stale and uncertain differ. Also a row for each OpenBridge idea you reject, with the reason.
 NOMOS restraint, the v26 tokens and "colour carries meaning only" stay the base: additions extend the system through tokens, they never add a second look. Change nothing in the design system or any screen yet. The owner reads the table and the mock together, then decides.
+
+## 2026-11-27 18:03 NEXT main-work/site-tags-polish fe99423f
+Verified the 18-crate mini pass and all 55 browser tests. Integration head 5a813a12 used main 193dc97a. Refresh against current main 18684c87 and refile for its current-base result, retaining the filed screenshots.
