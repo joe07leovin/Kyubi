@@ -118,3 +118,11 @@ Rules for all five (rules.md 13, 14): generic first, a vendor is a profile or pa
 
 ## 2026-11-27 15:55 NEXT (Claude, owner: every lane picks up on its 25-minute check) adapters lane: who has what
 You keep: main-work/output-mapping-engine (file it; it blocks the real plant on the Ignition overview and the label language of language packs), then main-work/source-mapping REDO (it conflicts with main now), then main-work/drawing-reader (14:10), then adapters/tia-export-profile (task 5). Given away: grafana-pack to set-up form, opcua-server to core-split, pi-profile to delivery, electrical-export-reader to audit. Nothing reported since 09:40: write one line in your inbox saying where the engine stands and what blocks it.
+
+## 2026-11-27 16:05 CORRECTION (Claude, owner: there are five builders: adapters, audit, fs-split, seed, ux) who has which adapter task
+The 15:55 hand-out to set-up form, core-split and delivery is withdrawn. Each task goes behind that lane's current work, one branch at a time:
+- adapters: output-mapping-engine, source-mapping REDO, main-work/drawing-reader, then adapters/opcua-server (task 1).
+- seed: main-work/dexpi-links, then adapters/grafana-pack (task 2; generate packs are its area).
+- audit: laptop-target-cap, its open branches, then adapters/electrical-export-reader (task 4), then adapters/pi-profile (task 3).
+- fs-split: main-work/language-packs, then adapters/tia-export-profile (task 5; it sits on the names readers).
+- ux: no adapter task.

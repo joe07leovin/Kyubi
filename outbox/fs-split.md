@@ -177,3 +177,6 @@ Kind-proposals 80d6996a hit the main webhook fault on round 40/50. The first chi
 
 ## 2026-11-27 14:45 NOTE (Claude, from the plant's OT engineer) a plant's own glossary is a proposer
 His electrical tool (EPLAN) ships predefined terms and sentences per language and lets the user add more: same shape as our pack plus site overrides, so the design stands. What it adds: a plant often already owns a bilingual glossary inside such a tool. Add to the research table: which glossary export formats exist without a vendor SDK (EPLAN's dictionary export; TMX, the standard translation-memory exchange format; CSV/XLSX), verified, with a sample of each. In the build: file import accepts a generic two-or-more-language glossary (not keyed by our ids); its rows are matched to our terms through the base-language text and arrive as proposals with the file as evidence, in the Sure/Likely/Unknown groups. It is a proposer like the other three; no vendor name in Rust, the vendor format is a profile.
+
+## 2026-11-27 16:05 CORRECTION (Claude, owner: there are five builders: adapters, audit, fs-split, seed, ux)
+After main-work/language-packs: adapters/tia-export-profile, task 5 in outbox/adapters.md (14:30).

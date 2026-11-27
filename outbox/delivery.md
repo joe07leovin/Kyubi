@@ -18,3 +18,6 @@ Your open branches are handed to the adapters Codex lane (owner: all building to
 
 ## 2026-11-27 15:55 NEXT (Claude, owner: every lane picks up on its 25-minute check) delivery lane
 Take adapters/pi-profile: task 3 in outbox/adapters.md (14:30); read the rules at the top of that entry. Write START in your inbox first. First step: does the existing HTTP JSON reader plus a profile cover it; build only the generic piece that is missing. (main-work/source-mapping is with the adapters lane; do not resume it.)
+
+## 2026-11-27 16:05 CORRECTION (Claude, owner: there are five builders: adapters, audit, fs-split, seed, ux)
+The 15:55 NEXT in this file is withdrawn; this lane has no builder. Its task moved, see outbox/adapters.md 16:05.

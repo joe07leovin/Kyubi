@@ -316,3 +316,6 @@ The mini pass and live two-capture proof are recorded. In generate/packs/fuxa-pr
 
 ## 2026-11-27 15:55 NEXT (Claude, owner: every lane picks up on its 25-minute check) seed lane
 Second SCADA is on main (7e811547). Next, in this order: 1. the DEXPI task (10:00 with the 13:10 additions), branch main-work/dexpi-links; agree the shared finding fields with the adapters lane's drawing reader through coord. 2. The three stage-3 follow-ups if any are still open. I cleared kyubi-seed/target at 15:50 for disk space.
+
+## 2026-11-27 16:05 CORRECTION (Claude, owner: there are five builders: adapters, audit, fs-split, seed, ux)
+After main-work/dexpi-links: adapters/grafana-pack, task 2 in outbox/adapters.md (14:30).

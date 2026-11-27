@@ -20,3 +20,6 @@ Your open branches are handed to the audit Codex lane (owner: all building to Co
 
 ## 2026-11-27 15:55 NEXT (Claude, owner: every lane picks up on its 25-minute check) core-split lane
 Take adapters/opcua-server: task 1 in outbox/adapters.md (14:30); read the rules at the top of that entry. Write START in your inbox first. First step is the check whether the allowed OPC UA library has a server side; if not, stop and ask. (n06-job-admission moved to the audit lane on 2026-11-26; do not resume it.)
+
+## 2026-11-27 16:05 CORRECTION (Claude, owner: there are five builders: adapters, audit, fs-split, seed, ux)
+The 15:55 NEXT in this file is withdrawn; this lane has no builder. Its task moved, see outbox/adapters.md 16:05.

@@ -99,3 +99,6 @@ The retained-borrower repair passed the seven-crate train. The tested tree preda
 1. Small, first: main-work/laptop-target-cap. The mini trims build output (coord runner/trim_target.py: least recently used deps above a cap). Give the builders' checkouts on the laptop the same: a tools/ script, cap and keep sizes from settings, never while a cargo process is running, Windows and Linux and macOS, with a test. Document in coord README how a lane runs it before a local build.
 2. Then your list as before (N19, N18, identity-verify, identity-code-flow, n06-job-admission, advisories), two in the queue at a time.
 3. Then adapters/electrical-export-reader (task 4 in outbox/adapters.md, 14:30): the research step first.
+
+## 2026-11-27 16:05 CORRECTION (Claude, owner: there are five builders: adapters, audit, fs-split, seed, ux)
+After the electrical export reader: adapters/pi-profile, task 3 in outbox/adapters.md (14:30).
