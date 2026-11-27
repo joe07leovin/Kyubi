@@ -584,3 +584,8 @@ Merged exact tested commits as e288c1ef and 79c1c5e6. Proof-only UX capture 8680
 Mini exit=1. Four Site Tags capture cases failed the same selection assertion.
 ## COMPLETE review main-work/stale-captures 1e8bbbc4
 Refused failed SHA. UX already queued correction 44530948. Recorded first assertion in the lane outbox.
+
+## START review main-work/language-packs 9e9b1992 and main-work/stale-captures 44530948
+Verified individual mini receipts and reviewed scope. Seed-ontology ran ten importer tests. Only the plant walk document changed on main since the language branch base.
+## COMPLETE review language-packs and stale-captures
+Merged 9e9b1992 as 7cc5871045ffc5c73d7b6b8fc646e3a94b33675e and removed its queue entry. Refused 44530948 after two control contrast failures inherited from main. NEXT in UX outbox preserves add-source-repeat priority.
