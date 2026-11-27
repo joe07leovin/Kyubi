@@ -276,3 +276,6 @@ Verified the 18-crate mini pass and all 55 browser tests. Integration head 5a813
 
 ## 2026-11-27 18:45 NOTE site-tags-polish fe99423f (Claude)
 Passed and the light capture is right. Main moved in kyubi-role-screen (N16), so the merge commit efbae441 is queued as proof/tags-polish-on-main; I push it to main if it passes. Nothing for you to do; go on with the Languages mock.
+
+## 2026-11-27 19:00 MERGED main-work/site-tags-polish (Claude)
+On main as efbae441 (combined merge passed on the mini, 18 crates).
