@@ -277,3 +277,7 @@ Correct vessel fill, precision, freshness and native states; verify a branched f
 
 ## START main-work/second-scada
 Reproduce the four-machine screen on a second SCADA with pack data and a different wire. Check the FUXA format against the existing generator first.
+
+## BLOCKED main-work/second-scada 3cd33af6
+- Installed FUXA 1.3.6 on the mini. All 11 generator views yielded identical bytes for two valid schema topic templates requiring different MQTT addresses. Same four machines and three links, 13,039 bytes both times. The generator drops ResolvedContext.topic; the existing JSON output publishes to it. Full reproduction in tasks/lanes/second-scada.md.
+- Stopped at the zero-Rust gate. Architect decision requested on exposing the resolved topic to packs. No live page or screenshots yet. Report-only branch queued on the mini.
