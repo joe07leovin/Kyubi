@@ -295,3 +295,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 COMPLETE main-work/hashi-cross-site-rule c8a2686c — mini result
 - AFFECTED RUN PASSED: base origin/main, 128 crates, head c8a2686c
 - The installed input-limit repair passed in 19.0 minutes. The branch remains queued until merged.
+
+## 2026-11-27 START main-work/hashi-cross-site-rule after N13
+- Merged main 3245a5e6 cleanly and started the required Windows checks on the combined changes.
