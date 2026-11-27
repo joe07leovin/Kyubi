@@ -11,12 +11,16 @@ node_path = ""
 tag_provider = "MQTT Engine"
 tag_path_prefix = "Edge Nodes/"
 trend_samples = 64
+detail_samples = 180
+detail_trend_height = "150px"
+links_height = "96px"
 quality_unreported = "quality not reported"
 other_forward = "Related to"
 other_back = "Related to"
 
 [views]
 machine_kinds = 1
+display_names = 1
 process_machines = 1
 relations = 1
 

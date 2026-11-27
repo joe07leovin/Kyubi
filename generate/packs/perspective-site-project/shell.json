@@ -4,8 +4,10 @@
     "nodePath": {{ values.node_path }}
   },
   "custom": {
+    "names": {{ json display_names }},
     "kinds": [{{#each machine_kinds as kind}}{"name": {{ kind.name }}, "instances": {{ json kind.instances }}}{{#if kind_more}},{{/if}}{{/each}}],
-    "selection": {}
+    "siteId": {{ site.id }},
+    "settings": {{ json values }}
   },
   "propConfig": {
     "params.device": {
@@ -13,20 +15,6 @@
     },
     "params.nodePath": {
       "paramDirection": "input"
-    },
-    "custom.selection": {
-      "binding": {
-        "type": "property",
-        "config": {
-          "path": "view.params.device"
-        },
-        "transforms": [
-          {
-            "type": "script",
-            "code": "\tfor kind in self.custom.kinds:\n\t\tfor instance in kind.instances:\n\t\t\tif instance.device == value:\n\t\t\t\treturn {'path': kind.name, 'title': instance.label, 'params': {'instancePath': self.params.nodePath + '/' + instance.device + '/' + kind.name, 'nodePath': self.params.nodePath}}\n\treturn {'path': 'overview' if not value else '', 'title': 'Home' if not value else 'Machine unavailable', 'params': {'nodePath': self.params.nodePath}}"
-          }
-        ]
-      }
     }
   },
   "root": {
@@ -51,106 +39,24 @@
           "direction": "column",
           "style": {
             "backgroundColor": {{ values.menu_background }},
-            "padding": "12px",
-            "overflowY": "auto"
+            "color": {{ values.menu_text }},
+            "padding": {{ values.menu_padding }}
           }
         },
-        "children": [
-          {
-            "type": "ia.display.label",
-            "meta": {
-              "name": "SiteName"
-            },
-            "props": {
-              "text": {{ site.name }},
-              "style": {
-                "fontWeight": "bold",
-                "fontSize": "1.15rem"
-              }
-            }
-          },
-          {
-            "type": "ia.input.button",
-            "meta": {
-              "name": "Home"
-            },
-            "props": {
-              "text": "Home"
-            },
-            "events": {
-              "component": {
-                "onActionPerformed": {
-                  "type": "script",
-                  "scope": "G",
-                  "config": {
-                    "script": "\tsystem.perspective.navigate(page='/')"
-                  }
-                }
-              }
-            }
-          },
-          {
-            "type": "ia.display.flex-repeater",
-            "meta": {
-              "name": "Machines"
-            },
-            "props": {
-              "path": "siteMenuRow",
-              "direction": "column",
-              "instances": [],
-              "useDefaultViewWidth": false,
-              "useDefaultViewHeight": true
-            },
-            "position": {
-              "grow": 1
-            },
-            "propConfig": {
-              "props.instances": {
-                "binding": {
-                  "type": "property",
-                  "config": {
-                    "path": "view.custom.kinds"
-                  },
-                  "transforms": [
-                    {
-                      "type": "script",
-                      "code": "\tgroups = {}\n\tfor kind in value:\n\t\tfor instance in kind.instances:\n\t\t\tparts = instance.label.split('/')\n\t\t\tgroups.setdefault(tuple(parts[:-1]), []).append((parts[-1], instance.device))\n\trows = []\n\tprevious = ()\n\tfor area in sorted(groups):\n\t\tfor i, segment in enumerate(area):\n\t\t\tif area[:i+1] != previous[:i+1]:\n\t\t\t\trows.append({'title': segment, 'route': '', 'depth': i})\n\t\tfor name, device in sorted(groups[area]):\n\t\t\trows.append({'title': name, 'route': '/machines/' + device, 'depth': len(area)})\n\t\tprevious = area\n\treturn rows"
-                    }
-                  ]
-                }
-              }
-            }
-          }
-        ],
         "position": {
           "basis": {{ values.menu_width }},
           "shrink": 0
-        }
-      },
-      {
-        "type": "ia.container.flex",
-        "meta": {
-          "name": "Page"
-        },
-        "props": {
-          "direction": "column",
-          "style": {
-            "padding": "12px",
-            "minWidth": 0,
-            "overflow": "auto"
-          }
         },
         "children": [
           {
             "type": "ia.display.label",
             "meta": {
-              "name": "PageTitle"
+              "name": "Site"
             },
             "props": {
-              "text": "",
               "style": {
-                "fontSize": "1.35rem",
-                "fontWeight": "bold"
+                "fontSize": {{ values.menu_heading }},
+                "fontWeight": 600
               }
             },
             "propConfig": {
@@ -158,46 +64,81 @@
                 "binding": {
                   "type": "property",
                   "config": {
-                    "path": "view.custom.selection.title"
-                  }
+                    "path": "view.custom.names"
+                  },
+                  "transforms": [
+                    {
+                      "type": "script",
+                      "code": "\treturn value.get(self.view.custom.siteId, self.view.custom.siteId)"
+                    }
+                  ]
                 }
               }
             }
           },
           {
-            "type": "ia.display.view",
+            "type": "ia.navigation.menutree",
             "meta": {
-              "name": "Content"
+              "name": "SiteMenu"
             },
             "props": {
-              "path": "",
-              "params": {}
+              "items": [],
+              "style": {
+                "backgroundColor": {{ values.menu_background }},
+                "color": {{ values.menu_text }}
+              }
             },
             "position": {
               "grow": 1
             },
             "propConfig": {
-              "props.path": {
+              "props.items": {
                 "binding": {
                   "type": "property",
                   "config": {
-                    "path": "view.custom.selection.path"
-                  }
-                }
-              },
-              "props.params": {
-                "binding": {
-                  "type": "property",
-                  "config": {
-                    "path": "view.custom.selection.params"
-                  }
+                    "path": "view.params.device"
+                  },
+                  "transforms": [
+                    {
+                      "type": "script",
+                      "code": "\tnames = self.view.custom.names\n\tdef item(label, target, icon, active=False):\n\t\treturn {'label': {'text': label, 'icon': {'path': 'material/' + ('check' if active else icon)}}, 'target': target, 'items': [], 'enabled': True, 'showHeader': True, 'style': {'color': self.view.custom.settings.menu_active if active else self.view.custom.settings.menu_text}}\n\troot = [item('Overview', '/', 'home', not value)]\n\tgroups = {(): root}\n\tmachines = sorted((str(i.label), str(i.device)) for k in self.view.custom.kinds for i in k.instances)\n\tfor owner, device in machines:\n\t\tparts = owner.split('/')\n\t\tfor index in range(1, len(parts)):\n\t\t\tkey = tuple(parts[:index])\n\t\t\tif key not in groups:\n\t\t\t\tnode = item(names.get('/'.join(key), key[-1]), '', 'folder')\n\t\t\t\tgroups[key[:-1]].append(node)\n\t\t\t\tgroups[key] = node['items']\n\t\tgroups[tuple(parts[:-1])].append(item(names.get(owner, parts[-1]), '/machines/' + device, 'settings', device == value))\n\treturn root"
+                    }
+                  ]
                 }
               }
             }
           }
-        ],
+        ]
+      },
+      {
+        "type": "ia.display.view",
+        "meta": {
+          "name": "Process"
+        },
+        "props": {
+          "path": "overview",
+          "params": {}
+        },
         "position": {
           "grow": 1
+        },
+        "propConfig": {
+          "props.params.nodePath": {
+            "binding": {
+              "type": "property",
+              "config": {
+                "path": "view.params.nodePath"
+              }
+            }
+          },
+          "props.params.device": {
+            "binding": {
+              "type": "property",
+              "config": {
+                "path": "view.params.device"
+              }
+            }
+          }
         }
       }
     ]

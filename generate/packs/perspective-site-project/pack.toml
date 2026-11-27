@@ -7,12 +7,15 @@ description = "Site-named read-only Perspective project with the process overvie
 node_path = ""
 menu_width = "clamp(9rem, 18vw, 16rem)"
 menu_background = "#eef3f2"
-menu_row_width = 144
-menu_row_height = 36
+menu_text = "#19333d"
+menu_active = "#17685e"
+menu_padding = "18px"
+menu_heading = "20px"
 
 [views]
 site = 1
 machine_kinds = 1
+display_names = 1
 
 [[file]]
 template = "project.json"
@@ -30,14 +33,7 @@ out = "com.inductiveautomation.perspective/page-config/resource.json"
 template = "shell.json"
 out = "com.inductiveautomation.perspective/views/sitePage/view.json"
 
-[[file]]
-template = "menu-row.json"
-out = "com.inductiveautomation.perspective/views/siteMenuRow/view.json"
 
 [[file]]
 template = "view-resource.json"
 out = "com.inductiveautomation.perspective/views/sitePage/resource.json"
-
-[[file]]
-template = "view-resource.json"
-out = "com.inductiveautomation.perspective/views/siteMenuRow/resource.json"

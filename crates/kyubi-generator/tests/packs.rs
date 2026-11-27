@@ -928,3 +928,27 @@ fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() 
     views.machines[0].signals[0].measure = Some("a".repeat(limits().name_chars + 1));
     assert!(profile.generate(&views, 1, limits()).is_err());
 }
+
+#[test]
+fn perspective_menu_and_process_view_share_display_names_without_changing_instance_ids() {
+    let mut views = demo();
+    views.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let owner = views.machines[0].id.clone();
+    let label = "Transfer \"A\" & return";
+    views.display_names.insert(owner.clone(), label.into());
+    for (pack_name, suffix) in [
+        ("perspective-site-project", "sitePage/view.json"),
+        ("perspective-process-overview", "view.json"),
+    ] {
+        let (_, files) = pack(pack_name).generate(&views, 1, limits()).unwrap();
+        let (_, bytes) = files.iter().find(|(p, _)| p.ends_with(suffix)).unwrap();
+        let view: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+        assert_eq!(view["custom"]["names"][&owner], label);
+        assert_eq!(view["params"]["device"], "");
+        if pack_name == "perspective-site-project" {
+            let children = &view["root"]["children"];
+            assert_eq!(children[0]["children"][1]["type"], "ia.navigation.menutree");
+            assert_eq!(children[1]["props"]["path"], "overview");
+        }
+    }
+}

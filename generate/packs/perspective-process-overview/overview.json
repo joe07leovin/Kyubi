@@ -1,15 +1,17 @@
 {
   "params": {
     "nodePath": {{ values.node_path }},
-    "sourceQualityNote": ""
+    "sourceQualityNote": "", "device": ""
   },
   "custom": {
     "palette": {{ json values.palette }},
+    "names": {{ json display_names }},
     "kinds": {{ json machine_kinds }},
     "relations": {{ json relations }},
     "index": {}
   },
   "propConfig": {
+    "params.device":{"paramDirection":"input"},
     "params.sourceQualityNote": {"paramDirection":"input"},
     "params.nodePath": {
       "paramDirection": "input"
@@ -23,7 +25,7 @@
         "transforms": [
           {
             "type": "script",
-            "code": "\tindex = {}\n\tfor group in value:\n\t    for item in group['instances']:\n\t        index[item['label']] = {'suffix': item['device'] + ('/' + group['name'] if group['name'] else ''), 'symbol': group['symbol']}\n\treturn index"
+            "code": "\tindex = {}\n\tfor group in value:\n\t    for item in group['instances']:\n\t        index[item['label']] = {'device': item['device'], 'suffix': item['device'] + ('/' + group['name'] if group['name'] else ''), 'symbol': group['symbol']}\n\treturn index"
           }
         ]
       }
@@ -55,7 +57,7 @@
         "type": "ia.display.label",
         "meta": {
           "name": "Title"
-        },
+        }, "propConfig":{"position.display":{"binding":{"type":"expr","config":{"expression":"len({view.params.device}) = 0"}}}},
         "props": {
           "text": "Process overview",
           "style": {
@@ -91,7 +93,7 @@
       "binding": {
         "type": "expr",
         "config": {
-          "expression": "len({view.custom.relations}) > 0"
+          "expression": "len({view.params.device}) = 0 && len({view.custom.relations}) > 0"
         }
       }
     },
@@ -104,7 +106,7 @@
         "transforms": [
           {
             "type": "script",
-            "code": "\tfrom xml.sax.saxutils import escape\n\tfrom java.util import Base64\n\tfrom java.lang import String\n\tlabels = list(self.custom.order)\n\tstyles = self.custom.strokes\n\tedges = [e for e in value if e['kind'] in styles]\n\tif not edges:\n\t    return ''\n\tpositions = dict((label, i) for i, label in enumerate(labels))\n\twidth = 210 * len(labels)\n\tparts = []\n\tfor label, index in positions.items():\n\t    x = 105 + index * 210\n\t    parts.append('<circle cx=\"%d\" cy=\"58\" r=\"5\" fill=\"@outline@\"/><text x=\"%d\" y=\"80\" text-anchor=\"middle\">%s</text>' % (x, x, escape(label)))\n\tfor i, edge in enumerate(edges):\n\t    a = 105 + positions[edge['from']] * 210\n\t    b = 105 + positions[edge['to']] * 210\n\t    y = 40 if abs(a-b) == 210 else 12 + (i % 3)*8\n\t    style = styles[edge['kind']]\n\t    parts.append('<path d=\"M%d 52 V%d H%d V48\" fill=\"none\" stroke=\"@connection@\" stroke-width=\"3\" stroke-dasharray=\"%s\" marker-end=\"url(#arrow)\"/>' % (a,y,b,style))\n\t    parts.append('<text x=\"%d\" y=\"%d\" text-anchor=\"middle\">%s</text>' % ((a+b)//2,y-4,escape(edge['kind'])))\n\tsvg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 %d 88\" font-size=\"13\" font-family=\"sans-serif\" fill=\"@outline@\"><defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"3\" markerHeight=\"3\" orient=\"auto\"><path d=\"M0 0L10 5L0 10z\" fill=\"@connection@\"/></marker></defs>%s</svg>' % (width,''.join(parts))\n\tfor key, color in self.view.custom.palette.items():\n\t    svg = svg.replace('@' + key + '@', color)\n\treturn 'data:image/svg+xml;base64,' + Base64.getEncoder().encodeToString(String(svg).getBytes('UTF-8'))"
+            "code": "\tfrom xml.sax.saxutils import escape\n\tfrom java.util import Base64\n\tfrom java.lang import String\n\tlabels = list(self.custom.order)\n\tstyles = self.custom.strokes\n\tedges = [e for e in value if e['kind'] in styles]\n\tif not edges:\n\t    return ''\n\tpositions = dict((label, i) for i, label in enumerate(labels))\n\twidth = 210 * len(labels)\n\tparts = []\n\tfor label, index in positions.items():\n\t    x = 105 + index * 210\n\t    parts.append('<circle cx=\"%d\" cy=\"58\" r=\"5\" fill=\"@outline@\"/><text x=\"%d\" y=\"80\" text-anchor=\"middle\">%s</text>' % (x, x, escape(self.view.custom.names.get(label, label.rsplit('/', 1)[-1]))))\n\tfor i, edge in enumerate(edges):\n\t    a = 105 + positions[edge['from']] * 210\n\t    b = 105 + positions[edge['to']] * 210\n\t    y = 40 if abs(a-b) == 210 else 12 + (i % 3)*8\n\t    style = styles[edge['kind']]\n\t    parts.append('<path d=\"M%d 52 V%d H%d V48\" fill=\"none\" stroke=\"@connection@\" stroke-width=\"3\" stroke-dasharray=\"%s\" marker-end=\"url(#arrow)\"/>' % (a,y,b,style))\n\t    parts.append('<text x=\"%d\" y=\"%d\" text-anchor=\"middle\">%s</text>' % ((a+b)//2,y-4,escape(edge['kind'])))\n\tsvg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 %d 88\" font-size=\"13\" font-family=\"sans-serif\" fill=\"@outline@\"><defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"3\" markerHeight=\"3\" orient=\"auto\"><path d=\"M0 0L10 5L0 10z\" fill=\"@connection@\"/></marker></defs>%s</svg>' % (width,''.join(parts))\n\tfor key, color in self.view.custom.palette.items():\n\t    svg = svg.replace('@' + key + '@', color)\n\treturn 'data:image/svg+xml;base64,' + Base64.getEncoder().encodeToString(String(svg).getBytes('UTF-8'))"
           }
         ]
       }
@@ -115,13 +117,13 @@
         "type": "ia.container.flex",
         "meta": {
           "name": "Machines"
-        }, "position":{"grow":0,"shrink":0},
+        }, "position":{"grow":1,"shrink":0},
         "props": {
           "direction": "row",
           "style": {
             "gap": "12px",
-            "alignItems": "flex-start",
-            "alignContent": "flex-start"
+            "alignItems": "stretch",
+            "alignContent": "stretch"
           },
           "wrap": "wrap"
         },
@@ -130,7 +132,7 @@
   "type": "ia.container.flex",
   "meta": {
     "name": "Machine"
-  },
+  }, "custom":{"owner":{{ machine.id }}}, "propConfig":{"position.display":{"binding":{"type":"property","config":{"path":"view.params.device"},"transforms":[{"type":"script","code":"\treturn not value or any(i.device == value and i.label == self.custom.owner for k in self.view.custom.kinds for i in k.instances)"}]}}},
   "props": {
     "direction": "column",
     "style": {
@@ -188,7 +190,7 @@
       "type": "ia.display.label",
       "meta": {
         "name": "MachineName"
-      },
+      }, "custom":{"owner":{{ machine.id }}}, "propConfig":{"props.text":{"binding":{"type":"property","config":{"path":"view.custom.names"},"transforms":[{"type":"script","code":"\treturn value.get(self.custom.owner, self.custom.owner.rsplit('/', 1)[-1])"}]}}},
       "props": {
         "text": {{ machine.id }},
         "style": {
@@ -306,6 +308,33 @@
             }
           }
         },
+{
+  "type": "ia.display.label",
+  "meta": {
+    "name": "ReadingAge"
+  },
+  "props": {
+    "text": ""
+  },
+  "propConfig": {
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "len({view.params.device}) > 0"
+        }
+      }
+    },
+    "props.text": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "if(isNull({../Reading.custom.lastGood}), \"\", concat(\"Updated \", max(0, dateDiff({../Reading.custom.lastGood}, now(1000), \"second\")), \" s ago\"))"
+        }
+      }
+    }
+  }
+},
 {
   "type": "ia.display.label",
   "meta": {
@@ -442,7 +471,7 @@
     "encoding": {{ json signal.encoding }},
     "suffix": "",
     "sample": null,
-    "capacity": {{ num values.trend_samples }},
+    "capacity": {{ num values.trend_samples }}, "detailCapacity": {{ num values.detail_samples }}, "detailHeight": {{ values.detail_trend_height }},
     "samples": []
   },
   "propConfig": {
@@ -473,14 +502,15 @@
         }
       },
       "onChange": {
-        "script": "\tif currentValue.quality.isGood() and currentValue.value is not None and self.custom.measure in ('speed', 'flow'):\n\t\tpoints = list(self.custom.samples or [])\n\t\tpoints.append({'x': currentValue.timestamp.time, 'y': float(currentValue.value)})\n\t\tself.custom.samples = points[-self.custom.capacity:]"
+        "script": "\tif currentValue.quality.isGood() and currentValue.value is not None and (self.view.params.device or self.custom.measure in ('speed', 'flow')) and self.custom.encoding != 'bool':\n\t\tpoints = list(self.custom.samples or [])\n\t\tpoints.append({'x': currentValue.timestamp.time, 'y': float(currentValue.value)})\n\t\tself.custom.samples = points[-(self.custom.detailCapacity if self.view.params.device else self.custom.capacity):]"
       }
     },
+    "position.basis":{"binding":{"type":"expr","config":{"expression":"if(len({view.params.device}) > 0, {this.custom.detailHeight}, \"60px\")"}}},
     "position.display": {
       "binding": {
         "type": "expr",
         "config": {
-          "expression": "(({this.custom.measure} = \"speed\") || ({this.custom.measure} = \"flow\")) && isGood({this.custom.sample}) && !isNull({this.custom.sample})"
+          "expression": "((len({view.params.device}) > 0 && {this.custom.encoding} != \"bool\") || ({this.custom.measure} = \"speed\") || ({this.custom.measure} = \"flow\")) && isGood({this.custom.sample}) && !isNull({this.custom.sample})"
         }
       }
     },
@@ -546,6 +576,7 @@
     "owner": {{ machine.id }}, "labels": {{ json values }}
   },
   "propConfig": {
+    "position.display":{"binding":{"type":"expr","config":{"expression":"len({view.params.device}) = 0"}}},
     "props.text": {
       "binding": {
         "type": "property",
@@ -555,7 +586,48 @@
         "transforms": [
           {
             "type": "script",
-            "code": "\towner = self.custom.owner\n\tlabels = self.custom.labels\n\tfacts = []\n\tfor edge in value:\n\t    if edge['from'] == owner:\n\t        direction, other = 'forward', edge['to']\n\t    elif edge['to'] == owner:\n\t        direction, other = 'back', edge['from']\n\t    else:\n\t        continue\n\t    verb = edge[direction] or labels['other_' + direction]\n\t    verb = verb[:1].upper() + verb[1:]\n\t    facts.append(verb + ' ' + other.rsplit('/', 1)[-1])\n\treturn '\\n'.join(facts) if facts else 'Not connected yet'"
+            "code": "\towner = self.custom.owner\n\tlabels = self.custom.labels\n\tfacts = []\n\tfor edge in value:\n\t    if edge['from'] == owner:\n\t        direction, other = 'forward', edge['to']\n\t    elif edge['to'] == owner:\n\t        direction, other = 'back', edge['from']\n\t    else:\n\t        continue\n\t    verb = edge[direction] or labels['other_' + direction]\n\t    verb = verb[:1].upper() + verb[1:]\n\t    facts.append(verb + ' ' + self.view.custom.names.get(other, other.rsplit('/', 1)[-1]))\n\treturn '\\n'.join(facts) if facts else 'Not connected yet'"
+          }
+        ]
+      }
+    }
+  }
+},
+{
+  "type": "ia.navigation.menutree",
+  "meta": {
+    "name": "LinkedMachines"
+  },
+  "props": {
+    "items": []
+  },
+  "custom": {
+    "owner": {{ machine.id }},
+    "labels": {{ json values }}
+  },
+  "position": {
+    "basis": {{ values.links_height }},
+    "shrink": 0
+  },
+  "propConfig": {
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "len({view.params.device}) > 0 && len({this.props.items}) > 0"
+        }
+      }
+    },
+    "props.items": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.index"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\titems = []\n\tfor e in self.view.custom.relations:\n\t\tif e['from'] == self.custom.owner:\n\t\t\tdirection, other = 'forward', e['to']\n\t\telif e['to'] == self.custom.owner:\n\t\t\tdirection, other = 'back', e['from']\n\t\telse: continue\n\t\tif other not in value: continue\n\t\tverb = e[direction] or self.custom.labels['other_' + direction]\n\t\titems.append({'label': {'text': verb[:1].upper() + verb[1:] + ' ' + self.view.custom.names.get(other, other.rsplit('/', 1)[-1]), 'icon': {'path': 'material/arrow_forward'}}, 'target': '/machines/' + value[other]['device'], 'items': [], 'enabled': True})\n\treturn items"
           }
         ]
       }

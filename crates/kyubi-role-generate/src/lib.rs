@@ -203,6 +203,20 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
             edge.back = Some(link.back.clone());
         }
     }
+    let names_path = config.with_file_name("display-names.json");
+    match kyubi_fs::read_bounded(
+        &names_path,
+        std::num::NonZeroUsize::new(limit).context("zero input limit")?,
+    ) {
+        Ok(bytes) => {
+            views.display_names = serde_json::from_slice(&bytes)
+                .with_context(|| format!("invalid display names in {}", names_path.display()))?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot read {}", names_path.display()));
+        }
+    }
     views.representation_folder = channels
         .ontology
         .as_ref()

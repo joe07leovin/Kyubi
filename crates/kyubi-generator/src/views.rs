@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 /// Each view and its version.
 pub const VERSIONS: &[(&str, u32)] = &[
     ("site", 1),
+    ("display_names", 1),
     ("machines", 1),
     ("process_machines", 1),
     ("machine_kinds", 1),
@@ -136,6 +137,8 @@ pub struct Relation {
 /// Every view of one site, as one model position.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Views {
+    /// Operator-facing site and hierarchy names keyed by their stable model paths.
+    pub display_names: BTreeMap<String, String>,
     /// Selected site dictionary's runtime representation folder.
     #[serde(skip)]
     pub representation_folder: Option<std::path::PathBuf>,
@@ -212,6 +215,7 @@ impl Views {
             })
             .collect();
         let mut views = Self {
+            display_names: BTreeMap::new(),
             representation_folder: None,
             parents: BTreeMap::new(),
             meanings: BTreeMap::new(),
