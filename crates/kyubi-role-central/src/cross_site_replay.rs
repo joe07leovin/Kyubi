@@ -163,6 +163,22 @@ struct Activation {
     outbox_capacity: NonZeroUsize,
 }
 
+fn require_current_approval(
+    selected: NonZeroU32,
+    version: u32,
+    approver: Option<&str>,
+    state: &kyubi_engine_api::RuleState,
+) -> anyhow::Result<()> {
+    use kyubi_engine_api::RuleState;
+    ensure!(
+        version == selected.get()
+            && approver.is_some_and(|who| !who.is_empty())
+            && matches!(state, RuleState::Running | RuleState::Firing),
+        "the selected version needs a current local approval"
+    );
+    Ok(())
+}
+
 pub(super) fn run_live(context: &Context, path: &Path, to_ms: i64) -> anyhow::Result<()> {
     let bytes = kyubi_fs::read_bounded(
         path,
@@ -173,15 +189,12 @@ pub(super) fn run_live(context: &Context, path: &Path, to_ms: i64) -> anyhow::Re
     let active: Activation = toml::from_str(std::str::from_utf8(&bytes)?)?;
     let book = context.ports.rule_book()?;
     let view = book.rule(&context.config, active.rule_id.as_str())?;
-    ensure!(
-        view.version == active.version.get()
-            && view.approved_by.is_some()
-            && matches!(
-                view.rule.state,
-                kyubi_engine_api::RuleState::Running | kyubi_engine_api::RuleState::Firing
-            ),
-        "the selected version needs a current local approval"
-    );
+    require_current_approval(
+        active.version,
+        view.version,
+        view.approved_by.as_deref(),
+        &view.rule.state,
+    )?;
     let file = view
         .file
         .context("approved rule has no canonical definition")?;
@@ -340,6 +353,22 @@ impl Rule {
 mod tests {
     use super::*;
     use kyubi_core::{Hash32, SeqId};
+
+    #[test]
+    fn live_evaluation_requires_the_selected_active_approval() {
+        use kyubi_engine_api::RuleState;
+        let version = NonZeroU32::MIN;
+        for state in [RuleState::Draft, RuleState::Waiting, RuleState::Paused] {
+            assert!(require_current_approval(version, 1, Some("reviewer"), &state).is_err());
+        }
+        assert!(
+            require_current_approval(version, 2, Some("reviewer"), &RuleState::Running).is_err()
+        );
+        assert!(require_current_approval(version, 1, None, &RuleState::Running).is_err());
+        for state in [RuleState::Running, RuleState::Firing] {
+            assert!(require_current_approval(version, 1, Some("reviewer"), &state).is_ok());
+        }
+    }
 
     #[tokio::test]
     async fn reconnect_recreates_the_same_supplier_request_with_both_source_bookmarks() {
