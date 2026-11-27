@@ -554,3 +554,9 @@ Mirrored refreshed audit and cache candidates and inspected the polish result, m
 
 ## 2026-11-27 18:03 COMPLETE main-work/site-tags-polish fe99423f
 Held for current-main proof. All 55 browser tests passed against 193dc97a. Sent UX the verified base and requested a refresh against 18684c87.
+
+## 2026-11-27 18:23 START queue review
+Mirrored queued heads and verified both individual mini results and the corresponding merge parents.
+
+## 2026-11-27 18:23 COMPLETE observed audit N16 and laptop cache cap
+Claude merged tested N16 c61976b3 as 3559e11e and tested cache cap a27fc52a as f9901104. The N16 two-crate run passed. The cache run selected and passed the 20-test target-cache suite, including the previously failing cleanup assertion. Both queue entries were already cleared. Claude owns the queued integration proof for Site Tags polish.
