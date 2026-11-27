@@ -68,7 +68,7 @@ CREATE TEMP VIEW drawings AS
    SELECT id,0,svg FROM pages
    UNION ALL
    SELECT l.page,l.idx+1,
-     replace(l.svg,'<tspan id="caption-' || (m.value ->> 'x') || '"/>',
+     replace(l.svg,'<tspan id="caption-' || (m.value ->> 'xid') || '"/>',
        replace(replace(replace(coalesce(c.caption,m.value ->> 'name'),'&','&amp;'),'<','&lt;'),'>','&gt;'))
    FROM labels l JOIN pages p ON p.id=l.page JOIN json_each(p.model,'$.machines') m ON m.key=l.idx
    LEFT JOIN captions c ON c.path=(m.value ->> 'id')

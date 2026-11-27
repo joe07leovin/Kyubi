@@ -59,7 +59,7 @@
 "pipes":[{{#each region.edges as edge}}{
 "name":{{ edge.kind }},"visible":true,"lineVariant":"solid","flanges":false,"start":"none","end":"none",
 "appearance":{{ edge.style.appearance }},"fill":{{ edge.style.color }},"stroke":{{ edge.style.color }},"width":{{ num edge.width }},
-"origin":{"x":{{ num edge.x1 }},"y":{{ num edge.y }},"connections":[{{#if edge.detour}}{"x":{{ num edge.x1 }},"y":{{ num edge.lane }},"connections":[{"x":{{ num edge.x2 }},"y":{{ num edge.lane }},"connections":[{{/if}}{"x":{{ num edge.x2 }},"y":{{ num edge.y }},"connections":[]}{{#if edge.detour}}]}]}{{/if}}]}} {{#if edge_more}},{{/if}}{{/each}}]},
+"origin":{"x":{{ num edge.x1 }},"y":{{ num edge.y1 }},"connections":[{{#if edge.detour}}{"x":{{ num edge.x1 }},"y":{{ num edge.lane }},"connections":[{"x":{{ num edge.x2 }},"y":{{ num edge.lane }},"connections":[{{/if}}{"x":{{ num edge.x2 }},"y":{{ num edge.y2 }},"connections":[]}{{#if edge.detour}}]}]}{{/if}}]}} {{#if edge_more}},{{/if}}{{/each}}]},
 "children": [
       {
         "type": "ia.display.label",
@@ -111,7 +111,7 @@
     "liquidOpacity": 1.0
   },
   "custom": {
-    "owner": {{ machine.id }},
+    "originY": {{ num machine.y }}, "owner": {{ machine.id }},
     "kind": {{ json machine.kind }},
     "signals": {{ json machine.signals }},
     "member": "",
@@ -125,7 +125,7 @@
   },
   "position": {
     "x": {{ num machine.x }},
-    "y": {{ num values.symbol_y }},
+    "y": {{ num machine.y }},
     "width": {{ num values.symbol_width }},
     "height": {{ num values.symbol_height }}
   },
@@ -247,7 +247,7 @@
     }
   },
   "custom": {
-    "owner": {{ machine.id }}
+    "originY": {{ num machine.y }}, "owner": {{ machine.id }}
   },
   "position": {
     "x": {{ num machine.x }}, "width": {{ num values.label_width }},
@@ -258,7 +258,7 @@
       "binding": {
         "type": "expr",
         "config": {
-          "expression": "{view.custom.settings.symbol_y} + {view.custom.settings.symbol_height} + 8"
+          "expression": "{this.custom.originY} + {view.custom.settings.symbol_height} + 8"
         }
       }
     },
@@ -287,7 +287,7 @@
     "direction": "column"
   },
   "custom": {
-    "owner": {{ machine.id }},
+    "originY": {{ num machine.y }}, "owner": {{ machine.id }},
     "member": {{ signal.leaf }},
     "measure": {{ json signal.measure }},
     "unit": {{ json signal.unit }},
@@ -311,7 +311,7 @@
       "binding": {
         "type": "expr",
         "config": {
-          "expression": "{view.custom.settings.symbol_y} + {view.custom.settings.symbol_height} + {view.custom.settings.line_height} + {view.custom.settings.readout_height} * {this.custom.row} + 8"
+          "expression": "{this.custom.originY} + {view.custom.settings.symbol_height} + {view.custom.settings.line_height} + {view.custom.settings.readout_height} * {this.custom.row} + 8"
         }
       }
     },

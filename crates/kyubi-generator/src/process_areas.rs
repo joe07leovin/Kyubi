@@ -56,7 +56,7 @@ pub(crate) fn layout(
                 edges.push((from, to, kind, style));
             }
         }
-        let mut columns = BTreeMap::new();
+        let mut positions = BTreeMap::new();
         let mut nodes = Vec::new();
         for m in machines {
             let Some(id) = m["id"].as_str().filter(|id| visible.contains(id)) else {
@@ -67,30 +67,33 @@ pub(crate) fn layout(
                 .checked_mul(grid.column)
                 .and_then(|n| n.checked_add(grid.margin))
                 .ok_or_else(|| fail!("area width overflows grid"))?;
-            columns.insert(id, x);
+            positions.insert(id, (x, grid.row));
             let mut node = m.clone();
             node["x"] = x.into();
+            node["y"] = grid.row.into();
             nodes.push(node);
         }
         let mut segments = Vec::new();
         for (from, to, kind, style) in edges {
-            let (Some(x1), Some(x2)) = (columns.get(from), columns.get(to)) else {
+            let (Some(&(x1, y1)), Some(&(x2, y2))) = (positions.get(from), positions.get(to))
+            else {
                 continue;
             };
             let center = |x: i64, half: i64| {
                 x.checked_add(half)
                     .ok_or_else(|| fail!("area coordinate overflow"))
             };
-            let start = center(*x1, grid.node_width / 2)?;
-            let end = center(*x2, grid.node_width / 2)?;
-            let y = center(grid.row, grid.node_height / 2)?;
+            let start = center(x1, grid.node_width / 2)?;
+            let end = center(x2, grid.node_width / 2)?;
+            let start_y = center(y1, grid.node_height / 2)?;
+            let end_y = center(y2, grid.node_height / 2)?;
             let width: u32 = style["width"]
                 .as_str()
                 .and_then(|w| w.parse().ok())
                 .filter(|w| *w > 0)
                 .ok_or_else(|| fail!("invalid line width"))?;
             let detour = end <= start || end.abs_diff(start) > grid.column as u64;
-            segments.push(json!({"from":from,"to":to,"kind":kind,"width":width,"style":style,"x1":start,"x2":end,"y":y,"detour":detour,"lane":grid.row/2}));
+            segments.push(json!({"from":from,"to":to,"kind":kind,"width":width,"style":style,"x1":start,"x2":end,"y":start_y,"y1":start_y,"y2":end_y,"detour":detour,"lane":grid.row/2}));
         }
         areas.push(json!({"id":area,"machines":nodes,"edges":segments}));
     }
