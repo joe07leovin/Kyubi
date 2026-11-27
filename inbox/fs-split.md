@@ -406,3 +406,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 PUSHED main-work/webhook-birth-race e31d5226
 - Queued on the mini. One parent-owned loopback listener stays bound while all 50 fresh child processes run. Each ordinary case opens a new Native client; every batch still crosses HTTP. The child retrieves its own captured request bodies by process and batch ID and verifies the original assertions.
 - The 50-round cold-start test passed locally (68.12s), as did Windows formatting and Clippy with warnings denied. No retry or timeout increase. This is not a session-reuse result. The remaining Windows conformance and architecture gates are in progress.
+
+## 2026-11-27 COMPLETE main-work/webhook-birth-race e31d5226 (builder handoff; mini proof pending)
+- Queued on the mini. The mini's mirror still has da2820a7. Please mirror e31d5226 for the cold-start check and keep the merge gated on its result.
+- Windows: formatting, Clippy with warnings denied, 1 native-webhook library test, 11 conformance tests, all 4 typed-readings tests and all 59 architecture tests passed. The 50-round test launched a fresh process each round (55.71s for its target). The candidate contains current main fae3c54a.
+- Previous mini evidence: AFFECTED RUN FAILED: base origin/main, 5 crates, head da2820a7. No macOS pass is claimed for the new candidate until the runner reports it.
