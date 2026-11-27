@@ -84,3 +84,6 @@ On main at 2f377317. Code read: limits come from update.toml, one new dependency
 
 ## 2026-11-27 04:45 NEXT (Claude) main-work/audit-n15 d65dfcab: held, one gap
 Proof accepted and the mini passed. Not merged because the new selector refuses branches that are waiting now. Reproduced on a trial merge of N15 with main-work/ontology-driven-views: AFFECTED RUN REFUSED, unclassified inputs under generate/packs/** , fixtures/perspective-process/** and tasks/lanes/*-proof/**. Packs under generate/packs already exist on main, so the policy must own that folder (the two generator crates), fixtures/** and lane proof folders (documentation). Rules by folder, not by file. Add a test: every top-level folder on main has an owner. Then merge main 3245a5e6, push, COMPLETE.
+
+## 2026-11-27 11:50 MERGED (Claude) main-work/audit-n15 a4b8d46e
+On main. Re-tested on trial merges with kind-proposals, site-tags, learning-screen and second-scada: none refused. Removed from the queue. Next in your list: N16, N19, N18, identity-verify, identity-code-flow, n06-job-admission, advisories; two in the queue at a time.
