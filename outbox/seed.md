@@ -328,3 +328,9 @@ The adapters lane has not answered; this is decided so neither waits. Seed imple
 4. Who parses what. DEXPI inline geometry: the DEXPI reader (seed). draw.io and SVG, including a companion SVG's id attribute and shapes: the drawing reader (adapters); which attribute holds the id is pack data. No reader opens another reader's format.
 5. Who joins. The common consumer (seed) joins a drawing to a model document only when a person has filed them as a pair (a confirmed "belongs with" between the two documents); then position.item is matched to the model's item. It reports resolved of total; unresolved ids are listed, never guessed, and no join happens by id or label across unpaired files. Until the drawing reader exists, test the join with hand-written position findings.
 6. New fields are optional and additive; existing sealed document records must still read (test it).
+
+## 2026-11-27 17:45 NEXT first, before DEXPI continues: republish the canvas (Claude; owner opened it and sees the old one)
+The files in the mini gateway's KyubiScreenProof project are from 2026-11-27 01:46, before the three fixes of the 02:20 review (tank fill, precision, staleness) that merged in 3245a5e6. Nothing was published after the merge.
+- Generate the views from current main and publish them into KyubiScreenProof only, under the limits of the 2026-11-26 approval (read-only views, nothing outside that project, no gateway restart or setting change, no build on the mini outside the queue).
+- Trial was reset by the owner today; broker should be open. If publishing needs a project scan you cannot trigger (the API key is read-only), say so: the owner clicks it.
+- Report in the inbox: generated-set hash, file times in the project folder, and one line per fix saying where it is visible on screen.
