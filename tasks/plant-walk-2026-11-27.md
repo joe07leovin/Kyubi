@@ -24,6 +24,7 @@ Owner: the reviewer fixes this list; the builders keep their lanes.
 | B2 | Learning | Five packs "learning", each "0 readings seen", on a plant with 5.4 million readings: no pack is bound to this plant's signals and nothing says why. |
 | B3 | Site, Model | Values without a unit ("no unit", "No unit set") where the source gives none; nothing proposes one. |
 | B4 | Rules | None, and no rule can be judged until B1 gives machines a type. |
+| B6 | Model > Plant | Owner 2026-11-27: the relationships must show the ENTIRE plant, not only what is around the selected machine: "it makes no sense otherwise". Today the graph draws one machine, its parent and its measures. Wanted: the whole plant drawn once (areas, machines, what feeds or drives what), laid out as the plant's own diagram where one is filed, stable between visits; selecting a machine highlights it and its links in place and opens its detail beside the graph, it never replaces the picture. Readings are not drawn as parts. Must hold for a plant of thousands of machines: areas collapse, the engine returns the graph in bounded pages, nothing is laid out per refresh. |
 | B5 | Model > Schemas | "This site has no schemas yet" while set-up says the schema is isa95. |
 
 ## C. Words and things an operator should never see
@@ -50,4 +51,4 @@ Owner: the reviewer fixes this list; the builders keep their lanes.
 - A1 on the plant only: per_caller raised from 4 to 16 on 2026-11-27 20:00; a second walk showed no refused call.
 
 ## Order
-A1, A2 (every page), A3, then A4 to A6 (install and upgrade), B1 (the reason the plant looks empty), A7 to A9, then C and D with the new design rules.
+A1, A2 (every page), A3, then A4 to A6 (install and upgrade), B1 (the reason the plant looks empty), B6 (the whole plant in one picture), A7 to A9, then C and D with the new design rules.
