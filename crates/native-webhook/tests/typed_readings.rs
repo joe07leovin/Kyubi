@@ -28,7 +28,13 @@ const WITH_BIRTHS: &str = include_str!("../../native-mqtt-in/tests/fixtures/spar
 const DDATA_ONLY: &str =
     include_str!("../../native-mqtt-in/tests/fixtures/sparkplug_ddata_only.txt");
 
-type Bodies = Arc<Mutex<BTreeMap<u64, Vec<serde_json::Value>>>>;
+#[derive(Default)]
+struct Batch {
+    received: Vec<serde_json::Value>,
+    first_request: Arc<tokio::sync::Notify>,
+}
+
+type Bodies = Arc<Mutex<BTreeMap<u64, Batch>>>;
 
 struct Receiver {
     address: std::net::SocketAddr,
@@ -66,10 +72,16 @@ impl Receiver {
         })
     }
 
-    fn register(&self) -> (u64, String) {
+    fn register(&self) -> (u64, String, Arc<tokio::sync::Notify>) {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        self.bodies.lock().unwrap().insert(id, Vec::new());
-        (id, format!("http://{}/events/{id}", self.address))
+        let batch = Batch::default();
+        let first_request = batch.first_request.clone();
+        self.bodies.lock().unwrap().insert(id, batch);
+        (
+            id,
+            format!("http://{}/events/{id}", self.address),
+            first_request,
+        )
     }
 }
 
@@ -80,33 +92,14 @@ async fn record(
 ) -> StatusCode {
     let mut cases = bodies.lock().unwrap();
     if let Some(records) = cases.get_mut(&id) {
-        records.push(body);
+        if records.received.is_empty() {
+            records.first_request.notify_one();
+        }
+        records.received.push(body);
         StatusCode::OK
     } else {
         StatusCode::NOT_FOUND
     }
-}
-
-/// Report the fixture's sockets and aggregate TCP state only on failure.
-#[cfg(target_os = "macos")]
-fn report_socket_state(address: std::net::SocketAddr) {
-    let output = std::process::Command::new("/usr/sbin/netstat")
-        .args(["-an", "-p", "tcp"])
-        .output()
-        .unwrap();
-    let endpoint = format!("{}.{}", address.ip(), address.port());
-    let mut counts = BTreeMap::new();
-    for line in String::from_utf8_lossy(&output.stdout).lines() {
-        let fields: Vec<_> = line.split_whitespace().collect();
-        if fields.len() < 6 || !fields[0].starts_with("tcp") {
-            continue;
-        }
-        *counts.entry(fields[5].to_string()).or_insert(0usize) += 1;
-        if fields[3] == endpoint || fields[4] == endpoint {
-            eprintln!("fixture socket: {line}");
-        }
-    }
-    eprintln!("TCP state counts: {counts:?}");
 }
 
 /// The recording (address, quality, sealed payload per line) sealed as the host seals a
@@ -165,7 +158,7 @@ async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
     )
     .unwrap();
     let receiver = Receiver::shared();
-    let (id, url) = receiver.register();
+    let (id, url, first_request) = receiver.register();
     let mut settings: SetupDraft = native_webhook::DOCUMENTS
         .declaration()
         .unwrap()
@@ -181,18 +174,30 @@ async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
     sink.open(log, settings, Vec::new(), credentials)
         .await
         .unwrap();
-    let expected = envelopes.len();
-    if let Err(error) = sink.deliver(envelopes).await {
-        let received = receiver.bodies.lock().unwrap()[&id].len();
-        #[cfg(target_os = "macos")]
-        report_socket_state(receiver.address);
-        panic!(
-            "delivery to {} route {id} failed after {received}/{expected} bodies (encrypted={encrypted}): {error:?}",
-            receiver.address
-        );
+    // Each client allocates a local TCP port on its first send. Let the other cases
+    // connect as soon as this route receives its first request, even mid-batch.
+    static CONNECT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let connecting = CONNECT.lock().await;
+    let delivery = sink.deliver(envelopes);
+    tokio::pin!(delivery);
+    tokio::select! {
+        result = &mut delivery => {
+            drop(connecting);
+            result.unwrap();
+        }
+        () = first_request.notified() => {
+            drop(connecting);
+            delivery.await.unwrap();
+        }
     }
     let mut out = Vec::new();
-    let bodies = receiver.bodies.lock().unwrap().remove(&id).unwrap();
+    let bodies = receiver
+        .bodies
+        .lock()
+        .unwrap()
+        .remove(&id)
+        .unwrap()
+        .received;
     assert_eq!(bodies.len(), recording.lines().count());
     for body in bodies {
         assert_eq!(
