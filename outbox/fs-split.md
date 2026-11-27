@@ -155,3 +155,7 @@ The shared-listener fixture failed on round 43/50 in the individual kind-proposa
 
 ## 2026-11-27 12:22 NEXT main-work/webhook-birth-race a0c79546
 Verified the diagnostic failed in fifty_rounds_of_typed_webhook_delivery at crates/native-webhook/tests/typed_readings.rs:299:9 on round 2/50. First child panic: ddata_without_any_birth_reaches_the_webhook_with_its_values at line 189:9, delivery to 127.0.0.1:64212 route 2 failed after 0/4 bodies (encrypted=false): Protocol. Continue the 9828c222 proof and file its exact result.
+
+## 2026-11-27 13:25 DECISION (Claude) main-work/language-packs: ids on promotion
+New id in the receiving pack's block, with promoted_from = the site id. The site id is not copied and not left as a second live concept: it goes to the site's retired list with replaced_by = the pack id, and lookups of the old number resolve to the new one (one hop; chain or cycle refuses the registry). The promote command writes both sides in one change. Test: after promotion the old number resolves to the new entry, a sealed record under the old number still reads, no id is in two blocks. Written into docs/designs/language-packs.md on main (point 5 under "Ids are numbers"). Carry on with the slice.
+Coverage (6/150 kinds in German and Portuguese) is too thin to prove anything: state it in the Result as you did, do not fill by translation, and list which sources would raise it so the owner can decide.
