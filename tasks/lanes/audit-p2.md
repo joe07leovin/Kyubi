@@ -1,7 +1,7 @@
 # Lane: audit-p2 — the remaining P2/P3 items of the system audit (edit on the laptop, build on the Mac mini)
 
 Source: docs/reviews/system-audit-2026-11-23.md (read each item's full text there first).
-Not yours: N01–N06, N08, N09 (done or with the core lane). N11 is open (the restart work was not N11).
+Not yours: N01–N05, N08, N09 (done or with the core lane). The coord audit NEXT assigns the N06 pending-seal cancellation follow-up to this lane; its original admission work is retained. N11 is open (the restart work was not N11).
 
 ## Items, in this order, one branch each: main-work/audit-n<NN>
 | Item | What |
@@ -311,3 +311,17 @@ Old-code proof: the previous decoder fails the normal setup-form regression; cur
 Mini: queued after push; cross-platform affected gate and browser acceptance still pending. Local front-door build intentionally had no web/dist; the real listener and form component tests passed, but this is not an embedded-browser acceptance claim.
 Tutorial: docs/tutorials/typed-list-settings.md updated to the current scoped-local/heavy-mini policy. UI inventory/React/composition rules retained; UX search data file is absent, so existing approved inline-validation guidance was used, not generated design advice.
 Next: fix the newly observed Storage selector refusal before N18; no repetition of the passed runtime gate for a selector-only repair.
+
+## Result — N06 pending-seal cancellation follow-up (2026-11-27)
+Status: BUILT; local closure passed, broader affected/platform proof queued on the mini after push.
+Commit: this closure commit on main-work/n06-job-admission; main cee210c5 integrated once before editing (no conflicts).
+Cause: submit_reporting admitted Queued work before awaiting its audit receipt, but only explicit errors withdrew it; dropping that future leaked its configured job place.
+Changed: borrowed PendingJob guard withdraws on cancellation/error until spawn_blocking owns the work; handoff disarms it synchronously. Existing jobs limit, active handles, finished-order reaping and ownership checks retained; no new dependency/setting/platform branch.
+Old-code control: current-main cee210c5 with the new cancellation test fails at the exact leaked-place assertion (left1/right0), 0/1, log target/n06-cancel-before.log; production was unchanged for that control.
+Regression: a one-place normal submission with a held audit receipt refuses a second request; cancelling the first releases capacity; a late acknowledgement cannot execute it; the next request completes exactly once. False/closed receipts release the place and execute nothing.
+Local pinned Windows: fmt --check PASS; all-target role-screen Clippy -D warnings PASS (4m56s); complete library135/135 PASS (742.85s); architecture59/59 PASS (152.70s), zero ignored. No own integration target exists.
+Gate: target/n06-cancel-local.log and .exit, exit0,1613.8s, minimum free5.347GiB versus configured5GiB; one existing target, incremental off, two jobs, Docker tests disabled. No full-workspace/Cypress/ignored gate or repeated passing suite.
+Affected preview: four paths select role-screen and bin plus selector checks; no web checks. Full dependent-crate/platform proof remains the mini queue's job, not a local claim.
+Safety/load: unchanged existing running-at-capacity, oldest-terminal reaping, restart, cross-caller opacity and hostile real-door tests passed in the same library run. This changes admission ownership only, not WAL encoding, approvals or adapter execution.
+Tutorial: docs/tutorials/pending-change-cancellation.md; commands exercised within the same full library run, using disposable sites and no live device writes.
+Limits: deterministic engine-future cancellation reproduced on Windows; no manual browser/socket-disconnect or real PLC action exercised. Linux/macOS runtime proof remains unclaimed pending platform checks; reconciliation is still required after an unknown accepted outcome.

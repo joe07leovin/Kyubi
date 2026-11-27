@@ -3058,17 +3058,15 @@ impl Ports {
             id: api::Name::new(id.clone())?,
         };
         self.admit(caller, &id)?;
+        let pending = PendingJob {
+            ports: self,
+            id: Some(handle.id.as_str()),
+        };
         let started = async {
             self.seal(caller, group).await?;
             self.me.upgrade().ok_or(api::Error::Unavailable)
         };
-        let me = match started.await {
-            Ok(me) => me,
-            Err(error) => {
-                self.withdraw(&id);
-                return Err(error);
-            }
-        };
+        let me = started.await?;
         let owner = caller.clone();
         tokio::task::spawn_blocking(move || {
             let report = |completed: u64| {
@@ -3087,6 +3085,7 @@ impl Ports {
             };
             me.finish(&owner, &id, progress);
         });
+        pending.transferred();
         Ok(handle)
     }
 
@@ -3396,6 +3395,26 @@ impl api::Jobs for Ports {
             // Not known here (another caller's, or from before a restart): not a sign that the
             // change had no effect; a screen reads its views again.
             _ => Err(api::Error::NotFound),
+        }
+    }
+}
+
+/// Return an admitted place if its caller leaves before the worker owns it.
+struct PendingJob<'a> {
+    ports: &'a Ports,
+    id: Option<&'a str>,
+}
+
+impl PendingJob<'_> {
+    fn transferred(mut self) {
+        self.id = None;
+    }
+}
+
+impl Drop for PendingJob<'_> {
+    fn drop(&mut self) {
+        if let Some(id) = self.id {
+            self.ports.withdraw(id);
         }
     }
 }
