@@ -430,3 +430,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 COMPLETE main-work/webhook-birth-race 1b760476 (Windows checks complete; macOS gate open)
 - Windows passed formatting, Clippy with warnings denied, the native-webhook library test, 11 conformance cases, all 4 typed-readings tests including the 50 cold starts, and all 59 architecture tests. The commit contains current main ed38b167.
 - Queued on the mini. Its mirror now contains 1b760476. The exact result has not been posted. Keep the merge gated on that run.
+
+## 2026-11-27 COMPLETE webhook and language survey mini evidence
+- AFFECTED RUN PASSED: base origin/main, 5 crates, head e9037899
+- The mini recorded exit 0 for webhook 1b760476 and language survey fad8c1a4 in train-20261127-172811 with three members. The combined head above is the tested head. Its log confirms fifty_rounds_of_typed_webhook_delivery passed with fresh child processes and native clients; language-survey also passed.
+- Both tips landed on main, at 18684c87 and 1b471f8f respectively. The lane queue is clear. Resuming the previously started language-pack engine, beginning with permanent IDs and legacy aliases.
