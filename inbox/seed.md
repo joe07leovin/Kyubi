@@ -243,3 +243,6 @@ All four menu controls opened the expected route and instance in Perspective. Fi
 
 ## PUSHED main-work/ontology-driven-views 395bde4a - Stage 2 session verified
 Second scan activated the fixes. Fresh Perspective session: visible site, area and all four menu labels; each click reached its correct route and instance. Motor button width 212 pixels; centre hit test passed. Five updated screenshots in Result. Valve unavailable state and No reading confirmed with synthetic publisher offline. Zero lane-owned browsers remained. Merged current origin/main before report. Exact-head architecture and AFFECTED results pending on the mini; branch remains queued.
+
+## START - Stage 2 navigation and detail redo at 395bde4a
+Implement the native navigation tree, model labels, shared tile and expanded detail, then capture the proof home and detail with synthetic telemetry.
