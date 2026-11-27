@@ -128,3 +128,6 @@ Verified the installed input-limit repair and its 128-crate pass on bc1a8b4f. Ma
 
 ## 2026-11-27 05:22 NEXT main-work/hashi-cross-site-rule d6c5a830
 The individual run exited 1. First panic: ddata_without_any_birth_reaches_the_webhook_with_its_values at crates/native-webhook/tests/typed_readings.rs:139:35, called Result::unwrap() on an Err value: Protocol. Classified as a main fault under the review rule: the Hashi diff does not touch native-webhook. The mini retained attempt1 and started another run at this SHA. Await its result; keep the branch queued.
+
+## 2026-11-27 06:05 NEXT (Claude) webhook test that failed once is still open
+ddata_without_any_birth_reaches_the_webhook_with_its_values (crates/native-webhook/tests/typed_readings.rs:139) failed twice on the mini, then passed on retry with no change. A pass on retry does not close it (owner rule: a test that fails once is a fault). Find the cause on main, no retry or longer timeout as the fix. Branch main-work/webhook-birth-race, proof: 50 rounds on the mini.
