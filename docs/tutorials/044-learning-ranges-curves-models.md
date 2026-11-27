@@ -33,8 +33,9 @@ Open `http://127.0.0.1:9471/#/learning`, sign in with `try-it-token-1234567890`,
 1. **Learning** lists three items: `Drive behaviour` and `Pump curve` `in use`,
    `Energy per machine` `waiting for approval`. The tabs count them: `All 3`, `In use 2`,
    `Waiting for approval 1`.
-2. `Drive behaviour` shows **Normal range per state**: `frequency`, `running (1)`,
-   `49.8 ± 0.4`, `48.6 to 51`, and **Outside their band** `3 readings`.
+2. In **Drive behaviour**, find **frequency** in the **Running** state. The mean and spread are
+   49.8 ± 0.4 Hz. The observed minimum and maximum are 48.7 and 51.6 Hz. Select **3 readings outside their band**
+   to see the times and measured values for the three readings.
 3. Click `Pump curve`: **Fit** `flow = 1 + 0.02 × speed²`, **Explains** `98 % of the spread
    (R²)`, and the curve drawn through the mean flow of each band of speed.
 4. Click `Energy per machine`: **Versions** `v1 in use, approved by j.engineer` and

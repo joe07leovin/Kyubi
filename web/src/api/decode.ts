@@ -381,7 +381,7 @@ export const nameGroupsView = object<NameGroupsView>({
   sure: nameGroup,
   likely: list(nameGroup),
   likely_not_shown: count,
-  unknown: list(object<UnknownName>({ tag: tagRef, name: text, machine: text, machine_tags: count, reason: text })),
+  unknown: list(object<UnknownName>({ missing: (value, path) => value === undefined ? [] : list(text)(value, path), tag: tagRef, name: text, machine: text, machine_tags: count, reason: text })),
   unknown_total: count,
 });
 
@@ -544,7 +544,10 @@ export const learningView = object<LearningView>({
   view: text,
   packs: list(object<LearningPackView>({
     id: text, label: text, description: text, kind: oneOf(learningKinds), inputs: list(text), state: nullable(text), target: nullable(text),
-    ranges: list(object<LearnedRange>({ input: text, state: count, count, mean: count, spread: count, low: count, high: count })),
+    ranges: list(object<LearnedRange>({ display: nullable(object<NonNullable<LearnedRange['display']>>({
+      unit: nullable(text), state_label: nullable(text),
+      outside: list(object({ seq: count, at_ms: count, value: count })),
+    })), input: text, state: count, count, mean: count, spread: count, low: count, high: count })),
     outside: count,
     curve: nullable(object<LearnedCurve>({ a: count, b: count, c: count, r2: count, samples: count, bins: list(curveBin) })),
     samples: count,

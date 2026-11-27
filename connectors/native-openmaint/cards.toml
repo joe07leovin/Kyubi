@@ -1,0 +1,114 @@
+# openMAINT / CMDBuild REST v3 cards as a write profile of the generic HTTP core: data only,
+# no openMAINT code. Each action is one approved command through the write gateway.
+# Facts: CMDBuild Webservice Manual, REST v3 (cards, relations, filter, session header);
+# see citations.json. Simulated in tests; not yet proven on a real system.
+profile = "native-openmaint/cards"
+endpoint_suffix = "/services/rest/v3/"
+
+# Literal braces in a template are doubled: {{ and }}; {name} is a field or a step.
+
+# Every answer says success.
+[accept]
+pointer = "/success"
+equals = true
+
+# The session header CMDBuild expects, from a reference (you sign in yourself).
+[auth]
+kind = "api_key"
+name = "CMDBuild-Authorization"
+place = "header"
+value = "env:OPENMAINT_SESSION"
+
+[[headers]]
+name = "Accept"
+value = "application/json"
+
+# ---- Equipment card, update-or-create by its Code ----
+[actions.upsert-equipment]
+label = "Create or update an equipment card by its code"
+[actions.upsert-equipment.fields]
+code = { kind = "text", max_bytes = 100, required = true }
+description = { kind = "text", max_bytes = 250 }
+
+[actions.upsert-equipment.upsert.lookup]
+path = ["classes", "Equipment", "cards"]
+query = [
+  { name = "filter", value = '{{"attribute":{{"simple":{{"attribute":"Code","operator":"equal","value":["{code}"]}}}}}}', escape = "json" },
+]
+records = "/data"
+id = "/_id"
+key = { pointer = "/Code", equals = "{code}" }
+paging = { style = "offset", offset_param = "start", limit_param = "limit", limit = 100 }
+
+[actions.upsert-equipment.upsert.create]
+method = "POST"
+path = ["classes", "Equipment", "cards"]
+body = { Code = "{code}", Description = "{description}" }
+created_id = "/data/_id"
+
+[actions.upsert-equipment.upsert.update]
+method = "PUT"
+path = ["classes", "Equipment", "cards", "{id}"]
+body = { Code = "{code}", Description = "{description}" }
+
+# ---- Building and equipment cards, then the BuildingEquipment relation between them ----
+[actions.place-equipment]
+label = "Place an equipment card in a building (cards by code, then their relation)"
+[actions.place-equipment.fields]
+building = { kind = "text", max_bytes = 100, required = true }
+equipment = { kind = "text", max_bytes = 100, required = true }
+
+[[actions.place-equipment.steps]]
+name = "building_id"
+[actions.place-equipment.steps.upsert.lookup]
+path = ["classes", "Building", "cards"]
+query = [
+  { name = "filter", value = '{{"attribute":{{"simple":{{"attribute":"Code","operator":"equal","value":["{building}"]}}}}}}', escape = "json" },
+]
+records = "/data"
+id = "/_id"
+key = { pointer = "/Code", equals = "{building}" }
+paging = { style = "offset", offset_param = "start", limit_param = "limit", limit = 100 }
+[actions.place-equipment.steps.upsert.create]
+method = "POST"
+path = ["classes", "Building", "cards"]
+body = { Code = "{building}" }
+created_id = "/data/_id"
+[actions.place-equipment.steps.upsert.update]
+method = "PUT"
+path = ["classes", "Building", "cards", "{id}"]
+body = { Code = "{building}" }
+
+[[actions.place-equipment.steps]]
+name = "equipment_id"
+[actions.place-equipment.steps.upsert.lookup]
+path = ["classes", "Equipment", "cards"]
+query = [
+  { name = "filter", value = '{{"attribute":{{"simple":{{"attribute":"Code","operator":"equal","value":["{equipment}"]}}}}}}', escape = "json" },
+]
+records = "/data"
+id = "/_id"
+key = { pointer = "/Code", equals = "{equipment}" }
+paging = { style = "offset", offset_param = "start", limit_param = "limit", limit = 100 }
+[actions.place-equipment.steps.upsert.create]
+method = "POST"
+path = ["classes", "Equipment", "cards"]
+body = { Code = "{equipment}" }
+created_id = "/data/_id"
+[actions.place-equipment.steps.upsert.update]
+method = "PUT"
+path = ["classes", "Equipment", "cards", "{id}"]
+body = { Code = "{equipment}" }
+
+# The relation already there is found first, so sending the command again links nothing twice.
+[actions.place-equipment.link.exists]
+path = ["classes", "Building", "cards", "{building_id}", "relations"]
+records = "/data"
+id = "/_id"
+key = { pointer = "/_destinationId", equals = "{equipment_id}" }
+and = [{ pointer = "/_type", equals = "BuildingEquipment" }]
+[actions.place-equipment.link.create]
+method = "POST"
+path = ["classes", "Building", "cards", "{building_id}", "relations"]
+body = { _type = "BuildingEquipment", _sourceType = "Building", _sourceId = "{building_id}", _destinationType = "Equipment", _destinationId = "{equipment_id}" }
+created_id = "/data/_id"
