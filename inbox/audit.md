@@ -428,3 +428,15 @@
 - Change planned: integrate current main once, preserve typed object values/unique policy and form drafts; no new UI layout, dependency or protocol-specific branch.
 - Tests planned: changed3-crate fmt/Clippy/own targets+architecture; existing focused frontend typecheck/lint/Vitest; no whole-workspace/Cypress/screenshots locally. Read central UI/supporting skills before edits.
 - Mini result: pending refreshed candidate; source checkpoint clean and unqueued. Queue currently Storage only (cap3); continue directly, fix any fresh red first, monitor5GiB floor without deletion.
+
+## 2026-11-27 COMPLETE main-work/audit-n19 ad304a88
+- Finding: list transport inferred from English prose and default samples; earlier mini missed the engine-API List consumer.
+- Change: explicit string/object list declarations, shared validation, strict decoding and draft/value preservation; main 7cc58710 integrated once, task append conflicts retained. No layout, dependency or vendor switch.
+- Tests: scoped fmt/Clippy/typecheck/lint PASS; Vitest45, own Rust120, architecture59 PASS, no ignored/full-workspace run. One727.1s run, min5.963GiB, no cleanup. Actual no-build plan103 consumers/15direct plusweb goes to mini; inherited main SQL EOF whitespace was observed, task diff clean.
+- Mini result: queued new headad304a88, no new-head platform/browser green claimed; front-door local build lacked dist and is not browser acceptance. Next repair Storage’s actual selector refusal, then N18.
+
+## 2026-11-27 START main-work/store-changes selector repair
+- Finding: exact mini f9d1d94d exit2 before tests: unclassified .github/workflows/storage-contract.yml and tools/tests/test_smoke_reporting.py.
+- Change: register the workflow’s actual consumers and executable reporting checks; retain unknown-input refusal. No Rust/limits/test weakening or new main merge is needed for this selector failure.
+- Tests planned: regression must fail before registration, then selector/reporting suites and actual branch no-build preview; do not repeat the passed1290 runtime tests for data-only ownership rules.
+- Mini result: existing Storage queue line retained; awaiting repaired new head. N19 now queued too (2/3); N18 follows this red repair.
