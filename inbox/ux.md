@@ -172,3 +172,9 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 13:15 START main-work/site-tags eee81139
 - The mini image shows the breadcrumb and rail both match the Site link. Fixing the navigation selector and the extra header above opened PLC files.
+
+## 2026-11-27 13:22 PUSHED main-work/site-tags dfad3311
+- Restricted the Site click to the navigation rail and removed the waiting-tags header while a PLC file is open. Verified typecheck, scoped lint, all four Model tests and the keyboard journey. Both browser specs await the mini in the existing UX slot.
+
+## 2026-11-27 13:22 PUSHED main-work/learning-screen 9a7d1af5
+- The failure screenshot identifies #/learning. Its populated view uses the approved secondary Teach action. The route check now verifies that link and the primary count. Both screenshot cases explicitly select their theme. Typecheck, scoped lint and eight Learning/Settings tests passed. The existing reviewer priority entry queues both browser specs. COMPLETE awaits mini light/dark evidence.
