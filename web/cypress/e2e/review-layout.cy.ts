@@ -13,6 +13,7 @@ describe('Review 3', () => {
     cy.get('main select').filter(':visible').last().select('drawing');
     cy.contains('h3', /^Sure · /);
     cy.get('section[aria-labelledby="names-sure"] li').should('have.length.at.least', 1);
+    cy.contains('summary', g.historyOptions).click();
     cy.contains('label', g.fixPast).find('input').check();
     cy.get(`input[aria-label="${g.fixPastFrom}"]`).type('2020-03-04T05:06');
     cy.contains('button', /^Accept all /).click();
@@ -42,7 +43,7 @@ describe('Review 3', () => {
         if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); cy.go('back'); }
         cy.get('aside[aria-label="Ask"]').should('not.exist');
         cy.get('nav.rail a svg').first().should('have.css', 'fill', 'none');
-        cy.get('main .btn').should('have.length', 1);
+        cy.get('main').find('.btn').should('have.length', screen === 'model' ? 0 : 1);
         if (screen === 'home') {
           cy.contains('h1', en.r2.allSites);
           cy.contains(en.r3.whatShare);
@@ -55,7 +56,7 @@ describe('Review 3', () => {
           cy.contains('a', en.site.open('simulated-source')).click();
           cy.contains('simulated-source D:10');
         } else {
-          cy.contains('button', en.r2.addDrawing).then((button) => { expect(button[0].getBoundingClientRect().width).to.be.lessThan(280); });
+          cy.contains('button', en.r2.addDrawing).should('not.exist');
           cy.get('button[aria-label="Select press-1"]').click();
           cy.contains('td', '°C');
           cy.contains('a', en.r3.leaves);
