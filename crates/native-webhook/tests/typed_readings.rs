@@ -17,89 +17,65 @@ use kyubi_core::{
 use kyubi_credentials::{CredentialValues, SecretValue};
 use kyubi_sink_process::server::Backend;
 use std::{
-    collections::BTreeMap,
-    sync::{
-        Arc, Mutex, OnceLock,
-        atomic::{AtomicU64, Ordering},
-    },
+    io::Write,
+    path::PathBuf,
+    sync::atomic::{AtomicU32, Ordering},
 };
 
 const WITH_BIRTHS: &str = include_str!("../../native-mqtt-in/tests/fixtures/sparkplug_typed.txt");
 const DDATA_ONLY: &str =
     include_str!("../../native-mqtt-in/tests/fixtures/sparkplug_ddata_only.txt");
 
-#[derive(Default)]
-struct Batch {
-    received: Vec<serde_json::Value>,
-    first_request: Arc<tokio::sync::Notify>,
-}
-
-type Bodies = Arc<Mutex<BTreeMap<u64, Batch>>>;
+const RECEIVER_PORT: &str = "KYUBI_TYPED_READINGS_TEST_PORT";
+const RECEIPT_DIR: &str = "KYUBI_TYPED_READINGS_RECEIPTS";
 
 struct Receiver {
-    address: std::net::SocketAddr,
-    bodies: Bodies,
-    next: AtomicU64,
+    port: u16,
+    directory: PathBuf,
+    _owner: Option<tempfile::TempDir>,
 }
 
 impl Receiver {
-    // Bind once before any client connects. Each concurrent case owns a distinct HTTP path.
-    fn shared() -> &'static Self {
-        static SERVER: OnceLock<Receiver> = OnceLock::new();
-        SERVER.get_or_init(|| {
-            let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
-            listener.set_nonblocking(true).unwrap();
-            let address = listener.local_addr().unwrap();
-            let bodies = Bodies::default();
-            let app = Router::new()
-                .route("/events/{id}", post(record))
-                .with_state(bodies.clone());
-            std::thread::spawn(move || {
-                tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .unwrap()
-                    .block_on(async move {
-                        let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-                        axum::serve(listener, app).await.unwrap();
-                    });
-            });
-            Receiver {
-                address,
-                bodies,
-                next: AtomicU64::new(0),
-            }
-        })
-    }
-
-    fn register(&self) -> (u64, String, Arc<tokio::sync::Notify>) {
-        let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let batch = Batch::default();
-        let first_request = batch.first_request.clone();
-        self.bodies.lock().unwrap().insert(id, batch);
-        (
-            id,
-            format!("http://{}/events/{id}", self.address),
-            first_request,
-        )
+    async fn open() -> Self {
+        if let Some(port) = std::env::var_os(RECEIVER_PORT) {
+            return Self {
+                port: port.to_str().unwrap().parse().unwrap(),
+                directory: std::env::var_os(RECEIPT_DIR).unwrap().into(),
+                _owner: None,
+            };
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let app = Router::new()
+            .route("/events/{id}", post(record))
+            .with_state(directory.path().to_owned());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        Self {
+            port,
+            directory: directory.path().to_owned(),
+            _owner: Some(directory),
+        }
     }
 }
 
 async fn record(
-    State(bodies): State<Bodies>,
+    State(directory): State<PathBuf>,
     Path(id): Path<u64>,
     Json(body): Json<serde_json::Value>,
 ) -> StatusCode {
-    let mut cases = bodies.lock().unwrap();
-    if let Some(records) = cases.get_mut(&id) {
-        if records.received.is_empty() {
-            records.first_request.notify_one();
-        }
-        records.received.push(body);
-        StatusCode::OK
-    } else {
-        StatusCode::NOT_FOUND
-    }
+    // A response confirms that the child can read this body. Only append to a registered batch.
+    let mut receipt = match std::fs::OpenOptions::new()
+        .append(true)
+        .open(directory.join(id.to_string()))
+    {
+        Ok(file) => file,
+        Err(_) => return StatusCode::NOT_FOUND,
+    };
+    writeln!(receipt, "{body}").unwrap();
+    StatusCode::OK
 }
 
 /// The recording (address, quality, sealed payload per line) sealed as the host seals a
@@ -157,8 +133,13 @@ async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
         &opened,
     )
     .unwrap();
-    let receiver = Receiver::shared();
-    let (id, url, first_request) = receiver.register();
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let id =
+        (u64::from(std::process::id()) << 32) | u64::from(NEXT.fetch_add(1, Ordering::Relaxed));
+    let receiver = Receiver::open().await;
+    let receipt = receiver.directory.join(id.to_string());
+    std::fs::File::create_new(&receipt).unwrap();
+    let url = format!("http://127.0.0.1:{}/events/{id}", receiver.port);
     let mut settings: SetupDraft = native_webhook::DOCUMENTS
         .declaration()
         .unwrap()
@@ -174,30 +155,14 @@ async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
     sink.open(log, settings, Vec::new(), credentials)
         .await
         .unwrap();
-    // Each client allocates a local TCP port on its first send. Let the other cases
-    // connect as soon as this route receives its first request, even mid-batch.
-    static CONNECT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    let connecting = CONNECT.lock().await;
-    let delivery = sink.deliver(envelopes);
-    tokio::pin!(delivery);
-    tokio::select! {
-        result = &mut delivery => {
-            drop(connecting);
-            result.unwrap();
-        }
-        () = first_request.notified() => {
-            drop(connecting);
-            delivery.await.unwrap();
-        }
-    }
+    sink.deliver(envelopes).await.unwrap();
     let mut out = Vec::new();
-    let bodies = receiver
-        .bodies
-        .lock()
+    let bodies: Vec<serde_json::Value> = std::fs::read_to_string(&receipt)
         .unwrap()
-        .remove(&id)
-        .unwrap()
-        .received;
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    std::fs::remove_file(receipt).unwrap();
     assert_eq!(bodies.len(), recording.lines().count());
     for body in bodies {
         assert_eq!(
@@ -293,13 +258,17 @@ async fn with_encryption_at_rest_the_webhook_still_carries_values() {
 }
 
 /// Each round starts the ordinary three concurrent cases in a fresh process and runtime.
-#[test]
-fn fifty_rounds_of_typed_webhook_delivery() {
+#[tokio::test]
+async fn fifty_rounds_of_typed_webhook_delivery() {
     let binary = std::env::current_exe().unwrap();
+    let receiver = Receiver::open().await;
     for round in 1..=50 {
-        let result = std::process::Command::new(&binary)
+        let result = tokio::process::Command::new(&binary)
+            .env(RECEIVER_PORT, receiver.port.to_string())
+            .env(RECEIPT_DIR, &receiver.directory)
             .args(["--skip", "fifty_rounds_of_typed_webhook_delivery"])
             .output()
+            .await
             .unwrap();
         assert!(
             result.status.success(),
