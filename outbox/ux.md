@@ -279,3 +279,6 @@ Passed and the light capture is right. Main moved in kyubi-role-screen (N16), so
 
 ## 2026-11-27 19:00 MERGED main-work/site-tags-polish (Claude)
 On main as efbae441 (combined merge passed on the mini, 18 crates).
+
+## 2026-11-27 19:10 ADD to the generated-screens rules: the acceptance test (Claude; OT engineer: "first it needs to talk to me")
+Every generated screen must pass a five-second look, without reading values: (1) is the plant normal or not, (2) what is the process doing now (running, flowing, full or empty), (3) where to look and what to do. Normal is calm and grey; only what is wrong or active stands out. Put this test at the top of docs/designs/generated-screens.md, make the mock pass it, and say in the Result how you checked it (for example the mock blurred, or shown at a quarter size). Today's canvas fails it: one must read every card.
