@@ -9,7 +9,7 @@ const cases = [
   ['model-plant', '/model?tab=plant', '.machine-select'],
   ['model-schemas', '/model?tab=schemas', '.machine-select'],
   ['model-drawings', '/model?tab=drawings', '.documents-search'],
-  ['model-naming', '/model?tab=naming', '.tab-body'],
+  ['site-tags', '/site?tab=tags', '.tags-placement table'],
   ['rules', '/rules', '.rule-list'],
   ['decisions', '/decisions', '.tab-body'],
   ['learning', '/learning', '.tab-body'],
@@ -54,11 +54,7 @@ describe('Shared compact header', () => {
       }
       login('/#' + route);
       cy.get(ready).first().should('be.visible');
-      if (name === 'model-naming') {
-        cy.contains('main button, main a', en.r2.addDrawing).should('not.exist');
-        cy.contains('summary', en.model.groups.historyOptions).parent('details').should('not.have.attr', 'open');
-        cy.contains('a', en.model.groups.checkPlacement).should('have.attr', 'href').and('include', 'tab=tags');
-      }
+
       if (name === 'learning') {
         cy.get('.learning-detail tbody tr').each(($row) => {
           const cells = $row.find('td');
@@ -105,6 +101,19 @@ describe('Shared compact header', () => {
         cy.contains('.field-problem', en.setup.sourceUnchanged).scrollIntoView().should('contain.text', 'refused. Nothing');
       }
       cy.screenshot(`source-connect.built-${state}-1366x768-light`, { capture: 'viewport', overwrite: true });
+    });
+  }
+  for (const theme of ['light', 'dark']) {
+    it(`captures Site Tags for owner comparison in ${theme}`, () => {
+      login('/#/site?tab=tags');
+      cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+      cy.reload();
+      cy.get('html').should('have.attr', 'data-theme', theme);
+      cy.get('.tags-placement table').should('be.visible');
+      cy.get('.tags-pattern').should('not.have.attr', 'open');
+      cy.get('.tags-subject [data-primary]').should('have.length', 1);
+      cy.document().then((doc) => doc.fonts.ready);
+      cy.screenshot(`site-tags.built-1366x768-${theme}`, { capture: 'viewport', overwrite: true });
     });
   }
   it('puts the opened PLC file directly below the Model tabs', () => {

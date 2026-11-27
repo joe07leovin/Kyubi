@@ -215,6 +215,7 @@ impl Ports {
                 digest,
                 cells,
                 evidence,
+                ..
             } => {
                 let settings = kyubi_syntax::Settings::for_config(&self.config)
                     .map_err(|_| api::Error::Unavailable)?;
