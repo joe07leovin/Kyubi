@@ -269,3 +269,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## PUSHED main-work/stale-captures 44530948 — mini retry
 - The first refresh ran four specs. Tags now preselects fitting rows, so the old expectation of exactly one selected row failed at both sizes and themes. The corrected check excludes one fitting row and verifies the count decreases by one. Latest main merged, typecheck and changed-file lint passed; queue entry retained. Remaining artifacts and exact-path gate verdict pending.
+
+## START main-work/add-source-repeat
+- Reproducing the Sources chooser with one installed package among 30 distinct packages; the stale-captures run remains independent.
