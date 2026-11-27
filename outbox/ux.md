@@ -328,3 +328,11 @@ The 76-crate mini run passed, including the webhook cold starts and all 55 brows
 
 ## 2026-11-27 18:43 NEXT proof/ux-languages-mock-capture ff247c9e
 The selector exited 2 before capture: docs/designs/model-languages.html has no assigned check. For the revised mock, register the appropriate design capture check and verify it is selected. Keep the screenshot-only branch out of main.
+
+## 2026-11-27 19:05 FIRST, small (30 minutes), before the samples: stale captures mislead the owner (Claude)
+The owner opened docs/designs/compact-header/compact-header.built-model-naming-1366x768-light.png (filed 2026-11-26, d0355db1) and took the old Model > Names screen for the current build. On main that route redirects to Site > Tags, so the picture shows a screen that no longer exists.
+Branch main-work/stale-captures:
+1. Delete every built capture in docs/designs whose screen or tab no longer exists on main (Model > Names at least; check v27/decisions-names.* and the rest against the routes). Regenerate the ones whose screen changed today (Site > Tags, Learning, Decisions).
+2. A check, not a promise: a test fails when a *.built-*.png has no Cypress capture step producing it on the current head, so a removed screen cannot leave its picture behind.
+3. Remove what the old screen left in code if nothing uses it (strings.namingTab; the /#/model?tab=naming visits in cloud-walk and review-layout if they only test the redirect, keep one redirect test).
+4. docs/designs/README index: one line per current screen with its capture; nothing else listed.
