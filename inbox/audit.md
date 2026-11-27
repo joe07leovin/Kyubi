@@ -452,3 +452,9 @@
 - Change planned: carry the saved required/optional capability boundary and fixed as_chunks fixture through current-main integration, reusing the coordinator and existing consumers. No per-method framework or new engine dependency.
 - Tests planned: compile-time omission refusal, two consumer paths, transaction rollback/failure and bound hostile input; scoped fmt/Clippy/own targets+architecture locally, affected/platform checks on mini.
 - Mini result: pending refreshed candidate; N19 and Storage occupy2/3 queue entries. No duplicate gates/cleanup; stop below configured disk floor. After N18, N06 cancellation follow-up.
+
+## 2026-11-27 BLOCKED main-work/audit-n18 local ff2a2898 (disk floor)
+- Finding: Storage b2dae012 and N19 ad304a88 are pushed/queued; active N18 runtime compilation hit4.980GiB below the configured5GiB floor. The guard stopped only its owned process tree; nothing deleted.
+- Change: local WIP ff2a2898 preserves current-main SQL capability integration, new catalog/preview/readback behavior, complete raw fixture capabilities and naming-walk Driver bounds. N18 is not pushed, queued or COMPLETE.
+- Tests: after diagnosed raw-helper bounds, six-crate fmt/all-target Clippy PASS122.2s. One runtime attempt stopped before any target results; own suites, new catalog regression, doc compile-fail controls and architecture are pending. Logs/scripts remain in existing target; do not repeat passed light checks or claim runtime green.
+- Mini result/dependency: N19/Storage new-head receipts pending; queue remains2/3. Owner needs to free storage or provide revised resource direction; no cleanup performed or requested of other lanes. Resume N18 after meaningful space is available, then N06 cancellation. Do not start another local build below the floor.
