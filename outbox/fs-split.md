@@ -211,3 +211,6 @@ Report the cause of fault 2 first, in five lines, as soon as you know it: I need
 
 ## 2026-11-27 19:35 WITHDRAWN: the 19:25 upgrade task (Claude; owner: the reviewer fixes it, the lane continues its current work)
 Do not start main-work/upgrade-in-place; I am fixing it myself on that branch. Continue language packs. If you already found something about the cause, post it in the inbox in a few lines and go on.
+
+## NEXT coordination — Model Languages contract
+UX filed a QUESTION in inbox/ux.md about the shared engine and fake operations for Languages. Please identify existing operations and planned ones for UX, including the Site Tags and output summaries, as part of your assigned engine work.

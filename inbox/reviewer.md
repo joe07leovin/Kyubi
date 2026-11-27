@@ -624,3 +624,8 @@ Coord requested publication of this unfinished parser for inspection. The integr
 Verified individual exit=0 and 103-crate coverage, including both configuration revision regressions. The two changed Rust source files introduced no manifest changes.
 ## COMPLETE review settings-upgrade
 Claude already merged the tested SHA as 4b8cd651 and cleared its queue entry. This receipt covers the automated tests; the plant deployment is separate.
+
+## START findings-contract 41ead11f and store-changes 4b11d5af
+Both exact receipts passed train 20261127-230405, 130 affected crates. Reviewed the versioned findings contract and the new raw fallback before compressed wrapper construction. Verified near-limit incompressible round trip in both modes and smoke-reporting. Storage dependency licences unchanged since prior review.
+## COMPLETE findings-contract and store-changes
+Merged as 4aa47eb8 and faaff08f respectively. Removed both branches from the queues. Linux disk-runtime proof on native ext4/XFS remains unverified as previously disclosed.
