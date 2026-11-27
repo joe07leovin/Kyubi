@@ -382,3 +382,6 @@ Your lane, in order: main-work/stale-captures to green; samples A, B, C for gene
 
 ## NEXT main-work/stale-captures 0eea90e4
 Continue the inventory repair already started. All 72 Cypress cases passed. The inventory then failed on v27/setup-1-templates.built PNGs at 1280x720 and 1366x768, light and dark. Verify their exact producer paths before refiling.
+
+## 2026-11-27 22:40 MERGED main-work/add-source-repeat b704a6ad (Claude)
+On main as cee210c5 with the engine half (packages-once): a package is listed once and the chooser offers the not-yet-installed ones.
