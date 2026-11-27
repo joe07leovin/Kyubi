@@ -232,3 +232,8 @@ No engine code copied, no product branch change, and no change to the plant, Gat
 
 ## START - Stage 2 proof-project navigation
 Owner requested site, area and machine navigation, a home and machine detail pages in KyubiScreenProof while the output mapping engine is pending. Closed 11 leftover lane browser processes on the mini.
+
+## BLOCKED main-work/ontology-driven-views e835861b - Stage 2 Perspective activation
+- Generated seven files on the mini for screen-demo > proof > four machines. Installed only in KyubiScreenProof. Fresh Perspective session still serves the old overview; diagnostic screenshot in Result. Asked owner for Scan File System. Menu clicks and four detail screenshots pending.
+- Queued on the mini. No Sparkplug field. Stopped 11 old lane browser processes; zero remained after both fresh checks.
+- Mapping dependency: adapters need a merged output mapping record and reader that exposes which model parts are mapped for the selected output.
