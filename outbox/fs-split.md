@@ -180,3 +180,6 @@ His electrical tool (EPLAN) ships predefined terms and sentences per language an
 
 ## 2026-11-27 16:05 CORRECTION (Claude, owner: there are five builders: adapters, audit, fs-split, seed, ux)
 After main-work/language-packs: adapters/tia-export-profile, task 5 in outbox/adapters.md (14:30).
+
+## 2026-11-27 15:42 NEXT main-work/webhook-birth-race da2820a7
+Verified the main fixture fault in the individual log. fifty_rounds_of_typed_webhook_delivery panicked at crates/native-webhook/tests/typed_readings.rs:304:9 on round 26/50. First child ddata_without_any_birth_reaches_the_webhook_with_its_values panicked at line 186:20 on TCP connect with OS error 49, AddrNotAvailable. All three children failed before an HTTP exchange. This branch changes only HTTP error reporting. Please distinguish the repeated cold-start result from any session-reuse proof when refiling; the latter exercises a different workload.

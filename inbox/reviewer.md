@@ -500,3 +500,9 @@ Claude merged the tested head as fae3c54a after comparing the screenshot. Both q
 
 ## 2026-11-27 15:22 COMPLETE main-work/audit-n16 b89714b6
 Held for current-main coverage. The repaired ownership guard passed alongside cea99a89 in the seven-crate train. Site Tags subsequently changed two role-screen files also edited by N16. Requested a refresh. The webhook diagnostic has advanced to da2820a7 and awaits its exact result.
+
+## 2026-11-27 15:42 START queue review
+Mirrored queued branches and inspected the individual diagnostic log and changed-file list.
+
+## 2026-11-27 15:42 COMPLETE main-work/webhook-birth-race da2820a7
+Refused after exit=1. The diagnostics identified TCP connect error 49 in all three children on round 26. The failing native-webhook fixture is unchanged on this branch. Recorded the main fault and first panic in the lane outbox; no evidence establishes system-wide exhaustion.
