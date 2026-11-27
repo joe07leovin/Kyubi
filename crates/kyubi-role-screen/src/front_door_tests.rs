@@ -25,6 +25,7 @@ fn person(name: &str) -> api::Caller {
 
 fn budget() -> api::ReadBudget {
     api::ReadBudget {
+        calls: NonZeroUsize::new(4).unwrap(),
         items: NonZeroUsize::new(256).unwrap(),
         bytes: NonZeroUsize::new(1 << 20).unwrap(),
     }
@@ -288,6 +289,7 @@ fn the_shared_contract_suite_runs_unchanged_against_the_real_engine() {
                 stale_after_ms: screens.stale_after_ms,
                 change_wait_ms: screens.change_wait_ms,
                 card_values: screens.card_values,
+                calls_at_once: budget().calls,
             }),
         },
         api::conformance::LookCase {
@@ -5555,3 +5557,6 @@ fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searc
         Err(api::Error::NotFound)
     ));
 }
+
+#[path = "front_door_document_search_tests.rs"]
+mod document_search_tests;

@@ -105,6 +105,34 @@ describe('Shared compact header', () => {
       }
     });
   }
+  it('shows one installed MQTT reader among thirty catalogue packages after reopening Sources', () => {
+    const mqtt = { ...contract.setup_choices.adapters[0], direction: 'in', id: 'native-mqtt-in', version: '0.1.0',
+      setup: { ...contract.setup_choices.adapters[0].setup, label: 'MQTT and Sparkplug B subscribe' } };
+    const bundled = Array.from({ length: 30 }, (_, n) => ({
+      ...contract.packages.bundled[0], group: 'plant', id: n === 0 ? mqtt.id : `reader-${String(n)}`,
+      title: n === 0 ? mqtt.setup.label : `Reader ${String(n)}`, version: mqtt.version,
+      suggested: false, installed: n === 0,
+    }));
+    cy.intercept('POST', '/v1/look', (request) => {
+      const body: unknown = request.body;
+      if (typeof body !== 'object' || body === null || !('operation' in body)) { return; }
+      if (body.operation === 'packages') { request.reply({ body: { ...contract.packages, bundled } }); }
+      if (body.operation === 'setup_choices') {
+        request.reply({ body: { ...contract.setup_choices, adapters: Array.from({ length: 6 }, () => mqtt) } });
+      }
+    });
+    toSources();
+    const check = () => {
+      cy.contains('h4', en.setup.adapters('in', bundled.length)).should('be.visible');
+      cy.get('button[aria-label="Add MQTT and Sparkplug B subscribe"]').should('have.length', 1);
+      cy.get('#adapters-in-search').clear().type('Reader 29');
+      cy.contains('button', en.setup.howToInstall).should('be.visible');
+      cy.get('#adapters-in-search').clear();
+    };
+    check();
+    cy.reload();
+    check();
+  });
   for (const state of ['found', 'refused'] as const) {
     it(`shows a source connection that is ${state}`, () => {
       toSources();

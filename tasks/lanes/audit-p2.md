@@ -75,6 +75,24 @@ Tutorial: `docs/tutorials/self-update.md`; actual signed-update CLI accepts the 
 Limits: native execution verified on macOS; Windows/Linux execution and real service-manager upgrades were not run. No live service or plant evidence changed.
 ## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
 
+## Result — N19 (candidate; mini gate queued)
+Cause: web ConnectionStep inferred lists from English help plus default samples, and String-coerced arbitrary array entries; empty Modbus groups [] were misclassified despite its Vec<Group> parser.
+Changed: SetupValueKind::List declares string/object element shape and uniqueness, host-validated inside existing byte budgets; 13 fields in 12 shipped packages explicitly migrated, including object Modbus groups and Telegraf points. No vendor/name/prose checks in shared runtime.
+Form: existing line editor for declared string lists only, accessible inline errors, invalid text retained, Save/Test/Add gated from actual values. No object-to-string coercion, trim/drop or object JSON rewrite; localized help shown unchanged. Existing text fields remain text.
+Tests: Rust empty string/object lists, localized declaration, CRLF, mixed shapes/controls/duplicates/oversize; Vitest all shipped declarations, locale/default independence, exact large-integer object transport, invalid value preservation and full normal-form refusal/correction/submission.
+Gate: queued on mini; no builds/tests on laptop. Editor rustfmt, TOML/source inspection and git diff --check only; compilation, frontend checks/browser walk and separate old-code execution remain unverified, not BUILT.
+Tutorial: docs/tutorials/typed-list-settings.md. Kyubi UI skill and supporting React/composition/UX skills consulted; no layout/theme/token changes or new dependencies.
+Design: retained the existing form and parser per closure; object lists keep their prior object-value editor, not a new raw-data flow or a string editor. A new structured object editor is outside this scoped transport fix.
+Safety: host repeats shape/byte/unique checks; declared values do not grant source/network/activation rights. Wire values remain JSON arrays and existing drafts/data are preserved.
+Limits: no throughput/platform/browser acceptance claim before queued proof; no arbitrary JSON Schema editor. Protocol-specific point/group checks remain in their adapters.
+
+## Repair — N19 integration preflight (2026-11-26)
+Cause: main's SetupDraft settings match missed the declared List kind; the browser's strict choices decoder also omitted it, preventing the normal form from opening. New fixtures had widened element types and forbidden assertions.
+Changed: lists use the shared contract validator in the draft, retaining existing scalar draft semantics and exact bytes; the browser explicitly decodes string/object plus boolean uniqueness and refuses malformed declarations. Fixture typing corrected without casts or suppressed checks.
+Regression: normal draft edits cover CRLF, empty arrays, duplicate policy, controls, malformed/mixed/oversize values and exact u64 object bytes. Client decoding and the full form exercise refusal, correction and canonical submission; the old browser decoder failed the normal-form test before this repair.
+Integration: origin/main dd0b8be7 merged. Local typecheck PASS; focused Vitest PASS, 3 files / 41 tests. Local fmt and all-target Clippy PASS for adapter-contract, engine-api and front-door; web lint PASS.
+Proof boundary: Rust runtime/architecture and cross-platform tests remain mini-only; held outside the two-slot queue until N14 or N17 completes. No browser acceptance or mini green claimed; no UI layout/theme change, new setting or dependency.
+
 ## Result — N16 (candidate; mini gate queued)
 Cause: `kyubi-role-screen/src/lib.rs:Prepared::start` created Ports/workers only when Door.prepare accepted enabled HTTP settings; dropping/restarting that owner recreated backend computation.
 Changed: the role composition registers backend and HTTP as separate services; one bounded process-local ownership slot, no static. Backend starts independently of front-door.toml; HTTP attaches to the existing read/command capabilities and never starts workers.
@@ -216,6 +234,9 @@ Limits: native focused execution is macOS; other platforms are covered by portab
   finished successfully (5m 16s), pinned toolchain, existing target, two jobs, incremental off.
   Runtime settings and architecture tests remain queued on the mini; no Rust tests ran locally.
 
+### N19 held candidate refresh — current main ee794ff5
+Merged current main. Kept main's essential/advanced grouping, field-specific refused-connection notices and reconnect label together with declared-list Save/Test/Reconnect refusal. Both the localized-list operator test and main's essentials regression are retained independently. No new layout, CSS token, library, operating limit or protocol/name switch. Local PASS: pinned fmt and all-target Clippy -D warnings for adapter-contract, engine-api and front-door (1m36s), web typecheck, configured lint, focused Vitest (3 files, 45/45). Existing target and locked node_modules reused. Fresh mini runtime/platform/browser evidence remains pending. Held outside the two-slot queue, not COMPLETE.
+
 ### N16 held candidate refresh — current main ee794ff5
 Merged current main, retaining the independent backend lifecycle module plus both N10 prepared-cache identity regressions and N14 Result history. Main's N11 scan limits and tests remain intact; no production policy, deadline or assertion was relaxed. Local PASS: pinned fmt and all-target Clippy -D warnings for kyubi-role-screen only (2m53s; native environment setup occurred before compilation), existing target, two jobs, incremental off. Runtime off/on/restart WAL/learned-range equivalence remains a fresh mini proof item. Held outside the two-slot queue, not COMPLETE or runtime green.
 
@@ -269,3 +290,24 @@ Exact cea39581 mini failure was the preserved legacy entry-point fixture: ROOT w
 ### Idle target-cap current-main merge repair — 2026-11-27
 Exact mini receipt for9a18bb85 is exit=conflict before testing. Latest17:43 NEXT names .github/affected.toml. Integrated main18684c87; only independently appended selector entries conflicted. Retained cap target-cache registration and all main connector-card, edge-profile and language-survey registrations; no selector code, policy owner or assertion removed.
 Local focused Python3.13 PASS2/2 in16.522s: cap inputs select their executable check without Rust, plus the canonical normal-entry lock/protected-budget fixture. TOML parse and scoped git diff checks pass. Normal no-build card/edge preview selects5 direct/17 consumer crates plus affected/package/package-adapters checks, preserving main ownership. Log target/laptop-cap-main-merge-tests.log; preview target/laptop-cap-main-owners-preview.log. No Rust build, full suite, live target eviction, limit change or test relaxation. Fresh exact-head mini result remains queued, not claimed green.
+
+## Result — N12 (BUILT; mini gate queued)
+Cause: Index::search cloned text/version for every passage, sorted all matches, then truncated; concurrent Look searches entered blocking work without a search-specific admission bound.
+Changed: bounded borrowed BinaryHeap retains at most min(requested,indexed) candidates, copies only winners, preserves exact scores/stable document-page-sequence ties, and skips embedding for zero/empty results. Public search callers unchanged; no dependency/engine edge added.
+Settings: document-service startup captures positive searches/search_bytes from owned documents.toml (shipped2/4096, older files inherit shipped data); excessive runtime permit counts refuse before allocation. Existing index passage/dimension and caller result budgets retained.
+Admission: normal Look validates limits and question bytes before queuing CPU work; full capacity returns TryLater. Short cleared/blank searches list without a permit. The blocking worker retains ownership after request cancellation until work actually finishes.
+Old controls: exact f9901104 search/Look bodies with new fixtures fail zero-result embedding and both admission/cancellation tests (0/1 and0/2); restored fixed files byte-for-byte. Self-review also reproduced cleared-search refusal before its narrow correction (0/1). Logs target/n12-before-local.log and n12-blank-before.log; no assertion, budget or safeguard widened.
+Local pinned Windows: two-crate fmt and all-target Clippy -D warnings PASS; complete libraries documents48/48(7.86s), screen133/133(252.57s), architecture59/59(68.62s), zero ignored. Final cleared-search correction: role fmt/Clippy36.44s and affected API/cancellation2/2(5.74s) PASS; unchanged full suites were not blindly repeated. No own integration targets exist.
+Measurement:20 queries retain7 borrowed references at16/1024/8192 indexed passages (0.212/5.913/52.139ms total in controlled one-dimensional fixtures); four concurrent readers preserve identical winners. These are fixture timings, not plant latency claims or allocation-profiler measurements.
+Tutorial: docs/tutorials/document-search-budgets.md; normal engine Look, actual blocking queue/cancellation and disposable sites. This is a read/allocation/admission change; sealed records, write approvals and source data remain unchanged.
+Safety/load: constant configured concurrent search slots, question bytes refused before embedding, requested result bounds before dispatch, bounded retained candidates across index sizes, slot recovery after worker completion. Search remains a linear configured-index scan; direct pure-library callers still choose their execution context.
+Gate: local logs target/n12-light-local.log, n12-runtime-local.log and n12-blank-after.log; exit0, minimum free16.312GiB versus configured5GiB. Cache dry-run removed0; no cleanup/new target/full-workspace/ignored gate or user data touched. Fresh affected/platform proof queued on mini, not claimed green.
+
+## N19 — integrated candidate (2026-11-27)
+Finding: typed setup lists must come from package declarations, independent of wording and empty defaults; previous mini failure was a missing engine-API match arm.
+Change: integrated main 7cc58710 once; code merged automatically, retained both task histories. Declared string/object lists, host validation, strict browser decoding and unchanged object bytes remain the scoped fix. No new layout, dependency or vendor switch.
+Local proof: pinned fmt and all-target Clippy for adapter-contract, engine-api and front-door PASS; web typecheck/lint PASS; three focused Vitest files PASS 45/45; own Rust targets PASS 120/120 and architecture PASS 59/59, no ignored tests. Log target/n19-combined-local.log; one run, 727.1s, minimum free 5.963 GiB, no cleanup.
+Old-code proof: the previous decoder fails the normal setup-form regression; current same test refuses mixed elements, retains the draft and submits corrected CRLF input canonically. Existing host tests cover malformed/oversized/control/duplicate input and exact large-integer object bytes.
+Mini: queued after push; cross-platform affected gate and browser acceptance still pending. Local front-door build intentionally had no web/dist; the real listener and form component tests passed, but this is not an embedded-browser acceptance claim.
+Tutorial: docs/tutorials/typed-list-settings.md updated to the current scoped-local/heavy-mini policy. UI inventory/React/composition rules retained; UX search data file is absent, so existing approved inline-validation guidance was used, not generated design advice.
+Next: fix the newly observed Storage selector refusal before N18; no repetition of the passed runtime gate for a selector-only repair.

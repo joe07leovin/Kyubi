@@ -7,7 +7,7 @@
 //! words share stems or spelling (pressures / pressure, tripping / trip), not one that shares no
 //! words; a learned local model is the follow-up, behind the same interface, as a pack.
 use crate::{Kind, Refused, Settings};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BinaryHeap};
 
 /// An embedding model: text in, a unit vector of `dims` out. Deterministic for a version.
 pub trait Embedder: Send + Sync {
@@ -197,6 +197,33 @@ pub struct Hit {
     pub score: f32,
 }
 
+// The heap's greatest item is the worst retained hit. For equal scores, the later
+// document/page/sequence loses, preserving the previous stable BTreeMap order.
+struct Candidate<'a> {
+    key: &'a (String, u32, u32),
+    text: &'a str,
+    score: f32,
+}
+impl PartialEq for Candidate<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+impl Eq for Candidate<'_> {}
+impl PartialOrd for Candidate<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Candidate<'_> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        other
+            .score
+            .total_cmp(&self.score)
+            .then_with(|| self.key.cmp(other.key))
+    }
+}
+
 /// The passage index.
 pub struct Index {
     embedder: Box<dyn Embedder>,
@@ -282,22 +309,41 @@ impl Index {
     }
 
     /// The `limit` passages closest to `question`, best first; ties in document order.
+    /// Retains at most min(limit, indexed passages) borrowed candidates and copies only winners.
     pub fn search(&self, question: &str, limit: usize) -> Vec<Hit> {
-        let q = self.embedder.embed(question);
-        let mut hits: Vec<Hit> = self
-            .passages
-            .iter()
-            .map(|((version, page, _), (text, v))| Hit {
-                version: version.clone(),
-                page: *page,
-                text: text.clone(),
-                score: v.iter().zip(&q).map(|(a, b)| a * b).sum(),
+        self.ranked(question, limit)
+            .into_sorted_vec()
+            .into_iter()
+            .map(|hit| Hit {
+                version: hit.key.0.clone(),
+                page: hit.key.1,
+                text: hit.text.to_owned(),
+                score: hit.score,
             })
-            .filter(|h| h.score > 0.0)
-            .collect();
-        hits.sort_by(|a, b| b.score.total_cmp(&a.score));
-        hits.truncate(limit);
-        hits
+            .collect()
+    }
+
+    fn ranked(&self, question: &str, limit: usize) -> BinaryHeap<Candidate<'_>> {
+        let limit = limit.min(self.passages.len());
+        let mut best = BinaryHeap::with_capacity(limit);
+        if limit == 0 {
+            return best;
+        }
+        let q = self.embedder.embed(question);
+        for (key, (text, vector)) in &self.passages {
+            let score = vector.iter().zip(&q).map(|(a, b)| a * b).sum();
+            if score > 0.0 {
+                let candidate = Candidate { key, text, score };
+                if best.len() < limit {
+                    best.push(candidate);
+                } else if let Some(mut worst) = best.peek_mut()
+                    && candidate < *worst
+                {
+                    *worst = candidate;
+                }
+            }
+        }
+        best
     }
 
     /// Bytes the index holds in memory (vectors, text and keys), for the budget.
@@ -336,3 +382,7 @@ impl PartialEq for Index {
         self.embedder.name() == other.embedder.name() && self.passages == other.passages
     }
 }
+
+#[cfg(test)]
+#[path = "index_search_tests.rs"]
+mod search_tests;

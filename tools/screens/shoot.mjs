@@ -619,7 +619,7 @@ async function wizard(page, theme, w, h, only) {
   await page.evaluate((t) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme: t, askOpen: false, dismissedFault: null })); }, theme);
   await page.reload();
   await page.waitForSelector('#first-run-code');
-  const shot = async (name) => { if (name.includes(only)) { await page.screenshot({ path: join(V27, `${name}.png`) }); await checked(page, name); made += 1; } };
+  const shot = async (name) => { if (name.includes(only)) { await page.screenshot({ path: join(V27, `${name.replace('.built', '.playwright')}.png`) }); await checked(page, name); made += 1; } };
   if (w === 1280) { await shot(`install-wizard.built-step1-why-${w}x${h}-${theme}`); }
   await page.fill('#first-run-code', '4821-7736');
   await page.fill('#first-run-name', 'Anna');
@@ -667,7 +667,7 @@ for (const theme of THEMES) {
       }
       const design = name.slice(0, name.indexOf('.built'));
       const beside = existsSync(join(ROOT, 'docs/designs', `${design}.html`)) ? join(ROOT, 'docs/designs') : V27;
-      await page.screenshot({ path: join(beside, `${name}-${w}x${h}-${theme}.png`) });
+      await page.screenshot({ path: join(beside, `${name.replace('.built', '.playwright')}-${w}x${h}-${theme}.png`) });
       await checked(page, `${name}-${w}x${h}-${theme}`);
       await page.unrouteAll({ behavior: 'wait' });
       await stub(page, { ask: true });

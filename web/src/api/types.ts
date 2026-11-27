@@ -28,6 +28,8 @@ export interface ScreenSettings {
   readonly change_wait_ms: number;
   /** Values a name-position card shows before "Show all". */
   readonly card_values: number;
+  /** Calls this page may have in flight at once: the door's per-caller limit. */
+  readonly calls_at_once: number;
 }
 
 export type SourceState = 'up' | 'stale' | 'retrying' | 'stopped' | 'unknown';
@@ -367,6 +369,7 @@ export type FieldKind =
   | { readonly type: 'decimal'; readonly min: number; readonly max: number; readonly unit: string }
   | { readonly type: 'boolean' }
   | { readonly type: 'choice'; readonly options: readonly { readonly value: string; readonly label: string }[] }
+  | { readonly type: 'list'; readonly element: 'string' | 'object'; readonly unique: boolean }
   | { readonly type: 'reference' };
 
 export interface SetupField {

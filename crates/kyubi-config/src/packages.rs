@@ -397,6 +397,16 @@ impl DirectoryPackages {
         &self.root
     }
 
+    /// The packages a person installed, each once: the list to choose from and to show. The pins
+    /// a bundled replacement still serves to connections ([`Self::artifacts`]) are not packages
+    /// of their own and are not listed, or every upgrade would show the same package again.
+    ///
+    /// # Errors
+    /// The registry cannot be read.
+    pub fn chosen(&self) -> Result<Vec<InstalledAdapter>, String> {
+        self.registry().map(|(registry, _)| registry.packages)
+    }
+
     /// Verify one bounded registry snapshot, returning immutable artifact locations.
     pub fn artifacts(&self) -> Result<Vec<(InstalledAdapter, PathBuf)>, String> {
         let (registry, _) = self.registry()?;
@@ -1110,6 +1120,11 @@ mod tests {
                 .iter()
                 .any(|p| p.digest == old.digest)
         );
+        // A person sees and chooses the package once, however many upgrades replaced its bytes.
+        let chosen = repository.chosen().unwrap();
+        assert_eq!(chosen.len(), 1);
+        assert_eq!(chosen[0].digest, new.digest);
+        assert_eq!(repository.installed().unwrap().len(), 2);
         assert!(repository.stale_bundled(&catalog).unwrap().is_empty());
         // Unregistered: no pin is served any more.
         repository.unregister("independent-a").unwrap();

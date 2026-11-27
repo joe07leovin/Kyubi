@@ -2,8 +2,9 @@
 // tools/first-slice/prepare.py. The address, token and stop command come from the
 // environment, never from code.
 import { execSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { appendFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { basename, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'cypress';
 
 export default defineConfig({
@@ -25,12 +26,18 @@ export default defineConfig({
       // design (docs/designs/v27, or docs/designs for a design kept there), so a gate run refreshes the pictures a reviewer compares.
       on('after:screenshot', (details) => {
         const name = basename(details.path);
-        if (/^[a-z-]+\.built-([a-z0-9-]+-)?\d+x\d+-(light|dark)\.png$/.test(name)) {
+        if (/^[a-z][a-z0-9-]*\.built-([a-z0-9-]+-)?\d+x\d+-(light|dark)\.png$/.test(name)) {
           // Beside its design: in v27, or a design kept at the top of docs/designs (site-tags.html).
           const design = name.slice(0, name.indexOf('.built-'));
           const top = new URL(`../docs/designs/${design}.html`, import.meta.url);
           const folder = design === 'compact-header' ? '../docs/designs/compact-header/' : existsSync(top) ? '../docs/designs/' : '../docs/designs/v27/';
-          copyFileSync(details.path, new URL(`${folder}${name}`, import.meta.url));
+          const destination = new URL(`${folder}${name}`, import.meta.url);
+          copyFileSync(details.path, destination);
+          const manifest = process.env.KYUBI_CAPTURE_MANIFEST;
+          if (manifest) {
+            const designs = fileURLToPath(new URL('../docs/designs/', import.meta.url));
+            appendFileSync(manifest, relative(designs, fileURLToPath(destination)) + '\n');
+          }
         }
         return {};
       });

@@ -95,9 +95,26 @@ pub enum SetupValueKind {
         /// Nonempty options with unique machine values.
         options: Vec<SetupOption>,
     },
+    /// A JSON list with explicit element shape and duplicate policy, independent of prose/defaults.
+    List {
+        /// Every entry has this JSON shape; strings are single-line text.
+        element: ListElement,
+        /// Whether duplicate entries are refused.
+        unique: bool,
+    },
     /// Opaque provider:name reference; never the credential itself.
     Reference,
 }
+/// The shape of one list entry; object members remain adapter-owned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListElement {
+    /// One single-line UTF-8 string, never a coerced number or object.
+    String,
+    /// One JSON object, never a scalar, null or nested array.
+    Object,
+}
+
 /// One selectable value; labels are independent of the stored machine value.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -429,7 +446,10 @@ impl SetupField {
     /// # Errors
     /// The input exceeds its byte limit, is missing when required, contains controls, or fails its declared type, range or choices.
     pub fn validate_value(&self, value: &str) -> Result<(), &'static str> {
-        if value.len() > self.max_bytes.get() || value.chars().any(char::is_control) {
+        if value.len() > self.max_bytes.get()
+            || (!matches!(self.kind, SetupValueKind::List { .. })
+                && value.chars().any(char::is_control))
+        {
             return Err("Value exceeds the input byte limit or contains control characters");
         }
         if value.trim().is_empty() {
@@ -462,6 +482,20 @@ impl SetupField {
             SetupValueKind::Choice { options } => {
                 options.iter().any(|option| option.value == value)
             }
+            SetupValueKind::List { element, unique } => {
+                serde_json::from_str::<Vec<serde_json::Value>>(value).is_ok_and(|entries| {
+                    let mut seen = std::collections::BTreeSet::new();
+                    entries.iter().all(|entry| {
+                        let shape = match element {
+                            ListElement::String => entry
+                                .as_str()
+                                .is_some_and(|text| !text.chars().any(char::is_control)),
+                            ListElement::Object => entry.is_object(),
+                        };
+                        shape && (!unique || seen.insert(entry.to_string()))
+                    })
+                })
+            }
             SetupValueKind::Reference => kyubi_credentials::reference_parts(value).is_ok(),
         };
         if valid {
@@ -485,6 +519,19 @@ impl SetupField {
             }
             SetupValueKind::Boolean => "On/off; Left/Right changes the selection".into(),
             SetupValueKind::Choice { .. } => "Left/Right chooses a declared option".into(),
+            SetupValueKind::List { element, unique } => format!(
+                "List of {}; {}at most {} bytes",
+                match element {
+                    ListElement::String => "text entries",
+                    ListElement::Object => "objects",
+                },
+                if *unique {
+                    "no duplicate entries; "
+                } else {
+                    ""
+                },
+                self.max_bytes
+            ),
             SetupValueKind::Reference => {
                 "Credential reference: provider:name; never enter a password or token".into()
             }

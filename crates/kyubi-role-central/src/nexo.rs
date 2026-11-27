@@ -274,6 +274,7 @@ pub(crate) fn plant_sites(config: &Path, owners: &kyubi_core::KindOwners) -> Res
                 limit: NonZeroUsize::MIN,
             },
             kyubi_engine_api::ReadBudget {
+                calls: NonZeroUsize::MIN,
                 items: NonZeroUsize::MIN,
                 bytes: kyubi_collector::settings::bootstrap()
                     .runtime
@@ -315,6 +316,7 @@ mod tests {
             revoked: false,
         });
         let budget = kyubi_engine_api::ReadBudget {
+            calls: NonZeroUsize::MIN,
             items: NonZeroUsize::MIN,
             bytes: NonZeroUsize::MAX,
         };

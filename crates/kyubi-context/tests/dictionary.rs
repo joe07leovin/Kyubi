@@ -1,7 +1,7 @@
 //! The selected dictionary is the same input to hints, checks and the resolver.
 #![allow(clippy::unwrap_used)]
 use kyubi_context::{
-    dictionary_pack::Dictionary,
+    dictionary_pack::{ConceptGroup, Dictionary},
     mapping_evidence::check_equipment_rules,
     mapping_ontology::{Ontology, Term, Unit},
     mapping_rules::RawMappingRow,
@@ -9,7 +9,7 @@ use kyubi_context::{
 use kyubi_context_contract::context::{ContextResolver, ExpectationEffect, Knowledge};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    num::NonZeroUsize,
+    num::{NonZeroU32, NonZeroUsize},
     path::Path,
 };
 const SAMPLE: &str = include_str!("../../../context/dictionary/ont-001.toml");
@@ -24,6 +24,50 @@ fn sample() -> Dictionary {
     )
     .unwrap()
 }
+#[test]
+fn every_core_number_resolves_to_its_existing_name_and_back() {
+    let canonical: serde_json::Value =
+        serde_json::from_str(include_str!("../../../ontology/ont-001.json")).unwrap();
+    let ids = sample().concept_ids;
+    for (group, table, key) in [
+        (ConceptGroup::EquipmentClass, "equipment_classes", "name"),
+        (ConceptGroup::SignalProperty, "signal_properties", "name"),
+        (ConceptGroup::Unit, "units", "code"),
+    ] {
+        for entry in canonical[table].as_array().unwrap() {
+            let id: NonZeroU32 = serde_json::from_value(entry["id"].clone()).unwrap();
+            let name = entry[key].as_str().unwrap();
+            assert_eq!(ids.name(id), Some((group, name)));
+            assert_eq!(ids.id(group, name), Some(id));
+        }
+    }
+}
+
+#[test]
+fn legacy_pack_loads_and_duplicate_numeric_identity_is_refused() {
+    let mut pack: toml::Value = toml::from_str(SAMPLE).unwrap();
+    for table in ["equipment_classes", "signal_properties", "units"] {
+        for entry in pack[table].as_array_mut().unwrap() {
+            entry.as_table_mut().unwrap().remove("id");
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pack.toml");
+    let load = || Dictionary::load(dir.path(), &["ONT-001".into()], budget());
+    std::fs::write(&path, SAMPLE).unwrap();
+    let original = load().unwrap();
+    std::fs::write(&path, toml::to_string(&pack).unwrap()).unwrap();
+    assert_eq!(load().unwrap().ontology, original.ontology);
+    for table in ["equipment_classes", "units"] {
+        pack[table].as_array_mut().unwrap()[0]
+            .as_table_mut()
+            .unwrap()
+            .insert("id".into(), 1.into());
+    }
+    std::fs::write(path, toml::to_string(&pack).unwrap()).unwrap();
+    assert!(load().unwrap_err().contains("concept ID 1 already belongs"));
+}
+
 #[test]
 fn seed_hints_do_not_create_schema_constraints() {
     let d = sample();

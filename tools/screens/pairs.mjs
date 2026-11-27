@@ -15,12 +15,12 @@ const [W, H] = [1280, 720];
 /** pair name → [built screenshot, v27 mockup page]. */
 const pairs = {
   home: ['ux-polish/home.after', 'home.html'],
-  'setup-name': ['setup-1.built', 'setup.html?step=1'],
-  'setup-schema': ['setup-2.built', 'setup.html?step=2'],
-  'setup-sources': ['setup-3.built', 'setup.html?step=3'],
-  'setup-tags': ['setup-4.built', 'setup.html?step=4'],
-  'setup-outputs': ['setup-5.built', 'setup.html?step=5'],
-  'setup-sign': ['setup-6.built', 'setup.html?step=6'],
+  'setup-name': ['setup-1.playwright', 'setup.html?step=1'],
+  'setup-schema': ['setup-2.playwright', 'setup.html?step=2'],
+  'setup-sources': ['setup-3.playwright', 'setup.html?step=3'],
+  'setup-tags': ['setup-4.playwright', 'setup.html?step=4'],
+  'setup-outputs': ['setup-5.playwright', 'setup.html?step=5'],
+  'setup-sign': ['setup-6.playwright', 'setup.html?step=6'],
 };
 
 const browser = await chromium.launch();

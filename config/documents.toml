@@ -37,3 +37,8 @@ sheets = 64
 # failure up to the longest wait. A document that can never be sealed is refused once.
 seal_retry_first_ms = 2000
 seal_retry_max_ms = 300000
+
+# Concurrent passage searches, admitted before CPU work is queued; document-service restart.
+searches = 2
+# Maximum UTF-8 bytes of a passage-search question; document-service restart.
+search_bytes = 4096
