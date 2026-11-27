@@ -275,3 +275,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-27 START main-work/language-packs numeric ID implementation
 - Read the answer on the architecture check and the revised design. Resuming the slice with permanent numeric IDs and scoped vocabulary checks.
+
+## 2026-11-27 QUESTION main-work/language-packs — permanent IDs on site-to-pack promotion
+- The vocabulary-check answer is clear. A separate identity decision arises at ontology/site_packs.py:65–75: the existing promote command reads the approved @site entry and writes its payload into a new, independently named pack. The original remains active. docs/designs/language-packs.md:36–42 requires disjoint pack/site blocks, an immutable number, and every entry's number inside its pack's block.
+- On promotion, copying the number places it outside the receiving pack's block. Assigning a fresh number gives the same concept two identities. Should the recipient carry a reference to the site's original number and allocating block, or register a new concept with an explicit replacement relationship? This affects cross-site identity and the permanent registry. Stopped before assigning numbers pending the owner's decision.
+- Ran the importer draft against the pinned sources. German has labels for 6/150 kinds, 13/79 meanings and 32/56 units; Portuguese 6/150, 13/79 and 22/56. This is source coverage only. The draft and generated samples remain local.
