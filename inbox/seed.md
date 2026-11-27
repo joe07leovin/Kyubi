@@ -267,3 +267,10 @@ Correct vessel fill, precision, freshness and native states; verify a branched f
 
 ## Stage 3 mini queue update, main-work/ontology-driven-views 9275ed4b
 - The three-member train includes the exact lane revision. Mini fmt, seed ontology, Clippy and architecture passed. The combined run has a failure outside the view changes: `a_package_that_stops_before_answering_says_how_and_why` at `crates/kyubi-source-process/tests/session.rs:335:5`, output `source process connection closed; it said: cannot open C:\u005ccerts\u005cca.pem: access is denied`. The runner isolates failed trains. Waiting for the per-branch result.
+
+## COMPLETE main-work/ontology-driven-views 9275ed4b — stage 3 correction and live proof
+- KyubiScreenProof captures in the Result show 0.26 m (6.5%) and 3.72 m (93%) on the native vessel, pump stopped/running and valve closed/open. Pausing the synthetic publisher held sequence 836 and dimmed four symbols and five readouts at 20–22 s. Resumed publisher; zero remaining lane browsers.
+- Hardcoding: `generator_source_has_no_pack_vocabulary_literals ... ok`. Five-machine branched layout and reversed-input determinism passed. All 59 connector architecture checks passed locally. Staging used the cached mini renderer with the projection materialised; branch generator tests passed.
+- `main-work/ontology-driven-views 9275ed4b exit=0 minutes=18.8`
+- `AFFECTED RUN PASSED: base origin/main, 128 crates, head a35aa3ea`
+- The isolated runner merged branch revision 9275ed4b with its main base bc1a8b4f. Its only tree difference from the branch is docs/designs/language-packs.md. The source-process diagnostic that failed in the earlier combined train passed in isolation. Stage 3 awaits architect code read/merge.
