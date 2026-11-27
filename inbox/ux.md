@@ -166,3 +166,9 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 13:09 START main-work/kind-proposals and main-work/learning-screen
 - Merging the main webhook fixture repair into kind-proposals first. Then taking the Learning light/dark Cypress failures from the 12:02 NEXT.
+
+## 2026-11-27 13:15 COMPLETE main-work/kind-proposals 80d6996a
+- Merged main with the webhook fixture repair f5ff2d75 and subsequent documentation update. No new UX code changes. Web contract and architecture checks passed locally. Queued on the mini in its existing slot.
+
+## 2026-11-27 13:15 START main-work/site-tags eee81139
+- The mini image shows the breadcrumb and rail both match the Site link. Fixing the navigation selector and the extra header above opened PLC files.
