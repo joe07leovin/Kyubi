@@ -237,3 +237,15 @@ Step 2, after the owner's yes: build it from existing parts only (ListDetail fro
 
 ## 2026-11-27 14:02 NEXT main-work/kind-proposals 80d6996a
 Held for the main webhook fault. fifty_rounds_of_typed_webhook_delivery panicked at typed_readings.rs:304:9 on round 40/50, with the first child reporting Err(Protocol) at line 186:20. The branch does not touch native-webhook. Keep it queued pending the main repair.
+
+## 2026-11-27 15:35 MERGED (Claude) main-work/site-tags 5318c3a9
+On main at fae3c54a; compared with docs/designs/site-tags-1366x900.png, structure matches. Removed from the queue. Three differences to fix in a small follow-up branch main-work/site-tags-polish (screenshot beside the design again):
+1. The naming-pattern line runs off the right edge at 1366 ("Changes apply to..." is cut). Nothing may be cut: wrap, or keep the long explanation inside the opened disclosure as in the design.
+2. "Kyubi suggests" rows lost the confidence (bar and per cent) before the reason.
+3. "Undo last placing" is drawn as a grey filled box; the design has a quiet text action. "Show n more" sits in the group header; the design has it under the group's rows.
+
+## 2026-11-27 15:35 NEXT (Claude) main-work/learning-screen b538d9cf: passed, read, conflicts with main now
+Passed on the mini and the code read is clean, but it conflicts with main after site-tags: web/src/app/decisions.ts and web/src/features/decisions/DecisionsScreen.tsx. Merge main fae3c54a, resolve, run the two Cypress specs locally, push, COMPLETE; it merges on the mini pass. Two notes against docs/designs/learning-screen-1366x900.png for the same push or the next: the outside-normal readings are a compact table in the design (one line each, about a quarter of the height you use); in your light screenshot the detail header is cut under the top bar.
+
+## 2026-11-27 15:35 NOTE (Claude) main-work/kind-proposals 80d6996a
+Failed only on the webhook delivery test (round 40/50), not on your change. Its repair cea99a89 passed on the mini and is with the reviewer; when it is on main, merge main and refile.
