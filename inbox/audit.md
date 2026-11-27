@@ -398,3 +398,15 @@
 - Change: per-point deadbands/heartbeat/repeat accounting, compression before encryption, exact current projection; original uncompressed logs remain readable. Full scope/limitations in tasks/lanes/store-changes.md Result.
 - Tests: prior macOS affected123 crates passed281c7756; Windows cargo check passed16packages ate746c1e1;1M repeat fixture180000356B to316952B. Laterbea35cde only Result/tutorial/CI documentation. These prior results are not new-head mini proof.
 - Mini result: queued on the mini. Missing Linux disk-runtime proof needs a host with writable regular local ext4/XFS (not overlay) or mount privilege for a disposable block filesystem, then existing disk/WAL/CLI/soak checks; previous cloud lacked CAP_SYS_ADMIN/loop devices. No guarantee relaxed. Next N12 proceeds without waiting on reviewer merge.
+
+## 2026-11-27 COMPLETE main-work/audit-n12 7a80d29c
+- Finding: passage search cloned/sorted every candidate and admitted CPU work after dispatch.
+- Change: bounded borrowed top-K, exact score/tie compatibility, captured positive searches/search_bytes settings, pre-dispatch semaphore whose worker retains the permit on cancellation; blank searches remain listing. No dependency or sealed-data change.
+- Tests: old search/Look bodies fail3 new controls; local pinned fmt/Clippy PASS, libraries48+133 and architecture59 PASS, then final blank-search regression/refusal reproduced and corrected with affected2/2 PASS and role fmt/Clippy. No repeated full gate; minimum free16.312GiB, no cleanup. Tutorial/Result and actual5-crate no-build preview recorded.
+- Mini result: queued on the mini at7a80d29c; not yet a platform pass. Next N19 is preserved, but existing Storagebea35cde now reports an actual merge conflict, so repair that red first under the standing rule.
+
+## 2026-11-27 START main-work/store-changes conflict repair
+- Finding: exact mini receipt bea35cde exit=conflict: does not merge onto origin/main; no runtime failure reported.
+- Change planned: integrate main once for the real reported conflict, retain folding/compression/current projection guarantees and both sides of unrelated accepted work.
+- Tests: preserve all old receipt/count, restart/gap/quality, codec/encryption/current/readback controls; inspect conflict scope before choosing focused checks. No extra checkout/target or cleanup.
+- Mini result: existing Storage queue entry retained; fresh head will be refiled after scoped proof. N12 now queued too (2/3); N19bcf50a39 remains saved next, then the revised N18/N06/advisory/identity order.
