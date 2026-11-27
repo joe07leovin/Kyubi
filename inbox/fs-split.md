@@ -373,3 +373,9 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 START main-work/language-packs — public-source research and term table
 - Taking the promotion decision and the compatible research and hybrid term-table instructions together. Measuring source coverage before widening the importer. Identifier matches and name proposals will be counted separately.
 - The design now specifies a receiving-pack ID and retirement of the site ID in the same promotion. The engine will require acceptance before using any proposed term, including Ask translations.
+
+## 2026-11-27 START webhook recurrence on repaired main
+- Inspected the retained individual mini log for main-work/kind-proposals at 80d6996a. The tested merge was 721bbe71 (parents 4d11d18f and 80d6996a). Its webhook fixture, delivery policy and HTTP sink have no diff against f5ff2d75.
+- AFFECTED RUN FAILED: base origin/main, 75 crates, head 721bbe71
+- Round 40/50: with_encryption_at_rest_the_webhook_still_carries_values and ddata_without_any_birth_reaches_the_webhook_with_its_values both failed at typed_readings.rs:186:20 with Err(Protocol). The birth case passed. The child finished in 0.00s, far below the configured 30s timeout.
+- Both panics came from the delivery-completed arm. That does not establish how many requests arrived: both select arms can be ready. The confirmation helper erases the transport cause and the refusal status. The retained log cannot distinguish them. Follow up with URL-free transport and HTTP-status diagnostics on the mini. Language research remains in progress.
