@@ -3535,7 +3535,6 @@ dependencies = [
  "kyubi-fs",
  "kyubi-nexo",
  "kyubi-process",
- "kyubi-promotion",
  "kyubi-rules-contract",
  "kyubi-security",
  "kyubi-strict",

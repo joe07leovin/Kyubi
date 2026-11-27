@@ -56,19 +56,38 @@ If a copy has not reached the interval end, the result lists the incomplete site
 
 ## Activate the reviewed rule and collect its ticket
 
-Hashi reads a signed rule definition in the existing promotion YAML format. Its canonical text is the reviewed rule TOML above. In the central deployment settings, pin the SHA-256 of that exact text and select the trust file containing the authorized signing key. Keep the start time fixed across retries so that each evaluation uses the same episode origin. For example, save an administrator-owned file named `activation.toml`.
+In the signed rule definition, put the rehearsed binding under `cross_site` in the canonical YAML. Use the same input sites, channel digests, units, ticket target, policy and timings as the rehearsal. For example, the definition for the binding above has this shape:
+
+```yaml
+schema: kyubi.rule/v1
+id: delivery-deficit
+version: 1
+about: Compare delivered flow with the receiving site's demand
+owner: role:operator
+tests: rules/delivery-deficit.test.yaml
+cross_site:
+  id: delivery-deficit
+  relation: supplies
+  supply: {site: plant-one, collector: box-one, channel: "<supply-channel-id>", unit: m3/h}
+  demand: {site: plant-two, collector: box-two, channel: "<demand-channel-id>", unit: m3/h}
+  hold_ms: 60000
+  delay_ms: 86400000
+  max_observations: 200000
+  ticket: {action: maintenance-ticket, target: pilot-maintenance, entity: work-order, policy: "<policy-digest>", valid_for_ms: 3600000}
+```
+
+Receive the signed export with `kyubi rules receive "$SIGNED_EXPORT"` using the configured trust keys. This proposes a local version. Have an authorized person approve that version in Rules. Select the local version number shown there in `activation.toml`. Keep the start time fixed across evaluations.
 
 ```toml
-definition = "/srv/hashi/approved/delivery-deficit.yaml"
-trust = "/srv/hashi/approved/trust.toml"
-approved_hash = "<64-digit hash from the reviewed definition>"
+rule_id = "delivery-deficit"
+version = 1
 central_id = "central-one"
 directory = "/srv/hashi"
 from_ms = 1795651200000
 outbox_capacity = 10000
 ```
 
-Run the evaluation after both copies reach the selected end time. A changed signature, rule identity or approval hash stops evaluation. A due ticket prints a `sealed_action` receipt after its outbox position is acknowledged. Record its sequence and hash.
+Run the evaluation after both copies reach the selected end time. An unavailable rule book, a draft, a pause or a different running version stops evaluation. A due ticket prints a `sealed_action` receipt after its outbox position is acknowledged. Record its sequence and hash.
 
 ```sh
 kyubi cross-site-evaluate --activation activation.toml --to-ms "$END_MS"

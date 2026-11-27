@@ -155,9 +155,8 @@ pub(super) fn run(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Activation {
-    definition: PathBuf,
-    trust: PathBuf,
-    approved_hash: Digest,
+    rule_id: Name,
+    version: std::num::NonZeroU32,
     directory: PathBuf,
     central_id: String,
     from_ms: i64,
@@ -165,26 +164,40 @@ struct Activation {
 }
 
 pub(super) fn run_live(context: &Context, path: &Path, to_ms: i64) -> anyhow::Result<()> {
-    let limits = kyubi_strict::Limits::shipped();
-    let read = |p: &Path| -> anyhow::Result<String> {
-        Ok(String::from_utf8(kyubi_fs::read_bounded(
-            p,
-            NonZeroUsize::new(limits.bytes).context("zero definition budget")?,
-        )?)?)
-    };
-    let active: Activation = toml::from_str(&read(path)?)?;
-    let trust =
-        kyubi_promotion::trust::read(&read(&active.trust)?, limits).map_err(anyhow::Error::msg)?;
-    let definition = kyubi_promotion::file::read(&read(&active.definition)?, limits, &trust)?;
+    let bytes = kyubi_fs::read_bounded(
+        path,
+        kyubi_collector::settings::bootstrap()
+            .runtime
+            .runtime_input_max_bytes,
+    )?;
+    let active: Activation = toml::from_str(std::str::from_utf8(&bytes)?)?;
+    let book = context.ports.rule_book()?;
+    let view = book.rule(&context.config, active.rule_id.as_str())?;
     ensure!(
-        definition.kind == kyubi_promotion::file::Kind::Rule
-            && definition.hash == active.approved_hash.0.to_string(),
-        "signed rule differs from the approved definition"
+        view.version == active.version.get()
+            && view.approved_by.is_some()
+            && matches!(
+                view.rule.state,
+                kyubi_engine_api::RuleState::Running | kyubi_engine_api::RuleState::Firing
+            ),
+        "the selected version needs a current local approval"
     );
-    let rule: Rule = toml::from_str(&definition.canonical)?;
+    let file = view
+        .file
+        .context("approved rule has no canonical definition")?;
+    #[derive(Deserialize)]
+    struct ApprovedRule {
+        cross_site: Rule,
+    }
+    let definition: ApprovedRule = kyubi_strict::load(
+        &file.text,
+        kyubi_strict::Format::Yaml,
+        kyubi_strict::Limits::shipped(),
+    )?;
+    let rule = definition.cross_site;
     ensure!(
-        definition.id == rule.id.as_str(),
-        "signed rule identity mismatch"
+        rule.id == active.rule_id,
+        "approved binding identity mismatch"
     );
     execute(
         context,
