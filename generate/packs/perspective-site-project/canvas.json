@@ -11,7 +11,7 @@
     "order": [{{#each process_machines as machine}}{{ machine.id }}{{#if machine_more}},{{/if}}{{/each}}],
     "relations": {{ json relations }},
     "index": {},
-    "layout": {}
+    "layout": null, "areas": [{{#each process_areas as region}}{{ region.id }}{{#if region_more}},{{/if}}{{/each}}]
   },
   "propConfig": {
     "params.area": {
@@ -43,38 +43,23 @@
         "transforms": [
           {
             "type": "script",
-            "code": "\tfrom base64 import urlsafe_b64encode\n\tdef key(path): return urlsafe_b64encode(path.encode('utf-8')).rstrip('=') or '_'\n\tnames = self.custom.names\n\tgroups = {}\n\tfor owner in self.custom.order:\n\t\tarea = owner.rpartition('/')[0]\n\t\tgroups.setdefault(area, []).append(owner)\n\tareas = sorted(groups)\n\tarea = next((a for a in areas if key(a) == value), areas[0] if areas and not value else None)\n\towners = groups.get(area, [])\n\tcfg = self.custom.settings\n\tx = dict((o, cfg.left_margin + i * cfg.column_step) for i,o in enumerate(owners))\n\tpipes = []\n\tfor edge in self.custom.relations:\n\t\ta,b = edge['from'],edge['to']\n\t\tif a not in x or b not in x or edge['kind'] not in cfg.connections: continue\n\t\tstyle = cfg.connections[edge['kind']]\n\t\ty = cfg.symbol_y + cfg.symbol_height / 2\n\t\tx1,x2 = x[a] + cfg.symbol_width / 2,x[b] + cfg.symbol_width / 2\n\t\tpoints = [(x2,y)]\n\t\tif x2 <= x1 or abs(x2-x1) > cfg.column_step:\n\t\t\tlane = cfg.symbol_y - cfg.line_height * (2 + len(pipes))\n\t\t\tpoints = [(x1,lane),(x2,lane),(x2,y)]\n\t\tconnections = []\n\t\tfor px,py in reversed(points): connections = [{'x':px, 'y':py, 'connections':connections}]\n\t\tpipes.append({'name': edge['kind'] + ' ' + a + ' ' + b, 'visible':True, 'start':'none', 'end':'none', 'lineVariant':'solid', 'flanges':False, 'appearance':style.appearance, 'width':int(style.width), 'fill':style.color, 'stroke':style.color, 'origin':{'x':x1,'y':y,'connections':connections}})\n\treturn {'positions':x, 'pipes':pipes, 'title':names.get(area, area.rsplit('/',1)[-1]) if area else 'Process overview', 'width':max(1,len(owners))*cfg.column_step + cfg.left_margin}"
+            "code": "\tfrom base64 import urlsafe_b64encode\n\tareas = sorted(set(self.custom.areas))\n\tif not value: return areas[0] if areas else None\n\treturn next((a for a in areas if (urlsafe_b64encode(a.encode('utf-8')).rstrip('=') or '_') == value), None)"
           }
         ]
       }
     }
   },
-  "root": {
-    "type": "ia.container.coord",
-    "meta": {
-      "name": "AreaCanvas"
-    },
-    "props": {
-      "mode": "fixed",
-      "designWidth": {{ num values.design_width }}, "designHeight": {{ num values.design_height }},
-      "pipes": [],
-      "style": {
-        "backgroundColor": {{ values.canvas.background }},
-        "color": {{ values.canvas.ink }},
-        "overflow": "auto"
-      }
-    },
-    "propConfig": {
-      "props.pipes": {
-        "binding": {
-          "type": "property",
-          "config": {
-            "path": "view.custom.layout.pipes"
-          }
-        }
-      }
-    },
-    "children": [
+  "root":{"type":"ia.container.flex","meta":{"name":"AreaProcess"},"props":{"direction":"column"},"children":[
+{{#each process_areas as region}}{
+"type":"ia.container.coord","meta":{"name":"AreaCanvas"},"custom":{"area":{{ region.id }}},"position":{"grow":1},
+"propConfig":{"position.display":{"binding":{"type":"expr","config":{"expression":"{this.custom.area} = {view.custom.layout}"}}}},
+"props":{"mode":"fixed","designWidth":{{ num values.design_width }},"designHeight":{{ num values.design_height }},
+"style":{"backgroundColor":{{ values.canvas.background }},"color":{{ values.canvas.ink }},"overflow":"auto"},
+"pipes":[{{#each region.edges as edge}}{
+"name":{{ edge.kind }},"visible":true,"lineVariant":"solid","flanges":false,"start":"none","end":"none",
+"appearance":{{ edge.style.appearance }},"fill":{{ edge.style.color }},"stroke":{{ edge.style.color }},"width":{{ num edge.width }},
+"origin":{"x":{{ num edge.x1 }},"y":{{ num edge.y }},"connections":[{{#if edge.detour}}{"x":{{ num edge.x1 }},"y":{{ num edge.lane }},"connections":[{"x":{{ num edge.x2 }},"y":{{ num edge.lane }},"connections":[{{/if}}{"x":{{ num edge.x2 }},"y":{{ num edge.y }},"connections":[]}{{#if edge.detour}}]}]}{{/if}}]}} {{#if edge_more}},{{/if}}{{/each}}]},
+"children": [
       {
         "type": "ia.display.label",
         "meta": {
@@ -86,7 +71,7 @@
             "fontWeight": 600
           }
         },
-        "position": {
+        "custom":{"area":{{ region.id }}}, "position": {
           "x": {{ num values.left_margin }},
           "y": {{ num values.line_height }},
           "width": 550,
@@ -97,13 +82,13 @@
             "binding": {
               "type": "property",
               "config": {
-                "path": "view.custom.layout.title"
-              }
+                "path": "view.custom.names"
+              },"transforms":[{"type":"script","code":"\treturn value.get(self.custom.area, self.custom.area.rsplit('/',1)[-1] or 'Process overview')"}]
             }
           }
         }
       }
-{{#each process_machines as machine}},
+{{#each region.machines as machine}},
 {
   "type": {{ machine.component }},
   "meta": {
@@ -131,39 +116,11 @@
     "base": "", "sample": null
   },
   "position": {
-    "y": {{ num values.symbol_y }},
+    "x": {{ num machine.x }}, "y": {{ num values.symbol_y }},
     "width": {{ num values.symbol_width }},
     "height": {{ num values.symbol_height }}
   },
   "propConfig": {
-    "position.x": {
-      "binding": {
-        "type": "property",
-        "config": {
-          "path": "view.custom.layout.positions"
-        },
-        "transforms": [
-          {
-            "type": "script",
-            "code": "\treturn value.get(self.custom.owner, 0)"
-          }
-        ]
-      }
-    },
-    "position.display": {
-      "binding": {
-        "type": "property",
-        "config": {
-          "path": "view.custom.layout.positions"
-        },
-        "transforms": [
-          {
-            "type": "script",
-            "code": "\treturn self.custom.owner in value"
-          }
-        ]
-      }
-    },
     "custom.member": {
       "binding": {
         "type": "property",
@@ -234,38 +191,10 @@
     "owner": {{ machine.id }}
   },
   "position": {
-    "width": {{ num values.label_width }},
+    "x": {{ num machine.x }}, "width": {{ num values.label_width }},
     "height": {{ num values.line_height }}
   },
   "propConfig": {
-    "position.x": {
-      "binding": {
-        "type": "property",
-        "config": {
-          "path": "view.custom.layout.positions"
-        },
-        "transforms": [
-          {
-            "type": "script",
-            "code": "\treturn value.get(self.custom.owner, 0)"
-          }
-        ]
-      }
-    },
-    "position.display": {
-      "binding": {
-        "type": "property",
-        "config": {
-          "path": "view.custom.layout.positions"
-        },
-        "transforms": [
-          {
-            "type": "script",
-            "code": "\treturn self.custom.owner in value"
-          }
-        ]
-      }
-    },
     "position.y": {
       "binding": {
         "type": "expr",
@@ -313,38 +242,10 @@
     "row": 0
   },
   "position": {
-    "width": {{ num values.label_width }},
+    "x": {{ num machine.x }}, "width": {{ num values.label_width }},
     "height": {{ num values.line_height }}
   },
   "propConfig": {
-    "position.x": {
-      "binding": {
-        "type": "property",
-        "config": {
-          "path": "view.custom.layout.positions"
-        },
-        "transforms": [
-          {
-            "type": "script",
-            "code": "\treturn value.get(self.custom.owner, 0)"
-          }
-        ]
-      }
-    },
-    "position.display": {
-      "binding": {
-        "type": "property",
-        "config": {
-          "path": "view.custom.layout.positions"
-        },
-        "transforms": [
-          {
-            "type": "script",
-            "code": "\treturn self.custom.owner in value"
-          }
-        ]
-      }
-    },
     "position.y": {
       "binding": {
         "type": "expr",
@@ -402,5 +303,5 @@
   }
 }{{/each}}{{/each}}
     ]
-  }
+}{{#if region_more}},{{/if}}{{/each}}]}
 }

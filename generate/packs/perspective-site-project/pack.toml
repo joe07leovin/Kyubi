@@ -16,6 +16,7 @@ menu_heading = "20px"
 site = 1
 machine_kinds = 1
 process_machines = 1
+process_areas = 1
 relations = 1
 display_names = 1
 
@@ -129,3 +130,10 @@ member = "state"
 mode = "binary"
 on = "running"
 off = "stopped"
+
+[grid]
+column = 252
+row = 164
+node_width = 142
+node_height = 116
+margin = 42

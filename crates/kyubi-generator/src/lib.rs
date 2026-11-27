@@ -14,6 +14,7 @@
 //! ([`Limits`], `generate/limits.toml`).
 pub mod diagram;
 pub mod import;
+mod process_areas;
 pub mod record;
 mod representation;
 pub mod views;
@@ -225,7 +226,10 @@ impl Pack {
                 }
             }
         }
-        match (declared.views.contains_key("diagram"), declared.grid) {
+        match (
+            declared.views.contains_key("diagram") || declared.views.contains_key("process_areas"),
+            declared.grid,
+        ) {
             (true, None) => {
                 return Err(fail!(
                     "pack {} reads the diagram view but has no [grid]",
@@ -389,6 +393,13 @@ impl Pack {
                     }
                 }
             }
+        }
+        if self.views.contains_key("process_areas") {
+            let grid = self
+                .grid
+                .ok_or_else(|| fail!("process areas need a grid"))?;
+            let areas = process_areas::layout(&context, grid, limits)?;
+            context.insert("process_areas".into(), areas);
         }
         Ok(Value::Object(context))
     }

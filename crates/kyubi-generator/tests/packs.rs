@@ -700,7 +700,7 @@ fn overview_keeps_each_machines_own_members_units_and_range() {
         .unwrap();
     let canvas: serde_json::Value = serde_json::from_slice(canvas_bytes).unwrap();
     assert_eq!(canvas["custom"]["order"], serde_json::json!(["B", "A"]));
-    let vessels: Vec<_> = canvas["root"]["children"]
+    let vessels: Vec<_> = canvas["root"]["children"][0]["children"]
         .as_array()
         .unwrap()
         .iter()
@@ -980,12 +980,12 @@ fn perspective_menu_and_process_view_share_display_names_without_changing_instan
                 .find(|(p, _)| p.ends_with("processCanvas/view.json"))
                 .unwrap();
             let drawing: serde_json::Value = serde_json::from_slice(&canvas.1).unwrap();
-            assert_eq!(drawing["root"]["type"], "ia.container.coord");
+            assert_eq!(drawing["root"]["children"][0]["type"], "ia.container.coord");
             assert_eq!(
                 drawing["custom"]["order"].as_array().unwrap().len(),
                 views.machines.len()
             );
-            assert!(drawing["root"]["propConfig"]["props.pipes"]["binding"].is_object());
+            assert!(drawing["root"]["children"][0]["props"]["pipes"].is_array());
         }
     }
 }
