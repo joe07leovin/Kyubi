@@ -26,7 +26,7 @@ export default defineConfig({
       // design (docs/designs/v27, or docs/designs for a design kept there), so a gate run refreshes the pictures a reviewer compares.
       on('after:screenshot', (details) => {
         const name = basename(details.path);
-        if (/^[a-z-]+\.built-([a-z0-9-]+-)?\d+x\d+-(light|dark)\.png$/.test(name)) {
+        if (/^[a-z][a-z0-9-]*\.built-([a-z0-9-]+-)?\d+x\d+-(light|dark)\.png$/.test(name)) {
           // Beside its design: in v27, or a design kept at the top of docs/designs (site-tags.html).
           const design = name.slice(0, name.indexOf('.built-'));
           const top = new URL(`../docs/designs/${design}.html`, import.meta.url);
