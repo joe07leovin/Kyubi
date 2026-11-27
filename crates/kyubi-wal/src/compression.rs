@@ -91,6 +91,10 @@ impl Compressor {
             return Err("record exceeds the frame format bound".into());
         }
         let bytes = self.0.compress(&plain).map_err(|e| e.to_string())?;
+        // An expanding stream may exceed the wrapper bound even though the raw frame fits.
+        if bytes.len() >= plain.len() {
+            return Ok(None);
+        }
         let encoded = Record::of(&Compressed {
             plain_bytes: plain.len() as u32,
             bytes,

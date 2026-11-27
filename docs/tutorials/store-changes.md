@@ -55,6 +55,8 @@ quality/status changes and incoming heartbeat values are always full readings. T
 units select `[units] directory/packs` and a point's `measure` from an existing unit pack.
 No selected pack invents unit conversions. Effective policy evidence is sealed at run start.
 Compression level belongs to `storage.compression_level` in the reviewed host settings.
+Data that does not become smaller stays in its original form, including a valid record
+near the frame limit. Compression does not reduce the accepted raw-record capacity.
 
 ## When something goes wrong
 

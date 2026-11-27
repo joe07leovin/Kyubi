@@ -180,3 +180,74 @@ async fn compression_does_not_bypass_log_kind_admission_or_byte_budget() {
     );
     assert!(w.head().is_none());
 }
+
+#[tokio::test]
+async fn near_limit_incompressible_records_fall_back_and_round_trip_in_both_modes() {
+    use kyubi_wal::frame::{FRAME_HEADER_LEN, MAX_FRAME_PAYLOAD};
+    let mut reading = record(0).open::<RawReading>().unwrap().unwrap();
+    reading.channel.address = ChannelAddress::new("entropy").unwrap();
+    reading.channel.encoding = PayloadEncoding::Bytes;
+    reading.payload = Payload::from(Vec::new());
+    let log = sample_log();
+    let empty = Envelope::seal(
+        SeqId::FIRST,
+        log.genesis(),
+        Record::RawPayload(reading.clone()),
+    );
+    let mut payload = vec![0; MAX_FRAME_PAYLOAD as usize - empty.to_bytes().len()];
+    // Deterministic xorshift64 fixture entropy, not keys or an operating policy.
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    for chunk in payload.chunks_mut(std::mem::size_of::<u64>()) {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        chunk.copy_from_slice(&state.to_le_bytes()[..chunk.len()]);
+    }
+    reading.payload = Payload::from(payload);
+    let wanted = Record::RawPayload(reading);
+    let envelope = Envelope::seal(SeqId::FIRST, log.genesis(), wanted.clone());
+    assert_eq!(envelope.to_bytes().len(), MAX_FRAME_PAYLOAD as usize);
+    let plain = wanted.to_bytes();
+    let packed = zstd::bulk::compress(&plain, 3).unwrap();
+    assert!(
+        packed.len() > MAX_FRAME_PAYLOAD as usize,
+        "fixture must exercise expansion beyond the compressed-record bound"
+    );
+    let budget = MAX_FRAME_PAYLOAD as usize + FRAME_HEADER_LEN;
+    for level in [None, Some(3)] {
+        let temp = tempfile::tempdir().unwrap();
+        let config = WalConfig::builder(
+            temp.path(),
+            log.clone(),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()),
+        )
+        .plaintext("disposable near-limit codec fixture")
+        .compression(level)
+        .max_batch_bytes(budget)
+        .max_segment_bytes((budget as u64) * 2)
+        .build()
+        .unwrap();
+        let mut writer = WalWriter::<Sealing>::open(config.clone()).await.unwrap();
+        let sealed = writer
+            .append(vec![wanted.clone()])
+            .await
+            .unwrap_or_else(|e| {
+                panic!("valid raw frame must append with compression {level:?}: {e}")
+            });
+        assert_eq!(sealed.len(), 1);
+        assert_eq!(sealed[0].record(), &wanted);
+        assert_eq!(
+            sealed[0].stored().to_bytes(),
+            plain,
+            "non-saving compression stays raw"
+        );
+        writer.close().await.unwrap();
+        let reader = WalReader::open_detached(config).unwrap();
+        let read = replay_all(&reader, SeqId::FIRST).await;
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].record(), &wanted);
+        assert_eq!(read[0].to_bytes(), sealed[0].to_bytes());
+        verify(&log, &read).unwrap();
+    }
+}
