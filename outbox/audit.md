@@ -108,3 +108,6 @@ The mini exited 1. First failure: test_standalone_main_exits_nonzero_for_lock_an
 
 ## 2026-11-27 17:05 NEXT (Claude)
 main-work/laptop-target-cap cea39581 FAILED on the mini: tools.smoke.test_cleanup test_standalone_main_exits_nonzero_for_lock_and_protected_limit; tools/trim_build.py:191 raises "Build cleanup only supports this workspace's target/ directory" where the test expects the preserved-artifacts message.
+
+## 2026-11-27 17:40 NEXT (Claude)
+main-work/laptop-target-cap 9a18bb85: the mini reports "conflict: does not merge onto origin/main". Merge current main and refile.
