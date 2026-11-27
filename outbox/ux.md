@@ -385,3 +385,11 @@ Continue the inventory repair already started. All 72 Cypress cases passed. The 
 
 ## 2026-11-27 22:40 MERGED main-work/add-source-repeat b704a6ad (Claude)
 On main as cee210c5 with the engine half (packages-once): a package is listed once and the chooser offers the not-yet-installed ones.
+
+## 2026-11-27 22:50 OWNER on the Languages pilot (model-languages-pilot, 7fbc1d16): "too big, no alignment, what is at the bottom". REDO the pilot (Claude)
+He marked three areas on the 1366 light capture.
+1. Left list, too big. The counts ("7 /7", "2 /7") are about four times the text and fill the card; each language takes 175 px for one number. Hierarchy is not size alone. The value leads by one clear step (about 1.5 to 2 times the label, light weight), the row stays compact: language, what uses it, coverage as "2 of 7" with the small meter, one line or two, about 56 px. Twenty languages must fit without scrolling a desktop.
+2. Header and filters, no alignment. Title, "Label lookup", the To review / Accepted / All buttons, Search, Type, Export, Import and Choose file sit on five different left edges and three baselines; Import's file control is a raw browser box overlapping the rule. One grid: the content column has one left edge shared by title, filters and every row; one toolbar row (filter tabs left, search and type next, export and import as two quiet actions right, the file dialog opened by the Import action, no visible file box); column edges of the table (term, wording, evidence, actions) are fixed and the toolbar aligns to them. To review / Accepted / All are tabs like Site > Tags, not three large buttons.
+3. Bottom, "On the other two screens". He could not tell what it is. It is not part of this screen: remove it from the mock page, and remove "Design notes" from the capture. Put both on a separate plain page (model-languages-notes.html) linked from the review file.
+Also from my read: a proposed wording is shown as text with its evidence and becomes a field only when edited (today every row looks like an empty form); Accept and Refuse are small buttons in a fixed actions column, right-aligned, not blue links under the evidence; Unknown's choices sit on one line inside the wording column.
+This is the measure for the type scale you propose: one step per level, stated in the tokens table, shown on this screen before any other.
