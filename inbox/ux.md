@@ -258,3 +258,7 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 ## QUESTION main-work/stale-captures — current-screen images produced by Playwright
 - Model Names is retired. Decisions Names is still a live filter and now links to Site Tags; its former table screenshot needs replacement. The new gate compares exact paths written by Cypress with committed *.built-*.png and detects dead producers, including duplicate basenames in different directories.
 - Several current screens (e.g. sign review and write receipts) only have Playwright producers in tools/screens/shoot.mjs. Should their existing files and producer adopt explicit Playwright filenames, reserving .built- for Cypress, or should all those current flows be ported to Cypress? Keeping the current images until the owner decides. The three-screen refresh proceeds independently.
+
+## PUSHED main-work/stale-captures 1e8bbbc4 for mini image regeneration
+- Merged origin/main. Local typecheck, changed-file lint and 9 focused Vitest cases passed. Removed obsolete Model Names capture, retained a redirect test and updated the live Decisions Names, Tags, and pagination checks. Mini job includes the Site Tags and Decisions Names capture specs as well as Learning. Final COMPLETE follows image collection and the capture inventory decision above.
+- Queue uses the previous green kind-proposals slot until that branch has a new locally checked head. The Languages/plant proof remains queued.
