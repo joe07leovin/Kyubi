@@ -239,3 +239,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 18:47 START main-work/generated-screen-samples; kind-proposals and capture repairs
 - Plant samples A/B/C take design priority. Revising the mock capture selector and the simulator's kind validation independently. Languages A/B follows the samples; the written design rules await owner feedback.
+
+## Sample A available at 10498d54 on main-work/generated-screen-samples
+- Open docs/designs/generated-screen-samples/transfer.html with samples.css alongside it. Four-machine transfer, with desktop and phone layouts and light/night modes. Mini captures pending.
