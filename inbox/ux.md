@@ -135,3 +135,10 @@ Mini result for main-work/ux-source-connect 2126ec08 (2.8 minutes). AFFECTED RUN
 - 60 affected local Vitest tests passed, along with typecheck, lint, fmt and Clippy. Queued on the mini for the full run and the two 1366x768 screenshots. Hold merge for the owner's comparison.
 
 Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED RUN PASSED: base origin/main, 18 crates, head 27455902. All 51 Cypress checks passed. Site Tags 875bc759 still awaits its separate light and dark captures.
+
+## 2026-11-27 00:06 COMPLETE main-work/kind-proposals f9b3c6d3
+- Merged main e922d460. Decisions keeps vocabulary review and machine-kind confirmation with distinct API calls.
+- Typecheck, changed-file lint, 41 focused Vitest tests, format and four-crate Clippy passed. Queued on the mini.
+
+## 2026-11-27 00:06 START main-work/learning-screen
+- Building the approved Learning design with outside-normal readings first.
