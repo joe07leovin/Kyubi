@@ -386,3 +386,15 @@
 ## 2026-11-27 QUESTION N12 omitted from newer NEXT order
 - Owner asked a complete done/remaining list. N12 remains in audit-p2's item table, but is absent from the newer N16/N19/N18/identity/N06/advisory NEXT order. Confirmed on current main18684c87: kyubi-documents/src/index.rs search still clones version/text for every passage, collects all positive hits, sorts then truncates; no N12 closure Result is present. This is still open, not completed by N11's scan budget.
 - Preserving the assigned N19-first order and current queue cap; no unsolicited new source task started. Please assign N12's place in the remaining sequence or identify its separate owner. Store-changes bea35cde is also a held review candidate, with prior macOS123-crate/Windows proof and explicit Linux disk-runtime limitation; not listed as merged.
+
+## 2026-11-27 START main-work/audit-n12
+- Finding: index search clones all passages and sorts every positive candidate; taking newest18:45 NEXT from mainf9901104. N16/cache merged, queue cap now3; no repeated main-combination gates.
+- Change: bounded borrowed top-K, copy only winners, existing configured query admission/work limits; no vector database, dependency or unrelated refactor.
+- Tests planned: stable winner/tie order, empty/zero/oversized requests, bounded retained candidates/copies and concurrent admission at multiple index sizes; old-path controls retained.
+- Mini result: pending new N12 candidate; local scoped checks with existing target/logs and5 GiB storage floor, no cleanup. Next N19,N18,N06,advisories,identity per revised order.
+
+## 2026-11-27 COMPLETE main-work/store-changes bea35cde (held candidate queued)
+- Finding: repeated unchanged input inflates sealed storage; candidate branch main-work/store-changes, headbea35cde, exists on private origin. Queueing the exact existing candidate as requested, no new source or duplicate old gate.
+- Change: per-point deadbands/heartbeat/repeat accounting, compression before encryption, exact current projection; original uncompressed logs remain readable. Full scope/limitations in tasks/lanes/store-changes.md Result.
+- Tests: prior macOS affected123 crates passed281c7756; Windows cargo check passed16packages ate746c1e1;1M repeat fixture180000356B to316952B. Laterbea35cde only Result/tutorial/CI documentation. These prior results are not new-head mini proof.
+- Mini result: queued on the mini. Missing Linux disk-runtime proof needs a host with writable regular local ext4/XFS (not overlay) or mount privilege for a disposable block filesystem, then existing disk/WAL/CLI/soak checks; previous cloud lacked CAP_SYS_ADMIN/loop devices. No guarantee relaxed. Next N12 proceeds without waiting on reviewer merge.
