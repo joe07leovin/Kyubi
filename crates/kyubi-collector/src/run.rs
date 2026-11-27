@@ -180,6 +180,11 @@ pub fn prepare_setup(
     )
     .map_err(anyhow::Error::msg)?;
     let setup = Setup {
+        reporting: crate::reporting::Policy::load(
+            config,
+            settings.runtime.runtime_input_max_bytes,
+            settings.admission,
+        )?,
         progress: None,
         owners: owners.clone(),
         clock: clock.clone(),
@@ -209,6 +214,7 @@ pub fn prepare_setup(
 
 /// What `run` needs, read from the configuration.
 pub struct Setup {
+    reporting: crate::reporting::Policy,
     progress: Option<kyubi_process::health::Watch>,
     settings: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     business: Option<crate::run_business::Profile>,
@@ -492,6 +498,7 @@ async fn pipeline_inner(
             business_requests,
             business_index,
             clock: setup.clock.clone(),
+            reporting: Some(crate::reporting::Folder::new(setup.reporting)),
         },
         recent.clone(),
         counters.clone(),
@@ -929,6 +936,7 @@ struct SealInputs {
     business_requests: mpsc::Receiver<crate::run_business::Request>,
     business_index: kyubi_business::business::DurableIndex,
     clock: crate::engine_ports::Clock,
+    reporting: Option<crate::reporting::Folder>,
 }
 async fn seal(
     mut wal: WalWriter<Sealing>,
@@ -945,7 +953,18 @@ async fn seal(
         mut business_requests,
         mut business_index,
         clock,
+        mut reporting,
     } = inputs;
+    if let Some(folder) = &reporting {
+        append(
+            &mut wal,
+            vec![folder.policy_record()?],
+            &recent,
+            &counters,
+            &stop,
+        )
+        .await?;
+    }
     let mut business_open = true;
     let mut runtime_open = true;
     let mut batcher = Batcher::new(policy);
@@ -964,24 +983,24 @@ async fn seal(
             request = runtime_requests.recv(), if runtime_open => {
                 if let Some(request)=request {
                     let pending=batcher.take();
-                    if !pending.is_empty() && let Err(e)=append(&mut wal,pending,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    if !pending.is_empty() && let Err(e)=append_reported(&mut wal,pending,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     // A stopped worker has completed every send before its control request.
                     // Drain the bounded queues as observed now before sealing the boundary.
                     let live=from_sources.len();
                     for _ in 0..live {
                         let Ok(record)=from_sources.try_recv() else{break};
-                        if let Some(batch)=push_boundary(&mut batcher,record,clock.now())? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                        if let Some(batch)=push_boundary(&mut batcher,record,clock.now())? && let Err(e)=append_reported(&mut wal,batch,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
                     let history=from_backfill.len();
                     for _ in 0..history {
                         let Ok(output)=from_backfill.try_recv() else{break};
-                        if let Some(batch)=push_boundary(&mut batcher,into_record(output)?,clock.now())? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                        if let Some(batch)=push_boundary(&mut batcher,into_record(output)?,clock.now())? && let Err(e)=append_reported(&mut wal,batch,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
                     let pending=batcher.take();
-                    if !pending.is_empty() && let Err(e)=append(&mut wal,pending,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    if !pending.is_empty() && let Err(e)=append_reported(&mut wal,pending,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     if let Err(e)=crate::run_reload::validate_batch(&request.events) {stop.cancel();return Err(e);}
                     if request.events.len()>policy.max_records || request.events.iter().map(kyubi_wal::batcher::framed_len).try_fold(0usize,|sum,n|sum.checked_add(n)).is_none_or(|n|n>policy.max_bytes) {stop.cancel();return Err(anyhow!("Atomic source batch exceeds configured WAL batch budget; no position acknowledged"));}
-                    if let Err(e)=append(&mut wal,request.events,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    if let Err(e)=append_reported(&mut wal,request.events,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     let head=wal.head().ok_or_else(||anyhow!("runtime audit append has no head"))?;
                     let _=request.sealed.send(kyubi_core::RecordRef{log:wal.log().clone(),seq:head.id()});
                 } else {runtime_open=false;}
@@ -1043,7 +1062,17 @@ async fn seal(
                 }
             }
         };
-        if let Err(e) = append(&mut wal, batch, &recent, &counters, &stop).await {
+        if let Err(e) = append_reported(
+            &mut wal,
+            batch,
+            &mut reporting,
+            policy,
+            &recent,
+            &counters,
+            &stop,
+        )
+        .await
+        {
             stop.cancel();
             return Err(e);
         }
@@ -1056,7 +1085,16 @@ async fn seal(
             .drain(..)
             .map(into_record)
             .collect::<anyhow::Result<_>>()?;
-        append(&mut wal, batch, &recent, &counters, &stop).await?;
+        append_reported(
+            &mut wal,
+            batch,
+            &mut reporting,
+            policy,
+            &recent,
+            &counters,
+            &stop,
+        )
+        .await?;
     }
     business_requests.close();
     while let Some(request) = business_requests.recv().await {
@@ -1071,6 +1109,24 @@ async fn seal(
         .await?;
     }
     Ok(wal)
+}
+
+async fn append_reported(
+    wal: &mut WalWriter<Sealing>,
+    batch: Vec<Record>,
+    folder: &mut Option<crate::reporting::Folder>,
+    budget: BatchPolicy,
+    recent: &Recent,
+    counters: &Counters,
+    stop: &CancellationToken,
+) -> anyhow::Result<()> {
+    let Some(folder) = folder else {
+        return append(wal, batch, recent, counters, stop).await;
+    };
+    let plan = folder.plan(batch, wal.head().map(|head| head.id()), budget)?;
+    append(wal, plan.records.clone(), recent, counters, stop).await?;
+    folder.commit(plan);
+    Ok(())
 }
 
 fn push_boundary(
@@ -1108,6 +1164,11 @@ pub(crate) async fn append(
     stop: &CancellationToken,
 ) -> anyhow::Result<()> {
     let policy = counters.runtime_policy();
+    let values = batch.iter().try_fold(0u64, |total, record| {
+        total
+            .checked_add(kyubi_observation_contract::message_count(record)?)
+            .ok_or_else(|| anyhow!("received message count overflow"))
+    })?;
     let mut failures = 0;
     loop {
         let began = std::time::Instant::now();
@@ -1152,15 +1213,11 @@ pub(crate) async fn append(
                     tracing::warn!(took_ms = took, "slow append");
                 }
                 batch.iter().for_each(|r| recent.note(r));
-                let values = batch
-                    .iter()
-                    .filter(|r| matches!(r, Record::RawPayload(_)))
-                    .count();
                 let gaps = batch
                     .iter()
                     .filter(|r| matches!(r, Record::DataGap(_)))
                     .count();
-                counters.values.fetch_add(values as u64, Ordering::Relaxed);
+                counters.values.fetch_add(values, Ordering::Relaxed);
                 counters.gaps.fetch_add(gaps as u64, Ordering::Relaxed);
                 return Ok(());
             }
@@ -1247,9 +1304,10 @@ async fn last_times_since(
             if envelope.id().get() > end {
                 break;
             }
-            let (channel, time) = match envelope.record() {
-                Record::RawPayload(reading) => (reading.channel.id(), reading.t_wall),
-                Record::DataGap(gap) => (gap.channel, gap.detected_at),
+            let latest = kyubi_observation_contract::latest(envelope.record())?;
+            let (channel, time) = match (latest, envelope.record()) {
+                (Some(reading), _) => (reading.channel.id(), reading.t_wall),
+                (None, Record::DataGap(gap)) => (gap.channel, gap.detected_at),
                 _ => continue,
             };
             if wanted.contains(&channel) {
@@ -1439,6 +1497,7 @@ mod tests {
                 from_backfill,
                 runtime_requests,
                 business_requests,
+                reporting: None,
                 business_index: kyubi_business::business::DurableIndex::new(0),
                 clock: crate::engine_ports::system_clock(),
             },
@@ -1622,6 +1681,7 @@ mod tests {
                 from_backfill: no_backfill,
                 runtime_requests: mpsc::channel(1).1,
                 business_requests: mpsc::channel(1).1,
+                reporting: None,
                 business_index: kyubi_business::business::DurableIndex::new(100),
                 clock: crate::engine_ports::system_clock(),
             },

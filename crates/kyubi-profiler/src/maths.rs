@@ -749,6 +749,10 @@ impl Maths {
 
 impl Feed for Maths {
     fn feed(&mut self, envelope: &Envelope) {
+        let Ok(view) = kyubi_observation_contract::reading_view(envelope) else {
+            return;
+        };
+        let envelope = &*view;
         let seq = envelope.id().get();
         self.position = Some(seq);
         let Record::RawPayload(reading) = envelope.record() else {

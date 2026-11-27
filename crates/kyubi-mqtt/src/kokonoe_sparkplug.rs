@@ -607,6 +607,8 @@ impl SparkplugFace {
     /// became current (new to the face, live or forward in time) and its
     /// receive time.
     fn observe(&mut self, envelope: &Envelope) -> Option<(ChannelId, Metric, bool, TimestampMs)> {
+        let view = kyubi_observation_contract::reading_view(envelope).ok()?;
+        let envelope = &*view;
         let seq = envelope.id();
         let fresh = self.through.is_none_or(|t| seq > t);
         self.through = self.through.max(Some(seq));

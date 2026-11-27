@@ -75,6 +75,10 @@ impl Feed for Profiler {
 
 /// Profile one sealed record.
 pub fn feed(profiler: &mut Profiler, envelope: &Envelope) {
+    let Ok(view) = kyubi_observation_contract::reading_view(envelope) else {
+        return;
+    };
+    let envelope = &*view;
     if let Some(n) = number(envelope) {
         profiler.observe(n.device, n.address, n.at_ms, n.value);
     }

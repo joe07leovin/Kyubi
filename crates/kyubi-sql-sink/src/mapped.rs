@@ -297,6 +297,7 @@ mod tests {
         readable.point = Some("temperature".into());
         readable.value_f64 = Some(21.5);
         crate::Row {
+            folded: false,
             site: log.edge.to_string(),
             site_name: None,
             context: None,

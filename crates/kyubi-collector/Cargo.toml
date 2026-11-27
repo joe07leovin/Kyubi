@@ -10,6 +10,7 @@ publish.workspace = true
 test-support = ["dep:tempfile"]
 
 [dependencies]
+kyubi-observation-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-presentation.workspace = true
@@ -50,6 +51,7 @@ tracing.workspace = true
 tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]
+kyubi-observation-contract = {workspace=true, features=["test-support"]}
 kyubi-rules-contract.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-command-contract = { workspace = true, features = ["test-support"] }
