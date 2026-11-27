@@ -1784,16 +1784,28 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
     for identity in &mut settings.identities {
         identity.reference = "test:front-door".into();
     }
+    let backend = crate::backend::Backend::new(pinned);
+    let context = context(&config);
     let door = Box::new(crate::Prepared {
+        backend: backend.clone(),
         settings,
         config: config.clone(),
         credentials: std::sync::Arc::new(crate::credential_tests::provider()),
-        context: context(&config),
+        context: context.clone(),
     });
     let state = dir.path().join("role-state");
     std::fs::create_dir_all(&state).unwrap();
     let stop = tokio_util::sync::CancellationToken::new();
     let carried_on = run(async {
+        use kyubi_base::role::Service as _;
+        let stop_backend = tokio_util::sync::CancellationToken::new();
+        let running = backend
+            .prepare(&context)
+            .unwrap()
+            .unwrap()
+            .start(stop_backend.clone())
+            .await
+            .unwrap();
         kyubi_base::role::start(
             "the web front door".into(),
             door,
@@ -1803,7 +1815,14 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
         .await;
         // The caller (collection) is still running after the door failed.
         tokio::task::yield_now().await;
-        !stop.is_cancelled()
+        assert!(
+            backend.ports(&config).is_ok(),
+            "bind failure stopped the backend"
+        );
+        let carried_on = !stop.is_cancelled();
+        stop_backend.cancel();
+        running.await.unwrap();
+        carried_on
     });
     assert!(carried_on);
     let stopped = kyubi_base::role::stopped(&state);
@@ -3472,10 +3491,10 @@ fn tag_pattern(
     }
 }
 
-#[test]
-fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoes_it() {
-    let dir = TempDir::new().unwrap();
-    let config = stored_prefill(dir.path());
+/// The demo plant's 18 channels, named as a Dublin PLC would name them (16 by one pattern,
+/// two that are not), imported as the site's mapping; nothing placed yet.
+fn dublin_names(dir: &Path) -> PathBuf {
+    let config = stored_prefill(dir);
     let schema = kyubi_collector::workspace::load(&config)
         .unwrap()
         .context
@@ -3500,7 +3519,7 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
         row.uom = (*unit).to_owned();
         "pump".clone_into(&mut row.equipment_class);
     }
-    let file = dir.path().join("pattern.csv");
+    let file = dir.join("pattern.csv");
     let metadata = kyubi_context::mapping_revision::ExportMetadata {
         base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
             &config,
@@ -3514,6 +3533,13 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
     )
     .unwrap();
     import(&config, &file, "setup");
+    config
+}
+
+#[test]
+fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoes_it() {
+    let dir = TempDir::new().unwrap();
+    let config = dublin_names(dir.path());
     let ports = ports(&config);
     let first = tag_pattern(&ports, None, api::TagShow::Waiting);
     assert_eq!(
@@ -5219,6 +5245,9 @@ fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_
     let kept = shown(&door, &version);
     assert_eq!(kept.name, "example-wait.plcopen.xml");
 }
+
+#[path = "backend_lifecycle_tests.rs"]
+mod backend_lifecycle;
 
 #[test]
 fn unchanged_mapping_reuses_the_prepared_rows_and_a_base_only_change_replaces_them() {

@@ -100,12 +100,31 @@ pub(crate) fn kind(kind: Kind) -> &'static str {
 pub(crate) fn view(
     looked: &[PackLook],
     units: &HashMap<String, Option<String>>,
+    rows: &[RawMappingRow],
 ) -> api::LearningView {
     let mut digest = Sha256::new();
+    let machines: HashMap<_, _> = rows
+        .iter()
+        .filter(|row| !row.equipment.is_empty())
+        .map(|row| {
+            (
+                (row.device.as_str(), row.address.as_str()),
+                row.equipment.as_str(),
+            )
+        })
+        .collect();
     let packs = looked
         .iter()
         .map(|p| {
             digest.update(p.pack.id.as_bytes());
+            for sample in p.ranges.iter().flat_map(|range| &range.outside) {
+                digest.update(sample.seq.to_be_bytes());
+                digest.update([match sample.fault {
+                    None => 0,
+                    Some(false) => 1,
+                    Some(true) => 2,
+                }]);
+            }
             for v in &p.versions {
                 digest.update(v.model.id.as_bytes());
                 digest.update([u8::from(v.decision.is_some())]);
@@ -132,10 +151,18 @@ pub(crate) fn view(
                             outside: r
                                 .outside
                                 .iter()
-                                .map(|&(seq, at_ms, value)| api::OutsideReading {
-                                    seq,
-                                    at_ms,
-                                    value,
+                                .map(|s| api::OutsideReading {
+                                    seq: s.seq,
+                                    at_ms: s.at_ms,
+                                    value: s.value,
+                                    prior: Some([s.observed_low, s.observed_high]),
+                                    fault: s.fault,
+                                    agrees: s.agrees,
+                                    source: Some(s.device.clone()),
+                                    address: Some(s.address.clone()),
+                                    machine: machines
+                                        .get(&(s.device.as_str(), s.address.as_str()))
+                                        .map(|name| (*name).to_owned()),
                                 })
                                 .collect(),
                         }),
@@ -149,6 +176,13 @@ pub(crate) fn view(
                     .collect(),
                 outside: p.outside,
                 curve: p.curve.as_ref().map(|(fit, bins)| api::LearnedCurve {
+                    units: p
+                        .pack
+                        .inputs
+                        .first()
+                        .and_then(|x| units.get(x)?.as_ref())
+                        .zip(p.pack.target.as_ref().and_then(|y| units.get(y)?.as_ref()))
+                        .map(|(x, y)| [x.clone(), y.clone()]),
                     a: fit.a,
                     b: fit.b,
                     c: fit.c,
@@ -156,7 +190,11 @@ pub(crate) fn view(
                     samples: fit.samples,
                     bins: bins.clone(),
                 }),
-                samples: p.samples as u64,
+                samples: match p.pack.kind {
+                    Kind::NormalRange => p.ranges.iter().map(|r| r.stats.count).sum(),
+                    Kind::RelationCurve => p.curve.as_ref().map_or(0, |(fit, _)| fit.samples),
+                    _ => p.samples as u64,
+                },
                 versions: p
                     .versions
                     .iter()

@@ -1592,6 +1592,10 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 
 #view :where(h1, h2, h3, h4, h5, h6, small, sub, sup, button, input, select, textarea) { font-size: var(--size-body); }
 .learning-detail { container-type: inline-size; }
+.tab-body:has(> .learning-split) { container: learning-screen / inline-size; }
+@container learning-screen (max-width: 70rem) {
+  .learning-split { grid-template-columns: minmax(0, 1fr); }
+}
 @container (width < 48em) {
   .learning-detail > .cols2 { grid-template-columns: minmax(0, 1fr); }
 }
@@ -1601,6 +1605,10 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .tags-subject .acts { margin-inline-start: auto; }
 .tags-pattern, .tags-history { padding-block: var(--space-3); }
 .tags-pattern { border-bottom: var(--rule) solid var(--edge-2); }
+.tags-pattern summary { white-space: normal; overflow-wrap: anywhere; }
+#view .tags-subject .linkish:disabled { background: transparent; border-color: transparent; }
+.tag-confidence { white-space: nowrap; }
+.tag-confidence meter { width: 3em; }
 .tags-pattern .positions { margin-block: var(--space-3); }
 .tags-placement tr > th[scope="rowgroup"] { padding-block-start: var(--space-4); }
 .tags-history { border-block-start: var(--rule) solid var(--edge-2); }
@@ -1613,3 +1621,7 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .learning-list .rule-row:not([aria-pressed='true']) { background: transparent; }
 .learning-list .rule-row { border: 0; border-radius: 0; border-bottom: var(--rule) solid var(--edge-2); }
 .learning-detail .facts { column-gap: 0; }
+
+.learning-index { min-width: 0; }
+.learning-index .detail-head { padding: var(--space-2); }
+.learning-detail :is(.num, th, td:last-child) { white-space: nowrap; }
