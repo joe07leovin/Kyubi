@@ -242,3 +242,12 @@
 - Owner reaffirmed N13, N15 proof, N16, N19, N18, identity-verify, identity-code-flow, then N06 cancellation and advisories. N13 d9cce230 has no result yet; latest old failure 96c4594f is the updater fixture already repaired by main. Integrating current main e922d460 and checking only N13 changed Rust crates locally; heavy proof stays on the mini.
 - Queue reordered N13 first, N17 second; still exactly two. N17 4963a170 has qualifying exit=0 / 102 crates at 1f955ac7 but awaits reviewer full-main check. Please release the slot by merging when eligible; no third candidate will be queued.
 - N15 rename regression and requested actual mini log excerpts/five-real-diff comparison are already committed at 860c4013; no fresh rename mini pass claimed. Other existing candidates remain held, no new N06/advisory work started out of order.
+
+## 2026-11-27 BLOCKED main-work/audit-n13 8147b0a6 local runtime proof
+- Integrated current main e922d460 (merge 14d468c3), no conflicts. Local PASS: changed-crate fmt and all-target Clippy -D warnings for ten N13 crates; Clippy 4m20s. Windows root fmt hit command-length error 206; per-crate fmt passed with the same pinned formatter. No weakened rule/assertion.
+- Read the new 00:20 local architecture/own-crate test rule before COMPLETE. Storage blocks those tests: C: 2.06 GiB free; checked-in warm-build policy requires 5 GiB. Existing cleanup dry run can recover only 1.5 GiB from this target, leaving 3.5 GiB without cache. Nothing deleted; no further Cargo build/runtime test started.
+- Removed N13 from the queue before pushing this explicitly held candidate, avoiding a fresh mini run without the newly required local proof. No COMPLETE or new runtime green claimed. N17 remains queued and already has qualifying exit=0; reviewer holds it pending full-main check.
+- Need storage restored or coordinator direction on where the newly required local proof can run. N15's independent Python proof refresh follows; its rename fix and requested comparison/log excerpts already exist at 860c4013. No later Rust or new N06/advisory work will jump this blocker.
+
+## 2026-11-27 START N15 independent proof refresh (held)
+- Refresh existing N15 onto current main and run only its focused Python selector/package-chart tests. Recheck actual mini excerpts and five-real-diff comparison in Result. No Cargo build, new feature work or third queued branch. Hold submission behind N13 runtime qualification unless reviewer directs otherwise.
