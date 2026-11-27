@@ -464,3 +464,7 @@ Queued on the mini. All 285 published IDs resolve to their existing name or unit
 
 ## START main-work/language-packs (English language file)
 Generate the English labels, synonyms and unit displays from the existing vocabulary with their permanent IDs and provenance. Check the entire generated file against the canonical entries before switching the loader.
+
+## COMPLETE main-work/language-packs 1b6d6800 (runtime dictionary ID mini receipt)
+AFFECTED RUN PASSED: base origin/main, 86 crates, head b1adf551
+The mini recorded exit 0 for 1b6d6800 in train-20261127-212700 with two other branches. The next English-file change passed all 42 Windows fixture tests before merging c354a251. Checks on the merged change are running.
