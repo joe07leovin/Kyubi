@@ -249,3 +249,7 @@ Implement the native navigation tree, model labels, shared tile and expanded det
 
 ## START - Stage 3 proof canvas
 Perspective 3.3.10 on the 8.3.10 mini includes vessel fill, motor/pump/sensor state animators, a valve open/closed animator, and native coordinate pipes. Verified the installed module inventory and the IA 8.3 manual. Use the installed runtime under IA's MSLA; ship project configuration only. Build one process canvas per area from confirmed relations and correct the stage 2 shell faults.
+
+## PUSHED main-work/ontology-driven-views 32c5bf38 - Stage 3 proof
+Fresh 1366x768 area page painted four native symbols and three connections on first load. Verified 10.003 s between screenshots; valve closed to open and level 4.000 to 3.649 m. PNG pair and installed-component licence report in Result. Narrow route showed cards. Final page-config scan requested for return-trip fix. No stage 4 work started.
+- Local 15 pack tests, generator architecture, both changed crates, 59 connector architecture checks, fmt and Clippy passed. Queued on the mini.
