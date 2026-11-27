@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--spec", default="cypress/e2e/design-system.cy.ts,cypress/e2e/compact-header.cy.ts")
+    parser.add_argument("--spec", default="cypress/e2e/design-system.cy.ts,cypress/e2e/compact-header.cy.ts,cypress/e2e/naming.cy.ts,cypress/e2e/decisions-rows.cy.ts")
     args = parser.parse_args()
     env = dict(os.environ)
     # Do not inherit a different worktree's target directory from Cargo's config.

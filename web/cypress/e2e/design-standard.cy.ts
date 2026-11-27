@@ -151,7 +151,7 @@ for (const theme of THEMES) {
       for (const [name, route, ready] of [
         ['site-standard', '/#/site', '.site-flow'],
         ['outputs-standard', '/#/site?tab=out', '#output-other'],
-        ['decisions-standard', '/#/decisions', 'table.decisions'],
+        ['decisions-standard', '/#/decisions', '.tab-body'],
       ] as const) {
         cy.visit(route);
         cy.get('html').should('have.attr', 'data-theme', theme);
