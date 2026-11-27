@@ -8,6 +8,9 @@ checks = ["affected"]
 [checks.affected]
 command = ["{python}", "-m", "unittest", "tools.tests.test_affected"]
 
+[checks.language-survey]
+command = ["{python}", "-m", "unittest", "tools.tests.test_language_survey"]
+
 [checks.seed-ontology]
 command = ["{python}", "tools/seed_ontology/check.py"]
 
@@ -58,6 +61,11 @@ command = ["{python}", "-m", "unittest", "tools.tests.test_sbom"]
 
 [checks.brand]
 command = ["{python}", "-m", "unittest", "tools.tests.test_brand_images"]
+
+[[inputs]]
+paths = ["docs/research/language-source-matches.json", "docs/research/language-sources.md", "tools/tests/test_language_survey.py", "ontology/ont-001.json"]
+reason = "Language-pack research owns the evidence inventory and its published coverage against the ontology."
+checks = ["language-survey"]
 
 [[inputs]]
 paths = ["tools/seed_ontology/*", "ontology/*", "context/dictionary/ont-001.toml"]
@@ -434,3 +442,14 @@ documentation = true
 paths = ["tools/trim_target.py", "tools/trim_build.py", "tools/tests/test_trim_target.py", "tools/build-budget.toml", "tools/smoke/storage.py"]
 reason = "Idle Cargo cache cap, process admission, native leases and preserved cleanup callers."
 checks = ["target-cache"]
+
+[[inputs]]
+paths = ["connectors/*/card.toml"]
+reason = "Connector cards describe installed packages, screen presentation and the groups accepted by mapping."
+crates = ["kyubi-role-screen", "kyubi-output-mapping"]
+checks = ["package", "package-adapters"]
+
+[[inputs]]
+paths = ["context/edge/*"]
+reason = "The mapping library loads edge profiles for collector contracts and front-door previews."
+crates = ["kyubi-output-mapping", "kyubi-front-door", "kyubi-collector"]

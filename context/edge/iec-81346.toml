@@ -1,0 +1,35 @@
+id = "iec-81346"
+version = 1
+title = "IEC 81346 reference designations (= function, + location, - product)"
+directions = ["in"]
+style = "path"
+
+# A reference designation is read by its signs: each aspect starts with its sign and runs to
+# the next sign (=A1+L2-M1). The location is proposed as the area and the product as the
+# machine; the function aspect is left for a person to map.
+[address]
+whole = "name"
+
+[address.marks]
+"=" = "function"
+"+" = "location"
+"-" = "product"
+
+[[field]]
+name = "name"
+type = "text"
+direction = "in"
+[[field]]
+name = "function"
+type = "text"
+direction = "in"
+[[field]]
+name = "location"
+type = "text"
+from = "area"
+direction = "in"
+[[field]]
+name = "product"
+type = "text"
+from = "machine"
+direction = "in"

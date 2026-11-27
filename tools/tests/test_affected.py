@@ -243,7 +243,10 @@ class Owners(unittest.TestCase):
                      "ontology/packs/manufacturing/pack.json"]:
             with self.subTest(path=path):
                 picked = self.picked([path])
-                self.assertEqual(picked.checks, {"affected", "seed-ontology", "sector-packs"})
+                expected = {"affected", "seed-ontology", "sector-packs"}
+                if path == "ontology/ont-001.json":
+                    expected.add("language-survey")
+                self.assertEqual(picked.checks, expected)
                 self.assertTrue({"kyubi-context", "kyubi-collector"} <= picked.crates)
         dictionary = self.picked(["context/dictionary/ont-001.toml"])
         self.assertIn("seed-ontology", dictionary.checks)
