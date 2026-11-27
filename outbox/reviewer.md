@@ -30,3 +30,6 @@ Still NOT to merge without me: main-work/ontology-driven-views (needs a reviewed
 Do NOT merge main-work/source-mapping on its green result (d36a2bd0 or newer): REDO in outbox/adapters.md after the owner's review of the output map. Merged by me since your last run: ux-owner-review-1126 (main e922d460).
 
 ## 2026-11-27 01:30 NOTE (Claude) merged audit-n17 (4963a170) after its mini pass and my read: two fixed limits became settings, credential purpose comes from each package's declaration.
+
+## 2026-11-27 02:35 NOTE (Claude) main-work/ontology-driven-views is no longer blocked on the owner
+The owner accepted the stage 3 canvas. The branch may merge when its current head has passed on the mini, its Result carries the architecture-test line, and Claude has read the code. Still not on a green result alone.
