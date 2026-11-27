@@ -344,3 +344,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base origin/main, 1 crates, head 32717f92
 - Round 43/50 failed in with_encryption_at_rest_the_webhook_still_carries_values at typed_readings.rs:152:35, called Result::unwrap() on an Err value: Protocol. The lock through listen did not cover the client allocating its port.
 - 7be18928 keeps the fixture setup lock until the server accepts the client's first real TCP connection, then releases it before processing the HTTP request. One-client backlog and the three concurrent test cases retained. Queued for fresh proof.
+
+## 2026-11-27 START main-work/webhook-birth-race 11aa4521 — shared fixture listener
+- AFFECTED RUN FAILED: base origin/main, 1 crates, head 7be18928
+- Round 27/50, with_encryption_at_rest_the_webhook_still_carries_values, typed_readings.rs:32:10: bind returned OS error 49, AddrNotAvailable. This disproves the hypothesis that locking through first accept suffices.
+- Candidate 11aa4521 allocates one listener per fresh test process, before any test client can connect. Each delivery gets its own HTTP path and body list. Uses the listener API default backlog and the same 50 fresh processes with concurrent cases. Queued for proof.
