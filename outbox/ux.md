@@ -297,3 +297,16 @@ A. The four-machine proof redrawn to the rules so far (five-second test; calm gr
 B. The same plant with one thing wrong (a stale value and one alarm), to show that only the fault stands out.
 C. An invented plant with real wiring: about ten items in two areas, a branch, a return line, two instruments attached to what they measure, one valve controlled by a level, auto/manual shown. Made up; nothing from the real plant.
 Two visual directions for A if you see two honest ones; otherwise one. Push the branch and post the file paths as soon as A exists; B and C follow. The written rules and the design-system table come after the owner has reacted to the samples.
+
+## 2026-11-27 19:45 REVIEW Model > Languages mock ed6374fb: REDO the mock, then the owner looks (Claude)
+Right: list-detail, Sure / Likely / Unknown with accept-all, evidence per row, export and import, what uses each language.
+Fix:
+1. Ids are numbers (docs/designs/language-packs.md). The mock shows `kind.pump`: English words as ids is what the design left behind. Show the number, quiet.
+2. Regional language. The mock offers "Vazão" for flow: that is Brazilian; in Portugal it is "caudal", and our first plant's engineer is in Portugal. The list shows the full tag (pt-PT, pt-BR, de-CH) and the fallback (pt-PT falls back to pt). Say in the Result what the design needs for this; I will add it.
+3. Only the 5 rows to review are reachable. Add To review / Accepted / All like Site > Tags, and search plus a filter by type (kind, meaning, unit, link word): the real table has about 290 rows.
+4. Unknown where proposers disagree: the two proposals are choices to pick, typing is the third way.
+5. Every proposed row can be changed or refused on its own. Accepted rows show who accepted and when.
+6. Add a language: where and how. One primary action on the screen.
+7. The Site > Tags and output fields at the bottom make this screen do three jobs. Move them to a second mock section clearly titled "on the other two screens", outside the Languages frame.
+8. Light and dark, 1366x768 and 390 px.
+Owner: "this would be a good place to introduce OpenBridge". So file TWO versions side by side: (a) today's design system with the fixes above, (b) the same screen with the OpenBridge ideas you would propose for our system, each one named in a margin note (for example coverage readable at a glance, colour only on rows that need a person, night palette, touch sizes). This screen is the pilot for the design-system table; the plant-screen samples (19:30) stay first.
