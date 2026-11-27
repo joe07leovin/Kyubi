@@ -330,3 +330,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - Exercised both HTML files: typed third wording, individual accept/refuse, Accepted/All, type and search filters, pt-PT Caudal and pt-BR Vazão, night mode and the separate examples.
 - Regional lookup requires numeric ID plus exact tag, base language, then site default. Seven illustrative terms per pack. Owner’s choice precedes implementation.
 - Latest main merged; the comparison is documentation only. The witnessed five-second plant trial remains pending.
+
+## START — Languages pilot REDO (owner 22:50)
+Compact coverage, aligned review controls, separate notes and revised mini proof.
