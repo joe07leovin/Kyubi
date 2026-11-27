@@ -31,6 +31,7 @@ fn signal(
         },
         machine: machine.into(),
         leaf: leaf.into(),
+        publication_path: (!machine.is_empty()).then(|| format!("{machine}/{leaf}")),
         device: "opc-plc".into(),
         address: address.into(),
         encoding: (!encoding.is_empty()).then(|| encoding.into()),

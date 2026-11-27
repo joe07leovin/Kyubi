@@ -2,17 +2,12 @@
 
 ## Place a whole site's tags by their names
 
-Most plants name tags by a rule: `DUB-PK2-P101-SPD` is Dublin, Packing 2, pump 101, speed.
-Site › Tags reads that rule from the names your sources sent: the separator, each position and
-its values (with how many tags carry each, or their unit), and which positions are "letter =
-type, number = which one".
+Open **Site → Tags**. Waiting rows are grouped under **Fits the pattern**, **Kyubi suggests**, and **Needs a place**. Each row shows its PLC name, proposed place, last reading and the reason for that placement.
 
-1. For each position, say what it is (a level of your schema, or Ignore) and correct what its
-   values mean (PK2 → Packing 2, P → Pump).
-2. "Place all N" places every waiting tag that fits, each where its name says, as one change
-   Kyubi records with who placed it. "Undo" puts them back to wait.
-3. "Review" lists the tags that do not fit, with Kyubi's guess from values and drawings: select
-   some and "Accept selected", or "Change place…" to give them one place.
+1. Open **Naming pattern** to inspect the positions and edit their meanings, then close it to return to the table.
+2. Tags that fit are ticked. Untick any to leave for later and tick the suggestions you have checked. Use **Choose place** on a tag that still needs a destination.
+3. **Place N tags** opens a review of that selection. Choose how you checked it when the site requires evidence. Confirm to record the placing. **Undo last placing** returns that batch to waiting.
+4. A placing takes effect from now. To correct earlier readings too, open **Past readings** and choose the starting date before placing.
 
 During set-up, step 4 opens this page with the step band; "Next: Outputs" goes back to the steps.
 

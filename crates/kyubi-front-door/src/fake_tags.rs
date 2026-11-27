@@ -364,6 +364,7 @@ mod tests {
         let row = &first.rows.items[0];
         assert!(row.fits && row.place.len() == 4 && row.last.is_some());
         let place_all = |view: &TagPatternView| MappingEdit::Place {
+            fix_past_from: None,
             pattern: view.pattern.clone(),
             tags: vec![],
             count: view.fit,
@@ -403,6 +404,7 @@ mod tests {
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
         let change = MappingEdit::Place {
+            fix_past_from: None,
             pattern: first.pattern.clone(),
             tags: two.clone(),
             count: 2,

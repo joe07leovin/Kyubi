@@ -1596,6 +1596,14 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
   .learning-detail > .cols2 { grid-template-columns: minmax(0, 1fr); }
 }
 
+.tags-subject { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding-block: var(--space-2); border-bottom: var(--rule) solid var(--edge-2); }
+.tags-subject h2 { font: var(--type-section); }
+.tags-subject .acts { margin-inline-start: auto; }
+.tags-pattern, .tags-history { padding-block: var(--space-3); }
+.tags-pattern { border-bottom: var(--rule) solid var(--edge-2); }
+.tags-pattern .positions { margin-block: var(--space-3); }
+.tags-placement tr > th[scope="rowgroup"] { padding-block-start: var(--space-4); }
+.tags-history { border-block-start: var(--rule) solid var(--edge-2); }
 .name-review { border-block-start: var(--rule) solid var(--edge-2); padding-block: var(--space-3); }
 .name-review h2 { font: var(--type-section); }
 .name-review .group-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); }
