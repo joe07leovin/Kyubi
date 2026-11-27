@@ -142,3 +142,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 00:06 START main-work/learning-screen
 - Building the approved Learning design with outside-normal readings first.
+
+## 2026-11-27 00:37 PUSHED main-work/site-tags 4443831b
+- Fixed the mini merge conflict reported for 875bc759. Retained the existing Site Tags redirect and combined the styles. Typecheck, lint and 9 focused Vitest tests passed. Existing mini queue entry will retry this head.
