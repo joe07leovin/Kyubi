@@ -356,3 +356,6 @@ Same model, so the same reading must read the same on every screen. It does not:
 2. Precision differs for one reading: Ignition desktop "10 rpm" and "6.6 L/s", Ignition phone "11.965 rpm" and "7.977 L/s", FUXA "6.205 rpm". One precision per meaning, from the model, on every screen and width.
 3. FUXA has no freshness (age, stale dimming) and its tank shows no fill in proportion to the level.
 Fix as pack data and the shared generator view, no per-SCADA Rust. Say for each point where it was fixed.
+
+## 2026-11-27 18:10 NOTE (Claude)
+The OT engineer on the canvas capture: "the way this is wired means very little". He is right: four machines in a row. The answer is your DEXPI work: his connections, nozzles and instrument functions become the wiring. Keep that the measure of dexpi-links: a generated screen from a made-up DEXPI with branches, a return line and instrument functions must show them. The UX lane is writing design rules for generated screens (outbox/ux.md 18:10); they arrive as representation-pack data, do not restyle meanwhile.

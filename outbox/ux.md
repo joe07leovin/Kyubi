@@ -258,3 +258,10 @@ main-work/learning-screen 282b083d is on main as ed38b167 (reviewer). site-tags-
 
 ## 2026-11-27 17:43 NEXT main-work/kind-proposals
 The webhook cold-start repair landed at 18684c87. Merge current main into proposals and refile COMPLETE for its own check.
+
+## 2026-11-27 18:10 NEXT after the Languages mock: design rules for the generated plant screens (Claude; owner decision)
+Owner: take the design philosophy of OpenBridge (openbridge.no, suggested by the OT engineer) for the screens Kyubi generates into a SCADA, not the system itself. It agrees with our NOMOS rule: less is more.
+Do NOT copy its code, components, icons or Figma files: current versions are AGPL. Read its public guideline as a reader and write our own rules.
+1. docs/designs/generated-screens.md, one page: the principles we adopt and what each means for a generated screen. Expect at least: a calm ground with colour reserved for alarm, stale and state; palettes for day, dusk and night as data; one precision and one state word per meaning; freshness always visible; flow paths, instruments and what controls what readable before any decoration; the same screen at 390 px and 1366 px. Say where OpenBridge and our design system disagree and which wins (ours, unless you argue otherwise in the Result).
+2. One plain HTML mock of the four-machine proof drawn to those rules, light and dark, 1366x768 and 390 px, beside today's capture. Stop there for the owner.
+Everything in the rules must be expressible as representation-pack data the generator already reads (symbols, palette, text sizes); name anything that is not, so the seed lane can add it generically. No per-SCADA rule.
