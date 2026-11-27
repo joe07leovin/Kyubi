@@ -224,3 +224,9 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 18:16 START main-work/site-tags-polish current-base refresh
 - Refreshing the verified Site Tags polish branch against main 18684c87 and retaining the filed screenshots.
+
+## 2026-11-27 18:19 COMPLETE main-work/kind-proposals c955c4b3
+- Integrated webhook repair 18684c87 and current main f9901104. Resolved the fake engine, API decoder, Decisions counts and approvals to retain Site Tags navigation, Learning classifications and machine-kind proposals. On the conflict-resolved merge, local typecheck, lint, 31 web tests, format, Clippy, all 59 architecture tests and all four affected crate suites passed. The subsequent main merge brought role-screen lifecycle changes. Queued on the mini for this head.
+
+## 2026-11-27 18:19 COMPLETE main-work/site-tags-polish e0927305
+- Merged current main f9901104, including the requested 18684c87. Both filed screenshots match fe99423f byte for byte. Local typecheck, scoped lint and all 17 decoding and Site Tags tests passed on the threads rerun after one placement test failed in the VM worker. The previous head passed the 18-crate run and all 55 browser tests. Queued on the mini for the current-base verdict.
