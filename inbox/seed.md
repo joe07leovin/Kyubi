@@ -253,3 +253,7 @@ Perspective 3.3.10 on the 8.3.10 mini includes vessel fill, motor/pump/sensor st
 ## PUSHED main-work/ontology-driven-views 32c5bf38 - Stage 3 proof
 Fresh 1366x768 area page painted four native symbols and three connections on first load. Verified 10.003 s between screenshots; valve closed to open and level 4.000 to 3.649 m. PNG pair and installed-component licence report in Result. Narrow route showed cards. Final page-config scan requested for return-trip fix. No stage 4 work started.
 - Local 15 pack tests, generator architecture, both changed crates, 59 connector architecture checks, fmt and Clippy passed. Queued on the mini.
+
+## COMPLETE main-work/ontology-driven-views 32c5bf38 - Stage 3 proof, for review
+- Return navigation now verified in a fresh live session: opened Balance Tank detail, clicked Transfer Station, observed /areas/cHJvb2Y with all four native symbols and live readings, including 7.931 rpm and 2.644 m. Zero leftover lane headless processes.
+- Two 1366x768 screenshots in the Result, separated by 10.003 s, with a first-paint nonzero native pipe layer. Solar/plant project untouched; proof uses the synthetic publisher. Current origin/main merged. Exact-head AFFECTED run queued on the mini. Stage 4 awaits acceptance.
