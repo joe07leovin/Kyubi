@@ -359,6 +359,7 @@ impl EvidenceWeights {
         parts: &BTreeSet<String>,
     ) -> f64 {
         self.candidate(ontology, class, measures, parts)
+            .0
             .tversky_score
     }
 
@@ -372,22 +373,12 @@ impl EvidenceWeights {
     ) -> Vec<ClassCandidate> {
         #[allow(clippy::cast_possible_truncation)]
         let grid = |x: f64| (x * 1e9).round() as i64;
-        let evidence = |class: &str| -> f64 {
-            measures
-                .iter()
-                .map(|m| self.weight(class, m).effective_samples())
-                .sum()
-        };
         let mut ranked: Vec<(i64, i64, ClassCandidate)> = ontology
             .classes()
             .iter()
             .map(|t| {
-                let candidate = self.candidate(ontology, &t.name, measures, parts);
-                (
-                    grid(candidate.tversky_score),
-                    grid(evidence(&t.name)),
-                    candidate,
-                )
+                let (candidate, evidence) = self.candidate(ontology, &t.name, measures, parts);
+                (grid(candidate.tversky_score), grid(evidence), candidate)
             })
             .collect();
         ranked.sort_by(|a, b| {
@@ -404,7 +395,7 @@ impl EvidenceWeights {
         class: &str,
         measures: &BTreeSet<String>,
         parts: &BTreeSet<String>,
-    ) -> ClassCandidate {
+    ) -> (ClassCandidate, f64) {
         let listed_parts: BTreeSet<String> = ontology
             .effective_rules(class)
             .parts
@@ -415,8 +406,20 @@ impl EvidenceWeights {
         let mut matched = parts.intersection(&listed_parts).count() as f64;
         let mut unexpected = 0.0;
         let mut matched_measures = Vec::new();
+        let weights: BTreeMap<_, _> = self
+            .edges
+            .iter()
+            .filter(|((owner, _), _)| owner == class)
+            .map(|((_, measure), weight)| (measure.as_str(), *weight))
+            .collect();
+        let mut evidence = 0.0;
         for measure in measures {
-            let theta = self.theta(class, measure);
+            let weight = weights
+                .get(measure.as_str())
+                .copied()
+                .unwrap_or(BetaWeight::COLD_START);
+            evidence += weight.effective_samples();
+            let theta = weight.mean();
             matched += theta;
             unexpected += 1.0 - theta;
             if theta >= EXPECTED_SHARE {
@@ -425,27 +428,30 @@ impl EvidenceWeights {
         }
         let mut missing = 0.0;
         let mut missing_must_have = Vec::new();
-        for ((c, measure), weight) in &self.edges {
-            if c != class || measures.contains(measure) {
+        for (measure, weight) in weights {
+            if measures.contains(measure) {
                 continue;
             }
             let theta = weight.mean();
             if theta >= EXPECTED_SHARE {
                 missing += theta;
-                missing_must_have.push(measure.clone());
+                missing_must_have.push(measure.to_owned());
             }
         }
         let denominator = matched + MISSING_WEIGHT * missing + UNEXPECTED_WEIGHT * unexpected;
-        ClassCandidate {
-            equipment_class: class.to_owned(),
-            tversky_score: if denominator > 0.0 {
-                matched / denominator
-            } else {
-                0.0
+        (
+            ClassCandidate {
+                equipment_class: class.to_owned(),
+                tversky_score: if denominator > 0.0 {
+                    matched / denominator
+                } else {
+                    0.0
+                },
+                matched_measures,
+                missing_must_have,
             },
-            matched_measures,
-            missing_must_have,
-        }
+            evidence,
+        )
     }
 
     /// Inverse-class-frequency specificity of `measure` across ontology classes.

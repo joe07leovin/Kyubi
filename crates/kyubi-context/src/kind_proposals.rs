@@ -247,7 +247,7 @@ pub fn rule_proposals(
 
 /// The kind a word names, by name, synonym or letter code; or a type name (`PumpCtrlX`).
 fn named(ontology: &Ontology, word: &str) -> Option<String> {
-    ontology.suggest_class(Some(word), word)
+    ontology.suggest_class(None, word)
 }
 
 /// Propose a kind for one machine.
