@@ -273,6 +273,9 @@ impl Pinned {
             let (host_settings, kept_store, shown) =
                 (host_policy.clone(), store.clone(), observer.clone());
             let (memory, ceiling) = (memory.clone(), ceiling.clone());
+            // The output's signed mapping contract, checked against the target before each batch.
+            let contract = crate::output_contracts::check(&root, &id)
+                .with_context(|| format!("output {id}: mapping contract"))?;
             let start: Start = Box::new(move || {
                 // A restart starts again from the package's starting sizes.
                 let mut sink = kyubi_sink_process::ProcessSink::new(
@@ -287,6 +290,9 @@ impl Pinned {
                 .setting_aside(store.clone(), aside.clone());
                 if let Some(observer) = &observer {
                     sink = sink.observed(observer.clone());
+                }
+                if let Some(contract) = &contract {
+                    sink = sink.contracted(contract.clone());
                 }
                 Ok(sink)
             });
@@ -380,6 +386,68 @@ impl<'a> From<&'a EdgeId> for Writer<'a> {
             site_name: None,
         }
     }
+}
+/// "What arrived" at one output: its package opens the target as the running output would,
+/// reads back what landed (newest first, at most `limit`, after page `after`) and closes.
+/// Nothing is delivered and no position changes.
+///
+/// # Errors
+/// The package cannot read its target back, or the target cannot be opened.
+pub async fn arrived(
+    config: &Path,
+    launch: kyubi_config::installed_sources::Launch,
+    provider: &dyn CredentialProvider,
+    owners: &kyubi_core::KindOwners,
+    limit: std::num::NonZeroUsize,
+    after: Option<String>,
+) -> Result<(
+    Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+    Option<String>,
+)> {
+    let policy = crate::settings::effective(config)?;
+    let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
+    let admission = Arc::new(kyubi_process::Admission::new(
+        policy.runtime.max_source_workers,
+    )?);
+    let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
+    let (host, _) = host(&edge, launch, provider, &root, vec![], admission, owners)?;
+    Ok(host
+        .arrived(&kyubi_core::LogId::raw(edge), limit, after)
+        .await?)
+}
+/// "Will send" at one output: the `records` most recent records of the site's log (readings
+/// only; a gap or a context snapshot is not what a person checks a map against), rendered by
+/// the output's package under `lines` as its delivery would, without sending. The package opens
+/// its target as the running output would and closes; nothing is delivered, no position moves.
+///
+/// # Errors
+/// The log cannot be read, the package cannot render without sending, or the target cannot be
+/// opened.
+pub async fn preview(
+    config: &Path,
+    launch: kyubi_config::installed_sources::Launch,
+    provider: &dyn CredentialProvider,
+    owners: &kyubi_core::KindOwners,
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    records: std::num::NonZeroUsize,
+    limit: std::num::NonZeroUsize,
+) -> Result<(
+    Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>,
+    u64,
+    Option<kyubi_core::TimestampMs>,
+)> {
+    let policy = crate::settings::effective(config)?;
+    let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
+    let (recent, at) = crate::log_view::recent_readings(config, owners, records).await?;
+    let admission = Arc::new(kyubi_process::Admission::new(
+        policy.runtime.max_source_workers,
+    )?);
+    let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
+    let (host, _) = host(&edge, launch, provider, &root, vec![], admission, owners)?;
+    let (items, more) = host
+        .preview(&kyubi_core::LogId::raw(edge), &recent, lines, limit)
+        .await?;
+    Ok((items, more, at))
 }
 /// Resolve one pinned package. Same composition is used by review/test and running delivery.
 pub fn host<'a>(

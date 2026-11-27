@@ -116,6 +116,12 @@ pub fn manifest(
     }
     kyubi_sink_context::enable(&mut manifest)?;
     kyubi_sink_process::package::enable_window(&mut manifest)?;
+    // The JSON output writes from its signed contract's lines; Sparkplug's metric shape does not
+    // take them yet, so it is not sent them. Both show what they will send.
+    if matches!(format, Format::Json) {
+        kyubi_sink_process::package::enable_mapped(&mut manifest)?;
+    }
+    kyubi_sink_process::package::enable_preview(&mut manifest)?;
     Ok(manifest)
 }
 enum Publisher<T: KokonoeTransport> {
@@ -156,6 +162,9 @@ pub struct Package<T: KokonoeTransport> {
     owned_topics: BTreeSet<String>,
     /// Publishes awaiting `PUBACK`: the package's number until the host sends its window.
     window: usize,
+    /// The signed contract's lines the next delivery is written from, and those applied.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    applied: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
 }
 /// The most publishes awaiting `PUBACK` the client takes: its admission, in-flight and
 /// acknowledgement limits from the shipped MQTT settings. The host's window stays below it.
@@ -193,6 +202,8 @@ impl<T: KokonoeTransport> Package<T> {
             context_channels: BTreeSet::new(),
             owned_topics: BTreeSet::new(),
             window: in_flight,
+            lines: Vec::new(),
+            applied: Vec::new(),
         }
     }
     fn context_messages(
@@ -589,7 +600,76 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         self.persist_topics()?;
         Ok(())
     }
+    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
+        self.lines = lines;
+    }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        // A copy of the delivering encoder, respelt by these lines: topic and payload exactly
+        // as the next delivery would publish them; nothing is published.
+        let publisher = match self.publisher.as_mut() {
+            Some(Publisher::Json(publisher)) => publisher,
+            Some(Publisher::Sparkplug(publisher)) => {
+                return Ok(sparkplug_preview(publisher, &envelopes, limit));
+            }
+            None => {
+                return Err(Error::Detail(
+                    "this output cannot show what it will send without sending it".into(),
+                ));
+            }
+        };
+        let mut encoder = publisher.encoder_mut().clone();
+        encoder.map_lines(&lines).map_err(Error::Detail)?;
+        let mut items = Vec::new();
+        let mut shown = 0usize;
+        for envelope in envelopes.iter().rev() {
+            let Projection::Publish(Projected { topic, message }) =
+                encoder.project_resolved(envelope, None)
+            else {
+                continue;
+            };
+            shown += 1;
+            if items.len() == limit.get() {
+                continue;
+            }
+            let body: serde_json::Value =
+                serde_json::from_str(message.as_str()).map_err(|_| Error::Protocol)?;
+            items.push(kyubi_sink_process::preview::item(
+                topic.to_string(),
+                kyubi_sink_process::preview::json(&body, &lines),
+            ));
+        }
+        let more = shown.saturating_sub(items.len());
+        Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
+    }
+    async fn arrived(
+        &mut self,
+        _limit: std::num::NonZeroUsize,
+        _after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        Err(Error::Detail(
+            "an MQTT broker keeps no history to read back; subscribe to the output's topics to see what arrives".into(),
+        ))
+    }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        if self.lines != self.applied {
+            if let Some(Publisher::Json(p)) = self.publisher.as_mut() {
+                p.encoder_mut()
+                    .map_lines(&self.lines)
+                    .map_err(Error::Detail)?;
+            }
+            self.applied = self.lines.clone();
+        }
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         self.cache
             .as_mut()
@@ -855,5 +935,129 @@ mod resolved_context_tests {
             topics.state(&channel.id()).unwrap().as_str(),
             "kokonoe/company/value/member/state"
         );
+    }
+}
+
+/// Sparkplug "Will send": the data messages the delivering face and encoder make, newest first
+/// (at most `limit`, the rest counted), each read back from its encoded bytes: what the broker
+/// receives, metric by metric. Nothing is published.
+fn sparkplug_preview<T: KokonoeTransport>(
+    publisher: &SparkplugPublisher<T>,
+    envelopes: &[Envelope],
+    limit: std::num::NonZeroUsize,
+) -> (Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64) {
+    let messages = publisher.dry_run(envelopes);
+    let names = publisher.metric_names();
+    let more = messages.len().saturating_sub(limit.get());
+    let items = messages
+        .iter()
+        .rev()
+        .take(limit.get())
+        .map(|(topic, bytes)| {
+            kyubi_sink_process::preview::item(topic.clone(), sparkplug_pieces(bytes, &names))
+        })
+        .collect();
+    (items, u64::try_from(more).unwrap_or(u64::MAX))
+}
+
+/// One encoded Sparkplug payload as a person reads it: its `seq` and size, then one line per
+/// metric (name, type, value, source time) with its value as the piece's value.
+fn sparkplug_pieces(
+    bytes: &[u8],
+    names: &std::collections::BTreeMap<u64, String>,
+) -> Vec<kyubi_adapter_contract::adapter_sink::PreviewPiece> {
+    use kyubi_sink_process::preview::push;
+    use kyubi_sparkplug::proto::metric::Value;
+    let mut out = Vec::new();
+    let Ok(payload) = kyubi_sparkplug::proto::decode(bytes) else {
+        push(
+            &mut out,
+            format!("{} bytes that do not read back as Sparkplug\n", bytes.len()),
+        );
+        return out;
+    };
+    push(
+        &mut out,
+        format!(
+            "seq {} \u{b7} {} bytes protobuf\n",
+            payload
+                .seq
+                .map_or_else(|| "-".to_owned(), |s| s.to_string()),
+            bytes.len()
+        ),
+    );
+    for metric in &payload.metrics {
+        let name = metric
+            .name
+            .clone()
+            .or_else(|| metric.alias.and_then(|a| names.get(&a).cloned()))
+            .unwrap_or_else(|| format!("alias {}", metric.alias.unwrap_or_default()));
+        let kind = metric
+            .datatype
+            .and_then(kyubi_sparkplug::DataType::name_of)
+            .unwrap_or("?");
+        let value = match &metric.value {
+            _ if metric.is_null == Some(true) => None,
+            Some(Value::IntValue(v)) => Some(v.to_string()),
+            Some(Value::LongValue(v)) => Some(v.to_string()),
+            Some(Value::FloatValue(v)) => Some(v.to_string()),
+            Some(Value::DoubleValue(v)) => Some(v.to_string()),
+            Some(Value::BooleanValue(v)) => Some(v.to_string()),
+            Some(Value::StringValue(v)) => Some(v.clone()),
+            Some(Value::BytesValue(v)) => Some(format!("{} bytes", v.len())),
+            Some(Value::TemplateValue(t)) => Some(format!("template, {} members", t.metrics.len())),
+            None => None,
+        };
+        push(&mut out, format!("{name} ({kind}) = "));
+        out.push(kyubi_adapter_contract::adapter_sink::PreviewPiece {
+            text: value.clone().unwrap_or_else(|| "null".into()),
+            field: None,
+            value,
+        });
+        let at = metric
+            .timestamp
+            .map(|t| format!(" at {t}"))
+            .unwrap_or_default();
+        push(&mut out, format!("{at}\n"));
+    }
+    out
+}
+
+#[cfg(test)]
+mod sparkplug_preview_tests {
+    use super::sparkplug_pieces;
+
+    #[test]
+    fn a_payload_reads_back_metric_by_metric_and_rubbish_is_said_plainly() {
+        let payload = kyubi_sparkplug::Payload {
+            timestamp: Some(1),
+            seq: Some(4),
+            metrics: vec![kyubi_sparkplug::Metric {
+                name: None,
+                alias: Some(9),
+                timestamp: Some(1_764_000_000_000),
+                datatype: kyubi_sparkplug::DataType::Double,
+                is_historical: false,
+                value: Some(kyubi_sparkplug::MetricValue::Double(21.5)),
+                properties: vec![],
+            }],
+        };
+        let bytes = kyubi_sparkplug::proto::encode(&payload);
+        let names = std::collections::BTreeMap::from([(9, "Pump/speed".to_owned())]);
+        let pieces = sparkplug_pieces(&bytes, &names);
+        let text: String = pieces.iter().map(|p| p.text.as_str()).collect();
+        assert!(text.starts_with("seq 4"), "{text}");
+        assert!(text.contains("Pump/speed (Double) = 21.5"), "{text}");
+        assert!(pieces.iter().any(|p| p.value.as_deref() == Some("21.5")));
+        for rubbish in [&b"\xff\xff\xff"[..], &[0x0a; 64][..]] {
+            let text: String = sparkplug_pieces(rubbish, &names)
+                .iter()
+                .map(|p| p.text.as_str())
+                .collect();
+            assert!(
+                text.contains("do not read back") || text.starts_with("seq"),
+                "{text}"
+            );
+        }
     }
 }

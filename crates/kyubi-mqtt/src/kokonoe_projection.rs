@@ -69,6 +69,8 @@ pub struct KokonoeProjection {
     gaps: HashMap<SeqId, ChannelId>,
     /// Gap seq to the seq of the `Full`/`NotRecoverable` recovery that closed it.
     closed: HashMap<SeqId, SeqId>,
+    /// The layout as the signed contract's lines respell it; `None` writes the topic tree's own.
+    mapped: Option<crate::layout::Layout>,
 }
 
 impl KokonoeProjection {
@@ -82,7 +84,52 @@ impl KokonoeProjection {
             kinds: BTreeMap::new(),
             gaps: HashMap::new(),
             closed: HashMap::new(),
+            mapped: None,
         }
+    }
+
+    /// Write from a signed contract's lines: each line naming a central part respells the key
+    /// of the role that carries it (data, `central-roles.toml`); no lines restores the layout.
+    ///
+    /// # Errors
+    /// A line gives an empty key, or two roles the same key.
+    pub fn map_lines(
+        &mut self,
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<(), String> {
+        if lines.is_empty() {
+            self.mapped = None;
+            return Ok(());
+        }
+        let roles: BTreeMap<String, Vec<String>> =
+            toml::from_str(include_str!("../central-roles.toml")).map_err(|e| e.to_string())?;
+        let mut layout = self.map.tree().layout().clone();
+        for line in lines {
+            let Some(carried) = roles.get(&line.part) else {
+                continue;
+            };
+            let key = line
+                .field
+                .rsplit_once('.')
+                .map_or(line.field.as_str(), |(_, k)| k);
+            if key.is_empty() {
+                return Err(format!(
+                    "contract line `{} -> {}` names no payload key",
+                    line.part, line.field
+                ));
+            }
+            for role in carried {
+                if let Some(slot) = layout.keys.get_mut(role) {
+                    key.clone_into(slot);
+                }
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        if let Some(twice) = layout.keys.values().find(|k| !seen.insert(*k)) {
+            return Err(format!("contract lines give payload key `{twice}` twice"));
+        }
+        self.mapped = Some(layout);
+        Ok(())
     }
 
     /// Sets the ontology kind (ADR 0017) carried in `channel`'s messages.
@@ -176,8 +223,8 @@ impl KokonoeProjection {
             mapping_version: self.mapping_version,
             kind: self.kinds.get(&channel).map(String::as_str),
         };
-        let Some(message) = encode_with_layout(&self.log, envelope, &ctx, self.map.tree().layout())
-        else {
+        let layout = self.mapped.as_ref().unwrap_or(self.map.tree().layout());
+        let Some(message) = encode_with_layout(&self.log, envelope, &ctx, layout) else {
             return Projection::NotPublished;
         };
         let tree = self.map.tree();
@@ -302,6 +349,31 @@ mod tests {
             (json["mappingVersion"].as_u64(), json["kind"].as_str()),
             (Some(4), Some("tank"))
         );
+    }
+
+    #[test]
+    fn a_changed_contract_line_respells_the_payload_key() {
+        let a = channel("a");
+        let envelope = sealed(vec![value(&a, 1000, None)]).remove(0);
+        let mut p = projection(&a);
+        let line = |field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
+            part: "value".into(),
+            field: field.into(),
+        };
+        let json = |p: &mut KokonoeProjection| {
+            let Projection::Publish(m) = p.project(&envelope) else {
+                panic!("not published")
+            };
+            serde_json::from_str::<serde_json::Value>(m.message.as_str()).unwrap()
+        };
+        assert!(json(&mut p).get("value").is_some());
+        p.map_lines(&[line("payload.measured")]).unwrap();
+        let mapped = json(&mut p);
+        assert!(mapped.get("measured").is_some() && mapped.get("value").is_none());
+        // A line giving a key another role holds is refused; no lines restore the layout.
+        assert!(p.map_lines(&[line("payload.quality")]).is_err());
+        p.map_lines(&[]).unwrap();
+        assert!(json(&mut p).get("value").is_some());
     }
 
     #[test]

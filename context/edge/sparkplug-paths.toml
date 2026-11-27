@@ -1,0 +1,72 @@
+id = "sparkplug-paths"
+version = 3
+title = "Sparkplug B paths (group / edge node / device / metric)"
+directions = ["in", "out"]
+style = "topic"
+template = "{site}/{area}/{machine}/{signal}"
+
+# Inbound: a Sparkplug point's name is group / edge node / device / metric (a metric may have
+# folders, numbered between the device and the metric). Each level is proposed into the part
+# below; a person confirms or changes it.
+[address]
+split = "/"
+head = ["group", "edge_node", "device"]
+tail = ["metric"]
+between = "folder"
+whole = "name"
+
+[[field]]
+name = "metric.value"
+type = "number"
+from = "value"
+[[field]]
+name = "metric.timestamp"
+type = "time"
+from = "time"
+required = true
+[[field]]
+name = "metric.quality"
+type = "text"
+from = "quality"
+
+[[field]]
+name = "template.name"
+type = "text"
+from = "kind"
+direction = "out"
+[[field]]
+name = "metric.unit"
+type = "text"
+from = "unit"
+direction = "out"
+
+[[field]]
+name = "name"
+type = "text"
+direction = "in"
+[[field]]
+name = "group"
+type = "text"
+from = "site"
+direction = "in"
+[[field]]
+name = "edge_node"
+type = "text"
+from = "area"
+direction = "in"
+[[field]]
+name = "device"
+type = "text"
+from = "machine"
+direction = "in"
+[[field]]
+name = "metric"
+type = "text"
+from = "signal"
+direction = "in"
+
+# The target's own objects, in the order the map shows them (title, and what one is made for).
+[[object]]
+name = "metric"
+title = "Metric"
+each = "reading"

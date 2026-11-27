@@ -8,6 +8,9 @@ pub mod derive;
 /// Validation of destination-owned tables through reviewed catalog queries.
 pub mod existing;
 pub mod layout;
+pub mod mapped;
+/// A signed contract's table names: checked, applied, and renamed to (rows kept).
+pub mod names;
 pub mod readable;
 use async_trait::async_trait;
 use kyubi_core::{Envelope, LogId, SeqId};
@@ -127,6 +130,42 @@ pub trait Database: Send {
     /// Create the reviewed table if absent, preserving all existing rows.
     async fn prepare(&mut self) -> Result<(), Error> {
         Err(Error::Protocol)
+    }
+    /// What landed in the readings table, newest first, at most `limit`.
+    async fn arrived(
+        &mut self,
+        _limit: std::num::NonZeroUsize,
+        _after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        Err(Error::Detail(
+            "this output cannot read back what arrived".into(),
+        ))
+    }
+    /// What `row` would be written as under `lines`, rendered by the code that writes it: a
+    /// reading's row (its table and each column with its value), or for a context snapshot a
+    /// statement per table it writes. Nothing is written or changed.
+    fn preview(
+        &self,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        _row: &Row,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, Error> {
+        Err(Error::Detail(
+            "this output cannot show what it will send without sending it".into(),
+        ))
+    }
+    /// Write from a signed contract's lines from now on (the layout is only the proposal);
+    /// empty lines restore the layout. A transport without a layout ignores them.
+    async fn map(
+        &mut self,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<(), Error> {
+        Ok(())
     }
     /// Begin one transaction.
     async fn begin(&mut self) -> Result<(), Error> {
@@ -424,6 +463,8 @@ pub struct Sql<'a, D> {
     log: Option<LogId>,
     site_name: Option<String>,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
+    /// The signed contract's lines the next delivery is written from.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
 }
 impl<'a, D> Sql<'a, D> {
     /// Attach a reviewed data plan, without selecting a vendor in shared code.
@@ -441,6 +482,7 @@ impl<'a, D> Sql<'a, D> {
             log: None,
             site_name: None,
             peers: Vec::new(),
+            lines: Vec::new(),
         }
     }
 }
@@ -546,7 +588,58 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         self.site_name = site_name();
         Ok(())
     }
+    async fn describe(
+        &mut self,
+        only: Vec<String>,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        let plan = self
+            .profile
+            .clone()
+            .ok_or_else(|| Error::Detail("this output cannot describe its target".into()))?;
+        let database = self.database.as_mut().ok_or(Error::Io)?;
+        existing::describe(database.as_mut(), &plan, &only).await
+    }
+    async fn arrived(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        self.database
+            .as_mut()
+            .ok_or(Error::Io)?
+            .arrived(limit, after)
+            .await
+    }
+    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
+        self.lines = lines;
+    }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        let database = self.database.as_ref().ok_or(Error::Io)?;
+        mapped::preview::all(
+            self.log.as_ref().ok_or(Error::Protocol)?,
+            self.site_name.as_deref(),
+            &envelopes,
+            limit,
+            |row| database.preview(&lines, row),
+        )
+    }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        self.database
+            .as_mut()
+            .ok_or(Error::Io)?
+            .map(&self.lines)
+            .await?;
         let result = deliver_named(
             self.database.as_mut().ok_or(Error::Io)?.as_mut(),
             self.log.as_ref().ok_or(Error::Protocol)?,
@@ -567,6 +660,9 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     }
 }
 
+/// The readable-names and history-foreign-key walk every SQL package runs on a real server.
+#[cfg(feature = "test-support")]
+pub mod names_walk;
 /// Shared installed-process fixture lifecycle; transport simulators are package-owned.
 #[cfg(feature = "test-support")]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

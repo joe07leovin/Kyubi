@@ -23,6 +23,10 @@ pub fn manifest(
     bytes: u64,
 ) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
+    // It writes from its signed contract's lines and keeps copies of what it sent.
+    kyubi_sink_process::package::enable_mapped(&mut manifest)?;
+    kyubi_sink_process::package::enable_arrived(&mut manifest)?;
+    kyubi_sink_process::package::enable_preview(&mut manifest)?;
     kyubi_sink_context::enable(&mut manifest)?;
     Ok(manifest)
 }
@@ -36,6 +40,11 @@ pub struct Native {
     log: Option<LogId>,
     credentials: CredentialValues,
     layout: Option<kyubi_sql_sink::layout::Layout>,
+    /// The signed contract's lines the next delivery is written from (the layout is only the
+    /// proposal they reshape).
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    /// Copies of what was sent, for "What arrived".
+    sent: Option<kyubi_sink_process::sent::Sent>,
     /// The site's signed name for readable rows (`site`); the box keeps its own field.
     site_name: Option<String>,
 }
@@ -65,6 +74,7 @@ impl Backend for Native {
     ) -> Result<(), Error> {
         self.validate(s.clone()).await?;
         self.layout = Some(kyubi_sql_sink::layout::Layout::selected(&s)?);
+        self.sent = kyubi_sink_process::sent::Sent::from_env()?;
         credential(&credentials, "token")?;
         self.url = Some(endpoint(&s.values["endpoint"])?);
         self.client = Some(client(&DOCUMENTS.delivery().map_err(failure)?)?);
@@ -76,16 +86,17 @@ impl Backend for Native {
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
+        let layout = kyubi_sql_sink::mapped::apply(
+            self.layout.as_ref().ok_or(Error::Protocol)?,
+            &self.lines,
+        )?;
+        let mut sent = Vec::new();
         for envelope in envelopes {
             let key = format!("{}:{}", log.genesis(), envelope.id().get());
             let row = kyubi_sql_sink::Row::from_envelope(log, &envelope)
                 .map_err(|e| Error::Detail(e.to_string()))?
                 .named(self.site_name.as_deref());
-            let body = self.layout.as_ref().ok_or(Error::Protocol)?.object(
-                &row,
-                &log.to_string(),
-                true,
-            )?;
+            let body = layout.object(&row, &log.to_string(), true)?;
 
             confirmed(
                 self.client
@@ -97,8 +108,63 @@ impl Backend for Native {
                     .json(&body),
             )
             .await?;
+            sent.push(kyubi_adapter_contract::adapter_sink::ArrivedItem {
+                place: self
+                    .url
+                    .as_ref()
+                    .map(|u| u.path().to_owned())
+                    .unwrap_or_default(),
+                text: body.to_string(),
+            });
+        }
+        if let Some(copies) = &self.sent {
+            copies.record(sent)?;
         }
         Ok(through)
+    }
+    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
+        self.lines = lines;
+    }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        // The layout and body the delivery builds, without sending them.
+        let log = self.log.as_ref().ok_or(Error::Protocol)?;
+        let layout =
+            kyubi_sql_sink::mapped::apply(self.layout.as_ref().ok_or(Error::Protocol)?, &lines)?;
+        let url = self.url.as_ref().ok_or(Error::Protocol)?;
+        kyubi_sql_sink::mapped::preview::each(
+            log,
+            self.site_name.as_deref(),
+            &envelopes,
+            limit,
+            |row| {
+                let body = layout.object(row, &log.to_string(), true)?;
+                Ok(kyubi_sink_process::preview::item(
+                    format!("POST {url}"),
+                    kyubi_sink_process::preview::json(&body, &lines),
+                ))
+            },
+        )
+    }
+    async fn arrived(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        self.sent
+            .as_ref()
+            .ok_or_else(|| Error::Detail("this output keeps no copy of what it sent".into()))?
+            .read(limit, after)
     }
     async fn close(&mut self) -> Result<(), Error> {
         self.client = None;

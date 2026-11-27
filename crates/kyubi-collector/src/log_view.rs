@@ -235,6 +235,78 @@ pub fn open_on(
     logs.reader(config).map_err(|e| damaged(dir, &e))
 }
 
+/// The `records` newest readings of the site's log, oldest first, and when the newest was read
+/// (a gap or a context snapshot is not a reading), after the context sealed last when there is
+/// one (what the context tables are written from). Walks back from the head a bounded window of
+/// sixteen records per reading asked, and reads the one context record the sealed-context hint
+/// names; nothing is written.
+///
+/// # Errors
+/// The log cannot be read, or holds no reading in that window.
+pub async fn recent_readings(
+    config: &Path,
+    owners: &kyubi_core::KindOwners,
+    records: std::num::NonZeroUsize,
+) -> anyhow::Result<(Vec<kyubi_core::Envelope>, Option<TimestampMs>)> {
+    use kyubi_core::LogReplay as _;
+    let reader = open(&log_dir(config, None), owners)?;
+    let Some(head) = reader.head() else {
+        anyhow::bail!(
+            "nothing has been read yet: Kyubi shows what it will send once a reading is in"
+        );
+    };
+    let window = u64::try_from(records.get().saturating_mul(16)).unwrap_or(u64::MAX);
+    let from = kyubi_core::SeqId::new(head.id().get().saturating_sub(window).max(1))?;
+    let mut recent = std::collections::VecDeque::new();
+    let mut at = None;
+    let mut replay = reader.replay(from);
+    while let Some(envelope) =
+        std::future::poll_fn(|cx| futures_core::Stream::poll_next(replay.as_mut(), cx)).await
+    {
+        let envelope = envelope?;
+        if let kyubi_core::Record::RawPayload(reading) = envelope.record() {
+            at = Some(reading.t_wall);
+            if recent.len() == records.get() {
+                recent.pop_front();
+            }
+            recent.push_back(envelope);
+        }
+    }
+    drop(replay);
+    if recent.is_empty() {
+        anyhow::bail!(
+            "no reading among the newest records yet: Kyubi shows what it will send once a reading is in"
+        );
+    }
+    // The context sealed last, first: what the delivery writes to its context tables. It is
+    // the one record the sealed-context hint names (never a search back through the log).
+    let mut out: Vec<kyubi_core::Envelope> = Vec::with_capacity(recent.len() + 1);
+    if let Some(context) = sealed_context(config, &reader, recent.front().map(|e| e.id())).await? {
+        out.push(context);
+    }
+    out.extend(recent);
+    Ok((out, at))
+}
+
+/// The context record the sealed-context hint names, when it is a context record of this log
+/// older than `before`; nothing when there is no usable hint (no context was ever sealed).
+async fn sealed_context(
+    config: &Path,
+    reader: &WalReader,
+    before: Option<kyubi_core::SeqId>,
+) -> anyhow::Result<Option<kyubi_core::Envelope>> {
+    let hint = crate::run_reload::context_hint(config);
+    let maximum = crate::settings::effective(config)?
+        .runtime
+        .operations_max_bytes
+        .get();
+    let raw = reader.clone();
+    let found =
+        tokio::task::spawn_blocking(move || crate::run_reload::hinted_record(&hint, &raw, maximum))
+            .await??;
+    Ok(found.filter(|e| before.is_none_or(|b| e.id() < b)))
+}
+
 /// The wall clock, in milliseconds since 1970.
 pub fn now() -> TimestampMs {
     let ms = std::time::SystemTime::now()

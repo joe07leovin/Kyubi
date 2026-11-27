@@ -1,0 +1,28 @@
+# What this package's card shows in the screens (its picture and tags); packed with the
+# package by tools/package_card.py and checked by the screens before they show it.
+# Its name as people say it; the cards show this, the id only in details.
+title = "Sparkplug B out"
+icon = ["M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z", "M3 3.5l3.8 3.4", "M13 3.5l-3.8 3.4", "M8 9.5v4"]
+tags = ["Output", "MQTT"]
+# One line for the first run's "Choose what to connect".
+description = "Publish devices, templates and readings to a broker. Relationships cannot be carried."
+# Ticked to start with on a box installed with one of these profiles.
+suggested_for = ["edge-screen", "central", "everything"]
+
+# The edge schema this output maps to by default (context/edge/); the owner can swap it.
+edge_schema = "sparkplug-paths"
+
+# What it can carry: the central groups it accepts (docs/designs/output-mapping.md).
+[target]
+accepts = ["tree", "reading", "kind"]
+style = "topic"
+
+# How the release packages it (tools/package_adapters.py): one package per entry.
+
+[[packages]]
+name = "native-mqtt-sparkplug"
+# Its own id (the manifest's): the one name installers and `adapters bundled --set` use.
+id = "kyubi-mqtt-sparkplug"
+crate = "kyubi-mqtt"
+binary = "kyubi-mqtt-adapter"
+arguments = ["--format", "sparkplug"]

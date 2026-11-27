@@ -1595,6 +1595,74 @@ pub enum SetupEdit {
     },
     /// Sign the draft exactly as reviewed and apply it.
     Sign {},
+    /// Change one line of a signed output's mapping contract: map `field` from `part`, or
+    /// unmap it (none). Engine work: applied as the contract's next version after the fit
+    /// check, never when it would leave the output unable to take the model.
+    ContractLine {
+        /// The output.
+        output: String,
+        /// The output field.
+        field: String,
+        /// The central part it takes, or none to unmap the field.
+        #[serde(default)]
+        part: Option<String>,
+    },
+    /// Sign the contract change Kyubi proposes for `output` because the model grew. Engine
+    /// work; the old contract runs until this is applied.
+    ContractProposal {
+        /// The output.
+        output: String,
+    },
+    /// Change one line of a source's signed inbound contract: `part` now takes the source
+    /// `field` (a level of its names, or `level=name` for one confirmed name), or none to unmap
+    /// it. Engine work: reviewed against the contract in force, applied as its next version.
+    SourceContractLine {
+        /// The source.
+        source: String,
+        /// The source field.
+        field: String,
+        /// The central part (or `part=name`) it fills, or none to unmap the field.
+        #[serde(default)]
+        part: Option<String>,
+    },
+    /// Change several lines of a source's signed inbound contract at once, as one version: a
+    /// part moved from one field to another is one change (the old field unmapped, the new one
+    /// filling it), reviewed and applied whole or not at all.
+    SourceContractLines {
+        /// The source.
+        source: String,
+        /// Each field and the part it now fills (none: unmapped).
+        lines: Vec<crate::LineChange>,
+    },
+    /// Sign the inbound contract Kyubi proposes for `source`, exactly as shown. Engine work;
+    /// the contract in force (if any) runs until this is applied; a proposal that changed since
+    /// it was shown is refused.
+    SourceContractProposal {
+        /// The source.
+        source: String,
+        /// The digest of the proposal as shown.
+        digest: String,
+    },
+    /// Sign the map as a person left it: every line they changed at once, applied as the
+    /// contract's next version after the fit check (never one the output can't take). Engine
+    /// work, like [`SetupEdit::ContractLine`].
+    ContractLines {
+        /// The output.
+        output: String,
+        /// The changed lines, bounded by the output-mapping settings.
+        lines: Vec<crate::LineChange>,
+    },
+    /// Rename one table of a signed SQL output's contract. Engine work: reviewed, applied as the
+    /// contract's next version and sealed; the output renames the table keeping its rows (never
+    /// a drop). A name another contract in the same database holds is refused.
+    ContractTable {
+        /// The output.
+        output: String,
+        /// The table's role (`asset.current`).
+        table: String,
+        /// Its new name.
+        name: String,
+    },
 }
 
 /// A secret as typed. Its debug form and its serialized form in any reply never show it.
@@ -2126,6 +2194,16 @@ impl SetupDraft {
             }
             // The engine brings a configured connection in with `opened`: it reads the configuration.
             SetupEdit::Open { .. } => return Err(invalid),
+            // Contract changes are engine work on the signed contract, never a draft edit.
+            SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractLines { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractTable { .. }
+            | SetupEdit::SourceContractLine { .. }
+            | SetupEdit::SourceContractLines { .. }
+            | SetupEdit::SourceContractProposal { .. } => {
+                return Err(invalid);
+            }
             SetupEdit::Test { id } | SetupEdit::Browse { id } => {
                 // Engine work, recorded by `tested` / `browsed`; here only that it exists.
                 self.connection(id).ok_or(crate::Error::NotFound)?;
@@ -2174,6 +2252,13 @@ impl SetupDraft {
             SetupEdit::Test { .. }
             | SetupEdit::Browse { .. }
             | SetupEdit::Open { .. }
+            | SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractLines { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::SourceContractLine { .. }
+            | SetupEdit::SourceContractLines { .. }
+            | SetupEdit::SourceContractProposal { .. }
+            | SetupEdit::ContractTable { .. }
             | SetupEdit::Sign {} => "",
         };
         next.parts.insert(part.to_owned(), change.clone());

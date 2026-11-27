@@ -1331,3 +1331,403 @@ fn a_schema_chosen_without_a_template_gets_the_packs_its_templates_agree_on() {
             .is_some_and(|d| !d.ontology.units().is_empty())
     );
 }
+
+#[test]
+fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_review_and_apply() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    // A signed set-up with one output (EXAMPLE) and its signed contract.
+    let mut signed = draft(&ports).draft;
+    signed.site_name = Some("Example site".into());
+    signed.outputs = vec![
+        serde_json::from_value(serde_json::json!({
+            "id": "example-db", "adapter": "example-postgres", "version": "1.0.0",
+            "values": {}, "secrets": {}, "points": [], "found": [], "test": null, "replaces": false
+        }))
+        .unwrap(),
+    ];
+    std::fs::write(
+        kyubi_collector::state::dir(&config).join("setup-draft.json"),
+        serde_json::to_vec(&signed).unwrap(),
+    )
+    .unwrap();
+    let central = kyubi_output_mapping::Central::shipped().unwrap();
+    let (library, _) = kyubi_collector::output_contracts::library().unwrap();
+    let schema = library.get("postgres-context").unwrap();
+    let mut contract =
+        kyubi_output_mapping::Contract::propose("example-db", schema, &central, None);
+    contract.version = 1;
+    let folder = kyubi_collector::output_contracts::folder(&config);
+    std::fs::create_dir_all(&folder).unwrap();
+    kyubi_fs::save(
+        &folder.join("example-db.json"),
+        &serde_json::to_vec(&contract).unwrap(),
+    )
+    .unwrap();
+    let view = |ports: &Ports| match ports
+        .look_now(api::LookQuery::OutputContracts {}, budget())
+        .unwrap()
+    {
+        api::LookReply::OutputContracts(v) => v,
+        other => panic!("{other:?}"),
+    };
+    let shown = view(&ports);
+    let one = &shown.outputs[0];
+    assert_eq!(one.output, "example-db");
+    assert_eq!(one.contract.as_ref().unwrap().cite, "example-db@1");
+    assert!(
+        !one.parts.is_empty() && !one.fields.is_empty(),
+        "both sides of the map"
+    );
+    // The card of an uninstalled package says nothing: never "takes everything".
+    assert_eq!(one.fit, api::FitView::Unknown {});
+    // Unmap one field: applied as version 2, by the person, kept where the host reads it.
+    let field = contract
+        .line
+        .iter()
+        .find(|l| !schema.field(&l.field).unwrap().required)
+        .map(|l| l.field.clone())
+        .unwrap();
+    let alice = person("alice");
+    run(async {
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::ContractLine {
+                output: "example-db".into(),
+                field: field.clone(),
+                part: None,
+            },
+        )
+        .await
+        .unwrap();
+    });
+    let after = view(&ports);
+    let kept = after.outputs[0].contract.as_ref().unwrap();
+    assert_eq!(kept.cite, "example-db@2");
+    assert!(kept.lines.iter().all(|l| l.field != field));
+    // Unmapping a field the output can't do without is refused; nothing changes.
+    let required = contract
+        .line
+        .iter()
+        .find(|l| schema.field(&l.field).unwrap().required)
+        .map(|l| l.field.clone());
+    if let Some(required) = required {
+        run(async {
+            let refused = step(
+                &ports,
+                &alice,
+                api::SetupEdit::ContractLine {
+                    output: "example-db".into(),
+                    field: required,
+                    part: None,
+                },
+            )
+            .await;
+            assert!(
+                matches!(refused, Err(_) | Ok(api::Progress::Failed { .. })),
+                "{refused:?}"
+            );
+        });
+        assert_eq!(
+            view(&ports).outputs[0].contract.as_ref().unwrap().cite,
+            "example-db@2"
+        );
+    }
+    // Several lines signed at once from the map: one version, by the person.
+    let back = contract
+        .line
+        .iter()
+        .find(|l| l.field == field)
+        .unwrap()
+        .clone();
+    run(async {
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::ContractLines {
+                output: "example-db".into(),
+                lines: vec![api::LineChange {
+                    field: back.field.clone(),
+                    part: Some(back.part.clone()),
+                }],
+            },
+        )
+        .await
+        .unwrap();
+    });
+    let signed = view(&ports).outputs[0].contract.clone().unwrap();
+    assert_eq!(signed.cite, "example-db@3");
+    assert!(
+        signed
+            .lines
+            .iter()
+            .any(|l| l.field == back.field && l.by == "alice")
+    );
+    // Will send under lines not signed: their fit, and in plain words why nothing is rendered
+    // here (no reading and no installed package); hostile lines are refused, never run.
+    let lines: Vec<api::PreviewLine> = signed
+        .lines
+        .iter()
+        .map(|l| api::PreviewLine {
+            part: l.part.clone(),
+            field: l.field.clone(),
+        })
+        .collect();
+    let api::LookReply::OutputPreview(will) = ports
+        .look_now(
+            api::LookQuery::OutputPreview {
+                output: "example-db".into(),
+                lines: lines.clone(),
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("not a preview")
+    };
+    assert!(
+        will.items.is_empty() && will.unavailable.is_some(),
+        "{will:?}"
+    );
+    for bad in [
+        api::PreviewLine {
+            part: "value".into(),
+            field: "reading.x; drop table y".into(),
+        },
+        api::PreviewLine {
+            part: "no-such-part".into(),
+            field: back.field.clone(),
+        },
+    ] {
+        assert!(
+            ports
+                .look_now(
+                    api::LookQuery::OutputPreview {
+                        output: "example-db".into(),
+                        lines: vec![bad]
+                    },
+                    budget(),
+                )
+                .is_err()
+        );
+    }
+    // A contract change for an output with no signed contract is not found.
+    run(async {
+        assert!(
+            step(
+                &ports,
+                &alice,
+                api::SetupEdit::ContractLine {
+                    output: "no-such-output".into(),
+                    field: field.clone(),
+                    part: None,
+                },
+            )
+            .await
+            .is_err()
+        );
+    });
+}
+
+#[test]
+fn what_arrived_at_an_output_that_is_not_configured_says_so_plainly_and_changes_nothing() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let reply = ports
+        .look_now(
+            api::LookQuery::OutputArrived {
+                output: "example-missing".into(),
+                after: None,
+            },
+            budget(),
+        )
+        .unwrap();
+    let api::LookReply::OutputArrived(view) = reply else {
+        panic!("{reply:?}")
+    };
+    assert!(view.items.is_empty() && view.next.is_none());
+    assert!(
+        view.unavailable
+            .as_deref()
+            .is_some_and(|why| why.contains("example-missing")),
+        "{view:?}"
+    );
+}
+
+/// The upgrade on a real box: a site whose tags were placed by the naming pattern gets the
+/// inbound contract as Kyubi's proposal; signed, it keeps every placement; a name it no longer
+/// reads waits unplaced (placing by the pattern leaves it out), and the rest place.
+#[test]
+fn placed_tags_upgrade_to_a_signed_inbound_contract_and_a_name_it_does_not_read_waits() {
+    let dir = TempDir::new().unwrap();
+    let config = dublin_names(dir.path());
+    let ports = ports(&config);
+    let first = tag_pattern(&ports, None, api::TagShow::Waiting);
+    let mut pattern = first.pattern.clone();
+    for (position, level) in
+        pattern
+            .positions
+            .iter_mut()
+            .zip(["site", "area", "unit", "equipment", "signal"])
+    {
+        position.role = level.into();
+    }
+    pattern.positions[0]
+        .meanings
+        .insert("DUB".into(), "Dublin".into());
+    let evidence = first
+        .evidence
+        .iter()
+        .find(|e| !e.needs_shift)
+        .map(|e| e.id.clone())
+        .unwrap_or_default();
+    let place_all = |ports: &Ports| {
+        let view = tag_pattern(ports, Some(pattern.clone()), api::TagShow::Fit);
+        let edit = api::MappingEdit::Place {
+            pattern: pattern.clone(),
+            tags: vec![],
+            count: view.fit,
+            digest: view.fit_digest,
+            cells: Default::default(),
+            evidence: evidence.clone(),
+        };
+        let tester = person("tester");
+        run(async {
+            let reviewed = review(ports, &tester, change(view.view, edit))
+                .await
+                .unwrap();
+            apply(ports, &tester, reviewed).await.unwrap()
+        });
+        view.fit
+    };
+    assert_eq!(place_all(&ports), 16);
+    let look = |ports: &Ports| match ports
+        .look_now(api::LookQuery::SourceContracts {}, budget())
+        .unwrap()
+    {
+        api::LookReply::SourceContracts(v) => v,
+        other => panic!("{other:?}"),
+    };
+    let shown = look(&ports);
+    let one = shown.sources.first().unwrap().clone();
+    assert!(one.contract.is_none());
+    assert_eq!(one.verdict, api::SourceVerdict::NotSigned {});
+    assert_eq!(one.placed, 16);
+    let proposal = one.proposal.clone().unwrap();
+    assert!(
+        one.rows
+            .iter()
+            .any(|r| r.part == "machine" && r.field.as_deref() == Some("equipment"))
+    );
+    let alice = person("alice");
+    let signed = run(async {
+        step(
+            &ports,
+            &alice,
+            api::SetupEdit::SourceContractProposal {
+                source: one.source.clone(),
+                digest: proposal.digest.clone(),
+            },
+        )
+        .await
+        .unwrap()
+    });
+    assert_eq!(signed, api::Progress::Complete { result: None });
+    // What came in: answered for the source, bounded by the setting, each name read by the
+    // signed contract; a source the box does not have answers nothing, never an error.
+    let came = match ports
+        .look_now(
+            api::LookQuery::SourceCameIn {
+                source: one.source.clone(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::SourceCameIn(v) => v,
+        other => panic!("{other:?}"),
+    };
+    let (_, settings) = kyubi_collector::output_contracts::library().unwrap();
+    assert!(came.items.len() <= settings.source.came_in);
+    assert!(came.items.len() as u64 <= came.total);
+    for row in &came.items {
+        assert!(!row.name.is_empty());
+    }
+    let none = ports
+        .look_now(
+            api::LookQuery::SourceCameIn {
+                source: "no such source; drop table x".into(),
+            },
+            budget(),
+        )
+        .unwrap();
+    assert!(matches!(none, api::LookReply::SourceCameIn(v) if v.items.is_empty() && v.total == 0));
+    let after = look(&ports);
+    let now = &after.sources[0];
+    assert_eq!(
+        now.contract.as_ref().unwrap().cite,
+        format!("{}@1", one.source)
+    );
+    // Every placement kept: reproduced by the contract or kept as it is; none lost.
+    assert_eq!(now.placed, 16 + (2 - now.broken_total));
+    assert_eq!(now.kept, 0, "{now:?}");
+    // A person removes one machine's confirmed name: its tags wait as broken, never placed.
+    let pin = now
+        .contract
+        .as_ref()
+        .unwrap()
+        .lines
+        .iter()
+        .find(|l| l.field == "equipment=P101")
+        .unwrap()
+        .field
+        .clone();
+    run(async {
+        let done = step(
+            &ports,
+            &alice,
+            api::SetupEdit::SourceContractLine {
+                source: one.source.clone(),
+                field: pin,
+                part: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(done, api::Progress::Complete { result: None });
+    });
+    // Undo the placing; placing all again leaves the two P101 tags waiting with the reason.
+    let placed = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Placed);
+    let tester = person("tester");
+    run(async {
+        let undo = api::MappingEdit::Unplace {
+            tags: placed.rows.items.iter().map(|r| r.tag.clone()).collect(),
+        };
+        let reviewed = review(&ports, &tester, change(placed.view, undo))
+            .await
+            .unwrap();
+        apply(&ports, &tester, reviewed).await.unwrap();
+    });
+    assert_eq!(place_all(&ports), 14);
+    let waiting = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Waiting);
+    let held: Vec<_> = waiting
+        .rows
+        .items
+        .iter()
+        .filter(|r| r.why.starts_with("contract broken:"))
+        .map(|r| r.name.as_str())
+        .collect();
+    assert_eq!(held, ["DUB-PK1-U1-P101-PRS", "DUB-PK1-U1-P101-SPD"]);
+    let last = look(&ports);
+    assert_eq!(
+        last.sources[0].contract.as_ref().unwrap().cite,
+        format!("{}@2", one.source)
+    );
+    assert!(matches!(
+        last.sources[0].verdict,
+        api::SourceVerdict::SomeWait { .. }
+    ));
+}

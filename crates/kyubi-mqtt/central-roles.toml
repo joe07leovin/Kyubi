@@ -1,0 +1,9 @@
+# Which payload role carries each central part a contract line names (docs/designs/output-mapping.md).
+# A line `part -> path.key` renames that role's key in the JSON payload; roles not listed keep
+# the publication layout's key (they are evidence and gap bookkeeping, not model parts).
+site = ["site"]
+value = ["value"]
+unit = ["unit"]
+quality = ["quality"]
+time = ["source_time"]
+kind = ["kind"]
