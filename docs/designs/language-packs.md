@@ -8,6 +8,13 @@ Translating system to system needs a translator per pair. Kyubi's model is the l
 middle: every word of every language maps to the same ids, so each language is handled once,
 as data. Nothing here is a translator service or a bus.
 
+In Kyubi's own terms (owner 2026-11-25 and 2026-11-27): the central schema, Kyubi's ontology,
+is neutral between ingress and egress and stays language-free: it holds ids only. A language
+belongs to an edge, never to the centre: the in-edge schema of a source says which languages
+its names are in, the out-edge schema of an output says which language its labels use. Both are
+part of that edge's signed mapping contract. Nothing in this design adds a word of any language
+to the central schema.
+
 ## What exists (read before building)
 - The site dictionary, `context/dictionary/<id>.toml`: `[[equipment_classes]]` (name,
   description, synonyms), `[[signal_properties]]` (name, description, synonyms, isa_letter),
