@@ -165,6 +165,7 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
                 name,
                 machine,
                 leaf,
+                publication_path: m.path.as_ref().map(|path| path.topic.clone()),
                 device: key.0.clone(),
                 address: key.1.clone(),
                 encoding: encodings.get(&key).cloned(),

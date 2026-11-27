@@ -1,0 +1,1 @@
+{"site":{{json site}},"names":{{json display_names}},"signals":{{json signals}},"wire":{{json values.wire}}}
