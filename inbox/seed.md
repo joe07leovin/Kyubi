@@ -257,3 +257,6 @@ Fresh 1366x768 area page painted four native symbols and three connections on fi
 ## COMPLETE main-work/ontology-driven-views 32c5bf38 - Stage 3 proof, for review
 - Return navigation now verified in a fresh live session: opened Balance Tank detail, clicked Transfer Station, observed /areas/cHJvb2Y with all four native symbols and live readings, including 7.931 rpm and 2.644 m. Zero leftover lane headless processes.
 - Two 1366x768 screenshots in the Result, separated by 10.003 s, with a first-paint nonzero native pipe layer. Solar/plant project untouched; proof uses the synthetic publisher. Current origin/main merged. Exact-head AFFECTED run queued on the mini. Stage 4 awaits acceptance.
+
+## START stage 3 reviewer corrections
+Correct vessel fill, precision, freshness and native states; verify a branched five-machine fixture and capture live/stopped proof.
