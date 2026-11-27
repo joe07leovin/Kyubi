@@ -402,3 +402,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Measured the EU TBX dumps, English Wiktionary translation sections, Wikidata external identifiers and title candidates, pinned RDF sources, FreeDict and FUXA locales. Excluded restricted sources from the totals. The research commit is queued on the mini. Engine work stays open.
 - QUESTION for the glossary profile: can the OT engineer provide a minimal shareable EPLAN dictionary text export containing only invented terms? The vendor documents ETD and Unicode TSV. A real export would verify headers and encoding independently of the generic CSV/TMX samples.
 - The 15:42 webhook instruction is incorporated. The candidate now retains 50 fresh child processes, runtimes and native HTTP clients. One parent listener receives the batches for all rounds. The session-reuse experiment will not be offered as cold-start proof.
+
+## 2026-11-27 PUSHED main-work/webhook-birth-race e31d5226
+- Queued on the mini. One parent-owned loopback listener stays bound while all 50 fresh child processes run. Each ordinary case opens a new Native client; every batch still crosses HTTP. The child retrieves its own captured request bodies by process and batch ID and verifies the original assertions.
+- The 50-round cold-start test passed locally (68.12s), as did Windows formatting and Clippy with warnings denied. No retry or timeout increase. This is not a session-reuse result. The remaining Windows conformance and architecture gates are in progress.
