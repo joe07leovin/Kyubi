@@ -491,3 +491,12 @@ Mirrored queued heads and verified the second-SCADA result against current main.
 
 ## 2026-11-27 15:02 COMPLETE main-work/second-scada bb1cd61a
 Merged the tested commit as 7e811547 after the three-crate mini pass. The importer now resolves page IDs and sibling artwork from the full manifest directory. Seed verified short and nested directory names with distinct artwork. No manifests changed. Removed the merged queue entry.
+
+## 2026-11-27 15:22 START queue review
+Verified train membership and scope, inspected the N16 ownership repair and mirrored the refreshed webhook diagnostic.
+
+## 2026-11-27 15:22 COMPLETE observed main-work/site-tags 5318c3a9
+Claude merged the tested head as fae3c54a after comparing the screenshot. Both queue entries were removed. Learning now conflicts with the merged screen; UX already has a NEXT naming the two files.
+
+## 2026-11-27 15:22 COMPLETE main-work/audit-n16 b89714b6
+Held for current-main coverage. The repaired ownership guard passed alongside cea99a89 in the seven-crate train. Site Tags subsequently changed two role-screen files also edited by N16. Requested a refresh. The webhook diagnostic has advanced to da2820a7 and awaits its exact result.

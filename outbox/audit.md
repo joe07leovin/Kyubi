@@ -90,3 +90,6 @@ On main. Re-tested on trial merges with kind-proposals, site-tags, learning-scre
 
 ## 2026-11-27 14:22 NEXT main-work/audit-n16 e0ba3455
 The two-crate mini run passed. In backend.rs, dropping Running clears current even if a caller still owns the Arc<Ports> returned by ports(). Backend::open then sees an empty slot and calls Ports::start again while the previous workers are still live. The lifecycle test retains exactly such an Arc across stop, then drops it before trying another start. Track retired ports until their last borrower releases them, while refusing new attachments after stop. Test a restart with the old Arc retained, then a successful restart after release.
+
+## 2026-11-27 15:22 NEXT main-work/audit-n16 b89714b6
+The retained-borrower repair passed the seven-crate train. The tested tree predates the Site Tags merge fae3c54a, which also changes role-screen and both front-door test files. Merge current main into N16 and refile COMPLETE for the combined check.
