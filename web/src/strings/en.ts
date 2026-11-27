@@ -1000,7 +1000,6 @@ export const en = {
     sub: 'The plant described by confirmed names.',
     tabs: { plant: 'Plant', ontology: 'Ontology', schemas: 'Schemas', drawings: 'From drawings', naming: 'Names' },
     sections: 'Model sections',
-    namingTab: (n: number) => `Names (${count(n)} to confirm)`,
     select: (name: string) => `Select ${name}`,
     selectMachine: 'Select a machine in the plant to see its measures.',
     relations: 'Relations',
