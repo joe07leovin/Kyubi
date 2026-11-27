@@ -1,3 +1,4 @@
+import { OutsideReadings } from '../../app/OutsideReadings';
 // Decisions: one place for everything a person decides (v27 decisions.html). Filters by kind
 // with counts; names grouped by machine with the reason once per group and one action per row;
 // rule changes waiting for approval; one "Confirm N" at the foot for every name Kyubi proposes.
@@ -13,7 +14,7 @@ import { sequence, useEngineChange, type Outcome, refusedText } from '../../app/
 import { useDecisionCount, useWaitingWrites } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
 import { useEngine, usePoll } from '../../app/engine';
-import { Said, useLearning, useLearningChange, waitingVersions, type Waiting } from '../../app/learning';
+import { learningKindLabel, Said, unansweredReadings, useLearning, useLearningChange, waitingVersions, type Waiting } from '../../app/learning';
 import { Show } from '../../app/Polled';
 import { writeReceiptHref } from '../../app/site';
 import { useUrlState } from '../../app/url';
@@ -55,6 +56,8 @@ export function DecisionsScreen() {
   const inbox = vocabulary.kind === 'ready' ? vocabulary.data : null;
   const waitingLinks = links.kind === 'ready' ? links.data : null;
   const linkDecide = useLinkDecide();
+  const outlierPacks = learning.kind === 'ready' ? learning.data.packs.filter((p) => p.ranges.some((r) => r.display?.outside.length)) : [];
+  const unanswered = learning.kind === 'ready' ? unansweredReadings(learning.data) : 0;
   const waitingModels = learning.kind === 'ready' ? waitingVersions(learning.data) : [];
   const names = state.kind === 'ready' ? state.data.total : 0;
   // The same number as the rail's: one source.
@@ -68,7 +71,7 @@ export function DecisionsScreen() {
     ...(waitingLinks === null ? [] : [{ id: 'relationships' as const, label: d.kinds.relationships, count: waitingLinks.total }]),
     { id: 'ontology', label: d.kinds.ontology, ...(inbox === null ? { soon: en.site.soon } : { count: inbox.total }) },
     ...(waitingWrites === undefined ? [] : [writeTab]),
-    ...(learning.kind === 'ready' ? [{ id: 'learning' as const, label: d.kinds.learning, count: waitingModels.length }] : [{ id: 'learning' as const, label: d.kinds.learning, soon: en.site.soon }]),
+    ...(learning.kind === 'ready' ? [{ id: 'learning' as const, label: d.kinds.learning, count: waitingModels.length + unanswered }] : [{ id: 'learning' as const, label: d.kinds.learning, soon: en.site.soon }]),
   ];
   const shown: Filter = tabs.find((x) => x.id === filter && x.soon === undefined)?.id ?? 'all';
   return <>
@@ -91,7 +94,7 @@ export function DecisionsScreen() {
           const ready = view.page.items.filter(confirmable);
           const next = view.page.next;
           if (view.total === 0) {
-            return shown === 'names' || waitingRules.length + waitingModels.length + (inbox?.total ?? 0) + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
+            return shown === 'names' || waitingRules.length + waitingModels.length + unanswered + (inbox?.total ?? 0) + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
           }
           return <>
             {view.total > view.page.items.length ? (
@@ -117,7 +120,8 @@ export function DecisionsScreen() {
       { key: 'axis', header: d.observedField, cell: (row) => row[1] },
     ]} /> : null}
     {shown === 'ontology' && inbox?.total === 0 ? <EmptyState text={d.empty} /> : null}
-    {shown === 'learning' && waitingModels.length === 0 ? <EmptyState text={d.empty} /> : null}
+    {shown === 'learning' && waitingModels.length === 0 && outlierPacks.length === 0 ? <EmptyState text={d.empty} /> : null}
+    {(shown === 'learning' || shown === 'all') && learning.kind === 'ready' ? outlierPacks.map((pack) => <section key={pack.id} aria-label={pack.label}><h2>{pack.label}</h2><OutsideReadings pack={pack} digest={learning.data.view} /></section>) : null}
     {(shown === 'all' || shown === 'learning') && learning.kind === 'ready' && waitingModels.length > 0 ? <ModelsWaiting view={learning.data.view} waiting={waitingModels} /> : null}
     {shown === 'ontology' || shown === 'names' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || waitingRules.length === 0 ? null : (
       <table className="decisions">
@@ -221,7 +225,7 @@ function ModelsWaiting({ view, waiting }: { readonly view: string; readonly wait
           return (
             <tr key={version.id}>
               <td>{what}</td>
-              <td className="help">{en.list([en.learning.score(version.held_out_fit, version.held_out), en.learning.rowLine(en.learning.kinds[pack.kind], pack.inputs), en.at24(version.to_ms, now())])}</td>
+              <td className="help">{en.list([en.learning.score(version.held_out_fit, version.held_out), en.learning.rowLine(learningKindLabel(pack), pack.inputs), en.at24(version.to_ms, now())])}</td>
               <td className="end">
                 <span className="acts">
                   <button type="button" className="btn-2" aria-label={d.refuseOf(what)} disabled={decide.busy} onClick={() => { decide.run(view, 'model', version.id, { change: 'refuse' }); }}>{d.refuse}</button>

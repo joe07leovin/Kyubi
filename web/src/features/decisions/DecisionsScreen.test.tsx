@@ -179,9 +179,9 @@ describe('Decisions', () => {
     expect(screen.getByRole('button', { name: d.refuseOf(what) })).toBeTruthy();
     expect(screen.queryByRole('table', { name: d.names })).toBeNull();
     const filters = screen.getByRole('group', { name: d.filters });
-    expect(within(filters).getByRole('button', { name: `${d.kinds.learning}1` })).toBeTruthy();
-    // Three names, one rule change and one model version.
-    await waitFor(() => { expect(within(filters).getByRole('button', { name: `${d.all}5` })).toBeTruthy(); });
+    expect(within(filters).getByRole('button', { name: `${d.kinds.learning}2` })).toBeTruthy();
+    // Three names, one rule change, one model version and one unclassified reading.
+    await waitFor(() => { expect(within(filters).getByRole('button', { name: `${d.all}6` })).toBeTruthy(); });
     fireEvent.click(approve);
     await waitFor(() => {
       expect(fake.calls.find((c) => c.path === '/v1/learning/review')?.body).toEqual({ resource: 'model', candidate: { id: 'energy-per-machine-v2-aa', digest: 'learning-1' }, change: { change: 'approve' } });

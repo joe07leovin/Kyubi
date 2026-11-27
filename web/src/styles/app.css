@@ -1605,3 +1605,11 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .learning-list .rule-row:not([aria-pressed='true']) { background: transparent; }
 .learning-list .rule-row { border: 0; border-radius: 0; border-bottom: var(--rule) solid var(--edge-2); }
 .learning-detail .facts { column-gap: 0; }
+
+.learning-index { min-width: 0; }
+.learning-index .detail-head { padding: var(--space-2); }
+.learning-reading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--rule) solid var(--edge-2); }
+.learning-reading > div:not(.acts) { display: grid; gap: var(--space-1); }
+.learning-reading .acts { margin-inline-start: auto; }
+.learning-reading .reading-trend { flex-basis: 100%; }
+.learning-detail :is(.num, th, td:last-child) { white-space: nowrap; }

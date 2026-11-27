@@ -4,7 +4,7 @@
 // machines waiting for a person). The questions are the ones the Decisions screen asks, so both share
 // the cache entries.
 import { useEngine, usePoll } from './engine';
-import { useLearning, waitingVersions } from './learning';
+import { unansweredReadings, useLearning, waitingVersions } from './learning';
 
 /** Only people allowed to approve writes see them counted as decisions. */
 export function useWaitingWrites() {
@@ -23,5 +23,5 @@ export function useDecisionCount(): number | undefined {
   if (names.kind !== 'ready') {
     return undefined;
   }
-  return names.data.total + (vocabulary.kind === 'ready' ? vocabulary.data.total : 0) + (rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting).length : 0) + (learning.kind === 'ready' ? waitingVersions(learning.data).length : 0) + (links.kind === 'ready' ? links.data.total : 0) + (writes?.length ?? 0);
+  return names.data.total + (vocabulary.kind === 'ready' ? vocabulary.data.total : 0) + (rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting).length : 0) + (learning.kind === 'ready' ? waitingVersions(learning.data).length + unansweredReadings(learning.data) : 0) + (links.kind === 'ready' ? links.data.total : 0) + (writes?.length ?? 0);
 }

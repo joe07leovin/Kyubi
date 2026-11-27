@@ -1,9 +1,10 @@
+import { OutsideReadings } from '../../app/OutsideReadings';
 // Learning (v27 learning.html): what Kyubi learns on this box at the left, with its state; the
 // picked one at the right: what it learns from, what it found (ranges per state, the relation),
 // its versions and the last training, and what it produces. Models are trained here and wait
 // for approval in Decisions; ranges and curves learn as readings arrive.
 import type { LearningPackView, LearningView } from '../../api/types';
-import { isModel, packState, Said, useLearning, useLearningChange, type PackState } from '../../app/learning';
+import { learningKindLabel, isModel, packState, Said, useLearning, useLearningChange, type PackState } from '../../app/learning';
 import { useEngine } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
@@ -45,17 +46,23 @@ export function LearningScreen() {
         return <>
           <TabPanel placement="page" label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
           <div className="rules-split">
-            <ul className="plain rule-list learning-list" aria-label={t.list}>
-              {shown.map((pack) => (
-                <li key={pack.id}>
-                  <button type="button" className="rule-row" aria-pressed={chosen?.id === pack.id} onClick={() => { setPicked(pack.id); }}>
-                    <strong>{pack.label}</strong>
-                    <StateWord state={packState(pack)} />
-                    <span className="help">{t.rowLine(t.kinds[pack.kind], pack.inputs)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="learning-index">
+              <div className="detail-head">
+                <h2 className="caption">{t.learned}</h2>
+                <a className="btn-2" href="#/learning/teach">{t.teach}</a>
+              </div>
+              <ul className="plain rule-list learning-list" aria-label={t.list}>
+                {shown.map((pack) => (
+                  <li key={pack.id}>
+                    <button type="button" className="rule-row" aria-pressed={chosen?.id === pack.id} onClick={() => { setPicked(pack.id); }}>
+                      <strong>{pack.label}</strong>
+                      <span>{pack.description}</span>
+                      <span className="help"><StateWord state={packState(pack)} />{pack.outside > 0 ? ' · ' + t.outsideCount(pack.outside) : null}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
             {chosen === null ? null : <Pack key={chosen.id} view={view} pack={chosen} />}
           </div>
           </TabPanel>
@@ -73,27 +80,20 @@ function StateWord({ state }: { readonly state: PackState }) {
 function Pack({ view, pack }: { readonly view: LearningView; readonly pack: LearningPackView }) {
   const decide = useLearningChange();
   const model = isModel(pack);
-  const [outside, setOutside] = useUrlState('outside');
-  const evidence = pack.ranges.flatMap((range) => (range.display?.outside ?? []).map((sample) => ({ range, sample })))
-    .sort((a, b) => b.sample.seq - a.sample.seq);
+  const scores = pack.ranges.flatMap((r) => r.display?.outside.flatMap((s) => typeof s.agrees === 'boolean' ? [s.agrees] : []) ?? []);
   return (
     <section className="rule-detail learning-detail" aria-label={pack.label}>
       <div className="detail-head">
         <div>
-          <p className="caption">{t.head(t.kinds[pack.kind])}</p>
+          <p className="caption">{t.head(learningKindLabel(pack))}</p>
           <h2 className="detail-name">{pack.label}</h2>
         </div>
-        <div className="acts"><a className="btn" data-primary href="#/learning/teach">{t.teach}</a>{model ? <button type="button" className="btn-2" disabled={decide.busy} onClick={() => { decide.run(view.view, 'pack', pack.id, { change: 'train' }); }}>{t.train}</button> : null}</div>
+        <div className="acts">{model ? <button type="button" className="btn-2" disabled={decide.busy} onClick={() => { decide.run(view.view, 'pack', pack.id, { change: 'train' }); }}>{t.train}</button> : null}</div>
       </div>
       <Said decide={decide} done={t.trained} />
       <p className="help">{pack.description}</p>
-      {outside === pack.id && evidence.length > 0 ? <section aria-label={t.outsideTitle}>
-        <h3>{t.outsideTitle}</h3><p className="help">{t.outsideRecent(evidence.length, pack.outside)}</p>
-        <ul className="plain facts-list">{evidence.map(({ range, sample }) => <li key={sample.seq} className="line">
-          <time dateTime={new Date(sample.at_ms).toISOString()}>{new Date(sample.at_ms).toLocaleString()}</time>
-          <span className="line">{en.list([range.input, range.display?.state_label ?? t.unlabelledState, range.display?.unit ? en.figure(sample.value) + ' ' + range.display.unit : t.noRangeUnit])}</span>
-        </li>)}</ul>
-      </section> : null}
+      {pack.kind === 'normal-range' ? <OutsideReadings pack={pack} digest={view.view} /> : null}
+      {pack.kind === 'normal-range' ? <Ranges pack={pack} /> : null}
       <div className="cols2">
         <section aria-label={t.learnsFrom}>
           <h3 className="caption">{t.learnsFrom}</h3>
@@ -103,15 +103,14 @@ function Pack({ view, pack }: { readonly view: LearningView; readonly pack: Lear
             { label: t.state, value: pack.state },
             { label: t.readings, value: <span className="num">{t.readingsOf(pack.samples)}</span> },
           ]} />
-          {pack.kind === 'normal-range' ? <>
-            <h3 className="caption">{t.checked}</h3>
-            <DetailList rows={[{ label: t.outside, value: evidence.length > 0 ? <button type="button" className="linkish" aria-expanded={outside === pack.id} onClick={() => { setOutside(outside === pack.id ? '' : pack.id); }}>{t.outsideOf(pack.outside)}</button> : <span className="num">{t.outsideOf(pack.outside)}</span> }]} />
-          </> : null}
         </section>
-        {/* The right column holds what this pack shows beside its inputs: model versions, the
-            curve or the ranges (owner 2026-11-22: no empty column, nothing that isn't there). */}
-        <section aria-label={model ? t.versions : pack.kind === 'relation-curve' ? t.curve : t.ranges}>
-          {model ? <Versions pack={pack} /> : pack.kind === 'relation-curve' ? <Curve pack={pack} /> : pack.kind === 'normal-range' ? <Ranges pack={pack} /> : null}
+        <section aria-label={t.versionUse}>
+          <h3 className="caption">{t.versionUse}</h3>
+          <DetailList rows={[
+            { label: t.produces, value: pack.target ?? learningKindLabel(pack) },
+            ...(pack.kind === 'normal-range' ? [{ label: t.checkedAgainst, value: t.answersScore(scores.filter(Boolean).length, scores.length) }] : []),
+          ]} />
+          {model ? <Versions pack={pack} /> : pack.kind === 'relation-curve' ? <Curve pack={pack} /> : null}
         </section>
       </div>
     </section>
@@ -146,13 +145,18 @@ function Curve({ pack }: { readonly pack: LearningPackView }) {
   if (curve === null || curve.bins.length === 0) {
     return <><h3 className="caption">{t.curve}</h3><EmptyState text={t.noCurve} /></>;
   }
+  const xUnit = curve.units?.[0];
+  const yUnit = curve.units?.[1];
+  if (!xUnit || !yUnit) {
+    return <><h3 className="caption">{t.curve}</h3><EmptyState text={t.noRangeUnit} /></>;
+  }
   return <>
     <h3 className="caption">{t.curve}</h3>
     <DetailList rows={[
       { label: t.fit, value: <span className="num">{t.fitLine(curve.a, curve.b, curve.c, x, y)}</span> },
       { label: t.explains, value: <span className="num">{t.explainsOf(curve.r2)}</span> },
     ]} />
-    <RelationChart label={t.chart(x, y)} bins={curve.bins} at={(v) => curve.a + curve.b * v + curve.c * v * v} scale={(xl, xh, yl, yh) => t.scale(x, y, xl, xh, yl, yh)} />
+    <RelationChart label={t.chart(x, y)} bins={curve.bins} at={(v) => curve.a + curve.b * v + curve.c * v * v} scale={(xl, xh, yl, yh) => t.scale(xUnit, yUnit, xl, xh, yl, yh)} />
   </>;
 }
 
