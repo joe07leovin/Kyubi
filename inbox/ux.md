@@ -336,3 +336,8 @@ Compact coverage, aligned review controls, separate notes and revised mini proof
 
 ## PUSHED Languages pilot 43b115ec · mini proof 677bb9c5
 Typecheck and lint passed. Vitest found no related suite. The DOM check passed for coverage, third wording and acceptance. Four revised desktop/phone light/night captures queued on the mini.
+
+## COMPLETE main-work/languages-screen 77feb6f1 — revised Languages pilot design
+- 56 px language rows, 14 px labels and 22 px coverage. One toolbar and fixed review columns. Wording becomes a field on Edit. Design notes and cross-screen examples moved to model-languages-notes.html.
+- Type token proposal 51292afd. Main merged, typecheck and lint passed. Vitest found no related suite. Conditional editing and acceptance passed the focused DOM check.
+- Cypress proof 677bb9c5 queued on the mini. The review labels the previous images until the four revised images can be retrieved.
