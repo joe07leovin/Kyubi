@@ -476,3 +476,9 @@
 - Change: removed8290964784 logical bytes of old deps entries; free disk12.283GiB afterward.15 unfinished native harnesses retained/restored byte-identically via temporary same-volume links, aliases removed; logs/checkpoint/source/data/WAL/credentials and other checkouts preserved.
 - Tests: running retained unfinished harnesses only after verifying sourceff2a2898 still matches and hashes equal. MySQL conformance12/12 PASS352.03s, default ignored case left ignored; PostgreSQL next. Prior124 successes and fmt/Clippy are not repeated; existing progress/log files make further resume selective.
 - Mini/next: N19ad304a88 and Storageb2dae012 remain queued. Pending N18 native/doc/interface/architecture checks must finish before push/COMPLETE, then N06 cancellation. Same configured floor5GiB, two jobs for remaining builds, no full-workspace or explicit ignored run.
+
+## 2026-11-27 COMPLETE N19 ad304a88 and Storage b2dae012 (exact mini PASS)
+- Findings: N19 explicit list capabilities; Storage selector registration for this branch's workflow/reporting fixture.
+- Change: no new source or main merge; both existing pushed candidates have fresh exact-name receipts. Local N18 retained-target checks continue independently.
+- Tests: N19 prior scoped45 frontend+120 own Rust+59 architecture proof and Storage27 selector/reporting tests retained; previous Storage1290 tests remain historical local proof. No duplicate gate.
+- Mini result/next: both exact receipts exit0,25.1m,train-20261127-210046 passed merged with2 other members; accepted train policy applies. Ready for review, no standalone rerun. Storage Linux disk runtime still explicitly unverified. Keep queue lines until merge; finish active N18 then N06.
