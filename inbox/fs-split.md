@@ -417,3 +417,12 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Round 8/50, with_encryption_at_rest_the_webhook_still_carries_values, typed_readings.rs:166:14. The native POST batch had already returned successfully; macOS error 49 came from the fixture's extra HTTP GET for captured bodies. Replacing that GET with a registered receipt file; retaining all fresh processes, native clients, actual HTTP POSTs and assertions.
 - AFFECTED RUN REFUSED: unclassified inputs (add reviewed owners/checks in .github/affected.toml): 'docs/research/language-source-matches.json'
 - Added a survey validator and scoped selector ownership. Checking the committed-path selection before requeueing. EPLAN sample question remains with the owner.
+
+## 2026-11-27 COMPLETE main-work/language-packs fad8c1a4 (research inventory ownership repair)
+- Queued on the mini for the exact-head check. The five committed paths select zero Rust crates, external checks affected and language-survey, and no web checks. All 23 local selector and survey tests passed.
+- The new validator checks evidence references, term membership, unique per-language rows and the reported identifier/name-only/missing counts. Changes to ONT-001 retain both existing seed and sector checks. The language engine stays open.
+- Owner's glossary decision incorporated: the sample request is withdrawn. Generic CSV, TSV, XLSX, TMX and TBX work without a profile; header/script/known-term evidence supports a single confirmed language-column mapping. Use BOM or declared encoding and give row reasons for refusals.
+
+## 2026-11-27 PUSHED main-work/webhook-birth-race 1b760476
+- Queued on the mini. The native client still POSTs real HTTP in all 50 fresh child processes. The receiver writes each captured body to the batch receipt before acknowledging; the child reads the receipt without allocating another TCP connection.
+- The 50-round cold-start test passed on Windows (156.68s), and formatting and Clippy passed. The remaining package and architecture checks are running. No macOS proof yet for this tip.
