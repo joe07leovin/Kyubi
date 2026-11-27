@@ -281,3 +281,6 @@ Reproduce the four-machine screen on a second SCADA with pack data and a differe
 ## BLOCKED main-work/second-scada 3cd33af6
 - Installed FUXA 1.3.6 on the mini. All 11 generator views yielded identical bytes for two valid schema topic templates requiring different MQTT addresses. Same four machines and three links, 13,039 bytes both times. The generator drops ResolvedContext.topic; the existing JSON output publishes to it. Full reproduction in tasks/lanes/second-scada.md.
 - Stopped at the zero-Rust gate. Architect decision requested on exposing the resolved topic to packs. No live page or screenshots yet. Report-only branch queued on the mini.
+
+## START main-work/second-scada — resolved publication path and FUXA proof
+Resuming the approved generic field and two-template regression on the existing branch. The DEXPI document proposals and geometry require separate model and UI changes beyond this branch's one approved Rust change. Queued next, including the 13:10 additions, subject to checking lane ownership at pickup.
