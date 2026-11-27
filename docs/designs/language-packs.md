@@ -47,6 +47,13 @@ Done at the boundary, not as a rewrite:
 4. The existing `name` ("pump") stays in the dictionary as an alias: today's code, mappings,
    rule sentences and sealed records that say "pump" keep resolving. Nothing already written
    has to be rewritten.
+5. Promotion (a site concept becomes part of a shared pack): the receiving pack registers a new
+   id in its own block with `promoted_from = <site id>`. The site id is never copied, changed or
+   reused: it moves to the site's `retired` list with `replaced_by = <pack id>`, and every lookup
+   of the old number resolves to the new one (one hop; a chain or a cycle refuses the registry).
+   So a concept has one live identity, and everything sealed under the site number still reads.
+   Another site that defined the same concept on its own is joined the same way, by a confirmed
+   `replaced_by`, never by guessing from the name.
 Not in this slice: writing the number into contracts, outputs and the sealed log beside the
 name (next, additive), and code no longer relying on names at all (last, once).
 
