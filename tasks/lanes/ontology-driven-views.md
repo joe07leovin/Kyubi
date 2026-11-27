@@ -2,7 +2,21 @@
 
 ## Result on the mini
 
-### Stage 2 · KyubiScreenProof
+### Stage 2 review · KyubiScreenProof
+
+The site-project pack now uses Perspective Menu Tree. The site's optional `display-names.json` beside `channels.toml` maps a site ID or hierarchy path to its operator-facing label. Routes and MQTT device IDs still use the original model identities. The [proof model's names](ontology-driven-views-proof/display-names.json) identify Water Demonstration Works, its Transfer Station, and four machines.
+
+Home and detail embed the same overview resource. Selecting a device expands its card, with the symbol, reading, engineering unit, age, range when present, a longer numeric trend and links to related machines. The proof publisher uses synthetic records with Kyubi's native Sparkplug adapter. The mini captured both screens at 1366 × 768. Home showed 9.766 rpm, 6.511 L/s, an open inlet valve and 3.255 m in the balance tank. The tank detail subsequently changed from 2.125 m to 2.217 m. It displayed the 0–4 m range, fill, reading age, and 15 samples over 28 seconds. Clicking **Fed by Tank Inlet Valve** navigated to `/machines/proof-valve01`. The proof publisher used its own fresh delivery bookmark. Zero lane-owned headless browser processes remained after the capture.
+
+![Live home showing the Transfer Station menu and readings for all four machines](ontology-driven-views-proof/review-home.png)
+
+![Balance Tank with the active menu item, live reading, age, fill, trend, range and relation link](ontology-driven-views-proof/review-detail.png)
+
+For this session the mini's cached renderer consumed the proof model's display names and typed pack settings as resolved template inputs. The staged overview received its forward and reverse relation words from the fixture's context schema because that renderer predates those fields. The regression check renders both packs through the current generator.
+
+Hardcoding: architecture test passed at `27fa3d10`; new pack keys: `display_names` view, `integers` section, `menu_text`, `menu_active`, `menu_padding`, `menu_heading`, `detail_samples`, `detail_trend_height` and `links_height`. The generator architecture test and all 15 pack tests passed locally. The full affected run belongs to the mini queue.
+
+### Previous stage 2 capture · KyubiScreenProof
 
 The mini rendered seven project files from the synthetic model. The site page shares one left menu between Home and the machine pages. Home embeds the existing process overview. The mounted route `/machines/:device` resolves the selected device against the generated model and passes its instance path into the existing kind view.
 
