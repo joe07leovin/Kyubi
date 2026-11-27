@@ -13,13 +13,15 @@ The mini rendered seven project files from the synthetic model. The site page sh
 | screen-demo | proof | tank01 | `/machines/proof-tank01` |
 | screen-demo | proof | valve01 | `/machines/proof-valve01` |
 
-**First scan verified all four routes.** In a fresh 1366 × 768 Perspective session, clicking each menu control changed the URL to the generated page above. The detail heading identified the selected machine. The screenshot exposed a layout fault: the motor button measured 790 pixels across and its text was outside the menu. The valve LED also displayed ERROR. These captures record that first pass.
+**Verified after the second project scan.** A fresh 1366 × 768 Perspective session on the mini showed the site, area and four machine labels. The motor button measured 212 pixels wide, and the browser hit test at the centre of its label landed on the button. Clicking each of the four menu controls opened its registered route and showed the matching instance heading and signal. The same menu stayed visible on every detail page.
 
-![Home after activation, with the machine button text clipped](ontology-driven-views-proof/stage2-home.png)
+![Home showing the site, area, four machine links and their process overview](ontology-driven-views-proof/stage2-home.png)
 
-[Motor detail](ontology-driven-views-proof/stage2-motor01.png) · [Pump detail](ontology-driven-views-proof/stage2-pump01.png) · [Tank detail](ontology-driven-views-proof/stage2-tank01.png) · [Valve detail showing the indicator error](ontology-driven-views-proof/stage2-valve01.png)
+[Motor speed](ontology-driven-views-proof/stage2-motor01.png) · [Pump flow](ontology-driven-views-proof/stage2-pump01.png) · [Tank level](ontology-driven-views-proof/stage2-tank01.png) · [Valve state](ontology-driven-views-proof/stage2-valve01.png)
 
-The synthetic publisher had stopped after an MQTT connection reset. The overview reported **No reading**. The four detail captures show cached values and quality overlays. A new version staged only in KyubiScreenProof sizes each menu row to the available width, hides the instance picker on a pinned detail, and checks tag quality before displaying a reading or Boolean indicator. Another fresh session still served the old geometry. Verification of the staged corrections awaits the next project scan. Zero lane-owned headless browsers remained after the checks.
+The synthetic publisher had stopped after an MQTT connection reset. Home and all four detail pages displayed **No reading**. The valve showed the unavailable indicator. This session verified navigation and unavailable-data rendering. Zero lane-owned headless browser processes remained after capture.
+
+The installed proof resources use the branch's templates. For the mini's cached renderer, numeric pack settings were resolved to their declared numbers when staging view dimensions and trend capacity. Rendering with the exact branch build remains part of the queued check.
 
 Hardcoding gate pending the exact-head mini run. New site-project settings are `node_path`, `menu_width`, `menu_background`, `menu_row_width` and `menu_row_height`.
 
