@@ -45,7 +45,7 @@ export function LearningScreen() {
         ];
         return <>
           <TabPanel placement="page" label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
-          <div className="rules-split">
+          <div className="rules-split learning-split">
             <div className="learning-index">
               <div className="detail-head">
                 <h2 className="caption">{t.learned}</h2>
