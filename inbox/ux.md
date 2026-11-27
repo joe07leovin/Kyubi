@@ -321,3 +321,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - Quarter-size comparison: A/B topology stays legible. B is distinguishable by the alarm line, but identifying the affected tank and stale pump reading takes closer inspection. C's return loop reads sooner than its dashed level-control signal.
 - Owner/OT question: in five seconds, which machine needs attention and what indicates it? Operator timing has not yet been measured.
 - Latest main merged. Review index only; the existing passing mini captures apply. The written generated-screen rules await the owner's reaction.
+
+## START main-work/languages-screen A/B review handoff
+- Verifying the two regional-language mockups and their eight mini images together for owner comparison. Final stale-captures 33b94dff passed.
