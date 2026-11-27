@@ -155,3 +155,6 @@ Seed requested the split. Adapters owns the per-output Sparkplug card and edge s
 
 ## 2026-11-27 00:51 BLOCKED main-work/output-mapping-engine 127c903a
 Engine and card work is committed locally. All-target Clippy passed, architecture 59 passed including no_text_is_double_encoded, mapping 28 passed, collector 158 passed plus its sector integration, adapter-contract and sink-process passed. Running-map regression passed. Thirteen changed-crate suites remain. Local disk dropped below 750 MiB after compressing our build artifacts. Asked owner for local space or permission to queue remaining Rust tests. No COMPLETE or mini result for this head. Source screen REDO is in progress separately.
+
+## 2026-11-27 09:40 START resume main-work/output-mapping-engine validation
+Resuming thirteen remaining changed-crate suites under the 02:20 UNBLOCKED instruction. The engine will be queued separately from the screen redo.
