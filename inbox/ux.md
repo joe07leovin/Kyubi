@@ -158,3 +158,8 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - Merged main 00154cc4. The keyboard places the fitting tag through Site Tags, corrects a missing place and reads back its meaning. Panel states and all 2,000 tags remain covered, including the one-second cursor budget.
 - Affected Vitest: 39 passed, four existing conditional skips. Typecheck, lint, fmt, Clippy and 59 architecture tests passed. Changed-crate tests ran; three Windows file scans that initially failed now pass after waiting for the log writers to close (7/7 upload tests).
 - Queued on the mini for the full affected run and light/dark screenshots before owner review.
+
+## 2026-11-27 11:07 COMPLETE main-work/kind-proposals adb8b1e0
+- Merged origin/main 00154cc4. Regenerated the web API contract and verified web_contract_samples_match. Kept the ten-second scoring limit for 10,000 signals.
+- Local typecheck, lint, 41 Vitest tests, Rust format, Clippy and 59 architecture tests passed. Changed-crate tests passed across the suite and a focused rerun of its last failing request-refusal test. The test now uses HTTP 100-continue and verifies the same 413 refusal and audit evidence.
+- Queued on the mini in the existing kind-proposals slot. Full affected run and screenshots pending.
