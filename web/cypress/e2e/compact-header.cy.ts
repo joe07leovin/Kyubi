@@ -173,3 +173,27 @@ describe('Owner review mock', () => {
     cy.screenshot('model-languages.built-1366x768-light', { capture: 'viewport', overwrite: true });
   });
 });
+
+describe('Generated plant screens', () => {
+  for (const sample of ['transfer', 'transfer-fault', 'wash-recovery']) {
+    for (const [width, height] of [[1366, 768], [390, 844]]) {
+      for (const theme of ['light', 'night']) {
+        it(`shows ${sample} at ${String(width)} in ${theme}`, () => {
+          cy.viewport(width, height);
+          cy.task<string>('plantMock', sample).then((html) => {
+            cy.intercept('GET', '/plant-review.html', {
+              headers: { 'content-type': 'text/html; charset=utf-8' }, body: html,
+            });
+            cy.visit('/plant-review.html#' + theme);
+          });
+          cy.get('html').should('have.attr', 'data-theme', theme);
+          cy.document().then((doc) => doc.fonts.ready);
+          cy.document().should((doc) => {
+            expect(doc.documentElement.scrollWidth).to.be.at.most(width);
+          });
+          cy.screenshot(`${sample}.built-${String(width)}x${String(height)}-${theme}`, { capture: 'fullPage', overwrite: true });
+        });
+      }
+    }
+  }
+});
