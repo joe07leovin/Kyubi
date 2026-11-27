@@ -8,6 +8,9 @@ checks = ["affected"]
 [checks.affected]
 command = ["{python}", "-m", "unittest", "tools.tests.test_affected"]
 
+[checks.language-survey]
+command = ["{python}", "-m", "unittest", "tools.tests.test_language_survey"]
+
 [checks.seed-ontology]
 command = ["{python}", "tools/seed_ontology/check.py"]
 
@@ -49,6 +52,11 @@ command = ["{python}", "-m", "unittest", "tools.tests.test_sbom"]
 
 [checks.brand]
 command = ["{python}", "-m", "unittest", "tools.tests.test_brand_images"]
+
+[[inputs]]
+paths = ["docs/research/language-source-matches.json", "docs/research/language-sources.md", "tools/tests/test_language_survey.py", "ontology/ont-001.json"]
+reason = "Language-pack research owns the evidence inventory and its published coverage against the ontology."
+checks = ["language-survey"]
 
 [[inputs]]
 paths = ["tools/seed_ontology/*", "ontology/*", "context/dictionary/ont-001.toml"]
