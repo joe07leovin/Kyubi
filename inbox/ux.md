@@ -246,3 +246,8 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 ## PUSHED plant samples 0a5774a8; COMPLETE capture-selector repair c35db336
 - main-work/generated-screen-samples: docs/designs/generated-screen-samples/transfer.html (A), transfer-fault.html (B), wash-recovery.html (C). Please review the layouts. The written rules await owner feedback.
 - proof/ux-languages-mock-capture already occupies its queue slot. Latest main merged. Local selector preview says web checks yes for the formerly unassigned mock and the transfer sample. Typecheck and changed-file lint passed; related Vitest found no unit tests. Twelve plant captures requested on the mini; screenshots pending. Keep this proof branch out of main.
+
+## PUSHED Languages A/B 2662314c; capture proof 86809733
+- main-work/languages-screen: docs/designs/model-languages.html and docs/designs/model-languages-pilot.html. Both use the same seven illustrative numeric-ID terms and regional review interactions. Pilot notes name the hierarchy changes. Result: resolve exact language tag, then its base language, then the site default (e.g. pt-PT → pt → en). Owners should choose a layout before implementation.
+- The existing proof queue entry now requests 8 Languages and 12 plant images. Latest main merged; typecheck/lint clean, related Vitest found no tests, and selector returned web checks yes. Waiting for mini artifacts before screenshot handoff.
+- Kind simulator now reads ontology classes and site proposal evidence; its new review/apply regression sets valve. Local Rust checks await the shared host becoming idle: the required trim dry-run refused because Cargo is running. No COMPLETE for that fix yet.
