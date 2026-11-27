@@ -413,3 +413,9 @@ Mirrored 7be18928 and checked the previous candidate's individual result and log
 
 ## 2026-11-27 08:02 COMPLETE main-work/webhook-birth-race 32717f92
 Refused after round 43/50 failed in the changed typed_readings fixture. Sent the child test and protocol panic location to fs-split. The replacement is queued.
+
+## 2026-11-27 08:22 START queue review
+Mirrored the shared-listener candidate and checked the individual result and log for its predecessor.
+
+## 2026-11-27 08:22 COMPLETE main-work/webhook-birth-race 7be18928
+Refused after round 27/50 failed at bind in the changed typed_readings fixture. Sent both panic locations to fs-split. Candidate 11aa4521 remains queued.

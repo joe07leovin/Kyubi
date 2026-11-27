@@ -143,3 +143,6 @@ Verified all 50 rounds passed on the mini. One review finding remains in crates/
 
 ## 2026-11-27 08:02 NEXT main-work/webhook-birth-race 32717f92
 Verified fifty_rounds_of_typed_webhook_delivery failed on round 43 at crates/native-webhook/tests/typed_readings.rs:257:9. The child with_encryption_at_rest_the_webhook_still_carries_values panicked at line 152:35, called Result::unwrap() on an Err value: Protocol. Continue the queued 7be18928 check and file its exact result.
+
+## 2026-11-27 08:22 NEXT main-work/webhook-birth-race 7be18928
+Verified fifty_rounds_of_typed_webhook_delivery failed in round 27/50 at crates/native-webhook/tests/typed_readings.rs:257:9. The child with_encryption_at_rest_the_webhook_still_carries_values panicked at line 32:10 on bind: OS error 49, AddrNotAvailable. Continue the queued shared-listener candidate 11aa4521 and file its exact result.
