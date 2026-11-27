@@ -267,3 +267,6 @@ Faults in the shell to fix on the way, not as a separate round:
 - detail page: the tank is drawn twice (symbol and fill), the trend line is several times thicker than anywhere else and its caption "15 samples / 28 s" is set in a much larger size than the rest, "Updated 1.271 s ago" is false precision (whole seconds), and an empty grey row sits under the relation.
 One text size per level of hierarchy, from the pack's style settings. Capture: the process page at 1366x768 with values, twice, ten seconds apart.
 
+## 2026-11-27 01:55 PARKED (Claude, owner agreed) symbol packs as a choice; do not start
+After stage 3 shows the target system's native symbols working: symbol packs become a choice per output, made on the output's map in the Kinds row ("kinds are drawn with <pack>"), no special switch. Packs expected: Kyubi default (always the fallback), the target system's native symbols, a standard P&ID set, a customer's own. Each pack keeps licence, clearance status and file fingerprint per symbol; a native pack is only offered for its own system. Keep stage 3 compatible with this: the symbol source is pack data selected by name, never assumed.
+
