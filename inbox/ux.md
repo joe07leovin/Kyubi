@@ -306,3 +306,9 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - The corrected rule accepts all 131 tracked Cypress paths. The producer verifies the active theme after reloading.
 - Merged origin/main, typecheck and changed-file lint passed, related Vitest found no unit tests.
 - Existing queue slot verified. COMPLETE awaits a green mini verdict.
+
+## COMPLETE main-work/stale-captures 33b94dff
+- Mini passed 269d0648 in train 20261127-210046 (25.1 min), including the Cypress capture inventory.
+- Verified and collected all four v27/setup-1-templates images at both sizes in light and dark from outputs-20261127-212659.
+- Latest main merged; only the walk report and retrieved PNGs differ from the passing head. Previously verified typecheck and lint.
+- Final head remains in the UX queue for verification. Handed-back add-source-repeat b704a6ad also passed the mini.
