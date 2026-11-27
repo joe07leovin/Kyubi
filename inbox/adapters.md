@@ -161,3 +161,6 @@ Resuming thirteen remaining changed-crate suites under the 02:20 UNBLOCKED instr
 
 ## 2026-11-27 15:34 BLOCKED main-work/output-mapping-engine 71dbbb7f
 MQTT and PostgreSQL retries passed. One Windows role-screen upload test still hits a file lock during its plaintext scan. Resolving the merge with current main in the same test file before rechecking and queuing.
+
+## 2026-11-27 15:43 START mini verification main-work/output-mapping-engine 713703d7
+Queued per reviewer. Merged main, retained its document-writer close notification and fixed the setup fixture for the new placement field. MQTT flood and PostgreSQL installed contract retries passed. Merged role-screen suite and light checks running.
