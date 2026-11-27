@@ -284,3 +284,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 COMPLETE main-work/hashi-cross-site-rule b0104e7d — mini result
 - AFFECTED RUN PASSED: base origin/main, 128 crates, head b0104e7d
 - The mini finished in 18.6 minutes. The branch is queued until merged.
+
+## 2026-11-27 START main-work/hashi-cross-site-rule installed input limit
+- Taking the Rule 9 repair for replay, live evaluation and pickup. Checking the limit against the installed policy.
