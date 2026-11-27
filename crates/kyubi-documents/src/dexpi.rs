@@ -56,6 +56,41 @@ pub fn read(bytes: &[u8], settings: &Settings) -> Result<Vec<Finding>, Refused> 
     Ok(findings)
 }
 
+/// DEXPI coordinates are evidence only when both axes are finite.
+fn coordinates(node: &Node) -> Option<[f64; 2]> {
+    let x: f64 = node.attr("X")?.parse().ok()?;
+    let y: f64 = node.attr("Y")?.parse().ok()?;
+    (x.is_finite() && y.is_finite()).then_some([x, y])
+}
+
+fn geometry(node: &Node, tag: &str, id: &str, findings: &mut Vec<Finding>) {
+    if let Some([x, y]) = node
+        .child("Position")
+        .and_then(|position| position.child("Location"))
+        .and_then(coordinates)
+    {
+        findings.push(finding(
+            "position",
+            tag,
+            &format!("[{x},{y}]"),
+            &format!("Position {id}"),
+        ));
+    }
+    if let Some(extent) = node.child("Extent")
+        && let Some([left, bottom]) = extent.child("Min").and_then(coordinates)
+        && let Some([right, top]) = extent.child("Max").and_then(coordinates)
+        && left <= right
+        && bottom <= top
+    {
+        findings.push(finding(
+            "extent",
+            tag,
+            &format!("[{left},{bottom},{right},{top}]"),
+            &format!("Extent {id}"),
+        ));
+    }
+}
+
 fn walk(
     node: &Node,
     tagged: Option<&str>,
@@ -77,6 +112,7 @@ fn walk(
             "machine"
         };
         findings.push(finding(kind, tag, &class, &format!("{local} {id}")));
+        geometry(node, tag, id, findings);
         if let Some(on) = tagged.filter(|_| local != "Equipment") {
             findings.push(finding("on", tag, on, &format!("{local} {id}")));
         }

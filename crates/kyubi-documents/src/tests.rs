@@ -23,6 +23,29 @@ fn has(findings: &[Finding], kind: &str, subject: &str, value: &str) -> bool {
 }
 
 #[test]
+fn inline_geometry_stays_with_the_identified_item() {
+    let read = read(
+        Kind::Dexpi,
+        &fixture("reconstructed-loop.dexpi.xml"),
+        &settings(),
+    )
+    .unwrap();
+    assert!(has(&read.findings, "position", "T-21", "[12,34]"));
+    assert!(has(&read.findings, "extent", "T-21", "[8,30,16,38]"));
+    assert!(
+        read.findings
+            .iter()
+            .any(|f| f.kind == "position" && f.place == "Position vessel-a")
+    );
+    assert!(
+        !read
+            .findings
+            .iter()
+            .any(|f| f.subject == "P-22" && f.kind == "position")
+    );
+}
+
+#[test]
 fn dexpi_equipment_instruments_and_connections_become_strong_proposals() {
     let read = read(Kind::Dexpi, &fixture("pumping-a1.dexpi.xml"), &settings()).unwrap();
     let f = &read.findings;
