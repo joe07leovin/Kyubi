@@ -1512,6 +1512,7 @@ mod templates {
         let mut t = layout();
         t.rebirth_pace_ms = 100;
         t.rebirth_requests_kept = 5;
+        let pace_ms = t.rebirth_pace_ms;
         let fake = Fake::default();
         let dir = tempfile::tempdir().unwrap();
         let mut p = templated_publisher(&fake, &dir, &site, t, Some(&model));
@@ -1519,7 +1520,7 @@ mod templates {
         p.turn(&mut store).await;
         let start = std::time::Instant::now();
         let mut sent = 0;
-        while start.elapsed() < Duration::from_millis(600) {
+        while sent <= 100 || start.elapsed() < Duration::from_millis(600) {
             for _ in 0..20 {
                 send(&fake, NCMD, rebirth_request(true));
                 sent += 1;
@@ -1528,10 +1529,17 @@ mod templates {
         }
         turn_for(&mut p, &mut store, 150).await;
         let births = nbirths(&fake).len();
-        println!("{sent} requests in 600 ms gave {} rebirths", births - 1);
+        let elapsed_ms = start.elapsed().as_millis();
+        println!(
+            "{sent} requests and a drain in {elapsed_ms} ms gave {} rebirths",
+            births - 1
+        );
         assert!(sent > 100);
-        // One per 100 ms window at most: 600 ms of requests, then one more window.
-        assert!((3..=9).contains(&births), "{births} births");
+        // The first rebirth can be immediate. Each subsequent one needs a full pace interval.
+        assert!(
+            births >= 3 && births as u128 <= 2 + elapsed_ms / u128::from(pace_ms),
+            "{births} births in {elapsed_ms} ms"
+        );
         let record = kyubi_mqtt::RebirthRequests::beside(
             &PositionFile::new(dir.path().join("sparkplug.pos")),
             5,
