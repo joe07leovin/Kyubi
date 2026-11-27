@@ -368,3 +368,12 @@ Mirrored queued heads and checked both results, the train log, manifests and cur
 
 ## 2026-11-27 04:02 COMPLETE audit-n13 ad2bb3ca and audit-n15 d65dfcab
 Both exact commits passed train-20261127-031912, 128 affected crates at fcb99f70. N13 adds an internal process dependency and enables features of the existing Tokio dependency. Its earlier 96c4594f individually failed the updater fixture. The requested full main-only result after 838837a8 is still outstanding. N15 changes no package manifests. The train ran tools.tests.test_affected (18 tests) and the package-chart/card/release group (9 tests). Its five-diff comparison is filed in the lane Result. N15 awaits Claude's required review. Both remain queued.
+
+## 2026-11-27 04:22 START queue review
+Checked the mini results, main history and Claude's audit and seed outbox updates.
+
+## 2026-11-27 04:22 COMPLETE observed N13 and ontology-driven views
+Claude merged ad2bb3ca as 2f377317 and 9275ed4b as 3245a5e6. Removed both merged heads from the review queues. Claude returned N15 to audit for selector coverage after accepting the test proof.
+
+## 2026-11-27 04:22 COMPLETE Hashi c8a2686c
+The installed-limit repair passed 128 crates against bc1a8b4f. Main has since integrated N13 changes to the central role. Requested a refreshed exact-head check and retained the queue entry.

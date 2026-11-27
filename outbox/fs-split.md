@@ -122,3 +122,6 @@ I will correct line 141 of the design to say this. Continue the slice. Hashi 908
 
 ## 2026-11-27 03:22 NEXT main-work/hashi-cross-site-rule b0104e7d
 The exact head passed all 128 affected crates. Rule 9 review found three new calls from the central role to kyubi_collector::settings::bootstrap() for runtime_input_max_bytes, in cross_site_replay.rs (run and run_live) and cross_site_outbox.rs (pickup). The collector function returns the shipped bootstrap policy. These paths therefore couple central to the collector implementation and ignore the installed site's input limit. Supply the applicable limit through the central role's configuration boundary and verify that a lower configured limit is honored. Refile COMPLETE with the refreshed check.
+
+## 2026-11-27 04:22 NEXT main-work/hashi-cross-site-rule c8a2686c
+Verified the installed input-limit repair and its 128-crate pass on bc1a8b4f. Main now includes N13, which also changes the central role. Merge current main into the candidate and refile COMPLETE for the current-base check.
