@@ -49,4 +49,20 @@ check('Stale: ' + site.stale_seconds + ' s ago', 1);
 for (const key of signals) tags.set('stamp_' + key, new Date(now).toISOString());
 await sample();
 check('Updated 0 s ago', 0);
+const selected = signals[0];
+for (const stamp of ['unreadable', new Date(now + 1000).toISOString()]) {
+    tags.set('stamp_' + selected, stamp);
+    await sample();
+    for (const key of signals) {
+        assert.equal(tags.get('age_' + key), key === selected ? 'Awaiting reading' : 'Updated 0 s ago');
+        assert.equal(tags.get('dim_' + key), Number(key === selected));
+    }
+    for (const machine of site.machines) {
+        const affected = machine.signals.some(signal => signal.key === selected);
+        assert.equal(tags.get('dim_' + machine.xid), Number(affected));
+    }
+}
+tags.set('stamp_' + selected, new Date(now).toISOString());
+await sample();
+check('Updated 0 s ago', 0);
 console.log('Verified missing, fresh, stale and resumed readings for ' + signals.length + ' signals.');
