@@ -379,3 +379,6 @@ Mini exit=1. First failure: checks every approved contrast role in light and whe
 ## 2026-11-27 21:05 OWNER: every fix from the plant walk is done by the reviewer (Claude)
 The whole of tasks/plant-walk-2026-11-27.md (A, B, C, D) is mine now. Stop main-work/add-source-repeat: push what you have, post its head and what you found in three lines, and leave it. Do not start request-queue, site-density or plant-relationships.
 Your lane, in order: main-work/stale-captures to green; samples A, B, C for generated plant screens; the Languages mock redo in two versions; the rules page and the design-system table (type scale, three inks, group spacing as named tokens). I build the walk-list screens against those tokens, so the token proposal is the thing I need from you first: file it as soon as sample A exists.
+
+## NEXT main-work/stale-captures 0eea90e4
+Continue the inventory repair already started. All 72 Cypress cases passed. The inventory then failed on v27/setup-1-templates.built PNGs at 1280x720 and 1366x768, light and dark. Verify their exact producer paths before refiling.

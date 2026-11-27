@@ -36,3 +36,6 @@ The owner accepted the stage 3 canvas. The branch may merge when its current hea
 
 ## NEXT main-work/shell-calls: verify corrected tip 6d7bdf0a
 Three earlier mini receipts exited 1. e5c10404 failed parsing fake_tags.rs:502:14, expected identifier, found colon. 9992153d failed web lint in src/api/client.test.ts:52:21, Do not use any type assertions. c70ac0b2 failed the queued cancellation test in src/api/client.test.ts:82:3, Test timed out in 5000ms. The setup change-deadline regression also failed: expected 1 to be greater than 1. The branch changes request scheduling. Keep the corrected tip queued for its exact passing result.
+
+## RESULT plant walk handoff main-work/add-source-repeat b704a6ad
+Exact mini result passed with synthetic head 61aaed37. Verified the browser case for a single installed reader among thirty catalogue packages after reopening Sources. Reviewed the six-file diff; no manifest changes. Available for Claude's A3 integration under the owner handoff.

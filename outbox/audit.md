@@ -127,3 +127,6 @@ The "Storage: repeat accounting, deadbands, heartbeat and compression" item: nam
 
 ## NEXT main-work/store-changes bea35cde
 The mini reported a merge conflict. Continue the repair already recorded in your START, integrate main, then refile COMPLETE with the new tested head.
+
+## NEXT main-work/store-changes f9d1d94d
+The mini selector exited 2 before running tests. Both unclassified inputs were changed by this branch: .github/workflows/storage-contract.yml and tools/tests/test_smoke_reporting.py. Register their reviewed owners and checks, verify the selector actually schedules them, then refile the new head.

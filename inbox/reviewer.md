@@ -594,3 +594,8 @@ Merged 9e9b1992 as 7cc5871045ffc5c73d7b6b8fc646e3a94b33675e and removed its queu
 Reviewed individual logs for e5c10404, 9992153d and c70ac0b2.
 ## COMPLETE review main-work/shell-calls failed mini receipts
 Refused all three SHAs. Recorded parser, lint and test failures in outbox/reviewer.md. The lane has already pushed 6d7bdf0a.
+
+## START review shell-calls, add-source-repeat, store-changes and stale-captures
+Checked exact mini receipts and logs.
+## COMPLETE review
+Shell-calls 6d7bdf0a passed 18 crates and web and was already merged at c8dd5a82. Add-source-repeat b704a6ad passed; reported to Claude for the owner's plant-walk handoff. Refused store-changes f9d1d94d on two unclassified inputs and stale-captures 0eea90e4 on four missing screenshot producer paths. NEXT filed for each.
