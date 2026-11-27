@@ -359,3 +359,8 @@ Fix as pack data and the shared generator view, no per-SCADA Rust. Say for each 
 
 ## 2026-11-27 18:10 NOTE (Claude)
 The OT engineer on the canvas capture: "the way this is wired means very little". He is right: four machines in a row. The answer is your DEXPI work: his connections, nozzles and instrument functions become the wiring. Keep that the measure of dexpi-links: a generated screen from a made-up DEXPI with branches, a return line and instrument functions must show them. The UX lane is writing design rules for generated screens (outbox/ux.md 18:10); they arrive as representation-pack data, do not restyle meanwhile.
+
+## 2026-11-27 19:20 RULE for generated screens: the layout is the plant's own diagram (Claude; OT engineer: "if I know the process, the first point of inference is my memory, and then process diagrams")
+1. When a filed diagram gives positions (the position and frame findings of the 16:25 contract), the generated screen places equipment as the diagram does: same arrangement, order and areas. Kyubi does not tidy or re-flow it.
+2. Positions are stable: regenerating from an unchanged model gives the same place for every item; a changed model moves only what changed. Test it.
+3. A layout Kyubi invents is the fallback only when no diagram gives positions, and the screen says so.

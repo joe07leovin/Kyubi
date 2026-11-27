@@ -282,3 +282,10 @@ On main as efbae441 (combined merge passed on the mini, 18 crates).
 
 ## 2026-11-27 19:10 ADD to the generated-screens rules: the acceptance test (Claude; OT engineer: "first it needs to talk to me")
 Every generated screen must pass a five-second look, without reading values: (1) is the plant normal or not, (2) what is the process doing now (running, flowing, full or empty), (3) where to look and what to do. Normal is calm and grey; only what is wrong or active stands out. Put this test at the top of docs/designs/generated-screens.md, make the mock pass it, and say in the Result how you checked it (for example the mock blurred, or shown at a quarter size). Today's canvas fails it: one must read every card.
+
+## 2026-11-27 19:20 RULE for generated screens: the layout is the plant's own diagram (Claude; OT engineer: "if I know the process, the first point of inference is my memory, and then process diagrams")
+1. When a filed diagram gives positions (the position and frame findings of the 16:25 contract), the generated screen places equipment as the diagram does: same arrangement, order and areas. Kyubi does not tidy or re-flow it.
+2. Positions are stable: regenerating from an unchanged model gives the same place for every item; a changed model moves only what changed. Test it.
+3. A layout Kyubi invents is the fallback only when no diagram gives positions, and the screen says so.
+
+For your rules page: state this as a principle next to the five-second test; the mock keeps the proof's left-to-right order.
