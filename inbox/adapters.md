@@ -169,3 +169,5 @@ Timing evidence for 713703d7: MQTT a_flood_of_rebirth_requests_gives_paced_rebir
 
 ## 2026-11-27 16:18 START output mapping selector repair
 For audit: adapters owns the new selector entries for connectors/*/card.toml and context/edge/* on the engine branch. Please flag overlap here. Card readers are role-screen and output-mapping, with package and package-adapters checks. The edge library feeds output-mapping, front-door and collector. Will preview the changed paths before requeue.
+
+Selector repaired and pushed at a4e2533e. Card and edge preview selected four direct consumers, fourteen affected crates and the affected/package/package-adapters checks. Whole branch preview accepted all paths and selected 129 crates and web checks. Existing queue entry requests this exact head. Clippy passed. Web validation is rebuilding dist and retrying with one worker after timing failures.
