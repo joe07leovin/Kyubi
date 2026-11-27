@@ -67,6 +67,11 @@ direction = "in"
 
 # The target's own objects, in the order the map shows them (title, and what one is made for).
 [[object]]
+name = "template"
+title = "Template"
+each = "kind"
+
+[[object]]
 name = "metric"
 title = "Metric"
 each = "reading"
