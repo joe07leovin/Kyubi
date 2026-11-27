@@ -1961,7 +1961,11 @@ impl Plant {
                 digest: shown,
                 cells,
                 evidence: kind,
+                fix_past_from,
             } => {
+                if fix_past_from.is_some_and(|from| from > self.settings.at_ms) {
+                    return Err(Error::InvalidRequest);
+                }
                 if !kind.is_empty() && !EVIDENCE.iter().any(|e| e.0 == kind) {
                     return Err(Error::InvalidRequest);
                 }

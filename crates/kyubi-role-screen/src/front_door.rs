@@ -2494,6 +2494,12 @@ impl Ports {
         };
         let mut rows = p.rows.clone();
         match edit {
+            api::MappingEdit::Place {
+                fix_past_from: Some(from),
+                ..
+            } if *from > now => {
+                return Err(api::Reason::ValueInvalid.into());
+            }
             api::MappingEdit::Place { .. } | api::MappingEdit::Unplace { .. } => {
                 self.placed_rows(p, edit, &mut rows)?;
             }
@@ -2865,7 +2871,11 @@ impl Ports {
                 Some(confirmed)
             }
             // A placing is sealed as one confirmed group, named by its pattern's levels.
-            api::MappingEdit::Place { pattern, .. } => {
+            api::MappingEdit::Place {
+                pattern,
+                fix_past_from,
+                ..
+            } => {
                 let members = self.placed_rows(&p, edit, &mut p.rows.clone())?;
                 let confirmed = Confirmed {
                     group: pattern
@@ -2884,7 +2894,7 @@ impl Ports {
                         .iter()
                         .map(|&i| (p.rows[i].device.clone(), p.rows[i].address.clone()))
                         .collect(),
-                    fix_past_from: None,
+                    fix_past_from: *fix_past_from,
                 };
                 if !self
                     .behaviour

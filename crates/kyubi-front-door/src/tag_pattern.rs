@@ -407,7 +407,29 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         })
         .collect();
     rows.sort_by(|a, b| (!a.fits, &a.name).cmp(&(!b.fits, &b.name)));
-    let listed = rows.len();
+    let missing = missing(&pattern, ask.needed, ask.levels);
+    let mut group_counts = std::collections::BTreeMap::new();
+    // Interleave placement groups before paging, preserving the name order in each.
+    let mut ranked: Vec<_> = rows
+        .into_iter()
+        .map(|row| {
+            let group = if row.placed {
+                "placed"
+            } else if !missing.is_empty() || row.place.is_empty() {
+                "needs"
+            } else if row.fits {
+                "fit"
+            } else {
+                "suggested"
+            };
+            let count = group_counts.entry(group.to_owned()).or_insert(0u64);
+            let rank = *count;
+            *count += 1;
+            (rank, row)
+        })
+        .collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    let listed = ranked.len();
     let start = match ask.after {
         None => 0,
         Some(name) => name
@@ -425,12 +447,13 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
     sources.sort();
     sources.dedup();
     Ok(api::TagPatternView {
+        group_counts,
         view: ask.view,
         example: reading.example,
         patterned: reading.patterned,
         sources,
         levels: ask.levels.to_vec(),
-        missing: missing(&pattern, ask.needed, ask.levels),
+        missing,
         pattern: to_api(&pattern),
         positions,
         total: items.len() as u64,
@@ -441,7 +464,7 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         misfit: items.len() as u64 - placed - fit.len() as u64,
         evidence: ask.evidence.to_vec(),
         rows: api::Page {
-            items: rows.drain(start..end).collect(),
+            items: ranked.drain(start..end).map(|(_, row)| row).collect(),
             next,
         },
         listed: listed as u64,
