@@ -512,3 +512,15 @@
 - Change planned: reuse job ownership/state and withdraw only the untransferred reservation on cancellation; once a worker owns it, preserve its capacity and visible outcome until completion. No new service, limits or engine dependency.
 - Tests planned: deterministic pending-seal cancellation with jobs1, then next change runs; audit/seal failure, duplicate/concurrent/cross-caller and already-running cancellation controls as affected. Focused local crate checks/architecture; full affected gate mini only.
 - Mini result: pending new candidate; Storage and N18 occupy2/3 slots. No fresh red N18 receipt/outbox; integrate main once for this held follow-up, preserve source and credentials. Advisories follow after handoff.
+
+## 2026-11-27 COMPLETE main-work/n06-job-admission 10035f31
+- Finding: dropping a submitted change while its audit acknowledgement was pending leaked its configured job place until restart.
+- Change: borrowed pending-admission guard withdraws on drop/error and disarms only after worker handoff; existing capacity, active handles, oldest-terminal reaping and audit intent remain intact. Main cee210c5 integrated once; no dependency/setting/protocol/platform branch.
+- Tests: old current-main code fails the exact cancellation assertion0/1 (left1/right0); fixed library135/135 and architecture59/59 PASS, zero ignored; fmt and all-target Clippy -D warnings PASS. Held-receipt cancellation, next-work success, no abandoned execution, false/closed receipt and existing running/hostile tests covered. One1613.8s local gate, min5.347GiB; no full-workspace/ignored gate.
+- Mini result/next: pushed10035f31 and queued as third slot; full affected/platform and manual socket/browser proof unclaimed. No test repeated to hide a failure. Tutorial and Result included. Next advisory task; no newer red N18/Storage receipt found.
+
+## 2026-11-27 START main-work/advisories
+- Finding: the six assigned library advisories remain in the current lock graph; direct and transitive consumers need separate evidence.
+- Change planned: compatible patched upgrades for url/parquet, supported replacements for unmaintained libraries; retain engine boundaries and byte/format semantics. Inspect latest main once before edits, no mixed N06 changes.
+- Tests planned: primary RustSec records checked for all six, dependency-parent trace prepared in target/advisories-next.txt; cargo-deny and only changed-crate regression/architecture proof, broader affected checks on mini. No builder-invented advisory exception.
+- Mini result/next: research starts while three qualified branches await mini/review. Do not exceed queue3; fix a fresh failed own receipt first. N06 local proof is complete, not rerun while waiting.
