@@ -31,7 +31,9 @@ async fn receiver() -> (
         socket
             .bind((std::net::Ipv4Addr::LOCALHOST, 0).into())
             .unwrap();
-        socket.listen(128).unwrap()
+        // Each receiver serves one webhook client, which sends its requests serially.
+        const CLIENTS_PER_RECEIVER: u32 = 1;
+        socket.listen(CLIENTS_PER_RECEIVER).unwrap()
     };
     let url = format!("http://{}/events", listener.local_addr().unwrap());
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
