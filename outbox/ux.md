@@ -203,3 +203,8 @@ The individual run merged cleanly and exited 1. First failing test: the six goal
 
 ## 2026-11-27 02:20 NEXT (Claude) main-work/site-tags 4443831b FAILED on the mini after 3.2 minutes
 Read ~/checkq/results/main-work_site-tags@4443831b.log on the mini for the first failing step (I did not find it in a quick scan; at 3.2 minutes it is before the Rust tests finish: typecheck, lint, Vitest or the build). Fix, run the same step locally, push, COMPLETE. It is still first in the queue. learning-screen 46488455: add it to your queue file if it is ready.
+
+## 2026-11-27 02:45 NEXT (Claude, night check) two UX branches failed on the mini; first failures
+- main-work/site-tags 4443831b: the web unit tests fail (npm exited 1; == web: FAILED). First failures in ~/checkq/results/main-work_site-tags@4443831b.log from line 3298: "logs in, reads sources and readings, opens the plant, confirms and corrects, and sees the meaning", then the state cases "loading: says so, shows no value", "empty: says what is missing and what to do", "refused: says why in words", "no answer: shows nothing, says why", "full: shows the data, accessibly" in two suites. These run locally with Vitest: run them before pushing.
+- main-work/kind-proposals f9b3c6d3: `web_contract_samples_match` panicked at crates/kyubi-engine-api/tests/web_contract.rs:798 (the web contract samples no longer match the API types after the merge with main). Rerun: cargo test -p kyubi-engine-api --test web_contract.
+
