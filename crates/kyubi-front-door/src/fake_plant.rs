@@ -97,6 +97,8 @@ struct State {
     /// The simulated writes: what waits, what ended; changed by the writes port.
     writes: WritesView,
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
+    learning: LearningView,
+    learning_reviews: BTreeMap<[u8; 32], (Caller, LearningChangeRequest)>,
     /// Site › Tags: the EXAMPLE tags placed so far, by (source, address), with their place.
     placed: BTreeMap<(String, String), Vec<String>>,
     /// Relations between the simulated machines.
@@ -400,6 +402,8 @@ impl Plant {
                 next_job: 1,
                 documents: BTreeMap::new(),
                 document_reviews: BTreeMap::new(),
+                learning: Self::learning(settings.at_ms),
+                learning_reviews: BTreeMap::new(),
                 writes: Self::writes(settings.at_ms),
                 write_reviews: BTreeMap::new(),
                 placed: BTreeMap::new(),
@@ -477,6 +481,32 @@ impl Plant {
         }
         let mut series = Vec::with_capacity(signals.len());
         for signal in signals {
+            let recorded: Vec<_> = state
+                .learning
+                .packs
+                .iter()
+                .flat_map(|p| &p.ranges)
+                .filter_map(|r| r.display.as_ref())
+                .flat_map(|d| &d.outside)
+                .filter(|s| {
+                    s.source.as_ref() == Some(&signal.source)
+                        && s.address.as_ref() == Some(&signal.address)
+                })
+                .collect();
+            if !recorded.is_empty() {
+                let buckets = recorded
+                    .into_iter()
+                    .filter(|s| s.at_ms >= from_ms && s.at_ms < to_ms)
+                    .take(points.get())
+                    .map(|s| TrendBucket(s.at_ms, s.value, s.value, s.value, s.value, 1))
+                    .collect();
+                series.push(TrendSeries {
+                    signal: signal.clone(),
+                    width_ms: 1,
+                    buckets,
+                });
+                continue;
+            }
             let index = state
                 .tags
                 .iter()
@@ -1195,7 +1225,7 @@ impl Plant {
             .map(LookReply::SchemaPreview)
             .map_err(|_| Error::InvalidRequest),
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
-            LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
+            LookQuery::Learning {} => Ok(LookReply::Learning(state.learning.clone())),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
             LookQuery::DocumentFile {
                 version,
@@ -1543,16 +1573,34 @@ impl Plant {
                         outside: if input == "frequency" && state == 1 {
                             vec![
                                 OutsideReading {
+                                    machine: Some("VSD-1".into()),
+                                    source: Some(DEVICE.into()),
+                                    address: Some("VSD-1.frequency".into()),
+                                    prior: Some([49.1, 50.8]),
+                                    agrees: None,
+                                    fault: None,
                                     seq: 801,
                                     at_ms: at - 6000,
                                     value: 51.3,
                                 },
                                 OutsideReading {
+                                    machine: Some("VSD-1".into()),
+                                    source: Some(DEVICE.into()),
+                                    address: Some("VSD-1.frequency".into()),
+                                    prior: Some([49.1, 50.8]),
+                                    agrees: None,
+                                    fault: None,
                                     seq: 802,
                                     at_ms: at - 4000,
                                     value: 51.5,
                                 },
                                 OutsideReading {
+                                    machine: Some("VSD-1".into()),
+                                    source: Some(DEVICE.into()),
+                                    address: Some("VSD-1.frequency".into()),
+                                    prior: Some([49.1, 50.8]),
+                                    agrees: None,
+                                    fault: None,
                                     seq: 803,
                                     at_ms: at - 2000,
                                     value: 51.6,
@@ -1624,6 +1672,7 @@ impl Plant {
                     target: Some("flow".into()),
                     samples: 4_320,
                     curve: Some(LearnedCurve {
+                        units: Some(["rpm".into(), "m³/h".into()]),
                         a: 1.0,
                         b: 0.0,
                         c: 0.02,
@@ -1677,6 +1726,87 @@ impl Plant {
                 },
             ],
         }
+    }
+
+    fn learning_reading<'a>(
+        view: &'a mut LearningView,
+        change: &LearningChangeRequest,
+    ) -> Result<&'a mut OutsideReading, Error> {
+        if change.candidate.digest != view.view {
+            return Err(Error::Conflict);
+        }
+        let (LearningResource::Pack, LearningChange::Answer { seq, .. }) =
+            (change.resource, &change.change)
+        else {
+            return Err(Error::Unsupported);
+        };
+        let sample = view
+            .packs
+            .iter_mut()
+            .find(|p| p.id == change.candidate.id.as_str())
+            .into_iter()
+            .flat_map(|p| &mut p.ranges)
+            .filter_map(|r| r.display.as_mut())
+            .flat_map(|d| &mut d.outside)
+            .find(|s| s.seq == *seq)
+            .ok_or(Error::NotFound)?;
+        if sample.fault.is_some() {
+            return Err(Error::Conflict);
+        }
+        Ok(sample)
+    }
+
+    pub(crate) fn learning_review(
+        &self,
+        caller: &Caller,
+        change: &LearningChangeRequest,
+    ) -> Result<ReviewResult, Error> {
+        caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        Self::learning_reading(&mut state.learning, change)?;
+        if state.learning_reviews.len() >= self.settings.jobs.get() {
+            return Err(Error::TryLater);
+        }
+        let key = digest(
+            &serde_json::to_vec(&(caller, change, state.next_job))
+                .map_err(|_| Error::InvalidRequest)?,
+        );
+        state
+            .learning_reviews
+            .insert(*key.0.as_bytes(), (caller.clone(), change.clone()));
+        Ok(ReviewResult::Ready(Review {
+            digest: key,
+            expires_at_ms: self
+                .settings
+                .at_ms
+                .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
+            approval_required: false,
+            command_id: None,
+        }))
+    }
+
+    pub(crate) fn learning_apply(
+        &self,
+        caller: &Caller,
+        reviewed: &Apply,
+    ) -> Result<JobHandle, Error> {
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let key = reviewed.digest.0.as_bytes();
+        let Some((owner, change)) = state.learning_reviews.get(key) else {
+            return Err(Error::UnknownReview);
+        };
+        if owner != caller || !reviewed.approvals.is_empty() {
+            return Err(Error::UnknownReview);
+        }
+        let change = change.clone();
+        state.learning_reviews.remove(key);
+        Self::learning_reading(&mut state.learning, &change)?;
+        let job = self.job(&mut state, caller)?;
+        if let LearningChange::Answer { fault, .. } = change.change {
+            Self::learning_reading(&mut state.learning, &change)?.fault = Some(fault);
+        }
+        state.learning.view = reviewed.digest;
+        Ok(job)
     }
 
     /// Ask for, approve or refuse a simulated write: checked like the gateway's screen intake.

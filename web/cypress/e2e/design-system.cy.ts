@@ -332,7 +332,10 @@ describe('design-system gate', () => {
         cy.get(`nav.rail a[href="${route === '#/site?tab=tags' ? '#/site' : route}"]`).click();
         if (route === '#/site?tab=tags') { cy.contains('.page-tabs button', /^Tags/).click(); }
         cy.get('h1').should('be.visible');
-        cy.get('main').find('.btn:visible').should('have.length', route === '#/model' ? 0 : 1);
+        if (route === '#/learning') {
+          cy.contains('main a.btn-2', en.learning.teach).should('have.attr', 'href', '#/learning/teach');
+        }
+        cy.get('main').find('.btn:visible').should('have.length', route === '#/model' || route === '#/learning' ? 0 : 1);
         contrast();
         cy.document().then((doc) => {
           expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);

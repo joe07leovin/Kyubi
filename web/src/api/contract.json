@@ -626,6 +626,18 @@
         "change": "refuse"
       },
       "resource": "model"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "drive-behaviour"
+      },
+      "change": {
+        "change": "answer",
+        "fault": false,
+        "seq": 1
+      },
+      "resource": "pack"
     }
   ],
   "learning_query": {
