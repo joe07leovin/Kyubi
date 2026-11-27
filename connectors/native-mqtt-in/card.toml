@@ -9,6 +9,9 @@ description = "Listens to a broker for readings; never publishes."
 # Suggested on a box with screens and on central boxes (data, never code).
 suggested_for = ["edge-screen", "central", "everything"]
 
+# How data arrives: the edge schema it maps in from by default (context/edge/).
+edge_schema = "sparkplug-paths"
+
 # How the release packages it (tools/package_adapters.py): one package per entry.
 
 [[packages]]

@@ -226,7 +226,7 @@ impl FakeEngine {
             ask_data: fake_data.map(|d| d as Arc<dyn AskData>),
             uploads: None,
             rules: None,
-            learning: None,
+            learning: Some(self.clone()),
             writes: Some(self.clone()),
             ask: None,
         }
@@ -395,6 +395,11 @@ impl Look for FakeEngine {
             }
             // Slice-1 screen views of the simulated plant.
             LookQuery::Screens {}
+            | LookQuery::OutputContracts {}
+            | LookQuery::SourceContracts {}
+            | LookQuery::SourceCameIn { .. }
+            | LookQuery::OutputArrived { .. }
+            | LookQuery::OutputPreview { .. }
             | LookQuery::Sources {}
             | LookQuery::Readings { .. }
             | LookQuery::Measures { .. }
@@ -563,6 +568,21 @@ impl AskUploads for FakeEngine {
     async fn upload(&self, caller: &Caller, upload: Upload) -> Result<UploadView, Error> {
         increment(&self.review_calls);
         self.ask.upload(caller, upload)
+    }
+}
+#[async_trait]
+impl kyubi_engine_api::Learning for FakeEngine {
+    async fn review(
+        &self,
+        caller: &Caller,
+        change: kyubi_engine_api::LearningChangeRequest,
+    ) -> Result<ReviewResult, Error> {
+        increment(&self.review_calls);
+        self.plant.learning_review(caller, &change)
+    }
+    async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error> {
+        increment(&self.review_calls);
+        self.plant.learning_apply(caller, &reviewed)
     }
 }
 #[async_trait]

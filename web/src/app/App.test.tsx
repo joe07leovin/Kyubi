@@ -1,3 +1,4 @@
+import contract from '../api/contract.json';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -111,7 +112,7 @@ describe('App', () => {
   });
 
   it('declares every rail entry from the registry, each one opening its screen', async () => {
-    await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([])), 'look:rules': ok(ruleList), 'look:rule': ok(ruleDetail) });
+    await logIn({ 'look:sources': ok(sources), 'look:tag_pattern': ok({ ...contract.tag_pattern, waiting: 0 }), 'look:unsure': ok(unsure([])), 'look:rules': ok(ruleList), 'look:rule': ok(ruleDetail) });
     const rail = screen.getByRole('navigation', { name: en.nav.label });
     for (const word of [en.nav.home, en.nav.site, en.nav.model, en.nav.rules, en.nav.decisions, en.nav.settings]) {
       expect(within(rail).getByRole('link', { name: word })).toBeTruthy();

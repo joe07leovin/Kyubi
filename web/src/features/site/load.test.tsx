@@ -3,9 +3,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { en } from '../../strings/en';
-import { engineFor, ok } from '../../test/fakeEngine';
-import { manyUnsure } from '../../test/samples';
-import { ModelScreen } from './ModelScreen';
+import { engineFor } from '../../test/fakeEngine';
+import contract from '../../api/contract.json';
+import { Tags } from './Tags';
 
 const TAGS = 2_000;
 const PAGE = 100; // config/screens.toml page_items
@@ -15,10 +15,19 @@ describe('2,000 unsure tags', () => {
   afterEach(() => { window.location.hash = ''; });
 
   it('are paged, the screen holds one page, and every page turn is under one second', async () => {
-    window.location.hash = '#/model?tab=naming';
+    window.location.hash = '#/site?tab=tags';
     const { node, fake } = engineFor(
-      { 'look:unsure': manyUnsure(TAGS), 'look:unknown_words': ok({ items: [], next: null }) },
-      <ModelScreen />,
+      { 'look:tag_pattern': (body) => {
+        const after = Number(body.after ?? 0);
+        const length = Math.min(Number(body.limit), TAGS - after);
+        const items = Array.from({ length }, (_, offset) => {
+          const name = 'TT' + String(after + offset).padStart(4, '0');
+          return { ...contract.tag_pattern.rows.items[0], name, tag: { device: 'PLC', address: name } };
+        });
+        return { status: 200, body: { ...contract.tag_pattern, total: TAGS, waiting: TAGS, fit: TAGS, listed: TAGS,
+          missing: [], group_counts: { fit: TAGS }, rows: { items, next: after + length < TAGS ? String(after + length) : null } } };
+      } },
+      <Tags />,
       { settings: { refresh_ms: 60_000, page_items: PAGE, stale_after_ms: 15_000, change_wait_ms: 600_000, card_values: 12 } },
     );
     const first = performance.now();
@@ -31,13 +40,18 @@ describe('2,000 unsure tags', () => {
       fireEvent.click(next);
       await screen.findByText(`TT${String(page * PAGE).padStart(4, '0')}`);
       turns.push(performance.now() - started);
-      // One row per tag, under the column headings and the one machine heading.
-      expect(screen.getAllByRole('row')).toHaveLength(PAGE + 2);
+      // A fresh page previews three tags. Expand it to verify that all 100 rows are available.
+      const previewRows = screen.getAllByRole('row');
+      expect(previewRows).toHaveLength(6);
+      expect(previewRows.at(-1)?.textContent).toBe(en.tags.showMoreRows(PAGE - 3));
+      fireEvent.click(screen.getByRole('button', { name: en.tags.showMoreRows(PAGE - 3) }));
+      expect(screen.getAllByRole('row')).toHaveLength(PAGE + 3);
     }
-    expect(screen.getByText(en.pager.range(TAGS - PAGE + 1, TAGS, TAGS))).toBeTruthy();
+    expect(screen.getByText('TT1999')).toBeTruthy();
     expect(screen.getByRole('button', { name: en.pager.next }).hasAttribute('disabled')).toBe(true);
-    const asks = fake.calls.filter((c) => c.body.operation === 'unsure');
+    const asks = fake.calls.filter((c) => c.body.operation === 'tag_pattern');
     expect(asks.every((c) => c.body.limit === PAGE)).toBe(true);
+    expect(asks.map((c) => Number(c.body.after ?? 0))).toEqual(Array.from({ length: TAGS / PAGE }, (_, page) => page * PAGE));
     const slowest = Math.max(...turns);
     const mean = turns.reduce((a, b) => a + b, 0) / turns.length;
     console.info(`2,000 unsure tags: ${String(turns.length)} pages; first ${turns[0]?.toFixed(0) ?? ''} ms, mean ${mean.toFixed(0)} ms, slowest ${slowest.toFixed(0)} ms`);

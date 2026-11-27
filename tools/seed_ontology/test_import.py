@@ -1,5 +1,7 @@
 """Run with the pinned build-only dependencies in requirements.txt."""
 import hashlib
+import subprocess
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -7,6 +9,53 @@ import import_seed as imp
 
 
 class ImportTests(unittest.TestCase):
+    def test_permanent_ids_are_in_range_unique_and_cover_legacy_names(self):
+        words = {"units": {"example": 1}}
+        block = {"dictionary": "sample", "first": 1, "last": 9, "entries": words}
+        self.assertEqual(imp.dictionary_allocations([block], "sample", words), words)
+        for invalid in (True, 0, 10, -1, "1"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "outside"):
+                imp.dictionary_allocations([{**block, "entries": {"units": {"example": invalid}}}],
+                                           "sample", words)
+        with self.assertRaisesRegex(ValueError, "duplicate concept ID"):
+            imp.dictionary_allocations([{**block, "entries": {"units": {"a": 1, "b": 1}}}],
+                                       "sample", words)
+        with self.assertRaisesRegex(ValueError, "overlapping ID range"):
+            imp.dictionary_allocations([block, {**block, "dictionary": "other"}], "sample", words)
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            imp.dictionary_allocations([block], "sample", {"units": {"new"}})
+
+    def test_retired_site_ids_have_a_single_live_replacement(self):
+        site = {"dictionary": "site", "first": 20, "last": 29, "entries": {},
+                "retired": [{"id": 21, "replaced_by": 2}]}
+        core = {"dictionary": "core", "first": 1, "last": 9, "entries": {"units": {"a": 2}},
+                "promotions": [{"id": 2, "promoted_from": 21}]}
+        self.assertEqual(imp.dictionary_allocations([site, core], "core", core["entries"]),
+                         core["entries"])
+        for change, reason in (({"retired": [{"id": 21, "replaced_by": 21}]}, "must be live"),
+                               ({"entries": {"units": {"b": 21}}}, "still live")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                imp.dictionary_allocations([{**site, **change}, core], "core", core["entries"])
+        with self.assertRaisesRegex(ValueError, "missing promotion"):
+            imp.dictionary_allocations([site, {**core, "promotions": []}], "core", core["entries"])
+
+    def test_published_allocations_keep_their_identity(self):
+        path = "ontology/id-ranges.toml"
+        old = tomllib.loads(subprocess.check_output(["git", "show", "origin/main:" + path],
+                                                    cwd=imp.ROOT).decode("utf-8"))
+        current = tomllib.loads((imp.ROOT / path).read_text(encoding="utf-8"))
+        imp.check_registry_history(old["packs"], current["packs"])
+
+    def test_history_refuses_reassignment_and_lost_retirements(self):
+        original = {"dictionary": "site", "first": 1, "last": 9, "entries": {"units": {"a": 1}}}
+        renamed = {**original, "entries": {"units": {"b": 1}}}
+        with self.assertRaisesRegex(ValueError, "lost or reassigned"):
+            imp.check_registry_history([original], [renamed])
+        retired = {**original, "entries": {"units": {"b": 2}}, "retired": [{"id": 1, "replaced_by": 2}]}
+        imp.check_registry_history([original], [retired])
+        with self.assertRaisesRegex(ValueError, "changed retirement"):
+            imp.check_registry_history([retired], [{**retired, "retired": []}])
+
     def test_regeneration_matches_both_shipped_files_twice(self):
         first = imp.outputs()
         self.assertEqual(first, imp.outputs())

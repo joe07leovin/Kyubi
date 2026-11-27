@@ -626,6 +626,18 @@
         "change": "refuse"
       },
       "resource": "model"
+    },
+    {
+      "candidate": {
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "id": "drive-behaviour"
+      },
+      "change": {
+        "change": "answer",
+        "fault": false,
+        "seq": 1
+      },
+      "resource": "pack"
     }
   ],
   "learning_query": {
@@ -825,6 +837,224 @@
     ],
     "unknown_total": 1,
     "view": "abababababababababababababababababababababababababababababababab"
+  },
+  "output_arrived": {
+    "items": [
+      {
+        "place": "example_readings",
+        "text": "{\"position\":120,\"value_f64\":1482}"
+      }
+    ],
+    "next": "100",
+    "output": "example-db",
+    "unavailable": null
+  },
+  "output_arrived_query": {
+    "after": "50",
+    "operation": "output_arrived",
+    "output": "example-db"
+  },
+  "output_arrived_unavailable": {
+    "items": [],
+    "next": null,
+    "output": "example-uns",
+    "unavailable": "an MQTT broker keeps no history to read back"
+  },
+  "output_contracts": {
+    "outputs": [
+      {
+        "contract": {
+          "base": "postgres-context@1",
+          "cite": "example-db@2",
+          "digest": "abababababababababababababababababababababababababababababababab",
+          "lines": [
+            {
+              "by": "proposed",
+              "field": "reading.value",
+              "part": "value"
+            },
+            {
+              "by": "alice",
+              "field": "reading.unit",
+              "part": "unit"
+            }
+          ],
+          "losses": [
+            "relationship"
+          ],
+          "tables": [
+            {
+              "by": "proposed",
+              "name": "assets_current",
+              "role": "asset.current",
+              "why": null
+            },
+            {
+              "by": "proposed",
+              "name": "parts_current_1a2b3c4d",
+              "role": "part.current",
+              "why": "parts_current is already used by archive-db in the same database"
+            }
+          ]
+        },
+        "fields": [
+          {
+            "guess": null,
+            "kind": "number",
+            "name": "reading.value",
+            "object": "reading",
+            "required": true
+          },
+          {
+            "guess": "no table is called area; matched by meaning",
+            "kind": "text",
+            "name": "area.name",
+            "object": "area",
+            "required": false
+          }
+        ],
+        "fit": {
+          "parts": [
+            "relationship"
+          ],
+          "state": "loses"
+        },
+        "objects": [
+          {
+            "each": "reading",
+            "name": "reading",
+            "note": null,
+            "title": "Readings"
+          },
+          {
+            "each": "area",
+            "name": "area",
+            "note": null,
+            "title": "Areas"
+          },
+          {
+            "each": null,
+            "name": "work",
+            "note": "Filled by the write policy.",
+            "title": "Work orders"
+          }
+        ],
+        "output": "example-db",
+        "parts": [
+          {
+            "group": "reading",
+            "kind": "number",
+            "name": "value"
+          }
+        ],
+        "paused": "contract broken: `reading.value` is gone",
+        "proposal": {
+          "base": "postgres-context@1",
+          "cite": "example-db@3",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "lines": [],
+          "losses": [],
+          "tables": []
+        },
+        "schema": "PostgreSQL context tables",
+        "template": null
+      },
+      {
+        "contract": null,
+        "fields": [],
+        "fit": {
+          "state": "unknown"
+        },
+        "objects": [],
+        "output": "example-uns",
+        "parts": [],
+        "paused": null,
+        "proposal": null,
+        "schema": null,
+        "template": "{site}/{area}/{machine}/{signal}"
+      },
+      {
+        "contract": null,
+        "fields": [],
+        "fit": {
+          "state": "cant_take",
+          "why": "needs Equipment.Code; none mapped"
+        },
+        "objects": [],
+        "output": "example-cmms",
+        "parts": [],
+        "paused": null,
+        "proposal": null,
+        "schema": null,
+        "template": null
+      },
+      {
+        "contract": null,
+        "fields": [],
+        "fit": {
+          "state": "takes_everything"
+        },
+        "objects": [],
+        "output": "example-kafka",
+        "parts": [],
+        "paused": null,
+        "proposal": null,
+        "schema": null,
+        "template": null
+      }
+    ]
+  },
+  "output_contracts_query": {
+    "operation": "output_contracts"
+  },
+  "output_preview": {
+    "at_ms": 1800000000000,
+    "fit": {
+      "parts": [
+        "relationship"
+      ],
+      "state": "loses"
+    },
+    "items": [
+      {
+        "pieces": [
+          {
+            "field": null,
+            "text": "position = 120\n",
+            "value": null
+          },
+          {
+            "field": "reading.value",
+            "text": "value = 1482\n",
+            "value": "1482"
+          }
+        ],
+        "place": "INSERT INTO example_readings"
+      }
+    ],
+    "more": 2,
+    "output": "example-db",
+    "unavailable": null
+  },
+  "output_preview_query": {
+    "lines": [
+      {
+        "field": "reading.value",
+        "part": "value"
+      }
+    ],
+    "operation": "output_preview",
+    "output": "example-db"
+  },
+  "output_preview_unavailable": {
+    "at_ms": null,
+    "fit": {
+      "state": "takes_everything"
+    },
+    "items": [],
+    "more": 0,
+    "output": "example-uns",
+    "unavailable": "this output cannot show what it will send without sending it"
   },
   "packages": {
     "bundled": [
@@ -2056,6 +2286,73 @@
     },
     {
       "edit": "sign"
+    },
+    {
+      "edit": "contract_line",
+      "field": "reading.value",
+      "output": "example-db",
+      "part": "value"
+    },
+    {
+      "edit": "contract_line",
+      "field": "reading.unit",
+      "output": "example-db",
+      "part": null
+    },
+    {
+      "edit": "contract_lines",
+      "lines": [
+        {
+          "field": "area.name",
+          "part": "area"
+        },
+        {
+          "field": "reading.unit",
+          "part": null
+        }
+      ],
+      "output": "example-db"
+    },
+    {
+      "edit": "contract_proposal",
+      "output": "example-db"
+    },
+    {
+      "edit": "source_contract_line",
+      "field": "device",
+      "part": "machine",
+      "source": "example-plc"
+    },
+    {
+      "edit": "source_contract_line",
+      "field": "device=D7",
+      "part": "machine=P-101",
+      "source": "example-plc"
+    },
+    {
+      "edit": "source_contract_lines",
+      "lines": [
+        {
+          "field": "line",
+          "part": "machine"
+        },
+        {
+          "field": "device",
+          "part": null
+        }
+      ],
+      "source": "example-plc"
+    },
+    {
+      "digest": "1212121212121212121212121212121212121212121212121212121212121212",
+      "edit": "source_contract_proposal",
+      "source": "example-plc"
+    },
+    {
+      "edit": "contract_table",
+      "name": "plant_assets",
+      "output": "example-db",
+      "table": "asset.current"
     }
   ],
   "signal_names": {
@@ -2073,6 +2370,136 @@
       "address": "D:100",
       "source": "plc-1"
     }
+  },
+  "source_came_in": {
+    "items": [
+      {
+        "at_ms": 1800000000000,
+        "name": [
+          {
+            "field": "group",
+            "text": "G"
+          },
+          {
+            "field": null,
+            "text": "/"
+          },
+          {
+            "field": "device",
+            "text": "D7"
+          }
+        ],
+        "quality": "good",
+        "unit": "rpm",
+        "value": "1482"
+      }
+    ],
+    "source": "example-plc",
+    "total": 41,
+    "unavailable": null
+  },
+  "source_came_in_query": {
+    "operation": "source_came_in",
+    "source": "example-plc"
+  },
+  "source_contracts": {
+    "sources": [
+      {
+        "broken": [
+          {
+            "name": "G/N/D8/speed",
+            "why": "contract broken: `G/N/D8/speed`: device `D8` is not in the contract"
+          }
+        ],
+        "broken_total": 1,
+        "contract": {
+          "base": "source-example-plc@1",
+          "cite": "example-plc@1",
+          "digest": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+          "lines": [
+            {
+              "by": "proposed",
+              "field": "device",
+              "part": "machine"
+            },
+            {
+              "by": "alice",
+              "field": "device=D7",
+              "part": "machine=P-101"
+            }
+          ],
+          "losses": [],
+          "tables": []
+        },
+        "fields": [
+          {
+            "guess": null,
+            "kind": "text",
+            "name": "device",
+            "object": null,
+            "required": false
+          }
+        ],
+        "kept": 1,
+        "parts": [
+          {
+            "group": "tree",
+            "kind": "text",
+            "name": "machine"
+          }
+        ],
+        "placed": 41,
+        "proposal": null,
+        "rows": [
+          {
+            "decided": true,
+            "example": "P-101",
+            "field": "device",
+            "group": "tree",
+            "names": 1,
+            "part": "machine"
+          },
+          {
+            "decided": false,
+            "example": null,
+            "field": null,
+            "group": "reading",
+            "names": 0,
+            "part": "unit"
+          }
+        ],
+        "source": "example-plc",
+        "verdict": {
+          "state": "some_wait",
+          "waiting": 1
+        }
+      },
+      {
+        "broken": [],
+        "broken_total": 0,
+        "contract": null,
+        "fields": [],
+        "kept": 0,
+        "parts": [],
+        "placed": 0,
+        "proposal": {
+          "base": "source-example-mqtt@1",
+          "cite": "example-mqtt@1",
+          "digest": "1212121212121212121212121212121212121212121212121212121212121212",
+          "lines": [],
+          "losses": [],
+          "tables": []
+        },
+        "rows": [],
+        "source": "example-mqtt",
+        "verdict": {
+          "state": "not_signed"
+        }
+      }
+    ]
+  },
+  "source_contracts_query": {
+    "operation": "source_contracts"
   },
   "sources": {
     "at_ms": 1,

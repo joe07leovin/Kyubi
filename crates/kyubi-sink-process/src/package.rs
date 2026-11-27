@@ -59,3 +59,48 @@ pub fn enable_window(manifest: &mut AdapterManifest) -> Result<(), String> {
         .insert(kyubi_adapter_contract::adapter_sink::Capability::Window);
     Ok(())
 }
+
+/// Declare that the backend describes its own target and takes the contract's name with each
+/// delivery (the host's mapping-contract check, docs/designs/output-mapping.md).
+pub fn enable_describe(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::Describe);
+    Ok(())
+}
+
+/// Declare that the backend writes from the signed contract's lines sent with each delivery.
+pub fn enable_mapped(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::Mapped);
+    Ok(())
+}
+
+/// Declare that the backend reads back what arrived at its target ("What arrived").
+pub fn enable_arrived(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::Arrived);
+    Ok(())
+}
+
+/// Declare that the backend renders, without sending, what a delivery would send ("Will send").
+pub fn enable_preview(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::Preview);
+    Ok(())
+}

@@ -15,8 +15,8 @@ npm test -- src/features/setup/fields.test.ts src/features/setup/ConnectionStep.
 Expect all selected tests to pass. The form walk adds a simulated connection with localized
 help, keeps a mixed-type paste visible with a field error, disables Save/Test, then accepts
 Windows line endings and sends exactly the declared array. It uses the normal setup form
-and a disposable fake engine; no source is contacted. Run through the coord mini queue in
-this lane, never build or execute checks on the laptop or by SSH.
+and a disposable fake engine; no source is contacted. Follow the lane’s scoped local checks;
+the full affected gate and browser acceptance run through the coord mini queue, never by SSH.
 
 ## Declare the shape
 
