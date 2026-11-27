@@ -482,3 +482,9 @@
 - Change: no new source or main merge; both existing pushed candidates have fresh exact-name receipts. Local N18 retained-target checks continue independently.
 - Tests: N19 prior scoped45 frontend+120 own Rust+59 architecture proof and Storage27 selector/reporting tests retained; previous Storage1290 tests remain historical local proof. No duplicate gate.
 - Mini result/next: both exact receipts exit0,25.1m,train-20261127-210046 passed merged with2 other members; accepted train policy applies. Ready for review, no standalone rerun. Storage Linux disk runtime still explicitly unverified. Keep queue lines until merge; finish active N18 then N06.
+
+## 2026-11-27 START Storage review repair acknowledged; active N18 retained checks continue
+- Finding: newest b2dae012 NEXT correctly distinguishes the passing130-crate train from review closure: Compressor::record validates an expanded wrapper before choosing raw fallback near the frame limit.
+- Change planned: finish the already-active N18 retained-target run without switching its source tree, then return incompressible/non-saving bytes before wrapper construction. No limit/format change or guard relaxation; this repair precedes N06.
+- Tests planned: near-limit incompressible real WAL append/readback accepted with compression off and on, prove old-code failure, then affected compression proof. No rerun of N18’s124 passed targets or the full130-crate local gate.
+- Mini/queue: N19ad304a88 is now ancestor of origin/mainc354a251; remove its queue line. Storage keeps its existing line and review remains open despite mini PASS. N18 native progress continues; current sourcecheckpoint unchanged.
