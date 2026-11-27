@@ -93,7 +93,8 @@ class Cleanup(unittest.TestCase):
 
     def test_standalone_main_exits_nonzero_for_lock_and_protected_limit(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            # Production ROOT is canonical; macOS temp paths can use the /var alias.
+            root = Path(temporary).resolve()
             target = root / "target"
             profile = target / "debug"
             profile.mkdir(parents=True)

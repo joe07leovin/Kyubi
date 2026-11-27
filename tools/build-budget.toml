@@ -17,3 +17,12 @@ max_target_gb = 8
 # Wall-clock budgets, in minutes.
 max_merge_minutes = 30
 max_release_minutes = 15
+
+# Idle Cargo cache trim, read on each tools/trim_target.py invocation.
+# max_target_gb above is the trigger; retain this many logical GB after trimming deps.
+[target_cache]
+keep_gb = 6
+# Bound inventory memory/work; refuse before deleting if this many entries is exceeded.
+scan_entries = 250000
+# Maximum duration of one process-enumeration probe, in seconds; unknown state refuses.
+probe_timeout_seconds = 10
