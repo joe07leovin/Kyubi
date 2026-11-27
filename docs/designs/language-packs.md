@@ -8,6 +8,13 @@ Translating system to system needs a translator per pair. Kyubi's model is the l
 middle: every word of every language maps to the same ids, so each language is handled once,
 as data. Nothing here is a translator service or a bus.
 
+In Kyubi's own terms (owner 2026-11-25 and 2026-11-27): the central schema, Kyubi's ontology,
+is neutral between ingress and egress and stays language-free: it holds ids only. A language
+belongs to an edge, never to the centre: the in-edge schema of a source says which languages
+its names are in, the out-edge schema of an output says which language its labels use. Both are
+part of that edge's signed mapping contract. Nothing in this design adds a word of any language
+to the central schema.
+
 ## What exists (read before building)
 - The site dictionary, `context/dictionary/<id>.toml`: `[[equipment_classes]]` (name,
   description, synonyms), `[[signal_properties]]` (name, description, synonyms, isa_letter),
@@ -20,6 +27,28 @@ as data. Nothing here is a translator service or a bus.
   Language packs use the same selection pattern.
 - Names are folded with `.trim().to_lowercase()` in many places in kyubi-context
   (`mapping_evidence.rs`, `dictionary_pack.rs` and others).
+
+## Ids are numbers (owner 2026-11-27)
+The central schema must not lean on any language, and today its ids are English words ("pump",
+"level"). From this slice on, identity is a number and English is one label file among others.
+Done at the boundary, not as a rewrite:
+1. Every kind, meaning, unit and link kind gets a permanent `id` (an unsigned 32-bit number) in
+   its dictionary or schema entry. `ontology/id-ranges.toml` gives each pack its own block
+   (the core ontology, each sector pack, a block per site for site-defined entries), so numbers
+   never collide and a number alone identifies a concept everywhere.
+2. An id is never changed and never reused. A retired concept leaves its number in a `retired`
+   list with what replaced it. Test: against the committed registry, every id that existed
+   before still means the same entry or is retired; two entries never share an id; every id is
+   inside its pack's block.
+3. Language files refer to concepts by `id` only. English becomes `languages/en.toml`: the
+   dictionary's `synonyms` move there by a one-time tool, and a test then forbids `synonyms`
+   in the dictionary file. The loader fills the existing in-memory word index from the language
+   files, so the naming code that reads that index does not change.
+4. The existing `name` ("pump") stays in the dictionary as an alias: today's code, mappings,
+   rule sentences and sealed records that say "pump" keep resolving. Nothing already written
+   has to be rewritten.
+Not in this slice: writing the number into contracts, outputs and the sealed log beside the
+name (next, additive), and code no longer relying on names at all (last, once).
 
 ## The pack
 A dictionary declares `language_folder = "languages"` (relative, inherited like
@@ -38,29 +67,29 @@ replace = [["ç", "c"]]          # ordered pairs applied before comparison
 separators = ["_", "-", ".", " "]
 
 [[equipment_classes]]
-name = "pump"                   # must exist in the dictionary
+id = 1042                       # pump; must exist in the dictionary
 label = "Bomba"
 synonyms = ["bomba", "bba"]
 provenance = [{ source = "Wikidata", source_id = "Q134574", licence = "CC0-1.0" }]
 
 [[signal_properties]]
-name = "level"
+id = 2007                       # level
 label = "Nível"
 synonyms = ["nivel", "nvl"]
 
 [[units]]
-code = "degC"
+id = 3011                       # degC
 display = "°C"
 
 [[links]]
-kind = "feeds"
+id = 4001                       # feeds
 forward = "alimenta"
 back = "alimentado por"
 ```
 
 Rules for the loader (kyubi-context, beside `dictionary_pack.rs`):
-- every `name`, `code` and `kind` must exist in the dictionary or schema; an unknown one refuses
-  the pack with its line;
+- every `id` must exist in the dictionary or schema; an unknown one refuses the pack with its
+  line (the trailing comment is for people and is not read; the numbers above are examples);
 - sizes are bounded by the existing dictionary limits; a word longer than the limit refuses;
 - within one language a word that maps to two ids is kept as ambiguous: naming offers both and
   never picks silently;
@@ -91,7 +120,7 @@ English gets a `[fold]` too (in the dictionary's base language file), so there i
   card says whether it can carry labels at all.
 - Whoever renders for an output (an adapter, the generator) asks one function for a label:
   `label(id, language)` with the fallback order: the output's language, the site's language,
-  the dictionary's base label, the id. The order is a setting; the function reports which step
+  the dictionary's base language file, then the alias name. The order is a setting; the function reports which step
   answered, so a screen can show "no Portuguese label yet" in the map's verdict.
 - Number and date format are fields of the same mapping record, applied by the renderer.
 
