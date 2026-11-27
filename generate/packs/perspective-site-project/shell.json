@@ -1,0 +1,204 @@
+{
+  "params": {
+    "device": "",
+    "nodePath": {{ values.node_path }}
+  },
+  "custom": {
+    "kinds": [{{#each machine_kinds as kind}}{"name": {{ kind.name }}, "instances": {{ json kind.instances }}}{{#if kind_more}},{{/if}}{{/each}}],
+    "selection": {}
+  },
+  "propConfig": {
+    "params.device": {
+      "paramDirection": "input"
+    },
+    "params.nodePath": {
+      "paramDirection": "input"
+    },
+    "custom.selection": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.params.device"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tfor kind in self.custom.kinds:\n\t\tfor instance in kind.instances:\n\t\t\tif instance.device == value:\n\t\t\t\treturn {'path': kind.name, 'title': instance.label, 'params': {'instancePath': self.params.nodePath + '/' + instance.device + '/' + kind.name, 'nodePath': self.params.nodePath}}\n\treturn {'path': 'overview' if not value else '', 'title': 'Home' if not value else 'Machine unavailable', 'params': {'nodePath': self.params.nodePath}}"
+          }
+        ]
+      }
+    }
+  },
+  "root": {
+    "type": "ia.container.flex",
+    "meta": {
+      "name": "Site"
+    },
+    "props": {
+      "direction": "row",
+      "style": {
+        "height": "100%",
+        "overflow": "hidden"
+      }
+    },
+    "children": [
+      {
+        "type": "ia.container.flex",
+        "meta": {
+          "name": "Navigation"
+        },
+        "props": {
+          "direction": "column",
+          "style": {
+            "backgroundColor": {{ values.menu_background }},
+            "padding": "12px",
+            "overflowY": "auto"
+          }
+        },
+        "children": [
+          {
+            "type": "ia.display.label",
+            "meta": {
+              "name": "SiteName"
+            },
+            "props": {
+              "text": {{ site.name }},
+              "style": {
+                "fontWeight": "bold",
+                "fontSize": "1.15rem"
+              }
+            }
+          },
+          {
+            "type": "ia.input.button",
+            "meta": {
+              "name": "Home"
+            },
+            "props": {
+              "text": "Home"
+            },
+            "events": {
+              "component": {
+                "onActionPerformed": {
+                  "type": "script",
+                  "scope": "G",
+                  "config": {
+                    "script": "\tsystem.perspective.navigate(page='/')"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "ia.display.flex-repeater",
+            "meta": {
+              "name": "Machines"
+            },
+            "props": {
+              "path": "siteMenuRow",
+              "direction": "column",
+              "instances": [],
+              "useDefaultViewHeight": false
+            },
+            "position": {
+              "grow": 1
+            },
+            "propConfig": {
+              "props.instances": {
+                "binding": {
+                  "type": "property",
+                  "config": {
+                    "path": "view.custom.kinds"
+                  },
+                  "transforms": [
+                    {
+                      "type": "script",
+                      "code": "\tgroups = {}\n\tfor kind in value:\n\t\tfor instance in kind.instances:\n\t\t\tparts = instance.label.split('/')\n\t\t\tgroups.setdefault(tuple(parts[:-1]), []).append((parts[-1], instance.device))\n\trows = []\n\tprevious = ()\n\tfor area in sorted(groups):\n\t\tfor i, segment in enumerate(area):\n\t\t\tif area[:i+1] != previous[:i+1]:\n\t\t\t\trows.append({'title': segment, 'route': '', 'depth': i})\n\t\tfor name, device in sorted(groups[area]):\n\t\t\trows.append({'title': name, 'route': '/machines/' + device, 'depth': len(area)})\n\t\tprevious = area\n\treturn rows"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "position": {
+          "basis": {{ values.menu_width }},
+          "shrink": 0
+        }
+      },
+      {
+        "type": "ia.container.flex",
+        "meta": {
+          "name": "Page"
+        },
+        "props": {
+          "direction": "column",
+          "style": {
+            "padding": "12px",
+            "minWidth": 0,
+            "overflow": "auto"
+          }
+        },
+        "children": [
+          {
+            "type": "ia.display.label",
+            "meta": {
+              "name": "PageTitle"
+            },
+            "props": {
+              "text": "",
+              "style": {
+                "fontSize": "1.35rem",
+                "fontWeight": "bold"
+              }
+            },
+            "propConfig": {
+              "props.text": {
+                "binding": {
+                  "type": "property",
+                  "config": {
+                    "path": "view.custom.selection.title"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "ia.display.view",
+            "meta": {
+              "name": "Content"
+            },
+            "props": {
+              "path": "",
+              "params": {}
+            },
+            "position": {
+              "grow": 1
+            },
+            "propConfig": {
+              "props.path": {
+                "binding": {
+                  "type": "property",
+                  "config": {
+                    "path": "view.custom.selection.path"
+                  }
+                }
+              },
+              "props.params": {
+                "binding": {
+                  "type": "property",
+                  "config": {
+                    "path": "view.custom.selection.params"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "position": {
+          "grow": 1
+        }
+      }
+    ]
+  }
+}

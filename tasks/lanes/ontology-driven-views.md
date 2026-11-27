@@ -2,6 +2,23 @@
 
 ## Result on the mini
 
+### Stage 2 · KyubiScreenProof
+
+The mini rendered seven project files from the synthetic model. The site page shares one left menu between Home and the machine pages. Home embeds the existing process overview. The mounted route `/machines/:device` resolves the selected device against the generated model and passes its instance path into the existing kind view.
+
+| Site | Area | Machine | Generated page |
+|---|---|---|---|
+| screen-demo | proof | motor01 | `/machines/proof-motor01` |
+| screen-demo | proof | pump01 | `/machines/proof-pump01` |
+| screen-demo | proof | tank01 | `/machines/proof-tank01` |
+| screen-demo | proof | valve01 | `/machines/proof-valve01` |
+
+**Live verification pending.** Two fresh Perspective sessions still served the previous overview after installation. The screenshot below records that result. Menu clicks and detail-page rendering still need verification after the owner activates the resources. The mini had zero lane-owned headless browser processes after the checks.
+
+![KyubiScreenProof still serving the previous four-machine overview while project activation is pending](ontology-driven-views-proof/stage2-awaiting-activation.png)
+
+Hardcoding gate pending the exact-head mini run. New site-project pack settings are `node_path`, `menu_width` and `menu_background`.
+
 ### Stage 1 product readiness (23:35 rule)
 
 The site output must be added through Site → Out so the running collector delivers original sealed records with its delivery bookmark and retries. The temporary presentation relay has been stopped. Its bindings were removed from the staged site project. No live-plant output has been added or approved. The site view defaults to No reading without a configured source.

@@ -1,5 +1,6 @@
 {
   "pages": {
-    "/": {"viewPath": "overview"}
+    "/": {"viewPath": "sitePage"},
+    "/machines/:device": {"viewPath": "sitePage"}
   }
 }

@@ -1,10 +1,16 @@
 name = "perspective-site-project"
-version = "1.0.0"
+version = "1.1.0"
 licence = "Apache-2.0"
 description = "Site-named read-only Perspective project with the process overview as its home page."
 
+[values]
+node_path = ""
+menu_width = "clamp(9rem, 18vw, 16rem)"
+menu_background = "#eef3f2"
+
 [views]
 site = 1
+machine_kinds = 1
 
 [[file]]
 template = "project.json"
@@ -17,3 +23,19 @@ out = "com.inductiveautomation.perspective/page-config/config.json"
 [[file]]
 template = "page-resource.json"
 out = "com.inductiveautomation.perspective/page-config/resource.json"
+
+[[file]]
+template = "shell.json"
+out = "com.inductiveautomation.perspective/views/sitePage/view.json"
+
+[[file]]
+template = "menu-row.json"
+out = "com.inductiveautomation.perspective/views/siteMenuRow/view.json"
+
+[[file]]
+template = "view-resource.json"
+out = "com.inductiveautomation.perspective/views/sitePage/resource.json"
+
+[[file]]
+template = "view-resource.json"
+out = "com.inductiveautomation.perspective/views/siteMenuRow/resource.json"

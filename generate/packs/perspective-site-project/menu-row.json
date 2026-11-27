@@ -1,0 +1,109 @@
+{
+  "params": {
+    "title": "",
+    "route": "",
+    "depth": 0
+  },
+  "propConfig": {
+    "params.title": {
+      "paramDirection": "input"
+    },
+    "params.route": {
+      "paramDirection": "input"
+    },
+    "params.depth": {
+      "paramDirection": "input"
+    }
+  },
+  "root": {
+    "type": "ia.container.flex",
+    "meta": {
+      "name": "Row"
+    },
+    "props": {
+      "direction": "column",
+      "style": {}
+    },
+    "children": [
+      {
+        "type": "ia.display.label",
+        "meta": {
+          "name": "Area",
+          "visible": false
+        },
+        "props": {
+          "text": "",
+          "style": {
+            "fontWeight": "bold"
+          }
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "type": "property",
+              "config": {
+                "path": "view.params.title"
+              }
+            }
+          },
+          "meta.visible": {
+            "binding": {
+              "type": "expr",
+              "config": {
+                "expression": "len({view.params.route}) = 0"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "ia.input.button",
+        "meta": {
+          "name": "Machine"
+        },
+        "props": {
+          "text": ""
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "type": "property",
+              "config": {
+                "path": "view.params.title"
+              }
+            }
+          },
+          "meta.visible": {
+            "binding": {
+              "type": "expr",
+              "config": {
+                "expression": "len({view.params.route}) > 0"
+              }
+            }
+          }
+        },
+        "events": {
+          "component": {
+            "onActionPerformed": {
+              "type": "script",
+              "scope": "G",
+              "config": {
+                "script": "\tsystem.perspective.navigate(page=self.view.params.route)"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "propConfig": {
+      "props.style.paddingLeft": {
+        "binding": {
+          "type": "expr",
+          "config": {
+            "expression": "concat({view.params.depth} * 10, \"px\")"
+          }
+        }
+      }
+    }
+  }
+}
