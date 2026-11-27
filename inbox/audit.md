@@ -458,3 +458,9 @@
 - Change: local WIP ff2a2898 preserves current-main SQL capability integration, new catalog/preview/readback behavior, complete raw fixture capabilities and naming-walk Driver bounds. N18 is not pushed, queued or COMPLETE.
 - Tests: after diagnosed raw-helper bounds, six-crate fmt/all-target Clippy PASS122.2s. One runtime attempt stopped before any target results; own suites, new catalog regression, doc compile-fail controls and architecture are pending. Logs/scripts remain in existing target; do not repeat passed light checks or claim runtime green.
 - Mini result/dependency: N19/Storage new-head receipts pending; queue remains2/3. Owner needs to free storage or provide revised resource direction; no cleanup performed or requested of other lanes. Resume N18 after meaningful space is available, then N06 cancellation. Do not start another local build below the floor.
+
+## 2026-11-27 START N18 resumed from ff2a2898 after resource recheck
+- Finding/dependency: owner requested a fresh check after storage recovered; free5.938GiB exceeds the configured5GiB warm floor. The other lane's Cargo finished before admission; the existing idle-cache dry-run passed, removed nothing.
+- Change: no code, merge or checkpoint change; resume only previously interrupted own-crate runtime, documentation compile-fail controls and architecture. Passed fmt/Clippy are not repeated; old stop logs retained.
+- Tests: one guarded scoped runner now active in the existing target, two jobs/incremental off/Docker disabled, per-second floor stop. No cleanup, ignored/full-workspace check, extra checkout or target.
+- Mini result: exact N19ad304a88 and Storageb2dae012 still pending; queue2/3 unchanged. Next N06 only after this current task; new red mini receipts take priority.
