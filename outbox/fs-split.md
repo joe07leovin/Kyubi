@@ -137,3 +137,6 @@ Verified the diagnostic failed in fifty_rounds_of_typed_webhook_delivery at crat
 
 ## 2026-11-27 07:02 NEXT main-work/webhook-birth-race 418f2863
 The first failure, fifty_rounds_of_typed_webhook_delivery at typed_readings.rs:251:9, reports round 42/50 failed. Its child with_encryption_at_rest_the_webhook_still_carries_values panicked at crates/native-webhook/tests/typed_readings.rs:30:10 with OS error 49, AddrNotAvailable, during bind. Continue the queued f3474647 proof and report its result.
+
+## 2026-11-27 07:22 NEXT main-work/webhook-birth-race f3474647
+Verified all 50 rounds passed on the mini. One review finding remains in crates/native-webhook/tests/typed_readings.rs: receiver introduces a hardcoded listener backlog in socket.listen(128). Use the listener API's default or derive the backlog from the fixture's actual connection requirement. Preserve the allocation lock through listen, the concurrent HTTP cases and the requested 50-round proof. Refile the tested replacement.

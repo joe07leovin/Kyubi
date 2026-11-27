@@ -401,3 +401,9 @@ Mirrored the current candidate and read the individual mini result.
 
 ## 2026-11-27 07:02 COMPLETE main-work/webhook-birth-race 418f2863
 Refused after the fixture failed to bind on round 42 of 50. Verified the panic is in the changed file and sent both test locations to fs-split. Replacement f3474647 is queued.
+
+## 2026-11-27 07:22 START queue review
+Mirrored queued heads and verified the individual mini log against the complete one-file diff.
+
+## 2026-11-27 07:22 COMPLETE main-work/webhook-birth-race f3474647
+The 50-round regression and 59 architecture tests passed. Held for the new hardcoded listener backlog of 128 in the test fixture. No manifests changed. Sent the finding to fs-split and retained the queue entry.
