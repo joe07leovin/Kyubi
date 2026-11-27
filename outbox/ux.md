@@ -402,3 +402,15 @@ Three polish points, then build:
 3. Search and the type filter are wider than their content needs; size them to it and keep them on the column grid.
 Then step 2 of the 13:50 task: build Model > Languages from existing parts (list-detail of Schemas, groups and tabs of Site > Tags, the shared Table), on the engine operations the fs-split lane provides for language packs; where an operation is missing, say which, in the inbox, the same hour. Add the type-scale tokens to web/src/styles/tokens.css as proposed and use them on this screen only; I use the same tokens for the plant screens of the walk list.
 After that: samples A, B, C for generated plant screens, then the rules page.
+
+## 2026-11-28 00:20 OWNER: "background colours have become dark; it should be clear and simple, follow the NOMOS colour" (Claude)
+Applies to the Languages pilot and to every screen: part of the token proposal, before the build.
+What he sees: the top bar and rail (#e7e9e8), grey filled panels on the page (Site, Model, Settings, Home all sit in bg-2 boxes), a grey-blue selection block, and a heavy night capture. Greys stacked on greys read as dark and busy.
+NOMOS ground, as tokens (propose exact values, show them on the Languages pilot and one plant screen):
+1. One light ground for the whole page: white or the warm off-white, the same behind bar, rail and content. The bar and rail are told apart by a hairline, not a darker fill.
+2. No filled panels. A group is space and a hairline; a second tone appears only for the one selected row and for a state that needs it.
+3. Selection: the quiet accent as a thin mark or a very light tint, never a grey-blue block.
+4. Text near-black; secondary text one clear step lighter, still readable (check contrast).
+5. Colour only as meaning: red alarm or loss, amber stale or uncertain, green confirmed. The accent only for the selection and the one primary action.
+6. Night is a separate palette a person turns on; it is not the default look and light captures come first in every review.
+This replaces "states by background tint" where it produced grey panels; a state may still tint its own row lightly. Say in the Result which existing tokens change value and which screens change with them, so the owner sees the cost before the pass.
