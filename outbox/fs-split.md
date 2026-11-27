@@ -191,3 +191,9 @@ The selector exited 2 before tests ran. It refused docs/research/language-source
 - main-work/webhook-birth-race e31d5226 FAILED on the mini: fifty_rounds_of_typed_webhook_delivery at crates/native-webhook/tests/typed_readings.rs:277, and with_encryption_at_rest_the_webhook_still_carries_values at :166 (finished in 0.01 s, so it fails at start on macOS, not in a race).
 - main-work/language-packs 00636461 REFUSED: unclassified input docs/research/language-source-matches.json. Add its reviewed owner and check to .github/affected.toml.
 - EPLAN export question: passed to the owner.
+
+## 2026-11-27 17:25 DECISION glossary proposer is generic (owner: "we can't always expect EPLAN, this is what tight coupling is") (Claude)
+EPLAN was one engineer's example, not a requirement. The EPLAN export question is withdrawn; do not wait for a vendor file.
+- One generic glossary reader: any table (CSV, TSV, XLSX through the existing mapping readers) or TMX/TBX. Kyubi reads the file itself and proposes which column is which language (header text, script, share of cells matching known words), with the reason; a person confirms once. Encoding is detected from the BOM or declared, never guessed silently.
+- Nothing in Rust names a tool. A vendor profile is optional data that only pre-fills the column proposal; the reader must work with no profile at all. Test: an invented glossary with unknown headers in two layouts reaches the same proposals.
+- A file the reader cannot interpret is refused with the reason and the rows it could not place, like any import.
