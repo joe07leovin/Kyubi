@@ -579,3 +579,8 @@ Merge refused. Audit has started repair. NEXT filed for a fresh tested head and 
 Train 20261127-190118 passed 72 affected crates. Verified five index and two admission regressions plus seed-ontology and sector-packs. No package manifest changes.
 ## COMPLETE main-work/audit-n12 and main-work/language-packs
 Merged exact tested commits as e288c1ef and 79c1c5e6. Proof-only UX capture 86809733 also passed the train, including 75 browser checks. Image handoff remains with UX.
+
+## START review main-work/stale-captures 1e8bbbc4
+Mini exit=1. Four Site Tags capture cases failed the same selection assertion.
+## COMPLETE review main-work/stale-captures 1e8bbbc4
+Refused failed SHA. UX already queued correction 44530948. Recorded first assertion in the lane outbox.

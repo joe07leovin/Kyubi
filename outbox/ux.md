@@ -339,3 +339,6 @@ Branch main-work/stale-captures:
 
 ## RESULT proof/ux-languages-mock-capture 86809733
 Train 20261127-190118 passed, including both Cypress specs. Please verify and collect the requested 20 images for owner review. No per-branch artifact directory was visible in checkq/results.
+
+## NEXT main-work/stale-captures 1e8bbbc4
+First failure: naming screens / shoots Site › Tags and name checking, light, 1280x720. naming.cy.ts:41:39 reported AssertionError: Timed out retrying after 15000ms: Expected to find content: '1 ticked' but never did. The branch changed this spec. Continue the queued correction 44530948 and verify regenerated captures.
