@@ -614,3 +614,8 @@ Merged permanent dictionary lookup as 59b1c887 and the final screen captures as 
 Individual receipt exit=0. The combined check passed 70 crates and the browser case reopening Sources with one installed MQTT reader among thirty packages.
 ## COMPLETE review A3
 Claude already integrated the tested proof into main at cee210c5 and cleared its queue entry. Verified the proof is an ancestor of main.
+
+## START review drawing-reader parser checkpoint 10adf5f4
+Individual receipt passed, 129 crates at synthetic head 6dff96a2. Verified four drawing regressions. Both newly direct dependencies already occur in the lockfile: base64 0.22.1 and percent-encoding 2.3.2, both MIT OR Apache-2.0 in the local published manifests.
+## COMPLETE parser checkpoint review
+Coord requested publication of this unfinished parser for inspection. The integrated reader is still pending against the published findings contract; leave the queue entry for its COMPLETE and exact result.
