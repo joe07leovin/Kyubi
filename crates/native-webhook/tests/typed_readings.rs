@@ -21,14 +21,18 @@ async fn receiver() -> (
     String,
     tokio::sync::mpsc::UnboundedReceiver<serde_json::Value>,
 ) {
-    // These fixtures run concurrently. Reserve a distinct endpoint before handing
-    // it to the webhook client; the Unix TcpListener bind helper enables SO_REUSEADDR.
-    let socket = tokio::net::TcpSocket::new_v4().unwrap();
-    socket.set_reuseaddr(false).unwrap();
-    socket
-        .bind((std::net::Ipv4Addr::LOCALHOST, 0).into())
-        .unwrap();
-    let listener = socket.listen(128).unwrap();
+    // Concurrent bind(0) calls on Darwin can select the same loopback endpoint.
+    // Serialize allocation through listen; the three HTTP exchanges still run concurrently.
+    static ALLOCATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let listener = {
+        let _guard = ALLOCATE.lock().unwrap();
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.set_reuseaddr(false).unwrap();
+        socket
+            .bind((std::net::Ipv4Addr::LOCALHOST, 0).into())
+            .unwrap();
+        socket.listen(128).unwrap()
+    };
     let url = format!("http://{}/events", listener.local_addr().unwrap());
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(async move {
