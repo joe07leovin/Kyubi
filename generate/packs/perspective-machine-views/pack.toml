@@ -18,7 +18,9 @@ template = "resource.json"
 out = "resource.json"
 
 [values]
+node_path = ""
+
+[integers]
 page_width = 640
 page_height = 480
-node_path = ""
 trend_samples = 64

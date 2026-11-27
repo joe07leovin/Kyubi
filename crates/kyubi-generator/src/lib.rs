@@ -99,6 +99,9 @@ struct PackFile {
     /// changes them in its copy of the pack.
     #[serde(default)]
     values: BTreeMap<String, toml::Value>,
+    /// Typed numeric settings for templates in both strict YAML and TOML.
+    #[serde(default)]
+    integers: BTreeMap<String, i64>,
     /// The grid a pack that reads the `diagram` view draws on.
     #[serde(default)]
     grid: Option<diagram::Grid>,
@@ -190,9 +193,18 @@ impl Pack {
         } else {
             (folder.join("pack.toml"), kyubi_strict::Format::Toml)
         };
-        let declared: PackFile =
+        let mut declared: PackFile =
             kyubi_strict::load(&read(&path)?, format, kyubi_strict::Limits::shipped())
                 .map_err(|e| fail!("{}: {e}", path.display()))?;
+        for (key, number) in declared.integers {
+            if declared
+                .values
+                .insert(key.clone(), toml::Value::Integer(number))
+                .is_some()
+            {
+                return Err(fail!("duplicate pack setting `{key}`"));
+            }
+        }
         if !kyubi_templates::is_identifier(&declared.name, limits.name_chars) {
             return Err(fail!("pack name {:?} is not a plain name", declared.name));
         }
