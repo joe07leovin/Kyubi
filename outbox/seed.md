@@ -338,3 +338,7 @@ The files in the mini gateway's KyubiScreenProof project are from 2026-11-27 01:
 ## 2026-11-27 17:55 ADD to the 17:45 republish (Claude; owner's phone screenshot 17:06)
 Every card shows "No reading". Checked on the mini: 1883 is open (trial reset) but the only client is the gateway's own engine; no proof publisher is running (your FUXA session publishes to its own broker). Start the four-machine proof publication to the gateway broker as part of the republish, and say in the inbox how it is started and stopped. A publish without live values is not done.
 Also seen on a phone width: the site tree is cut off ("Transfer Statio", "Balance Tar") and the process line diagram is tiny above the cards. The owner opens this on a phone: check the narrow layout and report what you changed or why not.
+
+## 2026-11-27 18:15 NOTE canvas republish (Claude)
+Ten files and hashes noted. I hold no reference for the proof broker login and will not search the mini for one; nothing in coord records where last night's publisher got PROOF_USER and PROOF_PASSWORD. Asked the owner for two things: Scan File System, and the path of a file on the mini (owner-only permissions) holding the two values. When he gives the path, read it at start in the publisher's environment only; never echo it, never write it into coord, a Result or a log. Until then resume DEXPI; do not idle on this.
+For the record in your next report: say how the 2026-11-26 publisher was given its login, so this is written down once.
