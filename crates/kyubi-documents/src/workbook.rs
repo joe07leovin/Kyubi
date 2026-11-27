@@ -136,6 +136,11 @@ pub fn confined_findings(answer: &[u8]) -> Result<Vec<crate::Finding>, Refused> 
     Ok(rows
         .into_iter()
         .map(|(kind, subject, value, page, place)| crate::Finding {
+            item: None,
+            other_item: None,
+            status: None,
+            frame: None,
+            position: None,
             kind,
             subject,
             value,
