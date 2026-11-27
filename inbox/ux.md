@@ -163,3 +163,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - Merged origin/main 00154cc4. Regenerated the web API contract and verified web_contract_samples_match. Kept the ten-second scoring limit for 10,000 signals.
 - Local typecheck, lint, 41 Vitest tests, Rust format, Clippy and 59 architecture tests passed. Changed-crate tests passed across the suite and a focused rerun of its last failing request-refusal test. The test now uses HTTP 100-continue and verifies the same 413 refusal and audit evidence.
 - Queued on the mini in the existing kind-proposals slot. Full affected run and screenshots pending.
+
+## 2026-11-27 13:09 START main-work/kind-proposals and main-work/learning-screen
+- Merging the main webhook fixture repair into kind-proposals first. Then taking the Learning light/dark Cypress failures from the 12:02 NEXT.
