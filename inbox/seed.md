@@ -332,3 +332,7 @@ Service operations on mini: from ~/kyubi-seed/.live-15c/fuxa-proof/session-_a38g
 ## Progress | main-work/dexpi-links and shared viewer formatting
 Merged origin/main and incorporated the 19:20 plant-diagram rule into the active scope. Local head aa8afd60: DEXPI preserves source item/endpoint IDs and source status, including duplicate tags. The shared generator now reads display precision, Boolean labels and the level member from site representation data. Perspective desktop/phone and FUXA consume the format; FUXA has native range and state gauges. Regression coverage added; no live claim for these changes.
 Verification dependency: the required idle-cache preflight twice returned "CACHE TRIM REFUSED: Cargo is running; build cache was not trimmed further". Wait for the shared Windows host to be idle; no other lane's job stopped, no mini slot consumed. Outstanding: FUXA freshness and live render, DEXPI proposal/confirmation, paired diagram positions and stable-layout proof. No COMPLETE.
+
+## Seed scheduling decision | dexpi-links, first-live-rule, Grafana
+The 18:00 viewer fixes (including phone width) and the 19:20 layout rule stay on main-work/dexpi-links. Next after its handoff: main-work/first-live-rule, starting with the requested evidence-only M1 audit against main. Grafana follows. No rules work has started.
+The current change adds explicit version-pair filing and checks drawing IDs against their paired model; the consumer and screen proof are unfinished. The mini queue is unchanged.
