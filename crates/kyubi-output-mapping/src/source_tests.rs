@@ -97,15 +97,15 @@ fn shipped_inbound_edge_schemas_read_and_sparkplug_out_proposes_metric_and_templ
     assert_eq!(
         out.line
             .iter()
-            .map(|l| l.field.as_str())
-            .collect::<Vec<_>>(),
-        [
-            "metric.quality",
-            "metric.timestamp",
-            "metric.unit",
-            "metric.value",
-            "template.name"
-        ]
+            .map(|l| (l.part.as_str(), l.field.as_str()))
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([
+            ("kind", "template.name"),
+            ("quality", "metric.quality"),
+            ("time", "metric.timestamp"),
+            ("unit", "metric.unit"),
+            ("value", "metric.value"),
+        ])
     );
     // An outbound contract's file is as before: no direction written, old files read.
     let text = serde_json::to_string(&out).unwrap();
