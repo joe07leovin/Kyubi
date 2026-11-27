@@ -320,3 +320,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 START main-work/webhook-birth-race — reproduced on mini
 - AFFECTED RUN FAILED: base origin/main, 5 crates, head fbedd786
 - Round 11/50 failed. Two concurrent cases reported TCP connect to the same 127.0.0.1:64107, macOS errno 49 (AddrNotAvailable), before an HTTP response. This time the with-births case failed too. Testing exclusive ephemeral listener binding in the fixture. No production timeout or retry change.
+
+## 2026-11-27 START main-work/webhook-birth-race 418f2863 — candidate proof
+- Set the fixture listener to bind without address reuse. Removed the temporary HTTP diagnostics. The diff from main is confined to the typed-reading test file. Same 50-round proof queued; local all-target checks are still running.
