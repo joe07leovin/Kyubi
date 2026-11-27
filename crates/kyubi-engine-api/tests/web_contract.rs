@@ -465,8 +465,8 @@ fn samples() -> serde_json::Value {
             evidence: vec![EvidenceView { id: "drawing".into(), label: "Matches a drawing".into(), needs_shift: false }],
             rows: Page {
                 items: vec![
-                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB10.0".into() }, name: "DUB-PK2-P101-SPD".into(), placed: false, fits: true, place: vec!["Packing 2".into(), "Pump 101".into(), "speed".into()], why: "fits pattern".into(), last: Some("1,482 rpm".into()), at_ms: Some(1_800_000_000_000) },
-                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB90.0".into() }, name: "FLOW_TOTAL_1".into(), placed: false, fits: false, place: vec![], why: "1 parts, not the pattern's".into(), last: None, at_ms: None },
+                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB10.0".into() }, name: "DUB-PK2-P101-SPD".into(), placed: false, fits: true, place: vec!["Packing 2".into(), "Pump 101".into(), "speed".into()], why: "fits pattern".into(), confidence: None, last: Some("1,482 rpm".into()), at_ms: Some(1_800_000_000_000) },
+                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB90.0".into() }, name: "FLOW_TOTAL_1".into(), placed: false, fits: false, place: vec![], why: "1 parts, not the pattern's".into(), confidence: None, last: None, at_ms: None },
                 ],
                 next: Some(Name::new("2").unwrap()),
             },

@@ -415,4 +415,20 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
         3,
         "{sealed:?}"
     );
+    let mut files = vec![dir.path().to_path_buf()];
+    while let Some(at) = files.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                assert!(
+                    !bytes.windows(17).any(|w| w == b"trips above 80 C."),
+                    "{} holds the upload in plaintext",
+                    path.display()
+                );
+            }
+        }
+    }
 }
