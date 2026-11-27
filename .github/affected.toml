@@ -68,7 +68,7 @@ reason = "Language-pack research owns the evidence inventory and its published c
 checks = ["language-survey"]
 
 [[inputs]]
-paths = ["tools/seed_ontology/*", "ontology/*", "context/dictionary/ont-001.toml"]
+paths = ["tools/seed_ontology/*", "ontology/*", "context/dictionary/ont-001.toml", "context/dictionary/languages/*.toml"]
 reason = "Seed reproducibility and hostile-input checks retained from the integrated main gate."
 checks = ["seed-ontology"]
 

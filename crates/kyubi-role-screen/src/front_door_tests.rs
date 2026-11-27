@@ -5719,3 +5719,6 @@ fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searc
         Err(api::Error::NotFound)
     ));
 }
+
+#[path = "front_door_document_search_tests.rs"]
+mod document_search_tests;
