@@ -355,7 +355,7 @@ def project(doc):
     for group in ("equipment_classes", "signal_properties", "units"):
         for row in doc[group]:
             out.extend(["", "[[" + group + "]]"])
-            for field in ("name", "description", "synonyms", "isa_letter", "generic", "code", "display", "measures"):
+            for field in ("name", "description", "synonyms", "isa_letter", "generic", "code", "display", "measures", "id"):
                 if field in row:
                     out.append(field + " = " + dump(row[field]))
                     if group == "signal_properties" and field == "name" and row[field] in roles:
@@ -469,9 +469,13 @@ def outputs():
     print("Final:", {g: len(doc[g]) for g in ("equipment_classes", "signal_properties", "units")})
     for c in conflicts:
         print(c)
-    files = {SEED: json.dumps(doc, ensure_ascii=False, indent=2) + "\n", PACK: project(doc)}
     registry = tomllib.loads((ROOT / "ontology/id-ranges.toml").read_text(encoding="utf8"))
     allocations = dictionary_allocations(registry["packs"], doc["id"], seed.groups)
+    for group, aliases in allocations.items():
+        key = "code" if group == "units" else "name"
+        for row in doc[group]:
+            row["id"] = aliases[row[key]]
+    files = {SEED: json.dumps(doc, ensure_ascii=False, indent=2) + "\n", PACK: project(doc)}
     for tag, rows in seed.localized.items():
         require(re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", tag), "unsafe language filename")
         settings = POLICY["language_profiles"][tag]

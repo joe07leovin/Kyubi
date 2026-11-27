@@ -1,40 +1,15 @@
 // Whole-window Review 3 evidence on the disposable engine and locally served reference.
-import { manyUnsure } from '../../src/test/samples';
+import contract from '../../src/api/contract.json';
 import { en } from '../../src/strings/en';
 import { login, reviewClock } from '../support/disposable';
 
 beforeEach(() => { cy.viewport(1440, 1000); reviewClock(); });
 
 describe('Review 3', () => {
-  // First: the simulator's Sure names are still there (later tests confirm them).
-  it('accepts the Sure names in one step, previewed, with the past fixed from a chosen time', () => {
-    const g = en.model.groups;
+  it('redirects saved Model Names links to Site Tags', () => {
     login('/#/model?tab=naming');
-    cy.get('main select').filter(':visible').last().select('drawing');
-    cy.contains('h3', /^Sure · /);
-    cy.get('section[aria-labelledby="names-sure"] li').should('have.length.at.least', 1);
-    cy.contains('summary', g.historyOptions).click();
-    cy.contains('label', g.fixPast).find('input').check();
-    cy.get(`input[aria-label="${g.fixPastFrom}"]`).type('2020-03-04T05:06');
-    cy.contains('button', /^Accept all /).click();
-    cy.get('[role="dialog"]').should('contain.text', 'correction from').contains('button', en.model.confirm).click();
-    cy.contains(en.model.done);
-    cy.contains('h3', /^Sure · /).should('not.exist');
-  });
-  it('confirms a simulator group through the existing reviewed change path', () => {
-    login('/#/model/naming');
-    cy.get("main select").filter(':visible').last().select('drawing');
-    cy.get('tbody tr').last().contains('button', en.model.correct).click();
-    cy.contains('button', /Confirm this and/).click();
-    cy.get('[role="dialog"]').contains('button', en.model.confirm).click();
-    cy.contains(en.model.done);
-    cy.contains('button', en.model.tabs.plant).click();
-    cy.get('button[aria-label="Select press-1"]').click();
-    cy.contains('td', '°C');
-    cy.contains('p', 'press must have temperature');
-    cy.get('.machine-select').should('have.length', 1);
-    cy.reload();
-    cy.contains('td', '°C');
+    cy.location('hash').should('equal', '#/site?tab=tags');
+    cy.get('.tags-placement table').should('be.visible');
   });
   for (const theme of ['light', 'dark']) {
     for (const screen of ['home', 'site', 'model']) {
@@ -80,34 +55,30 @@ describe('Review 3', () => {
       });
     }
   }
-  it('pages 2,000 naming suggestions within the unchanged one-second bound', () => {
+  it('pages 2,000 site tags within the one-second bound', () => {
     const total = 2000;
-    const page = 100;
-    const budget = 1000;
-    const reply = manyUnsure(total);
+    const limit = 100;
+    const row = contract.tag_pattern.rows.items[0];
     cy.intercept('POST', '/v1/look', (request) => {
-      const body: unknown = request.body;
-      if (typeof body === 'object' && body !== null && 'operation' in body && body.operation === 'unsure') {
-        const answer = reply({ ...body });
-        request.reply({ statusCode: answer.status, body: answer.body });
-      }
-    });
-    login('/#/model/naming');
-    cy.contains('td .mono', 'TT0000');
-    const turns: number[] = [];
-    for (let index = 1; index < total / page; index += 1) {
-      let started = 0;
-      cy.then(() => { started = performance.now(); });
-      cy.contains('button', en.pager.next).click();
-      cy.contains('td .mono', `TT${String(index * page).padStart(4, '0')}`);
-      cy.then(() => {
-        const elapsed = performance.now() - started;
-        turns.push(elapsed);
-        expect(elapsed).to.be.lessThan(budget);
+      const query: unknown = request.body;
+      if (typeof query !== 'object' || query === null || !('operation' in query) || query.operation !== 'tag_pattern') { return; }
+      const offset = Number('after' in query ? query.after : 0);
+      const items = Array.from({ length: limit }, (_, i) => {
+        const name = 'TT' + String(offset + i).padStart(4, '0');
+        return { ...row, name, tag: { ...row.tag, address: name } };
       });
-      cy.get('tbody tr:not(.group-row)').should('have.length', page);
+      request.reply({ body: { ...contract.tag_pattern, total, waiting: total,
+        rows: { items, next: offset + limit < total ? String(offset + limit) : null } } });
+    });
+    login('/#/site?tab=tags');
+    cy.contains('.tags-placement tbody', 'TT0000');
+    for (let offset = limit; offset < total; offset += limit) {
+      let start = 0;
+      cy.then(() => { start = performance.now(); });
+      cy.contains('button', en.pager.next).click();
+      cy.contains('.tags-placement tbody', 'TT' + String(offset).padStart(4, '0'));
+      cy.then(() => { expect(performance.now() - start).to.be.lessThan(1000); });
     }
-    cy.then(() => cy.task('log', `2,000 browser tags: ${String(turns.length)} turns, mean ${String(Math.round(turns.reduce((sum, value) => sum + value, 0) / turns.length))} ms, slowest ${String(Math.round(Math.max(...turns)))} ms`));
   });
 
 });
