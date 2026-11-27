@@ -138,6 +138,20 @@ keeps the label and alternative labels with their provenance. A source with no l
 language contributes nothing: no machine translation, no invented word. The Result states the
 coverage per language (how many of the 150 kinds, 79 meanings and 56 units have a label).
 
+## The term table (owner 2026-11-27)
+How a plant fills a language, the way SCADA engineers already work: everything is written once
+in the base language, and one table per language lists every term (kinds, meanings, units, link
+words, and later whole sentences) with its id, the base-language text and the translation.
+- The table is a view over the language file, nothing else is stored.
+- Each row: translation typed in, or empty. Rows found in public sources arrive pre-filled as
+  proposals with their source; a typed or imported row is the person's and wins.
+- Export and import as a file (CSV and XLSX through the existing mapping readers), keyed by id,
+  so a translator works outside Kyubi. Import is a signed change: unknown ids and over-long
+  text are refused per row with the reason, the rest is applied.
+- The table shows coverage (filled of total) and which outputs use the language.
+- A site's table overrides the pack's; a confirmed site row can be promoted to the pack like
+  any site concept.
+
 ## What breaks, and the test for each
 - Load: 20,000 points, two languages active: naming time and memory against today's, stated.
 - Hostile input: oversized label; a word mapping to two ids; mixed scripts in one name; bidi
