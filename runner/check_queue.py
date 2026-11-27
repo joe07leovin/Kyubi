@@ -156,6 +156,12 @@ def run_train(train):
                                       f"train=train-{stamp} (passed merged with {len(members) - 1} others)\n")
         return
     for branch, sha in members:
+        # A member whose branch moved on while the train ran is not worth a check of its own:
+        # the new head is picked up as pending on the next round.
+        sh(["git", "fetch", "-q", "--prune", REMOTE], cwd=WORK, check=False)
+        if sh(["git", "rev-parse", f"{REMOTE}/{branch}"], cwd=WORK, check=False) != sha:
+            write_result(branch, sha, f"{branch} {sha[:8]} exit=superseded: the branch has a newer commit" + chr(10))
+            continue
         run_one(branch, sha)
 
 
