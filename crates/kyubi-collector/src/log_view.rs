@@ -523,6 +523,8 @@ impl Names {
 
     /// The source's own name for a channel id, the same text a reading shows as its PLC tag.
     pub fn point_of(&self, envelope: &Envelope) -> Option<String> {
+        let view = kyubi_observation_contract::reading_view(envelope).ok()?;
+        let envelope = &*view;
         let channel = self.channel_of(envelope);
         Some(match channel {
             Some(c) => format!("{} {}", c.device.as_str(), crate::adapter_names::name(c)),
@@ -535,6 +537,8 @@ impl Names {
 
     /// The same reading or gap `read` would show, named with the current mapping.
     pub fn latest_of(&self, envelope: &Envelope, policy: InspectionPolicy) -> Option<Latest> {
+        let view = kyubi_observation_contract::reading_view(envelope).ok()?;
+        let envelope = &*view;
         let point = self.point_of(envelope)?;
         let meaning = |channel: Option<&SourceChannel>| {
             channel.and_then(|c| {
@@ -660,6 +664,14 @@ struct Line {
 
 #[derive(Debug, Clone, PartialEq)]
 enum What {
+    Folded {
+        summary: String,
+        received: u64,
+        since: TimestampMs,
+        baseline: SeqId,
+        policy: kyubi_core::Hash32,
+        last: Box<Line>,
+    },
     Reading {
         name: String,
         /// The PLC's own name, for `--tag`.
@@ -768,7 +780,12 @@ impl Line {
                     business::BusinessObservation, business_action_audit::BusinessActionAudit,
                     business_execution::BusinessExecutionRecord,
                 };
-                if let Some(Ok(value)) = envelope.open::<BusinessExecutionRecord>() {
+                if let Some(Ok(value)) = envelope.open::<kyubi_observation_contract::FoldedReadings>() {
+                    Self {id,time:Some(value.until),what:What::Folded {
+                        summary:value.to_string(),received:value.count,since:value.since,baseline:value.baseline,policy:value.policy,
+                        last:Box::new(Self::of(&envelope.opened(Record::RawPayload(value.last)),names,policy)),
+                    }}
+                } else if let Some(Ok(value)) = envelope.open::<BusinessExecutionRecord>() {
                     Self {
                         id,
                         time: Some(value.at()),
@@ -902,6 +919,7 @@ impl Line {
             What::Reading { name, plc, .. } | What::Gap { name, plc, .. } => {
                 name.to_lowercase().contains(&part) || plc.to_lowercase().contains(&part)
             }
+            What::Folded { last, .. } => last.matches_tag(&part),
             What::Other(_) | What::Context(_) | What::Recovery(_) => false,
         }
     }
@@ -909,6 +927,7 @@ impl Line {
     fn name(&self) -> &str {
         match &self.what {
             What::Reading { name, .. } | What::Gap { name, .. } => name,
+            What::Folded { last, .. } => last.name(),
             What::Other(_) | What::Context(_) | What::Recovery(_) => "",
         }
     }
@@ -1330,6 +1349,7 @@ fn write_line_with_words(
                 )
             )
         )?,
+        What::Folded { summary, .. } => writeln!(out, "{:>8}  {time}  {summary}", line.id.get())?,
         What::Other(text) | What::Context(text) | What::Recovery(text) => {
             writeln!(out, "{:>8}  {time}  {text}", line.id.get())?
         }
@@ -1338,6 +1358,26 @@ fn write_line_with_words(
 }
 
 fn json_of_with_words(line: &Line, words: &kyubi_presentation::QualityWords) -> serde_json::Value {
+    if let What::Folded {
+        last,
+        received,
+        since,
+        baseline,
+        policy,
+        summary,
+    } = &line.what
+    {
+        let mut row = json_of_with_words(last, words);
+        if let Some(fields) = row.as_object_mut() {
+            fields.insert("kind".into(), "folded".into());
+            fields.insert("received".into(), (*received).into());
+            fields.insert("since_ms".into(), since.get().into());
+            fields.insert("baseline_record".into(), baseline.get().into());
+            fields.insert("reporting_policy".into(), policy.to_string().into());
+            fields.insert("text".into(), summary.clone().into());
+        }
+        return row;
+    }
     let mut object = serde_json::json!({ "record": line.id.get() });
     let fields = object.as_object_mut();
     let Some(fields) = fields else {
@@ -1388,6 +1428,7 @@ fn json_of_with_words(line: &Line, words: &kyubi_presentation::QualityWords) -> 
             fields.insert("last_seen_ms".to_owned(), last_seen.get().into());
             fields.insert("last_seen".to_owned(), time_text(*last_seen).into());
         }
+        What::Folded { .. } => {} // handled above with the exact latest reading's fields
         What::Other(text) | What::Recovery(text) => {
             fields.insert("kind".to_owned(), "other".into());
             fields.insert("text".to_owned(), text.clone().into());
@@ -1492,6 +1533,29 @@ mod tests {
         })
     }
 
+    #[test]
+    fn reporting_receipts_are_structured_and_searchable_without_becoming_history_readings() {
+        let Record::RawPayload(last) = reading("Tank.Level", 10.0, 2000, Some(QualityClass::Good))
+        else {
+            panic!("fixture")
+        };
+        let receipt = kyubi_observation_contract::testing::receipt(last, 27);
+        let row = Envelope::seal(
+            SeqId::new(4).unwrap(),
+            kyubi_core::Hash32::from_bytes([0; 32]),
+            Record::of(&receipt).unwrap(),
+        );
+        let line = Line::of(&row, &Names::default(), InspectionPolicy::default());
+        assert!(line.matches_tag("Tank.Level"));
+        let value = json_of_with_words(&line, &kyubi_presentation::QualityWords::default());
+        assert_eq!(value["kind"], "folded");
+        assert_eq!(value["received"], 27);
+        assert_eq!(value["value"], 10.0);
+        assert_eq!(value["record"], 4);
+        assert_eq!(value["time_ms"], 2000);
+        assert_eq!(value["baseline_record"], 1);
+        assert!(value["text"].as_str().unwrap().contains("unchanged x27"));
+    }
     #[test]
     fn a_not_recoverable_link_is_not_labelled_recovered() {
         use kyubi_core::RecordRef;

@@ -152,6 +152,10 @@ pub enum Retention {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoragePolicy {
+    /// Positive storage compression level; captured from the owned deployment defaults.
+    #[serde(default = "default_compression_level")]
+    pub compression_level: std::num::NonZeroU32,
+
     /// Optional sealed-log retention target. Absent on existing sites.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retention: Option<Retention>,
@@ -172,6 +176,9 @@ pub struct StoragePolicy {
     pub reader_chunk_bytes: NonZeroUsize,
     /// replay queue; items, bytes, character cells or RGB according to the field.
     pub replay_queue: NonZeroUsize,
+}
+fn default_compression_level() -> std::num::NonZeroU32 {
+    StoragePolicy::default().compression_level
 }
 /// Host-owned ingress deployment policy; captured once at the boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,15 +1,16 @@
 # KYUBI — what I want
 
 ## The product
-Kyubi reads data from PLCs and business systems (CMMS/ERP), seals every
-reading into a local tamper-evident log, and delivers it to other systems (MQTT,
+Kyubi reads data from PLCs and business systems (CMMS/ERP), accounts for every
+received message in a local tamper-evident log, and delivers it to other systems (MQTT,
 Sparkplug and Kafka today, more as installed packages).
 On top of that it adds context (assets, meaning, documents, tickets) and lets
 people send approved writes back to devices/business systems, confirmed by
 reading the value back.
 
 ## Working now
-- Sealed local log (WAL), verify/read/export
+- Sealed local log (WAL), verify/read/export; configured report-by-exception with durable
+  counts and exact latest observations, bounded compressed blocks before encryption; old logs read
 - Shared core is adapter-agnostic (guard test); publishing is named Kokonoe
 - One adapter path: every adapter is an installed package, configured, started, browsed,
   set up and reloaded the same way (OPC UA, PLC4X/Modbus proven); kyubi-bin knows no protocol

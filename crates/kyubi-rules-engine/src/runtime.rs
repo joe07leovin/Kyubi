@@ -1182,6 +1182,8 @@ impl Engine {
                 }
                 hash = *envelope.hash();
                 seq = envelope.id().get();
+                let envelope = kyubi_observation_contract::into_reading_view(envelope)
+                    .map_err(|_| Error::Evidence("invalid folded observation".into()))?;
                 merged.push((log.clone(), envelope));
             }
             if seq != *target {
@@ -3686,5 +3688,28 @@ mod transaction_tests {
         let large = time(100_000);
         // A copy would cost about 100 times more; allow scheduling noise, not growth.
         assert!(large < small * 8, "window x100: {small:?} -> {large:?}");
+    }
+    #[test]
+    fn reporting_receipts_refresh_rules_with_exact_observation_evidence() {
+        let log = raw_log();
+        let mut chain = Chain::new(log.clone());
+        let mut world = World::default();
+        let first = chain.append(reading(1000)).unwrap();
+        world.apply(&log, &first, 1000, &policy()).unwrap();
+        let Record::RawPayload(last) = reading(2000) else {
+            panic!("fixture")
+        };
+        let channel = last.channel.id().to_string();
+        let receipt = kyubi_observation_contract::testing::receipt(last, 25);
+        let row = chain.append(Record::of(&receipt).unwrap()).unwrap();
+        world.apply(&log, &row, 2000, &policy()).unwrap();
+        let history = world.histories.get(&channel).unwrap();
+        assert_eq!(
+            history.readings().len(),
+            2,
+            "one actual last observation, no invented intermediate samples"
+        );
+        assert_eq!(history.readings().last().unwrap().wall, 2000);
+        assert_eq!(world.reading_times[&log][&row.id().get()].2, 2000);
     }
 }

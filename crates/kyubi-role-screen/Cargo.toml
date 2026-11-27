@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-observation-contract.workspace = true
 kyubi-collector.workspace = true
 kyubi-output-mapping.workspace = true
 kyubi-credentials.workspace = true
@@ -52,6 +53,7 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync
 tokio-util.workspace = true
 
 [dev-dependencies]
+kyubi-observation-contract = {workspace=true, features=["test-support"]}
 kyubi-collector = { workspace = true, features = ["test-support"] }
 kyubi-base = { path = "../kyubi-base", features = ["test-support"] }
 kyubi-security.workspace = true

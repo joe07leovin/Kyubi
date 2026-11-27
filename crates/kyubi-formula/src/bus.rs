@@ -99,7 +99,15 @@ impl kyubi_engine::Engine for FormulaEngine {
     fn subscribe(&self) -> Subscription {
         Subscription {
             logs: BTreeSet::from([LogKind::Raw]),
-            kinds: BTreeSet::from(["RawPayload".to_owned(), "DataGap".to_owned()]),
+            kinds: ["RawPayload", "DataGap"]
+                .into_iter()
+                .chain(
+                    <kyubi_observation_contract::FoldedReadings as kyubi_core::RecordKind>::NAMES
+                        .iter()
+                        .copied(),
+                )
+                .map(str::to_owned)
+                .collect(),
             owners: BTreeSet::from(["kyubi-business".to_owned()]),
         }
     }

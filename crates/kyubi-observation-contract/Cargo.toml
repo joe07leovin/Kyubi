@@ -1,0 +1,19 @@
+[package]
+name = "kyubi-observation-contract"
+description = "Protocol-neutral durable folded-input accounting and latest-observation contract. Built on kyubi-core only; no collector, storage, transport or provider."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+test-support = ["kyubi-core/test-support"]
+
+[dependencies]
+kyubi-core.workspace = true
+
+[dev-dependencies]
+kyubi-core = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

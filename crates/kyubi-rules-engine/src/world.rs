@@ -179,6 +179,9 @@ impl World {
         now: i64,
         policy: &crate::plan::Policy,
     ) -> Result<(), crate::runtime::Error> {
+        let view = kyubi_observation_contract::reading_view(envelope)
+            .map_err(|_| crate::runtime::Error::Evidence("invalid folded observation".into()))?;
+        let envelope = &*view;
         self.merged = self
             .merged
             .checked_add(1)
