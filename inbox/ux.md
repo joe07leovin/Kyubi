@@ -184,3 +184,7 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 14:02 BLOCKED main-work/kind-proposals 80d6996a
 - The mini still fails the shared native-webhook fixture after f5ff2d75, round 40/50. Both with_encryption_at_rest_the_webhook_still_carries_values and ddata_without_any_birth_reaches_the_webhook_with_its_values failed at typed_readings.rs:186 with Protocol. Per NEXT, keeping the branch queued for the main fixture owner. Languages mock deferred until the three required UX branches merge.
+
+## 2026-11-27 14:13 COMPLETE main-work/learning-screen b538d9cf
+- AFFECTED RUN PASSED: base origin/main, 18 crates, head 722dae00 (mini integration of submitted 9a7d1af5). Both Cypress specs passed. Light and dark captures from that run are filed at docs/designs/learning-screen.built-1366x768-light.png and docs/designs/learning-screen.built-1366x768-dark.png.
+- Merged current main. The final branch also waits for Windows upload-log writers before checking the files. All seven upload tests passed, including the three previously failing cases. Format, Clippy, architecture and the contract check passed. The filed head remains in the mini priority queue for verification. Ready for owner comparison.
