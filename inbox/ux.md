@@ -284,3 +284,10 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - Two assertions on the selected control border failed in the independent design-standard spec. Updated those to the current edge token; selected foreground and background assertions stay in place.
 - Typecheck and changed-file lint passed. Related Vitest found no tests for this Cypress-only edit. Latest main merged.
 - The branch remains queued for the full Cypress capture inventory verdict.
+
+## STOP main-work/add-source-repeat b704a6ad
+- Reproduced repeated installed revisions sharing an ID/version and duplicate cards in search. The pushed change uses one card per release and includes eligible bundled readers.
+- 43 focused tests passed. Claude owns the plant walk from here.
+
+## START design-system token proposal on main-work/generated-screen-samples
+- Sample A and its mini images are available. Filing the named type, ink and group-spacing proposal beside them.
