@@ -13,13 +13,14 @@ const BUILT = new Set(['plant', 'schemas', 'drawings']);
 
 export function ModelScreen() {
   const [tab, setTab] = useUrlState('tab', window.location.hash.split('?')[0]?.endsWith('/naming') === true ? 'naming' : 'plant');
+  const [openedDocument] = useUrlState('document');
   const waiting = useWaitingTagCount();
   useEffect(() => {
     if (tab === 'naming') { window.location.replace('#/site?tab=tags'); }
   }, [tab]);
   const tabs = Object.entries(m.tabs).filter(([id]) => BUILT.has(id)).map(([id, label]) => ({ id, label }));
   return <>
-    <ScreenHeader title={m.title} actions={waiting !== undefined && waiting > 0 ? <a href="#/site?tab=tags">{en.tags.waiting(waiting)}</a> : undefined} />
+    <ScreenHeader title={m.title} actions={(tab !== 'drawings' || openedDocument === '') && waiting !== undefined && waiting > 0 ? <a href="#/site?tab=tags">{en.tags.waiting(waiting)}</a> : undefined} />
     <TabPanel placement="page" label={m.sections} tabs={tabs} selected={tab} onSelect={setTab}>
       {tab === 'schemas' ? <Schemas /> : tab === 'drawings' ? <Drawings /> : <Plant />}
     </TabPanel>

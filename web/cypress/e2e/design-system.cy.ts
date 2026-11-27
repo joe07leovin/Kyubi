@@ -329,7 +329,7 @@ describe('design-system gate', () => {
       login('/#/');
       if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); }
       for (const route of ['#/', '#/site', '#/model', '#/site?tab=tags', '#/learning']) {
-        cy.get(`nav a[href="${route === '#/site?tab=tags' ? '#/site' : route}"]`).click();
+        cy.get(`nav.rail a[href="${route === '#/site?tab=tags' ? '#/site' : route}"]`).click();
         if (route === '#/site?tab=tags') { cy.contains('.page-tabs button', /^Tags/).click(); }
         cy.get('h1').should('be.visible');
         cy.get('main').find('.btn:visible').should('have.length', route === '#/model' ? 0 : 1);
