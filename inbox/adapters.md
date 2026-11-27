@@ -186,3 +186,6 @@ The 16:25 contract puts item, other_item, status, frame and position in seed's m
 Drawing-reader progress, local 10adf5f4. While the shared Finding contract is pending, implemented graph page decoding on kyubi-names XML, site-configured cumulative bounds for compressed pages, cell identity validation and iterative parent-cycle refusal. Added four regression tests, including 100,000 cells and plain/compressed equivalence. Formatting passed. Local documents tests, Clippy and architecture are in progress. No mini slot requested for this partial branch.
 
 Drawing parser checkpoint 10adf5f4 passed all 47 kyubi-documents tests (including four drawing regressions), all 59 architecture tests, formatting and all-target Clippy with warnings denied. Selector preview accepted all seven changed files. The branch is local pending the seed contract; no mini AFFECTED RUN or end-to-end filing claim.
+
+## 2026-11-27 22:29 BLOCKED main-work/drawing-reader 10adf5f4
+Pushed the unfinished parser for review and added its mini queue entry. Waiting for origin/main-work/findings-contract; will build directly on that branch as instructed.
