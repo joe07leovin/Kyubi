@@ -368,11 +368,30 @@ def project(doc):
     return "\n".join(out) + "\n"
 
 
+def check_registry_history(previous, current):
+    """A sealed number keeps its meaning even after its alias leaves the live dictionary."""
+    owners = {pack["dictionary"]: pack for pack in current}
+    for old in previous:
+        owner = old["dictionary"]
+        require(owner in owners, f"lost published dictionary: {owner}")
+        pack = owners[owner]
+        retired = {record["id"]: record["replaced_by"] for record in pack.get("retired", [])}
+        for record in old.get("retired", []):
+            require(retired.get(record["id"]) == record["replaced_by"],
+                    f"changed retirement: {owner} {record['id']}")
+        for group, aliases in old["entries"].items():
+            for alias, number in aliases.items():
+                require(number in retired or pack["entries"].get(group, {}).get(alias) == number,
+                        f"lost or reassigned ID: {owner} {number} ({alias})")
+
+
 def dictionary_allocations(packs, dictionary, vocabulary):
     """Check global ownership before resolving this dictionary's legacy names."""
     blocks = []
     owners = set()
-    allocated = set()
+    live = {}
+    retired = {}
+    promotions = {}
     selected = None
     for pack in packs:
         owner = pack["dictionary"]
@@ -388,10 +407,30 @@ def dictionary_allocations(packs, dictionary, vocabulary):
             for alias, number in names.items():
                 require(type(number) is int and first <= number <= last,
                         f"ID outside {owner}: {alias}")
-                require(number not in allocated, f"duplicate concept ID: {number}")
-                allocated.add(number)
+                require(number not in live, f"duplicate concept ID: {number}")
+                live[number] = owner
+        for record in pack.get("retired", []):
+            number, target = record["id"], record["replaced_by"]
+            require(type(number) is int and first <= number <= last, f"retired ID outside {owner}")
+            require(type(target) is int and target > 0, f"invalid replacement for {number}")
+            require(number not in retired, f"duplicate retired ID: {number}")
+            retired[number] = (owner, target)
+        for record in pack.get("promotions", []):
+            number, source = record["id"], record["promoted_from"]
+            require(type(number) is int and first <= number <= last, f"promoted ID outside {owner}")
+            require(type(source) is int and source > 0, f"invalid promotion source for {number}")
+            require(source not in promotions, f"duplicate promotion source: {source}")
+            promotions[source] = number
         if owner == dictionary:
             selected = pack["entries"]
+    for number, (owner, target) in retired.items():
+        require(number not in live, f"retired ID still live: {number}")
+        require(target in live, f"replacement must be live: {target}")
+        if live[target] != owner:
+            require(promotions.get(number) == target, f"missing promotion from {number} to {target}")
+    for source, target in promotions.items():
+        require(source in retired and target in live and retired[source][1] == target
+                and retired[source][0] != live[target], f"invalid promotion from {source} to {target}")
     require(selected is not None, f"missing ID block: {dictionary}")
     for axis, names in vocabulary.items():
         require(set(selected.get(axis, {})) == set(names),
