@@ -349,3 +349,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base origin/main, 1 crates, head 7be18928
 - Round 27/50, with_encryption_at_rest_the_webhook_still_carries_values, typed_readings.rs:32:10: bind returned OS error 49, AddrNotAvailable. This disproves the hypothesis that locking through first accept suffices.
 - Candidate 11aa4521 allocates one listener per fresh test process, before any test client can connect. Each delivery gets its own HTTP path and body list. Uses the listener API default backlog and the same 50 fresh processes with concurrent cases. Queued for proof.
+
+## 2026-11-27 COMPLETE main-work/webhook-birth-race 11aa4521
+- AFFECTED RUN PASSED: base origin/main, 128 crates, head 11aa4521
+- Mini log: test fifty_rounds_of_typed_webhook_delivery ... ok. All 50 fresh processes passed with the three concurrent cases, including encrypted readings. The run finished in 18.2 minutes.
+- Windows formatting, Clippy with warnings denied, all native-webhook tests including the 50-round proof, and all 59 architecture tests passed. Verified that the candidate includes current main. The shared fixture binds one listener per process and routes each delivery to its own body list.
