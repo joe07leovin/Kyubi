@@ -560,3 +560,12 @@ Mirrored queued heads and verified both individual mini results and the correspo
 
 ## 2026-11-27 18:23 COMPLETE observed audit N16 and laptop cache cap
 Claude merged tested N16 c61976b3 as 3559e11e and tested cache cap a27fc52a as f9901104. The N16 two-crate run passed. The cache run selected and passed the 20-test target-cache suite, including the previously failing cleanup assertion. Both queue entries were already cleared. Claude owns the queued integration proof for Site Tags polish.
+
+## 2026-11-27 18:43 START queue review
+Verified the Site Tags integration, kind-proposals pass and mock capture refusal.
+
+## 2026-11-27 18:43 COMPLETE observed Site Tags polish efbae441
+Claude landed the exact passing proof commit and cleared its queue entry.
+
+## 2026-11-27 18:43 COMPLETE kind-proposals c955c4b3 and mock capture ff247c9e
+Held kind proposals after code review found that the simulator validates SetKind using a hardcoded five-item list. No manifest changes. The webhook and browser checks passed. The screenshot-only mock was refused before tests for an unclassified HTML input. Sent both findings to UX.

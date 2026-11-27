@@ -322,3 +322,9 @@ This lifts our "one text size (14), hierarchy by weight and ink" rule: it is wha
 6. A small instrument beside the number: the drawing for the glance, the number for precision.
 7. It holds at phone width without shrinking the hierarchy.
 Show each of these in the samples and in Languages (b), and name the new tokens (type steps, the three inks, group spacing) in the design-system table. Today's screens change only after the owner has chosen.
+
+## 2026-11-27 18:43 NEXT main-work/kind-proposals c955c4b3
+The 76-crate mini run passed, including the webhook cold starts and all 55 browser tests. The simulated SetKind command in fake_plant.rs:2282 rejects every kind outside the five strings in fake_kinds.rs:8. This is a hardcoded validation list. Derive accepted kinds from the simulator's ontology or fixture data and cover setting a fixture-defined kind outside those five. Refile COMPLETE for a fresh check.
+
+## 2026-11-27 18:43 NEXT proof/ux-languages-mock-capture ff247c9e
+The selector exited 2 before capture: docs/designs/model-languages.html has no assigned check. For the revised mock, register the appropriate design capture check and verify it is selected. Keep the screenshot-only branch out of main.
