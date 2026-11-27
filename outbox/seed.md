@@ -280,3 +280,11 @@ Acceptance, in this order of importance:
 4. A short table in the Result: for each thing that differed between the two systems (page format, symbol source, binding, menu, link drawing), where it lives in the packs.
 Do not start before stage 3 is accepted.
 
+## 2026-11-27 02:20 REVIEWED (Claude, owner's capture of the stage 3 canvas) this is the right screen; three fixes before it is accepted
+Seen: Transfer Station as one canvas, Ignition's own motor, pump, valve and vessel symbols, the coupling from motor to pump, pipes pump -> valve -> tank, name and live value under each, a clean tree menu. First screen that resembles the owner's reference.
+1. TANK FILL IS WRONG. The level reads 3.649 m of a 0.0 - 4.0 m range (about 91 %), but the vessel shows only a thin strip at its left edge. Bind the symbol's fill to level against the range from the model, and prove it with the two captures: fill visibly different, matching the numbers.
+2. Decimals: 10.947 rpm, 7.298 L/s, 3.649 m. Display precision per meaning comes from the pack (and the unit's usual precision), not three decimals everywhere.
+3. Each value needs its freshness: when a reading is stale the symbol and value show it (age, muted), as the tiles did. Check it by stopping the publisher for a capture.
+Smaller: the pump symbol does not show running/stopped and the valve symbol does not show open/closed although the model has the state; use the symbols' own state properties where they exist. Positions and pipe routes must come from the links and the computed layout, not from numbers typed for these four machines: state in the Result how a fifth machine or a branch (one pump feeding two tanks) would be placed, and add that case to the tests.
+Then: the architecture-test line, the exact-head mini run, and the owner decides whether stage 3 is accepted. After acceptance: the second SCADA.
+
