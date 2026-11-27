@@ -45,5 +45,9 @@ Owner: the reviewer fixes this list; the builders keep their lanes.
 | D3 | Site > Kept | One-at-a-time dropdown to add signals; chips run off the edge; lines without a legend. |
 | D4 | All | One text size and weight for names, values, labels and notes. |
 
+## Fixed
+- A1, A2 in code: main-work/shell-calls (6d7bdf0a). The door tells the page its per-caller limit (screens.calls_at_once), the page queues behind it, and an operation the engine lacks is asked once. Not yet on the plant: needs the next update and a walk.
+- A1 on the plant only: per_caller raised from 4 to 16 on 2026-11-27 20:00; a second walk showed no refused call.
+
 ## Order
 A1, A2 (every page), A3, then A4 to A6 (install and upgrade), B1 (the reason the plant looks empty), A7 to A9, then C and D with the new design rules.
