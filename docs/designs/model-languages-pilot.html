@@ -105,9 +105,30 @@ body { margin: 0; }
 .ky button,.ky input,.ky select{font:inherit}.ky button{cursor:pointer}.ky .lang{display:block;width:100%;text-align:left;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--edge-2)}
 .ky .lang.active{background:var(--sel-bg)}.ky .filters,.actions,.fields{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.filters{margin:14px 0}.ky .term input{width:100%}
 .ky .term fieldset{margin:0;padding:0;border:0}.ky .term input[type=radio]{width:auto}.ky button[aria-pressed=true]{font-weight:700;text-decoration:underline}.ky .btn{white-space:normal}.extra{padding:24px;font:16px/1.5 system-ui;background:#ebedea;color:#26312f}.extra h2{margin:0}.extra section{display:inline-block;vertical-align:top;margin-right:40px}
-.ky .notes{display:none}.ky.pilot .workspace{grid-template-columns:minmax(155px,19%) minmax(0,1fr) minmax(144px,15%);gap:26px}.ky.pilot .notes{display:block;color:var(--fg-2);border-left:1px solid var(--edge-2);padding-left:12px}.notes p{margin:14px 0}.ky.pilot .coverage{font:350 44px/1 Jost,sans-serif;color:var(--fg-1);text-align:right}.ky.pilot .coverage small{font-size:12px}.ky.pilot .meter{width:48px;height:6px;accent-color:var(--fg-2)}.ky:not(.pilot) .meter{display:none}
-.ky.pilot .active strong,.ky.pilot .actions button{color:var(--blued)}.ky.pilot .unavailable{color:var(--outline)}.ky.pilot .lang{padding:15px 8px}.ky.pilot .groupname{margin-top:20px}.ky.pilot .btn,.ky.pilot select,.ky.pilot input:not([type=radio]){min-height:44px}.ky.pilot .needs:before{content:'●';font-size:10px;color:var(--gilt);margin-right:6px}.ky.pilot .packlist{background:var(--bg-2)}.ky.pilot h2{font-size:22px}.ky .coverage small{display:inline}
-@media(max-width:950px){.ky,.ky.pilot{display:block}.ky .rail,.ky .place,.ky .tools .live,.ky .tools .mono,.ky .tabs>span{display:none}.ky .bar{height:48px}.ky main{padding:14px}.ky .workspace,.ky.pilot .workspace{grid-template-columns:minmax(0,1fr)}.ky .term{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}.ky .term>:last-child{grid-column:1/-1}.ky .head{flex-wrap:wrap}.ky .packlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ky .lang .line{align-items:start;flex-direction:column}.ky.pilot .coverage{align-self:end}.ky.pilot .notes{margin-top:20px}}
+.ky .notes{display:none}
+.ky.pilot .workspace{grid-template-columns:206px minmax(0,1fr);gap:24px}
+.ky.pilot .workspace:has(.lang:nth-child(11)){grid-template-columns:350px minmax(0,1fr)}
+.packlist:has(.lang:nth-child(11)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ky.pilot .lang{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 6px;height:56px;padding:4px 8px;font:600 14px Jost,sans-serif;text-decoration:none}
+.ky.pilot .coverage{font:350 22px/1 Jost,sans-serif;text-align:right}
+.ky.pilot .lang small,.ky.pilot .term small{font:400 12px/1.25 Jost,sans-serif;margin:0}
+.ky.pilot .meter{width:42px;height:5px;justify-self:end;accent-color:var(--fg-2)}
+.ky.pilot h2{font-size:22px}.ky.pilot #fallback{margin:2px 0 12px}
+.review{--cols:minmax(155px,.95fr) minmax(176px,1.2fr) minmax(105px,1.25fr) 104px;min-width:0}
+.ky.pilot .toolbar,.ky.pilot .term,.ky.pilot .columns{display:grid;grid-template-columns:var(--cols);gap:8px;align-items:center}
+.ky.pilot .toolbar{padding-bottom:8px;border-bottom:1px solid var(--edge-2)}
+.ky.pilot .filters,.ky.pilot .io,.ky.pilot .actions,.ky.pilot .choices{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;margin:0}
+.ky.pilot .io,.ky.pilot .actions{justify-content:flex-end}
+.review button,.ky.pilot .review select,.ky.pilot .review input{font:400 12px/1.3 Jost,sans-serif}
+.review button{color:inherit;background:var(--bg-1);border:1px solid var(--edge-2);border-radius:4px;padding:4px 6px}
+.review .filters button,.review .io button,.review .edit{border:0;background:transparent}
+.review .filters button[aria-pressed=true]{box-shadow:inset 0 -2px var(--blued);text-decoration:none}
+.ky.pilot .columns{padding:8px 0;color:var(--fg-2);font-size:12px}.columns span:last-child{text-align:right}
+.ky.pilot .term{padding:6px 0;font-size:14px}.term .evidence{font-size:12px}.term .edit{margin-left:6px;text-decoration:underline}
+.ky.pilot .groupname{margin:6px 0 0;padding:5px 0}.ky.pilot .needs:before{content:'●';color:var(--gilt);margin-right:5px}
+@media(max-width:1100px){.ky.pilot{display:block}.ky .rail,.ky .place,.ky .tools .live,.ky .tools .mono,.ky .tabs>span{display:none}}
+@media(max-width:950px){.ky.pilot .workspace,.ky.pilot .workspace:has(.lang:nth-child(11)){grid-template-columns:1fr}.ky .packlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.ky main{padding:12px}.ky.pilot .toolbar,.ky.pilot .term{grid-template-columns:minmax(90px,.8fr) minmax(0,1.5fr)}.ky.pilot .toolbar .filters{grid-column:1/-1}.ky.pilot .toolbar .io{grid-column:1/-1}.ky.pilot .columns{display:none}.ky.pilot .term>:last-child{grid-column:2}.ky.pilot .term .evidence{grid-column:1/-1}.ky.pilot .review button{min-height:36px}.ky.pilot .lang{height:56px}}
 </style>
 </head>
 <body>
@@ -134,11 +155,11 @@ body { margin: 0; }
 
 <main id="terms"><div class="workspace"><aside><div class="head"><h1>Languages</h1><button id="add" class="btn sec">Add language</button></div>
 <form id="addform" hidden><label>Language tag <input required placeholder="es-ES" name="tag"></label><button>Add</button></form><div class="packlist" id="packs"></div></aside>
-<section><div class="head"><h2 id="selected"></h2><div class="fields"><button id="export" class="btn ter">Export table</button><label>Import table <input id="import" type="file" accept=".json" style="width:95px"></label></div></div>
-<p id="fallback"></p><div class="filters" id="filters"><button class="btn sec" aria-pressed="true">To review</button><button class="btn sec">Accepted</button><button class="btn sec">All</button></div>
-<div class="fields"><label>Search <input id="search" type="search"></label><label>Type <select id="type"><option>All types</option><option>Kind</option><option>Meaning</option><option>Unit</option><option>Link word</option></select></label></div><div id="rows"></div><p role="status" id="notice"></p></section>
-<aside class="notes"><h2>Design notes</h2><p>Large light counts lead; quieter labels and small units follow.</p><p>Accent marks selection and commands. Strong ink carries counts; grey marks unavailable wording.</p><p>One amber mark draws attention to a conflict.</p><p>Coverage counts share a right edge.</p><p>Space separates review groups; hairlines separate terms.</p><p>A small meter gives the proportion beside the precise count.</p><p>On phones the groups stack; counts retain their size and controls keep a 44 px target.</p></aside></div></main></div>
-<aside class="extra"><h2>On the other two screens</h2><section><h3>Site › Tags</h3><p>PLC-01 · source tags in de-CH (78%) and en (22%)</p></section><section><h3>What goes into this output</h3><label>Maintenance display · label language <select><option>pt-PT</option><option>pt-BR</option><option>en</option></select></label><p>5 labels have no pt-PT wording. <a href="#terms">Review terms</a></p></section></aside>
+<section class="review"><h2 id="selected"></h2><p id="fallback"></p>
+<div class="toolbar"><div class="filters" id="filters" aria-label="Review state"><button aria-pressed="true">To review</button><button aria-pressed="false">Accepted</button><button aria-pressed="false">All</button></div>
+<input id="search" type="search" aria-label="Search terms" placeholder="Search terms"><select id="type" aria-label="Term type"><option>All types</option><option>Kind</option><option>Meaning</option><option>Unit</option><option>Link word</option></select>
+<div class="io"><button id="export">Export</button><button id="choose">Import</button><input hidden id="import" type="file" accept=".json"></div></div>
+<div class="columns"><span>Term</span><span>Wording</span><span>Evidence</span><span>Actions</span></div><div id="rows"></div><p role="status" id="notice"></p></section></div></main></div>
 <script>
 const el=id=>document.getElementById(id);
 const tags={'en':'Operator display','pt-PT':'Maintenance display','pt-BR':'Workshop export','de-CH':'Source tags'};
@@ -165,8 +186,9 @@ function approve(row,word){if(!word.trim())return;row.word=word.trim();row.state
 function render(){const list=entries(tag);el('packs').replaceChildren();for(const [t,use] of Object.entries(tags)){
  const accepted=entries(t).filter(r=>r.state==='Accepted').length,total=entries(t).length;
  const b=button('',()=>{tag=t;render()});b.className='lang'+(tag===t?' active':'');b.setAttribute('aria-pressed',String(tag===t));
- const line=node('div','','line'),stat=node('span',String(accepted),'coverage');stat.append(node('small',' / '+total));line.append(node('strong',t),stat);
- const m=node('progress','','meter');m.max=total;m.value=accepted;m.setAttribute('aria-label','Accepted terms');b.append(line,m,node('small',use));el('packs').append(b)}
+ const stat=node('span',accepted+' of '+total,'coverage');
+ const m=node('progress','','meter');m.max=total;m.value=accepted;m.setAttribute('aria-label','Accepted terms');
+ b.append(node('strong',t),stat,node('small',use),m);el('packs').append(b)}
  el('selected').textContent=new Intl.DisplayNames(['en'],{type:'language'}).of(tag)+' · '+tag;
  el('fallback').textContent='Label lookup · '+[...new Set([tag,tag.split('-')[0],'en'])].join(' → ');
  const shown=list.filter(r=>(filter==='All'||(filter==='Accepted'?r.state==='Accepted':!['Accepted','Refused'].includes(r.state)))&&(el('type').value==='All types'||r.type===el('type').value)&&[r.id,r.name,r.word].join(' ').toLowerCase().includes(el('search').value.toLowerCase()));
@@ -175,18 +197,26 @@ function render(){const list=entries(tag);el('packs').replaceChildren();for(cons
  const rows=shown.filter(r=>r.state===group);if(!rows.length)continue;
  const head=node('div','','groupname');head.append(node('h3',group+' · '+rows.length,group==='Unknown'?'needs':''));
  if(['Likely','Sure'].includes(group))head.append(button('Accept all '+rows.length+' '+group.toLowerCase(),()=>rows.forEach(r=>approve(r,r.word)),group==='Sure'?'pri':'sec'));out.append(head);
- for(const r of rows){const line=node('div','','term'),name=node('strong',r.name);name.append(node('small',r.type+' · '+r.id,'mono'));const edit=node('div'),why=node('div',r.why);
- if(['Accepted','Refused'].includes(group)){edit.append(node('strong',r.word||'—',group==='Refused'?'unavailable':''))}
- else {const input=node('input');input.value=r.word;input.setAttribute('aria-label','Site wording for '+r.name);
- if(group==='Unknown'&&tag==='pt-PT'){const choices=node('fieldset');choices.append(node('legend','Choose wording'));for(const w of ['Variador','Acionamento','Other wording']){const label=node('label'),radio=node('input');radio.type='radio';radio.name='choice-'+r.id;radio.onchange=()=>{input.value=w==='Other wording'?'':w;input.focus()};label.append(radio,document.createTextNode(w));choices.append(label)}edit.append(choices)}
- edit.append(input);const actions=node('div','','actions');actions.append(button('Accept',()=>approve(r,input.value),'ter'),button('Refuse',()=>{r.state='Refused';r.why='Refused by site engineer · this review session';render()},'ter'));why.append(actions)}
- line.append(name,edit,why);out.append(line)}}
+ for(const r of rows){const line=node('div','','term'),name=node('strong',r.name);name.append(node('small',r.type+' · '+r.id,'mono'));const edit=node('div'),why=node('div',r.why,'evidence'),actions=node('div','','actions');
+ if(['Accepted','Refused'].includes(group)){edit.append(node('span',r.word||'—'))}
+ else {
+ let wording=r.word;
+ const accept=button('Accept',()=>approve(r,wording));accept.disabled=!wording.trim();
+ const change=value=>{wording=value;accept.disabled=!value.trim()};
+ function openEditor(value){const input=node('input');input.value=value;input.setAttribute('aria-label','Site wording for '+r.name);input.oninput=()=>change(input.value);edit.replaceChildren(input);change(value);input.focus()}
+ if(group==='Unknown'&&tag==='pt-PT'){
+ const choices=node('div','','choices');
+ for(const w of ['Variador','Acionamento','Other']){const choice=button(w,()=>{if(w==='Other'){openEditor('');return}change(w);for(const item of choices.children)item.setAttribute('aria-pressed',String(item===choice))});choice.setAttribute('aria-pressed','false');choices.append(choice)}edit.append(choices)
+ }else{edit.append(node('span',r.word),button('Edit',()=>openEditor(wording),'edit'))}
+ actions.append(accept,button('Refuse',()=>{r.state='Refused';r.why='Refused by site engineer · this review session';render()}))}
+ line.append(name,edit,why,actions);out.append(line)}}
  if(!shown.length)out.append(node('p','No matching terms.'));
 }
 el('filters').onclick=e=>{if(e.target.tagName!=='BUTTON')return;filter=e.target.textContent;for(const b of el('filters').children)b.setAttribute('aria-pressed',String(b===e.target));render()};
 el('search').oninput=render;el('type').onchange=render;el('add').onclick=()=>{el('addform').hidden=!el('addform').hidden;if(!el('addform').hidden)el('addform').elements.tag.focus()};
 el('addform').onsubmit=e=>{e.preventDefault();try{const t=Intl.getCanonicalLocales(e.target.elements.tag.value.trim())[0];if(!t)return;tags[t]??='Site language';tag=t;e.target.hidden=true;render()}catch{el('notice').textContent='Enter a valid language tag such as es-ES.'}};
 el('export').onclick=()=>{const a=node('a');a.download=tag+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(entries(tag).map(({id,word})=>({id,word})),null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+el('choose').onclick=()=>el('import').click();
 el('import').onchange=async e=>{const file=e.target.files[0];if(!file)return;const target=entries(tag);try{const data=JSON.parse(await file.text());if(!Array.isArray(data)||!data.every(x=>target.some(r=>r.id===x.id)&&typeof x.word==='string'&&x.word.trim()))throw Error();for(const x of data)Object.assign(target.find(r=>r.id===x.id),{word:x.word,state:'Likely',why:'Imported table · awaiting review'});render()}catch{el('notice').textContent='Use an exported table with numeric IDs and nonempty words.'}e.target.value=''};
 function theme(dark){document.querySelector('.ky').dataset.theme=dark?'dark':'light';el('theme').textContent=dark?'Light view':'Night view';document.documentElement.style.colorScheme=dark?'dark':'light'}
 theme(location.hash==='#night');el('theme').onclick=()=>theme(document.querySelector('.ky').dataset.theme!=='dark');render();
