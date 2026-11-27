@@ -130,3 +130,6 @@ The mini reported a merge conflict. Continue the repair already recorded in your
 
 ## NEXT main-work/store-changes f9d1d94d
 The mini selector exited 2 before running tests. Both unclassified inputs were changed by this branch: .github/workflows/storage-contract.yml and tools/tests/test_smoke_reporting.py. Register their reviewed owners and checks, verify the selector actually schedules them, then refile the new head.
+
+## NEXT main-work/store-changes b2dae012
+The 130-crate train passed. Review finding in kyubi-wal/src/compression.rs, Compressor::record: it constructs Record::of(Compressed) before testing for size savings. Incompressible input near the frame limit can expand beyond MAX_FRAME_PAYLOAD; Compressed::check then returns an append error before the raw fallback. Return the raw fallback when compressed bytes already equal or exceed the original length. Add a near-limit incompressible WAL append/readback regression that verifies an input accepted with compression off is also accepted with compression on. Refile at the tested SHA.

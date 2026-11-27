@@ -599,3 +599,8 @@ Refused all three SHAs. Recorded parser, lint and test failures in outbox/review
 Checked exact mini receipts and logs.
 ## COMPLETE review
 Shell-calls 6d7bdf0a passed 18 crates and web and was already merged at c8dd5a82. Add-source-repeat b704a6ad passed; reported to Claude for the owner's plant-walk handoff. Refused store-changes f9d1d94d on two unclassified inputs and stale-captures 0eea90e4 on four missing screenshot producer paths. NEXT filed for each.
+
+## START train 20261127-210046 review
+Read exact receipts, diffs and manifests. 130 affected crates, typed lists, WAL compression, reporting smoke and web passed. Checked locked zstd and zstd-safe licences (BSD-3-Clause) and zstd-sys (BSD-3-Clause AND BSD-2-Clause).
+## COMPLETE train review
+Merged audit-n19 ad304a88 as c354a251. Returned store-changes b2dae012 for near-frame-limit compression fallback; Linux disk runtime remains unverified. Stale-captures 269d0648 passed; keep the final 33b94dff queued for its own result.
