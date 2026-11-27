@@ -13,10 +13,8 @@ use std::path::{Path, PathBuf};
 pub(crate) fn packs(config: &Path) -> Vec<Pack> {
     let candidates = [
         Some(super::front_door::beside(config, "learning")),
-        std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(|p| p.join("config").join("learning"))),
-        Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/learning")),
+        kyubi_collector::deploy_folder::data_folder("config", "learning")
+            .map(|folder| folder.join("learning")),
     ];
     let Some(folder) = candidates.into_iter().flatten().find(|f| f.is_dir()) else {
         return Vec::new();
