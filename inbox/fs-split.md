@@ -316,3 +316,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-27 START main-work/webhook-birth-race fbedd786 — diagnostic run
 - Queued 50 fresh processes running the three original cases concurrently. Stops on the first failed round and records whether the HTTP request failed in transport or received a refusal. Original timeout and delivery path retained. Cause and fix still open.
+
+## 2026-11-27 START main-work/webhook-birth-race — reproduced on mini
+- AFFECTED RUN FAILED: base origin/main, 5 crates, head fbedd786
+- Round 11/50 failed. Two concurrent cases reported TCP connect to the same 127.0.0.1:64107, macOS errno 49 (AddrNotAvailable), before an HTTP response. This time the with-births case failed too. Testing exclusive ephemeral listener binding in the fixture. No production timeout or retry change.
