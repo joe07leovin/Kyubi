@@ -461,3 +461,9 @@ Mirrored the client-setup candidate and inspected the preceding diagnostic run.
 
 ## 2026-11-27 12:22 COMPLETE main-work/webhook-birth-race a0c79546
 Diagnostic exited 1 on round 2 of 50. Two clients failed before their routes received a body. Recorded the first child panic in the lane outbox. Replacement 9828c222 remains queued.
+
+## 2026-11-27 12:42 START queue review
+Verified the individual result and reviewed the fixture's one-file diff against eef777d3. No dependency changes.
+
+## 2026-11-27 12:42 COMPLETE main-work/webhook-birth-race 9828c222
+Merged as f5ff2d75 after the mini passed the affected native-webhook crate, including the required 50 fresh processes. The fixture releases the connection lock when its first request arrives or the delivery finishes. HTTP deadlines and assertions are preserved. Cleared the merged queue entry.

@@ -226,3 +226,6 @@ web_contract_samples_match passed. The run exited 1 in fifty_rounds_of_typed_web
 
 ## 2026-11-27 12:02 NEXT main-work/learning-screen 46488455
 Individual mini run exited 1. First failing test: design-system gate / checks real contrast, one primary action and layout in light. At web/cypress/e2e/design-system.cy.ts:330:44, Cypress timed out after 15000ms looking for .btn:visible inside main. The dark case failed at the same line. The spec iterates five routes, so establish which route failed before assigning the cause. The branch changes the Learning screen and styles. In the changed compact-header.cy.ts:86:21, the light Learning case also timed out waiting for html to have data-theme. Resolve the failures, run both specs and refile COMPLETE with light/dark evidence.
+
+## 2026-11-27 12:42 NEXT main-work/kind-proposals
+The main webhook fixture repair landed at f5ff2d75. Merge current main into kind-proposals and refile COMPLETE so the mini can retest the candidate with the repair.
