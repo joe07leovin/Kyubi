@@ -678,3 +678,405 @@ out = "view.json"
         .is_err()
     );
 }
+
+#[test]
+fn overview_keeps_each_machines_own_members_units_and_range() {
+    let signals = vec![
+        signal("A", "level", "L", "f64be", "µm", Some((0.0, 4.0))),
+        signal("B", "temperature", "T", "f64be", "", None),
+    ];
+    let kinds = [("A".into(), "tank".into()), ("B".into(), "tank".into())].into();
+    let mut views = Views::new(demo().site, signals, vec![]).with_kinds(&kinds);
+    views.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let connected = views
+        .clone()
+        .with_relations(vec![("B".into(), "A".into(), "feeds".into())]);
+    let (_, project) = pack("perspective-site-project")
+        .generate(&connected, 1, limits())
+        .unwrap();
+    let (_, canvas_bytes) = project
+        .iter()
+        .find(|(p, _)| p.ends_with("processCanvas/view.json"))
+        .unwrap();
+    let canvas: serde_json::Value = serde_json::from_slice(canvas_bytes).unwrap();
+    assert_eq!(canvas["custom"]["order"], serde_json::json!(["B", "A"]));
+    let vessels: Vec<_> = canvas["root"]["children"][0]["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["type"] == "ia.symbol.vessel")
+        .collect();
+    assert_eq!(vessels.len(), 2);
+    assert!(
+        vessels
+            .iter()
+            .all(|v| v["propConfig"]["props.value.value"]["binding"].is_object())
+    );
+    let (_, connected_files) = pack("perspective-process-overview")
+        .generate(&connected, 1, limits())
+        .unwrap();
+    let connected_view: serde_json::Value = serde_json::from_slice(
+        &connected_files
+            .iter()
+            .find(|(p, _)| p == "view.json")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert_eq!(
+        connected_view["root"]["children"][1]["custom"]["order"],
+        serde_json::json!(["B", "A"])
+    );
+    assert_eq!(
+        connected_view["custom"]["relations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let (_, files) = pack("perspective-process-overview")
+        .generate(&views, 1, limits())
+        .unwrap();
+    let (_, bytes) = files.iter().find(|(p, _)| p == "view.json").unwrap();
+    let view: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+    let cards = view["root"]["children"][2]["children"].as_array().unwrap();
+    assert_eq!(cards.len(), 2);
+    let first = &cards[0]["children"][3]["children"];
+    let second = &cards[1]["children"][3]["children"];
+    assert_eq!(first[2]["custom"]["member"], "level");
+    assert_eq!(first[2]["custom"]["high"], 4.0);
+    assert_eq!(first[1]["children"][0]["custom"]["unit"], "µm");
+    assert_eq!(second[2]["custom"]["member"], "temperature");
+    assert!(second[2]["custom"]["high"].is_null());
+    let readout = &first[1]["children"][0];
+    let tag = &readout["propConfig"]["props.text"]["binding"]["config"];
+    assert_eq!(tag["references"]["1"], "{view.params.nodePath}");
+    assert_eq!(tag["references"]["2"], "{this.custom.suffix}");
+    assert!(
+        first
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["meta"]["name"] == "Range")
+            .unwrap()["propConfig"]["props.text"]["binding"]["config"]["expression"]
+            .as_str()
+            .unwrap()
+            .contains('–')
+    );
+    assert!(bytes.windows("µm".len()).any(|w| w == "µm".as_bytes()));
+    assert_eq!(view["custom"]["relations"], serde_json::json!([]));
+}
+
+#[test]
+fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() {
+    let profile = pack("perspective-machine-views");
+    let mut signals = Vec::new();
+    let mut kinds = std::collections::BTreeMap::new();
+    for (machine, kind, member, encoding) in [
+        ("A", "tank", "level", "f64be"),
+        ("B", "tank", "level", "f64be"),
+        ("C", "motor", "speed", "i32be"),
+        ("D", "pump", "flow", "f32be"),
+        ("E", "valve", "position", "f64be"),
+        ("F", "unfamiliar", "raw", "bool"),
+        ("G", "custom-pump", "flow", "f32be"),
+    ] {
+        let mut tag = signal(machine, member, member, encoding, "", None);
+        tag.measure = Some(member.into());
+        signals.push(tag);
+        kinds.insert(machine.to_owned(), kind.to_owned());
+    }
+    for index in 0..55 {
+        let leaf = format!("member-{index}");
+        signals.push(signal("C", &leaf, &leaf, "bool", "", None));
+    }
+    let mut views = Views::new(demo().site, signals, vec![])
+        .with_kinds(&kinds)
+        .with_parents(
+            [("custom-pump".into(), "pump".into())]
+                .into_iter()
+                .collect(),
+        );
+    let dictionary = root().join("context/dictionary");
+    let select = |dir: &Path, id: &str| {
+        kyubi_context::dictionary_pack::Dictionary::load(
+            dir,
+            &[id.to_owned()],
+            std::num::NonZeroUsize::new(limits().file_bytes).unwrap(),
+        )
+        .unwrap()
+        .representation_folder
+    };
+    views.representation_folder = select(&dictionary, "ONT-001");
+    let render = |views: &Views| {
+        let (_, files) = profile.generate(views, 1, limits()).unwrap();
+        files
+            .into_iter()
+            .filter(|(path, _)| path.ends_with("/view.json"))
+            .map(|(_, b)| {
+                let view: serde_json::Value = serde_json::from_slice(&b).unwrap();
+                (view["custom"]["kind"].as_str().unwrap().to_owned(), view)
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let first = render(&views);
+    assert_eq!(first.len(), 6);
+    assert_eq!(
+        first["tank"]["root"]["children"][0]["props"]["options"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(first["motor"]["root"]["children"].as_array().unwrap().len() > 55);
+    assert!(first["tank"].to_string().contains("ia.display.sparkline"));
+    assert!(
+        first["custom-pump"]
+            .to_string()
+            .contains("data:image/svg+xml")
+    );
+    assert!(
+        first["unfamiliar"]
+            .to_string()
+            .contains("data:image/svg+xml")
+    );
+    assert!(
+        !first["unfamiliar"]
+            .to_string()
+            .contains("ia.display.sparkline")
+    );
+    // The same loaded generator follows a different site's dictionary and runtime file.
+    let other = tempfile::tempdir().unwrap();
+    let dict = std::fs::read_to_string(dictionary.join("ont-001.toml"))
+        .unwrap()
+        .replace("id = \"ONT-001\"", "id = \"local-model\"")
+        .replace("representations/ont-001", "artwork");
+    std::fs::write(other.path().join("local.toml"), dict).unwrap();
+    let mut local = views.clone();
+    local.representation_folder = select(other.path(), "local-model");
+    let artwork = other.path().join("artwork");
+    std::fs::create_dir(&artwork).unwrap();
+    let file = artwork.join("pack.json");
+    assert!(
+        profile
+            .generate(&local, 1, limits())
+            .unwrap_err()
+            .to_string()
+            .contains("pack.json")
+    );
+    let mut data: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(
+            views
+                .representation_folder
+                .as_ref()
+                .unwrap()
+                .join("pack.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    data["kinds"]["pump"]["symbol"] = "valve".into();
+    data["meanings"]["level"] = "level-trace".into();
+    data["widgets"]["level-trace"] = "site-trend".into();
+    data["policy"]["trend_widgets"] = serde_json::json!(["site-trend"]);
+    std::fs::write(&file, serde_json::to_vec(&data).unwrap()).unwrap();
+    let other_views = render(&local);
+    assert_ne!(
+        first["pump"]["root"]["children"][1]["props"]["source"],
+        other_views["pump"]["root"]["children"][1]["props"]["source"]
+    );
+    assert!(
+        other_views["tank"]
+            .to_string()
+            .contains("ia.display.sparkline")
+    );
+    assert!(
+        !other_views["pump"]
+            .to_string()
+            .contains("ia.display.sparkline")
+    );
+    std::fs::write(&file, b"{").unwrap();
+    assert!(
+        profile
+            .generate(&local, 1, limits())
+            .unwrap_err()
+            .to_string()
+            .contains("invalid representation pack")
+    );
+    std::fs::write(&file, vec![b' '; limits().file_bytes + 1]).unwrap();
+    assert!(
+        profile
+            .generate(&local, 1, limits())
+            .unwrap_err()
+            .to_string()
+            .contains("cannot read representation pack")
+    );
+
+    // An approved site pack can override inherited faceplate ordering and symbol selection.
+    let dir = tempfile::tempdir().unwrap();
+    let shipped = root().join("generate/packs/perspective-machine-views");
+    for name in ["pack.toml", "view.json", "resource.json"] {
+        std::fs::copy(shipped.join(name), dir.path().join(name)).unwrap();
+    }
+    let spec = dir.path().join("pack.toml");
+    let mut text = std::fs::read_to_string(&spec).unwrap();
+    text.push_str("\n[faceplates.custom-pump]\nstyle_class = 'Proof/Quiet'\n[faceplates.custom-pump.site_image]\npath = '/system/images/proof/pump.png'\nlicence = 'site-owned'\nstatus = 'cleared'\n");
+    std::fs::write(spec, text).unwrap();
+    let override_pack = Pack::load(dir.path(), limits()).unwrap();
+    let (_, files) = override_pack.generate(&views, 1, limits()).unwrap();
+    let inherited = first["custom-pump"]["root"]["children"][1]["props"]["source"].clone();
+    let overridden = files
+        .iter()
+        .filter(|(p, _)| p.ends_with("/view.json"))
+        .map(|(_, b)| serde_json::from_slice::<serde_json::Value>(b).unwrap())
+        .find(|v| v["custom"]["kind"] == "custom-pump")
+        .unwrap();
+    assert_ne!(
+        inherited,
+        overridden["root"]["children"][1]["props"]["source"]
+    );
+    assert_eq!(
+        overridden["root"]["props"]["style"]["classes"],
+        "Proof/Quiet"
+    );
+    assert_eq!(
+        overridden["root"]["children"][1]["props"]["source"],
+        "/system/images/proof/pump.png"
+    );
+    views.meanings.insert("level".into(), "setpoint".into());
+    assert!(
+        !render(&views)["tank"]
+            .to_string()
+            .contains("ia.display.sparkline")
+    );
+    views.machines[0].signals[0].measure = Some("]bad/path".into());
+    assert!(profile.generate(&views, 1, limits()).is_err());
+    views.machines[0].signals[0].measure = Some("a".repeat(limits().name_chars + 1));
+    assert!(profile.generate(&views, 1, limits()).is_err());
+}
+
+#[test]
+fn perspective_menu_and_process_view_share_display_names_without_changing_instance_ids() {
+    let mut views = demo();
+    views.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let owner = views.machines[0].id.clone();
+    let label = "Transfer \"A\" & return";
+    views.display_names.insert(owner.clone(), label.into());
+    for (pack_name, suffix) in [
+        ("perspective-site-project", "sitePage/view.json"),
+        ("perspective-process-overview", "view.json"),
+    ] {
+        let (_, files) = pack(pack_name).generate(&views, 1, limits()).unwrap();
+        let (_, bytes) = files.iter().find(|(p, _)| p.ends_with(suffix)).unwrap();
+        let view: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+        assert_eq!(view["custom"]["names"][&owner], label);
+        assert_eq!(view["params"]["device"], "");
+        if pack_name == "perspective-site-project" {
+            let children = &view["root"]["children"];
+            assert_eq!(children[0]["children"][1]["type"], "ia.display.tree");
+            assert_eq!(children[1]["props"]["path"], "overview");
+            let canvas = files
+                .iter()
+                .find(|(p, _)| p.ends_with("processCanvas/view.json"))
+                .unwrap();
+            let drawing: serde_json::Value = serde_json::from_slice(&canvas.1).unwrap();
+            assert_eq!(drawing["root"]["children"][0]["type"], "ia.container.coord");
+            assert_eq!(
+                drawing["custom"]["order"].as_array().unwrap().len(),
+                views.machines.len()
+            );
+            assert!(drawing["root"]["children"][0]["props"]["pipes"].is_array());
+        }
+    }
+}
+
+#[test]
+fn fifth_machine_on_a_branch_gets_its_own_column_and_pipe_from_the_pump() {
+    let assets = [
+        ("transfer/drive", "motor"),
+        ("transfer/pump", "pump"),
+        ("transfer/tank-a", "tank"),
+        ("transfer/tank-b", "tank"),
+        ("transfer/valve", "valve"),
+    ];
+    let signals: Vec<_> = assets
+        .iter()
+        .map(|(id, _)| signal(id, "sample", id, "f64be", "", None))
+        .collect();
+    let kinds = assets
+        .iter()
+        .map(|(id, kind)| (id.to_string(), kind.to_string()))
+        .collect();
+    let relations: Vec<_> = [
+        ("transfer/drive", "transfer/pump", "drives"),
+        ("transfer/pump", "transfer/tank-a", "feeds"),
+        ("transfer/pump", "transfer/tank-b", "feeds"),
+        ("transfer/tank-b", "transfer/valve", "feeds"),
+    ]
+    .map(|(a, b, k)| (a.into(), b.into(), k.into()))
+    .into();
+    let render = |signals, relations| {
+        let mut model = Views::new(demo().site, signals, vec![])
+            .with_kinds(&kinds)
+            .with_relations(relations);
+        model.representation_folder =
+            Some(root().join("context/dictionary/representations/ont-001"));
+        let (_, files) = pack("perspective-site-project")
+            .generate(&model, 1, limits())
+            .unwrap();
+        let (_, bytes) = files
+            .iter()
+            .find(|(p, _)| p.ends_with("processCanvas/view.json"))
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(bytes).unwrap()
+    };
+    let canvas = render(signals.clone(), relations.clone());
+    assert_eq!(
+        canvas,
+        render(
+            signals.into_iter().rev().collect(),
+            relations.into_iter().rev().collect()
+        )
+    );
+    let area = &canvas["root"]["children"][0];
+    let centers: std::collections::BTreeMap<_, _> = area["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|node| node["meta"]["name"] == "Equipment")
+        .map(|node| {
+            (
+                node["custom"]["owner"].as_str().unwrap(),
+                node["position"]["x"].as_i64().unwrap()
+                    + node["position"]["width"].as_i64().unwrap() / 2,
+            )
+        })
+        .collect();
+    assert_eq!(centers.len(), 5);
+    let pump = centers["transfer/pump"];
+    let near = centers["transfer/tank-a"];
+    let far = centers["transfer/tank-b"];
+    assert!(
+        centers["transfer/drive"] < pump
+            && pump < near
+            && near < far
+            && far < centers["transfer/valve"]
+    );
+    let pipes = area["props"]["pipes"].as_array().unwrap();
+    assert_eq!(pipes.len(), 4);
+    let outlets: Vec<_> = pipes
+        .iter()
+        .filter(|p| p["origin"]["x"] == pump && p["name"] == "feeds")
+        .collect();
+    assert_eq!(outlets.len(), 2);
+    assert!(
+        outlets
+            .iter()
+            .any(|p| p["origin"]["connections"][0]["x"] == near)
+    );
+    assert!(outlets.iter().any(|p| {
+        let elbow = &p["origin"]["connections"][0];
+        elbow["y"].as_i64() < p["origin"]["y"].as_i64()
+            && elbow["connections"][0]["connections"][0]["x"] == far
+    }));
+}

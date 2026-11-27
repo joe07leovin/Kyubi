@@ -9,6 +9,9 @@ use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+#[path = "support/runtime_probe.rs"]
+mod runtime_probe;
+
 fn kyubi() -> Command {
     Command::new(env!("CARGO_BIN_EXE_kyubi"))
 }
@@ -81,10 +84,15 @@ fn the_first_run_from_the_installer_s_code_to_gone() {
     assert!(out.contains("http://127.0.0.1:9470/#/first-run"), "{out}");
     prepare_test_door(&dir.path().join("front-door.toml"));
 
+    let probe_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let probes = runtime_probe::settings(dir.path(), probe_listener.local_addr().unwrap());
+    drop(probe_listener);
     let mut run = kyubi()
         .args(["--config"])
         .arg(&config)
         .arg("run")
+        .env("KYUBI_PROBE_SETTINGS", &probes)
+        .env("KYUBI_PROBE_SETTINGS_BYTES", "8192")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -100,6 +108,18 @@ fn the_first_run_from_the_installer_s_code_to_gone() {
     }
     let address = address.expect("the run did not open the front door");
     let result = std::panic::catch_unwind(|| {
+        // A live first-run control plane has no configured data source yet.
+        for kind in ["startup", "liveness"] {
+            let checked = runtime_probe::command(&probes, kind).output().unwrap();
+            assert!(checked.status.success(), "{checked:?}");
+        }
+        assert!(
+            !runtime_probe::command(&probes, "readiness")
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
         assert_eq!(http(&address, "GET", "/v1/first-run", None, "").0, 200);
         let body =
             format!(r#"{{"code":"{code}","name":"Anna","password":"correct horse battery"}}"#);
@@ -129,6 +149,55 @@ fn the_first_run_from_the_installer_s_code_to_gone() {
     run.kill().unwrap();
     run.wait().unwrap();
     result.unwrap();
+    // Readable retained observations, whether stopped or an old running sample,
+    // cannot replace a current process after it is killed.
+    for phase in [
+        kyubi_adapter_contract::operations::Phase::Stopped,
+        kyubi_adapter_contract::operations::Phase::Running,
+    ] {
+        let snapshot = kyubi_adapter_contract::operations::Snapshot {
+            storage: None,
+            version: 1,
+            instance: kyubi_core::SeqId::FIRST,
+            at: kyubi_core::TimestampMs::new(0),
+            phase,
+            sealed_values: 0,
+            sealed_payload_bytes: 0,
+            sealed_gaps: 0,
+            values_rate: None,
+            payload_rate: None,
+            append: None,
+            worst_append: None,
+            append_failures: 0,
+            raw_head: None,
+            sources: vec![],
+            faces: vec![],
+            decision: None,
+        };
+        std::fs::write(
+            dir.path()
+                .join("state")
+                .join(kyubi_collector::operations::FILE),
+            serde_json::to_vec(&kyubi_collector::operations::encode(&snapshot)).unwrap(),
+        )
+        .unwrap();
+        let retained = kyubi()
+            .arg("--config")
+            .arg(&config)
+            .args(["status", "--json"])
+            .output()
+            .unwrap();
+        assert!(retained.status.success(), "{retained:?}");
+        for kind in ["startup", "liveness", "readiness"] {
+            assert!(
+                !runtime_probe::command(&probes, kind)
+                    .output()
+                    .unwrap()
+                    .status
+                    .success()
+            );
+        }
+    }
     // Set-up is over: a new code is refused.
     let again = kyubi()
         .args(["--config"])

@@ -155,6 +155,48 @@ fn foreign_and_unknown_requests_get_404_and_the_next_valid_request_is_served() {
     assert_eq!(*server.paths.lock().unwrap(), paths);
 }
 
+#[test]
+fn a_cancelled_http_connection_is_never_dispatched_as_a_release_file() {
+    let (seen, requests) = mpsc::channel();
+    let mut server = Server::start(false, move |path, _, _| {
+        seen.send(path.to_owned()).unwrap();
+    });
+    let addr = server
+        .base
+        .strip_prefix("http://")
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap();
+    {
+        let mut cancelled = TcpStream::connect(addr).unwrap();
+        write!(
+            cancelled,
+            "GET {}/{MANIFEST} HTTP/1.1\r\nHost: localhost\r\n",
+            server.prefix
+        )
+        .unwrap();
+    }
+    let mut client = TcpStream::connect(addr).unwrap();
+    write!(
+        client,
+        "GET {}/{MANIFEST} HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        server.prefix
+    )
+    .unwrap();
+    assert_eq!(
+        requests.recv_timeout(Duration::from_secs(3)).unwrap(),
+        format!("/{MANIFEST}")
+    );
+    server.stop();
+    assert!(
+        requests.try_recv().is_err(),
+        "incomplete headers were dispatched"
+    );
+    let path = format!("{}/{MANIFEST}", server.prefix);
+    assert_eq!(*server.paths.lock().unwrap(), [path.clone(), path]);
+}
+
 fn hold(stop: &AtomicBool) {
     while !stop.load(Ordering::Acquire) {
         std::thread::sleep(Duration::from_millis(1));

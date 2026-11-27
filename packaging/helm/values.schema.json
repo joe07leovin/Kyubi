@@ -19,7 +19,7 @@
     "replicas": {"type": "integer", "const": 1},
     "settingsFiles": {
       "type": "object",
-      "propertyNames": {"pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$"},
+      "propertyNames": {"pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$", "not": {"enum": ["runtime-probes.toml", "kyubi.toml"]}},
       "additionalProperties": {"type": "string"}
     },
     "nexo": {
@@ -61,10 +61,20 @@
     "probes": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["port", "settingsBytes", "frameBytes", "deadlineMs", "progressMs", "connections", "storageReserveBytes", "startupPeriodSeconds", "startupFailureThreshold", "periodSeconds", "timeoutSeconds", "failureThreshold"],
       "properties": {
         "periodSeconds": {"type": "integer", "minimum": 1},
         "timeoutSeconds": {"type": "integer", "minimum": 1},
-        "failureThreshold": {"type": "integer", "minimum": 1}
+        "failureThreshold": {"type": "integer", "minimum": 1},
+        "port": {"type": "integer", "minimum": 1024, "maximum": 65535},
+        "settingsBytes": {"type": "integer", "minimum": 1},
+        "frameBytes": {"type": "integer", "minimum": 1},
+        "deadlineMs": {"type": "integer", "minimum": 1},
+        "progressMs": {"type": "integer", "minimum": 1},
+        "connections": {"type": "integer", "minimum": 1},
+        "storageReserveBytes": {"type": "integer", "minimum": 1},
+        "startupPeriodSeconds": {"type": "integer", "minimum": 1},
+        "startupFailureThreshold": {"type": "integer", "minimum": 1}
       }
     },
     "securityContext": {

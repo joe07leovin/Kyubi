@@ -16,6 +16,93 @@ use std::{
 const NOW: i64 = 1_794_000_000_000;
 const KEY_BITS: usize = 2048;
 use crate::testing::{MemoryCopies, TestClock};
+
+#[tokio::test]
+async fn health_round_trips_idle_owner_refuses_unavailable_copies_and_closed_owner() {
+    use kyubi_process::health::Dependency;
+    let directory = tempfile::tempdir().unwrap();
+    let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
+    let ca = identity("CN=health-root", true);
+    let copies = MemoryCopies::default();
+    let service = start(settings(directory.path()), clock, &ca, copies.clone()).await;
+    assert!(matches!(service.health(1).await, Dependency::Ready));
+    copies.available(false);
+    assert!(matches!(service.health(1).await, Dependency::Unavailable));
+    let reply = service
+        .look(
+            &caller(),
+            LookQuery::Health {},
+            ReadBudget {
+                items: NonZeroUsize::MIN,
+                bytes: NonZeroUsize::MAX,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(
+        matches!(reply, LookReply::Health(h) if h.state == kyubi_engine_api::HealthState::Unavailable)
+    );
+    copies.available(true);
+    assert!(matches!(service.health(1).await, Dependency::Ready));
+    service.shutdown().await.unwrap();
+    assert!(matches!(service.health(1).await, Dependency::Closed));
+}
+
+#[tokio::test]
+async fn failed_registry_stays_diagnosable_but_refuses_more_requests() {
+    use kyubi_process::health::Dependency;
+    let directory = tempfile::tempdir().unwrap();
+    let clock = Arc::new(TestClock(AtomicI64::new(NOW)));
+    let ca = identity("CN=failed-registry-root", true);
+    let service = start(
+        settings(directory.path()),
+        clock,
+        &ca,
+        MemoryCopies::default(),
+    )
+    .await;
+    let db = rusqlite::Connection::open(directory.path().join("registry.sqlite")).unwrap();
+    let mode: String = db
+        .pragma_query_value(None, "journal_mode", |row| row.get(0))
+        .unwrap();
+    eprintln!("Secondary fixture connection journal mode: {mode}");
+    // Match the live registry's captured journal mode. A second DELETE-mode
+    // connection cannot remove the journal held by the TRUNCATE owner on Windows.
+    db.pragma_update(None, "journal_mode", "TRUNCATE").unwrap();
+    db.execute_batch("CREATE TRIGGER refuse_fixture_save BEFORE UPDATE ON registry BEGIN SELECT RAISE(ABORT, 'fixture storage failure'); END;").unwrap();
+    assert!(
+        service
+            .administer(
+                &caller(),
+                Administration::Invite {
+                    site: Name::new("plant-a").unwrap()
+                }
+            )
+            .await
+            .is_err()
+    );
+    assert!(matches!(service.health(1).await, Dependency::Unavailable));
+    assert!(
+        service
+            .administer(
+                &caller(),
+                Administration::Invite {
+                    site: Name::new("plant-b").unwrap()
+                }
+            )
+            .await
+            .is_err()
+    );
+    // The current owner remains available for diagnosis/shutdown, not for a blind retry.
+    assert!(matches!(service.health(1).await, Dependency::Unavailable));
+    service.shutdown().await.unwrap();
+    let bytes: Vec<u8> = db
+        .query_row("SELECT document FROM registry WHERE id=1", [], |r| r.get(0))
+        .unwrap();
+    let state: crate::registry::State = serde_json::from_slice(&bytes).unwrap();
+    assert!(state.invitations.is_empty());
+    assert!(state.decisions.is_empty());
+}
 fn identity(name: &str, ca: bool) -> Identity {
     Identity::issue(
         &CertificateRequest {
@@ -437,6 +524,10 @@ async fn wal_copy_preserves_site_chain_through_restart() {
     );
     // Actual storage guard remains active: cloud overlay refusal is reported by test name.
     copies.import(&log, rows.clone()).await.unwrap();
+    copies.health(1).await.unwrap();
+    assert!(copies.health(u64::MAX).await.is_err());
+    // Observing exhausted capacity never changes the sealed chain.
+    assert_eq!(copies.head(&log).await.unwrap(), chain.head());
     copies.close().await.unwrap();
     let mut copies = WalCopies::new(settings, clock, Arc::new(RecordingAlarms::new()));
     assert_eq!(copies.head(&log).await.unwrap(), chain.head());

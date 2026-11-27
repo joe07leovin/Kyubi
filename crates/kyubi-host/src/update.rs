@@ -317,6 +317,7 @@ fn update(
                 args: settings.probe.clone(),
                 config: config.to_owned(),
                 timeout: Duration::from_secs(settings.probe_every_seconds),
+                output_bytes: settings.probe_output_bytes,
             })
         },
         now: &now_ms,
