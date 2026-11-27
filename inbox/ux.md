@@ -150,3 +150,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - Outside-normal readings open first, with observed prior range, machine and state, mapped units, trend, and a shared operator answer in Learning and Decisions. Updated ranges score the retained answers with the classified reading excluded from the fit.
 - Typecheck, lint, 32 focused Vitest tests, format and four-crate Clippy passed. The mini walk covers classification and light/dark captures at 1366x768.
 - Awaiting a mini queue slot (Site Tags and kind-proposals occupy both) and confirmation of where to run the additional Rust tests required by the new rule. Visual comparison is pending.
+
+## 2026-11-27 09:41 START Site Tags and kind-proposals mini failures
+- Repairing the keyboard, page-state and paging tests for Site Tags first, then checking the proposals API contract against current main.
