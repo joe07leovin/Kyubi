@@ -1,0 +1,6 @@
+{
+  "schema": "telemetry.proto", "service": "example.Signals",
+  "read": "Read", "subscribe": "Watch", "approved_write": "Set",
+  "request": {"key": "room"}, "incoming_bytes": 65536, "outgoing_bytes": 8192,
+  "timeout_ms": 5000
+}

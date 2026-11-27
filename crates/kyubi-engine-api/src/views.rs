@@ -667,6 +667,15 @@ pub struct LinkProposalsView {
     pub digest: Digest,
 }
 
+/// Pending site vocabulary evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KindProposalsView {
+    /// Unmatched tag and its observed axis (empty for untyped evidence).
+    pub items: Vec<(String, String)>,
+    /// Total pending before the display limit.
+    pub total: u64,
+}
+
 /// A sentence read as a relation between two machines ("Pump 1 feeds Tank 2"): a draft a
 /// person checks and proposes, never applied by itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -711,6 +720,12 @@ pub struct RelationshipsView {
     pub rules: Vec<KindRuleView>,
     /// The model's entities as a SQL output lays them out.
     pub tables: Vec<ModelTableView>,
+    /// Source-declared broader classes for this machine's selected kind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub broader: Vec<String>,
+    /// Equipment kinds evidenced across the site, in evidence order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidenced_kinds: Vec<String>,
     /// The machine kinds in the model: a SQL output on the model layout keeps a view per kind.
     #[serde(default)]
     pub kinds: Vec<String>,
@@ -899,6 +914,9 @@ pub struct NameGroup {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnknownName {
+    /// Missing placement fields, using the configured display labels.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
     /// The tag.
     pub tag: TagRef,
     /// Its name in the source.
@@ -1039,6 +1057,9 @@ pub enum MappingEdit {
         /// Evidence kind, from the view's list; empty when the view lists none.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         evidence: String,
+        /// Earliest historical reading to correct when the operator explicitly requests it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fix_past_from: Option<i64>,
     },
     /// Undo a placing: the tags wait again (their names are kept, marked for a new look).
     Unplace {
@@ -1577,6 +1598,74 @@ pub enum SetupEdit {
     },
     /// Sign the draft exactly as reviewed and apply it.
     Sign {},
+    /// Change one line of a signed output's mapping contract: map `field` from `part`, or
+    /// unmap it (none). Engine work: applied as the contract's next version after the fit
+    /// check, never when it would leave the output unable to take the model.
+    ContractLine {
+        /// The output.
+        output: String,
+        /// The output field.
+        field: String,
+        /// The central part it takes, or none to unmap the field.
+        #[serde(default)]
+        part: Option<String>,
+    },
+    /// Sign the contract change Kyubi proposes for `output` because the model grew. Engine
+    /// work; the old contract runs until this is applied.
+    ContractProposal {
+        /// The output.
+        output: String,
+    },
+    /// Change one line of a source's signed inbound contract: `part` now takes the source
+    /// `field` (a level of its names, or `level=name` for one confirmed name), or none to unmap
+    /// it. Engine work: reviewed against the contract in force, applied as its next version.
+    SourceContractLine {
+        /// The source.
+        source: String,
+        /// The source field.
+        field: String,
+        /// The central part (or `part=name`) it fills, or none to unmap the field.
+        #[serde(default)]
+        part: Option<String>,
+    },
+    /// Change several lines of a source's signed inbound contract at once, as one version: a
+    /// part moved from one field to another is one change (the old field unmapped, the new one
+    /// filling it), reviewed and applied whole or not at all.
+    SourceContractLines {
+        /// The source.
+        source: String,
+        /// Each field and the part it now fills (none: unmapped).
+        lines: Vec<crate::LineChange>,
+    },
+    /// Sign the inbound contract Kyubi proposes for `source`, exactly as shown. Engine work;
+    /// the contract in force (if any) runs until this is applied; a proposal that changed since
+    /// it was shown is refused.
+    SourceContractProposal {
+        /// The source.
+        source: String,
+        /// The digest of the proposal as shown.
+        digest: String,
+    },
+    /// Sign the map as a person left it: every line they changed at once, applied as the
+    /// contract's next version after the fit check (never one the output can't take). Engine
+    /// work, like [`SetupEdit::ContractLine`].
+    ContractLines {
+        /// The output.
+        output: String,
+        /// The changed lines, bounded by the output-mapping settings.
+        lines: Vec<crate::LineChange>,
+    },
+    /// Rename one table of a signed SQL output's contract. Engine work: reviewed, applied as the
+    /// contract's next version and sealed; the output renames the table keeping its rows (never
+    /// a drop). A name another contract in the same database holds is refused.
+    ContractTable {
+        /// The output.
+        output: String,
+        /// The table's role (`asset.current`).
+        table: String,
+        /// Its new name.
+        name: String,
+    },
 }
 
 /// A secret as typed. Its debug form and its serialized form in any reply never show it.
@@ -2108,6 +2197,16 @@ impl SetupDraft {
             }
             // The engine brings a configured connection in with `opened`: it reads the configuration.
             SetupEdit::Open { .. } => return Err(invalid),
+            // Contract changes are engine work on the signed contract, never a draft edit.
+            SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractLines { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractTable { .. }
+            | SetupEdit::SourceContractLine { .. }
+            | SetupEdit::SourceContractLines { .. }
+            | SetupEdit::SourceContractProposal { .. } => {
+                return Err(invalid);
+            }
             SetupEdit::Test { id } | SetupEdit::Browse { id } => {
                 // Engine work, recorded by `tested` / `browsed`; here only that it exists.
                 self.connection(id).ok_or(crate::Error::NotFound)?;
@@ -2156,6 +2255,13 @@ impl SetupDraft {
             SetupEdit::Test { .. }
             | SetupEdit::Browse { .. }
             | SetupEdit::Open { .. }
+            | SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractLines { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::SourceContractLine { .. }
+            | SetupEdit::SourceContractLines { .. }
+            | SetupEdit::SourceContractProposal { .. }
+            | SetupEdit::ContractTable { .. }
             | SetupEdit::Sign {} => "",
         };
         next.parts.insert(part.to_owned(), change.clone());
@@ -3285,6 +3391,65 @@ pub struct DocumentView {
     pub digest: Digest,
 }
 
+/// One kept document as a file a person reads (Model › From drawings › a PLC file): the file and
+/// where it is proposed to be filed, the machines it describes, and a page of its findings with
+/// each copy (a backup twin) folded into the finding it copies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentFileView {
+    /// The document as the list shows it; its findings are the page below, not here.
+    pub document: DocumentView,
+    /// The reader that read it (the profile's name).
+    pub reader: String,
+    /// The machines it describes, at most the page's limit.
+    pub machines: Vec<ProgramMachineView>,
+    /// Machines past that limit.
+    pub machines_not_shown: u64,
+    /// A page of the findings, copies folded, matching the search.
+    pub findings: Vec<FoldedFindingView>,
+    /// Every finding the reader found.
+    pub total: u64,
+    /// Findings once each copy is folded into what it copies.
+    pub folded: u64,
+    /// Folded findings matching the search (all of them without one).
+    pub matching: u64,
+    /// Where the next page starts; none on the last.
+    pub next: Option<u64>,
+}
+
+/// A finding with the subjects of its copies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FoldedFindingView {
+    /// The finding.
+    pub finding: DocumentFindingView,
+    /// The subjects of its copies (`alarmFQ1Bkp`).
+    pub copies: Vec<String>,
+}
+
+/// A machine a program describes: a function-block instance of a machine kind, and the plant
+/// machine of that name with the live tags the file explains.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProgramMachineView {
+    /// The instance's name in the file.
+    pub instance: String,
+    /// Its type in the file.
+    pub fb_type: String,
+    /// Where it is declared, as the reader says it (`DRIVES, line 12`).
+    pub place: String,
+    /// Its line.
+    pub line: u32,
+    /// The plant machine of the same name, when the model has one.
+    pub machine: Option<PlantNode>,
+    /// The machine's live tags the file names, at most the page's limit.
+    pub tags: Vec<String>,
+    /// How many of its tags the file names.
+    pub explained: u64,
+    /// How many tags the machine has.
+    pub tags_total: u64,
+}
+
 /// A passage the search found, with its source page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3378,6 +3543,9 @@ pub struct LearningPackView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LearnedRange {
+    /// Display metadata and retained evidence from the learned signal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<RangeDisplay>,
     /// Input word.
     pub input: String,
     /// Operating state.
@@ -3394,10 +3562,53 @@ pub struct LearnedRange {
     pub high: f64,
 }
 
+/// How to read a learned range.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RangeDisplay {
+    /// Unit from the mapped signal and site unit catalogue.
+    pub unit: Option<String>,
+    /// Site pack label for the operating state, when defined.
+    pub state_label: Option<String>,
+    /// Recent out-of-band observations, each from a sealed record.
+    pub outside: Vec<OutsideReading>,
+}
+
+/// One observed reading that crossed the learned band.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OutsideReading {
+    /// Mapped machine, source and address where known.
+    #[serde(default)]
+    pub machine: Option<String>,
+    /// Source device for this signal.
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Signal address on this source.
+    #[serde(default)]
+    pub address: Option<String>,
+    /// Observed range immediately before the reading.
+    #[serde(default)]
+    pub prior: Option<[f64; 2]>,
+    /// Updated range agrees with the held-out operator answer.
+    #[serde(default)]
+    pub agrees: Option<bool>,
+    /// Operator classification of this reading.
+    #[serde(default)]
+    pub fault: Option<bool>,
+    /// Sealed sequence.
+    pub seq: u64,
+    /// Observation time in milliseconds.
+    pub at_ms: i64,
+    /// Recorded value in the input's unit.
+    pub value: f64,
+}
+
 /// A learned relation: y = a + b·x + c·x², with how well it fits and its bins.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LearnedCurve {
+    /// The mapped units of the independent and target signals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<[String; 2]>,
     /// Constant.
     pub a: f64,
     /// Slope.
@@ -3470,6 +3681,13 @@ pub struct TrainingRunView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LearningChange {
+    /// Classify a retained reading from the candidate pack.
+    Answer {
+        /// Sealed reading sequence.
+        seq: u64,
+        /// Whether the operator identified a fault.
+        fault: bool,
+    },
     /// Train the pack's next version now (the candidate is the pack).
     Train {},
     /// Approve a version for rules (the candidate is the version).
@@ -3826,6 +4044,9 @@ pub struct PatternRow {
     pub place: Vec<String>,
     /// Why: `fits pattern`, or what does not fit and what Kyubi guessed from.
     pub why: String,
+    /// Confidence in the suggested placement as a percentage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<u8>,
     /// Its newest value as text, with its unit.
     pub last: Option<String>,
     /// When that value was read.
@@ -3836,6 +4057,9 @@ pub struct PatternRow {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TagPatternView {
+    /// Counts by placement group across every filtered page.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_counts: BTreeMap<String, u64>,
     /// The mapping view a placing is reviewed against.
     pub view: Digest,
     /// One name with every position.

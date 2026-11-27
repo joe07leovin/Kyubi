@@ -125,7 +125,7 @@ kyubi_choose_adapters() {
         names=$(cat "$kept")
     else
         names=$(kyubi_adapter_choices | while IFS='|' read -r card group packages roles; do
-            case " $roles " in *" $role "*) printf '%s ' "$card" ;; esac
+            case " $roles " in (*" $role "*) printf '%s ' "$card" ;; esac
         done)
         if [ -z "${KYUBI_NO_TTY:-}" ] && (: </dev/tty) 2>/dev/null && (: >/dev/tty) 2>/dev/null; then
             {

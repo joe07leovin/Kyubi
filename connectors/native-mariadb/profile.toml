@@ -40,6 +40,13 @@ context_current_prepare = "CREATE TABLE IF NOT EXISTS {current_table} ({current_
 context_reference = ", FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns})"
 context_kind_view = "CREATE OR REPLACE VIEW {view} AS SELECT * FROM {current_table} WHERE {column}={kind}"
 # The readings' FOREIGN KEY to the point register; readings already stored are not checked.
+# Readable table names from a signed contract: renamed keeping every row, never dropped; words a
+# table may not be called (https://dev.mysql.com/doc/refman/8.0/en/keywords.html, reserved).
+rename_table = "RENAME TABLE {from} TO {to}"
+reserved_words = ["accessible","add","all","alter","analyze","and","as","asc","before","between","both","by","call","cascade","case","change","check","collate","column","condition","constraint","convert","create","cross","current_date","current_time","current_user","database","databases","default","delete","desc","describe","distinct","div","drop","each","else","exists","explain","false","fetch","for","force","foreign","from","grant","group","having","if","ignore","in","index","inner","insert","interval","into","is","join","key","keys","kill","leading","left","like","limit","lines","load","lock","match","mod","natural","not","null","on","option","or","order","outer","primary","procedure","range","read","references","regexp","rename","replace","require","restrict","revoke","right","rlike","schema","select","set","show","table","then","to","trailing","trigger","true","union","unique","unlock","update","usage","use","using","values","when","where","while","with","write"]
+# History tables' FOREIGN KEYs to their identity tables, added without checking rows already there.
+context_history_reference = ["SET SESSION foreign_key_checks=0", "ALTER TABLE {table} ADD CONSTRAINT {name} FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns})", "SET SESSION foreign_key_checks=1"]
+context_history_reference_exists = "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = '{name}'"
 context_readings_reference = ["SET SESSION foreign_key_checks=0", "ALTER TABLE {readings} ADD CONSTRAINT {name} FOREIGN KEY IF NOT EXISTS ({columns}) REFERENCES {target} ({target_columns})", "SET SESSION foreign_key_checks=1"]
 prepare = ["SET SESSION sql_mode=CONCAT(@@sql_mode,',NO_BACKSLASH_ESCAPES')", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, position VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, evidence LONGTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL, PRIMARY KEY(log_id,position)) ENGINE=InnoDB", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, PRIMARY KEY({keys})) ENGINE=InnoDB"]
 history_put = [1]

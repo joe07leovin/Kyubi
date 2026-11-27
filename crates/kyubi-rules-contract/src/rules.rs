@@ -775,8 +775,23 @@ impl RulesRecord {
     /// # Errors
     /// Returns the exact contract failure from `validate`.
     pub fn into_record(self) -> Result<Record, RulesError> {
-        self.validate()?;
-        Ok(Record::of(&self)?)
+        self.to_record()
+    }
+
+    /// Encode checked evidence while retaining the typed value for the producer.
+    ///
+    /// # Errors
+    /// Preserves the typed contract refusal or the shared record encoding error.
+    pub fn to_record(&self) -> Result<Record, RulesError> {
+        match Record::of(self) {
+            Ok(record) => Ok(record),
+            Err(error) => {
+                // Record::of already checked the owner. Recover its typed reason
+                // only on failure, keeping successful writes to one validation.
+                self.validate()?;
+                Err(error.into())
+            }
+        }
     }
 }
 fn ordered<T: Ord>(items: impl IntoIterator<Item = T>) -> Result<(), RulesError> {

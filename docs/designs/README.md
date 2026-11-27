@@ -19,7 +19,8 @@ Design principles that bind every screen (and say how to read the designs below)
 | rule-tests.html | Rules › a rule › Tests tab: each test in plain words with example-reading graphs and what must happen; failing test explains itself and blocks Save; add a test by saying it, from a real moment, or by copying; versioned and approved | 2026-11-23 | Owner approved |
 | source-connect.html | One generic source form for every adapter, from its manifest: Essentials only (address, port, login, certificate summary), Advanced (N) with the package's defaults, Connect discovers what is there as tick boxes (ticking writes the adapter's own settings), wire language detected, refusals in plain words; pictures source-connect.mockup-{empty,found,refused}-* | 2026-11-23 | Mockup, waits for the owner |
 | name-checking.html | Name checking while typing in Rules and Ask: red (not in site, did-you-mean), amber (valid, placeholder), blue (units/style), autocomplete from the real tags; Save blocked while red | 2026-11-23 | Owner approved |
-| site-tags.html | Site › Tags: one screen for naming tags (set-up step 4 opens it); one card per name position with its values; place by pattern in bulk, review the odd ones, undo | 2026-11-22 | Owner approved |
+| site-tags.html | Site › Tags: the ONE screen for naming tags (replaces Model › Names, which becomes a count linking here). Naming pattern folded into one line; one table grouped Fits the pattern / Kyubi suggests (evidence and confidence) / Needs a place; one primary action; past readings behind a disclosure. Any-day view; the set-up banner of the 2026-11-22 version still applies | 2026-11-26 | Owner approved |
+| learning-screen.html | Learning: v27 layout (list left, one learning right). Outside-normal readings first, each with unit, normal range, trend link and Real fault / Not a fault; what it learned as normal with units and state names; Learns from; Version and use | 2026-11-26 | Owner approved |
 | home-export/ | The Home screen exported with exact colours, type and spacing | 2026-11-13 | Reference for building |
 
 Engine designs (technical, read with the lane brief named inside each):
@@ -29,12 +30,15 @@ Engine designs (technical, read with the lane brief named inside each):
 | naming-evidence.md | Naming from behaviour: value patterns, events, honest answers | 2026-11-19 | Owner agreed; lane briefed |
 | lean-core.md | Lean core: a small base and optional roles, install profiles as data | 2026-11-19 | Owner asked; lane briefed |
 | v27/ | Screens: Home (Nexo), Site, Model (Plant, Ontology), Decisions, Source, Form; NOMOS dial tokens | 2026-11-20 | Agreed |
-| v27/documents-plc.html | Screen mock: Model › From drawings for a PLC program file (machines first, filing as the one action, all findings searchable) | 2026-11-25 | Mock, for the owner |
+| v27/documents-plc.html | Screen mock: Model › From drawings for a PLC program file (machines first, filing as the one action, all findings searchable) | 2026-11-25 | Approved, built (plc-file-view) |
+| compact-header/documents-plc.html (+ -1366x768.png) | Compact chrome for every screen: one app bar (place / page, tabs, live, box, Ask) sharing the rail's background; the subject's name, facts and actions on one line; one text size, hierarchy by weight and ink; Lucide icons as in components/Icon.tsx; the "K" stands for the existing Kyubi logo | 2026-11-26 | Approved for dev |
 | install-devops.md | Install, storage paths, encryption at rest, DevOps scripts from the model, starter stack | 2026-11-20 | Design, M2 |
 | learning.md | Learning: kinds, packs, dataset builder, trainers, ONNX runtime, CPU not GPU | 2026-11-20 | Design, parked |
+| language-packs.md | Language packs: Kyubi's model as the language in the middle; a file per language beside the dictionary (labels, words, folding rules, link words), naming in the source's languages, labels per output with a stated fallback, packs filled from the seeded sources' own labels | 2026-11-27 | Design, in scope (fs-split lane) |
 | core-split.md | Core split: small contract, features in own crates, open records | 2026-11-20 | Brief |
 | clr-core.md | One model, many languages: profiles compiled into tables | 2026-11-18 | Merged |
 | rules-engine.md | The rules engine | 2026-11-17 | Being built in rounds |
 
 Records of how each was made: tasks/lanes/ui-mockup.md, tasks/lanes/ui-onboarding.md.
 The working web screen is built in phase 2, after the front door is connected to the engine.
+| icons/ (sato.svg, hashi.svg, preview) | Place icons: Sato (a site's Kyubi, two houses with swept roofs) and Hashi (multi-site bridge, formerly Nexo); outline, 1.5 stroke, 24 grid, for components/Icon.tsx | 2026-11-26 | Approved |

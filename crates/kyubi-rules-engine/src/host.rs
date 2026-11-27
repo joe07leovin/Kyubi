@@ -219,9 +219,7 @@ pub async fn replay(
 ) -> Result<Report, Error> {
     let mut records = Vec::new();
     for tick in ticks {
-        let rows = inputs(&engine, tick, readers, page).await?;
-        let (output, undo) = evaluate(&mut engine, tick.clone(), rows, model.clone()).await?;
-        engine.commit(undo);
+        let output = replay_tick(&mut engine, tick, readers, model.clone(), page).await?;
         if records.len().saturating_add(output.len()) > engine.policy.report_records {
             return Err(crate::runtime::Error::Evidence(
                 "replay report record budget exceeded".into(),
@@ -235,6 +233,23 @@ pub async fn replay(
         derived_time: false,
     })
 }
+/// Re-evaluate one recorded tick without a live writer, retaining state for the next tick.
+///
+/// # Errors
+/// Refuses invalid ticks, unavailable evidence, and the engine's work limits.
+pub async fn replay_tick(
+    engine: &mut Engine,
+    tick: &Tick,
+    readers: &Readers,
+    model: Arc<dyn Model>,
+    page: Limit,
+) -> Result<Vec<Envelope>, Error> {
+    let rows = inputs(engine, tick, readers, page).await?;
+    let (output, undo) = evaluate(engine, tick.clone(), rows, model).await?;
+    engine.commit(undo);
+    Ok(output)
+}
+
 /// Recover a partial rules tail by comparing every reconstructed record, not just results.
 /// This also deduplicates ticks, incidents, skips, health transitions and checkpoint records.
 /// # Errors

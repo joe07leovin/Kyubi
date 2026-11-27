@@ -1,3 +1,4 @@
+import { useWaitingTagCount } from '../../app/decisions';
 // Site: one site as one screen with tabs (v27 site.html, site-in/out/kept/writes.html).
 // Overview: each source its own box and arrow into Kyubi, each output its own box and arrow out,
 // every arrow with its own state; the machines below; the selected box at the right. In and Out:
@@ -31,13 +32,14 @@ const isTab = (value: string): value is TabId => Object.keys(t.tabs).includes(va
 
 export function SiteScreen() {
   const [state] = useSite();
+  const waitingTags = useWaitingTagCount();
   const [asked, setTab] = useUrlState('tab', 'overview');
   const tab: TabId = isTab(asked) ? asked : 'overview';
   const view = state.kind === 'ready' ? state.data : null;
   const title = view === null ? en.nav.site : siteName(view);
   return <>
-    <ScreenHeader title={title} truncate />
-    <TabPanel
+    <ScreenHeader title={title} />
+    <TabPanel placement="page"
       label={t.sections}
       selected={tab}
       onSelect={setTab}
@@ -45,7 +47,7 @@ export function SiteScreen() {
         { id: 'overview', label: t.tabs.overview },
         { id: 'in', label: t.tabs.in, count: view === null ? undefined : view.sources.length + view.not_shown },
         { id: 'out', label: t.tabs.out, count: view === null ? undefined : view.overview.outputs.length + view.overview.outputs_not_shown },
-        { id: 'tags', label: t.tabs.tags },
+        { id: 'tags', label: t.tabs.tags, count: waitingTags },
         // Kept is always there: the sealed log's account stands without a size measurement.
         { id: 'kept', label: t.tabs.kept },
         { id: 'writes', label: t.tabs.writes },
@@ -90,7 +92,7 @@ function Hub({ view }: { readonly view: SourcesView }) {
   return <>
     <div className="hub-head"><strong>{t.kyubi}</strong><Truncate text={en.list([o.collector, siteName(view)])} mono /></div>
     <ul className="plain hub-parts">
-      <li><Icon name="model" /><span>{t.model}<small>{t.modelLine(o.assets, o.named)}</small></span>{o.needs_naming > 0 ? <a href="#/model?tab=naming">{t.uncertain(o.needs_naming)}</a> : <span />}</li>
+      <li><Icon name="model" /><span>{t.model}<small>{t.modelLine(o.assets, o.named)}</small></span>{o.needs_naming > 0 ? <a href="#/site?tab=tags">{t.uncertain(o.needs_naming)}</a> : <span />}</li>
     </ul>
     <p className="hub-sec">{t.kept}</p>
     <ul className="plain hub-parts">

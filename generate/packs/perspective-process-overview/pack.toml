@@ -1,0 +1,54 @@
+name = "perspective-process-overview"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "Read-only process overview from confirmed machines, signals and relations."
+
+[values]
+card_border = "1px solid #c8d3d6"
+node_path = ""
+tag_provider = "MQTT Engine"
+tag_path_prefix = "Edge Nodes/"
+detail_trend_height = "150px"
+link_row_height = "48px"
+title_size = "26px"
+name_size = "19px"
+reading_size = "24px"
+body_size = "14px"
+caption_size = "13px"
+quality_unreported = "quality not reported"
+other_forward = "Related to"
+other_back = "Related to"
+
+[views]
+machine_kinds = 1
+display_names = 1
+process_machines = 1
+relations = 1
+
+[[file]]
+template = "overview.json"
+out = "view.json"
+
+[[file]]
+template = "resource.json"
+out = "resource.json"
+
+[values.palette]
+text = "#19333d"
+canvas = "#f1f5f4"
+outline = "#273c47"
+connection = "#315363"
+secondary = "#465d67"
+trace = "#365e6e"
+liquid = "#528c9c"
+kind = "#526976"
+relation = "#536973"
+measure = "#445a65"
+surface = "#ffffff"
+range = "#435d68"
+
+[integers]
+page_width = 1366
+page_height = 768
+trend_samples = 64
+detail_samples = 180

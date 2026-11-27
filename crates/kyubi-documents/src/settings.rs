@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// Document seal requests waiting at once; document-service restart.
+    pub seal_queue: std::num::NonZeroUsize,
     /// Largest document read.
     pub document_bytes: usize,
     /// Most pages read from one PDF.
@@ -28,6 +30,12 @@ pub struct Settings {
     pub tag_pattern: String,
     /// Documents kept at most by the read side (older versions of a name stay sealed).
     pub documents: usize,
+    /// Maximum watched directory entries visited per refresh, including skipped entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_entries: Option<std::num::NonZeroUsize>,
+    /// Total encrypted version bytes on disk. Older site settings use the shipped quota.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store_bytes: Option<std::num::NonZeroU64>,
     /// The embedding model of the passage index (a pack name).
     pub embedding: String,
     /// Dimensions of a passage vector.
@@ -127,5 +135,20 @@ impl Settings {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::shipped(),
             Err(e) => Err(format!("{}: {e}", path.display())),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod queue_settings_tests {
+    use super::*;
+    #[test]
+    fn seal_queue_is_required_positive_and_selected_from_settings() {
+        let shipped = include_str!("../../../config/documents.toml");
+        let selected =
+            Settings::parse(&shipped.replace("seal_queue = 16", "seal_queue = 3")).unwrap();
+        assert_eq!(selected.seal_queue.get(), 3);
+        assert!(Settings::parse(&shipped.replace("seal_queue = 16", "seal_queue = 0")).is_err());
+        assert!(Settings::parse(&shipped.replace("seal_queue = 16", "")).is_err());
     }
 }

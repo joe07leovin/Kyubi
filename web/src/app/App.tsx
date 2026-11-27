@@ -1,3 +1,5 @@
+import { PageTabsHost } from '../components/TabPanel';
+import { isOld } from '../components/Age';
 import { Brand } from '../components/Brand';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Client, Refused, type Fetch } from '../api/client';
@@ -24,7 +26,7 @@ import { firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
 import { EngineContext, usePoll, type Engine } from './engine';
 import { useSite } from './site';
-import { useDecisionCount } from './decisions';
+import { useDecisionCount, useWaitingTagCount } from './decisions';
 import { useLeaving } from './motion';
 import { icon, screenFor, screens } from './registry';
 import { after, within } from '../lib/timers';
@@ -182,6 +184,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   return <QueryClientProvider client={cache}><EngineContext.Provider value={engine}><PreferencesContext.Provider value={preferences}><Workspace /></PreferencesContext.Provider></EngineContext.Provider></QueryClientProvider>;
 }
 function Workspace() {
+  const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null);
   const preferences = usePreferences();
   const { askOpen, setAskOpen } = preferences;
   const { client, settings } = useEngine();
@@ -217,6 +220,7 @@ function Workspace() {
     return () => { window.removeEventListener('keydown', keydown); };
   }, [active, askOpen, entry.id, setAskOpen]);
   const waiting = useDecisionCount();
+  const waitingTags = useWaitingTagCount();
   const attention = useAttention();
   const faults = attention.state.kind === 'faults' ? attention.state.faults : [];
   const toast = useFaultToast(faults, attention.ready, active !== null || leaving);
@@ -237,16 +241,19 @@ function Workspace() {
     ...(siteLabel === null || entry.id === 'site' ? [] : [{ label: siteLabel, href: '#/site' }]),
     { label: entry.id === 'site' ? (siteLabel ?? en.nav.site) : en.nav[entry.id] },
   ];
+  const connection = attention.state.kind === 'offline' ? 'offline'
+    : site.kind !== 'ready' ? null
+    : attention.state.kind === 'stale' || isOld(site.data.sampled_ms, site.at, settings.stale_after_ms) ? 'stale' : 'live';
   return (
     <div className={`shell shell-ask-${active !== null ? 'open' : 'closed'}`}>
-      <TopBar crumb={crumb} box={site.kind === 'ready' ? site.data.overview.collector : null} askOpen={active === 'ask'} onAsk={() => {
+      <TopBar tabsRef={setTabsHost} connection={connection} crumb={crumb} box={site.kind === 'ready' ? site.data.overview.collector : null} askOpen={active === 'ask'} onAsk={() => {
         if (!askOpen) { setAskMode(entry.id === 'rules' ? 'rule' : 'data'); }
         setNoticesOpen(false);
         setAskOpen(active !== 'ask');
       }}
         noticesOpen={noticesOpen} onNotices={() => { setNoticesOpen(!noticesOpen); }}
-        hasFault={attention.state.kind === 'faults' || attention.state.kind === 'offline'}
-        hasWarning={attention.state.kind === 'stale'}
+        faultCount={attention.state.kind === 'offline' ? 1 : faults.length}
+        warningCount={attention.state.kind === 'faults' ? attention.state.warnings?.length ?? 0 : Number(attention.state.kind === 'stale')}
         toast={toast.fault === null ? null : <FaultToast fault={toast.fault} onDismiss={toast.dismiss} />} />
       <Nav
         label={en.nav.label}
@@ -256,7 +263,7 @@ function Workspace() {
       />
       <main id="view">
         <DropAnywhere client={client}>
-        {Screen === null ? null : <Screen key={entry.route} />}
+        <PageTabsHost.Provider value={tabsHost}>{Screen === null ? null : <Screen key={entry.route} />}</PageTabsHost.Provider>
         </DropAnywhere>
       </main>
       <RightPanel active={active} leaving={leaving} screen={en.nav[entry.id]} onClose={closePanel}
@@ -264,7 +271,7 @@ function Workspace() {
           <div hidden={askMode === 'rule'}><AskData attach={<Upload client={client} label={en.notifications.attach} />} /></div>
           <div hidden={askMode !== 'rule'}><AskRule /></div>
         </AskPanelOf>}
-        notices={<NotificationsPanel state={attention.state} now={attention.now} waiting={waiting} earlier={earlier} />} />
+        notices={<NotificationsPanel state={attention.state} now={attention.now} waiting={waiting} waitingTags={waitingTags} earlier={earlier} />} />
     </div>
   );
 }

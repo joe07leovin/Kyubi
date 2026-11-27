@@ -15,6 +15,12 @@ import type {
   AskProvider,
   AskSetupView,
   PackagesView,
+  OutputContractsView,
+  SourceContractsView,
+  SourceCameInView,
+  OutputPreviewView,
+  PreviewLine,
+  OutputArrivedView,
   UploadView,
   SchemaNamesView,
   SchemasView,
@@ -40,6 +46,7 @@ import type {
   KeptView,
   WritesView,
   DocumentsView,
+  DocumentFileView,
   DocumentUpload,
   DocumentUploaded,
   LearningView,
@@ -57,6 +64,7 @@ import type {
   RulesView,
   RuleView,
   RuleMomentView,
+  KindProposalsView,
   RelationshipsView,
   LinkProposalsView,
   LinkDraftView,
@@ -190,6 +198,11 @@ export class Client {
     return this.look({ operation: 'writes' }, d.writesView, signal);
   }
 
+  /** One kept document as a file a person reads: its machines and a page of its findings, copies folded. */
+  documentFile(version: string, search: string | null, after: number, limit: number, signal: AbortSignal | null = null): Promise<DocumentFileView> {
+    return this.look({ operation: 'document_file', version, search, after, limit }, d.documentFileView, signal);
+  }
+
   documents(search: string | null, limit: number, signal: AbortSignal | null = null): Promise<DocumentsView> {
     return this.look({ operation: 'documents', search, limit }, d.documentsView, signal);
   }
@@ -201,6 +214,10 @@ export class Client {
   }
 
   /** The relations between machines waiting for a person. */
+  kindProposals(signal: AbortSignal | null = null): Promise<KindProposalsView> {
+    return this.look({ operation: 'kind_proposals' }, d.kindProposalsView, signal);
+  }
+
   linkProposals(signal: AbortSignal | null = null): Promise<LinkProposalsView> {
     return this.look({ operation: 'link_proposals' }, d.linkProposalsView, signal);
   }
@@ -340,6 +357,27 @@ export class Client {
 
   applyAskSetup(review: Review): Promise<JobHandle> {
     return this.call('/v1/ask/setup/apply', { digest: review.digest, approvals: [] }, (v) => d.decode(d.jobHandle, v));
+  }
+
+  /** Every output's mapping contract: its map, lines, fit, proposal and pause. */
+  outputArrived(output: string, after: string | null, signal: AbortSignal | null = null): Promise<OutputArrivedView> {
+    return this.look({ operation: 'output_arrived', output, ...(after === null ? {} : { after }) }, d.outputArrivedView, signal);
+  }
+  /** Will send under `lines` (the map as shown, signed or not): rendered by the output's own
+   * delivering code for the newest readings, nothing sent; asked on request, never polled. */
+  outputPreview(output: string, lines: readonly PreviewLine[], signal: AbortSignal | null = null): Promise<OutputPreviewView> {
+    return this.look({ operation: 'output_preview', output, lines }, d.outputPreviewView, signal);
+  }
+  outputContracts(signal: AbortSignal | null = null): Promise<OutputContractsView> {
+    return this.look({ operation: 'output_contracts' }, d.outputContractsView, signal);
+  }
+  /** Every source's inbound contract: its map rows, verdict, proposal and the tags it does not read. */
+  sourceContracts(signal: AbortSignal | null = null): Promise<SourceContractsView> {
+    return this.look({ operation: 'source_contracts' }, d.sourceContractsView, signal);
+  }
+  /** What came in from one source: its newest records as received, before any mapping. */
+  sourceCameIn(source: string, signal: AbortSignal | null = null): Promise<SourceCameInView> {
+    return this.look({ operation: 'source_came_in', source }, d.sourceCameInView, signal);
   }
 
   /** The packages that came with Kyubi and which are installed (the installers install them). */

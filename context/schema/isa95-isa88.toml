@@ -539,9 +539,10 @@ category = "Standards"
 title = "ISA-95 with ISA-88"
 line = "Plant hierarchy down to batch units"
 icon = ["M3 3.5h10v3H3z", "M6 9.5h4l1.5 3h-7z", "M8 6.5v3"]
-machine_types = ["Reactor", "Mixer", "Tank", "Pump", "Valve"]
+machine_types = ["reactor", "mixer", "tank", "pump", "valve"]
 # The field the site's own name fills in the preview.
 site_field = "site"
-# What each machine type measures.
-measures = { Reactor = ["temperature", "pressure", "level"], Mixer = ["speed", "torque"], Tank = ["level", "temperature"], Pump = ["speed", "pressure", "flow"], Valve = ["position", "command"] }
+# What each machine type measures. Every type and measure is an ONT-001 word (a test refuses
+# anything else): the dictionary defines them; the card only names a site's starting set.
+measures = { reactor = ["temperature", "pressure", "level"], mixer = ["speed", "torque"], tank = ["level", "temperature"], pump = ["speed", "pressure", "flow"], valve = ["position", "command"] }
 example = { enterprise = "Group", site = "Site A", area = "Batching", unit = "Reactor 1", equipment = "Agitator", signal = "speed", uom = "rpm" }

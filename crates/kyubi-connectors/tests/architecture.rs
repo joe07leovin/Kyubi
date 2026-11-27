@@ -178,7 +178,7 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 31] = [
+const NEW: [&str; 32] = [
     "kyubi-register-map",
     "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
@@ -187,6 +187,7 @@ const NEW: [&str; 31] = [
     "kyubi-strict",
     "kyubi-context-hub",
     "kyubi-syntax",
+    "kyubi-output-mapping",
     "kyubi-formula",
     "kyubi-expr",
     "kyubi-data-sql",
@@ -619,13 +620,24 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             "Source family {family} crosses its ports: {dependencies:?}"
         );
     }
-    let infrastructure = allowed.clone();
-    for (name, package) in &workspace {
-        if installed_package(package) && !package.targets.iter().any(|target| target.is_bin()) {
-            let dependencies = normal_workspace_deps(package, &workspace);
-            if dependencies.is_subset(&infrastructure) {
-                allowed.insert(name.clone());
+    // A shared package library may itself reuse another shared library. Start at
+    // the allowed leaves and admit each layer only after all its dependencies pass.
+    let libraries: Vec<_> = workspace
+        .iter()
+        .filter(|(_, package)| {
+            installed_package(package) && !package.targets.iter().any(|target| target.is_bin())
+        })
+        .map(|(name, package)| (name, normal_workspace_deps(package, &workspace)))
+        .collect();
+    loop {
+        let previous = allowed.len();
+        for (name, dependencies) in &libraries {
+            if dependencies.is_subset(&allowed) {
+                allowed.insert((*name).clone());
             }
+        }
+        if allowed.len() == previous {
+            break;
         }
     }
     for (name, package) in &workspace {
@@ -2298,9 +2310,7 @@ fn file_saves_dates_and_hex_have_one_home() {
         "kyubi-config/src/packages.rs",
     ];
     // Files that still write a file plainly, with why; the list may only shrink.
-    const PLAIN_WRITES: [&str; 7] = [
-        // a download streamed to its own new file, checked before it is moved into place
-        "kyubi-host/src/update/fetch.rs",
+    const PLAIN_WRITES: [&str; 6] = [
         // the OPC UA client's lock file (created, never holding data)
         "kyubi-connectors/src/opcua/insecure.rs",
         // the conformance harnesses' control files for the process they drive
@@ -3262,4 +3272,69 @@ fn placing_names_no_schema_level_in_code() {
         }
     }
     assert!(found.is_empty(), "level ids in placing code: {found:#?}");
+}
+
+/// Vendors are profiles only (rules.md 13): the generic HTTP family names no vendor. The
+/// vendors are read from the data, not listed here: every `connectors/<name>/card.toml` with
+/// a `[profile] of = ...` is a vendor profile, and its folder name (without `native-`) is
+/// the word the generic code must not hold, in code, strings or comments.
+#[test]
+fn the_generic_http_family_names_no_vendor_profile() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut vendors = BTreeSet::new();
+    let mut generic = BTreeSet::from(["native-http-json-write".to_owned()]);
+    for entry in std::fs::read_dir(root.join("connectors")).unwrap() {
+        let folder = entry.unwrap().path();
+        let Ok(card) = std::fs::read_to_string(folder.join("card.toml")) else {
+            continue;
+        };
+        let card: toml::Table = toml::from_str(&card).unwrap();
+        if let Some(of) = card
+            .get("profile")
+            .and_then(|p| p.get("of"))
+            .and_then(|o| o.as_str())
+        {
+            let name = folder.file_name().unwrap().to_string_lossy().to_string();
+            vendors.insert(name.trim_start_matches("native-").to_lowercase());
+            generic.insert(of.to_owned());
+        }
+    }
+    assert!(
+        vendors.contains("openmaint"),
+        "the profiles are read: {vendors:?}"
+    );
+    for entry in std::fs::read_dir(root.join("crates")).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().to_string();
+        if name.starts_with("kyubi-http") {
+            generic.insert(name);
+        }
+    }
+    let word = |text: &str, vendor: &str| {
+        text.match_indices(vendor).any(|(at, _)| {
+            let before = text[..at].chars().next_back();
+            let after = text[at + vendor.len()..].chars().next();
+            !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+        })
+    };
+    let mut found = Vec::new();
+    for crate_name in &generic {
+        let mut files = Vec::new();
+        rust_files(
+            &root.join("crates").join(crate_name).join("src"),
+            &mut files,
+        );
+        assert!(!files.is_empty(), "{crate_name} has sources");
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap().to_lowercase();
+            for vendor in &vendors {
+                if word(&text, vendor) {
+                    found.push(format!("{}: {vendor}", file.display()));
+                }
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "vendor names in generic HTTP code: {found:#?}"
+    );
 }

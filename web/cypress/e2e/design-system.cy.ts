@@ -1,9 +1,10 @@
+import contract from '../../src/api/contract.json';
 // Real browser rendering, local fonts, and Rust fake-engine facts. Never live plant data.
 import type axe from 'axe-core';
 import { en } from '../../src/strings/en';
 
 import { login, reviewClock } from '../support/disposable';
-import { askClaude, sources } from '../../src/test/samples';
+import { askClaude, sources, unsure } from '../../src/test/samples';
 
 declare global { interface Window { axe?: typeof axe } }
 
@@ -51,6 +52,38 @@ function withAsk() {
 }
 
 describe('design-system gate', () => {
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
+      it(`walks a refused name confirmation to the evidence setting, ${theme}, ${String(width)}x${String(height)}`, () => {
+        const evidence = theme === 'dark' ? [{ id: 'drawing', label: 'Checked against the site drawing', needs_shift: false }] : [];
+        const names = { ...contract.tag_pattern, missing: [], fit: 1, evidence, rows: { ...contract.tag_pattern.rows, next: null } };
+        cy.viewport(width, height);
+        cy.intercept('POST', '/v1/look', (request) => {
+          const body: unknown = request.body;
+          if (typeof body === 'object' && body !== null && 'operation' in body && body.operation === 'tag_pattern') {
+            const rows = 'show' in body && body.show === 'fit' ? names.rows.items.filter((row) => row.fits) : names.rows.items;
+            request.reply({ statusCode: 200, body: { ...names, rows: { items: rows, next: null } } });
+          } else if (typeof body === 'object' && body !== null && 'operation' in body && body.operation === 'unsure') {
+            request.reply({ statusCode: 200, body: unsure([], { evidence }) });
+          } else { request.continue(); }
+        });
+        cy.intercept('POST', '/v1/context/review', { statusCode: 400, body: { error: 'refused', code: 'evidence_unknown', message: 'Unknown evidence' } });
+        login('/#/site?tab=tags');
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.reload();
+        cy.contains('button', en.tags.placeTags(1)).click();
+        if (evidence.length) { cy.get('[role=dialog] select').select('drawing'); }
+        cy.get('[role="dialog"], dialog[open]').contains('button', en.tags.placeTags(1)).click();
+        const expected = evidence.length > 0 ? en.confirmationEvidence.accepted(evidence.map((item) => item.label)) : en.confirmationEvidence.empty;
+        cy.contains(expected).should('be.visible');
+        cy.screenshot(`evidence-refusal.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
+        cy.contains('a', en.confirmationEvidence.settings).click();
+        cy.contains(en.confirmationEvidence.configuration).should('be.visible');
+        cy.contains(expected).should('be.visible');
+      });
+    }
+  }
+
   it('ships every font face, uses heading weights and makes no outside requests', () => {
     const outside: string[] = [];
     cy.intercept({ url: /^https?:\/\// }, (request) => {
@@ -58,14 +91,14 @@ describe('design-system gate', () => {
     });
     login('/#/site');
     cy.document().then(async (doc) => {
-      for (const [family, weights] of [['Jost', [300, 400, 500]], ['Atkinson Hyperlegible Next', [400, 500]], ['Atkinson Hyperlegible Mono', [300, 400, 500]]] as const) {
+      for (const [family, weights] of [['Jost', [400, 600]], ['Atkinson Hyperlegible Next', [400, 600]], ['Atkinson Hyperlegible Mono', [400, 600]]] as const) {
         for (const weight of weights) { expect(await doc.fonts.load(`${String(weight)} 16px "${family}"`)).to.have.length.greaterThan(0); }
       }
-      const style = doc.defaultView?.getComputedStyle(doc.querySelector('h1') ?? doc.body);
+      const style = doc.defaultView?.getComputedStyle(doc.querySelector('.crumb [aria-current]') ?? doc.body);
       expect(style?.fontFamily).to.contain('Jost');
-      // Page title: 24 regular Jost (owner 2026-11-22, five-step scale); body in Atkinson.
-      expect(style?.fontWeight).to.equal('400');
-      expect(style?.fontSize).to.equal('24px');
+      // The compact app bar names the page in Jost. Content uses the same size.
+      expect(style?.fontWeight).to.equal('600');
+      expect(style?.fontSize).to.equal('14px');
       expect(doc.defaultView?.getComputedStyle(doc.body).fontFamily).to.match(/^"?Atkinson Hyperlegible Next/);
       expect(outside).to.deep.equal([]);
     });
@@ -87,7 +120,7 @@ describe('design-system gate', () => {
       expect(style.backgroundColor).to.equal('rgba(0, 0, 0, 0)');
       expect(style.borderTopWidth).to.equal('1px');
       expect(style.borderInlineStartWidth).to.equal('0px');
-      expect(getComputedStyle($title[0]).fontSize).to.equal('16px');
+      expect(getComputedStyle($title[0]).fontSize).to.equal('14px');
     });
     // No machine types list on the Schema step (owner 2026-11-23).
     cy.get('details.machine-types').should('not.exist');
@@ -230,7 +263,7 @@ describe('design-system gate', () => {
         cy.get('html').should('have.attr', 'data-theme', theme);
         cy.get('section[aria-label="pumping-a1.dexpi.xml"]').should('be.visible');
         cy.contains(en.documents.unchanged).should('be.visible');
-        cy.contains('button', en.documents.upload).should('be.visible');
+        cy.contains('button', en.r2.addDrawing).should('be.visible');
         cy.contains(en.documents.filesTo(['kind:dexpi', 'area:Pumping station'])).should('exist');
         cy.get('#documents-find').type('high temperature alarm{enter}');
         cy.contains(en.documents.passage('p101-datasheet.pdf', 2)).should('be.visible');
@@ -295,11 +328,14 @@ describe('design-system gate', () => {
     it(`checks real contrast, one primary action and layout in ${theme}`, () => {
       login('/#/');
       if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); }
-      for (const route of ['#/', '#/site', '#/model', '#/model/naming', '#/learning']) {
-        cy.get(`nav a[href="${route === '#/model/naming' ? '#/model' : route}"]`).click();
-        if (route === '#/model/naming') { cy.contains('button', /^Names/).click(); }
+      for (const route of ['#/', '#/site', '#/model', '#/site?tab=tags', '#/learning']) {
+        cy.get(`nav.rail a[href="${route === '#/site?tab=tags' ? '#/site' : route}"]`).click();
+        if (route === '#/site?tab=tags') { cy.contains('.page-tabs button', /^Tags/).click(); }
         cy.get('h1').should('be.visible');
-        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        if (route === '#/learning') {
+          cy.contains('main a.btn-2', en.learning.teach).should('have.attr', 'href', '#/learning/teach');
+        }
+        cy.get('main').find('.btn:visible').should('have.length', route === '#/model' || route === '#/learning' ? 0 : 1);
         contrast();
         cy.document().then((doc) => {
           expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
@@ -357,7 +393,7 @@ describe('design-system gate', () => {
         cy.get('h1').should('be.visible');
         cy.contains('.brand-line', en.shell.brand).should('be.visible');
         logo(theme);
-        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        cy.get('main').find('.btn:visible').should('have.length', 1);
         contrast();
         for (const viewport of [[1280, 720], [1366, 768]] as const) {
           cy.viewport(viewport[0], viewport[1]);
@@ -457,7 +493,7 @@ describe('design-system gate', () => {
       cy.contains('aside', 'Owner: operator');
       for (const viewport of [[1280, 720], [1366, 768]] as const) {
         cy.viewport(viewport[0], viewport[1]);
-        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        cy.get('main').find('.btn:visible').should('have.length', 1);
         contrast();
         cy.document().then((doc) => {
           expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);

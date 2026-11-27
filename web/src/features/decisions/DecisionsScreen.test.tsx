@@ -18,6 +18,7 @@ const view = unsure([
 /** An engine that records every mapping edit and answers each one done. */
 function engine(extra = {}) {
   return {
+    'look:tag_pattern': ok({ ...contract.tag_pattern, waiting: 3 }),
     'look:unsure': ok(view),
     'look:rules': ok(ruleList),
     '/v1/context/review': ok({ state: 'ready', value: { digest: 'ab'.repeat(32), expires_at_ms: AT, approval_required: false } }),
@@ -32,102 +33,17 @@ afterEach(() => {
 });
 
 describe('Decisions', () => {
-  it('groups names by machine with the reason once, one action per row, and one Confirm at the foot', async () => {
-    const { node } = engineFor(engine(), <DecisionsScreen />);
-    const { container } = render(node);
-    const table = await screen.findByRole('table', { name: d.names });
-    const press = within(table).getByRole('columnheader', { name: /press-1/ });
-    expect(press.textContent).toContain('the name looks like a temperature');
-    expect(within(table).getAllByText('the name looks like a temperature')).toHaveLength(1);
-    // A group of one is one row: no head, its reason in plain words under its name.
-    expect(within(table).queryByRole('columnheader', { name: /GAA5/ })).toBeNull();
-    const lone = within(table).getByText('GAA5/pHValue').closest('tr');
-    expect(lone?.textContent).toContain(d.notInPattern('GAA5', 'Area'));
-    expect(lone?.textContent).toContain('GAA5 is not in the naming pattern yet: say what it is (an area?)');
-    expect(within(table).queryByText(/No known pattern matched/)).toBeNull();
-    // A group of two or more: its count and one action for all of them.
-    expect(press.textContent).toContain(d.groupCount(2));
-    expect(within(table).getByRole('button', { name: d.confirmGroup(2, 'press-1') })).toBeTruthy();
-    // The group reads as one block: its own body, a gap row first, then its head, then its tags
-    // inset under it; the group's Confirm stays on the head row, and a lone row is outside.
-    const block = press.closest('tbody');
-    expect(block?.classList.contains('decision-block')).toBe(true);
-    expect(block?.firstElementChild?.classList.contains('decision-gap')).toBe(true);
-    expect(block?.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
-    expect(press.closest('tr')?.classList.contains('decision-group')).toBe(true);
-    const head = press.closest('tr');
-    if (head === null || block === null) throw new Error('the group has no head row or block');
-    expect(within(head).getByRole('button', { name: d.confirmGroup(2, 'press-1') })).toBeTruthy();
-    expect(within(block).getByText('TT101_PV').closest('tbody')).toBe(block);
-    expect(lone?.closest('tbody')?.classList.contains('decision-block')).toBe(false);
-    // One header row, one header cell per column.
-    const heads = table.querySelectorAll('thead tr');
-    expect(heads).toHaveLength(1);
-    expect(heads[0]?.querySelectorAll('th[scope="col"]')).toHaveLength(4);
-    expect(within(table).getByRole('button', { name: d.changeOf('TT101_PV') }).textContent).toBe(d.change);
-    expect(within(table).getByRole('button', { name: d.answerOf('GAA5/pHValue') }).textContent).toBe(d.answer);
-    // No picker in the way of the list.
-    expect(screen.queryByRole('combobox')).toBeNull();
-    expect(screen.getByRole('button', { name: d.confirm(2) })).toBeTruthy();
-    expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
-    // Filters with counts; kinds Kyubi does not hold yet are not drawn.
-    const filters = screen.getByRole('group', { name: d.filters });
-    expect(within(filters).getByRole('button', { name: `${d.all}4` })).toBeTruthy();
-    expect(within(filters).getByRole('button', { name: `${d.kinds.names}3` })).toBeTruthy();
-    expect(within(filters).getByRole('button', { name: `${d.kinds.rules}1` })).toBeTruthy();
-    for (const kind of [d.kinds.ontology, d.kinds.writes, d.kinds.learning]) {
-      expect(within(filters).queryByRole('button', { name: new RegExp(`^${kind}`, 'u') })).toBeNull();
-    }
-    expectAccessible(container);
+  it('shows unmatched tag evidence from the installed site ontology', async () => {
+    const { node } = engineFor(engine({ 'look:kind_proposals': ok({ total: 1, items: [['Zylotron', 'equipment_classes']] }) }), <DecisionsScreen />);
+    render(node);
+    const table = await screen.findByRole('table', { name: d.kinds.ontology });
+    expect(within(table).getByText('Zylotron')).toBeTruthy();
+    expect(within(table).getByText('equipment_classes')).toBeTruthy();
   });
 
-  it('asks once how the names were checked, then confirms every proposed name with it', async () => {
-    const { fake, node } = engineFor(engine(), <DecisionsScreen />);
-    render(node);
-    fireEvent.click(await screen.findByRole('button', { name: d.confirm(2) }));
-    const dialog = screen.getByRole('dialog', { name: d.confirmTitle(2) });
-    // Only the kinds a person can say here: a start on request is asked machine by machine.
-    const select = within(dialog).getByLabelText(d.checked);
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Checked against the drawing', 'Two people agree']);
-    fireEvent.change(select, { target: { value: 'two-people' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
-    await waitFor(() => {
-      expect(fake.calls.filter((c) => c.path === '/v1/context/review')).toHaveLength(2);
-    });
-    expect(fake.calls.filter((c) => c.path === '/v1/context/review').map((c) => c.body.edit)).toEqual([
-      { edit: 'confirm', tag: { device: 'press-1', address: 'TT101_PV' }, evidence: 'two-people' },
-      { edit: 'confirm', tag: { device: 'press-1', address: 'TT102_PV' }, evidence: 'two-people' },
-    ]);
-    expect(await screen.findByText(en.model.done)).toBeTruthy();
-  });
-
-  it('reports completed decisions and stops before sending another edit if the revision read fails', async () => {
-    const { fake, node } = engineFor(engine({
-      'look:unsure': (body: Record<string, unknown>) => body.limit === 1
-        ? { status: 503, body: { error: 'unavailable' } }
-        : { status: 200, body: view },
-    }), <DecisionsScreen />);
-    render(node);
-    const confirm = await screen.findByRole('button', { name: d.confirm(2) });
-    fireEvent.click(confirm);
-    const dialog = screen.getByRole('dialog', { name: d.confirmTitle(2) });
-    fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
-    expect(await screen.findByText(en.changePartial(1, 2))).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(fake.calls.filter((call) => call.path === '/v1/context/apply')).toHaveLength(1);
-  });
-
-  it('answers a tag without a proposal in place, then asks before it is recorded', async () => {
-    const { fake, node } = engineFor(engine(), <DecisionsScreen />);
-    render(node);
-    fireEvent.click(await screen.findByRole('button', { name: d.answerOf('GAA5/pHValue') }));
-    fireEvent.change(screen.getByLabelText('Machine'), { target: { value: 'tank-1' } });
-    fireEvent.click(screen.getByRole('button', { name: en.model.saveCorrection }));
-    const dialog = screen.getByRole('dialog', { name: d.changeTitle('GAA5/pHValue') });
-    fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
-    await waitFor(() => {
-      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body.edit).toEqual({ edit: 'correct', tag: { device: 'press-1', address: 'GAA5/pHValue' }, cells: { equipment: 'tank-1' }, evidence: 'drawing' });
-    });
+  it('takes naming decisions to the waiting tags in Site', async () => {
+    render(engineFor(engine(), <DecisionsScreen />).node);
+    expect((await screen.findByRole('link', { name: en.tags.waiting(3) })).getAttribute('href')).toBe('#/site?tab=tags');
   });
 
   it('lists rule changes waiting for approval, each opening its rule', async () => {
@@ -140,7 +56,7 @@ describe('Decisions', () => {
 
   it('leaves the Rules filter out when this Kyubi does not answer for rules', async () => {
     render(engineFor(engine({ 'look:rules': refuse(400, 'unsupported') }), <DecisionsScreen />).node);
-    await screen.findByRole('table', { name: d.names });
+    await screen.findByRole('link', { name: en.tags.waiting(3) });
     const filters = screen.getByRole('group', { name: d.filters });
     expect(within(filters).queryByRole('button', { name: new RegExp(`^${d.kinds.rules}`) })).toBeNull();
   });
@@ -158,9 +74,9 @@ describe('Decisions', () => {
     expect(screen.getByRole('button', { name: d.refuseOf(what) })).toBeTruthy();
     expect(screen.queryByRole('table', { name: d.names })).toBeNull();
     const filters = screen.getByRole('group', { name: d.filters });
-    expect(within(filters).getByRole('button', { name: `${d.kinds.learning}1` })).toBeTruthy();
-    // Three names, one rule change and one model version.
-    await waitFor(() => { expect(within(filters).getByRole('button', { name: `${d.all}5` })).toBeTruthy(); });
+    expect(within(filters).getByRole('button', { name: `${d.kinds.learning}2` })).toBeTruthy();
+    // Three names, one rule change, one model version and one unclassified reading.
+    await waitFor(() => { expect(within(filters).getByRole('button', { name: `${d.all}6` })).toBeTruthy(); });
     fireEvent.click(approve);
     await waitFor(() => {
       expect(fake.calls.find((c) => c.path === '/v1/learning/review')?.body).toEqual({ resource: 'model', candidate: { id: 'energy-per-machine-v2-aa', digest: 'learning-1' }, change: { change: 'approve' } });

@@ -138,6 +138,16 @@ pub struct CollectorPolicy {
     /// lookup yield records; items, bytes, character cells or RGB according to the field.
     pub lookup_yield_records: NonZeroUsize,
 }
+/// One site-selected target for complete, delivered log segments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Retention {
+    /// Keep segments for this many whole days after sealing.
+    Days(NonZeroU64),
+    /// Target physical log size in decimal gigabytes, including the active segment.
+    Gb(NonZeroU64),
+}
+
 /// Host-owned storage deployment policy; captured once at the boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -145,6 +155,11 @@ pub struct StoragePolicy {
     /// Positive storage compression level; captured from the owned deployment defaults.
     #[serde(default = "default_compression_level")]
     pub compression_level: std::num::NonZeroU32,
+
+    /// Optional sealed-log retention target. Absent on existing sites.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retention: Option<Retention>,
+
     /// segment bytes; items, bytes, character cells or RGB according to the field.
     pub segment_bytes: NonZeroUsize,
     /// batch records; items, bytes, character cells or RGB according to the field.
@@ -239,6 +254,8 @@ pub struct PublishingPolicy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GatewayPolicy {
+    /// Global approved dispatches per second; captured at gateway startup.
+    pub dispatch_per_s: NonZeroU32,
     /// Verified raw observations scanned per poll; cache is unavailable while catching up.
     pub observation_rows: NonZeroU32,
     /// result timeout ms; milliseconds.
@@ -438,6 +455,7 @@ impl ConfigurationPolicy {
             || self.publishing.shutdown_slack_ms.get() > max_timer_ms
             || self.publishing.idle_ack_ms.get() > max_timer_ms
             || self.gateway.result_timeout_ms.get() > max_timer_ms
+            || u128::from(self.gateway.dispatch_per_s.get()) > max_capacity as u128
             || self.gateway.input_queue.get() > max_capacity
             || self.gateway.reconnect_ms.get() > max_timer_ms
             || self.gateway.health_ms.get() > max_timer_ms

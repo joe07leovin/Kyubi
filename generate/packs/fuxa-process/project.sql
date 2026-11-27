@@ -1,0 +1,66 @@
+-- Run sqlite3 NEW_PROJECT_DB ".read project.sql" from the generated set.
+-- This is a native FUXA 1.3.6 project database. Existing projects are refused.
+.bail on
+BEGIN IMMEDIATE;
+CREATE TABLE general(name TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE views(name TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE devices(name TEXT PRIMARY KEY, value TEXT, connection TEXT, cntid TEXT, cntpwd TEXT);
+CREATE TEMP VIEW site AS SELECT CAST(readfile('site.json') AS TEXT) AS doc;
+CREATE TEMP VIEW areas AS
+ WITH manifest(path) AS (
+   SELECT entry.value ->> 'path' FROM json_each(CAST(readfile('generated-set.json') AS TEXT), '$.files') AS entry
+ ), pages(path, directory) AS (
+   SELECT path, substr(path, 1, length(path) - length('/area.json')) FROM manifest WHERE path GLOB '*/area.json'
+ )
+ SELECT directory AS id, CAST(readfile(path) AS TEXT) AS model,
+        CAST(readfile(directory || '/area.svg') AS TEXT) AS svg FROM pages;
+CREATE TEMP VIEW signals AS
+ SELECT 't_' || (s.value ->> 'key') AS id, s.value AS signal
+ FROM site, json_each(site.doc, '$.signals') AS s
+ WHERE s.value ->> 'publication_path' IS NOT NULL;
+CREATE TEMP VIEW tags AS
+ SELECT id, json_object('id',id,'name',signal ->> 'name','type','json',
+ 'address',(doc ->> '$.wire.root') || '/' || (signal ->> 'publication_path') || '/' || (doc ->> '$.wire.suffix'),
+ 'options',json_object('subs',json_array(doc ->> '$.wire.field')),
+ 'memaddress',doc ->> '$.wire.field') AS tag FROM signals,site;
+INSERT INTO devices(name,value)
+ SELECT 'd_site', json_object('id','d_site','name','Site readings','type','MQTTclient',
+ 'enabled',json('true'),'polling',500,'property',json_object('address',doc ->> '$.wire.broker'),
+ 'tags',json((SELECT json_group_object(id,json(tag)) FROM tags))) FROM site;
+CREATE TEMP VIEW captions AS SELECT key AS path,value AS caption FROM site,json_each(doc,'$.names');
+CREATE TEMP VIEW pages AS
+ SELECT a.*, coalesce(c.caption, model ->> 'id') AS caption
+ FROM areas AS a LEFT JOIN captions AS c ON c.path = (a.model ->> 'id');
+CREATE TEMP VIEW gauges AS
+ SELECT a.id AS page,'VAL_' || (s.value ->> 'key') AS id,
+ json_object('id','VAL_' || (s.value ->> 'key'),'type','svg-ext-value','label','Value',
+ 'name',s.value ->> 'name','property',json_object('variableId','t_' || (s.value ->> 'key'),
+ 'ranges',json_array(json_object('type','unit','text',' ' || coalesce(s.value ->> 'unit',''))))) AS gauge
+ FROM pages AS a,json_each(a.model,'$.machines') AS m,json_each(m.value,'$.signals') AS s;
+-- Resolve display names before serializing the complete SVG into FUXA's view.
+-- Model labels enter XML text nodes, so escape their markup characters here.
+CREATE TEMP VIEW drawings AS
+ WITH RECURSIVE labels(page,idx,svg) AS (
+   SELECT id,0,svg FROM pages
+   UNION ALL
+   SELECT l.page,l.idx+1,
+     replace(l.svg,'<tspan id="caption-' || (m.value ->> 'x') || '"/>',
+       replace(replace(replace(coalesce(c.caption,m.value ->> 'name'),'&','&amp;'),'<','&lt;'),'>','&gt;'))
+   FROM labels l JOIN pages p ON p.id=l.page JOIN json_each(p.model,'$.machines') m ON m.key=l.idx
+   LEFT JOIN captions c ON c.path=(m.value ->> 'id')
+ )
+ SELECT p.id,l.svg,max(820,(SELECT max(m.value ->> 'x')+220 FROM json_each(p.model,'$.machines') m)) AS width,
+ max(340,245+28*(SELECT max(json_array_length(m.value,'$.signals')) FROM json_each(p.model,'$.machines') m)) AS height
+ FROM labels l JOIN pages p ON p.id=l.page WHERE l.idx=json_array_length(p.model,'$.machines');
+INSERT INTO views(name,value)
+ SELECT p.id,json_object('id',p.id,'name',p.caption,'type','svg',
+ 'profile',json_object('width',d.width,
+ 'height',d.height,'bkcolor','#f2f6f5'),'items',json((SELECT json_group_object(id,json(gauge)) FROM gauges WHERE page=p.id)),
+ 'variables',json('{}'),'svgcontent',replace(replace(d.svg,'width="PAGE_WIDTH"','width="' || d.width || '"'),'height="PAGE_HEIGHT"','height="' || d.height || '"')) FROM pages AS p JOIN drawings d ON p.id=d.id;
+INSERT INTO general(name,value)
+ SELECT 'layout',json_object('start',(SELECT id FROM pages ORDER BY length(model ->> 'id'),id LIMIT 1),
+ 'navigation',json_object('mode','fix','type','inline','bkcolor','#e5eeee','fgcolor','#19333d','items',json_group_array(json_object('view',id,'text',caption,'icon','dashboard'))),
+ 'showdev',json('false'),'header',json_object('items',json_array())) FROM (SELECT * FROM pages ORDER BY caption,id);
+INSERT INTO general(name,value) SELECT 'name',json_quote(coalesce((SELECT caption FROM captions WHERE path=(doc ->> '$.site.id')),doc ->> '$.site.name')) FROM site;
+COMMIT;
+

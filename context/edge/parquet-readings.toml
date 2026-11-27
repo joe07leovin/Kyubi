@@ -1,0 +1,92 @@
+id = "parquet-readings"
+version = 1
+title = "Sealed readings"
+directions = ["out"]
+style = "path"
+
+[native]
+text = "text"
+uint64 = "integer"
+binary = "ref"
+uint8 = "integer"
+timestamp = "time"
+double = "number"
+int64 = "integer"
+boolean = "flag"
+
+[[field]]
+name = "site"
+type = "text"
+from = "site"
+
+[[field]]
+name = "log"
+type = "text"
+
+[[field]]
+name = "record"
+type = "integer"
+
+[[field]]
+name = "hash"
+type = "ref"
+
+[[field]]
+name = "record_kind"
+type = "integer"
+
+[[field]]
+name = "channel"
+type = "text"
+
+[[field]]
+name = "name"
+type = "text"
+from = "signal"
+
+[[field]]
+name = "time"
+type = "time"
+from = "time"
+
+[[field]]
+name = "time_origin"
+type = "time"
+
+[[field]]
+name = "quality"
+type = "text"
+from = "quality"
+
+[[field]]
+name = "status"
+type = "integer"
+
+[[field]]
+name = "gap_cause"
+type = "integer"
+
+[[field]]
+name = "gap_start"
+type = "time"
+
+[[field]]
+name = "gap_end"
+type = "time"
+
+[[field]]
+name = "value_f64"
+type = "number"
+from = "value"
+
+[[field]]
+name = "value_i64"
+type = "integer"
+
+[[field]]
+name = "value_bool"
+type = "flag"
+
+[[field]]
+name = "value_text"
+type = "text"

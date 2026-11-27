@@ -1,7 +1,8 @@
 // Model › From drawings (v27 drawings.html): what each plant document says about the plant —
 // found, why (page and reader), how sure — as proposals. Nothing changes until a person
 // confirms; the decision goes through the Context port's review and apply and is sealed.
-// Search finds passages across every page and always names the page.
+// Search finds passages across every page and always names the page. A PLC program opens as
+// its file (ProgramFile, v27 documents-plc.html) at its own address.
 import { Button } from '../../components/Button';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -14,34 +15,43 @@ import { Panel } from '../../components/Panel';
 import { StatusBadge, type Tone } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { Upload } from '../../components/Upload';
+import { useUrlState } from '../../app/url';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
+import { ProgramFile } from './ProgramFile';
 
 const t = en.documents;
 const SURE: Readonly<Record<string, Tone>> = { high: 'ok', medium: 'warn', low: 'none' };
 
 export function Drawings() {
+  const [opened, open] = useUrlState('document');
+  if (opened !== '') {
+    return <ProgramFile version={opened} onBack={() => { open(''); }} />;
+  }
+  return <List open={open} />;
+}
+
+function List({ open }: { readonly open: (version: string) => void }) {
   const { client, settings } = useEngine();
   const [words, setWords] = useState('');
   const [search, setSearch] = useState<string | null>(null);
   const [state, reload] = usePoll((client, signal) => client.documents(search, settings.page_items, signal), `documents:${search ?? ''}`);
   return (
-    <Panel title={en.model.tabs.drawings}>
+    <Panel title={en.model.tabs.drawings} actions={<Upload client={client} label={en.r2.addDrawing} />}>
       <div className="panel-body">
-      <Upload client={client} />
       <form className="documents-search" role="search" onSubmit={(e) => { e.preventDefault(); setSearch(words.trim() === '' ? null : words.trim()); }}>
         <label htmlFor="documents-find" className="caption">{t.search}</label>
         <input id="documents-find" type="search" value={words} onChange={(e) => { setWords(e.target.value); }} />
         <button type="submit" className="btn-2">{t.find}</button>
         <span className="help">{t.searchHelp}</span>
       </form>
-      <Show state={state}>{(view) => <Body view={view} searched={search !== null} reload={reload} />}</Show>
+      <Show state={state}>{(view) => <Body view={view} searched={search !== null} reload={reload} open={open} />}</Show>
       </div>
     </Panel>
   );
 }
 
-function Body({ view, searched, reload }: { readonly view: DocumentsView; readonly searched: boolean; readonly reload: () => void }) {
+function Body({ view, searched, reload, open }: { readonly view: DocumentsView; readonly searched: boolean; readonly reload: () => void; readonly open: (version: string) => void }) {
   return <>
     {searched ? (
       <section aria-label={t.search}>
@@ -57,7 +67,7 @@ function Body({ view, searched, reload }: { readonly view: DocumentsView; readon
         )}
       </section>
     ) : null}
-    {view.documents.length === 0 ? <EmptyState text={t.none} /> : view.documents.map((d) => <Document key={d.version} document={d} reload={reload} />)}
+    {view.documents.length === 0 ? <EmptyState text={t.none} /> : view.documents.map((d) => (d.kind === 'plc' ? <ProgramRow key={d.version} document={d} open={open} /> : <Document key={d.version} document={d} reload={reload} />))}
     {view.not_shown > 0 ? <p className="help">{t.notShown(view.not_shown)}</p> : null}
     {view.refused.length > 0 ? (
       <section aria-label={t.refused}>
@@ -69,6 +79,19 @@ function Body({ view, searched, reload }: { readonly view: DocumentsView; readon
     ) : null}
     <p className="help">{t.index(view.model, view.indexed, view.index_bytes)}</p>
   </>;
+}
+
+/** A PLC program in the list: what it is, and Open; its thousands of findings are in the file. */
+function ProgramRow({ document: d, open }: { readonly document: DocumentView; readonly open: (version: string) => void }) {
+  return (
+    <section className="documents-one" aria-label={d.name}>
+      <header className="documents-head">
+        <h3 className="h3">{t.title(t.kinds[d.kind] ?? d.kind, d.name)}</h3>
+        <span className="help">{t.adds(d.findings.length + d.not_shown)}</span>
+        <button type="button" className="btn-2" aria-label={t.openOf(d.name)} onClick={() => { open(d.version); }}>{t.open}</button>
+      </header>
+    </section>
+  );
 }
 
 function Document({ document: d, reload }: { readonly document: DocumentView; readonly reload: () => void }) {

@@ -376,6 +376,31 @@ pub enum LookQuery {
     },
     /// Screen numbers from the engine's settings.
     Screens {},
+    /// Every output's mapping contract, fit, map and pause.
+    OutputContracts {},
+    /// Every source's inbound contract, map, proposal and the tags it does not read.
+    SourceContracts {},
+    /// What came in from one source: its newest records as received, before any mapping.
+    SourceCameIn {
+        /// The source.
+        source: String,
+    },
+    /// What actually landed at one output's target, newest first, bounded and paged.
+    OutputArrived {
+        /// The output.
+        output: String,
+        /// The page token a previous answer gave; absent for the newest page.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+    },
+    /// "Will send": what one output's delivering code renders for the newest readings under
+    /// `lines` (the map as shown, signed or not), nothing sent; and the fit of those lines.
+    OutputPreview {
+        /// The output.
+        output: String,
+        /// The lines, bounded by the output-mapping settings.
+        lines: Vec<crate::PreviewLine>,
+    },
     /// Sources and whether each is reading.
     Sources {},
     /// Latest reading or declared gap per point.
@@ -494,6 +519,8 @@ pub enum LookQuery {
     },
     /// The relations waiting for a person.
     LinkProposals {},
+    /// Unmatched vocabulary evidence waiting for site review.
+    KindProposals {},
     /// A sentence read as a relation between two machines, with the packs' words.
     LinkDraft {
         /// The sentence.
@@ -555,6 +582,20 @@ pub enum LookQuery {
         /// Maximum documents and passages.
         limit: NonZeroUsize,
     },
+    /// One kept document as a file a person reads (a PLC program): the machines it describes and
+    /// a page of its findings, copies folded, searched.
+    DocumentFile {
+        /// The document version (SHA-256 of its bytes).
+        version: String,
+        /// Words every finding shown must hold; absent shows all.
+        #[serde(default)]
+        search: Option<String>,
+        /// Matching findings already shown (the page's start).
+        #[serde(default)]
+        after: u64,
+        /// Maximum machines and findings.
+        limit: NonZeroUsize,
+    },
     /// The register map: register proposals with their evidence and state, and kept packs.
     RegisterMap {
         /// Maximum proposals.
@@ -594,6 +635,7 @@ impl LookQuery {
             | Self::UnknownWords { limit, .. }
             | Self::Schema { limit, .. }
             | Self::Documents { limit, .. }
+            | Self::DocumentFile { limit, .. }
             | Self::RegisterMap { limit } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
@@ -608,6 +650,11 @@ impl LookQuery {
             | Self::Health {}
             | Self::Lag {}
             | Self::Screens {}
+            | Self::OutputContracts {}
+            | Self::SourceContracts {}
+            | Self::SourceCameIn { .. }
+            | Self::OutputArrived { .. }
+            | Self::OutputPreview { .. }
             | Self::Sources {}
             | Self::SetupDraft {}
             | Self::Viewer {}
@@ -623,6 +670,7 @@ impl LookQuery {
             | Self::Rule { .. }
             | Self::RuleMoment { .. }
             | Self::Relationships { .. }
+            | Self::KindProposals {}
             | Self::LinkProposals {}
             | Self::LinkDraft { .. } => None,
         }
@@ -698,6 +746,16 @@ pub enum LookReply {
     Log(Page<LogEntry>),
     /// Screen numbers.
     Screens(ScreenSettings),
+    /// Every output's mapping contract.
+    OutputContracts(crate::OutputContractsView),
+    /// Every source's inbound contract.
+    SourceContracts(crate::SourceContractsView),
+    /// What came in from one source.
+    SourceCameIn(crate::SourceCameInView),
+    /// What landed at one output.
+    OutputArrived(crate::OutputArrivedView),
+    /// What one output will send.
+    OutputPreview(crate::OutputPreviewView),
     /// Sources.
     Sources(SourcesView),
     /// Latest readings.
@@ -738,6 +796,8 @@ pub enum LookReply {
     RuleMoment(crate::views::RuleMomentView),
     /// One machine's relationships.
     Relationships(Box<crate::views::RelationshipsView>),
+    /// The site vocabulary inbox.
+    KindProposals(crate::views::KindProposalsView),
     /// The relations waiting for a person.
     LinkProposals(crate::views::LinkProposalsView),
     /// A sentence read as a relation.
@@ -768,6 +828,8 @@ pub enum LookReply {
     Writes(crate::views::WritesView),
     /// Documents.
     Documents(crate::views::DocumentsView),
+    /// One document as a file a person reads.
+    DocumentFile(crate::views::DocumentFileView),
     /// The register map.
     RegisterMap(crate::views::RegisterMapView),
 }
@@ -783,6 +845,11 @@ impl LookReply {
                 | (LookQuery::Alarms { .. }, Self::Alarms(_))
                 | (LookQuery::ReadLog { .. }, Self::Log(_))
                 | (LookQuery::Screens {}, Self::Screens(_))
+                | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
+                | (LookQuery::SourceContracts {}, Self::SourceContracts(_))
+                | (LookQuery::SourceCameIn { .. }, Self::SourceCameIn(_))
+                | (LookQuery::OutputArrived { .. }, Self::OutputArrived(_))
+                | (LookQuery::OutputPreview { .. }, Self::OutputPreview(_))
                 | (LookQuery::Sources {}, Self::Sources(_))
                 | (LookQuery::Readings { .. }, Self::Readings(_))
                 | (LookQuery::Plant { .. }, Self::Plant(_))
@@ -804,6 +871,7 @@ impl LookReply {
                 | (LookQuery::Rule { .. }, Self::Rule(_))
                 | (LookQuery::RuleMoment { .. }, Self::RuleMoment(_))
                 | (LookQuery::Relationships { .. }, Self::Relationships(_))
+                | (LookQuery::KindProposals {}, Self::KindProposals(_))
                 | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
                 | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
@@ -821,6 +889,7 @@ impl LookReply {
                 | (LookQuery::SyntaxCheck { .. }, Self::Syntax(_))
                 | (LookQuery::Writes {}, Self::Writes(_))
                 | (LookQuery::Documents { .. }, Self::Documents(_))
+                | (LookQuery::DocumentFile { .. }, Self::DocumentFile(_))
                 | (LookQuery::RegisterMap { .. }, Self::RegisterMap(_))
         )
     }
@@ -849,6 +918,7 @@ impl LookReply {
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
             Self::RuleMoment(v) => v.readings.len(),
             Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
+            Self::KindProposals(v) => v.items.len(),
             Self::LinkProposals(v) => v.items.len(),
             Self::LinkDraft(_) => 1,
             Self::Trend(v) => v.series.len(),
@@ -866,6 +936,12 @@ impl LookReply {
             Self::AskSetup(v) => v.owner_steps.len().max(v.upload_types.len()),
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
+            Self::DocumentFile(v) => v.findings.len().max(v.machines.len()),
+            Self::OutputContracts(v) => v.outputs.len(),
+            Self::SourceContracts(v) => v.sources.len(),
+            Self::SourceCameIn(v) => v.items.len(),
+            Self::OutputArrived(v) => v.items.len(),
+            Self::OutputPreview(v) => v.items.len(),
             Self::RegisterMap(v) => v.proposals.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }

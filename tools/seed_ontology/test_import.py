@@ -1,0 +1,73 @@
+"""Run with the pinned build-only dependencies in requirements.txt."""
+import hashlib
+import unittest
+from unittest.mock import patch
+
+import import_seed as imp
+
+
+class ImportTests(unittest.TestCase):
+    def test_regeneration_matches_both_shipped_files_twice(self):
+        first = imp.outputs()
+        self.assertEqual(first, imp.outputs())
+        for filename, text in first.items():
+            self.assertEqual(text.encode(), (imp.ROOT / filename).read_bytes())
+
+    def test_kyubi_core_vocabulary_is_kept_with_its_provenance_and_adds_no_rule(self):
+        doc, _ = imp.assemble()
+        rows = {r["name"]: r for g in ("equipment_classes", "signal_properties") for r in doc[g]}
+        for name in ("transmitter", "controller", "switch", "command", "load", "value",
+                     "output", "mode"):
+            row = rows[name]
+            self.assertIn("Kyubi core vocabulary", {p["source"] for p in row["provenance"]}, name)
+            self.assertEqual(
+                [p["licence"] for p in row["provenance"] if p["source"] == "Kyubi core vocabulary"], ["none"])
+            for rule in ("parent", "parts", "must_have", "can_have", "cannot_have", "draft_rules"):
+                self.assertNotIn(rule, row, name)
+        # A generic word says what sort of signal, not what it measures.
+        self.assertTrue(rows["value"].get("generic"))
+        self.assertNotIn("generic", rows["load"])
+        # status is a state (a synonym, not a second word); setpoint is a sort, not a measure.
+        self.assertNotIn("status", rows)
+        self.assertIn("status", rows["state"]["synonyms"])
+        self.assertNotIn("setpoint", rows)
+        # current is the existing electric-current, not a second word.
+        self.assertNotIn("current", rows)
+        self.assertIn("electric-current", rows)
+
+    def test_changed_or_excessive_download_refused(self):
+        data = b"verified release"
+        lock = {"sha256": hashlib.sha256(data).hexdigest()}
+        self.assertEqual(imp.checked(data, lock), data)
+        with self.assertRaisesRegex(ValueError, "digest"):
+            imp.checked(data + b"!", lock)
+        with patch.dict(imp.LIMIT, bytes=4), self.assertRaisesRegex(ValueError, "byte limit"):
+            imp.checked(data, lock)
+
+    def test_hierarchy_budgets_and_cycle(self):
+        with self.assertRaisesRegex(ValueError, "cyclic"):
+            imp.hierarchy({"a": {"parent": "b"}, "b": {"parent": "a"}})
+        with patch.dict(imp.LIMIT, entries=1), self.assertRaisesRegex(ValueError, "entry limit"):
+            imp.hierarchy({"a": {}, "b": {}})
+        with patch.dict(imp.LIMIT, depth=2), self.assertRaisesRegex(ValueError, "depth limit"):
+            imp.hierarchy({"a": {"parent": "b"}, "b": {"parent": "c"}, "c": {}})
+        with self.assertRaisesRegex(ValueError, "unknown parent"):
+            imp.hierarchy({"a": {"parent": "missing"}})
+
+    def test_bad_unit_fails_at_import(self):
+        original = imp.fetch
+        def malicious(entry):
+            if entry == imp.SOURCES["units"]:
+                return b'@prefix q: <http://qudt.org/schema/qudt/> . <http://qudt.org/vocab/unit/A> a q:Unit ; q:symbol "" .'
+            return original(entry)
+        with patch.object(imp, "fetch", malicious), self.assertRaisesRegex(ValueError, "invalid word or unit"):
+            imp.qudt(imp.Seed())
+
+    def test_xml_entity_refused_before_parsing(self):
+        with patch.object(imp, "fetch", return_value=b'<!DOCTYPE x [<!ENTITY e "x">]>'):
+            with self.assertRaisesRegex(ValueError, "declarations refused"):
+                imp.nodeset(imp.Seed(), "Pumps")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -24,6 +24,35 @@ fn sample() -> Dictionary {
     )
     .unwrap()
 }
+#[test]
+fn seed_hints_do_not_create_schema_constraints() {
+    let d = sample();
+    let o = &d.ontology;
+    assert!(o.is_a("centrifugal-pump", "pump"));
+    assert_eq!(
+        o.suggest_class(Some("CentrifugalPumpType"), "").as_deref(),
+        Some("centrifugal-pump")
+    );
+    assert_eq!(
+        o.suggest_class(None, "pressurized container").as_deref(),
+        Some("pressure-vessel")
+    );
+    assert_eq!(
+        o.suggest_property(None, "AmbientTemperature").as_deref(),
+        Some("ambient-temperature")
+    );
+    assert!(
+        o.effective_rules("pump")
+            .can_have
+            .iter()
+            .any(|r| r.measure == "density")
+    );
+    assert!(o.parts("chamber-owner").contains(&"chamber".to_owned()));
+    assert!(o.relationships("centrifugal-pump").is_empty());
+    assert!(o.relationships("chamber-owner").is_empty());
+    assert!(o.expected("pump").is_empty());
+}
+
 fn child(sentence: &str) -> String {
     let mut value: toml::Value = toml::from_str(SAMPLE).unwrap();
     for key in ["equipment_classes", "signal_properties", "units", "sorts"] {
@@ -57,6 +86,7 @@ fn sample_preserves_every_legacy_term_rule_and_mapping_warning() {
                     Term::new(t["name"].as_str().unwrap()).with_synonyms(words("synonyms"));
                 term.parent = t["parent"].as_str().map(str::to_owned);
                 term.isa_letter = t["isa_letter"].as_str().and_then(|s| s.chars().next());
+                term.generic = t["generic"].as_bool().unwrap_or(false);
                 term.must_have = words("must_have");
                 term.can_have = words("can_have");
                 term.cannot_have = words("cannot_have");
@@ -82,7 +112,15 @@ fn sample_preserves_every_legacy_term_rule_and_mapping_warning() {
     );
     let loaded = sample();
     assert_eq!(loaded.ontology.classes(), legacy.classes());
-    assert_eq!(loaded.ontology.properties(), legacy.properties());
+    // ONT-001 adds a role to each property. All fields from the legacy model must still match.
+    let mut properties = loaded.ontology.properties().to_vec();
+    for property in &mut properties {
+        let role = property.semantic_role.take().unwrap();
+        if property.name == "level" {
+            assert_eq!(role, "measure");
+        }
+    }
+    assert_eq!(properties, legacy.properties());
     assert_eq!(loaded.ontology.units(), legacy.units());
     for kind in legacy.classes() {
         for measure in
@@ -691,14 +729,14 @@ fn slash_levels_and_leaf_words_are_proposed_without_a_birth() {
             "EXAMPLE/Site/PLC1/AREA3/DEV1/busVoltage",
             "DEV1",
             "voltage",
-            "V",
+            "", // Both V and kV are possible without source metadata.
             "",
         ),
         (
             "EXAMPLE/Site/PLC1/AREA3/DEV1/frequency",
             "DEV1",
             "frequency",
-            "Hz",
+            "", // Both Hz and kHz are possible.
             "",
         ),
         (
@@ -737,4 +775,30 @@ fn slash_levels_and_leaf_words_are_proposed_without_a_birth() {
             assert!(row.cell("instrument_tag").is_empty(), "{at}");
         }
     }
+}
+
+#[test]
+fn a_generic_word_is_never_read_from_a_name_and_status_is_a_state() {
+    let ontology = &sample().ontology;
+    // Status is ONT-001's state, by synonym; no second word.
+    assert_eq!(
+        ontology.suggest_property(None, "BoilerStatus").as_deref(),
+        Some("state")
+    );
+    assert!(!ontology.has_property("status"));
+    // A generic word names the sort of signal, not what it measures: the real measure wins,
+    // a letter code wins, and alone it reads as nothing.
+    assert_eq!(
+        ontology.suggest_property(None, "pHValue").as_deref(),
+        Some("ph")
+    );
+    assert_eq!(
+        ontology.suggest_property(None, "TT101.Value").as_deref(),
+        Some("temperature")
+    );
+    assert_eq!(ontology.suggest_property(None, "Value"), None);
+    assert!(
+        ontology.has_property("value"),
+        "it is still a word cards can name"
+    );
 }

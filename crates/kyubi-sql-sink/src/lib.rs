@@ -8,6 +8,9 @@ pub mod derive;
 /// Validation of destination-owned tables through reviewed catalog queries.
 pub mod existing;
 pub mod layout;
+pub mod mapped;
+/// A signed contract's table names: checked, applied, and renamed to (rows kept).
+pub mod names;
 pub mod readable;
 use async_trait::async_trait;
 use kyubi_core::{Envelope, LogId, SeqId};
@@ -134,6 +137,42 @@ pub trait Database: Send {
     async fn prepare(&mut self) -> Result<(), Error> {
         Err(Error::Protocol)
     }
+    /// What landed in the readings table, newest first, at most `limit`.
+    async fn arrived(
+        &mut self,
+        _limit: std::num::NonZeroUsize,
+        _after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        Err(Error::Detail(
+            "this output cannot read back what arrived".into(),
+        ))
+    }
+    /// What `row` would be written as under `lines`, rendered by the code that writes it: a
+    /// reading's row (its table and each column with its value), or for a context snapshot a
+    /// statement per table it writes. Nothing is written or changed.
+    fn preview(
+        &self,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        _row: &Row,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, Error> {
+        Err(Error::Detail(
+            "this output cannot show what it will send without sending it".into(),
+        ))
+    }
+    /// Write from a signed contract's lines from now on (the layout is only the proposal);
+    /// empty lines restore the layout. A transport without a layout ignores them.
+    async fn map(
+        &mut self,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<(), Error> {
+        Ok(())
+    }
     /// Begin one transaction.
     async fn begin(&mut self) -> Result<(), Error> {
         Err(Error::Protocol)
@@ -249,6 +288,8 @@ pub struct Documents<'a> {
     pub sql: Option<&'a str>,
     /// Form declaration.
     pub setup: &'a str,
+    /// Explicit Reference-field purposes and resolved value bounds.
+    pub credentials: &'a str,
     /// Delivery budgets.
     pub delivery: &'a str,
     /// Compatibility labels.
@@ -262,7 +303,72 @@ pub struct Documents<'a> {
 pub fn policy(default: &str) -> Result<toml::Value, String> {
     kyubi_sink_process::data::toml("policy.toml", default)
 }
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct CredentialFile {
+    credentials: Vec<kyubi_credentials::CredentialDeclaration>,
+}
+impl profile::SqlPlan {
+    fn declare_records(
+        &self,
+        manifest: &mut kyubi_adapter_contract::adapter::AdapterManifest,
+    ) -> Result<(), String> {
+        if self.context_prepare.is_some() {
+            kyubi_sink_context::enable(manifest)?;
+        }
+        if let Some(contract) = &self.rules_evidence {
+            manifest
+                .sink
+                .as_mut()
+                .ok_or("Missing sink declaration")?
+                .capabilities
+                .insert(kyubi_adapter_contract::adapter_sink::Capability::Rules);
+            manifest.compatibility.speaks.push(
+                kyubi_adapter_contract::adapter_versions::VersionRule {
+                    label: contract.label.clone(),
+                    accepted: vec![contract.version.clone()],
+                    minimum: None,
+                    maximum: None,
+                },
+            );
+        }
+        Ok(())
+    }
+
+    fn record_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
+        let mut peers = if self.context_prepare.is_some() {
+            kyubi_sink_context::speaks()
+        } else {
+            Vec::new()
+        };
+        peers.extend(self.rules_evidence.iter().map(|contract| {
+            kyubi_adapter_contract::adapter_versions::PeerVersion {
+                label: contract.label.clone(),
+                version: Some(contract.version.clone()),
+            }
+        }));
+        peers
+    }
+}
+
 impl Documents<'_> {
+    /// Validated package-owned requirements; field names never choose credential purpose.
+    ///
+    /// # Errors
+    /// The data is malformed or does not cover the exact declared Reference fields.
+    pub fn credential_requirements(
+        &self,
+    ) -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String> {
+        let data: CredentialFile =
+            kyubi_sink_process::data::toml("credentials.toml", self.credentials)
+                .map_err(|_| "Invalid credential declaration data")?;
+        kyubi_adapter_contract::adapter::validate_credential_fields(
+            &self.declaration()?,
+            &data.credentials,
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(data.credentials)
+    }
     /// Read the generic SQL lifecycle document, if supplied.
     pub fn sql_plan(&self) -> Result<Option<profile::SqlPlan>, String> {
         self.sql
@@ -293,6 +399,7 @@ impl Documents<'_> {
         &self,
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
     ) -> Result<(), Error> {
+        self.credential_requirements().map_err(Error::Detail)?;
         self.declaration()
             .map_err(Error::Detail)?
             .validate_draft_details(settings)
@@ -309,23 +416,9 @@ impl Documents<'_> {
         sha256: String,
         bytes: u64,
     ) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
-        use kyubi_adapter_contract::{adapter::PackageFile, connection_setup::SetupValueKind};
-        use kyubi_credentials::{CredentialDeclaration, CredentialPurpose};
+        use kyubi_adapter_contract::adapter::PackageFile;
         let declaration = self.declaration()?;
-        let credentials = declaration
-            .fields
-            .iter()
-            .filter(|f| matches!(f.kind, SetupValueKind::Reference))
-            .map(|f| CredentialDeclaration {
-                field: f.id.clone(),
-                purpose: match f.id.as_str() {
-                    "username" => CredentialPurpose::Username,
-                    "token" => CredentialPurpose::Token,
-                    _ => CredentialPurpose::Password,
-                },
-                value_max_bytes: f.max_bytes,
-            })
-            .collect();
+        let credentials = self.credential_requirements()?;
         let mut manifest = kyubi_sink_process::package::manifest(
             kyubi_sink_process::package::NativeArtifact {
                 file: PackageFile {
@@ -343,11 +436,11 @@ impl Documents<'_> {
             vec![self.namespace.into()],
             self.compatibility()?,
         )?;
-        if self
-            .sql_plan()?
-            .is_some_and(|p| p.context_prepare.is_some())
-        {
-            kyubi_sink_context::enable(&mut manifest)?;
+        manifest
+            .validate_credentials()
+            .map_err(|error| error.to_string())?;
+        if let Some(plan) = self.sql_plan()? {
+            plan.declare_records(&mut manifest)?;
         }
         Ok(manifest)
     }
@@ -390,6 +483,8 @@ pub struct Sql<'a, D> {
     log: Option<LogId>,
     site_name: Option<String>,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
+    /// The signed contract's lines the next delivery is written from.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
 }
 impl<'a, D> Sql<'a, D> {
     /// Attach a reviewed data plan, without selecting a vendor in shared code.
@@ -407,25 +502,22 @@ impl<'a, D> Sql<'a, D> {
             log: None,
             site_name: None,
             peers: Vec::new(),
+            lines: Vec::new(),
         }
     }
 }
 #[async_trait]
 impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
-        let renders_context = if let Some(plan) = &self.profile {
-            plan.context_prepare.is_some()
+        if let Some(plan) = &self.profile {
+            plan.record_versions()
         } else {
             self.documents
                 .sql_plan()
                 .ok()
                 .flatten()
-                .is_some_and(|p| p.context_prepare.is_some())
-        };
-        if renders_context {
-            kyubi_sink_context::speaks()
-        } else {
-            Vec::new()
+                .map(|p| p.record_versions())
+                .unwrap_or_default()
         }
     }
     fn peer_versions(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
@@ -516,7 +608,58 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         self.site_name = site_name();
         Ok(())
     }
+    async fn describe(
+        &mut self,
+        only: Vec<String>,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        let plan = self
+            .profile
+            .clone()
+            .ok_or_else(|| Error::Detail("this output cannot describe its target".into()))?;
+        let database = self.database.as_mut().ok_or(Error::Io)?;
+        existing::describe(database.as_mut(), &plan, &only).await
+    }
+    async fn arrived(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        self.database
+            .as_mut()
+            .ok_or(Error::Io)?
+            .arrived(limit, after)
+            .await
+    }
+    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
+        self.lines = lines;
+    }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        let database = self.database.as_ref().ok_or(Error::Io)?;
+        mapped::preview::all(
+            self.log.as_ref().ok_or(Error::Protocol)?,
+            self.site_name.as_deref(),
+            &envelopes,
+            limit,
+            |row| database.preview(&lines, row),
+        )
+    }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        self.database
+            .as_mut()
+            .ok_or(Error::Io)?
+            .map(&self.lines)
+            .await?;
         let result = deliver_named(
             self.database.as_mut().ok_or(Error::Io)?.as_mut(),
             self.log.as_ref().ok_or(Error::Protocol)?,
@@ -537,6 +680,9 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     }
 }
 
+/// The readable-names and history-foreign-key walk every SQL package runs on a real server.
+#[cfg(feature = "test-support")]
+pub mod names_walk;
 /// Shared installed-process fixture lifecycle; transport simulators are package-owned.
 #[cfg(feature = "test-support")]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

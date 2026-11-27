@@ -14,7 +14,9 @@
 //! ([`Limits`], `generate/limits.toml`).
 pub mod diagram;
 pub mod import;
+mod process_areas;
 pub mod record;
+mod representation;
 pub mod views;
 
 use serde::Deserialize;
@@ -79,6 +81,8 @@ impl Limits {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PackFile {
+    #[serde(default)]
+    faceplates: BTreeMap<String, representation::Faceplate>,
     name: String,
     version: String,
     licence: String,
@@ -95,7 +99,10 @@ struct PackFile {
     /// The pack's own words (a server name, a folder): `values.<name>` in templates; a site
     /// changes them in its copy of the pack.
     #[serde(default)]
-    values: BTreeMap<String, String>,
+    values: BTreeMap<String, toml::Value>,
+    /// Typed numeric settings for templates in both strict YAML and TOML.
+    #[serde(default)]
+    integers: BTreeMap<String, i64>,
     /// The grid a pack that reads the `diagram` view draws on.
     #[serde(default)]
     grid: Option<diagram::Grid>,
@@ -124,6 +131,10 @@ struct MapSpec {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileSpec {
+    /// Render a separate file for each item of this declared view. The item is exposed
+    /// as `item`, and its stable string id selects the output subdirectory.
+    #[serde(default)]
+    each: Option<String>,
     template: String,
     out: String,
 }
@@ -131,6 +142,7 @@ struct FileSpec {
 /// A loaded pack: its declarations and parsed templates.
 #[derive(Debug, Clone)]
 pub struct Pack {
+    faceplates: BTreeMap<String, representation::Faceplate>,
     /// The pack's name.
     pub name: String,
     /// Its version.
@@ -143,10 +155,10 @@ pub struct Pack {
     pub cites: Vec<String>,
     views: BTreeMap<String, u32>,
     maps: Vec<MapSpec>,
-    values: BTreeMap<String, String>,
+    values: BTreeMap<String, toml::Value>,
     grid: Option<diagram::Grid>,
     import: Option<import::Spec>,
-    files: Vec<(String, kyubi_templates::Template)>,
+    files: Vec<(FileSpec, kyubi_templates::Template)>,
 }
 
 /// An output path inside the set: relative, plain segments, no `..`, no drive or root.
@@ -182,9 +194,18 @@ impl Pack {
         } else {
             (folder.join("pack.toml"), kyubi_strict::Format::Toml)
         };
-        let declared: PackFile =
+        let mut declared: PackFile =
             kyubi_strict::load(&read(&path)?, format, kyubi_strict::Limits::shipped())
                 .map_err(|e| fail!("{}: {e}", path.display()))?;
+        for (key, number) in declared.integers {
+            if declared
+                .values
+                .insert(key.clone(), toml::Value::Integer(number))
+                .is_some()
+            {
+                return Err(fail!("duplicate pack setting `{key}`"));
+            }
+        }
         if !kyubi_templates::is_identifier(&declared.name, limits.name_chars) {
             return Err(fail!("pack name {:?} is not a plain name", declared.name));
         }
@@ -205,7 +226,10 @@ impl Pack {
                 }
             }
         }
-        match (declared.views.contains_key("diagram"), declared.grid) {
+        match (
+            declared.views.contains_key("diagram") || declared.views.contains_key("process_areas"),
+            declared.grid,
+        ) {
             (true, None) => {
                 return Err(fail!(
                     "pack {} reads the diagram view but has no [grid]",
@@ -262,7 +286,12 @@ impl Pack {
             ));
         }
         let mut files = Vec::new();
-        for spec in &declared.files {
+        for spec in declared.files {
+            if let Some(view) = &spec.each
+                && !declared.views.contains_key(view)
+            {
+                return Err(fail!("file {} iterates undeclared view {view}", spec.out));
+            }
             if !plain_out(&spec.out, limits.name_chars)
                 || !plain_out(&spec.template, limits.name_chars)
             {
@@ -275,14 +304,18 @@ impl Pack {
             let text = read(&folder.join(&spec.template))?;
             let template = kyubi_templates::Template::parse(&spec.template, &text, limits.bounds())
                 .map_err(|e| fail!("{e}"))?;
-            files.push((spec.out.clone(), template));
+            files.push((spec, template));
         }
-        let mut outs: Vec<_> = files.iter().map(|(out, _)| out.as_str()).collect();
+        let mut outs: Vec<_> = files
+            .iter()
+            .map(|(spec, _)| (&spec.each, &spec.out))
+            .collect();
         outs.sort_unstable();
         if outs.windows(2).any(|w| w[0] == w[1]) {
             return Err(fail!("pack {} writes one path twice", declared.name));
         }
         Ok(Self {
+            faceplates: declared.faceplates,
             name: declared.name,
             version: declared.version,
             licence: declared.licence,
@@ -298,11 +331,24 @@ impl Pack {
     }
 
     /// The template context: only the views the pack declared, with its maps applied.
-    fn context(&self, model: &views::Views) -> Result<Value, Error> {
+    fn context(&self, model: &views::Views, limits: Limits) -> Result<Value, Error> {
         let all = model.to_value();
         let mut context = Map::new();
         for view in self.views.keys() {
             context.insert(view.clone(), all.get(view).cloned().unwrap_or(Value::Null));
+        }
+        if self.views.contains_key("process_machines") {
+            context.insert(
+                "process_machines".into(),
+                serde_json::to_value(model.process_machines())
+                    .map_err(|e| fail!("cannot encode process machines: {e}"))?,
+            );
+        }
+        if self.views.contains_key("machine_kinds") {
+            context.insert(
+                "machine_kinds".into(),
+                representation::project(model, &self.faceplates, limits)?,
+            );
         }
         if let (true, Some(grid)) = (self.views.contains_key("diagram"), self.grid) {
             context.insert(
@@ -347,6 +393,13 @@ impl Pack {
                     }
                 }
             }
+        }
+        if self.views.contains_key("process_areas") {
+            let grid = self
+                .grid
+                .ok_or_else(|| fail!("process areas need a grid"))?;
+            let areas = process_areas::layout(&context, grid, limits)?;
+            context.insert("process_areas".into(), areas);
         }
         Ok(Value::Object(context))
     }
@@ -393,15 +446,24 @@ impl Pack {
         limits: Limits,
     ) -> Result<(GeneratedSet, Contents), Error> {
         model.check(limits)?;
-        let context = self.context(model)?;
+        let context = self.context(model, limits)?;
         let mut files = Vec::new();
         let mut contents = Vec::new();
         let mut total = 0_usize;
-        for (out, template) in &self.files {
+        let mut paths = std::collections::BTreeSet::new();
+        let mut emit = |out: String,
+                        template: &kyubi_templates::Template,
+                        scope: &Value|
+         -> Result<(), Error> {
+            if files.len() >= limits.files || !paths.insert(out.clone()) {
+                return Err(fail!("too many output files or duplicate path: {out}"));
+            }
             let text = template
-                .render(&context, limits.file_bytes)
+                .render(scope, limits.file_bytes)
                 .map_err(|e| fail!("{} ({out}): {e}", self.name))?;
-            total += text.len();
+            total = total
+                .checked_add(text.len())
+                .ok_or_else(|| fail!("output size overflow"))?;
             if total > limits.set_bytes {
                 return Err(fail!(
                     "pack {} makes more than {} bytes",
@@ -415,7 +477,35 @@ impl Pack {
                 sha256: kyubi_core::Hash32::from_bytes(sha256),
                 bytes: text.len() as u64,
             });
-            contents.push((out.clone(), text.into_bytes()));
+            contents.push((out, text.into_bytes()));
+            Ok(())
+        };
+        for (spec, template) in &self.files {
+            if let Some(view) = &spec.each {
+                let items = context[view.as_str()]
+                    .as_array()
+                    .ok_or_else(|| fail!("view {view} is not a list"))?;
+                for item in items {
+                    let id = item
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .ok_or_else(|| fail!("view {view} needs a stable item id"))?;
+                    // A model label never becomes a path. Hash the full id so inserting
+                    // or renaming a different item leaves the resource address stable.
+                    let digest =
+                        kyubi_core::Hash32::from_bytes(Sha256::digest(id.as_bytes()).into())
+                            .to_string();
+                    let out = format!("{}/{}", &digest[..32], spec.out);
+                    if !plain_out(&out, limits.name_chars) {
+                        return Err(fail!("generated path exceeds pack limits"));
+                    }
+                    let scope = serde_json::json!({"item": item, "values": context["values"]});
+                    emit(out, template, &scope)?;
+                }
+            } else {
+                emit(spec.out.clone(), template, &context)?;
+            }
         }
         Ok((
             GeneratedSet {

@@ -6,7 +6,13 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+arrow = ["dep:arrow-array", "dep:arrow-schema", "dep:toml"]
+
 [dependencies]
+arrow-array = {version="60.1", optional=true}
+arrow-schema = {version="60.1", optional=true}
+toml = {workspace=true, optional=true}
 kyubi-core.workspace = true
 serde.workspace = true
 thiserror.workspace = true

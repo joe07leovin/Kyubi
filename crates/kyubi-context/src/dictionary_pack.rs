@@ -25,11 +25,24 @@ pub struct Bindings {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Word {
+    semantic_role: Option<String>,
     name: String,
     description: String,
     #[serde(default)]
     synonyms: Vec<String>,
     isa_letter: Option<char>,
+    /// A measure that names what sort of signal it is, not what it measures.
+    #[serde(default)]
+    generic: bool,
+    #[serde(default)]
+    advisory: Advisory,
+}
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Advisory {
+    parent: Option<String>,
+    parts: Vec<String>,
+    can_have: Vec<String>,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -72,6 +85,7 @@ struct Grammar {
 struct Pack {
     id: String,
     version: String,
+    representation_folder: Option<String>,
     #[serde(default)]
     extends: Vec<String>,
     grammar: Grammar,
@@ -93,6 +107,8 @@ struct Pack {
 /// Captured dictionary, including descriptions for presentation. Never implicitly selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dictionary {
+    /// Representation data from the last selected layer that declares a folder.
+    pub representation_folder: Option<std::path::PathBuf>,
     /// Selected identifiers in layer order.
     pub id: String,
     /// Selected implementation/data versions in layer order.
@@ -107,6 +123,7 @@ pub struct Dictionary {
 impl Default for Dictionary {
     fn default() -> Self {
         Self {
+            representation_folder: None,
             id: String::new(),
             version: String::new(),
             ontology: Ontology::new(vec![], vec![], vec![]),
@@ -156,7 +173,39 @@ impl Dictionary {
                     "{source}: select dictionary parents before their child"
                 ));
             }
+            if let Some(folder) = &pack.representation_folder {
+                if folder.is_empty()
+                    || !folder.split('/').all(|segment| {
+                        !segment.is_empty()
+                            && segment != "."
+                            && segment != ".."
+                            && segment
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                    })
+                {
+                    return Err(format!("{source}: invalid representation_folder"));
+                }
+                result.representation_folder = Some(directory.join(folder));
+            }
             result.apply(pack, source)?;
+        }
+        // Apply hints only after every selected layer has validated its signed-off sentences.
+        for id in ids {
+            let (pack, source) = &catalog[id];
+            for word in &pack.equipment_classes {
+                result.ontology.apply_advisory(word, source)?;
+            }
+        }
+        for term in result.ontology.classes() {
+            let mut current = Some(term.name.as_str());
+            let mut seen = BTreeSet::new();
+            while let Some(name) = current {
+                if !seen.insert(name) {
+                    return Err(format!("advisory hierarchy cycle at {name}"));
+                }
+                current = result.ontology.parent_of(name);
+            }
         }
         Ok(result)
     }
@@ -191,6 +240,10 @@ impl Dictionary {
                     if old.isa_letter != word.isa_letter && word.isa_letter.is_some() {
                         return Err(format!("{source}: child changes letter for {}", word.name));
                     }
+                    if let Some(role) = &word.semantic_role {
+                        old.semantic_role = Some(role.clone());
+                    }
+                    old.generic |= word.generic;
                     for synonym in &word.synonyms {
                         if !old.synonyms.contains(synonym) {
                             old.synonyms.push(synonym.clone());
@@ -198,7 +251,9 @@ impl Dictionary {
                     }
                 } else {
                     let mut term = Term::new(&word.name).with_synonyms(word.synonyms.clone());
+                    term.semantic_role = word.semantic_role.clone();
                     term.isa_letter = word.isa_letter;
+                    term.generic = word.generic;
                     terms.push(term);
                 }
                 self.descriptions
@@ -635,11 +690,60 @@ impl Dictionary {
         Ok(())
     }
 }
+impl Ontology {
+    fn apply_advisory(&mut self, word: &Word, source: &str) -> Result<(), String> {
+        let hints = &word.advisory;
+        if hints.parent.as_ref().is_some_and(|p| !self.has_class(p))
+            || hints.parts.iter().any(|p| !self.has_class(p))
+            || hints.can_have.iter().any(|p| !self.has_property(p))
+        {
+            return Err(format!(
+                "{source}: unknown advisory target on {}",
+                word.name
+            ));
+        }
+        let term = self
+            .classes
+            .iter_mut()
+            .find(|t| t.name == word.name)
+            .ok_or_else(|| format!("{source}: unknown advisory kind {}", word.name))?;
+        if term.parent.is_none() {
+            term.parent.clone_from(&hints.parent);
+        }
+        for (values, extra) in [
+            (&mut term.parts, &hints.parts),
+            (&mut term.can_have, &hints.can_have),
+        ] {
+            for value in extra {
+                if !values.contains(value) {
+                    values.push(value.clone());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // Only explicit parent sentences may propagate schema constraints and confirmed expectations.
+    fn confirmed_ancestor(&self, kind: &str, ancestor: &str) -> bool {
+        let mut current = kind;
+        for _ in 0..=self.relations.len() {
+            if current == ancestor {
+                return true;
+            }
+            let Some(parent) = self.relations.iter().find(|r| r.0 == current) else {
+                break;
+            };
+            current = &parent.1;
+        }
+        false
+    }
+}
+
 impl ContextResolver for Ontology {
     fn relationships(&self, kind: &str) -> Vec<kyubi_context_contract::context::RelationshipRule> {
         self.structural
             .iter()
-            .filter(|rule| self.is_a(kind, &rule.kind))
+            .filter(|rule| self.confirmed_ancestor(kind, &rule.kind))
             .cloned()
             .collect()
     }
@@ -665,7 +769,7 @@ impl ContextResolver for Ontology {
             return self
                 .statements
                 .iter()
-                .filter(|rule| self.is_a(kind, &rule.kind))
+                .filter(|rule| self.confirmed_ancestor(kind, &rule.kind))
                 .cloned()
                 .collect();
         }

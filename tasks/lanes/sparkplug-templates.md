@@ -115,3 +115,22 @@ Check (Linux): fmt; clippy -D warnings on kyubi-context, kyubi-mqtt, kyubi-bin (
 21 Sparkplug), kyubi-context (all), kyubi-bin run_kokonoe: pass; check.py --file --expect-templates 0 failures
 (NCMD/DCMD on the tree now counted as host commands). cargo test --workspace not run here (4.2 GB disk free).
 
+
+## Live trial on the Mac mini, 2026-11-26
+
+The native Kyubi Sparkplug publisher accepted a synthetic tank context snapshot through sequence 1. An independent MQTT 3.1.1 subscriber listened on `spBv1.0/KyubiProof/+/SeedUDT/#` before startup. It decoded the following births from two successive publisher processes sharing the same destination state.
+
+| Publisher PID | NBIRTH bdSeq | Definition | DBIRTH device | Instance template reference |
+| --- | ---: | --- | --- | --- |
+| 16589 | 3 | `_types_/tank`, definition flag true | `proof-tank01` | `tank`, definition flag false |
+| 24328 | 4 | `_types_/tank`, definition flag true | `proof-tank01` | `tank`, definition flag false |
+
+In both sessions the definition and instance carried member `level`, `engUnit` = `metre (m)`, and `Documentation` = `Level: liquid height above the vessel base.`. Each session ended with NDEATH carrying its matching bdSeq. The restart exercised the Kyubi destination process. The Gateway and broker stayed running.
+
+**Gateway readback complete.** Ignition returned HTTP 200 for five scoped exports using `GET /data/api/v1/tags/export` with `provider=MQTT Engine`, `type=json` and a provider-relative `path`. In the Gateway's own tag tree:
+
+- `_types_/tank` is a `UdtType`. Its `level` member is a `Float8` with `engUnit` equal to `metre (m)` and documentation equal to `Level: liquid height above the vessel base.`.
+- `Edge Nodes/KyubiProof/SeedUDT/proof-tank01/tank` is a `UdtInstance` with `typeId=tank`. Its export includes the `level` member. The unit and documentation are defined on the linked type.
+- MQTT Engine recorded `bdSeq=4`, matching the second publisher process above. Both the node and device birth counters reached 3.
+
+[Five scoped MQTT Engine exports](sparkplug-templates-ignition.json)

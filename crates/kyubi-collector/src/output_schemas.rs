@@ -126,6 +126,42 @@ pub fn confirmed(config: &Path) -> Result<Vec<ChannelMapping>> {
         .collect())
 }
 
+/// Confirmed signals and the kind of each owning machine from the same mapping revision.
+pub fn confirmed_for_views(
+    config: &Path,
+    channels: &crate::channels::Channels,
+) -> Result<(Vec<ChannelMapping>, BTreeMap<String, String>)> {
+    let bundle = crate::mapping_bundle::current(&crate::state::store(config))?;
+    let rows = crate::log_view::confirmed_rows(&bundle.mapping, channels)?;
+    let configured = crate::workspace::sources(channels);
+    let mappings = crate::log_view::checked_mappings(&rows, channels, &configured)?;
+    let mut kinds = BTreeMap::new();
+    if channels
+        .context
+        .columns()
+        .any(|c| c.name == "equipment_class")
+    {
+        let classes: BTreeMap<_, _> = rows
+            .iter()
+            .filter(|r| !r.equipment_class.trim().is_empty())
+            .map(|r| {
+                (
+                    (r.device.as_str(), r.address.as_str()),
+                    r.equipment_class.trim().to_lowercase(),
+                )
+            })
+            .collect();
+        for m in &mappings {
+            if let Some(owner) = m.path.as_ref().and_then(|p| p.owner.as_ref())
+                && let Some(kind) = classes.get(&(m.device.as_str(), m.address.as_str()))
+            {
+                kinds.insert(owner.clone(), kind.clone());
+            }
+        }
+    }
+    Ok((mappings, kinds))
+}
+
 /// The site's schemas and the names each output uses.
 #[derive(Debug, Default)]
 pub struct OutputSchemas {

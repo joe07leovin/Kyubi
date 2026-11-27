@@ -40,7 +40,7 @@ const view = (over: Partial<TagPatternView> = {}): TagPatternView => ({
     items: [
       { tag: plc('DB10.0'), name: 'DUB-PK2-P101-SPD', placed: false, fits: true, place: ['Dublin', 'Packing 2', 'Pump 101', 'speed'], why: 'fits pattern', last: '1,482 rpm', at_ms: 1 },
       { tag: plc('DB10.1'), name: 'DUB-PK2-P101-PRS', placed: false, fits: true, place: ['Dublin', 'Packing 2', 'Pump 101', 'pressure'], why: 'fits pattern', last: '3.4 bar', at_ms: 1 },
-      { tag: plc('DB90.0'), name: 'FLOW_TOTAL_1', placed: false, fits: false, place: ['Dublin', 'Utilities', 'Flow meter 1', 'total'], why: 'rises only, resets daily', last: '8,214 m³', at_ms: 1 },
+      { tag: plc('DB90.0'), name: 'FLOW_TOTAL_1', placed: false, fits: false, place: ['Dublin', 'Utilities', 'Flow meter 1', 'total'], confidence: 82, why: 'rises only, resets daily', last: '8,214 m³', at_ms: 1 },
     ],
     next: null,
   },
@@ -64,150 +64,40 @@ const engine = (over = {}) => ({
 afterEach(() => { window.location.hash = ''; });
 
 describe('Site › Tags', () => {
-  it('says which levels are still needed and holds Place all until they are filled', async () => {
+  it('groups the reviewed rows and preselects only those that fit', async () => {
     window.location.hash = '#/site?tab=tags';
-    const { node } = engineFor(engine({ 'look:tag_pattern': ok(view({ missing: [{ column: 'unit', header: 'Process unit' }] })) }), <SiteScreen />);
-    render(node);
-    expect(await screen.findByText(t.missingLevels(['Process unit']))).toBeTruthy();
-    expect(screen.getByRole('button', { name: t.placeAll(2) })).toHaveProperty('disabled', true);
-  });
-
-  it('shows one card per position with each value, its meaning and count or unit, and the tags with their places', async () => {
-    window.location.hash = '#/site?tab=tags';
-    const { node } = engineFor(engine(), <SiteScreen />);
-    const { container } = render(node);
-    expect(await screen.findByText(t.pattern)).toBeTruthy();
-    expect(screen.getByText('DUB-PK2-P101-SPD', { selector: '.lead .mono' })).toBeTruthy();
-    expect(screen.getByLabelText<HTMLSelectElement>(t.positionIs(3)).value).toBe('equipment');
-    expect(screen.getByText('P', { selector: '.position-value > .truncate' }).getAttribute('title')).toBe('P');
-    expect(screen.queryByText('P…')).toBeNull();
-    expect(screen.getByText(t.typed(3, 186))).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>(t.meaningOf('PK2')).value).toBe('Packing 2');
-    expect(screen.getByText('rpm')).toBeTruthy();
-    expect(screen.getByText(t.proposed('the last part of every name: what is measured', 'high'))).toBeTruthy();
-    // One line under its value: the text whole on hover, the line saying why.
-    const measured = screen.getByText(t.measureOf('speed', 'rpm'));
-    expect(measured.getAttribute('title')).toBe('speed, rpm');
-    expect(measured.closest('.position-measure')?.getAttribute('title')).toBe('the dictionary reads speed in SPD');
-    expect(screen.getByText(t.fit(2))).toBeTruthy();
-    expect(screen.getByText(t.misfit(1))).toBeTruthy();
-    expect(screen.getByText('Dublin › Packing 2 › Pump 101 › speed')).toBeTruthy();
+    const { container } = render(engineFor(engine(), <SiteScreen />).node);
+    expect(await screen.findByText(t.fitsGroup + ' 2')).toBeTruthy();
+    expect(screen.getByText(t.suggestsGroup + ' 1')).toBeTruthy();
+    expect(screen.getByRole('meter', { name: en.model.columns.confidence }).getAttribute('value')).toBe('82');
+    expect(screen.getByText(t.confidencePercent(82))).toBeTruthy();
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: t.placeTags(2) })).toBeTruthy();
+    expect(container.querySelector('.tags-pattern')).toHaveProperty('open', false);
+    expect(screen.getByText('1,482 rpm')).toBeTruthy();
     expectAccessible(container);
   });
 
-  it('shows the machine kinds found in the names once a source is connected', async () => {
-    window.location.hash = '#/site?tab=tags';
-    const { node } = engineFor(engine(), <SiteScreen />);
-    render(node);
-    expect(await screen.findByText(t.kindsFound)).toBeTruthy();
-    expect(screen.getByText(t.kindFound('Pump', 64))).toBeTruthy();
-    expect(screen.getByText(t.kindFound('Valve', 81))).toBeTruthy();
-  });
-
-  it('says why Place all was refused, in the engine\'s own sentence', async () => {
-    window.location.hash = '#/site?tab=tags';
-    const said = 'A level every tag needs is empty: name a position as it, or give the site\'s value in set-up.';
-    const { node } = engineFor(engine({ '/v1/context/review': () => ({ status: 400, body: { error: 'refused', code: 'required_level_empty', message: said } }) }), <SiteScreen />);
-    render(node);
-    fireEvent.click(await screen.findByRole('button', { name: t.placeAll(2) }));
-    expect(await screen.findByText(said)).toBeTruthy();
-    expect(screen.queryByText(en.refused.invalid_request)).toBeNull();
-  });
-
-  it('re-reads the pattern as a meaning is changed, and places all that fit as one change with undo', async () => {
+  it('places only the ticked rows with the chosen evidence and historical date, then undoes that batch', async () => {
     window.location.hash = '#/site?tab=tags';
     const { node, fake } = engineFor(engine(), <SiteScreen />);
     render(node);
     const user = userEvent.setup();
-    const meaning = await screen.findByLabelText(t.meaningOf('P'));
-    await user.clear(meaning);
-    await user.type(meaning, 'Pump unit');
-    await waitFor(() => {
-      expect(fake.calls.filter((c) => c.body.operation === 'tag_pattern').at(-1)?.body).toMatchObject({ pattern: { positions: [{}, {}, { meanings: { P: 'Pump unit' } }, {}] } });
-    }, { timeout: 2000 });
-    fireEvent.click(screen.getByRole('button', { name: t.placeAll(2) }));
-    await waitFor(() => { expect(fake.calls.find((c) => c.path === '/v1/context/apply')).toBeTruthy(); });
-    expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body).toMatchObject({
-      edit: { edit: 'place', tags: [], count: 2, digest: 'f1'.repeat(32), cells: {}, evidence: 'drawing', pattern: { positions: [{}, {}, { meanings: { P: 'Pump unit' } }, {}] } },
-    });
-    expect(await screen.findByText(t.placed(2))).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: t.undo }));
-    await waitFor(() => {
-      expect(fake.calls.filter((c) => c.path === '/v1/context/review').at(-1)?.body.edit).toEqual({ edit: 'unplace', tags: [plc('DB10.0'), plc('DB10.1')] });
-    });
-    expect(await screen.findByText(t.undone(2))).toBeTruthy();
-  });
-
-  it('says how many were placed from the first moment, never "0 placed" while the list is read again', async () => {
-    window.location.hash = '#/site?tab=tags';
-    // Once placed, the list is slow to come back: the line must already say how many.
-    let applied = false;
-    const routes = engine();
-    const list = routes['look:tag_pattern'];
-    const { node } = engineFor({
-      ...routes,
-      '/v1/context/apply': () => { applied = true; return { status: 200, body: { id: 'change-1' } }; },
-      'look:tag_pattern': (body) => (applied ? 'hang' : list(body)),
-    }, <SiteScreen />);
-    const { container } = render(node);
-    const place = await screen.findByRole('button', { name: t.placeAll(2) });
-    // Every text the status line shows, from the press to the end.
-    const shown: string[] = [];
-    const watch = new MutationObserver(() => {
-      const said = container.querySelector('.said')?.textContent ?? '';
-      if (said !== '') { shown.push(said); }
-    });
-    watch.observe(container, { subtree: true, childList: true, characterData: true });
-    fireEvent.click(place);
-    expect(await screen.findByText(t.placed(2))).toBeTruthy();
-    watch.disconnect();
-    expect(shown.some((said) => said.includes(t.placed(0))), shown.join(' | ')).toBe(false);
-  });
-
-  it('keeps the pattern and leaves placement available when a fitting page fails', async () => {
-    window.location.hash = '#/site?tab=tags';
-    const { node, fake } = engineFor(engine({
-      'look:tag_pattern': (body: Record<string, unknown>) => {
-        if (body.show !== 'fit') { return byShow(body); }
-        return body.after === null
-          ? { status: 200, body: view({ rows: { items: view().rows.items.slice(0, 1), next: 'second-page' } }) }
-          : { status: 503, body: { error: 'unavailable' } };
-      },
-    }), <SiteScreen />);
-    render(node);
-    const place = await screen.findByRole('button', { name: t.placeAll(2) });
-    fireEvent.click(place);
-    expect(await screen.findByText(en.refused.unavailable)).toBeTruthy();
-    expect(place).toHaveProperty('disabled', false);
-    expect(screen.getByLabelText(t.meaningOf('PK2'))).toHaveProperty('value', 'Packing 2');
-    expect(fake.calls.find((call) => call.path === '/v1/context/apply')).toBeUndefined();
-  });
-
-  it('places selected tags, or one place chosen for them, with the digest of exactly those tags', async () => {
-    window.location.hash = '#/site?tab=tags';
-    const { node, fake } = engineFor(engine(), <SiteScreen />);
-    render(node);
-    fireEvent.click(await screen.findByRole('checkbox', { name: t.select('FLOW_TOTAL_1') }));
-    expect(screen.getByText(t.selectionScope(1, 0))).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: t.changePlace }));
+    await user.click(await screen.findByRole('checkbox', { name: t.select('DUB-PK2-P101-PRS') }));
+    await user.click(screen.getByText(t.history));
+    await user.click(screen.getByLabelText(en.model.groups.fixPast));
+    await user.type(screen.getByLabelText(en.model.groups.fixPastFrom), '2020-01-01T12:00');
+    await user.click(screen.getByRole('button', { name: t.placeTags(1) }));
     const dialog = screen.getByRole('dialog');
-    await userEvent.setup().type(within(dialog).getByLabelText('Area'), 'Utilities');
-    fireEvent.click(within(dialog).getByRole('button', { name: t.changeApply }));
-    await waitFor(() => { expect(fake.calls.find((c) => c.path === '/v1/context/review')).toBeTruthy(); });
-    expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body).toMatchObject({
-      edit: { edit: 'place', tags: [plc('DB90.0')], count: 1, cells: { area: 'Utilities' }, digest: await tagDigest([plc('DB90.0')]) },
+    expect(within(dialog).getByRole('button', { name: t.placeTags(1) })).toHaveProperty('disabled', true);
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'drawing');
+    await user.click(within(dialog).getByRole('button', { name: t.placeTags(1) }));
+    expect(await screen.findByText(t.placed(1))).toBeTruthy();
+    expect(fake.calls.find(c => c.path === '/v1/context/review')?.body.edit).toMatchObject({
+      edit: 'place', tags: [plc('DB10.0')], count: 1, digest: await tagDigest([plc('DB10.0')]), evidence: 'drawing', fix_past_from: new Date('2020-01-01T12:00').getTime(),
     });
-  });
-
-  it('asks to say a level before placing, and shows Review for the tags that do not fit', async () => {
-    window.location.hash = '#/site?tab=tags';
-    const unnamed = { ...pattern, positions: pattern.positions.map((p) => ({ ...p, role: '' })) };
-    const { node } = engineFor(engine({ 'look:tag_pattern': ok(view({ pattern: unnamed })) }), <SiteScreen />);
-    render(node);
-    expect(await screen.findByText(t.noLevel)).toBeTruthy();
-    expect(screen.getByRole('button', { name: t.placeAll(2) }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: t.review(1) }));
-    expect(window.location.hash).toContain('show=misfit');
+    await user.click(screen.getByRole('button', { name: t.undo }));
+    await waitFor(() => { expect(fake.calls.filter(c => c.path === '/v1/context/review').at(-1)?.body.edit).toEqual({ edit: 'unplace', tags: [plc('DB10.0')] }); });
   });
 
   it('opened from set-up, shows the step band and the way back to the steps', async () => {
@@ -225,6 +115,8 @@ describe('Site › Tags', () => {
     const long = { ...base, positions: base.positions.map((p, i) => i === 1 ? { ...p, distinct: 20, values: areas } : p) };
     const { node } = engineFor(engine({ 'look:tag_pattern': ok(long) }), <SiteScreen />);
     render(node);
+    await screen.findByText(t.pattern);
+    fireEvent.click(screen.getByText(t.pattern));
     const card = (await screen.findByRole('group', { name: t.valuesOf(2) })).closest<HTMLElement>('.position-card');
     if (card === null) { throw new Error('no card'); }
     const inputs = () => within(card).queryAllByRole('textbox', { name: /^What A\d\d means$/ });
