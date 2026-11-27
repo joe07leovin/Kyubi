@@ -274,3 +274,6 @@ Correct vessel fill, precision, freshness and native states; verify a branched f
 - `main-work/ontology-driven-views 9275ed4b exit=0 minutes=18.8`
 - `AFFECTED RUN PASSED: base origin/main, 128 crates, head a35aa3ea`
 - The isolated runner merged branch revision 9275ed4b with its main base bc1a8b4f. Its only tree difference from the branch is docs/designs/language-packs.md. The source-process diagnostic that failed in the earlier combined train passed in isolation. Stage 3 awaits architect code read/merge.
+
+## START main-work/second-scada
+Reproduce the four-machine screen on a second SCADA with pack data and a different wire. Check the FUXA format against the existing generator first.
