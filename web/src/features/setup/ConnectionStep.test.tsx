@@ -1,3 +1,4 @@
+import contract from '../../api/contract.json';
 import userEvent from '@testing-library/user-event';
 import { splitSourceFields } from './ConnectionStep';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -112,6 +113,32 @@ afterEach(() => {
 });
 
 describe('the sources step', () => {
+  it('shows one installed source once across replacement pins, suggestions and search', async () => {
+    const mqtt = { ...choices.adapters[0], id: 'native-mqtt-in', version: '0.1.0',
+      setup: { label: 'MQTT and Sparkplug B subscribe', description: 'Subscribes to topics.', fields } };
+    const bundled = Array.from({ length: 30 }, (_, n) => ({
+      ...contract.packages.bundled[0], id: n === 0 ? mqtt.id : `package-${String(n)}`,
+      title: n === 0 ? mqtt.setup.label : `Reader ${String(n)}`, group: 'plant', suggested: n === 0, installed: n === 0,
+    }));
+    const { node } = engineFor({ ...stateful(base),
+      'look:packages': ok({ ...contract.packages, bundled }),
+      'look:setup_choices': ok({ ...choices, adapters: Array.from({ length: 30 }, () => mqtt) }),
+    }, <SetupScreen />);
+    render(node);
+    const add = { name: en.catalogue.add + ' ' + mqtt.setup.label };
+    await screen.findByRole('region', { name: en.catalogue.suggested });
+    expect(screen.getAllByRole('button', add)).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: t.adapters('in', 30) })).toBeTruthy();
+    const available = screen.getByRole('button', { name: t.howToInstall + ' Reader 1' });
+    fireEvent.click(available);
+    expect(screen.getByText(t.modifyToAdd)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', add));
+    expect(screen.getByLabelText(t.connectionName('in'))).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'MQTT' } });
+    expect(screen.getAllByRole('button', add)).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: en.catalogue.later })).toBeNull();
+  });
+
   for (const template of [{ id: 'line', sources: ['meter'], outputs: ['sender'] }, { id: 'plant', sources: ['reader'], outputs: [] }]) {
     it(`a chosen template (${template.id}) puts its typical sources first`, async () => {
       const meter = { ...choices.adapters[0], id: 'meter', setup: { label: 'Energy meter', description: 'Reads the meter.', fields } };

@@ -12,7 +12,7 @@ import { useEngine, usePoll } from '../../app/engine';
 import { DraftCanLeave, useMarkDraft } from '../../app/dirtyDraft';
 import { Show } from '../../app/Polled';
 import { CursorControls } from '../../components/CursorControls';
-import { Catalogue } from '../../components/Catalogue';
+import { Catalogue, type CatalogueItem } from '../../components/Catalogue';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Select } from '../../components/Select';
@@ -29,6 +29,11 @@ import { StepFoot } from './StepPage';
 import { useDraftEdit, type DraftEdit } from './useDraftEdit';
 
 const t = en.setup;
+
+// The repository also serves historical digest pins. A connection chooses an ID and version.
+function packageKey(adapter: Pick<AdapterChoice, 'id' | 'version'>): string {
+  return JSON.stringify([adapter.id, adapter.version]);
+}
 
 export function ConnectionStep({ direction, view, reload, back, onDone, label, ready }: {
   readonly direction: Direction;
@@ -75,9 +80,23 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
         // The chosen template's typical packages come first, marked; the rest keep their order.
         const template = offer.templates.find((x) => x.id === view.draft.template) ?? null;
         const typical = new Set(direction === 'in' ? (template?.sources ?? []) : (template?.outputs ?? []));
-        const packages = offer.adapters.filter((a) => a.direction === direction).sort((a, b) => Number(typical.has(b.id)) - Number(typical.has(a.id)));
+        const packages = offer.adapters.filter((p) => p.direction === direction).sort((a, b) => Number(typical.has(b.id)) - Number(typical.has(a.id)));
+        const installed = new Map(packages.map((p) => [packageKey(p), p]));
+        const available = bundled.kind === 'ready' ? bundled.data.bundled.filter((p) =>
+          (direction === 'out' ? p.group === 'out' : p.group !== 'out') && !p.installed && !installed.has(packageKey(p))) : [];
+        const items: CatalogueItem[] = [
+          ...packages.map((p) => ({
+            id: packageKey(p), title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
+            category: p.presentation?.tags[0] ?? t.adapters(direction, packages.length), badge: t.pkgVersion(p.version),
+            suggested: typical.has(p.id) ? 0 : byCard.has(p.id) ? 1 : null, words: p.presentation?.tags,
+          })),
+          ...available.map((p) => ({
+            id: packageKey(p), title: p.title || p.id, line: p.description, icon: p.icon, words: p.tags,
+            category: p.tags[0] ?? p.group, badge: t.availableVersion(p.version), suggested: null,
+          })),
+        ];
         const packOf = (c: DraftConnection) => packages.find((p) => p.id === c.adapter && p.version === c.version) ?? null;
-        const newPack = packages.find((p) => p.id === adding) ?? null;
+        const newPack = installed.get(adding ?? '') ?? null;
         return (
           <div className="step-form">
             <section className="plate added" aria-labelledby={`site-${direction}`}>
@@ -107,31 +126,22 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
               <div className="add-head">
                 <h3 id={`add-${direction}`} className="plate-title">{t.addSide(direction)}</h3>
               </div>
-              <h4 className="caption">{t.adapters(direction, packages.length)}</h4>
-              {packages.length === 0 ? (
+              <h4 className="caption">{t.adapters(direction, items.length)}</h4>
+              {items.length === 0 ? (
                 <p className="help">{t.noPackages(direction)}</p>
               ) : (
                 <Catalogue
                   id={`adapters-${direction}`}
-                  label={t.adapters(direction, packages.length)}
+                  label={t.adapters(direction, items.length)}
                   size={settings.page_items}
                   selected={null}
                   onPick={() => undefined}
                   // Each row adds one of this package; nothing is ticked here.
                   // Add closes any open panel when it starts; the add's end closes only its own form,
                   // never a panel a person opened while the add was still sending its settings.
-                  action={{ label: () => en.catalogue.add, run: (id) => { if (!canLeave()) { return; } edit.clear(); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
-                    open: newPack === null ? null : { id: newPack.id, panel: <NewConnection key={newPack.id} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={(connected) => { setAdding(null); if (connected !== null) { setOpen((current) => current ?? connected); setDiscovering(connected); } }} onCancel={() => { if (canLeave()) { setAdding(null); } }} /> } }}
-                  items={packages.map((p) => ({
-                    id: p.id, title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
-                    // The package's own first tag is its category (card data).
-                    category: p.presentation?.tags[0] ?? t.adapters(direction, packages.length),
-                    badge: t.pkgVersion(p.version),
-                    // Suggestions from data: the chosen template's typical packages first, then
-                    // those this box's role suggests (each card's suggested_for); three at most.
-                    suggested: typical.has(p.id) ? 0 : byCard.has(p.id) ? 1 : null,
-                    words: p.presentation?.tags,
-                  }))}
+                  action={{ label: (item) => installed.has(item.id) ? en.catalogue.add : t.howToInstall, run: (id) => { if (!canLeave()) { return; } edit.clear(); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
+                    open: newPack === null ? (adding !== null && available.some((p) => packageKey(p) === adding) ? { id: adding, panel: <p>{t.modifyToAdd}</p> } : null) : { id: packageKey(newPack), panel: <NewConnection key={packageKey(newPack)} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={(connected) => { setAdding(null); if (connected !== null) { setOpen((current) => current ?? connected); setDiscovering(connected); } }} onCancel={() => { if (canLeave()) { setAdding(null); } }} /> } }}
+                  items={items}
                 />
               )}
             </section>

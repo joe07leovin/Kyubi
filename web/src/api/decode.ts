@@ -575,9 +575,20 @@ export const schemaPreview = object<SchemaPreview>({
   sample: object({ topic: text, payload: text, lead: (value, path) => (value === undefined ? [] : list(text)(value, path)) }),
 });
 
+const adapterChoices = list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) }));
+
 export const setupChoices = object<SetupChoices>({
   schemas: list(object({ id: text, title: text, line: text, icon: list(text), recommended: flag, machine_types: list(text), measures: (value, path) => (value === undefined ? {} : record(list(text))(value, path)), levels: list(text), site_levels: (value, path) => (value === undefined ? [] : list(object<SiteLevelChoice>({ field: text, label: text, required: flag }))(value, path)), example: text, category: text, in_use: flag })),
-  adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
+  adapters: (value, path) => {
+    const seen = new Set<string>();
+    return adapterChoices(value, path).filter((adapter) => {
+      // Historical package pins share the same user-selectable release.
+      const key = JSON.stringify([adapter.direction, adapter.id, adapter.version]);
+      if (seen.has(key)) { return false; }
+      seen.add(key);
+      return true;
+    });
+  },
   collector: nullable(text),
   templates: list(object<TemplateChoice>({
     id: text, label: text, description: text, card: nullable(presentation), schema: nullable(text),
