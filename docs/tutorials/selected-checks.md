@@ -29,6 +29,27 @@ Expect `affected: none`, `external checks: affected`, and `web checks: no`. The 
 selection tests check that this directory still works. Preview does call Cargo metadata;
 it neither compiles nor executes the selected commands.
 
+## Packs, fixtures and proof captures
+
+Preview a nested generator template:
+
+```text
+python tools/affected.py --list --path generate/packs/perspective-process-overview/overview.json
+```
+
+Expect both generator consumers and their dependents under `affected:`. Nested files inherit
+reviewed folder ownership, including shared fixtures under `fixtures/` and `testdata/`.
+Captured lane evidence stays documentation:
+
+```text
+python tools/affected.py --list --path tasks/lanes/example-proof/nested/capture.png
+```
+
+Expect `affected: none`, `external checks: affected`, and `web checks: no`. This preview
+creates no file. A source that literally includes proof data still keeps its reader checks.
+The selection suite also compares main's tracked top-level folders with declared or structural
+owners, so a new data home needs an owner rather than silently losing its checks.
+
 ## When an input has no owner
 
 ```text

@@ -108,6 +108,66 @@ class Owners(unittest.TestCase):
                     self.assertFalse(self.picked(missed).crates)
         print("NEGATIVE CONTROL: actual 8ed03607 loses the old owner for staged and committed Git renames")
 
+    def test_generator_and_fixture_folders_keep_their_consumers(self):
+        generators = {"kyubi-generator", "kyubi-role-generate"}
+        for name in ["generate/limits.toml", "generate/packs/new-format/deep/template.json",
+                     "generate/packs/another-format/new-file.bin"]:
+            with self.subTest(name=name):
+                self.assertEqual(self.picked([name]).crates, generators)
+        fixtures = generators | {"kyubi-ingest-json", "kyubi-collector", "kyubi-rules-contract"}
+        for name in ["fixtures/perspective-process/context-links.json",
+                     "fixtures/new-family/deep/new-file.bin"]:
+            with self.subTest(name=name):
+                self.assertEqual(self.picked([name]).crates, fixtures)
+        # Reviewed folder owners remain additive with literal include readers.
+        self.assertIn("kyubi-ingest-json", self.picked(["fixtures/business/submission-v1.json"]).crates)
+        self.assertIn("kyubi-rules-contract", self.picked(["fixtures/rules/Tick.hex"]).crates)
+
+    def test_lane_proof_folders_are_documentation(self):
+        for name in ["tasks/lanes/new-proof/deep/capture.png",
+                     "tasks/lanes/another-proof/trace.json"]:
+            with self.subTest(name=name):
+                picked = self.picked([name])
+                self.assertFalse(picked.crates)
+                self.assertFalse(picked.web)
+                self.assertEqual(picked.checks, {"affected"})
+        with self.assertRaisesRegex(SelectionError, "unclassified"):
+            self.picked(["tasks/lanes/new-behavior/hidden.py"])
+
+    def test_top_level_folders_on_main_have_owners(self):
+        # Track main's real directory inventory, not this checkout's caches or a frozen list.
+        result = subprocess.run(["git", "ls-tree", "-d", "--name-only", "-z", "origin/main"],
+                                cwd=ROOT, check=True, capture_output=True, text=True)
+        folders = set(result.stdout.split("\0")) - {""}
+        self.assertTrue(folders)
+        # Cargo homes, referenced connector packages, web and Cargo config have structural owners.
+        automatic = {folder.relative_to(ROOT).parts[0] for folder in self.dirs.values()}
+        automatic.update({"connectors", "web", ".cargo"})
+        declared = {pattern.split("/", 1)[0] for entry in self.policy["inputs"]
+                    for pattern in entry["paths"] if "/" in pattern}
+        # load() already requires every rule to name valid consumers/checks or documentation.
+        self.assertFalse(folders - automatic - declared,
+                         f"main folders without a reviewed owner: {sorted(folders - automatic - declared)}")
+
+    def test_shared_data_folder_owners_are_not_a_workspace_fallback(self):
+        expected = {
+            "syntax/new-family/new.toml": {"kyubi-syntax", "kyubi-front-door", "kyubi-role-screen"},
+            "rules-packs/new-family/new.json": {"kyubi-formula", "kyubi-rules-lang",
+                                                "kyubi-role-rules", "kyubi-role-screen"},
+            "testdata/new-family/new.bin": {"kyubi-base", "kyubi-bin", "kyubi-collector",
+                                             "kyubi-config", "kyubi-connectors", "kyubi-context",
+                                             "kyubi-documents", "kyubi-gateway", "kyubi-mqtt",
+                                             "kyubi-role-rules", "kyubi-role-screen",
+                                             "kyubi-sink-process", "kyubi-source-process"},
+        }
+        for name, owners in expected.items():
+            with self.subTest(name=name):
+                picked = self.picked([name])
+                self.assertEqual(picked.crates, owners)
+                self.assertLess(picked.crates, set(self.dirs))
+        with self.assertRaisesRegex(SelectionError, "unclassified"):
+            self.picked(["new-unowned-folder/new.bin"])
+
     def test_workflow_and_deployment_have_scoped_executable_checks(self):
         workflow = self.picked([".github/workflows/check.yml"])
         self.assertIn("build-tools", workflow.checks)

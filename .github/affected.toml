@@ -258,6 +258,35 @@ crates = ["kyubi-front-door"]
 web = true
 
 [[inputs]]
+paths = ["generate/*"]
+reason = "Generator limits and all nested pack templates are consumed by the renderer and its CLI role."
+crates = ["kyubi-generator", "kyubi-role-generate"]
+
+[[inputs]]
+paths = ["fixtures/*"]
+reason = "Shared generator contexts, ingestion receipts and rule vectors; literal include readers remain additive."
+crates = ["kyubi-generator", "kyubi-role-generate", "kyubi-ingest-json", "kyubi-collector", "kyubi-rules-contract"]
+
+[[inputs]]
+paths = ["rules-packs/*"]
+reason = "Rule pack data is read by formula, language and rule/setup composition consumers."
+crates = ["kyubi-formula", "kyubi-rules-lang", "kyubi-role-rules", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["syntax/*"]
+reason = "Grammar packs and naming profiles feed the syntax engine and configured browser consumers."
+crates = ["kyubi-syntax", "kyubi-front-door", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["testdata/*"]
+reason = "Shared compatibility goldens, credential/source fixtures and documents used across these test consumers."
+crates = [
+  "kyubi-base", "kyubi-bin", "kyubi-collector", "kyubi-config", "kyubi-connectors",
+  "kyubi-context", "kyubi-documents", "kyubi-gateway", "kyubi-mqtt", "kyubi-role-rules",
+  "kyubi-role-screen", "kyubi-sink-process", "kyubi-source-process",
+]
+
+[[inputs]]
 paths = ["context/schema/*", "context/naming/*", "context/dictionary/*", "context/units/*", "context/patterns/*", "context/templates/*", "context/rules-file.txt"]
 reason = "Context packs consumed by engine and scoring fixtures."
 crates = ["kyubi-context", "kyubi-context-bench", "kyubi-formula", "kyubi-profiler", "kyubi-learning"]
@@ -381,6 +410,11 @@ web = true
 paths = ["clippy.toml"]
 reason = "Rust lint configuration consumed by every crate."
 workspace = true
+
+[[inputs]]
+paths = ["tasks/lanes/*-proof/*"]
+reason = "Captured lane proof artifacts are documentation; literal source includes still select their readers."
+documentation = true
 
 [[inputs]]
 paths = ["README.md", "CHANGELOG.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "WANT.md", "rules.md", ".github/copilot-instructions.md", ".gitignore", "tasks/*.md", "docs/*.md", "docs/*.png", "docs/*.jpg", "docs/*.jpeg", "docs/*.svg", ".claude/*.md"]
