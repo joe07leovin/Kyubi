@@ -364,3 +364,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base origin/main, 5 crates, head a0c79546
 - Mini round 2/50: both failing cases reported macOS errno 49 on TCP connect to the shared listener (127.0.0.1:64212). Their routes had received 0/4 bodies, both in plaintext delivery. No HTTP refusal was recorded. The socket-state count was empty and does not establish port exhaustion.
 - Candidate 9828c222 lets each test client establish its connection before the next starts. The receiver signals on its first request; the rest of each batch can overlap. Original delivery calls, checks, deadlines and 50 fresh processes retained. Queued on the mini.
+
+## 2026-11-27 COMPLETE main-work/webhook-birth-race 9828c222
+- AFFECTED RUN PASSED: base origin/main, 1 crates, head 9828c222
+- Mini log: test fifty_rounds_of_typed_webhook_delivery ... ok. All 50 fresh processes passed. The fixture lets the next client connect when the receiver sees the preceding client's first request. The remaining deliveries can overlap, with the original deadlines and no retries.
+- Windows formatting, Clippy with warnings denied, native-webhook tests including 50 rounds, and all 59 architecture tests passed. Verified the tested commit includes current main.
