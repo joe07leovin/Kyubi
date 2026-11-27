@@ -42,6 +42,7 @@ export interface TableGroup<T> {
   readonly title: (key: string, rows: readonly T[]) => ReactNode;
   /** The group's own actions, at the end of its heading row. */
   readonly actions?: (key: string, rows: readonly T[]) => ReactNode;
+  readonly footer?: (key: string) => ReactNode;
 }
 
 // The heading row's title spans the first two columns; its actions take the rest.
@@ -104,15 +105,19 @@ export function Table<T>({ caption, columns: given, rows, rowKey, rowTone, detai
             ))}
           </tr>
         </thead>
-        {group === undefined ? <tbody>{body(rows)}</tbody> : grouped(rows, group.of).map(([key, items]) => (
+        {group === undefined ? <tbody>{body(rows)}</tbody> : grouped(rows, group.of).map(([key, items]) => {
+          const footer = group.footer?.(key);
+          return (
           <tbody key={key}>
             <tr className="group-row">
               <th scope="rowgroup" colSpan={titleSpan}>{group.title(key, items)}</th>
               {group.actions === undefined ? null : <td colSpan={columns.length - titleSpan}>{group.actions(key, items)}</td>}
             </tr>
             {body(items)}
+            {footer == null ? null : <tr><td colSpan={columns.length}>{footer}</td></tr>}
           </tbody>
-        ))}
+          );
+        })}
       </table>
     </div>
   );

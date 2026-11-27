@@ -40,7 +40,7 @@ const view = (over: Partial<TagPatternView> = {}): TagPatternView => ({
     items: [
       { tag: plc('DB10.0'), name: 'DUB-PK2-P101-SPD', placed: false, fits: true, place: ['Dublin', 'Packing 2', 'Pump 101', 'speed'], why: 'fits pattern', last: '1,482 rpm', at_ms: 1 },
       { tag: plc('DB10.1'), name: 'DUB-PK2-P101-PRS', placed: false, fits: true, place: ['Dublin', 'Packing 2', 'Pump 101', 'pressure'], why: 'fits pattern', last: '3.4 bar', at_ms: 1 },
-      { tag: plc('DB90.0'), name: 'FLOW_TOTAL_1', placed: false, fits: false, place: ['Dublin', 'Utilities', 'Flow meter 1', 'total'], why: 'rises only, resets daily', last: '8,214 m³', at_ms: 1 },
+      { tag: plc('DB90.0'), name: 'FLOW_TOTAL_1', placed: false, fits: false, place: ['Dublin', 'Utilities', 'Flow meter 1', 'total'], confidence: 82, why: 'rises only, resets daily', last: '8,214 m³', at_ms: 1 },
     ],
     next: null,
   },
@@ -69,6 +69,8 @@ describe('Site › Tags', () => {
     const { container } = render(engineFor(engine(), <SiteScreen />).node);
     expect(await screen.findByText(t.fitsGroup + ' 2')).toBeTruthy();
     expect(screen.getByText(t.suggestsGroup + ' 1')).toBeTruthy();
+    expect(screen.getByRole('meter', { name: en.model.columns.confidence }).getAttribute('value')).toBe('82');
+    expect(screen.getByText(t.confidencePercent(82))).toBeTruthy();
     expect(screen.getAllByRole('table')).toHaveLength(1);
     expect(screen.getByRole('button', { name: t.placeTags(2) })).toBeTruthy();
     expect(container.querySelector('.tags-pattern')).toHaveProperty('open', false);
