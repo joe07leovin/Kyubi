@@ -195,3 +195,7 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 15:41 START main-work/site-tags-polish
 - Matching the approved pattern disclosure, suggestion confidence, Undo action and group expansion placement.
+
+## 2026-11-27 15:51 COMPLETE main-work/learning-screen ab52b979
+- Merged current main after Site Tags. Decisions uses the new waiting-tags count and link and still counts and classifies unanswered Learning readings. Outside-normal readings now use the compact shared table with expandable trends. The screenshot check scrolls back and verifies that the detail heading clears the top bar.
+- Typecheck, scoped ESLint and Stylelint, all 16 Learning/Decisions/keyboard tests and the API contract check passed. Queued on the mini through its existing priority entry for both Cypress specs, new captures and the full affected run. Hold merge for that pass.
