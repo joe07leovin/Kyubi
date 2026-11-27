@@ -11,6 +11,12 @@ import { queryKeys } from '../api/queryKeys';
 
 export type PackState = 'use' | 'waiting' | 'learning';
 
+const labels: Readonly<Record<string, string | undefined>> = en.learning.kinds;
+
+export function learningKindLabel(pack: LearningPackView): string {
+  return labels[pack.kind] ?? pack.kind;
+}
+
 const MODELS: readonly LearningPackView['kind'][] = ['linear', 'logistic', 'tiny-net'];
 
 /** A model is trained by a person and used only once approved; ranges and curves learn as readings arrive. */
@@ -35,6 +41,10 @@ export interface Waiting {
 /** Every version no person has decided on yet, newest pack order kept. */
 export function waitingVersions(view: LearningView): readonly Waiting[] {
   return view.packs.flatMap((pack) => pack.versions.filter((v) => v.decision === null).map((version) => ({ pack, version })));
+}
+
+export function unansweredReadings(view: LearningView): number {
+  return view.packs.reduce((total, p) => total + p.ranges.reduce((n, r) => n + (r.display?.outside.filter((s) => s.fault == null).length ?? 0), 0), 0);
 }
 
 export function useLearning() {

@@ -46,7 +46,7 @@ import type { SiteLevelChoice, DraftCertificate,
   ScreenSettings,
   AdapterChoice,
   TemplateChoice,
-  LearningView, LearningPackView, LearningKind, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
+  LearningView, LearningPackView, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
   FlowsView, DocumentsView, DocumentFileView, FoldedFindingView, ProgramMachineView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
@@ -539,18 +539,16 @@ const curveBin: Decoder<CurveBin> = (value, path) => {
   return [x ?? 0, y ?? 0, n ?? 0];
 };
 
-const learningKinds: readonly LearningKind[] = ['normal-range', 'relation-curve', 'linear', 'logistic', 'tiny-net'];
-
 export const learningView = object<LearningView>({
   view: text,
   packs: list(object<LearningPackView>({
-    id: text, label: text, description: text, kind: oneOf(learningKinds), inputs: list(text), state: nullable(text), target: nullable(text),
+    id: text, label: text, description: text, kind: text, inputs: list(text), state: nullable(text), target: nullable(text),
     ranges: list(object<LearnedRange>({ display: nullable(object<NonNullable<LearnedRange['display']>>({
       unit: nullable(text), state_label: nullable(text),
-      outside: list(object({ seq: count, at_ms: count, value: count })),
+      outside: list(object({ seq: count, at_ms: count, value: count, machine: nullable(text), source: nullable(text), address: nullable(text), prior: nullable(list(count)), fault: nullable(flag), agrees: nullable(flag) })),
     })), input: text, state: count, count, mean: count, spread: count, low: count, high: count })),
     outside: count,
-    curve: nullable(object<LearnedCurve>({ a: count, b: count, c: count, r2: count, samples: count, bins: list(curveBin) })),
+    curve: nullable(object<LearnedCurve>({ units: nullable(list(text)), a: count, b: count, c: count, r2: count, samples: count, bins: list(curveBin) })),
     samples: count,
     versions: list(object<ModelVersionView>({ id: text, version: count, parameters: count, held_out_fit: count, held_out_loss: count, held_out: count, from_ms: count, to_ms: count, decision: nullable(object<ModelDecisionView>({ approved: flag, by: text, at_ms: count })) })),
     last_run: nullable(object<TrainingRunView>({ started_ms: count, finished_ms: count, samples: count, epochs: count, first_loss: count, last_loss: count })),
