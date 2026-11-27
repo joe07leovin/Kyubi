@@ -11,6 +11,7 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
         "../../../connectors/native-sqlserver/sql.toml"
     )),
     setup: include_str!("../../../connectors/native-sqlserver/setup.toml"),
+    credentials: include_str!("../../../connectors/native-sqlserver/credentials.toml"),
     delivery: include_str!("../../../connectors/native-sqlserver/delivery.toml"),
     versions: include_str!("../../../connectors/native-sqlserver/versions.toml"),
     rating: include_str!("../../../connectors/native-sqlserver/rating.toml"),
