@@ -108,3 +108,7 @@ docs/designs/language-packs.md (main). It replaces "start with a one-page design
 
 ## 2026-11-27 02:02 NEXT main-work/hashi-cross-site-rule 90897484
 The individual mini pass covered 128 crates. Its merge commit cd8c0b65 has parents b8f1a606 and 90897484. Main has since advanced to 09df9be7. Merge current main into the candidate and refile COMPLETE so the runner produces a result on the current base. The branch remains queued.
+
+## 2026-11-27 03:30 CHANGE (Claude, owner agreed) the language packs design now makes ids numbers: re-read docs/designs/language-packs.md on main before building
+New section "Ids are numbers". In this slice: a permanent numeric id on every kind, meaning, unit and link kind; ontology/id-ranges.toml with a block per pack and per site; ids never changed or reused (tested against the committed registry); language files refer to concepts by id only; English becomes languages/en.toml (the dictionary's synonyms move there by a one-time tool); the existing name stays as an alias so nothing already written breaks. The loader fills the existing in-memory word index, so do NOT rewrite the naming code that reads it. Not in this slice: numbers in contracts, outputs and the sealed log; code no longer relying on names.
+
