@@ -272,3 +272,10 @@
 
 ## 2026-11-27 START N15 requested proof and current-main refresh
 - Next in owner order: merge current main, preserve staged/committed rename fix and old-code controls, run only focused Python selector/package-chart regressions. Result already contains actual prior mini test excerpts and five-real-diff old/new table, with revision limits explicit. No Rust change/build planned; submit as second queued branch only after local proof passes.
+
+## 2026-11-27 COMPLETE main-work/audit-n15 d65dfcab
+- Current main bc1a8b4f merged (b185624e). Preserved N17 Result history; grouped N15 proof under its own finding, leaving N13 append locations separate. git merge-tree --write-tree origin/main-work/audit-n13 HEAD exited 0 (tree 82531653), proving the two queued candidates merge without worktree/conflict edits.
+- Local Python 3.13 PASS: tools.tests.test_affected + tools.tests.test_package_chart, 20 tests in 34.285s, OK. Both actual old-code controls printed (four ownership failures; staged+committed rename source loss). Normal affected.py --list PASS: 8 files, 0 Rust crates, affected/package external checks, no web. No Cargo/full-workspace/ignored gate run for this Python-only diff.
+- Requested proof is in Result: exact prior mini lines show test_affected (17 tests) and package-chart/package helpers (9 tests) passed at candidate 8ed03607/tested 918812b5; five entire real commit diffs compare old/new selected checks with captured graph revision explicit. These prior results/previews are not claimed as fresh rename-candidate mini proof.
+- No selector behavior, policy ownership, assertion, new dependency or production data changed in this refresh. Disk monitor minimum 23.786 GiB above unchanged 5 GiB floor; no cleanup. No user WAL/state/credential changes.
+- queued on the mini after N13 ad2bb3ca; queue exactly two (N13 then N15). Fresh affected/platform proof pending, builder ready for review, not reviewer DONE. Later items remain in owner order behind these results; fix any new red first.
