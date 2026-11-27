@@ -158,3 +158,6 @@ Engine and card work is committed locally. All-target Clippy passed, architectur
 
 ## 2026-11-27 09:40 START resume main-work/output-mapping-engine validation
 Resuming thirteen remaining changed-crate suites under the 02:20 UNBLOCKED instruction. The engine will be queued separately from the screen redo.
+
+## 2026-11-27 15:34 BLOCKED main-work/output-mapping-engine 71dbbb7f
+MQTT and PostgreSQL retries passed. One Windows role-screen upload test still hits a file lock during its plaintext scan. Resolving the merge with current main in the same test file before rechecking and queuing.
