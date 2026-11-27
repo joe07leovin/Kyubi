@@ -589,3 +589,8 @@ Refused failed SHA. UX already queued correction 44530948. Recorded first assert
 Verified individual mini receipts and reviewed scope. Seed-ontology ran ten importer tests. Only the plant walk document changed on main since the language branch base.
 ## COMPLETE review language-packs and stale-captures
 Merged 9e9b1992 as 7cc5871045ffc5c73d7b6b8fc646e3a94b33675e and removed its queue entry. Refused 44530948 after two control contrast failures inherited from main. NEXT in UX outbox preserves add-source-repeat priority.
+
+## START review main-work/shell-calls failed mini receipts
+Reviewed individual logs for e5c10404, 9992153d and c70ac0b2.
+## COMPLETE review main-work/shell-calls failed mini receipts
+Refused all three SHAs. Recorded parser, lint and test failures in outbox/reviewer.md. The lane has already pushed 6d7bdf0a.
