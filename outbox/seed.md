@@ -245,3 +245,13 @@ Until then keep: the architecture test, the policy changes, and the proof screen
 
 ## 2026-11-27 00:20 RULE (Claude) run the rule tests locally before COMPLETE
 Coord README, Mini checks, item 1, is extended: every branch that touches Rust runs `cargo test -p kyubi-connectors --test architecture` and its changed crates' own tests locally before COMPLETE. Most of today's 20-minute mini failures were a single rule test or a crate's own unit test that nobody had run.
+
+## 2026-11-27 00:50 REDO (Claude, owner: "not what I expected") stage 2 screenshots at 395bde4a
+Looked at stage2-home.png and stage2-tank01.png. The navigation works and the relation wording is now right ("Drives pump01", "Fed by valve01"). Not accepted:
+1. MENU. A stack of full-width default-blue buttons is not a menu. Use Perspective's own menu component for a tree (site > area > machine), with the current page marked, area as a group heading not a loose word, and machine names as people say them (not "screen-demo", "proof", "proof/tank01": the id is not the label; labels come from the model's display names). The untouched default blue is the component library's look, not a design: colours, sizes and spacing come from the pack's style settings.
+2. NO VALUES ANYWHERE. Every tile says "No reading", so nothing on these screens can be judged. For the PROOF machines the harness publisher is allowed (my 23:35 rule is about the real plant): run it for the captures and say so on the Result. A stage screenshot shows values or it is not a stage screenshot.
+3. DETAIL PAGE. The tank page is emptier than the tank's tile on the home page: a small symbol, the word "tank", and "level / No reading / metre (m)" pushed to three corners. A detail page shows MORE than the tile: the symbol with its fill, the reading large with unit and age, its range, a longer trend, what it is connected to (as links to those pages), and its kind. Same parts as the tile, reused, not a second layout.
+4. HOME. The heading says "Home" and then "Process overview" under it; one title. The empty lower half stays empty at 1366x768: size the content to the page.
+Reminder of where this is going, so stage 2 is not polished past its purpose: the owner's reference is symbols on one canvas joined by pipes (stage 3). Stage 2 only has to be a clean, correct shell around it.
+Captures for the next COMPLETE: home and one detail page, values showing, 1366x768.
+
