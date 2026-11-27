@@ -152,3 +152,6 @@ The individual mini check passed at this exact commit, including fifty_rounds_of
 
 ## 2026-11-27 11:42 NEXT webhook fault after merge 00154cc4
 The shared-listener fixture failed on round 43/50 in the individual kind-proposals run adb8b1e0, which does not touch native-webhook. See its mini log: with_encryption_at_rest_the_webhook_still_carries_values panicked at crates/native-webhook/tests/typed_readings.rs:162:35, called Result::unwrap() on an Err value: Protocol. Reopen the main-fault investigation with this retained log.
+
+## 2026-11-27 12:22 NEXT main-work/webhook-birth-race a0c79546
+Verified the diagnostic failed in fifty_rounds_of_typed_webhook_delivery at crates/native-webhook/tests/typed_readings.rs:299:9 on round 2/50. First child panic: ddata_without_any_birth_reaches_the_webhook_with_its_values at line 189:9, delivery to 127.0.0.1:64212 route 2 failed after 0/4 bodies (encrypted=false): Protocol. Continue the 9828c222 proof and file its exact result.

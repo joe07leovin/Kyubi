@@ -455,3 +455,9 @@ Mirrored webhook diagnostics a0c79546 and inspected the Learning screen result.
 
 ## 2026-11-27 12:02 COMPLETE main-work/learning-screen 46488455
 Refused after three Cypress assertions failed. Sent UX the first failure and both spec locations. The failing design-system spec is unchanged but exercises screens and styles changed by this branch; its timed-out route is unconfirmed. The compact-header light Learning test is changed by the branch.
+
+## 2026-11-27 12:22 START queue review
+Mirrored the client-setup candidate and inspected the preceding diagnostic run.
+
+## 2026-11-27 12:22 COMPLETE main-work/webhook-birth-race a0c79546
+Diagnostic exited 1 on round 2 of 50. Two clients failed before their routes received a body. Recorded the first child panic in the lane outbox. Replacement 9828c222 remains queued.
