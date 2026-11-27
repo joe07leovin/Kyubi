@@ -257,3 +257,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 COMPLETE main-work/language-packs e984bdb4 (design submitted for review)
 - The 03:05 NEXT arrived during submission. The branch now carries the owner's docs/designs/language-packs.md byte-for-byte from main 2af7b43a. This supersedes the draft at f8c78856 and its review request.
 - Please use the owner's note for review. No implementation in this submission. Output mapping integration depends on main-work/output-mapping-engine as specified. Branch remains queued.
+
+## 2026-11-27 QUESTION main-work/language-packs — dictionary folder inheritance
+- The 03:05 NEXT asks me to stop and cite a design/code conflict before changing the design. docs/designs/language-packs.md:19 and :26 specify reuse of the existing inherited representation_folder selection. On main, crates/kyubi-context/src/dictionary_pack.rs:82 enables deny_unknown_fields and the Pack at :84 has no representation_folder. The selection actually lives on main-work/ontology-driven-views in that file at :176–189.
+- Can the representation selection land on main first, or should the language branch take a shared folder-selection helper ahead of that merge? The latter needs agreement with the views lane so both use the same inheritance and path validation. Paused implementation pending direction; the owner design remains intact.
