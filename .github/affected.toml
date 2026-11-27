@@ -420,3 +420,14 @@ documentation = true
 paths = ["README.md", "CHANGELOG.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "WANT.md", "rules.md", ".github/copilot-instructions.md", ".gitignore", "tasks/*.md", "docs/*.md", "docs/*.png", "docs/*.jpg", "docs/*.jpeg", "docs/*.svg", ".claude/*.md"]
 reason = "Documentation, coordination and repository housekeeping; no executable-input exemption."
 documentation = true
+
+[[inputs]]
+paths = ["connectors/*/card.toml"]
+reason = "Connector cards describe installed packages, screen presentation and the groups accepted by mapping."
+crates = ["kyubi-role-screen", "kyubi-output-mapping"]
+checks = ["package", "package-adapters"]
+
+[[inputs]]
+paths = ["context/edge/*"]
+reason = "The mapping library loads edge profiles for collector contracts and front-door previews."
+crates = ["kyubi-output-mapping", "kyubi-front-door", "kyubi-collector"]
