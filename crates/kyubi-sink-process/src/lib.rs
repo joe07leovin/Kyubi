@@ -1013,11 +1013,16 @@ pub trait ContractCheck: Send + Sync {
         fields: &[kyubi_adapter_contract::adapter_sink::DescribedField],
     ) -> Result<(), String>;
 }
+/// Read a newer signed revision. None keeps the batch on its current revision.
+pub type ContractUpdate =
+    dyn Fn(Option<&str>) -> Result<Option<Arc<dyn ContractCheck>>, String> + Send + Sync;
+
 /// One independent, durable destination. Failure never owns or locks the ingestion writer.
 pub struct ProcessSink {
     destination: String,
     /// The signed mapping contract, and when the target last matched it.
     contract: Option<(Arc<dyn ContractCheck>, Option<tokio::time::Instant>)>,
+    updates: Option<Arc<ContractUpdate>>,
     policy: DeliveryPolicy,
     factory: Arc<dyn DeliveryFactory>,
     positions: Arc<dyn PositionStore>,
@@ -1077,6 +1082,7 @@ impl ProcessSink {
             paced_until: tokio::time::Instant::now(),
             saving: None,
             contract: None,
+            updates: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
             windowed: false,
             memory: MemoryBudget::new(host.delivery_memory_bytes),
@@ -1134,8 +1140,21 @@ impl ProcessSink {
         self.contract = Some((check, None));
         self
     }
+    /// Follow changes to the signed map, including the first signature after startup.
+    #[must_use]
+    pub fn following_contract(mut self, updates: Arc<ContractUpdate>) -> Self {
+        self.updates = Some(updates);
+        self
+    }
+
     /// Check the contract against the target before a batch; `Err(Paused)` holds the batch.
     async fn checked(&mut self, session: &mut dyn Delivery) -> Result<(), Error> {
+        if let Some(updates) = &self.updates {
+            let current = self.contract.as_ref().map(|(check, _)| check.cite());
+            if let Some(next) = updates(current.as_deref()).map_err(Error::Paused)? {
+                self.contract = Some((next, None));
+            }
+        }
         let Some((check, matched)) = &mut self.contract else {
             return Ok(());
         };

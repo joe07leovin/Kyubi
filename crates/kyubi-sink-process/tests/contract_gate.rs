@@ -2,7 +2,9 @@
 //! broken contract pauses only that output, in order, and it resumes from its bookmark.
 #![allow(clippy::unwrap_used)]
 use async_trait::async_trait;
-use kyubi_adapter_contract::adapter_sink::{DeliveryPolicy, DescribedField, PositionStore};
+use kyubi_adapter_contract::adapter_sink::{
+    DeliveryPolicy, DescribedField, MappedLine, PositionStore,
+};
 use kyubi_core::{LogId, LogReplay, LogStore, SeqId, Sink, testing::InMemoryLogStore};
 use kyubi_sink_process::{
     ContractCheck, Delivery, DeliveryFactory, Error, FilePositions, ProcessSink,
@@ -18,6 +20,7 @@ struct Target {
     fields: Mutex<Vec<DescribedField>>,
     delivered: Mutex<Vec<u64>>,
     cited: Mutex<Vec<Option<String>>>,
+    lines: Mutex<Vec<Vec<MappedLine>>>,
 }
 struct Session {
     target: Arc<Target>,
@@ -42,11 +45,8 @@ impl Delivery for Session {
         );
         Ok(Some(self.target.fields.lock().unwrap().clone()))
     }
-    fn cite(
-        &mut self,
-        contract: Option<String>,
-        _lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
-    ) {
+    fn cite(&mut self, contract: Option<String>, lines: Vec<MappedLine>) {
+        self.target.lines.lock().unwrap().push(lines);
         self.cite = contract;
     }
     async fn close(&mut self) -> Result<(), Error> {
@@ -64,10 +64,23 @@ impl DeliveryFactory for Factory {
     }
 }
 /// A contract that maps `reading.value`; the target must still have it.
-struct Maps(&'static str);
+struct Maps(&'static str, u32);
 impl ContractCheck for Maps {
     fn cite(&self) -> String {
-        format!("{}@2", self.0)
+        format!("{}@{}", self.0, self.1)
+    }
+    fn lines(&self) -> Vec<MappedLine> {
+        let mut lines = vec![MappedLine {
+            part: "value".into(),
+            field: "reading.value".into(),
+        }];
+        if self.1 == 2 {
+            lines.push(MappedLine {
+                part: "kind".into(),
+                field: "template.name".into(),
+            });
+        }
+        lines
     }
     fn describe_every(&self) -> Duration {
         // Described before every batch, so the test sees each change at once.
@@ -102,7 +115,7 @@ fn sink(name: &'static str, target: &Arc<Target>, dir: &std::path::Path) -> Proc
         positions,
     )
     .unwrap()
-    .contracted(Arc::new(Maps(name)))
+    .contracted(Arc::new(Maps(name, 2)))
 }
 
 #[tokio::test]
@@ -177,4 +190,42 @@ async fn an_output_whose_target_cannot_be_described_is_held_not_sent_unchecked()
     let held = a.turn(&mut log, &mut Mute).await.unwrap_err();
     assert!(matches!(held, Error::Paused(why) if why.contains("does not describe its target")));
     assert_eq!(a.position(), None);
+}
+
+#[tokio::test]
+async fn a_running_package_receives_the_new_revision_without_the_removed_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = Arc::new(Target::default());
+    target.fields.lock().unwrap().push(field("reading.value"));
+    let revision = Arc::new(Mutex::new(2));
+    let published = revision.clone();
+    let mut sink =
+        sink("output", &target, dir.path()).following_contract(Arc::new(move |current| {
+            let check = Maps("output", *published.lock().unwrap());
+            Ok((Some(check.cite().as_str()) != current)
+                .then(|| Arc::new(check) as Arc<dyn ContractCheck>))
+        }));
+    let mut log = InMemoryLogStore::new(kyubi_core::testing::sample_log());
+    let mut session = Factory(target.clone()).open(log.log()).await.unwrap();
+    for version in 2..=3 {
+        *revision.lock().unwrap() = version;
+        let seq = u64::from(version - 1);
+        log.append(kyubi_core::testing::sample_records(seq..seq + 1))
+            .await
+            .unwrap();
+        assert!(sink.turn(&mut log, &mut *session).await.unwrap());
+    }
+    assert_eq!(
+        *target.cited.lock().unwrap(),
+        [Some("output@2".into()), Some("output@3".into())]
+    );
+    let maps = target.lines.lock().unwrap();
+    assert!(maps[0].iter().any(|line| line.part == "kind"));
+    assert_eq!(
+        maps[1],
+        [MappedLine {
+            part: "value".into(),
+            field: "reading.value".into()
+        }]
+    );
 }

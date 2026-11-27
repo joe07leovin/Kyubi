@@ -105,8 +105,28 @@ pub fn check(
     state: &Path,
     output: &str,
 ) -> Result<Option<Arc<dyn kyubi_sink_process::ContractCheck>>> {
+    newer(state, output, None)
+}
+
+/// Read a revised map before delivery. An unreadable or missing signed revision pauses delivery.
+///
+/// # Errors
+/// The signed map disappeared, cannot be read, or refers to an unknown schema.
+pub fn newer(
+    state: &Path,
+    output: &str,
+    current: Option<&str>,
+) -> Result<Option<Arc<dyn kyubi_sink_process::ContractCheck>>> {
     let settings = Settings::shipped().map_err(anyhow::Error::msg)?;
     let Some(contract) = signed(state, output, &settings)? else {
+        anyhow::ensure!(current.is_none(), "contract of {output} is missing");
+        return Ok(None);
+    };
+    anyhow::ensure!(
+        contract.output == output,
+        "contract belongs to another output"
+    );
+    if current == Some(contract.cite().as_str()) {
         return Ok(None);
     };
     let (library, settings) = library()?;

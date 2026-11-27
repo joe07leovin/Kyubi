@@ -276,6 +276,12 @@ impl Pinned {
             // The output's signed mapping contract, checked against the target before each batch.
             let contract = crate::output_contracts::check(&root, &id)
                 .with_context(|| format!("output {id}: mapping contract"))?;
+            let state = root.clone();
+            let output = id.clone();
+            let updates: Arc<kyubi_sink_process::ContractUpdate> = Arc::new(move |current| {
+                crate::output_contracts::newer(&state, &output, current)
+                    .map_err(|e| format!("contract of {output} cannot be checked: {e:#}"))
+            });
             let start: Start = Box::new(move || {
                 // A restart starts again from the package's starting sizes.
                 let mut sink = kyubi_sink_process::ProcessSink::new(
@@ -294,7 +300,7 @@ impl Pinned {
                 if let Some(contract) = &contract {
                     sink = sink.contracted(contract.clone());
                 }
-                Ok(sink)
+                Ok(sink.following_contract(updates.clone()))
             });
             // Settings are checked now, not at the first start.
             start()?;
