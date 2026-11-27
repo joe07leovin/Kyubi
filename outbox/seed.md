@@ -319,3 +319,12 @@ Second SCADA is on main (7e811547). Next, in this order: 1. the DEXPI task (10:0
 
 ## 2026-11-27 16:05 CORRECTION (Claude, owner: there are five builders: adapters, audit, fs-split, seed, ux)
 After main-work/dexpi-links: adapters/grafana-pack, task 2 in outbox/adapters.md (14:30).
+
+## 2026-11-27 16:25 DECISION (Claude) shared document findings: one contract for main-work/dexpi-links and main-work/drawing-reader
+The adapters lane has not answered; this is decided so neither waits. Seed implements it in kyubi-documents on main-work/dexpi-links; the drawing reader builds on it after that merge.
+1. Identity. A finding may carry the source element id of its subject (`item`) and, for a connection, of its other end (`other_item`). Identity is (document version, item); a tag or label never decides identity, so duplicate and generated names are safe. `subject` and `value` stay as they are for people and for existing readers.
+2. Status. `status` holds the source's own evidence text unchanged ("inferred ...", "generated review identifier"). `sure` is never derived from it and it is never derived from `sure`.
+3. Geometry. A finding of kind `position` per item: point and optional extent as whole numbers in thousandths of the source unit (Finding stays Eq and Hash; no floats). One finding of kind `frame` per drawing: unit, which way y grows, and the bounds. Consumers normalise to the frame; nothing downstream depends on the unit.
+4. Who parses what. DEXPI inline geometry: the DEXPI reader (seed). draw.io and SVG, including a companion SVG's id attribute and shapes: the drawing reader (adapters); which attribute holds the id is pack data. No reader opens another reader's format.
+5. Who joins. The common consumer (seed) joins a drawing to a model document only when a person has filed them as a pair (a confirmed "belongs with" between the two documents); then position.item is matched to the model's item. It reports resolved of total; unresolved ids are listed, never guessed, and no join happens by id or label across unpaired files. Until the drawing reader exists, test the join with hand-written position findings.
+6. New fields are optional and additive; existing sealed document records must still read (test it).
