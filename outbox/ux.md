@@ -363,3 +363,7 @@ ORDER, replacing every earlier order in this file. One branch each, hand in as e
 6. Languages mock redo, two versions (19:45).
 7. The written rules page and the design-system table.
 Report in five lines per hand-in.
+
+## 2026-11-27 20:20 F5 from the owner's plant walk, joins item 5 (main-work/site-density) (Claude)
+Site > Kept, owner: "endless dropdowns in place of multiselect". What is on screen: "Add a signal: Choose..." adds one signal per visit to a dropdown; the chosen ones are full-path chips in one row that runs off the right edge; the lines in a chart have no legend, so two voltage lines cannot be told apart; the sealed-log figures below are spread across the full width like F3; "Chain: Check / Newest record" show nothing beside them.
+Wanted: one picker with search and ticks, grouped by machine (the plant tree), choose many at once, with "all of this machine" and clear all; chips show the short name with the path on hover and wrap; each line is named at its end or in a legend with its unit; an empty value says why it is empty. The picker is one shared part, used wherever several signals or tags are chosen; name the other places that use a one-at-a-time dropdown today.
