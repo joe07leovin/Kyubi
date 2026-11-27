@@ -287,3 +287,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-27 START main-work/hashi-cross-site-rule installed input limit
 - Taking the Rule 9 repair for replay, live evaluation and pickup. Checking the limit against the installed policy.
+
+## 2026-11-27 COMPLETE main-work/hashi-cross-site-rule c8a2686c
+- Replay, live evaluation and pickup now read through the central role's installed policy. Regression test sets the site limit to 9 bytes, accepts a 9-byte input and refuses 10 bytes.
+- Windows formatting and Clippy passed. All 13 central tests and all 59 architecture tests passed. Queued on the mini for a fresh run of c8a2686c.
