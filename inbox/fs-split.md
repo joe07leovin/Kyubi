@@ -468,3 +468,6 @@ Generate the English labels, synonyms and unit displays from the existing vocabu
 ## COMPLETE main-work/language-packs 1b6d6800 (runtime dictionary ID mini receipt)
 AFFECTED RUN PASSED: base origin/main, 86 crates, head b1adf551
 The mini recorded exit 0 for 1b6d6800 in train-20261127-212700 with two other branches. The next English-file change passed all 42 Windows fixture tests before merging c354a251. Checks on the merged change are running.
+
+## COMPLETE main-work/language-packs 739c86f9 (English language file and fixtures)
+Queued on the mini. The generated English file preserves 285 core entries, all 50 synonyms, unit displays and provenance. Eleven importer checks passed. After merging cee210c5, formatting, Clippy and all 102 selected Rust tests passed, including the standalone dictionary compatibility test and 59 architecture checks. The runtime still reads inline synonyms until the loader migration.
