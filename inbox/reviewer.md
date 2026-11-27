@@ -407,3 +407,9 @@ Mirrored queued heads and verified the individual mini log against the complete 
 
 ## 2026-11-27 07:22 COMPLETE main-work/webhook-birth-race f3474647
 The 50-round regression and 59 architecture tests passed. Held for the new hardcoded listener backlog of 128 in the test fixture. No manifests changed. Sent the finding to fs-split and retained the queue entry.
+
+## 2026-11-27 08:02 START queue review
+Mirrored 7be18928 and checked the previous candidate's individual result and log.
+
+## 2026-11-27 08:02 COMPLETE main-work/webhook-birth-race 32717f92
+Refused after round 43/50 failed in the changed typed_readings fixture. Sent the child test and protocol panic location to fs-split. The replacement is queued.
