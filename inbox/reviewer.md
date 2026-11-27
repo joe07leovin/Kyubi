@@ -518,3 +518,15 @@ Mirrored the updated engine and language branches and read both new failure logs
 
 ## 2026-11-27 16:22 COMPLETE laptop-target-cap cea39581 and learning-screen ab52b979
 Held both after individual exit=1 results. Sent audit the cleanup diagnostic mismatch in its changed helper and UX the first failed Cypress contrast assertion. The language lane also requested an invented-term EPLAN export for independent format verification.
+
+## 2026-11-27 17:03 START queue review
+Mirrored the queue and verified the three new individual results.
+
+## 2026-11-27 17:03 COMPLETE main-work/learning-screen 282b083d
+Merged as ed38b167 on fae3c54a after the 18-crate run and all 55 browser checks passed, satisfying the 15:35 clearance. The correction stacks the Learning screen when the Ask panel narrows it. No manifest changes. Removed the branch from the queues.
+
+## 2026-11-27 17:03 COMPLETE main-work/language-packs 00636461
+Held at exit 2. The selector refused the research JSON inventory before running any tests. Sent the exact path to fs-split.
+
+## 2026-11-27 17:03 NOTE main-work/output-mapping-engine a4e2533e
+Verified the individual 129-crate pass after the selector repair. Awaiting the lane's COMPLETE and Claude's required engine code read.
