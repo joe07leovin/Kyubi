@@ -24,7 +24,9 @@ fn person(name: &str) -> api::Caller {
 }
 
 fn budget() -> api::ReadBudget {
+    calls: NonZeroUsize::new(4).unwrap(),
     api::ReadBudget {
+        calls: NonZeroUsize::new(4).unwrap(),
         items: NonZeroUsize::new(256).unwrap(),
         bytes: NonZeroUsize::new(1 << 20).unwrap(),
     }
@@ -288,6 +290,7 @@ fn the_shared_contract_suite_runs_unchanged_against_the_real_engine() {
                 stale_after_ms: screens.stale_after_ms,
                 change_wait_ms: screens.change_wait_ms,
                 card_values: screens.card_values,
+                calls_at_once: budget().calls,
             }),
         },
         api::conformance::LookCase {

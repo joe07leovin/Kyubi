@@ -35,6 +35,7 @@ async fn unchanged_suite_checks_identity_and_repeated_non_destructive_observatio
         }),
     }];
     let budget = ReadBudget {
+        calls: NonZeroUsize::new(4).unwrap(),
         items: NonZeroUsize::new(2).unwrap(),
         bytes: NonZeroUsize::new(4096).unwrap(),
     };

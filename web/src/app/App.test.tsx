@@ -153,7 +153,7 @@ describe('App', () => {
         'look:sources': () => (hanging ? 'hang' : { status: 200, body: sources }),
         'look:readings': () => (hanging ? 'hang' : { status: 200, body: readings }),
       },
-      { refresh_ms: 20, page_items: 50, stale_after_ms: 120, change_wait_ms: 600_000, card_values: 12 },
+      { refresh_ms: 20, page_items: 50, stale_after_ms: 120, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4 },
     );
     go('#/site?tab=in&selected=source%3Apress-1');
     expect(await screen.findByText('oil temperature')).toBeTruthy();
@@ -183,7 +183,7 @@ describe('App', () => {
         }, 60);
       });
     };
-    const fake = fakeEngine({ 'look:screens': ok({ refresh_ms: 5, page_items: 50, stale_after_ms: 1_000, change_wait_ms: 600_000, card_values: 12 }), 'look:unsure': ok(unsure([])) });
+    const fake = fakeEngine({ 'look:screens': ok({ refresh_ms: 5, page_items: 50, stale_after_ms: 1_000, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4 }), 'look:unsure': ok(unsure([])) });
     render(
       <App
         now={() => NOW}

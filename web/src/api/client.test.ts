@@ -42,3 +42,61 @@ describe('Client', () => {
     expect(fake.calls[1]?.body).toEqual({ digest: 'd1', approvals: [] });
   });
 });
+
+describe('Client, calls in flight', () => {
+  // A door that answers each call only when told, counting how many it holds at once.
+  const door = (limit: number) => {
+    const held: (() => void)[] = [];
+    let most = 0;
+    const fetcher = (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const asked = JSON.parse(String(init?.body)) as { operation?: string };
+      const body = asked.operation === 'screens' ? { ...settings, calls_at_once: limit } : { no_such: true };
+      return new Promise<Response>((resolve, reject) => {
+        const answer = () => { resolve(new Response(JSON.stringify(body), { status: asked.operation === 'screens' ? 200 : 400 })); };
+        init?.signal?.addEventListener('abort', () => { reject(new Error('given up')); }, { once: true });
+        held.push(answer);
+        most = Math.max(most, held.length);
+      });
+    };
+    const answerOne = async () => { held.shift()?.(); await new Promise((r) => { setTimeout(r, 0); }); };
+    return { fetcher, held, most: () => most, answerOne };
+  };
+
+  it('holds one call at a time until the door has said its number, then never more than that number', async () => {
+    const d = door(3);
+    const client = new Client('t', d.fetcher);
+    const first = client.screens();
+    const early = [client.sources().catch(() => 'done'), client.sources().catch(() => 'done')];
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(d.held.length).toBe(1);
+    await d.answerOne();
+    expect((await first).calls_at_once).toBe(3);
+    const later = Array.from({ length: 6 }, () => client.sources().catch(() => 'done'));
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(d.held.length).toBe(3);
+    while (d.held.length > 0) { await d.answerOne(); }
+    expect(await Promise.all([...early, ...later])).toEqual(Array.from({ length: 8 }, () => 'done'));
+    expect(d.most()).toBe(3);
+  });
+
+  it('a call given up while it waits never reaches the door and frees no place it did not hold', async () => {
+    const d = door(1);
+    const client = new Client('t', d.fetcher);
+    const first = client.screens();
+    await d.answerOne();
+    await first;
+    const running = client.sources().catch(() => 'done');
+    const stop = new AbortController();
+    const waiting = client.sources(stop.signal);
+    stop.abort();
+    await expect(waiting).rejects.toBeInstanceOf(Unreachable);
+    expect(d.held.length).toBe(1);
+    await d.answerOne();
+    expect(await running).toBe('done');
+    const after = client.sources().catch(() => 'done');
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(d.held.length).toBe(1);
+    await d.answerOne();
+    expect(await after).toBe('done');
+  });
+});

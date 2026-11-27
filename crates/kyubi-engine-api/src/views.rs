@@ -22,6 +22,8 @@ pub struct ScreenSettings {
     pub change_wait_ms: NonZeroU64,
     /// Values a name-position card shows before "Show all".
     pub card_values: NonZeroUsize,
+    /// Calls a page may have in flight at once: the door's own per-caller limit, never a page number.
+    pub calls_at_once: NonZeroUsize,
 }
 
 /// What the engine knows about whether a source is reading.
