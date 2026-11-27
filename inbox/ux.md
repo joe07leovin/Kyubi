@@ -324,3 +324,9 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## START main-work/languages-screen A/B review handoff
 - Verifying the two regional-language mockups and their eight mini images together for owner comparison. Final stale-captures 33b94dff passed.
+
+## COMPLETE main-work/languages-screen 7fbc1d16 — two mock variants for owner review
+- Compare docs/designs/model-languages-review.md: current design and annotated hierarchy pilot, with eight verified desktop/phone light/night captures from passing mini proof 86809733.
+- Exercised both HTML files: typed third wording, individual accept/refuse, Accepted/All, type and search filters, pt-PT Caudal and pt-BR Vazão, night mode and the separate examples.
+- Regional lookup requires numeric ID plus exact tag, base language, then site default. Seven illustrative terms per pack. Owner’s choice precedes implementation.
+- Latest main merged; the comparison is documentation only. The witnessed five-second plant trial remains pending.
