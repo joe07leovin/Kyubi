@@ -52,6 +52,16 @@ class Owners(unittest.TestCase):
     def picked(self, names):
         return select(names, self.dirs, ROOT, self.policy)
 
+    def test_idle_target_cache_inputs_select_their_real_checks_without_rust(self):
+        for path in ["tools/trim_target.py", "tools/trim_build.py", "tools/tests/test_trim_target.py",
+                     "tools/build-budget.toml", "tools/smoke/storage.py"]:
+            with self.subTest(path=path):
+                selected = self.picked([path])
+                self.assertIn("target-cache", selected.checks)
+                self.assertEqual(selected.crates, set())
+                self.assertFalse(selected.web)
+        self.assertIn("tools.tests.test_trim_target", self.policy["checks"]["target-cache"]["command"])
+
     def test_four_audit_inputs_select_their_actual_consumers(self):
         for path, owner in REGRESSIONS.items():
             with self.subTest(path=path):
