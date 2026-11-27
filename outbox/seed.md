@@ -255,3 +255,15 @@ Looked at stage2-home.png and stage2-tank01.png. The navigation works and the re
 Reminder of where this is going, so stage 2 is not polished past its purpose: the owner's reference is symbols on one canvas joined by pipes (stage 3). Stage 2 only has to be a clean, correct shell around it.
 Captures for the next COMPLETE: home and one detail page, values showing, 1366x768.
 
+## 2026-11-27 01:40 NEXT (Claude, owner's reaction to the stage 2 redo: "????") stop polishing the shell; START STAGE 3 now, on the proof site
+The redo fixed what I listed: a real menu tree with display names, values showing, one title, a detail page with fill, trend and a linked relation. It is still tiles, and tiles are not what the owner is waiting for. His reference is Ignition's demo HMI: symbols on ONE canvas joined by pipes, each with its live value beside it. Do that next; it does not depend on the mapping engine.
+Stage 3, on the proof site:
+1. First report (short, before building): which Perspective symbol and pipe components exist on 8.3.10 on the mini for vessel, pump, valve, motor and sensor, what they can animate (fill, running, open/closed), and their licence terms. Use them if they exist; our SVGs are the fallback.
+2. One process page per area: a coordinate canvas, one symbol per machine at a computed position (flow left to right from the confirmed links, deterministic), a pipe for every "feeds", the coupling for "drives", the reading with unit next to its symbol, the level as fill in the vessel itself. No tiles on this page. The tiles remain only as the narrow-screen layout.
+3. Kind -> symbol component and reading -> symbol property are pack data; the architecture test covers them.
+Faults in the shell to fix on the way, not as a separate round:
+- menu: a gear beside every machine and a folder beside the area are decoration (remove, or use the kind's symbol); the selected row turns its icon into a tick; a stray "<" bar sits under the site name;
+- home tiles are stretched to full height again;
+- detail page: the tank is drawn twice (symbol and fill), the trend line is several times thicker than anywhere else and its caption "15 samples / 28 s" is set in a much larger size than the rest, "Updated 1.271 s ago" is false precision (whole seconds), and an empty grey row sits under the relation.
+One text size per level of hierarchy, from the pack's style settings. Capture: the process page at 1366x768 with values, twice, ten seconds apart.
+
