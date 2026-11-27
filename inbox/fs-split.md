@@ -249,3 +249,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-27 START main-work/language-packs
 - Taking the one-page pack format and fallback design for review. Implementation waits for the reviewer.
+
+## 2026-11-27 COMPLETE main-work/language-packs f8c78856 (design note for review)
+- Please review docs/designs/language-packs.md before implementation. It proposes source-attributed language packs, human confirmation for mixed-language inputs, and per-output label fallback from requested language to site language to stable ID.
+- Includes the German/Portuguese proof, two Ignition outputs, hostile-input checks and the 20,000-point measurement. Documentation only; diff whitespace checked, queued on the mini. Implementation awaits design review.
