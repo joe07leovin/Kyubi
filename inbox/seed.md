@@ -237,3 +237,6 @@ Owner requested site, area and machine navigation, a home and machine detail pag
 - Generated seven files on the mini for screen-demo > proof > four machines. Installed only in KyubiScreenProof. Fresh Perspective session still serves the old overview; diagnostic screenshot in Result. Asked owner for Scan File System. Menu clicks and four detail screenshots pending.
 - Queued on the mini. No Sparkplug field. Stopped 11 old lane browser processes; zero remained after both fresh checks.
 - Mapping dependency: adapters need a merged output mapping record and reader that exposes which model parts are mapped for the selected output.
+
+## BLOCKED main-work/ontology-driven-views 07e439aa - Stage 2 after first scan
+All four menu controls opened the expected route and instance in Perspective. Five screenshots in Result. Visual check exposed clipped menu labels and a valve indicator error. Fixes staged only in KyubiScreenProof; fresh session still measured 790 px for a clipped button. Requested second scan. Synthetic publisher stopped after MQTT reset; readings were cached. Zero lane-owned browser processes remain. Exact-head check queued.
