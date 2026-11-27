@@ -24,6 +24,19 @@ pub struct ModelDecision {
 /// The learning engine's results.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LearningRecord {
+    /// An operator classified an outside-normal reading in this pack.
+    ReadingAnswer {
+        /// Pack that classified the reading.
+        pack: String,
+        /// Sealed reading sequence.
+        seq: u64,
+        /// Operator classification.
+        fault: bool,
+        /// Person who supplied the answer.
+        by: String,
+        /// Time in milliseconds.
+        at_ms: i64,
+    },
     /// A trained model version.
     ModelVersion(ModelVersion),
     /// A training run.
@@ -82,9 +95,15 @@ fn get_texts(dec: &mut Decoder<'_>) -> Result<Vec<String>, DecodeError> {
 }
 
 impl kyubi_core::RecordKind for LearningRecord {
-    const NAMES: &'static [&'static str] = &["ModelVersion", "TrainingRun", "ModelDecision"];
+    const NAMES: &'static [&'static str] = &[
+        "ModelVersion",
+        "TrainingRun",
+        "ModelDecision",
+        "ReadingAnswer",
+    ];
     fn name(&self) -> &'static str {
         match self {
+            Self::ReadingAnswer { .. } => "ReadingAnswer",
             Self::ModelVersion(_) => "ModelVersion",
             Self::TrainingRun(_) => "TrainingRun",
             Self::ModelDecision(_) => "ModelDecision",
@@ -92,6 +111,19 @@ impl kyubi_core::RecordKind for LearningRecord {
     }
     fn encode_body(&self, enc: &mut Encoder) {
         match self {
+            Self::ReadingAnswer {
+                pack,
+                seq,
+                fault,
+                by,
+                at_ms,
+            } => {
+                enc.text(pack)
+                    .u64(*seq)
+                    .u8(u8::from(*fault))
+                    .text(by)
+                    .i64(*at_ms);
+            }
             Self::ModelVersion(m) => {
                 enc.text(&m.id)
                     .text(&m.pack)
@@ -143,6 +175,13 @@ impl kyubi_core::RecordKind for LearningRecord {
     }
     fn decode_body(name: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         Ok(match name {
+            "ReadingAnswer" => Self::ReadingAnswer {
+                pack: dec.text()?.to_owned(),
+                seq: dec.u64()?,
+                fault: dec.u8()? != 0,
+                by: dec.text()?.to_owned(),
+                at_ms: dec.i64()?,
+            },
             "ModelVersion" => {
                 let id = dec.text()?.to_owned();
                 let pack = dec.text()?.to_owned();
@@ -206,6 +245,7 @@ impl kyubi_core::RecordKind for LearningRecord {
     }
     fn check(&self) -> Result<(), String> {
         let (model, pack) = match self {
+            Self::ReadingAnswer { pack, by, .. } => (by, pack),
             Self::ModelVersion(m) => (&m.id, &m.pack),
             Self::TrainingRun(r) => (&r.model, &r.pack),
             Self::ModelDecision(d) => (&d.model, &d.pack),

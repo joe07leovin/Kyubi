@@ -1,3 +1,4 @@
+import { OutsideReadings } from '../../app/OutsideReadings';
 // Decisions links waiting tags to Site and handles rule, model, relationship and write approvals.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -5,7 +6,7 @@ import type { LinkProposalsView, WaitingWrite } from '../../api/types';
 import { useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useDecisionCount, useWaitingTagCount, useWaitingWrites } from '../../app/decisions';
 import { useEngine, usePoll } from '../../app/engine';
-import { Said, useLearning, useLearningChange, waitingVersions, type Waiting } from '../../app/learning';
+import { learningKindLabel, Said, unansweredReadings, useLearning, useLearningChange, waitingVersions, type Waiting } from '../../app/learning';
 import { writeReceiptHref } from '../../app/site';
 import { useUrlState } from '../../app/url';
 import { EmptyState } from '../../components/EmptyState';
@@ -32,6 +33,8 @@ export function DecisionsScreen() {
   const inbox = vocabulary.kind === 'ready' ? vocabulary.data : null;
   const waitingLinks = links.kind === 'ready' ? links.data : null;
   const linkDecide = useLinkDecide();
+  const outlierPacks = learning.kind === 'ready' ? learning.data.packs.filter((p) => p.ranges.some((r) => r.display?.outside.length)) : [];
+  const unanswered = learning.kind === 'ready' ? unansweredReadings(learning.data) : 0;
   const waitingModels = learning.kind === 'ready' ? waitingVersions(learning.data) : [];
   // The same number as the rail's: one source.
   const all = useDecisionCount();
@@ -44,7 +47,7 @@ export function DecisionsScreen() {
     ...(waitingLinks === null ? [] : [{ id: 'relationships' as const, label: d.kinds.relationships, count: waitingLinks.total }]),
     { id: 'ontology', label: d.kinds.ontology, ...(inbox === null ? { soon: en.site.soon } : { count: inbox.total }) },
     ...(waitingWrites === undefined ? [] : [writeTab]),
-    ...(learning.kind === 'ready' ? [{ id: 'learning' as const, label: d.kinds.learning, count: waitingModels.length }] : [{ id: 'learning' as const, label: d.kinds.learning, soon: en.site.soon }]),
+    ...(learning.kind === 'ready' ? [{ id: 'learning' as const, label: d.kinds.learning, count: waitingModels.length + unanswered }] : [{ id: 'learning' as const, label: d.kinds.learning, soon: en.site.soon }]),
   ];
   const shown: Filter = tabs.find((x) => x.id === filter && x.soon === undefined)?.id ?? 'all';
   return <>
@@ -61,7 +64,8 @@ export function DecisionsScreen() {
       { key: 'axis', header: d.observedField, cell: (row) => row[1] },
     ]} /> : null}
     {shown === 'ontology' && inbox?.total === 0 ? <EmptyState text={d.empty} /> : null}
-    {shown === 'learning' && waitingModels.length === 0 ? <EmptyState text={d.empty} /> : null}
+    {shown === 'learning' && waitingModels.length === 0 && outlierPacks.length === 0 ? <EmptyState text={d.empty} /> : null}
+    {(shown === 'learning' || shown === 'all') && learning.kind === 'ready' ? outlierPacks.map((pack) => <section key={pack.id} aria-label={pack.label}><h2>{pack.label}</h2><OutsideReadings pack={pack} digest={learning.data.view} /></section>) : null}
     {(shown === 'all' || shown === 'learning') && learning.kind === 'ready' && waitingModels.length > 0 ? <ModelsWaiting view={learning.data.view} waiting={waitingModels} /> : null}
     {shown === 'ontology' || shown === 'names' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || waitingRules.length === 0 ? null : (
       <table className="decisions">
@@ -165,7 +169,7 @@ function ModelsWaiting({ view, waiting }: { readonly view: string; readonly wait
           return (
             <tr key={version.id}>
               <td>{what}</td>
-              <td className="help">{en.list([en.learning.score(version.held_out_fit, version.held_out), en.learning.rowLine(en.learning.kinds[pack.kind], pack.inputs), en.at24(version.to_ms, now())])}</td>
+              <td className="help">{en.list([en.learning.score(version.held_out_fit, version.held_out), en.learning.rowLine(learningKindLabel(pack), pack.inputs), en.at24(version.to_ms, now())])}</td>
               <td className="end">
                 <span className="acts">
                   <button type="button" className="btn-2" aria-label={d.refuseOf(what)} disabled={decide.busy} onClick={() => { decide.run(view, 'model', version.id, { change: 'refuse' }); }}>{d.refuse}</button>
