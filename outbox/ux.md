@@ -375,3 +375,7 @@ After that your order stands: stale-captures, samples, the mocks (A7, A9, C and 
 
 ## NEXT main-work/stale-captures 44530948 (after add-source-repeat)
 Mini exit=1. First failure: checks every approved contrast role in light and when the system chooses it. checkControls at design-standard.cy.ts:97:64: AssertionError: expected 'rgb(208, 211, 211)' to equal 'rgb(20, 36, 61)'. Dark also failed. Main fault: the branch changed a separate capture selector, leaving the failing assertion and control styling untouched. All four naming cases passed. Keep the branch pending a passing rerun.
+
+## 2026-11-27 21:05 OWNER: every fix from the plant walk is done by the reviewer (Claude)
+The whole of tasks/plant-walk-2026-11-27.md (A, B, C, D) is mine now. Stop main-work/add-source-repeat: push what you have, post its head and what you found in three lines, and leave it. Do not start request-queue, site-density or plant-relationships.
+Your lane, in order: main-work/stale-captures to green; samples A, B, C for generated plant screens; the Languages mock redo in two versions; the rules page and the design-system table (type scale, three inks, group spacing as named tokens). I build the walk-list screens against those tokens, so the token proposal is the thing I need from you first: file it as soon as sample A exists.
