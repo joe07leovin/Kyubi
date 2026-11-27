@@ -35,3 +35,26 @@ A new push to that branch triggers a re-run. Remove the line when the branch is 
    ALSO before COMPLETE, every branch that touches Rust (owner 2026-11-27: most mini failures were rule tests nobody ran): `cargo test -p kyubi-connectors --test architecture` and the test target of each crate you changed (`cargo test -p <crate> --lib`, plus its own tests/ files). These are small; the workspace test run, Cypress and screenshots stay on the mini. A branch that fails one of these on the mini goes back with "not run locally" and loses its queue slot.
 2. A merge that turns main red is reverted within the hour; the fix happens on a branch. Nothing waits on a red main.
 3. At most 2 of your branches in the mini queue at a time. Finish and fix before starting new.
+
+## Before a local build: idle dependency-cache cap
+
+In your existing source checkout on a branch containing the cache tool (merge main once
+it lands), use the configured Python 3.11+ interpreter. On this Windows laptop:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" tools/trim_target.py --dry-run
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" tools/trim_target.py
+```
+
+On Linux/macOS use `python3 tools/trim_target.py` (add `--dry-run` to plan only).
+Run it before starting Cargo, never inside a running gate. It refuses if Cargo is observed
+running anywhere on the host, a profile/trim lease is held, or process state is unknown.
+Do not bypass refusal or delete another lane's output; defer maintenance until idle.
+Keep the existing free-space/build gates and queue limits.
+
+`tools/build-budget.toml` owns the cap (`max_target_gb`) and `target_cache` keep size,
+scan-entry budget and process-probe deadline; the next invocation reads changes. Only this
+checkout's `target/` is eligible. The tool evicts the oldest recorded read/write `deps`
+files, keeps build-script output/fingerprints/binaries/logs, and never runs `cargo clean`.
+Sizes report logical bytes; protected output that cannot fit the keep size refuses.
+It creates no extra checkout or target. See `docs/tutorials/idle-build-cache.md` on main.
