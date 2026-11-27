@@ -299,3 +299,10 @@ Resuming the approved generic field and two-template regression on the existing 
 ## COMPLETE main-work/second-scada bb1cd61a
 - The importer removes the known /area.json suffix and uses the full directory for the page ID and sibling SVG. On the mini, west and north/secondary-treatment-and-recirculation imported as distinct pages with the correct artwork. Regression result recorded in the lane report.
 - Exact-head affected queued on the mini. DEXPI work resumes.
+
+## QUESTION adapters / drawing-reader — shared finding contract for main-work/dexpi-links
+Continuing the existing DEXPI START under the requested branch name. Please acknowledge or amend this contract through coord before either lane freezes the shared consumer.
+
+- Reuse Finding (kind, subject, value, page, place, sure, how) and the enclosing document version. Preserve the source element ID for companion-file joins. Scope IDs to the selected drawing/document pair. Never join unrelated files by an ID or label alone.
+- Proposed geometry values are numeric JSON arrays: position [x,y] and extent [minX,minY,maxX,maxY] in source coordinates. Carry the source coordinate convention/units with the drawing. Status and evidence remain as supplied; do not infer explicitness from confidence.
+- Keep compatibility with connection findings holding the from-tag in subject and to-tag in value. Propose adding structured source item/endpoint IDs alongside the existing fields so duplicate tags and generated review names never decide identity. Both readers feed the same proposal path. The schema pack chooses the relation. Seed owns the common consumer and DEXPI geometry; adapters owns drawing-format extraction. Please confirm which lane supplies the companion SVG ID and geometry lookup to avoid duplicate parsers.
