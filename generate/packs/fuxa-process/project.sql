@@ -31,12 +31,36 @@ CREATE TEMP VIEW captions AS SELECT key AS path,value AS caption FROM site,json_
 CREATE TEMP VIEW pages AS
  SELECT a.*, coalesce(c.caption, model ->> 'id') AS caption
  FROM areas AS a LEFT JOIN captions AS c ON c.path = (a.model ->> 'id');
+CREATE TEMP VIEW readouts AS
+ SELECT a.id AS page, s.value AS signal,
+        coalesce(s.value ->> 'measure', s.value ->> 'leaf') AS meaning,
+        coalesce(s.value ->> 'ucum', s.value ->> 'unit') AS unit,
+        site.doc -> 'reading_format' AS fmt
+ FROM pages AS a, json_each(a.model,'$.machines') AS m,
+      json_each(m.value,'$.signals') AS s, site;
 CREATE TEMP VIEW gauges AS
- SELECT a.id AS page,'VAL_' || (s.value ->> 'key') AS id,
- json_object('id','VAL_' || (s.value ->> 'key'),'type','svg-ext-value','label','Value',
- 'name',s.value ->> 'name','property',json_object('variableId','t_' || (s.value ->> 'key'),
- 'ranges',json_array(json_object('type','unit','text',' ' || coalesce(s.value ->> 'unit',''))))) AS gauge
- FROM pages AS a,json_each(a.model,'$.machines') AS m,json_each(m.value,'$.signals') AS s;
+ SELECT page, 'VAL_' || (signal ->> 'key') AS id,
+ json_object('id','VAL_' || (signal ->> 'key'),'type','svg-ext-value','label','Value',
+ 'name',signal ->> 'name','property',json_object('variableId','t_' || (signal ->> 'key'),
+ 'ranges',json_array(json_object('type','unit','fractionDigits',
+ CASE WHEN signal ->> 'encoding' != 'bool' THEN CAST(coalesce(
+   (SELECT value FROM json_each(fmt, '$.by_meaning') WHERE key = readouts.meaning),
+   (SELECT value FROM json_each(fmt, '$.by_unit') WHERE key = readouts.unit),
+   fmt ->> 'default_digits') AS TEXT) END)))) AS gauge
+ FROM readouts WHERE signal ->> 'show_value'
+ UNION ALL
+ SELECT page, side.prefix || (signal ->> 'key'),
+ json_object('id',side.prefix || (signal ->> 'key'),'type','svg-ext-gauge_semaphore',
+ 'property',json_object('variableId','t_' || (signal ->> 'key'),'ranges',json_array(
+ json_object('min',0,'max',0,'color',side.zero),json_object('min',1,'max',1,'color',side.one))))
+ FROM readouts CROSS JOIN (SELECT 'OFF_' AS prefix,'#17333c' AS zero,'none' AS one
+ UNION ALL SELECT 'ON_','none','#17333c') AS side WHERE signal ->> 'has_state_words'
+ UNION ALL
+ SELECT page,'LVL_' || (signal ->> 'key'),
+ json_object('id','LVL_' || (signal ->> 'key'),'type','svg-ext-gauge_progress',
+ 'property',json_object('variableId','t_' || (signal ->> 'key'),'ranges',json_array(
+ json_object('min',signal ->> 'low','max',signal ->> 'high','color','#528c9c'))))
+ FROM readouts WHERE signal ->> 'draws_fill';
 -- Resolve display names before serializing the complete SVG into FUXA's view.
 -- Model labels enter XML text nodes, so escape their markup characters here.
 CREATE TEMP VIEW drawings AS

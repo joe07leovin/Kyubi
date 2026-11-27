@@ -15,6 +15,7 @@ pub const VERSIONS: &[(&str, u32)] = &[
     ("process_machines", 1),
     ("process_areas", 1),
     ("machine_kinds", 1),
+    ("reading_format", 1),
     ("signals", 1),
     ("schemas", 1),
     ("relations", 1),

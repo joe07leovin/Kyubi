@@ -93,8 +93,48 @@ struct Policy {
     site_image_extensions: BTreeSet<String>,
 }
 
+/// Display precision comes from the selected site representation, shared by all outputs.
+#[derive(Default, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReadingFormat {
+    default_digits: u8,
+    by_meaning: BTreeMap<String, u8>,
+    by_unit: BTreeMap<String, u8>,
+    #[serde(default)]
+    states: BTreeMap<String, BTreeMap<String, [String; 2]>>,
+    #[serde(default)]
+    fill_member: BTreeMap<String, String>,
+}
+
+impl ReadingFormat {
+    pub(crate) fn signals(&self, machines: &mut [Value]) {
+        for machine in machines {
+            let kind = machine["kind"].as_str().unwrap_or_default();
+            let states = self.states.get(kind);
+            let fill = self.fill_member.get(kind);
+            if let Some(signals) = machine["signals"].as_array_mut() {
+                for signal in signals {
+                    let meaning = signal["measure"].as_str().or_else(|| signal["leaf"].as_str()).unwrap_or_default();
+                    let labels = states.and_then(|members| members.get(meaning));
+                    let ranged = signal["low"].as_f64().zip(signal["high"].as_f64()).is_some_and(|(lo,hi)| lo < hi);
+                    let draws_fill = ranged && fill.is_some_and(|member| member == meaning);
+                    signal["has_state_words"] = json!(labels.is_some());
+                    signal["show_value"] = json!(labels.is_none());
+                    if let Some([off, on]) = labels {
+                        signal["state_off"] = json!(off);
+                        signal["state_on"] = json!(on);
+                    }
+                    signal["draws_fill"] = json!(draws_fill);
+                }
+            }
+        }
+    }
+}
+
 #[derive(Deserialize)]
-struct Representations {
+pub(crate) struct Representations {
+    #[serde(default)]
+    pub(crate) reading_format: ReadingFormat,
     policy: Policy,
     kinds: BTreeMap<String, Faceplate>,
     meanings: BTreeMap<String, String>,
@@ -103,11 +143,7 @@ struct Representations {
     symbols: BTreeMap<String, Symbol>,
 }
 
-pub(crate) fn project(
-    model: &Views,
-    overrides: &BTreeMap<String, Faceplate>,
-    limits: Limits,
-) -> Result<Value, Error> {
+pub(crate) fn load(model: &Views, limits: Limits) -> Result<Representations, Error> {
     let folder = model
         .representation_folder
         .as_ref()
@@ -119,6 +155,25 @@ pub(crate) fn project(
         .map_err(|e| fail!("cannot read representation pack {}: {e}", path.display()))?;
     let data: Representations = serde_json::from_slice(&bytes)
         .map_err(|e| fail!("invalid representation pack {}: {e}", path.display()))?;
+    let format = &data.reading_format;
+    if format.default_digits > 8
+        || format
+            .by_meaning
+            .values()
+            .chain(format.by_unit.values())
+            .any(|digits| *digits > 8)
+    {
+        return Err(fail!("display precision exceeds eight decimal places"));
+    }
+    Ok(data)
+}
+
+pub(crate) fn project(
+    model: &Views,
+    data: &Representations,
+    overrides: &BTreeMap<String, Faceplate>,
+    limits: Limits,
+) -> Result<Value, Error> {
     let policy = &data.policy;
     let mut groups = BTreeMap::new();
     for machine in &model.machines {

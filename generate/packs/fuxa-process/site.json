@@ -1,1 +1,1 @@
-{"site":{{json site}},"names":{{json display_names}},"signals":{{json signals}},"wire":{{json values.wire}}}
+{"site":{{json site}},"names":{{json display_names}},"signals":{{json signals}},"reading_format":{{json reading_format}},"wire":{{json values.wire}}}

@@ -4,6 +4,7 @@
     "sourceQualityNote": "", "device": "", "area": ""
   },
   "custom": {
+    "readingFormat": {{ json reading_format }},
     "palette": {{ json values.palette }},
     "names": {{ json display_names }},
     "kinds": {{ json machine_kinds }},
@@ -303,7 +304,7 @@
                 "transforms": [
                   {
                     "type": "script",
-                    "code": "\tif value is None or not quality.isGood():\n\t    last = self.custom.lastGood\n\t    if last is None:\n\t        return 'No reading'\n\t    return 'No reading (last good: %s)' % system.date.format(last, 'HH:mm:ss')\n\tself.custom.lastGood = timestamp\n\tif self.custom.measure == 'state' and self.custom.kind == 'valve':\n\t    return 'Open' if value else 'Closed'\n\tunit = self.custom.ucum or self.custom.unit or ''\n\treturn (unicode(value) + ' ' + unit).strip()"
+                    "code": "\tif value is None or not quality.isGood():\n\t    last = self.custom.lastGood\n\t    if last is None:\n\t        return 'No reading'\n\t    return 'No reading (last good: %s)' % system.date.format(last, 'HH:mm:ss')\n\tself.custom.lastGood = timestamp\n\tmeaning = self.custom.measure or self.custom.member\n\tfmt = self.view.custom.readingFormat\n\tlabels = fmt.states.get(self.custom.kind, {}).get(meaning)\n\tif labels: return labels[1 if value else 0]\n\tunit = self.custom.ucum or self.custom.unit or ''\n\tif isinstance(value, bool) or not isinstance(value, (int, long, float)): return (unicode(value)+' '+unit).strip()\n\tdigits = fmt.by_meaning.get(meaning,fmt.by_unit.get(unit,fmt.default_digits))\n\treturn (('%.*f' % (int(digits),float(value)))+' '+unit).strip()"
                   }
                 ]
               }

@@ -11,6 +11,7 @@ process_machines = 1
 process_areas = 1
 relations = 1
 signals = 1
+reading_format = 1
 [grid]
 column = 226
 row = 90
