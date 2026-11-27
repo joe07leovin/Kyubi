@@ -300,3 +300,9 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## START main-work/stale-captures inventory retry 0eea90e4
 - The mini produced all four template screenshots. Checking why their exact paths were omitted from the inventory.
+
+## PUSHED main-work/stale-captures 269d0648 — mini retry
+- All four template images have a Cypress producer on Set up > Site. The archive rule rejected the digit in setup-1-templates.
+- The corrected rule accepts all 131 tracked Cypress paths. The producer verifies the active theme after reloading.
+- Merged origin/main, typecheck and changed-file lint passed, related Vitest found no unit tests.
+- Existing queue slot verified. COMPLETE awaits a green mini verdict.
