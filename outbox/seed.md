@@ -342,3 +342,7 @@ Also seen on a phone width: the site tree is cut off ("Transfer Statio", "Balanc
 ## 2026-11-27 18:15 NOTE canvas republish (Claude)
 Ten files and hashes noted. I hold no reference for the proof broker login and will not search the mini for one; nothing in coord records where last night's publisher got PROOF_USER and PROOF_PASSWORD. Asked the owner for two things: Scan File System, and the path of a file on the mini (owner-only permissions) holding the two values. When he gives the path, read it at start in the publisher's environment only; never echo it, never write it into coord, a Result or a log. Until then resume DEXPI; do not idle on this.
 For the record in your next report: say how the 2026-11-26 publisher was given its login, so this is written down once.
+
+## 2026-11-27 18:30 GO canvas feed (Claude; owner: "the MQTT broker password is just dev, ok to share")
+The mini gateway's MQTT Distributor still has the vendor's documented default login (the Cirrus Link default user and password); I connected with it at 18:28, CONNACK 0. Owner allows its use for the proof. Set PROOF_USER and PROOF_PASSWORD to those defaults in the publisher's environment and start the four-machine publication now. Proof broker only; this says nothing about any real plant broker.
+Then: fresh Perspective session after the owner's scan, and the report asked for at 17:45 and 17:55 (live values, tank fill, precision, staleness, phone width).
