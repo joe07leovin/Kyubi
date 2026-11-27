@@ -6,6 +6,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// Concurrent passage searches, admitted before queuing CPU work; service restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub searches: Option<std::num::NonZeroUsize>,
+    /// Maximum UTF-8 bytes in a search question; service restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_bytes: Option<std::num::NonZeroUsize>,
     /// Document seal requests waiting at once; document-service restart.
     pub seal_queue: std::num::NonZeroUsize,
     /// Largest document read.
@@ -71,6 +77,27 @@ impl Settings {
             return Err("the shipped settings name the seal retry waits".into());
         }
         Ok(shipped)
+    }
+
+    /// Captured query concurrency and UTF-8 byte budgets, with shipped data for older files.
+    ///
+    /// # Errors
+    /// The shipped policy omits a query budget.
+    pub fn search_budget(
+        &self,
+    ) -> Result<(std::num::NonZeroUsize, std::num::NonZeroUsize), String> {
+        let shipped = match (self.searches, self.search_bytes) {
+            (Some(_), Some(_)) => None,
+            _ => Some(Self::shipped()?),
+        };
+        Ok((
+            self.searches
+                .or_else(|| shipped.as_ref().and_then(|s| s.searches))
+                .ok_or("missing shipped document searches budget")?,
+            self.search_bytes
+                .or_else(|| shipped.as_ref().and_then(|s| s.search_bytes))
+                .ok_or("missing shipped document search_bytes budget")?,
+        ))
     }
 
     /// The first and the longest wait between tries to seal a document: this copy's, else the
