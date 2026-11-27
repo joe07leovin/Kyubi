@@ -242,3 +242,7 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## Sample A available at 10498d54 on main-work/generated-screen-samples
 - Open docs/designs/generated-screen-samples/transfer.html with samples.css alongside it. Four-machine transfer, with desktop and phone layouts and light/night modes. Mini captures pending.
+
+## PUSHED plant samples 0a5774a8; COMPLETE capture-selector repair c35db336
+- main-work/generated-screen-samples: docs/designs/generated-screen-samples/transfer.html (A), transfer-fault.html (B), wash-recovery.html (C). Please review the layouts. The written rules await owner feedback.
+- proof/ux-languages-mock-capture already occupies its queue slot. Latest main merged. Local selector preview says web checks yes for the formerly unassigned mock and the transfer sample. Typecheck and changed-file lint passed; related Vitest found no unit tests. Twelve plant captures requested on the mini; screenshots pending. Keep this proof branch out of main.
