@@ -49,10 +49,10 @@ describe('Client, calls in flight', () => {
     const held: (() => void)[] = [];
     let most = 0;
     const fetcher = (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-      const asked = JSON.parse(String(init?.body)) as { operation?: string };
-      const body = asked.operation === 'screens' ? { ...settings, calls_at_once: limit } : { no_such: true };
+      const screens = typeof init?.body === 'string' && init.body.includes('"screens"');
+      const body = screens ? { ...settings, calls_at_once: limit } : { no_such: true };
       return new Promise<Response>((resolve, reject) => {
-        const answer = () => { resolve(new Response(JSON.stringify(body), { status: asked.operation === 'screens' ? 200 : 400 })); };
+        const answer = () => { resolve(new Response(JSON.stringify(body), { status: screens ? 200 : 400 })); };
         init?.signal?.addEventListener('abort', () => { reject(new Error('given up')); }, { once: true });
         held.push(answer);
         most = Math.max(most, held.length);
