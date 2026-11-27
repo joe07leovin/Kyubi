@@ -100,6 +100,14 @@ body { margin: 0; }
 .ky p { color:var(--fg-2); }
 @media(max-width:800px){ .ky .workspace,.ky .mappings {grid-template-columns:1fr;} .ky .term {grid-template-columns:1fr 1fr;} .ky .term > :last-child {grid-column:1/-1;} }
 
+
+.ky{min-height:0}.ky .workspace{align-items:start}.ky .term{grid-template-columns:minmax(95px,.8fr) minmax(130px,1fr) minmax(160px,1.3fr);padding:9px 0}.ky small{display:block;color:var(--fg-2)}
+.ky button,.ky input,.ky select{font:inherit}.ky button{cursor:pointer}.ky .lang{display:block;width:100%;text-align:left;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--edge-2)}
+.ky .lang.active{background:var(--sel-bg)}.ky .filters,.actions,.fields{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.filters{margin:14px 0}.ky .term input{width:100%}
+.ky .term fieldset{margin:0;padding:0;border:0}.ky .term input[type=radio]{width:auto}.ky button[aria-pressed=true]{font-weight:700;text-decoration:underline}.ky .btn{white-space:normal}.extra{padding:24px;font:16px/1.5 system-ui;background:#ebedea;color:#26312f}.extra h2{margin:0}.extra section{display:inline-block;vertical-align:top;margin-right:40px}
+.ky .notes{display:none}.ky.pilot .workspace{grid-template-columns:minmax(155px,19%) minmax(0,1fr) minmax(144px,15%);gap:26px}.ky.pilot .notes{display:block;color:var(--fg-2);border-left:1px solid var(--edge-2);padding-left:12px}.notes p{margin:14px 0}.ky.pilot .coverage{font:350 44px/1 Jost,sans-serif;color:var(--fg-1);text-align:right}.ky.pilot .coverage small{font-size:12px}.ky.pilot .meter{width:48px;height:6px;accent-color:var(--fg-2)}.ky:not(.pilot) .meter{display:none}
+.ky.pilot .active strong,.ky.pilot .actions button{color:var(--blued)}.ky.pilot .unavailable{color:var(--outline)}.ky.pilot .lang{padding:15px 8px}.ky.pilot .groupname{margin-top:20px}.ky.pilot .btn,.ky.pilot select,.ky.pilot input:not([type=radio]){min-height:44px}.ky.pilot .needs:before{content:'●';font-size:10px;color:var(--gilt);margin-right:6px}.ky.pilot .packlist{background:var(--bg-2)}.ky.pilot h2{font-size:22px}.ky .coverage small{display:inline}
+@media(max-width:950px){.ky,.ky.pilot{display:block}.ky .rail,.ky .place,.ky .tools .live,.ky .tools .mono,.ky .tabs>span{display:none}.ky .bar{height:48px}.ky main{padding:14px}.ky .workspace,.ky.pilot .workspace{grid-template-columns:minmax(0,1fr)}.ky .term{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}.ky .term>:last-child{grid-column:1/-1}.ky .head{flex-wrap:wrap}.ky .packlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ky .lang .line{align-items:start;flex-direction:column}.ky.pilot .coverage{align-self:end}.ky.pilot .notes{margin-top:20px}}
 </style>
 </head>
 <body>
@@ -108,7 +116,7 @@ body { margin: 0; }
     <div class="brand"><span class="logo" role="img" aria-label="Kyubi"></span></div>
     <div class="place"><span class="at"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5c6-4 14-4 20 0"/><path d="M3 18.5c5-6 13-6 18 0"/><path d="M4 8.7V18"/><path d="M20 8.7V18"/><path d="M8.5 6.8v8.6"/><path d="M15.5 6.8v8.6"/><path d="M12 6.1v8.3"/><path d="M2 18.5h3"/><path d="M19 18.5h3"/></svg>Group</span><span class="q">/</span><span class="at"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20h20"/><path d="M2 13c1.9-.3 3.4-1.6 4.5-4 1.1 2.4 2.6 3.7 4.5 4"/><path d="M3.5 12.8V20"/><path d="M9.5 12.8V20"/><path d="M5.5 20v-3h2v3"/><path d="M11.5 10.5c2.3-.4 4.2-2.3 5.5-6 1.3 3.7 3.2 5.6 5.5 6"/><path d="M13.5 10.2V20"/><path d="M20.5 10.2V20"/><path d="M15.5 20v-4h3v4"/></svg>Dublin</span><span class="q">/</span><span class="s">Model</span></div>
     <nav class="tabs" aria-label="Model"><span>Plant</span><span>Schemas</span><span>From drawings</span><a class="on" href="#terms" aria-current="page">Languages</a></nav>
-    <div class="tools"><span class="live"><span class="dot"></span>Live</span><span class="mono">dublin-edge</span><button class="btn ter" style="text-decoration: none">Ask</button></div>
+    <div class="tools"><span class="live"><span class="dot"></span>Live</span><span class="mono">dublin-edge</span><button class="btn ter" id="theme">Night view</button></div>
   </header>
 
   <nav class="rail" aria-label="Main">
@@ -123,30 +131,63 @@ body { margin: 0; }
   </nav>
 
 
-  <main id="terms">
-    <div class="workspace">
-      <aside aria-label="Languages">
-        <div class="head"><h1>Languages</h1><span class="q">Accepted terms</span></div>
-        <div class="lang"><div class="line"><strong>English</strong><span class="mono">24 / 24</span></div><small>Base language · operator display</small></div>
-        <div class="lang active"><div class="line"><strong>Portuguese</strong><span class="mono">19 / 24</span></div><small>Maintenance display</small></div>
-        <div class="lang"><div class="line"><strong>German</strong><span class="mono">21 / 24</span></div><small>Read from source tags</small></div>
-      </aside>
-      <section aria-labelledby="selected">
-        <div class="head"><h2 id="selected">Portuguese · 5 terms to review</h2><div><button class="btn ter">Export table</button> &nbsp; <button class="btn ter">Import table</button></div></div>
-        <div class="term"><strong>English / term ID</strong><strong>Portuguese</strong><strong>Evidence</strong></div>
-        <div class="groupname"><h3>Sure · 2</h3><button class="btn">Accept all 2 sure terms</button></div>
-        <div class="term"><span>Pump<small class="mono">kind.pump</small></span><strong>Bomba</strong><span>Confirmed pump P-101 in the site drawing and the translation provider agree.</span></div>
-        <div class="term"><span>Pressure<small class="mono">measure.pressure</small></span><strong>Pressão</strong><span>Pressure tag PT-02 and the translation provider agree.</span></div>
-        <div class="groupname"><h3>Likely · 2</h3><button class="btn sec">Accept 2 likely terms</button></div>
-        <div class="term"><span>Tank<small class="mono">kind.tank</small></span><strong>Depósito</strong><span>Site wording · drawing D-12 uses this for confirmed tank T-01. Overrides the pack when accepted.</span></div>
-        <div class="term"><span>Flow<small class="mono">measure.flow</small></span><strong>Vazão</strong><span>Translated by the site's Ask provider using the flow meter description.</span></div>
-        <div class="groupname"><h3>Unknown · 1</h3></div>
-        <div class="term"><span>Drive<small class="mono">kind.drive</small></span><label><input aria-label="Portuguese term for drive" placeholder="Enter site wording"></label><span>Sources disagree. Drawing D-14 says “variador”. The Ask provider proposed “acionamento”.</span></div>
-      </section>
-    </div>
-    <div class="mappings">
-      <section aria-labelledby="source"><h2 id="source">Site › Tags · naming pattern</h2><p>Source languages for PLC-01</p><div class="line"><span>German <b class="mono">78%</b> · English <b class="mono">22%</b> of tag names</span><button class="btn sec">Confirm languages</button></div></section>
-      <section aria-labelledby="output"><h2 id="output">What goes into this output · Maintenance display</h2><p><label>Label language &nbsp;<select><option>Portuguese</option><option>English</option></select></label></p><span>5 labels have no Portuguese yet. <a href="#terms">Review terms</a></span></section>
-    </div>
-  </main>
-</div></body></html>
+
+<main id="terms"><div class="workspace"><aside><div class="head"><h1>Languages</h1><button id="add" class="btn sec">Add language</button></div>
+<form id="addform" hidden><label>Language tag <input required placeholder="es-ES" name="tag"></label><button>Add</button></form><div class="packlist" id="packs"></div></aside>
+<section><div class="head"><h2 id="selected"></h2><div class="fields"><button id="export" class="btn ter">Export table</button><label>Import table <input id="import" type="file" accept=".json" style="width:95px"></label></div></div>
+<p id="fallback"></p><div class="filters" id="filters"><button class="btn sec" aria-pressed="true">To review</button><button class="btn sec">Accepted</button><button class="btn sec">All</button></div>
+<div class="fields"><label>Search <input id="search" type="search"></label><label>Type <select id="type"><option>All types</option><option>Kind</option><option>Meaning</option><option>Unit</option><option>Link word</option></select></label></div><div id="rows"></div><p role="status" id="notice"></p></section>
+</div></main></div>
+<aside class="extra"><h2>On the other two screens</h2><section><h3>Site › Tags</h3><p>PLC-01 · source tags in de-CH (78%) and en (22%)</p></section><section><h3>What goes into this output</h3><label>Maintenance display · label language <select><option>pt-PT</option><option>pt-BR</option><option>en</option></select></label><p>5 labels have no pt-PT wording. <a href="#terms">Review terms</a></p></section></aside>
+<script>
+const el=id=>document.getElementById(id);
+const tags={'en':'Operator display','pt-PT':'Maintenance display','pt-BR':'Workshop export','de-CH':'Source tags'};
+const terms=[
+ [101,'Pump','Kind','Sure','Bomba','P-101 drawing and provider agree.'],
+ [207,'Pressure','Meaning','Sure','Pressão','PT-02 label agrees with the provider.'],
+ [103,'Tank','Kind','Likely','Depósito','Site drawing D-12 uses this wording.'],
+ [208,'Flow','Meaning','Likely','Caudal','Portuguese flowmeter instructions, page 4.'],
+ [115,'Drive','Kind','Unknown','','Drawing D-14 and the provider disagree.'],
+ [309,'Metre','Unit','Accepted','Metro','Marta Silva · 26 Nov 2026'],
+ [412,'Feeds','Link word','Accepted','Alimenta','Marta Silva · 25 Nov 2026']
+];
+let tag='pt-PT', filter='To review';
+const regional={'pt-BR':['Bomba','Pressão','Tanque','Vazão','Acionamento','Metro','Alimenta'],'de-CH':['Pumpe','Druck','Tank','Durchfluss','Antrieb','Meter','Speist']};
+const packs=new Map();
+function entries(t){if(!packs.has(t))packs.set(t,terms.map(([id,name,type,state,word,why],i)=>{
+ if(t==='en')return {id,name,type,state:'Accepted',word:name,why:'Base pack · 24 Nov 2026'};
+ if(t!=='pt-PT')return {id,name,type,state:regional[t]?'Accepted':'Unknown',word:regional[t]?.[i]||'',why:regional[t]?'Imported pack · 24 Nov 2026':'No local proposal'};
+ return {id,name,type,state,word,why};
+}));return packs.get(t)}
+function node(type,text,cls){const n=document.createElement(type);if(text)n.textContent=text;if(cls)n.className=cls;return n}
+function button(text,fn,cls='sec'){const n=node('button',text,'btn '+cls);n.onclick=fn;return n}
+function approve(row,word){if(!word.trim())return;row.word=word.trim();row.state='Accepted';row.why='Site engineer · this review session';render()}
+function render(){const list=entries(tag);el('packs').replaceChildren();for(const [t,use] of Object.entries(tags)){
+ const accepted=entries(t).filter(r=>r.state==='Accepted').length,total=entries(t).length;
+ const b=button('',()=>{tag=t;render()});b.className='lang'+(tag===t?' active':'');b.setAttribute('aria-pressed',String(tag===t));
+ const line=node('div','','line'),stat=node('span',String(accepted),'coverage');stat.append(node('small',' / '+total));line.append(node('strong',t),stat);
+ const m=node('progress','','meter');m.max=total;m.value=accepted;m.setAttribute('aria-label','Accepted terms');b.append(line,m,node('small',use));el('packs').append(b)}
+ el('selected').textContent=new Intl.DisplayNames(['en'],{type:'language'}).of(tag)+' · '+tag;
+ el('fallback').textContent='Label lookup · '+[...new Set([tag,tag.split('-')[0],'en'])].join(' → ');
+ const shown=list.filter(r=>(filter==='All'||(filter==='Accepted'?r.state==='Accepted':!['Accepted','Refused'].includes(r.state)))&&(el('type').value==='All types'||r.type===el('type').value)&&[r.id,r.name,r.word].join(' ').toLowerCase().includes(el('search').value.toLowerCase()));
+ const out=el('rows');out.replaceChildren();
+ for(const group of ['Sure','Likely','Unknown','Accepted','Refused']){
+ const rows=shown.filter(r=>r.state===group);if(!rows.length)continue;
+ const head=node('div','','groupname');head.append(node('h3',group+' · '+rows.length,group==='Unknown'?'needs':''));
+ if(['Likely','Sure'].includes(group))head.append(button('Accept all '+rows.length+' '+group.toLowerCase(),()=>rows.forEach(r=>approve(r,r.word)),group==='Sure'?'pri':'sec'));out.append(head);
+ for(const r of rows){const line=node('div','','term'),name=node('strong',r.name);name.append(node('small',r.type+' · '+r.id,'mono'));const edit=node('div'),why=node('div',r.why);
+ if(['Accepted','Refused'].includes(group)){edit.append(node('strong',r.word||'—',group==='Refused'?'unavailable':''))}
+ else {const input=node('input');input.value=r.word;input.setAttribute('aria-label','Site wording for '+r.name);
+ if(group==='Unknown'&&tag==='pt-PT'){const choices=node('fieldset');choices.append(node('legend','Choose wording'));for(const w of ['Variador','Acionamento','Other wording']){const label=node('label'),radio=node('input');radio.type='radio';radio.name='choice-'+r.id;radio.onchange=()=>{input.value=w==='Other wording'?'':w;input.focus()};label.append(radio,document.createTextNode(w));choices.append(label)}edit.append(choices)}
+ edit.append(input);const actions=node('div','','actions');actions.append(button('Accept',()=>approve(r,input.value),'ter'),button('Refuse',()=>{r.state='Refused';r.why='Refused by site engineer · this review session';render()},'ter'));why.append(actions)}
+ line.append(name,edit,why);out.append(line)}}
+ if(!shown.length)out.append(node('p','No matching terms.'));
+}
+el('filters').onclick=e=>{if(e.target.tagName!=='BUTTON')return;filter=e.target.textContent;for(const b of el('filters').children)b.setAttribute('aria-pressed',String(b===e.target));render()};
+el('search').oninput=render;el('type').onchange=render;el('add').onclick=()=>{el('addform').hidden=!el('addform').hidden;if(!el('addform').hidden)el('addform').elements.tag.focus()};
+el('addform').onsubmit=e=>{e.preventDefault();try{const t=Intl.getCanonicalLocales(e.target.elements.tag.value.trim())[0];if(!t)return;tags[t]??='Site language';tag=t;e.target.hidden=true;render()}catch{el('notice').textContent='Enter a valid language tag such as es-ES.'}};
+el('export').onclick=()=>{const a=node('a');a.download=tag+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(entries(tag).map(({id,word})=>({id,word})),null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+el('import').onchange=async e=>{const file=e.target.files[0];if(!file)return;const target=entries(tag);try{const data=JSON.parse(await file.text());if(!Array.isArray(data)||!data.every(x=>target.some(r=>r.id===x.id)&&typeof x.word==='string'&&x.word.trim()))throw Error();for(const x of data)Object.assign(target.find(r=>r.id===x.id),{word:x.word,state:'Likely',why:'Imported table · awaiting review'});render()}catch{el('notice').textContent='Use an exported table with numeric IDs and nonempty words.'}e.target.value=''};
+function theme(dark){document.querySelector('.ky').dataset.theme=dark?'dark':'light';el('theme').textContent=dark?'Light view':'Night view';document.documentElement.style.colorScheme=dark?'dark':'light'}
+theme(location.hash==='#night');el('theme').onclick=()=>theme(document.querySelector('.ky').dataset.theme!=='dark');render();
+</script></body></html>
