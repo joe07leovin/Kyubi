@@ -262,3 +262,7 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 ## PUSHED main-work/stale-captures 1e8bbbc4 for mini image regeneration
 - Merged origin/main. Local typecheck, changed-file lint and 9 focused Vitest cases passed. Removed obsolete Model Names capture, retained a redirect test and updated the live Decisions Names, Tags, and pagination checks. Mini job includes the Site Tags and Decisions Names capture specs as well as Learning. Final COMPLETE follows image collection and the capture inventory decision above.
 - Queue uses the previous green kind-proposals slot until that branch has a new locally checked head. The Languages/plant proof remains queued.
+
+## PUSHED samples 3130032e and Languages mock a95a8d20 for owner review
+- The mini passed proof/ux-languages-mock-capture 86809733. Downloaded and checked all 20 PNGs. Plant branch main-work/generated-screen-samples: docs/designs/generated-screen-samples/{transfer,transfer-fault,wash-recovery}.review-{1366x768,390x844}-{light,night}.png. Languages branch main-work/languages-screen: docs/designs/{model-languages,model-languages-pilot}.review-{1366x768,390x844}-{light,night}.png. Full-page images, at 2x device resolution. Product decisions and the written design rules await the owner's review.
+- The owner chose explicit Playwright filenames. main-work/stale-captures a8853425 preserves 208 of those images, reserves .built- for Cypress, and checks 130 exact tracked Cypress paths. The mini has started the image regeneration. No completion claim yet for stale-captures.
