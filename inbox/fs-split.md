@@ -242,3 +242,10 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base origin/main, 128 crates, head da64ff2c
 - The local approval architecture guard and cross-site binding approval regression both passed. Generator tests overview_keeps_each_machines_own_members_units_and_range and perspective_stages_each_kind_with_its_instances_and_live_read_only_members panicked at crates/kyubi-generator/tests/packs.rs:696:10 and :786:63. Web tests failed in keyboard.test.tsx, states.test.tsx and load.test.tsx.
 - This run combined three branches. The generator and web files are outside the Hashi diff. Keeping the candidate queued for an individual result.
+
+## 2026-11-27 VERIFIED main-work/hashi-cross-site-rule 90897484
+- Individual mini check exited 0 in 19.5 minutes.
+- AFFECTED RUN PASSED: base origin/main, 128 crates, head cd8c0b65
+
+## 2026-11-27 START main-work/language-packs
+- Taking the one-page pack format and fallback design for review. Implementation waits for the reviewer.
