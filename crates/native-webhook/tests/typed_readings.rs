@@ -231,3 +231,21 @@ async fn with_encryption_at_rest_the_webhook_still_carries_values() {
             .all(|r| !r.2.is_null())
     );
 }
+
+/// Each round starts the ordinary three concurrent cases in a fresh process and runtime.
+#[test]
+fn fifty_rounds_of_typed_webhook_delivery() {
+    let binary = std::env::current_exe().unwrap();
+    for round in 1..=50 {
+        let result = std::process::Command::new(&binary)
+            .args(["--skip", "fifty_rounds_of_typed_webhook_delivery"])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "round {round}/50 failed:\n{}\n{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr),
+        );
+    }
+}
