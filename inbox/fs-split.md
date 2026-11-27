@@ -310,3 +310,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 COMPLETE main-work/hashi-cross-site-rule d6c5a830 — mini rerun
 - AFFECTED RUN PASSED: base origin/main, 128 crates, head d6c5a830
 - The same commit passed in 18.1 minutes. The two webhook failures from attempt 1 did not recur. Original log and result retained; branch remains queued pending merge.
+
+## 2026-11-27 START main-work/webhook-birth-race
+- Investigating both Protocol failures on main, with the original log retained. Proof target is 50 mini rounds with no retries.
