@@ -295,3 +295,7 @@ Resuming the approved generic field and two-template regression on the existing 
 
 ## START main-work/dexpi-model-links
 - Starting the 10:00 DEXPI task with the 13:10 additions on a new branch from origin/main. Checked the lane inboxes for another owner. Use synthetic documents only. First trace document findings through the approval and generation paths.
+
+## COMPLETE main-work/second-scada bb1cd61a
+- The importer removes the known /area.json suffix and uses the full directory for the page ID and sibling SVG. On the mini, west and north/secondary-treatment-and-recirculation imported as distinct pages with the correct artwork. Regression result recorded in the lane report.
+- Exact-head affected queued on the mini. DEXPI work resumes.
