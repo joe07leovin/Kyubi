@@ -35,6 +35,20 @@ export default defineConfig({
         return {};
       });
       on('task', {
+        languageMock: () => {
+          const source = new URL('../docs/designs/model-languages.html', import.meta.url);
+          let html = readFileSync(source, 'utf8');
+          for (const path of [
+            '../../web/src/fonts/jost/Jost[wght].ttf',
+            '../../web/src/fonts/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf',
+            '../../web/src/fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf',
+            'logo/kyubi-light.svg', 'logo/kyubi-dark.svg',
+          ]) {
+            const mime = path.endsWith('.svg') ? 'image/svg+xml' : 'font/ttf';
+            html = html.replace(path, `data:${mime};base64,${readFileSync(new URL(path, source)).toString('base64')}`);
+          }
+          return html;
+        },
         log: (message: string) => { console.info(message); return null; },
         fakeTime: () => Number(process.env.KYUBI_FAKE_TIME_MS ?? Date.now()),
         referenceUrl: () => process.env.KYUBI_REFERENCE_URL ?? '',

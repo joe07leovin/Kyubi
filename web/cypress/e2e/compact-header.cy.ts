@@ -158,3 +158,18 @@ describe('Shared compact header', () => {
     capture('model-plc');
   });
 });
+
+describe('Owner review mock', () => {
+  it('captures Model Languages at the requested viewport', () => {
+    cy.viewport(1366, 768);
+    cy.task<string>('languageMock').then((html) => {
+      cy.intercept('GET', '/ux-languages-review.html', {
+        headers: { 'content-type': 'text/html; charset=utf-8' }, body: html,
+      });
+      cy.visit('/ux-languages-review.html');
+    });
+    cy.get('#selected').should('be.visible');
+    cy.document().then((doc) => doc.fonts.ready);
+    cy.screenshot('model-languages.built-1366x768-light', { capture: 'viewport', overwrite: true });
+  });
+});
