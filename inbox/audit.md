@@ -410,3 +410,21 @@
 - Change planned: integrate main once for the real reported conflict, retain folding/compression/current projection guarantees and both sides of unrelated accepted work.
 - Tests: preserve all old receipt/count, restart/gap/quality, codec/encryption/current/readback controls; inspect conflict scope before choosing focused checks. No extra checkout/target or cleanup.
 - Mini result: existing Storage queue entry retained; fresh head will be refiled after scoped proof. N12 now queued too (2/3); N19bcf50a39 remains saved next, then the revised N18/N06/advisory/identity order.
+
+## 2026-11-27 COMPLETE main-work/store-changes f9d1d94d
+- Finding: bea35cde could not merge; integrated efbae441 once for the actual reported conflict, retaining compression+retention, history+readback, both dependency edges and every test/format registration.
+- Change: additive resolutions in10 conflicted files; one normal SQL-row fixture now sets folded:false after E0063. No production behavior, budget, assertion, dependency rule or filesystem guard relaxed; no dependency version update.
+- Tests: local17-crate fmt/Clippy PASS; one own-target no-fail-fast run PASS112 summaries,1290 passed,0 failed,39 existing ignored; architecture included once.1M sent/verified,180000356B→316952B. Log/proof in existing Result; minimum free7.288GiB, no cleanup. Run cost72m included18m38 cold compile and existing nested SDK/TLS/load suites; no repeated runtime gate.
+- Mini result: queued on the mini atf9d1d94d, same existing line; fresh combined macOS proof pending, Linux disk runtime remains explicitly unverified. Next N19 now; latest red storage instruction addressed without waiting for merge.
+
+## 2026-11-27 COMPLETE main-work/audit-n12 7a80d29c (mini PASS)
+- Finding: full candidate cloning/sort and unadmitted document search CPU.
+- Change: bounded borrowed ranking and configured pre-dispatch search ownership already pushed; no additional source changes.
+- Tests: prior local48+133+59 and final2 affected tests remain recorded; no repeat.
+- Mini result: exact7a80d29c exit0,18.0m,train-20261127-190118 passed with2 other members; accepted train policy applies, no standalone rerun. Reviewer has removed its queue entry. Next saved N19, storage repair now pushed/queued.
+
+## 2026-11-27 START main-work/audit-n19
+- Finding: list setup kind inferred from English help text; saved bcf50a39 supplies explicit declared string/object lists and the engine API consumer repair for the earlier non-exhaustive match.
+- Change planned: integrate current main once, preserve typed object values/unique policy and form drafts; no new UI layout, dependency or protocol-specific branch.
+- Tests planned: changed3-crate fmt/Clippy/own targets+architecture; existing focused frontend typecheck/lint/Vitest; no whole-workspace/Cypress/screenshots locally. Read central UI/supporting skills before edits.
+- Mini result: pending refreshed candidate; source checkpoint clean and unqueued. Queue currently Storage only (cap3); continue directly, fix any fresh red first, monitor5GiB floor without deletion.
