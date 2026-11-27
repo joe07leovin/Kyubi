@@ -329,6 +329,7 @@ mod tests {
 
     fn look(plant: &Plant, pattern: Option<NamePattern>, show: TagShow) -> TagPatternView {
         let budget = ReadBudget {
+            calls: NonZeroUsize::new(4).unwrap(),
             items: NonZeroUsize::new(256).unwrap(),
             bytes: NonZeroUsize::new(1 << 20).unwrap(),
         };
@@ -455,6 +456,7 @@ mod tests {
             .meanings
             .insert("DUB".into(), "\u{1b}[31m".into());
         let budget = ReadBudget {
+            calls: NonZeroUsize::new(4).unwrap(),
             items: NonZeroUsize::new(256).unwrap(),
             bytes: NonZeroUsize::new(1 << 20).unwrap(),
         };
@@ -498,6 +500,7 @@ mod source_contract_walk {
 
     fn budget() -> ReadBudget {
         ReadBudget {
+            calls: NonZeroUsize::new(4).unwrap(),
             items: NonZeroUsize::new(256).unwrap(),
             bytes: NonZeroUsize::new(1 << 20).unwrap(),
         }

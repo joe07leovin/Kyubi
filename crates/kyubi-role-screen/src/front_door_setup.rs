@@ -840,6 +840,7 @@ impl Ports {
         ) {
             let offered = self
                 .setup_choices(api::ReadBudget {
+                    calls: std::num::NonZeroUsize::MAX,
                     items: std::num::NonZeroUsize::MAX,
                     bytes: std::num::NonZeroUsize::MAX,
                 })?
@@ -862,6 +863,7 @@ impl Ports {
         if let api::SetupEdit::SiteLevel { level, .. } = &edit
             && !self
                 .setup_choices(api::ReadBudget {
+                    calls: std::num::NonZeroUsize::MAX,
                     items: std::num::NonZeroUsize::MAX,
                     bytes: std::num::NonZeroUsize::MAX,
                 })?
@@ -876,6 +878,7 @@ impl Ports {
             && upload.is_none()
             && !self
                 .setup_choices(api::ReadBudget {
+                    calls: std::num::NonZeroUsize::MAX,
                     items: std::num::NonZeroUsize::MAX,
                     bytes: std::num::NonZeroUsize::MAX,
                 })?

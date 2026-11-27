@@ -212,6 +212,7 @@ export const screenSettings = object<ScreenSettings>({
   stale_after_ms: count,
   change_wait_ms: count,
   card_values: count,
+  calls_at_once: count,
 });
 
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
@@ -454,6 +455,8 @@ const fieldKind: Decoder<FieldKind> = (value, path) => {
       return { type: value.type, min: count(value.min, `${path}.min`), max: count(value.max, `${path}.max`), unit: text(value.unit, `${path}.unit`) };
     case 'choice':
       return { type: 'choice', options: list(object({ value: text, label: text }))(value.options, `${path}.options`) };
+    case 'list':
+      return { type: 'list', element: oneOf<'string' | 'object'>(['string', 'object'])(value.element, `${path}.element`), unique: flag(value.unique, `${path}.unique`) };
     default:
       throw new ShapeError(`${path}.type`);
   }

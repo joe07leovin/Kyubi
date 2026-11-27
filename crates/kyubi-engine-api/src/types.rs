@@ -344,6 +344,8 @@ pub struct ReadBudget {
     pub items: NonZeroUsize,
     /// Maximum encoded response bytes.
     pub bytes: NonZeroUsize,
+    /// Calls this caller may have in flight at once at the door that asks.
+    pub calls: NonZeroUsize,
 }
 /// Group-one queries are observational only, including job progress.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

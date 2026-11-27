@@ -543,6 +543,41 @@ describe('changing a configured source', () => {
   });
 });
 
+describe('declared list settings', () => {
+  it('keeps localized list input editable, blocks invalid submissions and sends canonical values', async () => {
+    const list: SetupField = { id: 'targets', label: 'Point choices', help: 'Werte auswählen', required: true,
+      max_bytes: 256, default: '[]', draft: null, essential: true,
+      kind: { type: 'list', element: 'string', unique: true } };
+    const offer = { ...choices, adapters: choices.adapters.map((adapter) => ({ ...adapter,
+      setup: { ...adapter.setup, fields: [...adapter.setup.fields, list] } })) };
+    const engine = stateful(base);
+    const review = engine['/v1/set-up/review'];
+    const sent: Record<string, unknown>[] = [];
+    const { node } = engineFor({ ...engine, 'look:setup_choices': ok(offer),
+      '/v1/set-up/review': (body: Record<string, unknown>) => { sent.push(body); return review(body); } }, <SetupScreen />);
+    render(node);
+    const region = await addSource('press-list');
+    const entry = within(region).getByRole<HTMLTextAreaElement>('textbox', { name: 'Point choices' });
+    const before = sent.length;
+    fireEvent.change(entry, { target: { value: '[{"not":"a text value"},1]' } });
+    expect((await within(region).findByRole('alert')).textContent).toContain(t.listStrings);
+    expect(entry.getAttribute('aria-invalid')).toBe('true');
+    expect(entry.value).toBe('[{"not":"a text value"},1]');
+    expect(within(region).getByRole('button', { name: t.save }).hasAttribute('disabled')).toBe(true);
+    expect(within(region).getByRole('button', { name: t.test }).hasAttribute('disabled')).toBe(true);
+    expect(sent).toHaveLength(before);
+    fireEvent.change(entry, { target: { value: 'A\r\nB\r\n' } });
+    await waitFor(() => { expect(within(region).queryByRole('alert')).toBeNull(); });
+    fireEvent.click(within(region).getByRole('button', { name: t.save }));
+    await waitFor(() => { expect(sent.some((request) => {
+      const edit = request.edit;
+      if (typeof edit !== 'object' || edit === null || !('edit' in edit) || !('values' in edit)) { return false; }
+      const values = edit.values;
+      return edit.edit === 'settings' && typeof values === 'object' && values !== null && 'targets' in values && values.targets === '["A","B"]';
+    })).toBe(true); });
+  });
+});
+
 it('uses package essentials and falls back to required fields without defaults', () => {
   const base: SetupField = { essential: null, id: 'host', label: 'Host', help: '', required: true, max_bytes: 64, kind: { type: 'text' }, default: null, draft: null };
   const fields = splitSourceFields([base, { ...base, id: 'interval', default: '100' },
