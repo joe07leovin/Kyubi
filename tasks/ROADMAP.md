@@ -119,8 +119,8 @@ Ask with a small scoped model; screens drawn from the model and SCADA import fil
 standby hot and hot-hot; data-diode mode; Raspberry Pi; NATS; MCP
 access for AI clients; more adapters by demand.
 
-Language packs (owner 2026-11-27: a killer feature; first in this list unless the pilot plant's
-naming is not English, then it moves into the pilot). No translator bus: Kyubi's model is the
+Language packs (owner 2026-11-27: a killer feature, and the same night: "integral", so it is
+IN SCOPE now, built by the fs-split lane; brief in the coord branch, outbox/fs-split.md). No translator bus: Kyubi's model is the
 language in the middle, so each language is handled once. In: a word list per language as a
 pack, used by the same naming step ("Füllstand", "nível" and "level" all become the same
 meaning), confirmed by a person. Out: labels per language in the pack, chosen on the output's
