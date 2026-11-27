@@ -339,3 +339,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-27 START main-work/webhook-birth-race 32717f92 — replacement proof
 - Each receiver now admits the single client that delivers its readings serially. The port allocation lock still covers listen. Queued the new head for 50 rounds on the mini.
+
+## 2026-11-27 START main-work/webhook-birth-race 7be18928 — guard first connect
+- AFFECTED RUN FAILED: base origin/main, 1 crates, head 32717f92
+- Round 43/50 failed in with_encryption_at_rest_the_webhook_still_carries_values at typed_readings.rs:152:35, called Result::unwrap() on an Err value: Protocol. The lock through listen did not cover the client allocating its port.
+- 7be18928 keeps the fixture setup lock until the server accepts the client's first real TCP connection, then releases it before processing the HTTP request. One-client backlog and the three concurrent test cases retained. Queued for fresh proof.
