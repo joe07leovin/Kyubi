@@ -29,3 +29,7 @@ required = true
 essential = true
 max_bytes = 65536
 default = "[\"Random.Int4:I4\"]"
+[fields.kind]
+type = "list"
+element = "string"
+unique = true

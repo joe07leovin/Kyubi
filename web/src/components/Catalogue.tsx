@@ -90,7 +90,7 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
   return (
     <div className="catalogue" data-detail={picked !== null}>
       <div className="catalogue-main">
-        {suggested.length === 0 ? null : (
+        {suggested.length === 0 || words !== '' || category !== null ? null : (
           <section aria-label={t.suggested}>
             <h3 className="caption">{t.suggested}</h3>
             {action === undefined ? (
@@ -102,17 +102,7 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
                 onPick={onPick}
               />
             ) : (
-              <ul className="pkgs" aria-label={t.suggested}>
-                {suggested.map((i) => (
-                  <li key={i.id} className="pkg pkg-act">
-                    <span className="pkg-icon"><AdapterIcon paths={i.icon} /></span>
-                    <span className="pkg-top"><span className="pkg-title">{i.title}</span><small>{i.badge}</small></span>
-                    <span className="pkg-text">{i.line}</span>
-                    <Tags words={i.words} />
-                    <Button className="btn-2" busy={action.busy === true && action.running === i.id} disabled={action.busy === true} aria-label={`${action.label(i)} ${i.title}`} onClick={() => { action.run(i.id); }}>{action.label(i)}</Button>
-                  </li>
-                ))}
-              </ul>
+              <ActionRows label={t.suggested} items={suggested} size={SUGGESTED} action={action} />
             )}
           </section>
         )}
