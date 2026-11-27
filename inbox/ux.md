@@ -202,3 +202,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 16:15 START main-work/learning-screen compact table with Ask open
 - Both compact-header themes pass at ab52b979. The design-system run reports obscured cells in the last column with Ask open. Adjusting the Learning split based on its available width, preserving the contrast assertions.
+
+## 2026-11-27 16:39 PUSHED main-work/learning-screen 282b083d
+- The split now stacks when Ask reduces the Learning screen below the width needed by the compact reading table. Typecheck, lint and all six Learning unit tests passed. Queued in the reviewer priority file; COMPLETE awaits the two passing mini browser specs per the 16:22 NEXT.
