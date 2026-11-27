@@ -15,6 +15,8 @@ menu_heading = "20px"
 [views]
 site = 1
 machine_kinds = 1
+process_machines = 1
+relations = 1
 display_names = 1
 
 [[file]]
@@ -37,3 +39,91 @@ out = "com.inductiveautomation.perspective/views/sitePage/view.json"
 [[file]]
 template = "view-resource.json"
 out = "com.inductiveautomation.perspective/views/sitePage/resource.json"
+
+[[file]]
+template = "canvas.json"
+out = "com.inductiveautomation.perspective/views/processCanvas/view.json"
+
+[[file]]
+template = "view-resource.json"
+out = "com.inductiveautomation.perspective/views/processCanvas/resource.json"
+
+[integers]
+narrow_width = 820
+column_step = 252
+left_margin = 42
+symbol_y = 164
+symbol_width = 142
+symbol_height = 116
+name_size = 19
+reading_size = 24
+area_size = 26
+label_width = 235
+line_height = 30
+
+[values.canvas]
+background = "#f1f5f4"
+ink = "#19333d"
+liquid = "#528c9c"
+
+[values.connections.feeds]
+appearance = "simple"
+width = "7"
+color = "#537d86"
+
+[values.connections.drives]
+appearance = "simple"
+width = "2"
+color = "#50616a"
+
+[[map]]
+name = "component"
+view = "process_machines"
+from = "kind"
+default = "ia.display.image"
+[map.table]
+tank = "ia.symbol.vessel"
+vessel = "ia.symbol.vessel"
+pump = "ia.symbol.pump"
+valve = "ia.symbol.valve"
+motor = "ia.symbol.motor"
+sensor = "ia.symbol.sensor"
+
+[[map]]
+name = "property"
+view = "process_machines"
+from = "component"
+default = "props.source"
+[map.table]
+"ia.symbol.vessel" = "props.value.value"
+"ia.symbol.motor" = "props.state"
+"ia.symbol.pump" = "props.state"
+"ia.symbol.valve" = "props.state"
+"ia.symbol.sensor" = "props.state"
+
+[values.animation.tank]
+member = "level"
+mode = "fraction"
+[values.animation.vessel]
+member = "level"
+mode = "fraction"
+[values.animation.valve]
+member = "state"
+mode = "binary"
+on = "open"
+off = "closed"
+[values.animation.motor]
+member = "speed"
+mode = "motion"
+on = "running"
+off = "stopped"
+[values.animation.pump]
+member = "running"
+mode = "binary"
+on = "running"
+off = "stopped"
+[values.animation.sensor]
+member = "state"
+mode = "binary"
+on = "running"
+off = "stopped"

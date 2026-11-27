@@ -1,7 +1,7 @@
 {
   "params": {
     "nodePath": {{ values.node_path }},
-    "sourceQualityNote": "", "device": ""
+    "sourceQualityNote": "", "device": "", "area": ""
   },
   "custom": {
     "palette": {{ json values.palette }},
@@ -11,6 +11,7 @@
     "index": {}
   },
   "propConfig": {
+    "params.area":{"paramDirection":"input"},
     "params.device":{"paramDirection":"input"},
     "params.sourceQualityNote": {"paramDirection":"input"},
     "params.nodePath": {
@@ -61,7 +62,7 @@
         "props": {
           "text": "Process overview",
           "style": {
-            "fontSize": "28px",
+            "fontSize": {{ values.title_size }},
             "fontWeight": 600
           }
         }
@@ -117,13 +118,13 @@
         "type": "ia.container.flex",
         "meta": {
           "name": "Machines"
-        }, "position":{"grow":1,"shrink":0},
+        }, "position":{"grow":0,"shrink":0},
         "props": {
           "direction": "row",
           "style": {
             "gap": "12px",
-            "alignItems": "stretch",
-            "alignContent": "stretch"
+            "alignItems": "flex-start",
+            "alignContent": "flex-start"
           },
           "wrap": "wrap"
         },
@@ -132,7 +133,7 @@
   "type": "ia.container.flex",
   "meta": {
     "name": "Machine"
-  }, "custom":{"owner":{{ machine.id }}}, "propConfig":{"position.display":{"binding":{"type":"property","config":{"path":"view.params.device"},"transforms":[{"type":"script","code":"\treturn not value or any(i.device == value and i.label == self.custom.owner for k in self.view.custom.kinds for i in k.instances)"}]}}},
+  }, "custom":{"owner":{{ machine.id }}}, "propConfig":{"position.display":{"binding":{"type":"property","config":{"path":"view.params"},"transforms":[{"type":"script","code":"\tfrom base64 import urlsafe_b64encode\n\tif value.device: return any(i.device == value.device and i.label == self.custom.owner for k in self.view.custom.kinds for i in k.instances)\n\tif not value.area: return True\n\tparts = self.custom.owner.split('/')[:-1]\n\treturn any(urlsafe_b64encode('/'.join(parts[:depth]).encode('utf-8')).rstrip('=') == value.area for depth in range(1,len(parts)+1))"}]}}},
   "props": {
     "direction": "column",
     "style": {
@@ -167,9 +168,10 @@
         "shrink": 0
       },
       "custom": {
-        "owner": {{ machine.id }}
+        "signals": {{ json machine.signals }}, "owner": {{ machine.id }}
       },
       "propConfig": {
+        "position.display":{"binding":{"type":"property","config":{"path":"this.custom.signals"},"transforms":[{"type":"script","code":"\treturn not any((s.measure or s.leaf) == 'level' and s.range for s in value)"}]}},
         "props.source": {
           "binding": {
             "type": "property",
@@ -194,7 +196,7 @@
       "props": {
         "text": {{ machine.id }},
         "style": {
-          "fontSize": "21px",
+          "fontSize": {{ values.name_size }},
           "fontWeight": 600
         }
       }
@@ -207,7 +209,7 @@
       "props": {
         "text": "Kind not confirmed",
         "style": {
-          "fontSize": "14px",
+          "fontSize": {{ values.body_size }},
           "color": {{ values.palette.kind }}
         }
       }
@@ -234,7 +236,7 @@
         "text": {{ signal.leaf }},
         "style": {
           "color": {{ values.palette.measure }},
-          "fontSize": "14px"
+          "fontSize": {{ values.body_size }}
         }
       }
     },
@@ -260,7 +262,7 @@
           "props": {
             "text": "No reading",
             "style": {
-              "whiteSpace": "normal", "overflowWrap": "anywhere", "fontSize": "clamp(19px, 2.3vw, 29px)",
+              "whiteSpace": "normal", "overflowWrap": "anywhere", "fontSize": {{ values.reading_size }},
               "fontWeight": 600,
               "fontVariantNumeric": "tabular-nums",
               "color": {{ values.palette.text }}
@@ -329,7 +331,7 @@
       "binding": {
         "type": "expr",
         "config": {
-          "expression": "if(isNull({../Reading.custom.lastGood}), \"\", concat(\"Updated \", max(0, dateDiff({../Reading.custom.lastGood}, now(1000), \"second\")), \" s ago\"))"
+          "expression": "if(isNull({../Reading.custom.lastGood}), \"\", concat(\"Updated \", max(0, floor(dateDiff({../Reading.custom.lastGood}, now(1000), \"second\"))), \" s ago\"))"
         }
       }
     }
@@ -343,7 +345,7 @@
   "props": {
     "text": "",
     "style": {
-      "fontSize": "13px"
+      "fontSize": {{ values.caption_size }}
     }
   },
   "propConfig": {
@@ -523,7 +525,42 @@
         "transforms": [
           {
             "type": "script",
-            "code": "\tfrom java.lang import String\n\tfrom java.util import Base64\n\tpoints = list(value or [])\n\tif len(points) < 3:\n\t    svg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 45\"><text x=\"2\" y=\"27\" font-family=\"sans-serif\" font-size=\"13\" fill=\"@secondary@\">Collecting trend (%d/3)</text></svg>' % len(points)\n\telse:\n\t    ys = [float(p['y']) for p in points]\n\t    xs = [float(p['x']) for p in points]\n\t    low, high = min(ys), max(ys)\n\t    coords = ['%.2f,%.2f' % (3 + 214*(x-xs[0])/max(1,xs[-1]-xs[0]), 17 if high == low else 31-28*(y-low)/(high-low)) for x,y in zip(xs,ys)]\n\t    svg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 50\"><polyline points=\"%s\" stroke=\"@trace@\" fill=\"none\" stroke-width=\"2\"/><text x=\"3\" y=\"47\" font-family=\"sans-serif\" font-size=\"10\" fill=\"@secondary@\">%d samples / %d s</text></svg>' % (' '.join(coords), len(points), (xs[-1]-xs[0])/1000)\n\tfor key, color in self.view.custom.palette.items():\n\t    svg = svg.replace('@' + key + '@', color)\n\treturn 'data:image/svg+xml;base64,' + Base64.getEncoder().encodeToString(String(svg).getBytes('UTF-8'))"
+            "code": "\tfrom java.lang import String\n\tfrom java.util import Base64\n\tpoints = list(value or [])\n\tif len(points) < 3:\n\t    svg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 34\"/>'\n\telse:\n\t    ys = [float(p['y']) for p in points]\n\t    xs = [float(p['x']) for p in points]\n\t    low, high = min(ys), max(ys)\n\t    coords = ['%.2f,%.2f' % (3 + 214*(x-xs[0])/max(1,xs[-1]-xs[0]), 17 if high == low else 31-28*(y-low)/(high-low)) for x,y in zip(xs,ys)]\n\t    svg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 34\"><polyline points=\"%s\" stroke=\"@trace@\" fill=\"none\" stroke-width=\"2\" vector-effect=\"non-scaling-stroke\"/></svg>' % ' '.join(coords)\n\tfor key, color in self.view.custom.palette.items():\n\t    svg = svg.replace('@' + key + '@', color)\n\treturn 'data:image/svg+xml;base64,' + Base64.getEncoder().encodeToString(String(svg).getBytes('UTF-8'))"
+          }
+        ]
+      }
+    }
+  }
+},
+{
+  "type": "ia.display.label",
+  "meta": {
+    "name": "TrendDuration"
+  },
+  "props": {
+    "style": {
+      "fontSize": {{ values.caption_size }}
+    }
+  },
+  "propConfig": {
+    "position.display": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "../RecentReadings.position.display"
+        }
+      }
+    },
+    "props.text": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "../RecentReadings.custom.samples"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tif len(value) < 2: return ''\n\treturn '%d samples / %d s' % (len(value), (value[-1]['x'] - value[0]['x']) / 1000)"
           }
         ]
       }
@@ -538,7 +575,7 @@
   "props": {
     "text": "",
     "style": {
-      "fontSize": "13px",
+      "fontSize": {{ values.caption_size }},
       "color": {{ values.palette.range }}
     }
   },
@@ -569,7 +606,7 @@
     "text": "",
     "style": {
       "color": {{ values.palette.relation }},
-      "fontSize": "13px", "whiteSpace": "pre-line"
+      "fontSize": {{ values.caption_size }}, "whiteSpace": "pre-line"
     }
   },
   "custom": {
@@ -606,10 +643,11 @@
     "labels": {{ json values }}
   },
   "position": {
-    "basis": {{ values.links_height }},
+    "basis": {{ values.link_row_height }},
     "shrink": 0
   },
   "propConfig": {
+    "position.basis":{"binding":{"type":"expr","config":{"expression":"concat(48 * len({this.props.items}), \"px\")"}}},
     "position.display": {
       "binding": {
         "type": "expr",

@@ -69,6 +69,7 @@ fn forbidden(root: &Path) -> BTreeSet<String> {
         }
     }
     let component = Regex::new(r#""type"\s*:\s*"([\w-]+\.[\w.-]+)""#).unwrap();
+    let mapped_component_or_property = Regex::new(r#""((?:ia|props)\.[\w.-]+)""#).unwrap();
     let provider = Regex::new(r#""\[([A-Za-z][\w -]*)\](/?[A-Za-z][\w /-]*/)?"#).unwrap();
     paths.clear();
     files(&root.join("generate/packs"), &mut paths);
@@ -78,6 +79,9 @@ fn forbidden(root: &Path) -> BTreeSet<String> {
     {
         let text = fs::read_to_string(path).unwrap();
         if path.file_name().is_some_and(|name| name == "pack.toml") {
+            for capture in mapped_component_or_property.captures_iter(&text) {
+                words.insert(capture[1].to_owned());
+            }
             let pack: toml::Value = toml::from_str(&text).unwrap();
             if let Some(values) = pack.get("values").and_then(toml::Value::as_table) {
                 for (key, value) in values {

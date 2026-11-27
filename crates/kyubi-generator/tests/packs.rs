@@ -691,6 +691,27 @@ fn overview_keeps_each_machines_own_members_units_and_range() {
     let connected = views
         .clone()
         .with_relations(vec![("B".into(), "A".into(), "feeds".into())]);
+    let (_, project) = pack("perspective-site-project")
+        .generate(&connected, 1, limits())
+        .unwrap();
+    let (_, canvas_bytes) = project
+        .iter()
+        .find(|(p, _)| p.ends_with("processCanvas/view.json"))
+        .unwrap();
+    let canvas: serde_json::Value = serde_json::from_slice(canvas_bytes).unwrap();
+    assert_eq!(canvas["custom"]["order"], serde_json::json!(["B", "A"]));
+    let vessels: Vec<_> = canvas["root"]["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["type"] == "ia.symbol.vessel")
+        .collect();
+    assert_eq!(vessels.len(), 2);
+    assert!(
+        vessels
+            .iter()
+            .all(|v| v["propConfig"]["props.value.value"]["binding"].is_object())
+    );
     let (_, connected_files) = pack("perspective-process-overview")
         .generate(&connected, 1, limits())
         .unwrap();
@@ -947,8 +968,19 @@ fn perspective_menu_and_process_view_share_display_names_without_changing_instan
         assert_eq!(view["params"]["device"], "");
         if pack_name == "perspective-site-project" {
             let children = &view["root"]["children"];
-            assert_eq!(children[0]["children"][1]["type"], "ia.navigation.menutree");
+            assert_eq!(children[0]["children"][1]["type"], "ia.display.tree");
             assert_eq!(children[1]["props"]["path"], "overview");
+            let canvas = files
+                .iter()
+                .find(|(p, _)| p.ends_with("processCanvas/view.json"))
+                .unwrap();
+            let drawing: serde_json::Value = serde_json::from_slice(&canvas.1).unwrap();
+            assert_eq!(drawing["root"]["type"], "ia.container.coord");
+            assert_eq!(
+                drawing["custom"]["order"].as_array().unwrap().len(),
+                views.machines.len()
+            );
+            assert!(drawing["root"]["propConfig"]["props.pipes"]["binding"].is_object());
         }
     }
 }

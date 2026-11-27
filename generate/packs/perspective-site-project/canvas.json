@@ -1,0 +1,404 @@
+{
+  "params": {
+    "area": "",
+    "nodePath": {{ values.node_path }}
+  },
+  "custom": {
+    "settings": {{ json values }},
+    "names": {{ json display_names }},
+    "kinds": {{ json machine_kinds }},
+    "order": [{{#each process_machines as machine}}{{ machine.id }}{{#if machine_more}},{{/if}}{{/each}}],
+    "relations": {{ json relations }},
+    "index": {},
+    "layout": {}
+  },
+  "propConfig": {
+    "params.area": {
+      "paramDirection": "input"
+    },
+    "params.nodePath": {
+      "paramDirection": "input"
+    },
+    "custom.index": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.kinds"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn dict((i.label, {'suffix':i.device + ('/' + k.name if k.name else ''), 'device':i.device, 'symbol':k.symbol, 'kind':k.name}) for k in value for i in k.instances)"
+          }
+        ]
+      }
+    },
+    "custom.layout": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.params.area"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tfrom base64 import urlsafe_b64encode\n\tdef key(path): return urlsafe_b64encode(path.encode('utf-8')).rstrip('=') or '_'\n\tnames = self.custom.names\n\tgroups = {}\n\tfor owner in self.custom.order:\n\t\tarea = owner.rpartition('/')[0]\n\t\tgroups.setdefault(area, []).append(owner)\n\tareas = sorted(groups)\n\tarea = next((a for a in areas if key(a) == value), areas[0] if areas and not value else None)\n\towners = groups.get(area, [])\n\tcfg = self.custom.settings\n\tx = dict((o, cfg.left_margin + i * cfg.column_step) for i,o in enumerate(owners))\n\tpipes = []\n\tfor edge in self.custom.relations:\n\t\ta,b = edge['from'],edge['to']\n\t\tif a not in x or b not in x or edge['kind'] not in cfg.connections: continue\n\t\tstyle = cfg.connections[edge['kind']]\n\t\ty = cfg.symbol_y + cfg.symbol_height / 2\n\t\tx1,x2 = x[a] + cfg.symbol_width / 2,x[b] + cfg.symbol_width / 2\n\t\tpoints = [(x2,y)]\n\t\tif x2 <= x1 or abs(x2-x1) > cfg.column_step:\n\t\t\tlane = cfg.symbol_y - cfg.line_height * (2 + len(pipes))\n\t\t\tpoints = [(x1,lane),(x2,lane),(x2,y)]\n\t\tconnections = []\n\t\tfor px,py in reversed(points): connections = [{'x':px, 'y':py, 'connections':connections}]\n\t\tpipes.append({'name': edge['kind'] + ' ' + a + ' ' + b, 'appearance':style.appearance, 'width':int(style.width), 'fill':style.color, 'stroke':style.color, 'origin':{'x':x1,'y':y,'connections':connections}})\n\treturn {'positions':x, 'pipes':pipes, 'title':names.get(area, area.rsplit('/',1)[-1]) if area else 'Process overview', 'width':max(1,len(owners))*cfg.column_step + cfg.left_margin}"
+          }
+        ]
+      }
+    }
+  },
+  "root": {
+    "type": "ia.container.coord",
+    "meta": {
+      "name": "AreaCanvas"
+    },
+    "props": {
+      "mode": "fixed",
+      "pipes": [],
+      "style": {
+        "backgroundColor": {{ values.canvas.background }},
+        "color": {{ values.canvas.ink }},
+        "overflow": "auto"
+      }
+    },
+    "propConfig": {
+      "props.pipes": {
+        "binding": {
+          "type": "property",
+          "config": {
+            "path": "view.custom.layout.pipes"
+          }
+        }
+      }
+    },
+    "children": [
+      {
+        "type": "ia.display.label",
+        "meta": {
+          "name": "Area"
+        },
+        "props": {
+          "style": {
+            "fontSize": {{ num values.area_size }},
+            "fontWeight": 600
+          }
+        },
+        "position": {
+          "x": {{ num values.left_margin }},
+          "y": {{ num values.line_height }},
+          "width": 550,
+          "height": 50
+        },
+        "propConfig": {
+          "props.text": {
+            "binding": {
+              "type": "property",
+              "config": {
+                "path": "view.custom.layout.title"
+              }
+            }
+          }
+        }
+      }
+{{#each process_machines as machine}},
+{
+  "type": {{ machine.component }},
+  "meta": {
+    "name": "Equipment"
+  },
+  "props": {
+    "appearance": "mimic",
+    "label": {
+      "location": "hidden"
+    },
+    "value": {
+      "capacity": 100,
+      "location": "hidden"
+    },
+    "displayStand": false,
+    "displayAgitator": false,
+    "liquidColor": {{ values.canvas.liquid }}
+  },
+  "custom": {
+    "owner": {{ machine.id }},
+    "kind": {{ json machine.kind }},
+    "signals": {{ json machine.signals }},
+    "member": "",
+    "address": "",
+    "base": "", "sample": null
+  },
+  "position": {
+    "y": {{ num values.symbol_y }},
+    "width": {{ num values.symbol_width }},
+    "height": {{ num values.symbol_height }}
+  },
+  "propConfig": {
+    "position.x": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.layout.positions"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn value.get(self.custom.owner, 0)"
+          }
+        ]
+      }
+    },
+    "position.display": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.layout.positions"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn self.custom.owner in value"
+          }
+        ]
+      }
+    },
+    "custom.member": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.settings.animation"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\trule = value.get(self.custom.kind or '')\n\treturn rule['member'] if rule and any((s.measure or s.leaf) == rule['member'] for s in self.custom.signals) else ''"
+          }
+        ]
+      }
+    },
+    "custom.base": {"binding": {"type": "property", "config": {"path": "view.custom.index"}, "transforms": [{"type": "script", "code": "\treturn self.view.params.nodePath + '/' + value[self.custom.owner]['suffix']"}]}},
+    "custom.address": {"binding": {"type": "expr", "config": {"expression": "if(len({this.custom.member}) > 0, concat({this.custom.base}, \"/\", {this.custom.member}), \"\")"}}},
+    "custom.sample": {
+      "binding": {
+        "type": "tag",
+        "config": {
+          "mode": "indirect",
+          "tagPath": "{1}",
+          "references": {
+            "1": "{this.custom.address}"
+          }
+        }
+      }
+    },
+    {{ machine.property }}: {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "this.custom.sample"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\trule = self.view.custom.settings.animation.get(self.custom.kind or '')\n\tif not rule: return self.view.custom.index[self.custom.owner]['symbol']\n\tif rule['mode'] == 'fraction':\n\t\ts = next((s for s in self.custom.signals if (s.measure or s.leaf) == self.custom.member), None)\n\t\tif value is None or not quality.isGood() or not s or s.high is None or s.low is None or s.high <= s.low: return None\n\t\treturn max(0, min(100, 100.0*(float(value)-s.low)/(s.high-s.low)))\n\tif value is None or not quality.isGood() or not self.custom.member: return 'default'\n\tactive = abs(float(value)) > 0 if rule['mode'] == 'motion' else bool(value)\n\treturn rule['on'] if active else rule['off']"
+          }
+        ]
+      }
+    }
+  },
+  "events": {
+    "dom": {
+      "onClick": {
+        "type": "script",
+        "scope": "G",
+        "config": {
+          "script": "\tsystem.perspective.navigate(page='/machines/' + self.view.custom.index[self.custom.owner]['device'])"
+        }
+      }
+    }
+  }
+},
+{
+  "type": "ia.display.label",
+  "meta": {
+    "name": "MachineName"
+  },
+  "props": {
+    "style": {
+      "fontWeight": 600,
+      "fontSize": {{ num values.name_size }}
+    }
+  },
+  "custom": {
+    "owner": {{ machine.id }}
+  },
+  "position": {
+    "width": {{ num values.label_width }},
+    "height": {{ num values.line_height }}
+  },
+  "propConfig": {
+    "position.x": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.layout.positions"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn value.get(self.custom.owner, 0)"
+          }
+        ]
+      }
+    },
+    "position.display": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.layout.positions"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn self.custom.owner in value"
+          }
+        ]
+      }
+    },
+    "position.y": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "{view.custom.settings.symbol_y} + {view.custom.settings.symbol_height} + 8"
+        }
+      }
+    },
+    "props.text": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.names"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn value.get(self.custom.owner,self.custom.owner.rsplit('/',1)[-1])"
+          }
+        ]
+      }
+    }
+  }
+}{{#each machine.signals as signal}},
+{
+  "type": "ia.display.label",
+  "meta": {
+    "name": "Reading"
+  },
+  "props": {
+    "style": {
+      "fontSize": {{ num values.reading_size }},
+      "fontWeight": 600,
+      "fontVariantNumeric": "tabular-nums"
+    }
+  },
+  "custom": {
+    "owner": {{ machine.id }},
+    "member": {{ signal.leaf }},
+    "measure": {{ json signal.measure }},
+    "unit": {{ json signal.unit }},
+    "encoding": {{ json signal.encoding }},
+    "siblings": {{ json machine.signals }},
+    "address": "",
+    "row": 0
+  },
+  "position": {
+    "width": {{ num values.label_width }},
+    "height": {{ num values.line_height }}
+  },
+  "propConfig": {
+    "position.x": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.layout.positions"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn value.get(self.custom.owner, 0)"
+          }
+        ]
+      }
+    },
+    "position.display": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.layout.positions"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn self.custom.owner in value"
+          }
+        ]
+      }
+    },
+    "position.y": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "{view.custom.settings.symbol_y} + {view.custom.settings.symbol_height} + {view.custom.settings.line_height} * (1 + {this.custom.row}) + 8"
+        }
+      }
+    },
+    "custom.row": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "this.custom.siblings"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn next((i for i,s in enumerate(value) if s.leaf == self.custom.member), 0)"
+          }
+        ]
+      }
+    },
+    "custom.address": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.index"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn self.view.params.nodePath + '/' + value[self.custom.owner]['suffix'] + '/' + (self.custom.measure or self.custom.member)"
+          }
+        ]
+      }
+    },
+    "props.text": {
+      "binding": {
+        "type": "tag",
+        "config": {
+          "mode": "indirect",
+          "tagPath": "{1}",
+          "references": {
+            "1": "{this.custom.address}"
+          }
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tif value is None or not quality.isGood(): return 'No reading'\n\trule = self.view.custom.settings.animation.get(self.view.custom.index[self.custom.owner]['kind'], {})\n\tif rule.get('mode') == 'binary' and self.custom.member == rule['member']: return rule['on'].capitalize() if value else rule['off'].capitalize()\n\treturn (unicode(value) + ' ' + (self.custom.unit or '')).strip()"
+          }
+        ]
+      }
+    }
+  }
+}{{/each}}{{/each}}
+    ]
+  }
+}
