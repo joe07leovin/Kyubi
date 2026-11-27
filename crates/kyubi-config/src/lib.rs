@@ -54,7 +54,7 @@ pub(crate) fn carried(body: &[u8]) -> Result<Carried, ConfigurationError> {
     let mut kept = Vec::new();
     let mut added = Vec::new();
     let mut dropped = Vec::new();
-    leaves(&Value::Object(old), &defaults, &mut String::new(), &mut kept, &mut added, &mut dropped);
+    leaves(&Value::Object(old), &defaults, "", &mut kept, &mut added, &mut dropped);
     let fits = |candidate: &Value| {
         serde_json::from_value::<ConfigurationPolicy>(candidate.clone())
             .ok()
@@ -142,14 +142,14 @@ fn unique_keys(body: &[u8]) -> bool {
 fn leaves(
     old: &serde_json::Value,
     defaults: &serde_json::Value,
-    path: &mut String,
+    path: &str,
     kept: &mut Vec<(String, serde_json::Value)>,
     added: &mut Vec<String>,
     dropped: &mut Vec<String>,
 ) {
     use serde_json::Value;
     let (Value::Object(old), Value::Object(defaults)) = (old, defaults) else {
-        kept.push((path.clone(), old.clone()));
+        kept.push((path.to_owned(), old.clone()));
         return;
     };
     let join = |path: &str, key: &str| {
@@ -160,9 +160,9 @@ fn leaves(
         }
     };
     for (key, value) in old {
-        let mut child = join(path, key);
+        let child = join(path, key);
         match defaults.get(key) {
-            Some(default) => leaves(value, default, &mut child, kept, added, dropped),
+            Some(default) => leaves(value, default, &child, kept, added, dropped),
             None => dropped.push(child),
         }
     }
@@ -427,12 +427,14 @@ impl Database {
         if serde_json::from_slice::<ConfigurationPolicy>(&body).is_ok() {
             return Ok(());
         }
-        let Ok(carried) = carried(&body) else {
+        // Only a revision whose own hash still holds is carried: a damaged store is never
+        // repaired with defaults (reading it says it is invalid).
+        let Ok(old) = Self::load(db, &current) else {
             return Ok(());
         };
-        let parent: Hash32 = current.parse().map_err(|_| ConfigurationError::Invalid)?;
+        let parent = old.revision;
         let by = ActorId::new("upgrade").map_err(|_| ConfigurationError::Invalid)?;
-        let body = serde_json::to_vec(&carried.policy).map_err(|_| ConfigurationError::Invalid)?;
+        let body = serde_json::to_vec(&old.policy).map_err(|_| ConfigurationError::Invalid)?;
         let revision = digest(Some(parent), &by, at, &body);
         db.execute(
             "INSERT INTO revisions VALUES (?,?,?,?,?)",
