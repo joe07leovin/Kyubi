@@ -192,3 +192,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 15:34 START main-work/learning-screen merge and layout review
 - Integrating Site Tags into Decisions and checking the compact reading rows and header. Kind Proposals awaits the merge of cea99a89. Site Tags polish follows separately.
+
+## 2026-11-27 15:41 START main-work/site-tags-polish
+- Matching the approved pattern disclosure, suggestion confidence, Undo action and group expansion placement.
