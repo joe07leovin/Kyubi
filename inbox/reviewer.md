@@ -347,3 +347,9 @@ Checked current lane instructions, queue and individual mini reports.
 
 ## 2026-11-27 02:02 COMPLETE main-work/hashi-cross-site-rule 90897484
 Held for a current-main result. Verified the 128-crate individual pass was on b8f1a606, with main now at 09df9be7. The manifest adds two existing workspace crates. Sent fs-split the tested parents and requested a refreshed candidate.
+
+## 2026-11-27 02:42 START queue review
+Mirrored the queue, including the refreshed audit N13 and N15 commits, and checked the mini results.
+
+## 2026-11-27 02:42 COMPLETE main-work/kind-proposals f9b3c6d3
+Refused after the individual check exited 1. Verified web_contract_samples_match panicked at crates/kyubi-engine-api/tests/web_contract.rs:798:5 because the generated and checked-in web contracts differed. This branch changes the API types, contract fixture and test. The UX outbox already carries the NEXT for this exact result.
