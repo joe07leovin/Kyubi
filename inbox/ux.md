@@ -291,3 +291,9 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## START design-system token proposal on main-work/generated-screen-samples
 - Sample A and its mini images are available. Filing the named type, ink and group-spacing proposal beside them.
+
+## COMPLETE sample A token proposal 7a741ac9 — main-work/generated-screen-samples
+- Read docs/designs/design-system-additions.md alongside docs/designs/generated-screen-samples/transfer.html. Desktop and phone proof links are in the proposal.
+- Reading/label/unit: 42–60 / 16 / 12 px, reading weight 350. Command, measured and off use accent, primary and muted inks. Group spacing 18–48 px, rows 8 px, insets 14–20 px.
+- Table covers state marks, ambient modes, touch targets, affected screens and verification cost. Operator recognition timing awaits a witnessed trial.
+- Latest main merged; relative links checked. Documentation-only handoff. Stale-captures 0eea90e4 remains queued for its full verdict.
