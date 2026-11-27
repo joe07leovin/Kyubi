@@ -328,3 +328,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base origin/main, 1 crates, head 418f2863
 - Exclusive binding alone failed on round 42/50 in with_encryption_at_rest_the_webhook_still_carries_values. macOS errno 49 now came directly from bind(127.0.0.1:0) at typed_readings.rs:30, before starting the HTTP receiver. Windows passed including 50 rounds.
 - f3474647 serializes only port allocation through listen; HTTP traffic and assertions remain concurrent. Queued for the same 50-round proof.
+
+## 2026-11-27 COMPLETE main-work/webhook-birth-race f3474647
+- AFFECTED RUN PASSED: base origin/main, 1 crates, head f3474647
+- Mini log: test fifty_rounds_of_typed_webhook_delivery ... ok. All 50 fresh processes passed the three concurrent cases with the original HTTP timeout and no retries. The fixture reserves its loopback port through listen under one lock; HTTP exchanges still overlap.
+- The diagnostic captured macOS errno 49 at connect in round 11 and at bind in round 42 with exclusive binding alone. Windows formatting, Clippy, native-webhook tests including 50 rounds, and all 59 architecture tests passed. Verified the candidate includes current main.
