@@ -431,7 +431,7 @@ fn samples() -> serde_json::Value {
             sure: NameGroup { key: "sure".into(), by: GroupBy::Sure, label: String::new(), proposed: String::new(), count: 2, preview: vec![NamePreview { tag: tag.clone(), name: "TT101_PV".into(), proposed: "Press 1 / temperature".into() }], digest: digest() },
             likely: vec![NameGroup { key: "p:VSD*_SPEED\u{2192}drive speed".into(), by: GroupBy::Pattern, label: "VSD*_SPEED".into(), proposed: "drive speed".into(), count: 3, preview: vec![], digest: digest() }],
             likely_not_shown: 0,
-            unknown: vec![UnknownName { tag: tag.clone(), name: "Z9".into(), machine: "P-205".into(), machine_tags: 4, reason: "No known pattern matched.".into() }],
+            unknown: vec![UnknownName { missing: vec![], tag: tag.clone(), name: "Z9".into(), machine: "P-205".into(), machine_tags: 4, reason: "No known pattern matched.".into() }],
             unknown_total: 1,
         },
         "unsure": UnsureView {
@@ -628,7 +628,7 @@ fn samples() -> serde_json::Value {
         "kind_decline": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("kinds.decline.n1"), digest: digest() }, edit: None, relationship: None, register: None },
         "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None, register: None },
         "learning": LearningView { view: digest(), packs: vec![
-            LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
+            LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { display: None, input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
             LearningPackView { id: "pump-curve".into(), label: "Pump curve".into(), description: "Flow against speed".into(), kind: "relation-curve".into(), inputs: vec!["speed".into()], state: None, target: Some("flow".into()), ranges: vec![], outside: 0, curve: Some(LearnedCurve { a: 1.0, b: 2.0, c: 0.02, r2: 0.98, samples: 800, bins: vec![(10.0, 22.0, 40)] }), samples: 800, versions: vec![], last_run: None },
             LearningPackView { id: "energy-per-machine".into(), label: "Energy per machine".into(), description: "Power from speed and load".into(), kind: "linear".into(), inputs: vec!["speed".into(), "load".into()], state: None, target: Some("power".into()), ranges: vec![], outside: 0, curve: None, samples: 5_000,
                 versions: vec![

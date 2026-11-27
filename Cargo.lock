@@ -4523,16 +4523,18 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-command-contract",
  "kyubi-core",
+ "kyubi-credentials",
  "kyubi-fs",
+ "kyubi-http-common",
  "kyubi-package",
  "kyubi-write-process",
- "reqwest",
  "serde",
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
  "tokio",
  "toml",
+ "url",
 ]
 
 [[package]]

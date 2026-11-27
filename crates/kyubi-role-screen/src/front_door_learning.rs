@@ -53,6 +53,37 @@ pub(crate) fn bindings(rows: &[RawMappingRow]) -> HashMap<(String, String), Stri
         .collect()
 }
 
+/// Do not label aggregate values when bindings disagree on their unit.
+pub(crate) fn units(
+    rows: &[RawMappingRow],
+    catalogue: &[kyubi_context::mapping_ontology::Unit],
+) -> HashMap<String, Option<String>> {
+    let mut units = HashMap::new();
+    for row in rows {
+        let word = if row.signal_property.is_empty() {
+            &row.signal
+        } else {
+            &row.signal_property
+        };
+        let code = if row.uom_ucum.is_empty() {
+            &row.uom
+        } else {
+            &row.uom_ucum
+        };
+        let symbol = (!code.is_empty())
+            .then(|| kyubi_context::mapping_ontology::unit_display(catalogue, code).to_owned());
+        units
+            .entry(word.clone())
+            .and_modify(|prior| {
+                if *prior != symbol {
+                    *prior = None;
+                }
+            })
+            .or_insert(symbol);
+    }
+    units
+}
+
 /// A kind's word on the wire, as the pack files spell it.
 pub(crate) fn kind(kind: Kind) -> &'static str {
     match kind {
@@ -66,7 +97,10 @@ pub(crate) fn kind(kind: Kind) -> &'static str {
 
 /// The engine's read side as the API view; its digest names every version and decision, so a
 /// change made on an older view is refused.
-pub(crate) fn view(looked: &[PackLook]) -> api::LearningView {
+pub(crate) fn view(
+    looked: &[PackLook],
+    units: &HashMap<String, Option<String>>,
+) -> api::LearningView {
     let mut digest = Sha256::new();
     let packs = looked
         .iter()
@@ -89,6 +123,22 @@ pub(crate) fn view(looked: &[PackLook]) -> api::LearningView {
                     .iter()
                     .map(|r| api::LearnedRange {
                         input: r.input.clone(),
+                        display: Some(api::RangeDisplay {
+                            unit: units.get(&r.input).cloned().flatten(),
+                            state_label: usize::try_from(r.state)
+                                .ok()
+                                .and_then(|n| p.pack.state_labels.get(n))
+                                .cloned(),
+                            outside: r
+                                .outside
+                                .iter()
+                                .map(|&(seq, at_ms, value)| api::OutsideReading {
+                                    seq,
+                                    at_ms,
+                                    value,
+                                })
+                                .collect(),
+                        }),
                         state: r.state,
                         count: r.stats.count,
                         mean: r.stats.mean,
