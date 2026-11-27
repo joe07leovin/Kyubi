@@ -604,3 +604,8 @@ Shell-calls 6d7bdf0a passed 18 crates and web and was already merged at c8dd5a82
 Read exact receipts, diffs and manifests. 130 affected crates, typed lists, WAL compression, reporting smoke and web passed. Checked locked zstd and zstd-safe licences (BSD-3-Clause) and zstd-sys (BSD-3-Clause AND BSD-2-Clause).
 ## COMPLETE train review
 Merged audit-n19 ad304a88 as c354a251. Returned store-changes b2dae012 for near-frame-limit compression fallback; Linux disk runtime remains unverified. Stale-captures 269d0648 passed; keep the final 33b94dff queued for its own result.
+
+## START review language-packs 1b6d6800 and stale-captures 33b94dff
+Checked exact receipts and manifest diffs. Language lookup passed the 86-crate train. Final screenshot head passed all 72 browser cases and the producer inventory. No package manifest changes.
+## COMPLETE review
+Merged permanent dictionary lookup as 59b1c887 and the final screen captures as 5e077fb7. Removed those branches from the queues. The earlier A3 engine and chooser proof passed together; Claude replaced those queue entries with proof/a3-on-main for the combined change.
