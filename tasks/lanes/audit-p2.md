@@ -188,7 +188,7 @@ Limits: not a complete literal audit or platform/load certification. Default bud
   consumers), existing target reused, two jobs, incremental off. Clippy finished in 4m 00s.
 - No Rust runtime tests ran locally. Fresh affected/runtime proof remains queued on the mini.
 
-## N18 Result — candidate, queued gate pending
+## N18 Result — BUILT; refreshed scoped proof below, mini gate pending
 
 - Cause: `kyubi-sql-sink/src/lib.rs::Database` mixed raw SQL and transaction operations.
   Required transaction operations returned default `Protocol`, and rollback inherited a
@@ -352,3 +352,13 @@ The other Cargo build finished, idle-cache dry-run passed without eviction, and5
 Six-package test compilation completed (4m51s); role-rules60, SQL library40 and its integration targets passed: 124 tests total,0 failures/ignored. This includes the new transaction-port catalog regression, capability checks and the existing10,000-row replay/readback/refusal case. Exact completed binaries/summaries saved in target/n18-completed-targets.json; log target/n18-runtime-resume.log.
 At the start of MySQL's12-case installed conformance target, free space fell to4.990GiB and the guard stopped its owned tree (exit75). No MySQL conformance success is claimed. Remaining native conformance targets, SQL documentation/source-extracted interface controls and architecture have not completed; N18 stays local, unpushed and unqueued.
 No cleanup, deletion or limit change. On a meaningful resource recovery, preserve the six-package feature union/artifact inventory and execute only interrupted/unrun targets; do not repeat the124 successful cases or preflight. The source checkpoint remains ff2a2898; this append changes evidence only.
+
+## N18 qualified local proof — 2026-11-27
+Source: ff2a2898, unchanged through local evidence checkpoints; integrated main3efc4e58 once and retained newer catalog/preview/readback/mapping behavior. Required transaction operations and explicit parameter capability remain separate; no new dependency, setting, format or vendor switch.
+Preflight: six-crate fmt and all-target Clippy -D warnings PASS122.2s after diagnosed raw-driver naming-walk bounds. These passed checks were not repeated after resource recovery.
+Runtime:176 distinct tests PASS (role/SQL124 plus remaining native52),0 failed;6 pre-existing real-server cases stayed ignored. All four production native consumers passed their installed simulator contract/replay/hostile/lost-confirmation paths. The10,000-row independent readback case and the new catalog-port regression passed.
+Compile proof: both documentation examples PASS; source-extracted actual old Database admits empty/missing-rollback implementations (exit0), current trait rejects both with E0046. No whole-old-crate build claimed. Architecture PASS59/59. Logs target/n18-runtime-resume.log and n18-remaining-local.log; control stderr/progress retained.
+Resource handling: prior runtime stops at the unchanged5GiB floor remain recorded. Owner then authorized cleanup: guarded idle trim removed8290964784 logical bytes of old audit deps entries, free12.283GiB,15 unfinished harnesses restored byte-identically. Retained binaries ran only unfinished targets;124 successes were not replayed. Final remaining run2394.2s, minimum8.962GiB, no full-workspace or explicitly ignored run.
+Fixture note: existing Python simulator wait_closed emits reset-on-close tracebacks during injected transport-loss scenarios; assertions and process exits passed. No callback suppression, test assertion, budget or protocol behavior was changed to hide them.
+Tutorial: docs/tutorials/database-capabilities.md; normal installed driver paths were exercised against disposable simulators. No operator layout change. Windows proof is local; current-head affected/macOS gate is queued after push, Linux/live database/hardware proof is not claimed.
+Next: newest Storage review fix (near-limit incompressible raw fallback), then N06 cancellation. Do not re-merge unrelated moves of main or rerun passed local gates without an actual new failure/conflict.
