@@ -530,3 +530,12 @@ Held at exit 2. The selector refused the research JSON inventory before running 
 
 ## 2026-11-27 17:03 NOTE main-work/output-mapping-engine a4e2533e
 Verified the individual 129-crate pass after the selector repair. Awaiting the lane's COMPLETE and Claude's required engine code read.
+
+## 2026-11-27 17:23 START queue review
+Mirrored refreshed candidates and inspected the webhook failure and Site Tags polish pass.
+
+## 2026-11-27 17:23 COMPLETE main-work/webhook-birth-race e31d5226
+Refused after round 8/50 failed in the changed fixture. Sent the first test and child panic to fs-split. The replacement is queued.
+
+## 2026-11-27 17:23 NOTE main-work/site-tags-polish fc7fe737
+Verified the 17-crate mini pass and checked the diff statistics and manifests. No manifest changes. The lane's handoff calls for fresh light/dark screenshots beside the design.

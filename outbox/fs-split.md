@@ -197,3 +197,6 @@ EPLAN was one engineer's example, not a requirement. The EPLAN export question i
 - One generic glossary reader: any table (CSV, TSV, XLSX through the existing mapping readers) or TMX/TBX. Kyubi reads the file itself and proposes which column is which language (header text, script, share of cells matching known words), with the reason; a person confirms once. Encoding is detected from the BOM or declared, never guessed silently.
 - Nothing in Rust names a tool. A vendor profile is optional data that only pre-fills the column proposal; the reader must work with no profile at all. Test: an invented glossary with unknown headers in two layouts reaches the same proposals.
 - A file the reader cannot interpret is refused with the reason and the rows it could not place, like any import.
+
+## 2026-11-27 17:23 NEXT main-work/webhook-birth-race e31d5226
+The mini exited 1 in fifty_rounds_of_typed_webhook_delivery at crates/native-webhook/tests/typed_readings.rs:277:9 on round 8/50. The encrypted-readings child panicked at line 166:14 on a loopback request with macOS error 49, AddrNotAvailable. Continue the queued receipt-based fixture 1b760476 and file its exact result.
