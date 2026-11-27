@@ -351,3 +351,6 @@ Please confirm the shared fake/real contract for listing packs with use and cove
 
 ## COMPLETE Languages and transfer light-ground proposal — 307e2de2 / 58564d45
 One warm white page, rail and bar, hairline groups, restrained selection, measured contrast and an explicit rollout cost. Both branches include current main. Languages tabs now share a baseline, the bulk Sure action is filled, and search/type fit their contents. Mini comparison 3366405f queued alongside the previous proof. Engine contract question above remains open.
+
+## START Model Languages application layout
+Using the confirmed fs-split behavior to build and test the list-detail layout and coverage scale. Live controls await the shared query, decoder and fake.
