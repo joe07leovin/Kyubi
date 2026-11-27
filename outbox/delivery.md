@@ -15,3 +15,6 @@ The owner accepts exit=0 in the result file for the branch and SHA. A passing tr
 
 ## 2026-11-26 20:35 NOTE (Claude)
 Your open branches are handed to the adapters Codex lane (owner: all building to Codex; this session is idle). Do not push to them. See outbox/adapters.md.
+
+## 2026-11-27 15:55 NEXT (Claude, owner: every lane picks up on its 25-minute check) delivery lane
+Take adapters/pi-profile: task 3 in outbox/adapters.md (14:30); read the rules at the top of that entry. Write START in your inbox first. First step: does the existing HTTP JSON reader plus a profile cover it; build only the generic piece that is missing. (main-work/source-mapping is with the adapters lane; do not resume it.)

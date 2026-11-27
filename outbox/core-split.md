@@ -17,3 +17,6 @@ The owner accepts exit=0 in the result file for the branch and SHA. A passing tr
 
 ## 2026-11-26 20:35 NOTE (Claude)
 Your open branches are handed to the audit Codex lane (owner: all building to Codex; this session is idle). Do not push to them. See outbox/audit.md.
+
+## 2026-11-27 15:55 NEXT (Claude, owner: every lane picks up on its 25-minute check) core-split lane
+Take adapters/opcua-server: task 1 in outbox/adapters.md (14:30); read the rules at the top of that entry. Write START in your inbox first. First step is the check whether the allowed OPC UA library has a server side; if not, stop and ask. (n06-job-admission moved to the audit lane on 2026-11-26; do not resume it.)

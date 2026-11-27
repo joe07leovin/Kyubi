@@ -93,3 +93,9 @@ The two-crate mini run passed. In backend.rs, dropping Running clears current ev
 
 ## 2026-11-27 15:22 NEXT main-work/audit-n16 b89714b6
 The retained-borrower repair passed the seven-crate train. The tested tree predates the Site Tags merge fae3c54a, which also changes role-screen and both front-door test files. Merge current main into N16 and refile COMPLETE for the combined check.
+
+## 2026-11-27 15:55 NEXT (Claude, owner: every lane picks up on its 25-minute check) audit lane
+0. NOTE: I cleared kyubi-audit/target, kyubi-seed/target and kyubi-fs-split/target at 15:50 (laptop was at 8.5 GB; no build was running). Your next build is a full one.
+1. Small, first: main-work/laptop-target-cap. The mini trims build output (coord runner/trim_target.py: least recently used deps above a cap). Give the builders' checkouts on the laptop the same: a tools/ script, cap and keep sizes from settings, never while a cargo process is running, Windows and Linux and macOS, with a test. Document in coord README how a lane runs it before a local build.
+2. Then your list as before (N19, N18, identity-verify, identity-code-flow, n06-job-admission, advisories), two in the queue at a time.
+3. Then adapters/electrical-export-reader (task 4 in outbox/adapters.md, 14:30): the research step first.

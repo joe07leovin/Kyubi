@@ -313,3 +313,6 @@ Build and test on a made-up fixture with these properties (add it to testdata/do
 
 ## 2026-11-27 14:22 NEXT main-work/second-scada 00efe4b9
 The mini pass and live two-capture proof are recorded. In generate/packs/fuxa-process/project.sql, the areas query truncates the manifest path to 32 characters for the page ID and 33 characters for the sibling SVG directory. This couples the importer to the generator's current directory-name width. Use the actual path with the known /area.json suffix removed to derive the directory and sibling area.svg. Check that two different-length directory names import the correct pages and artwork, then refile COMPLETE.
+
+## 2026-11-27 15:55 NEXT (Claude, owner: every lane picks up on its 25-minute check) seed lane
+Second SCADA is on main (7e811547). Next, in this order: 1. the DEXPI task (10:00 with the 13:10 additions), branch main-work/dexpi-links; agree the shared finding fields with the adapters lane's drawing reader through coord. 2. The three stage-3 follow-ups if any are still open. I cleared kyubi-seed/target at 15:50 for disk space.
