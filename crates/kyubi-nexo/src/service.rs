@@ -15,7 +15,10 @@ use kyubi_engine_api::{
 };
 use std::{
     num::NonZeroUsize,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, UNIX_EPOCH},
 };
 use tokio::sync::{mpsc, oneshot};
@@ -26,11 +29,13 @@ enum Work {
     Admin(Name, Administration, Answer<AdminReply>),
     Sites(Option<Name>, NonZeroUsize, Answer<Page<Site>>),
     Audit(Audit),
+    Health(u64, Answer<()>),
     Stop(Answer<()>),
 }
 /// Central owner, with one bounded queue and no request-dependent task collection.
 pub struct Service {
     sender: mpsc::Sender<Work>,
+    accepting: Arc<AtomicBool>,
     request_bytes: usize,
     clock: Arc<dyn Clock>,
 }
@@ -54,7 +59,9 @@ impl Service {
     ) -> Result<Arc<Self>, Error> {
         settings.validate()?;
         let (sender, receiver) = mpsc::channel(settings.queue.get());
+        let accepting = Arc::new(AtomicBool::new(true));
         let service = Arc::new(Self {
+            accepting: accepting.clone(),
             sender,
             request_bytes: settings.request_bytes.get(),
             clock: clock.clone(),
@@ -62,7 +69,7 @@ impl Service {
         let (ready, started) = oneshot::channel();
         let runtime = tokio::runtime::Handle::current();
         tokio::task::spawn_blocking(move || {
-            let owner = Owner::open(settings, clock, authority, copies, runtime);
+            let owner = Owner::open(settings, clock, authority, copies, runtime, accepting);
             match owner {
                 Ok(mut owner) => {
                     let _ = ready.send(Ok(()));
@@ -78,7 +85,25 @@ impl Service {
             .map_err(|error| Error::Io(std::io::Error::other(error)))??;
         Ok(service)
     }
+    /// Round trip to the real owner and its durable stores, with immediate admission.
+    pub async fn health(&self, reserve_bytes: u64) -> kyubi_process::health::Dependency {
+        use kyubi_process::health::Dependency;
+        let (reply, answer) = oneshot::channel();
+        match self.sender.try_send(Work::Health(reserve_bytes, reply)) {
+            Err(mpsc::error::TrySendError::Full(_)) => return Dependency::Busy,
+            Err(mpsc::error::TrySendError::Closed(_)) => return Dependency::Closed,
+            Ok(()) => {}
+        }
+        match answer.await {
+            Ok(Ok(())) => Dependency::Ready,
+            Ok(Err(_)) => Dependency::Unavailable,
+            Err(_) => Dependency::Closed,
+        }
+    }
     fn admit(&self, work: Work) -> Result<(), Error> {
+        if !self.accepting.load(Ordering::Acquire) {
+            return Err(Error::Closed);
+        }
         match self.sender.try_send(work) {
             Ok(()) => Ok(()),
             Err(mpsc::error::TrySendError::Full(_)) => {
@@ -173,10 +198,13 @@ impl Look for Service {
                 }
             }
             LookQuery::Health {} => Ok(LookReply::Health(Health {
-                state: if self.sender.is_closed() {
-                    kyubi_engine_api::HealthState::Unavailable
-                } else {
+                state: if matches!(
+                    self.health(0).await,
+                    kyubi_process::health::Dependency::Ready
+                ) {
                     kyubi_engine_api::HealthState::Healthy
+                } else {
+                    kyubi_engine_api::HealthState::Unavailable
                 },
                 at_ms: self.clock.now_ms(),
             })),
@@ -200,7 +228,7 @@ struct Owner {
     runtime: tokio::runtime::Handle,
     registry: Registry,
     state: State,
-    poisoned: bool,
+    accepting: Arc<AtomicBool>,
 }
 impl Owner {
     fn open(
@@ -209,6 +237,7 @@ impl Owner {
         authority: kyubi_security::issue::Identity,
         mut copies: Box<dyn Copies>,
         runtime: tokio::runtime::Handle,
+        accepting: Arc<AtomicBool>,
     ) -> Result<Self, Error> {
         let (mut registry, mut state) = Registry::open(&settings)?;
         if state.enrolments.len() > settings.sites.get().saturating_add(settings.pending.get())
@@ -236,12 +265,12 @@ impl Owner {
             runtime,
             registry,
             state,
-            poisoned: false,
+            accepting,
         })
     }
     fn persist<T>(&mut self, result: Result<T, Error>) -> Result<T, Error> {
         if let Err(error) = self.registry.save(&self.state) {
-            self.poisoned = true;
+            self.accepting.store(false, Ordering::Release);
             return Err(error);
         }
         result
@@ -269,8 +298,32 @@ impl Owner {
     }
     fn run(&mut self, mut receiver: mpsc::Receiver<Work>) {
         while let Some(work) = receiver.blocking_recv() {
-            if self.poisoned {
-                break;
+            if let Work::Health(reserve, reply) = work {
+                let result = if !self.accepting.load(Ordering::Acquire) {
+                    Err(Error::Refused("registry needs recovery"))
+                } else {
+                    self.registry
+                        .health(&self.settings.directory)
+                        .and_then(|()| self.runtime.block_on(self.copies.health(reserve)))
+                };
+                let _ = reply.send(result);
+                continue;
+            }
+            if !self.accepting.load(Ordering::Acquire) && !matches!(work, Work::Stop(_)) {
+                match work {
+                    Work::Exchange(_, _, reply) => {
+                        let _ = reply.send(Err(Error::Closed));
+                    }
+                    Work::Admin(_, _, reply) => {
+                        let _ = reply.send(Err(Error::Closed));
+                    }
+                    Work::Sites(_, _, reply) => {
+                        let _ = reply.send(Err(Error::Closed));
+                    }
+                    Work::Audit(_) => {}
+                    Work::Health(_, _) | Work::Stop(_) => unreachable!(),
+                }
+                continue;
             }
             match work {
                 Work::Exchange(peer, request, reply) => {
@@ -298,6 +351,7 @@ impl Owner {
                         let _ = self.persist(Ok(()));
                     }
                 }
+                Work::Health(_, _) => unreachable!("health was handled before mutation dispatch"),
                 Work::Stop(reply) => {
                     let result = self.runtime.block_on(self.copies.close());
                     let _ = reply.send(result);

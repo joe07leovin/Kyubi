@@ -1,0 +1,182 @@
+{
+  "params": {
+    "device": "",
+    "nodePath": {{ values.node_path }},
+    "area": ""
+  },
+  "custom": {
+    "names": {{ json display_names }},
+    "kinds": [{{#each machine_kinds as kind}}{"name": {{ kind.name }}, "instances": {{ json kind.instances }}}{{#if kind_more}},{{/if}}{{/each}}],
+    "siteId": {{ site.id }},
+    "settings": {{ json values }}
+  },
+  "propConfig": {
+    "params.device": {
+      "paramDirection": "input"
+    },
+    "params.nodePath": {
+      "paramDirection": "input"
+    },
+    "params.area": {
+      "paramDirection": "input"
+    }
+  },
+  "root": {
+    "type": "ia.container.flex",
+    "meta": {
+      "name": "Site"
+    },
+    "props": {
+      "direction": "row",
+      "style": {
+        "height": "100%",
+        "overflow": "hidden"
+      }
+    },
+    "children": [
+      {
+        "type": "ia.container.flex",
+        "meta": {
+          "name": "Navigation"
+        },
+        "props": {
+          "direction": "column",
+          "style": {
+            "backgroundColor": {{ values.menu_background }},
+            "color": {{ values.menu_text }},
+            "padding": {{ values.menu_padding }}
+          }
+        },
+        "position": {
+          "basis": {{ values.menu_width }},
+          "shrink": 0
+        },
+        "children": [
+          {
+            "type": "ia.display.label",
+            "meta": {
+              "name": "Site"
+            },
+            "props": {
+              "style": {
+                "fontSize": {{ values.menu_heading }},
+                "fontWeight": 600
+              }
+            },
+            "propConfig": {
+              "props.text": {
+                "binding": {
+                  "type": "property",
+                  "config": {
+                    "path": "view.custom.names"
+                  },
+                  "transforms": [
+                    {
+                      "type": "script",
+                      "code": "\treturn value.get(self.view.custom.siteId, self.view.custom.siteId)"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "type": "ia.display.tree",
+            "meta": {
+              "name": "AreaNavigation"
+            },
+            "props": {
+              "items": [],
+              "style": {
+                "backgroundColor": {{ values.menu_background }},
+                "color": {{ values.menu_text }}
+              },
+              "interactable": true,
+              "selection": [],
+              "defaultNodeAppearance": {
+                "showIcon": false
+              }
+            },
+            "position": {
+              "grow": 1
+            },
+            "propConfig": {
+              "props.items": {
+                "binding": {
+                  "type": "expr",
+                  "config": {
+                    "expression": "concat({view.params.device}, \"|\", {view.params.area})"
+                  },
+                  "transforms": [
+                    {
+                      "type": "script",
+                      "code": "\tfrom base64 import urlsafe_b64encode\n\tnames = self.view.custom.names\n\tgroups = {(): []}\n\tactive = self.view.params.device or ''\n\tdef node(text, url, selected=False):\n\t\treturn {'label':text, 'expanded':True, 'data':url, 'items':[], 'icon':{'path':'', 'style':{'display':'none'}}, 'style':{'fontWeight':600 if selected else 400, 'color':self.view.custom.settings.menu_active if selected else self.view.custom.settings.menu_text}}\n\tfor owner,device in sorted((str(i.label),str(i.device)) for k in self.view.custom.kinds for i in k.instances):\n\t\tparts = owner.split('/')\n\t\tfor index in range(1,len(parts)):\n\t\t\tkey = tuple(parts[:index])\n\t\t\tif key not in groups:\n\t\t\t\tpath = '/'.join(key)\n\t\t\t\ttoken = urlsafe_b64encode(path.encode('utf-8')).rstrip('=')\n\t\t\t\tentry = node(names.get(path,key[-1]),'/areas/'+token,not active and (self.view.params.area == token or not self.view.params.area))\n\t\t\t\tgroups[key[:-1]].append(entry)\n\t\t\t\tgroups[key] = entry['items']\n\t\tgroups[tuple(parts[:-1])].append(node(names.get(owner,parts[-1]),'/machines/'+device,device == active))\n\treturn groups[()]"
+                    }
+                  ]
+                }
+              }
+            },
+            "events": {
+              "component": {
+                "onItemClicked": {
+                  "type": "script",
+                  "scope": "G",
+                  "config": {
+                    "script": "\tif event.data:\n\t\tsystem.perspective.navigate(page=event.data)"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "type": "ia.display.view",
+        "meta": {
+          "name": "Process"
+        },
+        "props": {
+          "path": "overview",
+          "params": {}
+        },
+        "position": {
+          "grow": 1
+        },
+        "propConfig": {
+          "props.params.nodePath": {
+            "binding": {
+              "type": "property",
+              "config": {
+                "path": "view.params.nodePath"
+              }
+            }
+          },
+          "props.params.device": {
+            "binding": {
+              "type": "property",
+              "config": {
+                "path": "view.params.device"
+              }
+            }
+          },
+          "props.path": {
+            "binding": {
+              "type": "expr",
+              "config": {
+                "expression": "if(len({view.params.device}) > 0 || {page.props.dimensions.viewport.width} < {view.custom.settings.narrow_width}, \"overview\", \"processCanvas\")"
+              }
+            }
+          },
+          "props.params.area": {
+            "binding": {
+              "type": "property",
+              "config": {
+                "path": "view.params.area"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

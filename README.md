@@ -69,4 +69,7 @@ engine. See [open items](tasks/known-holes.md).
 
 Read [rules.md](rules.md) and [WANT.md](WANT.md); lanes live in [tasks/lanes](tasks/lanes).
 Every change passes `python tools/affected.py`; every merge also passes the dependency read and
-the hard-coded-limit scan.
+the hard-coded-limit scan. Non-Cargo inputs have reviewed owners and focused checks in
+[the selection map](.github/affected.toml); unclassified inputs refuse the gate. Use
+`python tools/affected.py --list --path config/documents.toml` on a build machine to preview
+selection without building. [Selected checks](docs/tutorials/selected-checks.md) explains it.

@@ -244,6 +244,7 @@ fields={owner="$owner",document="$ref:document"}
 "#,
         )
         .unwrap();
+        let combined_shape_count = pack.shape.len() + extra.shape.len();
         pack.shape.extend(extra.shape);
         pack.projection.extend(extra.projection);
         pack.shape
@@ -297,8 +298,7 @@ fields={owner="$owner",document="$ref:document"}
         )
         .unwrap();
         snapshot.validate().unwrap();
-        // common.toml: asset, part, flow, point; the pack above adds three.
-        assert_eq!(snapshot.schema.len(), 7);
+        assert_eq!(snapshot.schema.len(), combined_shape_count);
         assert_eq!(
             snapshot
                 .things

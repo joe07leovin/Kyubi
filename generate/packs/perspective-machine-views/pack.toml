@@ -1,0 +1,26 @@
+name = "perspective-machine-views"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "Read-only machine views from the selected site ontology and confirmed signals."
+cites = ["https://www.docs.inductiveautomation.com/docs/8.3/ignition-modules/perspective/working-with-perspective-components/bindings-in-perspective/tag-bindings-in-perspective"]
+
+[views]
+machine_kinds = 1
+
+[[file]]
+each = "machine_kinds"
+template = "view.json"
+out = "view.json"
+
+[[file]]
+each = "machine_kinds"
+template = "resource.json"
+out = "resource.json"
+
+[values]
+node_path = ""
+
+[integers]
+page_width = 640
+page_height = 480
+trend_samples = 64

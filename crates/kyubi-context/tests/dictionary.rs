@@ -112,7 +112,15 @@ fn sample_preserves_every_legacy_term_rule_and_mapping_warning() {
     );
     let loaded = sample();
     assert_eq!(loaded.ontology.classes(), legacy.classes());
-    assert_eq!(loaded.ontology.properties(), legacy.properties());
+    // ONT-001 adds a role to each property. All fields from the legacy model must still match.
+    let mut properties = loaded.ontology.properties().to_vec();
+    for property in &mut properties {
+        let role = property.semantic_role.take().unwrap();
+        if property.name == "level" {
+            assert_eq!(role, "measure");
+        }
+    }
+    assert_eq!(properties, legacy.properties());
     assert_eq!(loaded.ontology.units(), legacy.units());
     for kind in legacy.classes() {
         for measure in
