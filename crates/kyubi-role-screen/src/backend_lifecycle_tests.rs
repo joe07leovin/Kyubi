@@ -144,6 +144,62 @@ fn http_never_creates_a_backend_and_duplicate_or_cross_site_ownership_refuses() 
     });
 }
 
+#[test]
+fn a_stopped_backend_remains_owned_until_its_last_borrower_releases_the_ports() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    small_cadence(&config);
+    let context = context(&config);
+    let backend = Backend::new(pinned);
+    run(async {
+        let start = |stop| backend.prepare(&context).unwrap().unwrap().start(stop);
+        let stop = CancellationToken::new();
+        let running = start(stop.clone()).await.unwrap();
+        let ports = backend.ports(&config).unwrap();
+        let another = ports.clone();
+        let documents_closed = ports.documents.closed().unwrap();
+        let access_closed = ports.access.closed().unwrap();
+        stop.cancel();
+        running.await.unwrap();
+        assert!(
+            backend.ports(&config).is_err(),
+            "stopped service accepted a borrower"
+        );
+        // Both the first and the last remaining borrower prevent replacement admission.
+        for borrower in [ports, another] {
+            match start(CancellationToken::new()).await {
+                Err(error) => assert_eq!(error.to_string(), "site backend is already running"),
+                Ok(_) => panic!("replacement started while retired ports were still borrowed"),
+            }
+            assert!(backend.ports(&config).is_err());
+            drop(borrower);
+        }
+        for closed in [documents_closed, access_closed] {
+            assert_eq!(
+                closed.recv_timeout(Duration::from_secs(5)),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
+                "retired writer did not close"
+            );
+        }
+        let stop = CancellationToken::new();
+        let replacement = start(stop.clone()).await.unwrap();
+        let ports = backend.ports(&config).unwrap();
+        let documents_closed = ports.documents.closed().unwrap();
+        let access_closed = ports.access.closed().unwrap();
+        stop.cancel();
+        replacement.await.unwrap();
+        assert!(backend.ports(&config).is_err());
+        drop(ports);
+        for closed in [documents_closed, access_closed] {
+            assert_eq!(
+                closed.recv_timeout(Duration::from_secs(5)),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
+                "replacement writer did not close"
+            );
+        }
+    });
+}
+
 fn walk(mode: &str) -> (Vec<Vec<u8>>, serde_json::Value) {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());

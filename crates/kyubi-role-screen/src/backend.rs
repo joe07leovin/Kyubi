@@ -11,6 +11,7 @@ use crate::front_door::{Clock, Ports};
 struct Active {
     config: PathBuf,
     ports: Weak<Ports>,
+    retired: bool,
 }
 
 /// One process-local owner, passed to the backend service and HTTP at composition.
@@ -33,7 +34,7 @@ impl Backend {
             .lock()
             .map_err(|_| anyhow!("site backend ownership is unavailable"))?
             .as_ref()
-            .filter(|active| active.config == config)
+            .filter(|active| !active.retired && active.config == config)
             .and_then(|active| active.ports.upgrade())
             .ok_or_else(|| anyhow!("site backend is not running for this configuration"))
     }
@@ -54,6 +55,7 @@ impl Backend {
         *current = Some(Active {
             config: context.config.clone(),
             ports: Arc::downgrade(&ports),
+            retired: false,
         });
         Ok(Running {
             backend: self.clone(),
@@ -70,11 +72,12 @@ struct Running {
 impl Drop for Running {
     fn drop(&mut self) {
         if let Ok(mut current) = self.backend.current.lock()
-            && current
-                .as_ref()
-                .is_some_and(|active| active.ports.ptr_eq(&Arc::downgrade(&self.ports)))
+            && let Some(active) = current.as_mut()
+            && active.ports.ptr_eq(&Arc::downgrade(&self.ports))
         {
-            *current = None;
+            // Refuse new borrowers, but retain ownership while previous borrowers live.
+            // open checks this weak reference before it can start replacement workers.
+            active.retired = true;
         }
     }
 }

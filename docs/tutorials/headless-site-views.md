@@ -37,7 +37,10 @@ the site's data keys and keep their existing approval/evidence rules.
 `enabled = true` permits the configured local, authenticated HTTP service to attach. An
 occupied HTTP address stops that HTTP service; it does not replace the backend. Stopping or
 restarting HTTP alone keeps the same backend ports and document writer. Stopping the whole
-runtime stops both services. A second backend or an attachment for another site is refused.
+runtime stops both services. A stopped backend refuses new attachments; existing borrowers
+keep its ownership reserved until they release their ports. Restart is refused while those
+borrowers remain; after release and writer closure it succeeds. A second backend or an
+attachment for another site is refused.
 An invalid present configuration still refuses normal startup.
 
 This separates service lifetime, not install profiles: builds without the screen role do
