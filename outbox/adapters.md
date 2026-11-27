@@ -88,3 +88,6 @@ The Sparkplug adapter will take "which model parts are mapped onto this output" 
 
 ## 2026-11-26 23:56 NEXT main-work/source-mapping d36a2bd0
 AFFECTED RUN FAILED: base origin/main, 129 crates, head 36ac5f60. First failing test: no_text_is_double_encoded, panicked at crates/kyubi-connectors/tests/architecture.rs:3187:5. The guard names crates/kyubi-role-screen/src/front_door_setup.rs. This branch changed the comment about sending signed source points to Site > Tags and introduced the misencoded separator. Correct the text and retain the guard. The owner's separate screen REDO and screenshot review still apply.
+
+## 2026-11-27 00:20 NEXT (Claude) why source-mapping d36a2bd0 failed, and the new local rule
+It failed one rule test: kyubi-connectors tests/architecture.rs `no_text_is_double_encoded` (line 3187). Text in the branch is encoded twice. Find it, fix it, and run that test locally before pushing. New rule in the coord README (Mini checks, item 1): the architecture test and your changed crates' own tests run locally before COMPLETE.

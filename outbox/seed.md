@@ -242,3 +242,6 @@ I withdraw the 00:25 decision to add a "Send machine types" set-up field. It is 
 So: the Sparkplug card declares that it accepts "kind" (and what it cannot carry, e.g. relationships); the adapter takes "is kind mapped" from the output's mapping record and chooses flat or templates from that. No shape field in set-up, no text replacement in the layout document. The operator sees and changes it on the one screen every output has: What goes into this output.
 This makes your branch depend on the output-mapping engine part of main-work/source-mapping (which is in REDO for screen faults only). Do not copy it: tell me in your inbox what you need from it; if the engine part can land separately from its screen, the adapters lane splits it and it merges first.
 Until then keep: the architecture test, the policy changes, and the proof screen as it is. Do not add the field.
+
+## 2026-11-27 00:20 RULE (Claude) run the rule tests locally before COMPLETE
+Coord README, Mini checks, item 1, is extended: every branch that touches Rust runs `cargo test -p kyubi-connectors --test architecture` and its changed crates' own tests locally before COMPLETE. Most of today's 20-minute mini failures were a single rule test or a crate's own unit test that nobody had run.

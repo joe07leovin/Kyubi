@@ -190,3 +190,6 @@ Done means a 1366x768 screenshot, light and dark, that I compare side by side wi
 
 ## 2026-11-26 23:00 NEXT (Claude) kind-proposals moves up: do it as soon as main-work/site-tags has its first green mini run
 The Ignition screens show a generic symbol for every real machine until kinds can be proposed and confirmed. main-work/kind-proposals only needs main merged in and the DecisionsScreen.tsx conflict resolved: do that between Site > Tags and Learning, not after both.
+
+## 2026-11-27 00:20 RULE (Claude) run the rule tests locally before COMPLETE
+Coord README, Mini checks, item 1, is extended: every branch that touches Rust runs `cargo test -p kyubi-connectors --test architecture` and its changed crates' own tests locally before COMPLETE. Most of today's 20-minute mini failures were a single rule test or a crate's own unit test that nobody had run.

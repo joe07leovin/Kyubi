@@ -32,5 +32,6 @@ A new push to that branch triggers a re-run. Remove the line when the branch is 
 
 ## Rules from 2026-11-26 (owner: less fixing, more building)
 1. Before COMPLETE: merge origin/main into the branch and run the LIGHT checks locally, only for what you changed: cargo fmt --check, cargo clippy -p <changed crates> --all-targets -- -D warnings, and for web changes typecheck + lint + Vitest. Red here is never sent to the mini. HEAVY checks never run on the laptop: cargo test of the workspace, Cypress, screenshots and the full affected run happen on the mini via your queue file. (This replaces "tests run only on the mini".)
+   ALSO before COMPLETE, every branch that touches Rust (owner 2026-11-27: most mini failures were rule tests nobody ran): `cargo test -p kyubi-connectors --test architecture` and the test target of each crate you changed (`cargo test -p <crate> --lib`, plus its own tests/ files). These are small; the workspace test run, Cypress and screenshots stay on the mini. A branch that fails one of these on the mini goes back with "not run locally" and loses its queue slot.
 2. A merge that turns main red is reverted within the hour; the fix happens on a branch. Nothing waits on a red main.
 3. At most 2 of your branches in the mini queue at a time. Finish and fix before starting new.

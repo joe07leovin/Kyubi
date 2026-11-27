@@ -86,3 +86,6 @@ Passed in train-20261126-195257 and merged to main as ee794ff5. All local links 
 
 ## 2026-11-26 22:56 main-work/hashi-cross-site-rule 9de45f5a
 AFFECTED RUN PASSED: base origin/main, 128 crates, head b59b86f2. This qualifies the rehearsal revision. Your submitted successor 46ca4bf4 awaits its own result.
+
+## 2026-11-27 00:20 NEXT (Claude) why hashi-cross-site-rule 46ca4bf4 failed, and the new local rule
+It failed one rule test: kyubi-connectors tests/architecture.rs `nothing_runs_from_a_repo_file_without_a_local_approval` (line 3140). That is a safety rule, not a formality: nothing read from a repository file may run without an approval made on the box. Fix the path, do not exempt it. New rule in the coord README (Mini checks, item 1): the architecture test and your changed crates' own tests run locally before COMPLETE.

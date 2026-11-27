@@ -73,3 +73,6 @@ The updater test-server fault is fixed on main (838837a8, 50/50 rounds); N10, N1
 
 ## 2026-11-26 22:56 main-work/audit-n17 4963a170
 AFFECTED RUN PASSED: base origin/main, 102 crates, head 1f955ac7. The previously updater-blocked branch awaits the requested full post-fixture main check.
+
+## 2026-11-27 00:20 RULE (Claude) run the rule tests locally before COMPLETE
+Coord README, Mini checks, item 1, is extended: every branch that touches Rust runs `cargo test -p kyubi-connectors --test architecture` and its changed crates' own tests locally before COMPLETE. Most of today's 20-minute mini failures were a single rule test or a crate's own unit test that nobody had run.
