@@ -49,3 +49,7 @@ sqlite3 /path/to/new-proof-user-dir/_appdata/project.fuxap.db ".read project.sql
 Create the new proof user's _appdata directory first. Start FUXA with that user directory and open its home view. The proof instance listened on 127.0.0.1:21881. Its native database is assembled by SQLite at import time. No middleware transforms readings between Kyubi and FUXA.
 
 [FUXA project storage](https://github.com/frangoteam/FUXA/blob/v1.3.6/server/runtime/project/prjstorage.js) · [FUXA MQTT device](https://github.com/frangoteam/FUXA/blob/v1.3.6/server/runtime/devices/mqtt/index.js) · [FUXA example project](https://github.com/frangoteam/FUXA/blob/v1.3.6/server/project.demo.fuxap)
+
+### Manifest path regression
+
+The mini imported a two-page manifest using directories named west and north/secondary-treatment-and-recirculation. SQLite returned both full page IDs and the distinct SVG title from each page's own directory. The importer strips the /area.json suffix to locate sibling artwork.

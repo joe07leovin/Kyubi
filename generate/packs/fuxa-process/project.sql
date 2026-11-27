@@ -7,11 +7,13 @@ CREATE TABLE views(name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE devices(name TEXT PRIMARY KEY, value TEXT, connection TEXT, cntid TEXT, cntpwd TEXT);
 CREATE TEMP VIEW site AS SELECT CAST(readfile('site.json') AS TEXT) AS doc;
 CREATE TEMP VIEW areas AS
- SELECT substr(entry.value ->> 'path', 1, 32) AS id,
-        CAST(readfile(entry.value ->> 'path') AS TEXT) AS model,
-        CAST(readfile(substr(entry.value ->> 'path', 1, 33) || 'area.svg') AS TEXT) AS svg
- FROM json_each(CAST(readfile('generated-set.json') AS TEXT), '$.files') AS entry
- WHERE entry.value ->> 'path' GLOB '*/area.json';
+ WITH manifest(path) AS (
+   SELECT entry.value ->> 'path' FROM json_each(CAST(readfile('generated-set.json') AS TEXT), '$.files') AS entry
+ ), pages(path, directory) AS (
+   SELECT path, substr(path, 1, length(path) - length('/area.json')) FROM manifest WHERE path GLOB '*/area.json'
+ )
+ SELECT directory AS id, CAST(readfile(path) AS TEXT) AS model,
+        CAST(readfile(directory || '/area.svg') AS TEXT) AS svg FROM pages;
 CREATE TEMP VIEW signals AS
  SELECT 't_' || (s.value ->> 'key') AS id, s.value AS signal
  FROM site, json_each(site.doc, '$.signals') AS s
