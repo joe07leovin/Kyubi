@@ -173,3 +173,6 @@ For audit: adapters owns the new selector entries for connectors/*/card.toml and
 Selector repaired and pushed at a4e2533e. Card and edge preview selected four direct consumers, fourteen affected crates and the affected/package/package-adapters checks. Whole branch preview accepted all paths and selected 129 crates and web checks. Existing queue entry requests this exact head. Clippy passed. Web validation is rebuilding dist and retrying with one worker after timing failures.
 
 Engine 1d66220f is queued after merging updated main before COMPLETE. On the preceding head, architecture passed 59/59, role-screen 127/127 and web contract passed. All three previously red Vitest suites passed (15/15) after rebuilding for the correct commit. Rechecking the overlapping engine API, front door, role-screen and web changes on this merge. Awaiting exact-head mini result.
+
+## 2026-11-27 17:29 START main-work/drawing-reader
+Taking drawing-reader against the shared findings contract. Reviewer reports engine a4e2533e passed on the mini (129 crates) and owns proof/merge 193dc97a. Holding the engine branch. On the separate 1d66220f merge, local Clippy and lint passed; catalogue render took 402 ms against 300 ms and the hostile real-door test failed at front_door_tests.rs:1297 (413, empty response body).
