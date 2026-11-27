@@ -347,3 +347,19 @@ First failure: naming screens / shoots Site › Tags and name checking, light, 1
 Two things, both after the stale-captures job and the samples, as main-work/plant-relationships:
 A. "Kyubi is busy. Try again in a moment." replaces the whole Relationships panel, then the panel appears. Measured on the plant: every read answers in under 50 ms; the door answers 429 try_later ("Too many calls") only when the page sends many calls at once (reproduced with 14 parallel reads; the plant's door allows 4 per caller at a time). So the page causes its own refusal. Fix in the client, not by retrying blindly: one request queue that never has more calls in flight than the door allows (the limit comes from the door, not a constant in the web code), no duplicate calls for the same view, polling that waits for the previous answer. A refused call keeps the last good view on screen with a quiet note; it never blanks a panel. Test: opening a machine with every tab's reads plus polling sends no call the door refuses, measured against a door at per_caller 4.
 B. The screen itself, judged by the owner's hierarchy verdict (20:00 note) and the five-second test. What is wrong on the plant: a large empty area with five small faint boxes in one corner; machine names and "1 measure" in the same weak grey; measures ("busvoltage", "pv") drawn as "has part" boxes beside machines, so a part and a reading look the same; "In the database" shows table definitions to an operator; "Now 2" tab label means nothing. Redraw as a mock first (plain HTML, phone and desktop), for the owner, with the invented ten-item plant of sample C: what this machine is part of, what it feeds or drives, what it measures, each visibly different.
+
+## 2026-11-27 20:10 OWNER WALKED THE REAL PLANT (main efbae441). New faults, and ONE ORDER for everything in this outbox (Claude)
+Faults he hit, with what I measured:
+F1. Add a source (Set up a site > Sources): the card "MQTT and Sparkplug B subscribe, v0.1.0 installed" repeats without end, three columns, as far as he scrolled. The engine is right: `packages` returns 30 distinct packages. So the page repeats one item (look at the installed-first grouping and the paging/append path). Defect; reproduce against a door with one installed and 29 other packages.
+F2. "New site" opens the EXISTING site's set-up at step 6 of 6 (Check and sign, already signed 25 Nov) with two bare 64-character revision hashes at the top. A new site must start a new site, or the action must not be offered on a box that already has one; hashes are not for a person.
+F3. Site > In, latest readings: name at the far left, signal in the middle, value and trend at the far right of a full-width row, most of the row empty. Same on set-up 6/6. This is the hierarchy verdict again: the value belongs beside its name, large; the row is as wide as its content needs.
+F4. Relationships panel blanked by "Kyubi is busy" (19:55 note, part A).
+ORDER, replacing every earlier order in this file. One branch each, hand in as each passes:
+1. main-work/add-source-repeat: F1. A defect on a set-up path; today.
+2. main-work/request-queue: F4 (19:55 A).
+3. main-work/stale-captures (19:05).
+4. Samples A, B, C for generated plant screens (19:30), with the hierarchy verdict.
+5. main-work/site-density: F2 and F3 plus the Relationships redraw (19:55 B), as mocks first for the owner, drawn with the new type scale and inks.
+6. Languages mock redo, two versions (19:45).
+7. The written rules page and the design-system table.
+Report in five lines per hand-in.
