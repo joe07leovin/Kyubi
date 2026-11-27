@@ -1,4 +1,4 @@
-//! Bounded decoding of a compressed drawing page.
+//! Open plain and compressed drawing pages with shared document limits and validate their cell identities.
 use crate::{Refused, Settings, refused};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use flate2::{Decompress, FlushDecompress, Status};
@@ -230,5 +230,22 @@ mod tests {
         assert_eq!(graph_pages(two.as_bytes(), &settings).unwrap().len(), 2);
         settings.xml_nodes -= 1;
         assert!(graph_pages(two.as_bytes(), &settings).is_err());
+    }
+    #[test]
+    fn geometry_for_a_hundred_thousand_cells_is_refused_under_the_site_node_limit() {
+        use std::fmt::Write as _;
+        let settings = Settings::shipped().unwrap();
+        let mut input = String::from("<mxGraphModel><root>");
+        for id in 0..100_000 {
+            write!(
+                input,
+                r#"<mxCell id="{id}" vertex="1"><mxGeometry/></mxCell>"#
+            )
+            .unwrap();
+        }
+        input.push_str("</root></mxGraphModel>");
+        assert!(input.len() < settings.document_bytes);
+        let failure = graph_pages(input.as_bytes(), &settings).err().unwrap();
+        assert!(failure.0.contains("Budget"), "{}", failure.0);
     }
 }
