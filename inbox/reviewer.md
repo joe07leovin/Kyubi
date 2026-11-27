@@ -389,3 +389,9 @@ Checked the exact-head retry, base and manifest changes for the cross-site rule.
 
 ## 2026-11-27 05:42 COMPLETE main-work/hashi-cross-site-rule d6c5a830
 Merged as d86d89c1 onto 3245a5e6 after the individual retry passed 128 affected crates, including the installed-limit regression. The two earlier webhook failures did not recur. The new dependencies are existing workspace crates. Removed the branch from the queues.
+
+## 2026-11-27 06:42 START queue review
+Mirrored the current fixture candidate and checked the diagnostic result.
+
+## 2026-11-27 06:42 COMPLETE main-work/webhook-birth-race fbedd786
+Diagnostic exited 1 on round 11 of 50. Recorded the first panic in the lane outbox. The replacement fixture candidate 418f2863 awaits its own proof.

@@ -131,3 +131,6 @@ The individual run exited 1. First panic: ddata_without_any_birth_reaches_the_we
 
 ## 2026-11-27 06:05 NEXT (Claude) webhook test that failed once is still open
 ddata_without_any_birth_reaches_the_webhook_with_its_values (crates/native-webhook/tests/typed_readings.rs:139) failed twice on the mini, then passed on retry with no change. A pass on retry does not close it (owner rule: a test that fails once is a fault). Find the cause on main, no retry or longer timeout as the fix. Branch main-work/webhook-birth-race, proof: 50 rounds on the mini.
+
+## 2026-11-27 06:42 NEXT main-work/webhook-birth-race fbedd786
+Verified the diagnostic failed in fifty_rounds_of_typed_webhook_delivery at crates/native-webhook/tests/typed_readings.rs:244:9: round 11/50 failed. The underlying loopback connect error reproduces the main fault. Continue the queued candidate 418f2863 and file COMPLETE with its 50-round result.
