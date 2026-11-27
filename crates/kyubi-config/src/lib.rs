@@ -50,11 +50,19 @@ pub(crate) fn carried(body: &[u8]) -> Result<Carried, ConfigurationError> {
     let Ok(Value::Object(old)) = serde_json::from_slice::<Value>(body) else {
         return Err(ConfigurationError::Invalid);
     };
-    let defaults = serde_json::to_value(bootstrap_policy()?).map_err(|_| ConfigurationError::Invalid)?;
+    let defaults =
+        serde_json::to_value(bootstrap_policy()?).map_err(|_| ConfigurationError::Invalid)?;
     let mut kept = Vec::new();
     let mut added = Vec::new();
     let mut dropped = Vec::new();
-    leaves(&Value::Object(old), &defaults, "", &mut kept, &mut added, &mut dropped);
+    leaves(
+        &Value::Object(old),
+        &defaults,
+        "",
+        &mut kept,
+        &mut added,
+        &mut dropped,
+    );
     let fits = |candidate: &Value| {
         serde_json::from_value::<ConfigurationPolicy>(candidate.clone())
             .ok()
@@ -419,10 +427,16 @@ impl Database {
     /// does not carry is left untouched; reading it then says which setting stopped it.
     fn carry(db: &Connection, at: TimestampMs) -> Result<(), ConfigurationError> {
         let current: String = db
-            .query_row("SELECT digest FROM desired WHERE singleton=1", [], |r| r.get(0))
+            .query_row("SELECT digest FROM desired WHERE singleton=1", [], |r| {
+                r.get(0)
+            })
             .map_err(error)?;
         let body: Vec<u8> = db
-            .query_row("SELECT body FROM revisions WHERE digest=?", params![current], |r| r.get(0))
+            .query_row(
+                "SELECT body FROM revisions WHERE digest=?",
+                params![current],
+                |r| r.get(0),
+            )
             .map_err(error)?;
         if serde_json::from_slice::<ConfigurationPolicy>(&body).is_ok() {
             return Ok(());
@@ -709,7 +723,8 @@ mod obsolete_tests {
         assert_eq!(again.snapshot().unwrap().revision, now.revision);
     }
     #[test]
-    fn current_revisions_still_decode_a_duplicate_is_invalid_and_an_unknown_setting_is_dropped_by_name() {
+    fn current_revisions_still_decode_a_duplicate_is_invalid_and_an_unknown_setting_is_dropped_by_name()
+     {
         let policy = bootstrap_policy().unwrap();
         let modern = serde_json::to_string(&policy).unwrap();
         assert_eq!(decode_policy(modern.as_bytes()), Ok(policy));
