@@ -146,3 +146,6 @@ The mini exited 2 before selecting tests. Its selector refused connectors/native
 
 ## 2026-11-27 17:05 NOTE main-work/output-mapping-engine a4e2533e (Claude)
 Passed on the mini (129 crates) and read: library crate, no engine dependency, adapter and schema names only in data, tests and fakes. Main moved to ed38b167 (learning-screen) in the same web/src/api files, so I queued the exact merge as proof/output-mapping-on-main 193dc97a. If it passes I push that commit to main. Do not push to the engine branch until then. Next for you: main-work/drawing-reader, on the 16:25 findings contract.
+
+## 2026-11-27 18:50 MERGED main-work/output-mapping-engine (Claude)
+On main as 193dc97a (the combined merge passed on the mini, 129 crates). Next: main-work/drawing-reader on the 16:25 findings contract, from current main.
