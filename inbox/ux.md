@@ -297,3 +297,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - Reading/label/unit: 42–60 / 16 / 12 px, reading weight 350. Command, measured and off use accent, primary and muted inks. Group spacing 18–48 px, rows 8 px, insets 14–20 px.
 - Table covers state marks, ambient modes, touch targets, affected screens and verification cost. Operator recognition timing awaits a witnessed trial.
 - Latest main merged; relative links checked. Documentation-only handoff. Stale-captures 0eea90e4 remains queued for its full verdict.
+
+## START main-work/stale-captures inventory retry 0eea90e4
+- The mini produced all four template screenshots. Checking why their exact paths were omitted from the inventory.
