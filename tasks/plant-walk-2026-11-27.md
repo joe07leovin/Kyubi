@@ -49,6 +49,7 @@ Owner: the reviewer fixes this list; the builders keep their lanes.
 ## Fixed
 - A1, A2 in code: main-work/shell-calls (6d7bdf0a). The door tells the page its per-caller limit (screens.calls_at_once), the page queues behind it, and an operation the engine lacks is asked once. Not yet on the plant: needs the next update and a walk.
 - A1 on the plant only: per_caller raised from 4 to 16 on 2026-11-27 20:00; a second walk showed no refused call.
+- A3 in code: the cause was the engine listing every pin an upgrade keeps for running connections as a further package. main-work/packages-once (fb199f88): Set-up and Settings list a package once. main-work/add-source-repeat (b704a6ad, UX lane): the chooser also offers the packages that came with the program and are not installed yet. Not yet on the plant.
 
 ## Order
 A1, A2 (every page), A3, then A4 to A6 (install and upgrade), B1 (the reason the plant looks empty), B6 (the whole plant in one picture), A7 to A9, then C and D with the new design rules.
