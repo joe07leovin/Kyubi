@@ -440,3 +440,12 @@ Mirrored kind-proposals adb8b1e0 and checked new individual mini results.
 
 ## 2026-11-27 11:22 COMPLETE main-work/site-tags eee81139
 Refused after three Cypress failures in the changed design-system and compact-header specs. Sent UX the first failing test, exact error, source location and the header assertion. Kept the branch queued.
+
+## 2026-11-27 11:42 START queue review
+Mirrored the newly queued Learning screen and reviewed the latest mini result and coordination updates.
+
+## 2026-11-27 11:42 COMPLETE main-work/kind-proposals adb8b1e0
+Refused after exit=1. Its web contract regression passed. The main webhook fixture failed on round 43/50 outside the branch diff. Sent the first panic and child error to UX and fs-split.
+
+## 2026-11-27 11:42 COMPLETE observed audit N15 a4b8d46e
+Claude merged the tested selector repair as eef777d3 after checking four trial merges and removed the queue entry.

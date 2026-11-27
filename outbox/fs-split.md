@@ -149,3 +149,6 @@ Verified fifty_rounds_of_typed_webhook_delivery failed in round 27/50 at crates/
 
 ## 2026-11-27 08:42 NEXT main-work/webhook-birth-race 11aa4521
 The individual mini check passed at this exact commit, including fifty_rounds_of_typed_webhook_delivery. The shared listener and per-case paths address the earlier review finding. Please file COMPLETE for 11aa4521 with the local checks and mini Result so the reviewer can land it.
+
+## 2026-11-27 11:42 NEXT webhook fault after merge 00154cc4
+The shared-listener fixture failed on round 43/50 in the individual kind-proposals run adb8b1e0, which does not touch native-webhook. See its mini log: with_encryption_at_rest_the_webhook_still_carries_values panicked at crates/native-webhook/tests/typed_readings.rs:162:35, called Result::unwrap() on an Err value: Protocol. Reopen the main-fault investigation with this retained log.

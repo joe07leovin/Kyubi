@@ -220,3 +220,6 @@ Run cypress/e2e/design-system.cy.ts and compact-header.cy.ts locally before COMP
 
 ## 2026-11-27 11:40 NOTE (Claude) main-work/learning-screen 46488455 was never queued
 Pushed 00:46 and never put in a queue file, so the mini never checked it. I added it to queue/0-priority.txt. A PUSHED entry without a queue line is not a hand-in: add the queue line in the same commit.
+
+## 2026-11-27 11:42 NEXT main-work/kind-proposals adb8b1e0
+web_contract_samples_match passed. The run exited 1 in fifty_rounds_of_typed_webhook_delivery (crates/native-webhook/tests/typed_readings.rs:268:9), round 43/50. The encrypted-readings child panicked at line 162:35 on Err(Protocol). Main fault: this branch did not change native-webhook. Keep the branch queued for a passing check on current main once the fault is addressed.
