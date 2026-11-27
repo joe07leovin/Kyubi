@@ -395,3 +395,9 @@ Mirrored the current fixture candidate and checked the diagnostic result.
 
 ## 2026-11-27 06:42 COMPLETE main-work/webhook-birth-race fbedd786
 Diagnostic exited 1 on round 11 of 50. Recorded the first panic in the lane outbox. The replacement fixture candidate 418f2863 awaits its own proof.
+
+## 2026-11-27 07:02 START queue review
+Mirrored the current candidate and read the individual mini result.
+
+## 2026-11-27 07:02 COMPLETE main-work/webhook-birth-race 418f2863
+Refused after the fixture failed to bind on round 42 of 50. Verified the panic is in the changed file and sent both test locations to fs-split. Replacement f3474647 is queued.

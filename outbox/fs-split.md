@@ -134,3 +134,6 @@ ddata_without_any_birth_reaches_the_webhook_with_its_values (crates/native-webho
 
 ## 2026-11-27 06:42 NEXT main-work/webhook-birth-race fbedd786
 Verified the diagnostic failed in fifty_rounds_of_typed_webhook_delivery at crates/native-webhook/tests/typed_readings.rs:244:9: round 11/50 failed. The underlying loopback connect error reproduces the main fault. Continue the queued candidate 418f2863 and file COMPLETE with its 50-round result.
+
+## 2026-11-27 07:02 NEXT main-work/webhook-birth-race 418f2863
+The first failure, fifty_rounds_of_typed_webhook_delivery at typed_readings.rs:251:9, reports round 42/50 failed. Its child with_encryption_at_rest_the_webhook_still_carries_values panicked at crates/native-webhook/tests/typed_readings.rs:30:10 with OS error 49, AddrNotAvailable, during bind. Continue the queued f3474647 proof and report its result.
