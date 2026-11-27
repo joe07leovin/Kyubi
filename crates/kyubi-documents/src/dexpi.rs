@@ -91,6 +91,25 @@ fn geometry(node: &Node, tag: &str, id: &str, findings: &mut Vec<Finding>) {
     }
 }
 
+/// Preserve the document author's attribute names and values at the owning element.
+fn attributes(node: &Node, subject: &str, place: &str, findings: &mut Vec<Finding>) {
+    for group in node
+        .children
+        .iter()
+        .filter(|n| n.local() == "GenericAttributes" && n.namespace == node.namespace)
+    {
+        for child in &group.children {
+            if child.local() == "GenericAttribute"
+                && child.namespace == node.namespace
+                && let (Some(name), Some(value)) = (child.attr("Name"), child.attr("Value"))
+            {
+                let pair = serde_json::json!([name, value]).to_string();
+                findings.push(finding("attribute", subject, &pair, place));
+            }
+        }
+    }
+}
+
 fn walk(
     node: &Node,
     tagged: Option<&str>,
@@ -111,7 +130,9 @@ fn walk(
         } else {
             "machine"
         };
-        findings.push(finding(kind, tag, &class, &format!("{local} {id}")));
+        let place = format!("{local} {id}");
+        findings.push(finding(kind, tag, &class, &place));
+        attributes(node, tag, &place, findings);
         geometry(node, tag, id, findings);
         if let Some(on) = tagged.filter(|_| local != "Equipment") {
             findings.push(finding("on", tag, on, &format!("{local} {id}")));
@@ -156,12 +177,17 @@ fn connections(root: &Node, owner: &BTreeMap<String, String>, findings: &mut Vec
             continue;
         };
         if from != to {
-            let place = format!(
-                "Connection {} -> {}",
+            let endpoints = format!(
+                "{} -> {}",
                 connection.attr("FromID").unwrap_or(""),
                 connection.attr("ToID").unwrap_or("")
             );
+            let place = match connection.attr("ID") {
+                Some(id) => format!("Connection {id} ({endpoints})"),
+                None => format!("Connection {endpoints}"),
+            };
             findings.push(finding("connection", from, to, &place));
+            attributes(connection, from, &place, findings);
         }
     }
     // Instruments associated with an item elsewhere in the file.

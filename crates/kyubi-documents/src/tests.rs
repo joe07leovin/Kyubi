@@ -23,6 +23,41 @@ fn has(findings: &[Finding], kind: &str, subject: &str, value: &str) -> bool {
 }
 
 #[test]
+fn reconstructed_evidence_is_attached_to_its_own_item_or_connection() {
+    let read = read(
+        Kind::Dexpi,
+        &fixture("reconstructed-loop.dexpi.xml"),
+        &settings(),
+    )
+    .unwrap();
+    let pairs = |place: &str| {
+        read.findings
+            .iter()
+            .filter(|f| f.place == place && f.kind == "attribute")
+            .map(|f| serde_json::from_str::<[String; 2]>(&f.value).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let inferred = read
+        .findings
+        .iter()
+        .find(|f| f.kind == "connection" && f.value == "REVIEW-3")
+        .unwrap();
+    assert!(inferred.place.contains("edge-bc"));
+    assert_eq!(
+        pairs(&inferred.place),
+        [
+            ["Status", "inferred"],
+            ["Evidence", "Segment crosses the drawing boundary"]
+        ]
+    );
+    assert!(
+        pairs("Equipment valve-c")
+            .iter()
+            .any(|pair| pair == &["TagStatus", "generated review identifier"])
+    );
+}
+
+#[test]
 fn inline_geometry_stays_with_the_identified_item() {
     let read = read(
         Kind::Dexpi,
