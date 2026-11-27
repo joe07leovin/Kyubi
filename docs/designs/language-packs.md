@@ -170,6 +170,18 @@ accepted it and what the evidence was. Typing and file import stay, as the way o
 This replaces the earlier "no machine translation" line for proposals only: a translated word
 is never written into a pack unaccepted.
 
+## Where it shows (owner agreed 2026-11-27)
+One new tab and two fields; no other screen.
+- Model > Languages: list of languages with coverage on the left (list-detail, as Schemas); on
+  the right the selected language's terms in the Sure / Likely / Unknown groups of Site > Tags,
+  with accept-all, export and import. A site's own words are overrides shown in the same tab.
+- Site > Tags: the source's languages, proposed with their share, confirmed where the naming
+  pattern is confirmed. Part of the in mapping.
+- "What goes into this output": the label language, with the count of labels still missing
+  and a link to the tab. Part of the out mapping.
+In and out stay two mappings, signed separately, built from the same parts; they are not
+combined. No language setting on an adapter.
+
 ## What breaks, and the test for each
 - Load: 20,000 points, two languages active: naming time and memory against today's, stated.
 - Hostile input: oversized label; a word mapping to two ids; mixed scripts in one name; bidi
