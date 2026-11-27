@@ -1,2 +1,1 @@
 proof/fetch-test-server-50
-main-work/second-scada

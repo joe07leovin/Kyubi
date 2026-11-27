@@ -485,3 +485,9 @@ Held after the three-crate pass and filed live proof. The importer's hardcoded 3
 
 ## 2026-11-27 14:22 NOTE main-work/learning-screen b538d9cf
 Verified the final screenshot-bearing head passed 18 affected crates. Awaiting owner comparison.
+
+## 2026-11-27 15:02 START queue review
+Mirrored queued heads and verified the second-SCADA result against current main.
+
+## 2026-11-27 15:02 COMPLETE main-work/second-scada bb1cd61a
+Merged the tested commit as 7e811547 after the three-crate mini pass. The importer now resolves page IDs and sibling artwork from the full manifest directory. Seed verified short and nested directory names with distinct artwork. No manifests changed. Removed the merged queue entry.
