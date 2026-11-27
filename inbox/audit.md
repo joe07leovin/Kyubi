@@ -464,3 +464,9 @@
 - Change: no code, merge or checkpoint change; resume only previously interrupted own-crate runtime, documentation compile-fail controls and architecture. Passed fmt/Clippy are not repeated; old stop logs retained.
 - Tests: one guarded scoped runner now active in the existing target, two jobs/incremental off/Docker disabled, per-second floor stop. No cleanup, ignored/full-workspace check, extra checkout or target.
 - Mini result: exact N19ad304a88 and Storageb2dae012 still pending; queue2/3 unchanged. Next N06 only after this current task; new red mini receipts take priority.
+
+## 2026-11-27 BLOCKED N18 bdf132fe (runtime progressed; storage floor reached again)
+- Finding/resource: delegated recheck found6.019GiB and another Cargo; waited until that Cargo ended, idle pre-build dry-run passed without eviction, then resumed at5.938GiB under the unchanged5GiB guard.
+- Change/checkpoint: no Rust change; local evidence commitbdf132fe preserves sourceff2a2898 and exact completed-target inventory. No branch switch during the resumed build, no deletion/cleanup or repeated fmt/Clippy.
+- Tests: compilation finished4m51s; role60+SQL library40+SQL integrations24 PASS124/124,0 failures/ignored, including catalog/capability and10,000-row replay/readback/refusal. Guard then stopped its own tree at4.990GiB as MySQL conformance began (exit75). Remaining native suites, doc/source-extracted controls and architecture are unverified; never repeat the124 successes on resume.
+- Mini/dependency/next: N18 stays unpushed/unqueued, no COMPLETE. N19ad304a88 and Storageb2dae012 remain the two queued candidates; no new outbox result. More storage headroom is required before remaining checks. Keep the existing six-package feature union/artifact inventory, run only interrupted/unrun targets, then N06 cancellation.
