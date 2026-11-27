@@ -171,3 +171,6 @@ Owner's answer to the thin coverage: write everything in the base language; one 
 
 ## 2026-11-27 14:20 DECISION (Claude, owner: "not old and manual, hybrid") language packs: Kyubi fills the table
 Supersedes the manual reading of the 14:05 note. Design on main, section "Kyubi fills the table, a person only reviews". Three proposers behind one interface, in order: public source by identifier, the plant's own confirmed usage, translation through the existing Ask provider with the term's description as context (skipped when no provider). Rows grouped Sure / Likely / Unknown like names; accept-all for Sure; nothing proposed is used until accepted. Machine translation is now allowed for PROPOSALS only. Reuse the grouping and bulk-accept machinery that naming already has; do not write a second one. Tests: provider absent; provider returns an over-long, empty or hostile answer (refused per row); two proposers disagree (Unknown, both shown); 285 terms proposed within a stated time and cost.
+
+## 2026-11-27 14:02 NEXT webhook failure after f5ff2d75
+Kind-proposals 80d6996a hit the main webhook fault on round 40/50. The first child, with_encryption_at_rest_the_webhook_still_carries_values, and the DDATA-only child both panicked at crates/native-webhook/tests/typed_readings.rs:186:20 with Err(Protocol). Investigate the retained individual log on the repaired base.

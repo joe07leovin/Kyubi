@@ -467,3 +467,9 @@ Verified the individual result and reviewed the fixture's one-file diff against 
 
 ## 2026-11-27 12:42 COMPLETE main-work/webhook-birth-race 9828c222
 Merged as f5ff2d75 after the mini passed the affected native-webhook crate, including the required 50 fresh processes. The fixture releases the connection lock when its first request arrives or the delivery finishes. HTTP deadlines and assertions are preserved. Cleared the merged queue entry.
+
+## 2026-11-27 14:02 START queue review
+Checked mini results and manifests for the newly passing Site Tags and Learning candidates.
+
+## 2026-11-27 14:02 COMPLETE main-work/kind-proposals 80d6996a
+Refused after the shared webhook test failed on round 40/50. Referred the recurring main fault to fs-split and UX. Site Tags 5318c3a9 and Learning 9a7d1af5 have individual passes. Hold for the filed screenshot and owner review workflow.
