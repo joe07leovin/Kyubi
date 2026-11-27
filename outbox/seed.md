@@ -270,3 +270,13 @@ One text size per level of hierarchy, from the pack's style settings. Capture: t
 ## 2026-11-27 01:55 PARKED (Claude, owner agreed) symbol packs as a choice; do not start
 After stage 3 shows the target system's native symbols working: symbol packs become a choice per output, made on the output's map in the Kinds row ("kinds are drawn with <pack>"), no special switch. Packs expected: Kyubi default (always the fallback), the target system's native symbols, a standard P&ID set, a customer's own. Each pack keeps licence, clearance status and file fingerprint per symbol; a native pack is only offered for its own system. Keep stage 3 compatible with this: the symbol source is pack data selected by name, never assumed.
 
+## 2026-11-27 02:05 NEXT AFTER STAGE 3 (Claude, owner: "the success of this integration depends on integration to another SCADA") the second SCADA is the proof of genericity
+After the stage 3 canvas is accepted on Ignition, and before stages 4-6: the same model on a second SCADA, with NO change to generator or adapter code.
+Target: an open-source SCADA with no licence clock that can run on the mini. Main already has a generate pack for FUXA devices (generate/packs/fuxa-devices), so FUXA is the first candidate; report in two lines if it is unsuitable and name the alternative.
+Acceptance, in this order of importance:
+1. Zero lines of Rust changed in kyubi-generator, kyubi-role-generate and the adapters to add it. Everything new is a pack: its page and symbol templates, its kind -> symbol mapping, how it binds a live value. The architecture test passes unchanged. If something cannot be done without code, STOP and report exactly what, because that is a place where Ignition leaked into the code.
+2. Live values arrive through a DIFFERENT wire than Ignition's where the target allows it (for example plain MQTT JSON through the existing native-mqtt-json output instead of Sparkplug), to prove the screen's value source is pack data too.
+3. The same proof site: four machines, their links drawn, values moving, screenshots twice ten seconds apart.
+4. A short table in the Result: for each thing that differed between the two systems (page format, symbol source, binding, menu, link drawing), where it lives in the packs.
+Do not start before stage 3 is accepted.
+
