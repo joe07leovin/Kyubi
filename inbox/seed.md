@@ -246,3 +246,6 @@ Second scan activated the fixes. Fresh Perspective session: visible site, area a
 
 ## START - Stage 2 navigation and detail redo at 395bde4a
 Implement the native navigation tree, model labels, shared tile and expanded detail, then capture the proof home and detail with synthetic telemetry.
+
+## START - Stage 3 proof canvas
+Perspective 3.3.10 on the 8.3.10 mini includes vessel fill, motor/pump/sensor state animators, a valve open/closed animator, and native coordinate pipes. Verified the installed module inventory and the IA 8.3 manual. Use the installed runtime under IA's MSLA; ship project configuration only. Build one process canvas per area from confirmed relations and correct the stage 2 shell faults.
