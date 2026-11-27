@@ -94,7 +94,7 @@ function checkControls(doc: Document) {
     expect(window.getComputedStyle(button).opacity).to.equal('1');
     expect(window.getComputedStyle(selected).color).to.equal(painted('--sel-fg'));
     expect(window.getComputedStyle(selected).backgroundColor).to.equal(painted('--bg-selected'));
-    expect(window.getComputedStyle(selected).borderTopColor).to.equal(painted('--sel-fg'));
+    expect(window.getComputedStyle(selected).borderTopColor).to.equal(painted('--edge-2'));
     field.focus();
     expect(window.getComputedStyle(field).borderTopColor).to.equal(painted('--outline-functional'));
     expect(window.getComputedStyle(field).outlineColor).to.equal(painted('--focus-ring'));
