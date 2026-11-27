@@ -179,3 +179,6 @@ Taking drawing-reader against the shared findings contract. Reviewer reports eng
 
 ## 2026-11-27 17:54 COMPLETE main-work/output-mapping-engine 193dc97a
 Reviewer merged the tested combined commit into main; the mini passed 129 crates. Engine queue entry already removed. Drawing-reader now includes current main and matching plain and compressed synthetic 12-cell fixtures; verified raw DEFLATE, URI decoding and XML equivalence. Seed owns the pending Finding contract.
+
+## 2026-11-27 18:44 BLOCKED main-work/drawing-reader integration
+The 16:25 contract puts item, other_item, status, frame and position in seed's main-work/dexpi-links and calls for drawing-reader integration after that merge. Current main still lacks those fields and origin has no dexpi-links branch. Three synthetic fixtures are ready locally; verified equivalent plain/compressed XML and all six SVG endpoints against their draw.io subjects. Resume reader integration when seed's contract lands.
