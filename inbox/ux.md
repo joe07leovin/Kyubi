@@ -341,3 +341,6 @@ Typecheck and lint passed. Vitest found no related suite. The DOM check passed f
 - 56 px language rows, 14 px labels and 22 px coverage. One toolbar and fixed review columns. Wording becomes a field on Edit. Design notes and cross-screen examples moved to model-languages-notes.html.
 - Type token proposal 51292afd. Main merged, typecheck and lint passed. Vitest found no related suite. Conditional editing and acceptance passed the focused DOM check.
 - Cypress proof 677bb9c5 queued on the mini. The review labels the previous images until the four revised images can be retrieved.
+
+## START Languages polish and NOMOS ground proposal
+Align the controls, show the ground on Languages and sample A, check contrast and inventory engine operations before the build.
