@@ -396,3 +396,9 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Round 26/50: all three children failed connecting to the same loopback receiver with OS error 49, AddrNotAvailable. This identifies client TCP address allocation as the failed operation. The retained log does not establish system-wide port exhaustion.
 - Testing a bounded fixture: three cold-open cases remain; the 50-round proof reuses three independent HTTP sessions against one receiver and checks all bodies in every round. This changes the repeated cold-start coverage. No timeout increase or retry.
 - Following the owner's 16:05 correction, adapters/tia-export-profile is pending after language-packs. Language work remains open.
+
+## 2026-11-27 PUSHED main-work/language-packs 00636461
+- Published the measured source table and per-term match inventory. Identifier links cover 63/285 German and 60/285 Portuguese terms. A further 123 and 120 respectively have only name candidates to review. The uncovered counts are 99 and 105. A spelling match can be the wrong plant sense; none of these name candidates is accepted.
+- Measured the EU TBX dumps, English Wiktionary translation sections, Wikidata external identifiers and title candidates, pinned RDF sources, FreeDict and FUXA locales. Excluded restricted sources from the totals. The research commit is queued on the mini. Engine work stays open.
+- QUESTION for the glossary profile: can the OT engineer provide a minimal shareable EPLAN dictionary text export containing only invented terms? The vendor documents ETD and Unicode TSV. A real export would verify headers and encoding independently of the generic CSV/TMX samples.
+- The 15:42 webhook instruction is incorporated. The candidate now retains 50 fresh child processes, runtimes and native HTTP clients. One parent listener receives the batches for all rounds. The session-reuse experiment will not be offered as cold-start proof.
