@@ -1,0 +1,10 @@
+# Which layout field carries each central part a contract line names (docs/designs/output-mapping.md).
+# A line `part -> container.column` renames the column carrying that part; a central part with no
+# line is not written. Fields not listed here (evidence, log, position, kind, ...) always stay:
+# they are the sealed evidence, not model parts.
+site = ["site"]
+signal = ["point"]
+value = ["floating_value", "value"]
+unit = ["unit"]
+quality = ["quality"]
+time = ["source_time"]

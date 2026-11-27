@@ -234,3 +234,59 @@ async fn a_missing_context_topic_fails_the_batch_at_once_and_sends_nothing() {
     );
     backend.close().await.unwrap();
 }
+
+/// Will send: the records the delivery encodes, newest first, nothing produced; a sealed record
+/// is shown by its size and first bytes, a context message as its JSON.
+#[tokio::test]
+async fn a_preview_shows_the_encoded_records_and_produces_nothing() {
+    let stream = kyubi_sink_context::publication::Layout::load("layout.toml")
+        .unwrap()
+        .stream;
+    let cluster = MockCluster::new(1).unwrap();
+    cluster.create_topic("evidence", 1, 1).unwrap();
+    cluster.create_topic(&stream, 1, 1).unwrap();
+    let declaration = declaration().unwrap();
+    let mut settings = SetupDraft {
+        adapter: declaration.id,
+        values: declaration
+            .fields
+            .iter()
+            .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
+            .collect(),
+    };
+    settings.values.extend([
+        ("brokers".into(), cluster.bootstrap_servers()),
+        ("topic".into(), "evidence".into()),
+        ("security_protocol".into(), "plaintext".into()),
+    ]);
+    let mut backend = Producer::new(policy().unwrap());
+    backend
+        .open(sample_log(), settings, vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    let evidence = kyubi_context_contract::testing::evidence();
+    let records = backend.records(&evidence).unwrap();
+    let limit = std::num::NonZeroUsize::new(2).unwrap();
+    let (items, more) = backend
+        .preview(evidence.clone(), vec![], limit)
+        .await
+        .unwrap();
+    assert_eq!(items.len(), 2.min(records.len()));
+    assert_eq!(items.len() as u64 + more, records.len() as u64);
+    let (all, _) = backend
+        .preview(evidence, vec![], std::num::NonZeroUsize::new(64).unwrap())
+        .await
+        .unwrap();
+    for (item, (topic, _, bytes)) in all.iter().zip(records.iter().rev()) {
+        assert_eq!(item.place, format!("topic {topic}"));
+        let text: String = item.pieces.iter().map(|p| p.text.as_str()).collect();
+        if topic == "evidence" {
+            assert!(text.contains(&format!("{} bytes: ", bytes.len())), "{text}");
+        } else {
+            assert!(text.contains('{'), "{text}");
+        }
+    }
+    assert!(all.iter().any(|i| i.place == format!("topic {stream}")));
+    assert_eq!(backend.producer.as_ref().unwrap().in_flight_count(), 0);
+    backend.close().await.unwrap();
+}

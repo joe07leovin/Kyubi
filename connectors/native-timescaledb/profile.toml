@@ -41,6 +41,15 @@ context_reference = ", FOREIGN KEY ({columns}) REFERENCES {target} ({target_colu
 context_kind_view = "CREATE OR REPLACE VIEW {view} AS SELECT * FROM {current_table} WHERE {column}={kind}"
 # The readings' FOREIGN KEY to the point register (proven on a TimescaleDB 2.17 hypertable: added
 # NOT VALID to a table holding readings; new readings checked in every chunk).
+# Readable table names from a signed contract: renamed keeping every row, never dropped; words a
+# table may not be called (https://www.postgresql.org/docs/16/sql-keywords-appendix.html, reserved).
+rename_table = "ALTER TABLE {from} RENAME TO {to}"
+reserved_words = ["all","analyse","analyze","and","any","array","as","asc","asymmetric","both","case","cast","check","collate","column","constraint","create","current_catalog","current_date","current_role","current_time","current_timestamp","current_user","default","deferrable","desc","distinct","do","else","end","except","false","fetch","for","foreign","from","grant","group","having","in","initially","intersect","into","lateral","leading","limit","localtime","localtimestamp","not","null","offset","on","only","or","order","placing","primary","references","returning","select","session_user","some","symmetric","system_user","table","then","to","trailing","true","union","unique","user","using","variadic","when","where","window","with"]
+# History tables' FOREIGN KEYs to their identity tables (a signed contract's `<entity>.ids`): added
+# without checking rows already there, then checked once none breaks them.
+context_history_reference = ["DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '{name}') THEN ALTER TABLE {table} ADD CONSTRAINT {name} FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns}) NOT VALID; END IF; END $$"]
+context_history_reference_exists = "SELECT COUNT(*) FROM pg_constraint WHERE conname = '{name}'"
+context_history_validate = ["ALTER TABLE {table} VALIDATE CONSTRAINT {name}"]
 context_readings_reference = ["DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '{name}') THEN ALTER TABLE {readings} ADD CONSTRAINT {name} FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns}) NOT VALID; END IF; END $$"]
 prepare = ["SET standard_conforming_strings=on", "SET synchronous_commit=on", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(log_id,position))", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, partition_time_ms BIGINT NOT NULL, PRIMARY KEY(partition_time_ms,{keys}))", "SELECT create_hypertable('{readings}','partition_time_ms',chunk_time_interval=>86400000,if_not_exists=>true)"]
 put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON CONFLICT (log_id,position) DO NOTHING", "INSERT INTO {readings} ({columns},partition_time_ms) VALUES ({values},{partition_ms}) ON CONFLICT (partition_time_ms,{keys}) DO NOTHING"]

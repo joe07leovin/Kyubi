@@ -118,6 +118,8 @@ pub(crate) fn items(at_ms: i64) -> Vec<Item> {
                     unit: Some(unit.to_owned()),
                     placed: false,
                     place: Vec::new(),
+                    guessed: Vec::new(),
+                    held: None,
                     cells: Vec::new(),
                     why: String::new(),
                     confidence: None,
@@ -162,6 +164,18 @@ pub(crate) fn items(at_ms: i64) -> Vec<Item> {
                 .filter(|p| !p.is_empty())
                 .map(str::to_owned)
                 .collect(),
+            held: None,
+            // A guess of every level is known level by level; a shorter one is not.
+            guessed: Some(place.split(" › ").collect::<Vec<_>>())
+                .filter(|p| p.len() == LEVELS.len())
+                .map(|p| {
+                    LEVELS
+                        .iter()
+                        .zip(p)
+                        .map(|((l, _), v)| ((*l).to_owned(), v.to_owned()))
+                        .collect()
+                })
+                .unwrap_or_default(),
             why: why.into(),
             confidence,
             last: (!value.is_empty()).then(|| format!("{value} {unit}").trim().to_owned()),
@@ -455,5 +469,158 @@ mod tests {
             plant.look(&query, budget),
             Err(Error::Refused(kyubi_engine_api::Reason::PatternInvalid))
         );
+    }
+}
+
+/// The simulator's inbound contract walk through its own ports (what a browser walk does):
+/// look, review, apply, look again.
+#[cfg(test)]
+mod source_contract_walk {
+    #![allow(clippy::unwrap_used)]
+    use crate::fake_plant::{Plant, PlantSettings};
+    use kyubi_engine_api::*;
+    use std::num::{NonZeroU64, NonZeroUsize};
+
+    fn plant() -> Plant {
+        Plant::new(PlantSettings {
+            at_ms: 1_800_000_000_000,
+            refresh_ms: NonZeroU64::new(1000).unwrap(),
+            page_items: NonZeroUsize::new(100).unwrap(),
+            stale_after_ms: NonZeroU64::new(60_000).unwrap(),
+            change_wait_ms: NonZeroU64::new(1000).unwrap(),
+            card_values: NonZeroUsize::new(12).unwrap(),
+            review_ms: NonZeroU64::new(60_000).unwrap(),
+            unsure_tags: NonZeroUsize::new(8).unwrap(),
+            jobs: NonZeroUsize::new(16).unwrap(),
+            cell_bytes: NonZeroUsize::new(256).unwrap(),
+        })
+    }
+
+    fn budget() -> ReadBudget {
+        ReadBudget {
+            items: NonZeroUsize::new(256).unwrap(),
+            bytes: NonZeroUsize::new(1 << 20).unwrap(),
+        }
+    }
+
+    fn sources(plant: &Plant) -> SourceContractsView {
+        match plant
+            .look(&LookQuery::SourceContracts {}, budget())
+            .unwrap()
+        {
+            LookReply::SourceContracts(v) => v,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn change(plant: &Plant, edit: SetupEdit) -> Progress {
+        let caller = Caller {
+            person: Some(Name::new("tester").unwrap()),
+            role: None,
+        };
+        let LookReply::SetupDraft(draft) = plant.look(&LookQuery::SetupDraft {}, budget()).unwrap()
+        else {
+            panic!()
+        };
+        let ReviewResult::Ready(review) = plant
+            .setup_review(
+                &caller,
+                &SetupChange {
+                    resource: SetupResource::Draft,
+                    candidate: Artifact {
+                        id: Name::new("setup-draft").unwrap(),
+                        digest: draft.view,
+                    },
+                    edit: Some(edit),
+                },
+            )
+            .unwrap()
+        else {
+            panic!("immediate")
+        };
+        let job = plant
+            .setup_apply(
+                &caller,
+                &Apply {
+                    digest: review.digest,
+                    approvals: vec![],
+                },
+            )
+            .unwrap();
+        plant.progress(&caller, &job).unwrap()
+    }
+
+    #[test]
+    fn a_person_signs_the_proposal_and_changes_a_line_through_the_simulators_ports() {
+        let plant = plant();
+        let first = sources(&plant);
+        let plc = &first.sources[0];
+        let digest = plc.proposal.as_ref().unwrap().digest.clone();
+        let source = plc.source.clone();
+        let done = change(
+            &plant,
+            SetupEdit::SourceContractProposal {
+                source: source.clone(),
+                digest: digest.clone(),
+            },
+        );
+        assert!(matches!(done, Progress::Complete { .. }), "{done:?}");
+        assert_eq!(
+            sources(&plant).sources[0].contract.as_ref().unwrap().cite,
+            format!("{source}@1")
+        );
+        // The same proposal again: it was signed, it is no longer shown; refused, nothing changes.
+        let again = change(
+            &plant,
+            SetupEdit::SourceContractProposal {
+                source: source.clone(),
+                digest,
+            },
+        );
+        assert!(matches!(again, Progress::Failed { .. }), "{again:?}");
+        let line = change(
+            &plant,
+            SetupEdit::SourceContractLine {
+                source: source.clone(),
+                field: "signal".into(),
+                part: None,
+            },
+        );
+        assert!(matches!(line, Progress::Complete { .. }));
+        let after = sources(&plant);
+        assert_eq!(
+            after.sources[0].contract.as_ref().unwrap().cite,
+            format!("{source}@2")
+        );
+        // The Sparkplug-shaped source still shows its broken tags; it was not touched.
+        assert_eq!(after.sources[1].broken_total, 2);
+        // Moving the Sparkplug source's machine from the device to the edge node is one change:
+        // both lines, one version; half of it (a part from two fields) is refused, nothing changes.
+        let sp = after.sources[1].source.clone();
+        let line = |field: &str, part: Option<&str>| kyubi_engine_api::LineChange {
+            field: field.into(),
+            part: part.map(str::to_owned),
+        };
+        let half = change(
+            &plant,
+            SetupEdit::SourceContractLines {
+                source: sp.clone(),
+                lines: vec![line("edge_node", Some("machine"))],
+            },
+        );
+        assert!(matches!(half, Progress::Failed { .. }), "{half:?}");
+        let moved = change(
+            &plant,
+            SetupEdit::SourceContractLines {
+                source: sp.clone(),
+                lines: vec![line("edge_node", Some("machine")), line("device", None)],
+            },
+        );
+        assert!(matches!(moved, Progress::Complete { .. }), "{moved:?}");
+        let now = sources(&plant);
+        let one = &now.sources[1];
+        assert_eq!(one.contract.as_ref().unwrap().cite, format!("{sp}@2"));
+        let machine = one.rows.iter().find(|r| r.part == "machine").unwrap();
+        assert_eq!(machine.field.as_deref(), Some("edge_node"));
     }
 }
