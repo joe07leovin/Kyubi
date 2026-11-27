@@ -102,6 +102,51 @@ pub fn proposed(
         .collect()
 }
 
+/// Position findings in the drawing whose own source ID occurs in the paired model.
+pub struct DrawingPositions<'a> {
+    /// Matched drawing findings, in source order.
+    pub resolved: Vec<&'a crate::Finding>,
+    /// Unmatched or ambiguous drawing findings, including ones without a source ID.
+    pub unresolved: Vec<&'a crate::Finding>,
+}
+
+/// Resolve positions only across an explicit sealed filing link between these versions.
+pub fn drawing_positions<'a>(model: &Kept, drawing: &'a Kept) -> Option<DrawingPositions<'a>> {
+    if model.version == drawing.version
+        || !(drawing
+            .links
+            .contains(&format!("document:{}", model.version))
+            || model
+                .links
+                .contains(&format!("document:{}", drawing.version)))
+    {
+        return None;
+    }
+    let mut items = BTreeSet::new();
+    let mut ambiguous = BTreeSet::new();
+    for finding in &model.findings {
+        if matches!(finding.kind.as_str(), "machine" | "instrument")
+            && let Some(id) = finding.item.as_deref().filter(|id| !id.is_empty())
+            && !items.insert(id)
+        {
+            ambiguous.insert(id);
+        }
+    }
+    let (resolved, unresolved) = drawing
+        .findings
+        .iter()
+        .filter(|f| f.kind == "position")
+        .partition(|f| {
+            f.item
+                .as_deref()
+                .is_some_and(|id| items.contains(id) && !ambiguous.contains(id))
+        });
+    Some(DrawingPositions {
+        resolved,
+        unresolved,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +178,31 @@ mod tests {
             decision: None,
             links: vec![],
         }
+    }
+
+    #[test]
+    fn drawing_ids_require_the_specific_confirmed_pair() {
+        let mut model = kept("model.xml", Kind::Dexpi, &["same tag", "same tag"]);
+        model.findings[0].item = Some("A".into());
+        model.findings[1].item = Some("B".into());
+        let mut drawing = kept("plan", Kind::Pid, &["same tag", "same tag"]);
+        drawing.version = "cd".repeat(32);
+        for (f, id) in drawing.findings.iter_mut().zip(["B", "unknown"]) {
+            f.kind = "position".into();
+            f.item = Some(id.into());
+        }
+        assert!(drawing_positions(&model, &drawing).is_none());
+        drawing.links.push(format!("document:{}", model.version));
+        let joined = drawing_positions(&model, &drawing).expect("paired versions");
+        assert_eq!(joined.resolved, vec![&drawing.findings[0]]);
+        assert_eq!(joined.unresolved, vec![&drawing.findings[1]]);
+        model.findings[0].item = Some("B".into());
+        assert!(
+            drawing_positions(&model, &drawing)
+                .expect("paired versions")
+                .resolved
+                .is_empty()
+        );
     }
 
     fn targets() -> Vec<(String, String)> {

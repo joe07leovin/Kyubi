@@ -862,7 +862,7 @@ impl DocumentSide {
         if let Some(from) = &file.from
             && let Ok(mut shared) = self.shared.write()
         {
-            shared.hints.insert(file.name.clone(), from.clone());
+            shared.hints.insert(version.clone(), from.clone());
         }
         Ok(api::DocumentUploaded {
             version,
@@ -1086,8 +1086,19 @@ impl DocumentSide {
     /// Where a kept version is proposed to be filed, among the model's `targets`.
     fn proposal(shared: &Shared, version: &str, targets: &[(String, String)]) -> Vec<String> {
         shared.documents.get(version).map_or_else(Vec::new, |kept| {
-            let from = shared.hints.get(&kept.name).map(String::as_str);
-            kyubi_documents::filing::proposed(kept, targets, from, shared.proposed)
+            let from = shared.hints.get(version).map(String::as_str);
+            let mut links = kyubi_documents::filing::proposed(kept, targets, from, shared.proposed);
+            if let Some((target, key)) =
+                from.and_then(|key| key.strip_prefix("document:").map(|target| (target, key)))
+                && target != version
+                && shared.documents.get(target).is_some()
+                && !kept.links.iter().any(|link| link == key)
+                && shared.proposed > 0
+            {
+                links.truncate(shared.proposed - 1);
+                links.insert(0, key.to_owned());
+            }
+            links
         })
     }
 
