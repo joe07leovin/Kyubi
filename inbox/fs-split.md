@@ -237,3 +237,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Live evaluation reads the selected active version from the local rule book. An imported definition remains a proposal until approved locally. A changed supplier binding leaves the approved version active pending separate approval.
 - Includes origin/main e922d460. Windows formatting and locked all-target Clippy passed for the three changed crates. Local tests passed: 12 central role, 60 rules role, 14 rule-language contracts and all 59 architecture tests. Zero failures or skips. The original nothing_runs_from_a_repo_file_without_a_local_approval guard passed without an exemption.
 - Queued on the mini. The affected run for 90897484 is pending. The rename remains held for the audit lane.
+
+## 2026-11-27 01:26 Mini train main-work/hashi-cross-site-rule 90897484
+- AFFECTED RUN FAILED: base origin/main, 128 crates, head da64ff2c
+- The local approval architecture guard and cross-site binding approval regression both passed. Generator tests overview_keeps_each_machines_own_members_units_and_range and perspective_stages_each_kind_with_its_instances_and_live_read_only_members panicked at crates/kyubi-generator/tests/packs.rs:696:10 and :786:63. Web tests failed in keyboard.test.tsx, states.test.tsx and load.test.tsx.
+- This run combined three branches. The generator and web files are outside the Hashi diff. Keeping the candidate queued for an individual result.
