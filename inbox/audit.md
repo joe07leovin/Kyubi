@@ -251,3 +251,9 @@
 
 ## 2026-11-27 START N15 independent proof refresh (held)
 - Refresh existing N15 onto current main and run only its focused Python selector/package-chart tests. Recheck actual mini excerpts and five-real-diff comparison in Result. No Cargo build, new feature work or third queued branch. Hold submission behind N13 runtime qualification unless reviewer directs otherwise.
+
+## 2026-11-27 START N15 proof refreshed and pushed — held behind N13
+- main-work/audit-n15 427cb5d0 integrates current main e922d460 cleanly. Focused Python 3.13 selector/package-chart suite PASS: Ran 20 tests in 215.590s / OK / exit 0. Actual pre-fix controls confirm the four old ownership misses and staged+committed rename omission. No Rust build or unrelated test run.
+- Result retains the requested exact mini test log excerpts (8ed03607, tested merge 918812b5) and five-real-diff old/new check-selection table. Explicitly distinguishes prior mini proof from the fresh rename candidate. Source/test code unchanged in this refresh; only main integration and honest Result added.
+- Held, not COMPLETE or newly queued, preserving requested N13-first order. N13 8147b0a6 is pushed with current-main integration and green ten-crate fmt/Clippy; required local runtime proof remains BLOCKED by disk (2.06 GiB when assessed; later 1.23 GiB, policy needs 5 GiB warm). Cache dry run cannot recover enough; no files deleted.
+- Queue contains only qualified reviewer-held N17 4963a170; below the two-slot cap. N16/N19/N18/identity existing candidates stay held. N06 cancellation and advisories unstarted until preceding work can qualify. Need storage restored or coordinator direction for the new local-test requirement; no COMPLETE claim fabricated.
