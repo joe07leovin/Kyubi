@@ -12,6 +12,7 @@ pub mod annotation;
 pub mod answer;
 pub mod datasheet;
 pub mod dexpi;
+pub mod drawing;
 pub mod filing;
 pub mod index;
 pub mod logbook;

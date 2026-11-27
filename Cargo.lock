@@ -2744,6 +2744,7 @@ name = "kyubi-documents"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "calamine",
  "flate2",
  "kyubi-ask",
@@ -2753,6 +2754,7 @@ dependencies = [
  "kyubi-profiler",
  "kyubi-register-map",
  "kyubi-security",
+ "percent-encoding",
  "regex",
  "rust_xlsxwriter",
  "serde",
