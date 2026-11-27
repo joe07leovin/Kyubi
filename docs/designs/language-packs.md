@@ -152,6 +152,24 @@ words, and later whole sentences) with its id, the base-language text and the tr
 - A site's table overrides the pack's; a confirmed site row can be promoted to the pack like
   any site concept.
 
+## Kyubi fills the table, a person only reviews (owner 2026-11-27: hybrid, not manual)
+The table is never an empty form. Every row arrives with a proposal and its reason, from three
+proposers that run in this order and are plugged in the same way (a new proposer is a pack or a
+provider, not a code change):
+1. Public source: a label found by a shared identifier. Evidence: the source and its id.
+2. The plant itself: a word seen in this site's tag names or documents where the tag is already
+   confirmed as that concept (the plant's own usage, the strongest evidence for that site).
+3. Translation through the Ask provider, given the term's description, its kind and two
+   neighbouring terms as context, so "level" is the filling level and not a floor. Evidence:
+   "translated", with the provider named. With no provider (offline site) this step is skipped.
+Rows are grouped like names are today: Sure (two proposers agree, or a source by identifier),
+Likely (one proposer), Unknown (none, or proposers disagree: both shown). One action accepts
+all Sure rows; Likely rows are read and accepted as a group; only Unknown rows are typed.
+Nothing proposed is used for naming or labels until accepted; an accepted row records who
+accepted it and what the evidence was. Typing and file import stay, as the way out, not the way in.
+This replaces the earlier "no machine translation" line for proposals only: a translated word
+is never written into a pack unaccepted.
+
 ## What breaks, and the test for each
 - Load: 20,000 points, two languages active: naming time and memory against today's, stated.
 - Hostile input: oversized label; a word mapping to two ids; mixed scripts in one name; bidi
