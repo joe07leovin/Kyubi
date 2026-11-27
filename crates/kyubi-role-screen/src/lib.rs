@@ -1,9 +1,10 @@
-//! The screen role: the web front door and its pages, a service `kyubi run` starts beside
-//! collection when the settings ask for one. Built on the base's role port, the shared front
-//! door and engine API libraries, and the base's own views of the log, mapping and model.
+//! Site read/command ports and the optional HTTP front door. `run` registers independent
+//! backend and HTTP services: document/read/learning progress never depends on HTTP's bind,
+//! enabled flag or restart. Built on the base's role lifecycle and the existing engines.
 
 mod ask_drafts;
 mod ask_setup;
+mod backend;
 mod first_run;
 mod front_door;
 mod front_door_ask;
@@ -39,7 +40,8 @@ impl Role for Screen {
         "screen"
     }
     fn services(&self) -> Vec<Arc<dyn Service>> {
-        vec![Arc::new(Door)]
+        let backend = backend::Backend::new(kyubi_collector::log_view::now);
+        vec![Arc::new(backend.clone()), Arc::new(Door { backend })]
     }
     fn commands(&self) -> Vec<Box<dyn Commands>> {
         vec![Box::new(Group::new(first_run::run).behaviour(|_| {
@@ -52,7 +54,9 @@ impl Role for Screen {
 }
 
 /// The web front door, as a service of `run`.
-struct Door;
+struct Door {
+    backend: backend::Backend,
+}
 
 impl Service for Door {
     fn name(&self) -> &str {
@@ -65,6 +69,7 @@ impl Service for Door {
                 config: context.config.clone(),
                 credentials: context.credentials.clone(),
                 context: context.clone(),
+                backend: self.backend.clone(),
             }) as Box<dyn Start>
         }))
     }
@@ -76,12 +81,14 @@ struct Prepared {
     credentials: Arc<dyn CredentialProvider>,
     /// The role context: the roles' ports and the site's log handles.
     context: Context,
+    /// Only attaches to the independently owned site service; never starts computation.
+    backend: backend::Backend,
 }
 
 impl Start for Prepared {
     fn start(self: Box<Self>, stop: CancellationToken) -> BoxFuture<BoxFuture<()>> {
         Box::pin(async move {
-            let ports = front_door::Ports::start(&self.context, kyubi_collector::log_view::now)?;
+            let ports = self.backend.ports(&self.config)?;
             // The first-run wizard and password sign-in, when the settings name an admin role.
             let wizard = self
                 .settings
