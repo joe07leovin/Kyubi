@@ -451,3 +451,6 @@ Queued on the mini. Ten importer tests passed locally. The seed check now compar
 
 ## START main-work/language-packs (core IDs in dictionary entries)
 Carry the published IDs into canonical dictionary entries and their runtime projection while preserving legacy names and packs.
+
+## BLOCKED main-work/language-packs (local Rust checks for dictionary ID lookup)
+The working copy now loads optional permanent IDs, checks ownership across layers and resolves each selected ID and qualified legacy name in either direction. All 285 IDs match between the registry, canonical JSON and runtime TOML. Ten seed and four sector checks passed. The pre-build cache check refused while another Cargo run was active. Resume local Rust checks when the laptop is idle before pushing this slice. The earlier registry validation tip 9e9b1992 remains separately queued.
