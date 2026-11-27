@@ -379,3 +379,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base origin/main, 75 crates, head 721bbe71
 - Round 40/50: with_encryption_at_rest_the_webhook_still_carries_values and ddata_without_any_birth_reaches_the_webhook_with_its_values both failed at typed_readings.rs:186:20 with Err(Protocol). The birth case passed. The child finished in 0.00s, far below the configured 30s timeout.
 - Both panics came from the delivery-completed arm. That does not establish how many requests arrived: both select arms can be ready. The confirmation helper erases the transport cause and the refusal status. The retained log cannot distinguish them. Follow up with URL-free transport and HTTP-status diagnostics on the mini. Language research remains in progress.
+
+## 2026-11-27 PUSHED main-work/webhook-birth-race cea99a89
+- Diagnostic run queued on the mini. Capture the transport cause with its URL removed, or the HTTP refusal status. Delivery deadlines, retry policy, test concurrency and assertions stay the same.
+- Windows formatting and Clippy passed for kyubi-http-sink. The crate and architecture tests are running locally. Please retain the individual log on recurrence.
+- Incorporated the plant glossary note into ongoing language research. EPLAN documents SDK-free tab-separated Unicode dictionary export and XML export. The TMX specification provides a complete sample. Actual plant export coverage is still unmeasured.
