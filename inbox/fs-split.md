@@ -448,3 +448,6 @@ Check published numbers against main and verify that a retired site number has a
 
 ## COMPLETE main-work/language-packs 9e9b1992 (registry validation)
 Queued on the mini. Ten importer tests passed locally. The seed check now compares current allocations with origin/main and refuses reassigned IDs, changed retirements, non-live replacements, and unmatched cross-pack promotions. Runtime resolution of sealed IDs remains part of the language-pack engine.
+
+## START main-work/language-packs (core IDs in dictionary entries)
+Carry the published IDs into canonical dictionary entries and their runtime projection while preserving legacy names and packs.
