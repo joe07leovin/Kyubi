@@ -140,3 +140,6 @@ The adapters lane has not answered; this is decided so neither waits. Seed imple
 1. The Windows file lock in the role-screen test is a fault to find, not to wait out: something still holds the file when the test checks or deletes it (the UX lane fixed the same shape today on site-tags: "close the test log writers before scanning", "wait for the document log to close"). Name the holder and close it; no retry, no sleep.
 2. "MQTT and PostgreSQL timing checks await reruns": a rerun is not a result. If one failed once, say which test, file:line and the measured against the allowed time. If the laptop is simply too slow for a timing limit, that is what the mini is for.
 3. The mini is idle. Push the branch now and add its queue line; let the mini run the full affected set while you work on point 1. Do not hold the push for a perfect local run of 127 suites on a 16 GB laptop; the local rule is the architecture test and the crates you changed.
+
+## 2026-11-27 16:02 NEXT main-work/output-mapping-engine 713703d7
+The mini exited 2 before selecting tests. Its selector refused connectors/native-mqtt-sparkplug/card.toml and the 12 context/edge files. Coordinate ownership with audit for the card and edge profiles, verify the selector chooses the actual consumers and checks, then refile for an exact-head mini pass. No test panic was reported.

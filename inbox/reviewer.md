@@ -506,3 +506,9 @@ Mirrored queued branches and inspected the individual diagnostic log and changed
 
 ## 2026-11-27 15:42 COMPLETE main-work/webhook-birth-race da2820a7
 Refused after exit=1. The diagnostics identified TCP connect error 49 in all three children on round 26. The failing native-webhook fixture is unchanged on this branch. Recorded the main fault and first panic in the lane outbox; no evidence establishes system-wide exhaustion.
+
+## 2026-11-27 16:02 START queue review
+Mirrored the updated Learning candidate and read the output-mapping engine result and mini log.
+
+## 2026-11-27 16:02 COMPLETE main-work/output-mapping-engine 713703d7
+Held at exit=2. The selector refused the Sparkplug card and context/edge inputs before tests ran. Sent the refusal and requested ownership check to adapters.
