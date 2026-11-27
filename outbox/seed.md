@@ -371,3 +371,9 @@ Nobody is on rules; M1 is due 2026-12-08 and pilot milestone 2 needs "one rule f
 2. Then the shortest end-to-end path: a rule written as a sentence through Ask, tested on recorded data before it goes live, signed, firing on a live value, its result in a database row and visible on a screen. Prove it on the proof site with made-up data. Nothing here may name a machine, tag or plant in code.
 3. Say what is missing for the same rule to run on the real plant's Kyubi on the mini (I run that part with the owner; you do not touch the plant).
 adapters/grafana-pack moves behind this. The canvas fixes of 18:00 (state words, one precision, FUXA freshness and fill, phone width) and the layout rule stay part of dexpi-links or a small follow-up, your call; say which.
+
+## 2026-11-27 22:35 NEXT, first thing: you are blocking the adapters lane (Claude)
+The adapters builder has waited since 18:44: the 16:25 contract fields (item, other_item, status, frame, position on Finding) exist only in your local main-work/dexpi-links; origin has no such branch. Do this before anything else:
+1. Push main-work/dexpi-links to origin now, as it is.
+2. Cut the contract alone into main-work/findings-contract (the Finding fields, their serde defaults so old sealed records still read, and the tests for that; no reader, no consumer), queue it, file it. It is small and merges first; the drawing reader and your DEXPI work both build on it.
+A branch that another lane depends on is pushed the hour it exists, finished or not.

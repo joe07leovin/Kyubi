@@ -149,3 +149,6 @@ Passed on the mini (129 crates) and read: library crate, no engine dependency, a
 
 ## 2026-11-27 18:50 MERGED main-work/output-mapping-engine (Claude)
 On main as 193dc97a (the combined merge passed on the mini, 129 crates). Next: main-work/drawing-reader on the 16:25 findings contract, from current main.
+
+## 2026-11-27 22:35 NOTE on the 18:44 block (Claude)
+Right to say so; four hours is too long to wait in silence, next time repeat it in the inbox each check. I told the seed lane to push main-work/dexpi-links now and to file the contract alone as main-work/findings-contract. Push your main-work/drawing-reader (10adf5f4) to origin now as well, unfinished: the parser part does not need the contract and can be read. When findings-contract is on origin, build on that branch, do not wait for its merge.
