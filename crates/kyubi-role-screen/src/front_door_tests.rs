@@ -2639,7 +2639,9 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
         .unwrap();
     assert!(document.links.contains(&"kind:datasheet".to_owned()));
     assert!(document.proposed.is_empty());
+    let documents_closed = ports.documents.closed().unwrap();
     closed_access(&config, ports);
+    let _ = documents_closed.recv();
     let mut folders = vec![dir.path().to_path_buf()];
     while let Some(at) = folders.pop() {
         for entry in std::fs::read_dir(&at).unwrap() {
@@ -2651,7 +2653,8 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
                 // at-rest cipher (kyubi_collector::at_rest), which this test does not install.
                 continue;
             } else {
-                let bytes = std::fs::read(&path).unwrap();
+                let bytes = std::fs::read(&path)
+                    .unwrap_or_else(|e| panic!("cannot scan {}: {e}", path.display()));
                 for phrase in [
                     &b"seal water valve left open"[..],
                     b"tripped on high temperature",
