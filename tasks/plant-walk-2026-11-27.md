@@ -52,3 +52,8 @@ Owner: the reviewer fixes this list; the builders keep their lanes.
 
 ## Order
 A1, A2 (every page), A3, then A4 to A6 (install and upgrade), B1 (the reason the plant looks empty), B6 (the whole plant in one picture), A7 to A9, then C and D with the new design rules.
+
+## Asked during the walk (not defects; the reviewer builds them after B1 and B6)
+| # | What | State today | To do |
+|---|---|---|---|
+| G1 | Owner: why not "may have when", "may not have when", "can have when", "cannot have when", "will have"? | The meanings exist, the words do not. Verbs are a table in the dictionary's `[grammar]` (text -> action: required, usual, allowed, forbidden, exclusive, parent, part). One condition word, "if it has", and a condition can only test that a part or measure is present. | (1) Data only: add the words as further texts of the existing actions (may have = allowed, cannot have / may not have = forbidden, will have = required), with a test that two texts of one action read the same. (2) Small code: the condition word becomes a list ("if it has", "when it has"). (3) New form, owner to confirm the meaning: "when <state>" as a condition on the machine's operating state ("pump must have flow when running"), checked against live state; today no sentence can say that. |
