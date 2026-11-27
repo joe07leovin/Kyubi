@@ -24,6 +24,11 @@ pub trait Copies: Send {
         log: &LogId,
         envelopes: Vec<Envelope>,
     ) -> Result<ImportReceipt, Error>;
+    /// Observe the currently owned stores without appending or repairing evidence.
+    ///
+    /// # Errors
+    /// Refuses unavailable, corrupt, poisoned or capacity-exhausted copy storage.
+    async fn health(&mut self, reserve_bytes: u64) -> Result<(), Error>;
     /// Close owned copies durably.
     ///
     /// # Errors
@@ -130,6 +135,41 @@ impl Copies for WalCopies {
             ));
         }
         Ok(writer.import(envelopes).await?)
+    }
+    async fn health(&mut self, reserve_bytes: u64) -> Result<(), Error> {
+        for writer in self.writers.values() {
+            let reader = writer.reader();
+            let directory = reader.directory();
+            if writer.is_poisoned()
+                || !std::fs::metadata(directory)?.is_dir()
+                || kyubi_fs::volume_bytes(directory)?.available < reserve_bytes
+                || reader
+                    .live_segment_bytes()
+                    .is_none_or(|bytes| bytes >= self.settings.copy_bytes.get())
+            {
+                return Err(Error::Refused("copy storage is unavailable or full"));
+            }
+            // Published metadata alone is not an I/O witness. Open and verify the last
+            // sealed record through the existing reader; never reconstruct or reseal it.
+            if let Some(head) = writer.head() {
+                let previous = head
+                    .id()
+                    .get()
+                    .checked_sub(1)
+                    .and_then(|n| kyubi_core::SeqId::new(n).ok());
+                let mut found = false;
+                reader
+                    .visit_since_blocking(previous, |row| {
+                        found = row.id() == head.id() && row.hash() == head.hash();
+                        false
+                    })
+                    .map_err(|error| Error::Io(std::io::Error::other(error)))?;
+                if !found {
+                    return Err(Error::Refused("copy sealed head is unavailable"));
+                }
+            }
+        }
+        Ok(())
     }
     async fn close(&mut self) -> Result<(), Error> {
         for (_, writer) in std::mem::take(&mut self.writers) {

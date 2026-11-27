@@ -2998,6 +2998,7 @@ dependencies = [
  "anyhow",
  "clap",
  "kyubi-fs",
+ "kyubi-process",
  "kyubi-security",
  "reqwest",
  "serde",
