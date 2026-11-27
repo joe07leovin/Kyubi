@@ -61,7 +61,7 @@ describe('the engine contract', () => {
     expect(learning.packs.map((p) => p.kind)).toEqual(['normal-range', 'relation-curve', 'linear']);
     expect(learning.packs[1]?.curve?.bins[0]).toEqual([10, 22, 40]);
     expect(learning.packs[2]?.versions[1]?.decision?.by).toBe('engineer');
-    expect(contract.learning_changes.map((c) => c.change.change)).toEqual(['train', 'approve', 'refuse']);
+    expect(contract.learning_changes.map((c) => c.change.change)).toEqual(['train', 'approve', 'refuse', 'answer']);
     expect(contract.learning_query).toEqual({ operation: 'learning' });
     const tags = d.decode(d.tagPatternView, contract.tag_pattern);
     expect(tags.positions[1]?.typed).toBe(true);

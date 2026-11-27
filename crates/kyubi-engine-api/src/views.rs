@@ -1057,6 +1057,9 @@ pub enum MappingEdit {
         /// Evidence kind, from the view's list; empty when the view lists none.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         evidence: String,
+        /// Earliest historical reading to correct when the operator explicitly requests it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fix_past_from: Option<i64>,
     },
     /// Undo a placing: the tags wait again (their names are kept, marked for a new look).
     Unplace {
@@ -3488,6 +3491,24 @@ pub struct RangeDisplay {
 /// One observed reading that crossed the learned band.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OutsideReading {
+    /// Mapped machine, source and address where known.
+    #[serde(default)]
+    pub machine: Option<String>,
+    /// Source device for this signal.
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Signal address on this source.
+    #[serde(default)]
+    pub address: Option<String>,
+    /// Observed range immediately before the reading.
+    #[serde(default)]
+    pub prior: Option<[f64; 2]>,
+    /// Updated range agrees with the held-out operator answer.
+    #[serde(default)]
+    pub agrees: Option<bool>,
+    /// Operator classification of this reading.
+    #[serde(default)]
+    pub fault: Option<bool>,
     /// Sealed sequence.
     pub seq: u64,
     /// Observation time in milliseconds.
@@ -3500,6 +3521,9 @@ pub struct OutsideReading {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LearnedCurve {
+    /// The mapped units of the independent and target signals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<[String; 2]>,
     /// Constant.
     pub a: f64,
     /// Slope.
@@ -3572,6 +3596,13 @@ pub struct TrainingRunView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LearningChange {
+    /// Classify a retained reading from the candidate pack.
+    Answer {
+        /// Sealed reading sequence.
+        seq: u64,
+        /// Whether the operator identified a fault.
+        fault: bool,
+    },
     /// Train the pack's next version now (the candidate is the pack).
     Train {},
     /// Approve a version for rules (the candidate is the version).
@@ -3938,6 +3969,9 @@ pub struct PatternRow {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TagPatternView {
+    /// Counts by placement group across every filtered page.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_counts: BTreeMap<String, u64>,
     /// The mapping view a placing is reviewed against.
     pub view: Digest,
     /// One name with every position.

@@ -247,7 +247,7 @@ export type MappingEdit =
   /** Every tag of one group exactly as the view showed it; with fix_past_from, outputs are corrected from then. */
   | { readonly edit: 'confirm_group'; readonly key: string; readonly count: number; readonly digest: string; readonly evidence?: string; readonly fix_past_from?: number }
   /** Place tags by the naming pattern as one group: no tags = every waiting tag that fits (count and digest as shown); cells = one place for all. */
-  | { readonly edit: 'place'; readonly pattern: NamePattern; readonly tags: readonly TagRef[]; readonly count: number; readonly digest: string; readonly cells: Readonly<Record<string, string>>; readonly evidence?: string }
+  | { readonly edit: 'place'; readonly fix_past_from?: number; readonly pattern: NamePattern; readonly tags: readonly TagRef[]; readonly count: number; readonly digest: string; readonly cells: Readonly<Record<string, string>>; readonly evidence?: string }
   /** Undo a placing: the tags wait again. */
   | { readonly edit: 'unplace'; readonly tags: readonly TagRef[] };
 
@@ -641,19 +641,18 @@ export interface DocumentsView { readonly documents: readonly DocumentView[]; re
 export interface RangeDisplay {
   readonly unit: string | null;
   readonly state_label: string | null;
-  readonly outside: readonly { readonly seq: number; readonly at_ms: number; readonly value: number }[];
+  readonly outside: readonly { readonly seq: number; readonly at_ms: number; readonly value: number; readonly machine?: string | null; readonly source?: string | null; readonly address?: string | null; readonly agrees?: boolean | null; readonly prior?: readonly number[] | null; readonly fault?: boolean | null }[];
 }
 export interface LearnedRange { readonly display?: RangeDisplay | null; readonly input: string; readonly state: number; readonly count: number; readonly mean: number; readonly spread: number; readonly low: number; readonly high: number }
 /** x, mean y, readings */
 export type CurveBin = readonly [number, number, number];
-export interface LearnedCurve { readonly a: number; readonly b: number; readonly c: number; readonly r2: number; readonly samples: number; readonly bins: readonly CurveBin[] }
+export interface LearnedCurve { readonly units?: readonly string[] | null; readonly a: number; readonly b: number; readonly c: number; readonly r2: number; readonly samples: number; readonly bins: readonly CurveBin[] }
 export interface ModelDecisionView { readonly approved: boolean; readonly by: string; readonly at_ms: number }
 export interface ModelVersionView { readonly id: string; readonly version: number; readonly parameters: number; readonly held_out_fit: number; readonly held_out_loss: number; readonly held_out: number; readonly from_ms: number; readonly to_ms: number; readonly decision: ModelDecisionView | null }
 export interface TrainingRunView { readonly started_ms: number; readonly finished_ms: number; readonly samples: number; readonly epochs: number; readonly first_loss: number; readonly last_loss: number }
-export type LearningKind = 'normal-range' | 'relation-curve' | 'linear' | 'logistic' | 'tiny-net';
-export interface LearningPackView { readonly id: string; readonly label: string; readonly description: string; readonly kind: LearningKind; readonly inputs: readonly string[]; readonly state: string | null; readonly target: string | null; readonly ranges: readonly LearnedRange[]; readonly outside: number; readonly curve: LearnedCurve | null; readonly samples: number; readonly versions: readonly ModelVersionView[]; readonly last_run: TrainingRunView | null }
+export interface LearningPackView { readonly id: string; readonly label: string; readonly description: string; readonly kind: string; readonly inputs: readonly string[]; readonly state: string | null; readonly target: string | null; readonly ranges: readonly LearnedRange[]; readonly outside: number; readonly curve: LearnedCurve | null; readonly samples: number; readonly versions: readonly ModelVersionView[]; readonly last_run: TrainingRunView | null }
 export interface LearningView { readonly view: string; readonly packs: readonly LearningPackView[] }
-export type LearningChange = { readonly change: 'train' } | { readonly change: 'approve' } | { readonly change: 'refuse' };
+export type LearningChange = { readonly change: 'answer'; readonly seq: number; readonly fault: boolean } | { readonly change: 'train' } | { readonly change: 'approve' } | { readonly change: 'refuse' };
 
 /** The sealed log's own account (log account read side). */
 export type ChainCheck = { readonly state: 'empty' } | { readonly state: 'holds'; readonly from: number } | { readonly state: 'broken'; readonly at: number; readonly reason: string };
@@ -906,6 +905,7 @@ export interface PatternColumn { readonly role: string; readonly typed: boolean;
 export interface PatternRow { readonly tag: TagRef; readonly name: string; readonly placed: boolean; readonly fits: boolean; readonly place: readonly string[]; readonly why: string; readonly last: string | null; readonly at_ms: number | null }
 /** Site › Tags: the naming pattern read from the tag names and the tags with their places. */
 export interface TagPatternView {
+  readonly group_counts?: Readonly<Record<string, number>> | undefined;
   readonly view: string;
   readonly example: string;
   readonly patterned: number;

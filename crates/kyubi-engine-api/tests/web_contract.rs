@@ -127,6 +127,7 @@ fn samples() -> serde_json::Value {
             machine: "Press 1".into(),
         },
         MappingEdit::Place {
+            fix_past_from: None,
             pattern: name_pattern(),
             tags: vec![],
             count: 1198,
@@ -135,6 +136,7 @@ fn samples() -> serde_json::Value {
             evidence: String::new(),
         },
         MappingEdit::Place {
+            fix_past_from: None,
             pattern: name_pattern(),
             tags: vec![tag.clone()],
             count: 1,
@@ -441,6 +443,7 @@ fn samples() -> serde_json::Value {
         "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()), relationship: None, register: None },
         "edits": edits,
         "tag_pattern": TagPatternView {
+            group_counts: Default::default(),
             view: digest(),
             example: "DUB-PK2-P101-SPD".into(),
             patterned: 1198,
@@ -592,7 +595,7 @@ fn samples() -> serde_json::Value {
         "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None, register: None },
         "learning": LearningView { view: digest(), packs: vec![
             LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { display: None, input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
-            LearningPackView { id: "pump-curve".into(), label: "Pump curve".into(), description: "Flow against speed".into(), kind: "relation-curve".into(), inputs: vec!["speed".into()], state: None, target: Some("flow".into()), ranges: vec![], outside: 0, curve: Some(LearnedCurve { a: 1.0, b: 2.0, c: 0.02, r2: 0.98, samples: 800, bins: vec![(10.0, 22.0, 40)] }), samples: 800, versions: vec![], last_run: None },
+            LearningPackView { id: "pump-curve".into(), label: "Pump curve".into(), description: "Flow against speed".into(), kind: "relation-curve".into(), inputs: vec!["speed".into()], state: None, target: Some("flow".into()), ranges: vec![], outside: 0, curve: Some(LearnedCurve { units: None, a: 1.0, b: 2.0, c: 0.02, r2: 0.98, samples: 800, bins: vec![(10.0, 22.0, 40)] }), samples: 800, versions: vec![], last_run: None },
             LearningPackView { id: "energy-per-machine".into(), label: "Energy per machine".into(), description: "Power from speed and load".into(), kind: "linear".into(), inputs: vec!["speed".into(), "load".into()], state: None, target: Some("power".into()), ranges: vec![], outside: 0, curve: None, samples: 5_000,
                 versions: vec![
                     ModelVersionView { id: "energy-per-machine-v2-0011aabb".into(), version: 2, parameters: 3, held_out_fit: 0.97, held_out_loss: 0.03, held_out: 1_000, from_ms: 1_799_000_000_000, to_ms: 1_800_000_000_000, decision: None },
@@ -605,6 +608,7 @@ fn samples() -> serde_json::Value {
             LearningChangeRequest { resource: LearningResource::Pack, candidate: Artifact { id: name("energy-per-machine"), digest: digest() }, change: LearningChange::Train {} },
             LearningChangeRequest { resource: LearningResource::Model, candidate: Artifact { id: name("energy-per-machine-v2-0011aabb"), digest: digest() }, change: LearningChange::Approve {} },
             LearningChangeRequest { resource: LearningResource::Model, candidate: Artifact { id: name("energy-per-machine-v2-0011aabb"), digest: digest() }, change: LearningChange::Refuse {} },
+            LearningChangeRequest { resource: LearningResource::Pack, candidate: Artifact { id: name("drive-behaviour"), digest: digest() }, change: LearningChange::Answer { seq: 1, fault: false } },
         ],
         "trend_query": LookQuery::Trend { signals: vec![SignalRef { source: "press-1".into(), address: "D:100".into() }], from_ms: 1_800_000_000_000, to_ms: 1_800_003_600_000, points: std::num::NonZeroUsize::new(60).unwrap() },
         "schemas": SchemasView { view: digest(), items: vec![
