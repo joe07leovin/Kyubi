@@ -19,8 +19,12 @@ fn refused(why: Refused) -> api::Error {
 
 impl Ports {
     pub(super) fn learning_view(&self) -> Result<api::LearningView, api::Error> {
+        let prepared = self.prepared()?;
+        let units = crate::front_door_learning::units(&prepared.rows, prepared.ontology.units());
         self.reads
-            .with_learning(|learning| crate::front_door_learning::view(&learning.engine.look()))
+            .with_learning(|learning| {
+                crate::front_door_learning::view(&learning.engine.look(), &units)
+            })
             .ok_or(api::Error::Unavailable)
     }
 

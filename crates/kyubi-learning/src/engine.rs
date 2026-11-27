@@ -11,7 +11,16 @@ use crate::range::{self, Ranges, Stats, Verdict};
 use crate::records::{LearningRecord, ModelDecision};
 use kyubi_core::Envelope;
 use kyubi_profiler::read::{Feed, number};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+
+#[derive(Clone, Debug)]
+struct OutsideSample {
+    input: usize,
+    state: i64,
+    seq: u64,
+    at_ms: i64,
+    value: f64,
+}
 
 /// Why the engine refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +57,8 @@ pub struct RangeLook {
     pub state: i64,
     /// Its statistics.
     pub stats: Stats,
+    /// Recent outliers: sealed sequence, observed time, and value.
+    pub outside: Vec<(u64, i64, f64)>,
 }
 
 /// One version and its decision, for the read side.
@@ -91,6 +102,7 @@ pub struct Learning {
     latest: HashMap<String, (f64, i64, u64)>,
     ranges: HashMap<(usize, usize), Ranges>,
     outside: HashMap<usize, u64>,
+    outside_samples: HashMap<usize, VecDeque<OutsideSample>>,
     curves: HashMap<usize, Curve>,
     windows: HashMap<usize, Window>,
     versions: Vec<ModelVersion>,
@@ -123,6 +135,7 @@ impl Learning {
             latest: HashMap::new(),
             ranges: HashMap::new(),
             outside: HashMap::new(),
+            outside_samples: HashMap::new(),
             curves: HashMap::new(),
             windows: HashMap::new(),
             versions: Vec::new(),
@@ -181,6 +194,19 @@ impl Learning {
                             == Verdict::Outside
                     {
                         *self.outside.entry(i).or_default() += 1;
+                        if s.outside_preview > 0 {
+                            let kept = self.outside_samples.entry(i).or_default();
+                            if kept.len() == s.outside_preview {
+                                kept.pop_front();
+                            }
+                            kept.push_back(OutsideSample {
+                                input,
+                                state,
+                                seq,
+                                at_ms,
+                                value,
+                            });
+                        }
                     }
                 }
                 Kind::RelationCurve => {
@@ -335,7 +361,10 @@ impl Learning {
         let range_bytes: usize = self
             .packs
             .iter()
-            .map(|p| p.inputs.len() * p.settings.max_states * 56)
+            .map(|p| {
+                p.inputs.len() * p.settings.max_states * 56
+                    + p.settings.outside_preview * std::mem::size_of::<OutsideSample>()
+            })
             .sum();
         let curve_bytes: usize = self.packs.iter().map(|p| p.settings.bins * 16 + 96).sum();
         Budget {
@@ -362,6 +391,14 @@ impl Learning {
                                 input: input.clone(),
                                 state,
                                 stats: *stats,
+                                outside: self
+                                    .outside_samples
+                                    .get(&i)
+                                    .into_iter()
+                                    .flatten()
+                                    .filter(|sample| sample.input == n && sample.state == state)
+                                    .map(|sample| (sample.seq, sample.at_ms, sample.value))
+                                    .collect(),
                             })
                         })
                     })
@@ -410,3 +447,30 @@ impl Feed for Learning {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod outside_reading_tests {
+    use super::*;
+
+    #[test]
+    fn retains_only_the_latest_outliers_with_their_sealed_sequence() -> Result<(), String> {
+        let mut pack = Pack::parse(include_str!(
+            "../../../config/learning/drive-behaviour.toml"
+        ))?;
+        pack.settings.warm_up = 2;
+        pack.settings.outside_preview = 1;
+        let mut learning = Learning::new(vec![pack], HashMap::new(), 1);
+        learning.reading("state", 1.0, 0, 1);
+        for (seq, value) in [(2, 50.0), (3, 50.0), (4, 51.0), (5, 100.0)] {
+            learning.reading("frequency", value, 0, seq);
+        }
+        let pack = learning.look().remove(0);
+        assert_eq!(pack.outside, 2);
+        assert_eq!(pack.ranges[0].outside, vec![(5, 0, 100.0)]);
+        assert_eq!(
+            (pack.ranges[0].stats.low, pack.ranges[0].stats.high),
+            (50.0, 100.0)
+        );
+        Ok(())
+    }
+}
