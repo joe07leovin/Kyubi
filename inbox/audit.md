@@ -440,3 +440,15 @@
 - Change: register the workflow’s actual consumers and executable reporting checks; retain unknown-input refusal. No Rust/limits/test weakening or new main merge is needed for this selector failure.
 - Tests planned: regression must fail before registration, then selector/reporting suites and actual branch no-build preview; do not repeat the passed1290 runtime tests for data-only ownership rules.
 - Mini result: existing Storage queue line retained; awaiting repaired new head. N19 now queued too (2/3); N18 follows this red repair.
+
+## 2026-11-27 COMPLETE main-work/store-changes b2dae012
+- Finding: exactf9d1d94d mini exited2 before tests for two unclassified inputs, now also confirmed by latest branch NEXT.
+- Change: explicit storage workflow11 Rust owners/web/check registrations and executable reporting fixture check; unknown inputs still refuse. No Rust or production behavior change.
+- Tests: two new ownership regressions fail before registration; full selector+reporting suites PASS27/27 in29.431s. Actual91-file preview accepts both inputs and schedules smoke-reporting plus build/accounting/checkout/smoke/web; existing contract/manifest diff expands to130 crates, mini only.
+- Mini result: repaired headb2dae012 pushed, same Storage queue entry; no platform green claimed. Existing1290 local runtime passes not repeated; Linux disk runtime remains explicit. Next N18 now; N19ad304a88 queued alongside.
+
+## 2026-11-27 START main-work/audit-n18
+- Finding: SQL Database defaults allow missing required transaction capabilities to compile; previous mini Clippy flagged constant chunks_exact in the new fixture.
+- Change planned: carry the saved required/optional capability boundary and fixed as_chunks fixture through current-main integration, reusing the coordinator and existing consumers. No per-method framework or new engine dependency.
+- Tests planned: compile-time omission refusal, two consumer paths, transaction rollback/failure and bound hostile input; scoped fmt/Clippy/own targets+architecture locally, affected/platform checks on mini.
+- Mini result: pending refreshed candidate; N19 and Storage occupy2/3 queue entries. No duplicate gates/cleanup; stop below configured disk floor. After N18, N06 cancellation follow-up.
