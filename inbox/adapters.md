@@ -182,3 +182,5 @@ Reviewer merged the tested combined commit into main; the mini passed 129 crates
 
 ## 2026-11-27 18:44 BLOCKED main-work/drawing-reader integration
 The 16:25 contract puts item, other_item, status, frame and position in seed's main-work/dexpi-links and calls for drawing-reader integration after that merge. Current main still lacks those fields and origin has no dexpi-links branch. Three synthetic fixtures are ready locally; verified equivalent plain/compressed XML and all six SVG endpoints against their draw.io subjects. Resume reader integration when seed's contract lands.
+
+Drawing-reader progress, local 10adf5f4. While the shared Finding contract is pending, implemented graph page decoding on kyubi-names XML, site-configured cumulative bounds for compressed pages, cell identity validation and iterative parent-cycle refusal. Added four regression tests, including 100,000 cells and plain/compressed equivalence. Formatting passed. Local documents tests, Clippy and architecture are in progress. No mini slot requested for this partial branch.
