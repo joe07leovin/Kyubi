@@ -120,6 +120,7 @@ pub(crate) fn items(at_ms: i64) -> Vec<Item> {
                     place: Vec::new(),
                     cells: Vec::new(),
                     why: String::new(),
+                    confidence: None,
                     // A state reads as its word (on, off); a measure with its unit.
                     last: Some(if unit == "on/off" {
                         value.to_owned()
@@ -134,6 +135,14 @@ pub(crate) fn items(at_ms: i64) -> Vec<Item> {
     }
     for i in 0..42 {
         let (name, place, why, unit, value) = ODD[i % ODD.len()];
+        let confidence = match name {
+            "FLOW_TOTAL_1" => Some(82),
+            "TMP_AMB" => Some(66),
+            "WT1-DOSE-RATE" => Some(74),
+            "CIP_STEP" => Some(70),
+            "UT1_AIR_P" => Some(76),
+            _ => None,
+        };
         let name = if i < ODD.len() {
             name.to_owned()
         } else {
@@ -154,6 +163,7 @@ pub(crate) fn items(at_ms: i64) -> Vec<Item> {
                 .map(str::to_owned)
                 .collect(),
             why: why.into(),
+            confidence,
             last: (!value.is_empty()).then(|| format!("{value} {unit}").trim().to_owned()),
             at_ms: (!value.is_empty()).then_some(at_ms),
         });

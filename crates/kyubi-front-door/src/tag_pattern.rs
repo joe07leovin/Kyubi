@@ -24,6 +24,8 @@ pub struct Item {
     pub cells: Vec<(String, String)>,
     /// Why Kyubi guessed that place, in words (empty when no guess).
     pub why: String,
+    /// Evidence weight of a placement suggestion.
+    pub confidence: Option<u8>,
     /// Its newest value as text with its unit.
     pub last: Option<String>,
     /// When it was read.
@@ -386,6 +388,7 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
                 fits: *f,
                 place,
                 why,
+                confidence: i.confidence,
                 last: i.last.clone(),
                 at_ms: i.at_ms,
             }

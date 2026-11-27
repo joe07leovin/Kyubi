@@ -21,6 +21,8 @@ impl Ports {
     ) -> Result<Vec<kyubi_front_door::tag_pattern::Item>, api::Error> {
         let policy = kyubi_collector::settings::effective(&self.config)
             .map_err(|_| api::Error::Unavailable)?;
+        let hub = kyubi_context_hub::Settings::for_config(&self.config)
+            .map_err(|_| api::Error::Unavailable)?;
         let names = self
             .tracker
             .names
@@ -76,6 +78,12 @@ impl Ports {
                     placed,
                     place: if placed { Vec::new() } else { guess },
                     cells: if placed { place_of(p, row) } else { Vec::new() },
+                    confidence: if placed || row.guessed.is_empty() {
+                        None
+                    } else {
+                        hub.confidence(&row.confidence)
+                            .map(|weight| (100.0 * weight).round() as u8)
+                    },
                     why: if placed {
                         String::new()
                     } else {

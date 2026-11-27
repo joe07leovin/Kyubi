@@ -3931,6 +3931,9 @@ pub struct PatternRow {
     pub place: Vec<String>,
     /// Why: `fits pattern`, or what does not fit and what Kyubi guessed from.
     pub why: String,
+    /// Confidence in the suggested placement as a percentage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<u8>,
     /// Its newest value as text, with its unit.
     pub last: Option<String>,
     /// When that value was read.

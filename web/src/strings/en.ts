@@ -364,6 +364,7 @@ export const en = {
     },
   },
   tags: {
+    confidencePercent: (n: number) => `${count(n)} %`,
     showLess: 'Show fewer', showMoreRows: (n: number) => `Show ${count(n)} more`, tickShown: (n: number) => `Tick ${count(n)}`,
     fitsGroup: 'Fits the pattern', suggestsGroup: 'Kyubi suggests', needsGroup: 'Needs a place', placedGroup: 'Placed',
     ticked: (n: number) => `${count(n)} ticked`, placeTags: (n: number) => `Place ${plural(n, 'tag', 'tags')}`,

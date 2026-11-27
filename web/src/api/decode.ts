@@ -350,7 +350,7 @@ const measureProposal = object<MeasureProposal>({ measure: text, unit: nullable(
 const positionProposal = object<PositionProposal>({ role: text, reason: text, confidence: text });
 const patternValue = object<PatternValue>({ value: text, meaning: text, count, unit: nullable(text), measure: nullable(measureProposal) });
 const patternColumn = object<PatternColumn>({ role: text, typed: flag, distinct: count, values: list(patternValue), not_shown: count, proposal: nullable(positionProposal) });
-const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
+const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, confidence: (value, path) => value == null ? null : count(value, path), place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
 export const tagPatternView = object<TagPatternView>({
   group_counts: (value, path) => value === undefined ? undefined : record(count)(value, path),
   view: text,
