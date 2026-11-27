@@ -86,6 +86,7 @@ member = "point"
 owner = "asset"
 measure = "measure"
 [sparkplug.properties]
+semantic_role = "semanticRole"
 unit = "engUnit"
 low = "engLow"
 high = "engHigh"

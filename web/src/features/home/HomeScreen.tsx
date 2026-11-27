@@ -44,7 +44,7 @@ export function HomeScreen() {
           { key: 'site', header: en.r3.site, cell: () => <Chip>{name}</Chip> },
           { key: 'item', header: en.r3.item, cell: () => h.unsure(o.needs_naming) },
           { key: 'origin', header: en.r3.origin, cell: () => en.r3.mappingOrigin },
-          { key: 'review', header: en.r3.review, cell: () => <a href="#/model?tab=naming">{en.r3.review}</a> },
+          { key: 'review', header: en.r3.review, cell: () => <a href="#/site?tab=tags">{en.r3.review}</a> },
         ]} /></Panel>
       </>} detail={<Panel title={output?.id ?? name} sub={output === undefined ? en.r3.siteDetail(o.site?.purpose ?? '', stopped[0]?.source ?? null, stopped[0]?.down_since_ms ?? null) : output.profile.protocol} actions={<StatusBadge tone={faults > 0 ? 'fault' : warningCount > 0 ? 'warn' : allWorking(live) ? 'ok' : 'none'} label={faults > 0 ? en.r3.affectedState : warningCount > 0 ? r.late : allWorking(live) ? r.healthy : r.notKnown} />}><div className="panel-body"><DetailList rows={[
         { label: r.affected, value: affected.length === 0 ? r.noFault : <NumberedList items={affected} /> },

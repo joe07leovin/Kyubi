@@ -2483,6 +2483,7 @@ dependencies = [
  "kyubi-integration",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
+ "kyubi-output-mapping",
  "kyubi-presentation",
  "kyubi-process",
  "kyubi-profiler",
@@ -2865,6 +2866,7 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-fs",
  "kyubi-http-authorization",
+ "kyubi-output-mapping",
  "kyubi-process",
  "kyubi-schema-choices",
  "kyubi-security",
@@ -2937,14 +2939,18 @@ name = "kyubi-generator"
 version = "0.1.0"
 dependencies = [
  "kyubi-clr",
+ "kyubi-context",
  "kyubi-core",
  "kyubi-documents",
  "kyubi-fs",
  "kyubi-strict",
  "kyubi-templates",
+ "proc-macro2",
+ "regex",
  "serde",
  "serde_json",
  "sha2 0.11.0",
+ "syn 2.0.119",
  "tempfile",
  "thiserror 2.0.21",
  "toml",
@@ -2998,6 +3004,7 @@ dependencies = [
  "anyhow",
  "clap",
  "kyubi-fs",
+ "kyubi-process",
  "kyubi-security",
  "reqwest",
  "serde",
@@ -3353,6 +3360,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-output-mapping"
+version = "0.1.0"
+dependencies = [
+ "kyubi-engine-api",
+ "kyubi-fs",
+ "kyubi-strict",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-package"
 version = "0.1.0"
 dependencies = [
@@ -3535,7 +3556,9 @@ dependencies = [
  "kyubi-fs",
  "kyubi-nexo",
  "kyubi-process",
+ "kyubi-rules-contract",
  "kyubi-security",
+ "kyubi-strict",
  "kyubi-wal",
  "serde",
  "serde_json",
@@ -3672,6 +3695,7 @@ dependencies = [
  "kyubi-health",
  "kyubi-learning",
  "kyubi-mapping-csv",
+ "kyubi-output-mapping",
  "kyubi-profiler",
  "kyubi-register-map",
  "kyubi-sandbox",
@@ -4920,6 +4944,7 @@ name = "native-webhook"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "futures-util",
  "kyubi-adapter-contract",
  "kyubi-config",

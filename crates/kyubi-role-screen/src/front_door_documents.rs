@@ -330,8 +330,15 @@ struct Wait {
 /// A record to seal, and where to say whether it was.
 type Seal = (DocumentRecord, mpsc::SyncSender<bool>);
 
+/// The owner-captured queue is also the path used by document decisions.
+fn seal_channel(settings: &Settings) -> (mpsc::SyncSender<Seal>, mpsc::Receiver<Seal>) {
+    mpsc::sync_channel(settings.seal_queue.get())
+}
+
 /// The document engine's read side and its thread.
 pub(crate) struct DocumentSide {
+    searches: Arc<tokio::sync::Semaphore>,
+    search_bytes: usize,
     shared: RwLock<Shared>,
     seal: Option<mpsc::SyncSender<Seal>>,
     /// The engine's thread: joined when the side goes, so its log is closed before a next
@@ -426,6 +433,11 @@ impl DocumentSide {
         now: crate::front_door::Clock,
     ) -> anyhow::Result<Arc<Self>> {
         let settings = Settings::for_config(config).map_err(anyhow::Error::msg)?;
+        let (searches, search_bytes) = settings.search_budget().map_err(anyhow::Error::msg)?;
+        anyhow::ensure!(
+            searches.get() <= tokio::sync::Semaphore::MAX_PERMITS,
+            "document searches exceeds the runtime admission capacity"
+        );
         let state = kyubi_collector::state::dir(config);
         let log_dir = state.join("documents-log");
         let store = Store::with_settings(&state.join("documents"), &settings)
@@ -447,6 +459,10 @@ impl DocumentSide {
         let state_dir = state.clone();
         let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
         let policy = kyubi_collector::settings::effective(config)?;
+        anyhow::ensure!(
+            settings.seal_queue.get() <= policy.admission.max_capacity.get(),
+            "document seal_queue exceeds the host admission capacity"
+        );
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -460,11 +476,13 @@ impl DocumentSide {
             owners,
             page,
         };
-        let (seal, seals) = mpsc::sync_channel::<Seal>(16);
+        let (seal, seals) = seal_channel(&settings);
         let (closing, closed) = mpsc::channel::<()>();
         #[cfg(not(test))]
         drop(closed);
         let side = Arc::new(Self {
+            searches: Arc::new(tokio::sync::Semaphore::new(searches.get())),
+            search_bytes: search_bytes.get(),
             shared: RwLock::new(Shared {
                 documents: Documents::new(&settings),
                 index: Index::new(&settings).map_err(|e| anyhow!("{e}"))?,
@@ -1437,6 +1455,24 @@ impl DocumentSide {
         }
     }
 
+    /// Reserve before spawn_blocking; the worker owns the permit even if HTTP is cancelled.
+    pub(crate) fn reserve_search(
+        &self,
+        words: &str,
+    ) -> Result<Option<tokio::sync::OwnedSemaphorePermit>, api::Error> {
+        if words.len() > self.search_bytes {
+            return Err(api::Error::Budget);
+        }
+        if words.trim().is_empty() {
+            return Ok(None);
+        }
+        self.searches
+            .clone()
+            .try_acquire_owned()
+            .map(Some)
+            .map_err(|_| api::Error::TryLater)
+    }
+
     /// The Look: the newest version of each name, newest first, and passages for a search.
     pub(crate) fn look(
         &self,
@@ -1595,6 +1631,47 @@ async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> R
         .await
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod queue_policy_tests {
+    use super::*;
+    #[test]
+    fn non_default_seal_queue_backpressures_at_the_declared_bound_and_keeps_order() {
+        let mut settings = Settings::shipped().unwrap();
+        settings.seal_queue = std::num::NonZeroUsize::new(2).unwrap();
+        let (send, receive) = seal_channel(&settings);
+        let event = |n| {
+            let (done, _reply) = mpsc::sync_channel(1);
+            (
+                DocumentRecord::DocumentDecision {
+                    version: "11".repeat(32),
+                    confirmed: true,
+                    by: "fixture".into(),
+                    at_ms: n,
+                    findings: 0,
+                },
+                done,
+            )
+        };
+        send.try_send(event(1)).unwrap();
+        send.try_send(event(2)).unwrap();
+        assert!(matches!(
+            send.try_send(event(3)),
+            Err(mpsc::TrySendError::Full(_))
+        ));
+        for n in [1, 2] {
+            let (record, _) = receive.recv().unwrap();
+            assert!(matches!(record, DocumentRecord::DocumentDecision { at_ms, .. } if at_ms == n));
+        }
+        send.try_send(event(3)).unwrap();
+        drop(receive);
+        assert!(matches!(
+            send.try_send(event(4)),
+            Err(mpsc::TrySendError::Disconnected(_))
+        ));
+    }
 }
 
 #[cfg(test)]

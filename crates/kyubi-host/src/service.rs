@@ -212,6 +212,11 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Ask the current runtime: startup, liveness or readiness. Never reads retained status.
+    Probe {
+        /// The independent question to ask; requires installation probe settings.
+        kind: kyubi_process::health::Kind,
+    },
     /// Register the service: it starts with Windows and runs `kyubi run` with this configuration.
     Install {
         /// The channel configuration the service runs (an absolute path).
@@ -264,6 +269,7 @@ pub fn main(args: Vec<OsString>, manager: &dyn ServiceManager) -> ExitCode {
 fn run(cli: Cli, platform: &dyn ServiceManager) -> anyhow::Result<()> {
     let settings = Settings::shipped()?;
     match cli.command {
+        Command::Probe { kind } => probe(kind),
         Command::Install { config, logs } => {
             let config = checked_file(&config, &settings)?;
             let logs = checked_folder(&logs, &settings)?;
@@ -277,6 +283,24 @@ fn run(cli: Cli, platform: &dyn ServiceManager) -> anyhow::Result<()> {
             platform.serve(settings, config, logs)
         }
     }
+}
+
+fn probe(kind: kyubi_process::health::Kind) -> anyhow::Result<()> {
+    let settings = kyubi_process::health::Settings::configured()?
+        .ok_or_else(|| anyhow::anyhow!("runtime probes are not configured"))?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let observed = runtime.block_on(kyubi_process::health::ask(&settings, kind))?;
+    anyhow::ensure!(
+        observed.passes(kind, &settings),
+        "runtime probe {kind:?} refused: {:?}; owner progress {} ms ago; dependencies ready {}",
+        observed.phase,
+        observed.progress_age_ms,
+        observed.dependencies_ready
+    );
+    println!("Runtime probe {kind:?}: {:?}", observed.phase);
+    Ok(())
 }
 
 /// A path the host puts on a service command line: absolute, of bounded length, with no

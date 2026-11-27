@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="PAGE_WIDTH" height="PAGE_HEIGHT" font-family="sans-serif" fill="#17333c">
+<defs>
+  <g id="motor"><rect x="16" y="17" width="84" height="46" rx="6"/><path d="M23 26h67m-67 11h67m-67 11h67m-67 10h67M15 68h90"/></g>
+  <g id="pump"><circle cx="56" cy="39" r="32"/><path d="M30 59l-8 14h66l-8-14M57 9h43v13H81M46 25l25 14-25 15z"/></g>
+  <g id="valve"><path d="M11 28l44 21-44 22zm88 0L55 49l44 22zM55 48V12m-22 0h44"/></g>
+  <g id="tank"><rect x="24" y="4" width="70" height="70" rx="8"/><path d="M24 53h70M36 75v4m46-4v4"/></g>
+  <g id="equipment"><rect x="14" y="14" width="90" height="52" rx="5"/></g>
+</defs>
+{{#each item.edges as e}}<path d="M{{num e.x1}} {{num e.y}} {{#if e.detour}}V{{num e.lane}} {{/if}}H{{num e.x2}} V{{num e.y}}" fill="none" stroke="#557b80" stroke-width="{{num e.width}}"/>{{/each}}
+{{#each item.machines as m}}<g transform="translate({{num m.x}} 90)">
+<use xlink:href="#{{id m.glyph}}" fill="#edf3f2" stroke="#35515b" stroke-width="3"/>
+<text y="108" font-size="20" font-weight="bold"><tspan id="caption-{{num m.x}}"/></text>
+{{#each m.signals as s}}<g transform="translate(0 28)"><text x="0" y="113" font-size="13">{{xml s.leaf}}</text><g id="VAL_{{id s.key}}" type="svg-ext-value" text-anchor="start" font-size="19"><text x="57" y="114" fill="#17333c">—</text></g>{{#if s.unit}}<text x="124" y="113" font-size="13">{{xml s.unit}}</text>{{/if}}{{/each}}
+{{#each m.signals as s}}</g>{{/each}}</g>{{/each}}
+</svg>

@@ -22,6 +22,8 @@ pub struct ScreenSettings {
     pub change_wait_ms: NonZeroU64,
     /// Values a name-position card shows before "Show all".
     pub card_values: NonZeroUsize,
+    /// Calls a page may have in flight at once: the door's own per-caller limit, never a page number.
+    pub calls_at_once: NonZeroUsize,
 }
 
 /// What the engine knows about whether a source is reading.
@@ -1057,6 +1059,9 @@ pub enum MappingEdit {
         /// Evidence kind, from the view's list; empty when the view lists none.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         evidence: String,
+        /// Earliest historical reading to correct when the operator explicitly requests it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fix_past_from: Option<i64>,
     },
     /// Undo a placing: the tags wait again (their names are kept, marked for a new look).
     Unplace {
@@ -1595,6 +1600,74 @@ pub enum SetupEdit {
     },
     /// Sign the draft exactly as reviewed and apply it.
     Sign {},
+    /// Change one line of a signed output's mapping contract: map `field` from `part`, or
+    /// unmap it (none). Engine work: applied as the contract's next version after the fit
+    /// check, never when it would leave the output unable to take the model.
+    ContractLine {
+        /// The output.
+        output: String,
+        /// The output field.
+        field: String,
+        /// The central part it takes, or none to unmap the field.
+        #[serde(default)]
+        part: Option<String>,
+    },
+    /// Sign the contract change Kyubi proposes for `output` because the model grew. Engine
+    /// work; the old contract runs until this is applied.
+    ContractProposal {
+        /// The output.
+        output: String,
+    },
+    /// Change one line of a source's signed inbound contract: `part` now takes the source
+    /// `field` (a level of its names, or `level=name` for one confirmed name), or none to unmap
+    /// it. Engine work: reviewed against the contract in force, applied as its next version.
+    SourceContractLine {
+        /// The source.
+        source: String,
+        /// The source field.
+        field: String,
+        /// The central part (or `part=name`) it fills, or none to unmap the field.
+        #[serde(default)]
+        part: Option<String>,
+    },
+    /// Change several lines of a source's signed inbound contract at once, as one version: a
+    /// part moved from one field to another is one change (the old field unmapped, the new one
+    /// filling it), reviewed and applied whole or not at all.
+    SourceContractLines {
+        /// The source.
+        source: String,
+        /// Each field and the part it now fills (none: unmapped).
+        lines: Vec<crate::LineChange>,
+    },
+    /// Sign the inbound contract Kyubi proposes for `source`, exactly as shown. Engine work;
+    /// the contract in force (if any) runs until this is applied; a proposal that changed since
+    /// it was shown is refused.
+    SourceContractProposal {
+        /// The source.
+        source: String,
+        /// The digest of the proposal as shown.
+        digest: String,
+    },
+    /// Sign the map as a person left it: every line they changed at once, applied as the
+    /// contract's next version after the fit check (never one the output can't take). Engine
+    /// work, like [`SetupEdit::ContractLine`].
+    ContractLines {
+        /// The output.
+        output: String,
+        /// The changed lines, bounded by the output-mapping settings.
+        lines: Vec<crate::LineChange>,
+    },
+    /// Rename one table of a signed SQL output's contract. Engine work: reviewed, applied as the
+    /// contract's next version and sealed; the output renames the table keeping its rows (never
+    /// a drop). A name another contract in the same database holds is refused.
+    ContractTable {
+        /// The output.
+        output: String,
+        /// The table's role (`asset.current`).
+        table: String,
+        /// Its new name.
+        name: String,
+    },
 }
 
 /// A secret as typed. Its debug form and its serialized form in any reply never show it.
@@ -2126,6 +2199,16 @@ impl SetupDraft {
             }
             // The engine brings a configured connection in with `opened`: it reads the configuration.
             SetupEdit::Open { .. } => return Err(invalid),
+            // Contract changes are engine work on the signed contract, never a draft edit.
+            SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractLines { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractTable { .. }
+            | SetupEdit::SourceContractLine { .. }
+            | SetupEdit::SourceContractLines { .. }
+            | SetupEdit::SourceContractProposal { .. } => {
+                return Err(invalid);
+            }
             SetupEdit::Test { id } | SetupEdit::Browse { id } => {
                 // Engine work, recorded by `tested` / `browsed`; here only that it exists.
                 self.connection(id).ok_or(crate::Error::NotFound)?;
@@ -2174,6 +2257,13 @@ impl SetupDraft {
             SetupEdit::Test { .. }
             | SetupEdit::Browse { .. }
             | SetupEdit::Open { .. }
+            | SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractLines { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::SourceContractLine { .. }
+            | SetupEdit::SourceContractLines { .. }
+            | SetupEdit::SourceContractProposal { .. }
+            | SetupEdit::ContractTable { .. }
             | SetupEdit::Sign {} => "",
         };
         next.parts.insert(part.to_owned(), change.clone());
@@ -3488,6 +3578,24 @@ pub struct RangeDisplay {
 /// One observed reading that crossed the learned band.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OutsideReading {
+    /// Mapped machine, source and address where known.
+    #[serde(default)]
+    pub machine: Option<String>,
+    /// Source device for this signal.
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Signal address on this source.
+    #[serde(default)]
+    pub address: Option<String>,
+    /// Observed range immediately before the reading.
+    #[serde(default)]
+    pub prior: Option<[f64; 2]>,
+    /// Updated range agrees with the held-out operator answer.
+    #[serde(default)]
+    pub agrees: Option<bool>,
+    /// Operator classification of this reading.
+    #[serde(default)]
+    pub fault: Option<bool>,
     /// Sealed sequence.
     pub seq: u64,
     /// Observation time in milliseconds.
@@ -3500,6 +3608,9 @@ pub struct OutsideReading {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LearnedCurve {
+    /// The mapped units of the independent and target signals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<[String; 2]>,
     /// Constant.
     pub a: f64,
     /// Slope.
@@ -3572,6 +3683,13 @@ pub struct TrainingRunView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LearningChange {
+    /// Classify a retained reading from the candidate pack.
+    Answer {
+        /// Sealed reading sequence.
+        seq: u64,
+        /// Whether the operator identified a fault.
+        fault: bool,
+    },
     /// Train the pack's next version now (the candidate is the pack).
     Train {},
     /// Approve a version for rules (the candidate is the version).
@@ -3928,6 +4046,9 @@ pub struct PatternRow {
     pub place: Vec<String>,
     /// Why: `fits pattern`, or what does not fit and what Kyubi guessed from.
     pub why: String,
+    /// Confidence in the suggested placement as a percentage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<u8>,
     /// Its newest value as text, with its unit.
     pub last: Option<String>,
     /// When that value was read.
@@ -3938,6 +4059,9 @@ pub struct PatternRow {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TagPatternView {
+    /// Counts by placement group across every filtered page.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_counts: BTreeMap<String, u64>,
     /// The mapping view a placing is reviewed against.
     pub view: Digest,
     /// One name with every position.

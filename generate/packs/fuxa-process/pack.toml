@@ -1,0 +1,54 @@
+name = "fuxa-process"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "A FUXA SQLite project with SVG process views and read-only JSON subscriptions."
+cites = ["https://github.com/frangoteam/FUXA/blob/v1.3.6/server/runtime/project/prjstorage.js", "https://github.com/frangoteam/FUXA/blob/v1.3.6/server/runtime/devices/mqtt/index.js", "https://github.com/frangoteam/FUXA/blob/v1.3.6/server/project.demo.fuxap"]
+
+[views]
+site = 1
+display_names = 1
+process_machines = 1
+process_areas = 1
+relations = 1
+signals = 1
+[grid]
+column = 226
+row = 90
+node_width = 120
+node_height = 80
+margin = 35
+[values.wire]
+broker = "mqtt://127.0.0.1:1883"
+root = "kokonoe"
+suffix = "state"
+field = "value"
+[values.connections.drives]
+width = "2"
+[values.connections.feeds]
+width = "6"
+[[map]]
+name = "glyph"
+view = "process_machines"
+from = "kind"
+default = "equipment"
+[map.table]
+motor = "motor"
+pump = "pump"
+valve = "valve"
+tank = "tank"
+vessel = "tank"
+
+[[file]]
+template = "area.svg"
+out = "area.svg"
+each = "process_areas"
+[[file]]
+template = "area.json"
+out = "area.json"
+each = "process_areas"
+[[file]]
+template = "site.json"
+out = "site.json"
+[[file]]
+template = "project.sql"
+out = "project.sql"

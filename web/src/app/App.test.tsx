@@ -1,3 +1,4 @@
+import contract from '../api/contract.json';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -111,7 +112,7 @@ describe('App', () => {
   });
 
   it('declares every rail entry from the registry, each one opening its screen', async () => {
-    await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([])), 'look:rules': ok(ruleList), 'look:rule': ok(ruleDetail) });
+    await logIn({ 'look:sources': ok(sources), 'look:tag_pattern': ok({ ...contract.tag_pattern, waiting: 0 }), 'look:unsure': ok(unsure([])), 'look:rules': ok(ruleList), 'look:rule': ok(ruleDetail) });
     const rail = screen.getByRole('navigation', { name: en.nav.label });
     for (const word of [en.nav.home, en.nav.site, en.nav.model, en.nav.rules, en.nav.decisions, en.nav.settings]) {
       expect(within(rail).getByRole('link', { name: word })).toBeTruthy();
@@ -152,7 +153,7 @@ describe('App', () => {
         'look:sources': () => (hanging ? 'hang' : { status: 200, body: sources }),
         'look:readings': () => (hanging ? 'hang' : { status: 200, body: readings }),
       },
-      { refresh_ms: 20, page_items: 50, stale_after_ms: 120, change_wait_ms: 600_000, card_values: 12 },
+      { refresh_ms: 20, page_items: 50, stale_after_ms: 120, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4 },
     );
     go('#/site?tab=in&selected=source%3Apress-1');
     expect(await screen.findByText('oil temperature')).toBeTruthy();
@@ -182,7 +183,7 @@ describe('App', () => {
         }, 60);
       });
     };
-    const fake = fakeEngine({ 'look:screens': ok({ refresh_ms: 5, page_items: 50, stale_after_ms: 1_000, change_wait_ms: 600_000, card_values: 12 }), 'look:unsure': ok(unsure([])) });
+    const fake = fakeEngine({ 'look:screens': ok({ refresh_ms: 5, page_items: 50, stale_after_ms: 1_000, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4 }), 'look:unsure': ok(unsure([])) });
     render(
       <App
         now={() => NOW}

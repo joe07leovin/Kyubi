@@ -73,6 +73,7 @@ pub fn manifest(
     )?;
     kyubi_sink_context::enable(&mut manifest)?;
     kyubi_sink_process::package::enable_window(&mut manifest)?;
+    kyubi_sink_process::package::enable_preview(&mut manifest)?;
     Ok(manifest)
 }
 /// Callback diagnostics are not logged. Typed failures cross only the redacted reply.
@@ -113,6 +114,8 @@ pub struct Producer {
     context_ready: bool,
     /// The native client's last error, shared with its callbacks.
     diagnostics: QuietContext,
+    /// Bytes of a binary record "Will send" shows in hex (`connection.toml`).
+    preview_bytes: usize,
 }
 impl Producer {
     /// Capture the same budgets emitted in the package manifest.
@@ -127,6 +130,7 @@ impl Producer {
             metadata_timeout: std::time::Duration::ZERO,
             context_ready: false,
             diagnostics: QuietContext::default(),
+            preview_bytes: 0,
         }
     }
     fn config(
@@ -185,6 +189,52 @@ impl Producer {
 }
 #[async_trait]
 impl Backend for Producer {
+    async fn arrived(
+        &mut self,
+        _limit: std::num::NonZeroUsize,
+        _after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        Err(Error::Detail(
+            "this Kafka output does not read its topic back; read it with a consumer of the topic"
+                .into(),
+        ))
+    }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        // The records the delivery would produce, by its own encoder; nothing is produced.
+        let log = self.log.as_ref().ok_or(Error::Protocol)?.to_string();
+        let records = self.records(&envelopes)?;
+        let more = records.len().saturating_sub(limit.get());
+        let items = records
+            .iter()
+            .rev()
+            .take(limit.get())
+            .map(|(topic, key, bytes)| {
+                let mut pieces = Vec::new();
+                kyubi_sink_process::preview::push(
+                    &mut pieces,
+                    format!("key {key}\nheader kyubi-log: {log}\n"),
+                );
+                pieces.extend(kyubi_sink_process::preview::body(
+                    bytes,
+                    &lines,
+                    self.preview_bytes,
+                ));
+                kyubi_sink_process::preview::item(format!("topic {topic}"), pieces)
+            })
+            .collect();
+        Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
+    }
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         kyubi_sink_context::speaks()
     }
@@ -222,6 +272,7 @@ impl Backend for Producer {
         #[serde(deny_unknown_fields)]
         struct ConnectionPolicy {
             metadata_timeout_ms: std::num::NonZeroU64,
+            preview_bytes: std::num::NonZeroUsize,
         }
         let connection: ConnectionPolicy = kyubi_sink_process::data::toml(
             "connection.toml",
@@ -236,6 +287,7 @@ impl Backend for Producer {
                 .get()
                 .min(self.policy.ack_timeout_ms.get().div_ceil(2)),
         );
+        self.preview_bytes = connection.preview_bytes.get();
         self.context_ready = false;
         self.require_topic(self.topic.clone(), |_| {
             "destination topic is missing".into()
@@ -277,27 +329,7 @@ impl Backend for Producer {
         // Enqueue in source order, then retire confirmations in that same order.
         // Delivery futures own their native message; awaiting one does not stall
         // the other messages already admitted into this bounded window.
-        let mut records = Vec::new();
-        for envelope in envelopes {
-            if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
-                &envelope.record().kind(),
-            ) {
-                let layout = self.context_layout.as_ref().ok_or(Error::Protocol)?;
-                records.extend(
-                    layout
-                        .messages(log, &envelope)?
-                        .into_iter()
-                        .map(|(key, _, body)| (layout.stream.clone(), key, body)),
-                );
-            } else {
-                let key = match envelope.record() {
-                    Record::RawPayload(value) => value.channel.id().to_string(),
-                    Record::DataGap(gap) => gap.channel.to_string(),
-                    _ => log.to_string(),
-                };
-                records.push((self.topic.clone(), key, envelope.to_bytes()));
-            }
-        }
+        let records = self.records(&envelopes)?;
         deliver_window(records, &self.policy, self.window, |(topic, key, bytes)| {
             producer
                 .send_result(FutureRecord::to(topic).key(key).payload(bytes).headers(
@@ -332,6 +364,33 @@ impl Backend for Producer {
     }
 }
 impl Producer {
+    /// What a delivery of `envelopes` sends, in order: (topic, key, payload). One encoder for
+    /// delivering and for "Will send".
+    fn records(&self, envelopes: &[Envelope]) -> Result<Vec<(String, String, Vec<u8>)>, Error> {
+        let log = self.log.as_ref().ok_or(Error::Protocol)?;
+        let mut records = Vec::new();
+        for envelope in envelopes {
+            if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+                &envelope.record().kind(),
+            ) {
+                let layout = self.context_layout.as_ref().ok_or(Error::Protocol)?;
+                records.extend(
+                    layout
+                        .messages(log, envelope)?
+                        .into_iter()
+                        .map(|(key, _, body)| (layout.stream.clone(), key, body)),
+                );
+            } else {
+                let key = match envelope.record() {
+                    Record::RawPayload(value) => value.channel.id().to_string(),
+                    Record::DataGap(gap) => gap.channel.to_string(),
+                    _ => log.to_string(),
+                };
+                records.push((self.topic.clone(), key, envelope.to_bytes()));
+            }
+        }
+        Ok(records)
+    }
     /// The broker has `topic` without error; `missing` words the cause when it does not.
     async fn require_topic(
         &self,

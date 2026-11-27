@@ -23,8 +23,10 @@ fn six_packs_in_the_running_engine() -> anyhow::Result<()> {
         &evidence,
         "equipment_class\naed-4a32920c5cb652b6\nZylotronxyz\n",
     )?;
+    let python = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .expect("set KYUBI_TEST_PLUGIN_PYTHON to the configured Python fixture runtime");
     let command = |args: &[&str]| -> anyhow::Result<Command> {
-        let mut cmd = Command::new(if cfg!(windows) { "python" } else { "python3" });
+        let mut cmd = Command::new(&python);
         cmd.arg("-B")
             .arg(ontology.join("site_packs.py"))
             .arg("--site")

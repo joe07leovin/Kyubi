@@ -1,5 +1,7 @@
 # The document engine (crates/kyubi-documents): bounds on what one document may hold, and how a
 # plant tag is spelled. Beyond a bound a document is refused with its reason.
+# Seal requests waiting at once; document-service restart.
+seal_queue = 16
 document_bytes = 16777216
 pages = 400
 page_chars = 200000
@@ -35,3 +37,8 @@ sheets = 64
 # failure up to the longest wait. A document that can never be sealed is refused once.
 seal_retry_first_ms = 2000
 seal_retry_max_ms = 300000
+
+# Concurrent passage searches, admitted before CPU work is queued; document-service restart.
+searches = 2
+# Maximum UTF-8 bytes of a passage-search question; document-service restart.
+search_bytes = 4096

@@ -75,6 +75,28 @@ pub struct SqlPlan {
     /// A query answering 0 when that column is not there yet; absent when the statements check.
     #[serde(default)]
     pub readings_column_exists: Option<String>,
+    /// Rename a table, keeping its rows (`{from}`, `{to}`): how a signed contract's new table
+    /// name is taken. Absent: such a contract is refused while the old table is there.
+    #[serde(default)]
+    pub rename_table: Option<String>,
+    /// Words this database refuses as a table name (a contract naming one is refused).
+    #[serde(default)]
+    pub reserved_words: Vec<String>,
+    /// A history table's FOREIGN KEY to an identity table, added to a table that may already
+    /// hold rows without checking them (`{table}`, `{name}`, `{columns}`, `{target}`,
+    /// `{target_columns}`). Empty: history tables get none.
+    #[serde(default)]
+    pub context_history_reference: Vec<String>,
+    /// Whether that constraint is there already (`{table}`, `{name}`): a count.
+    #[serde(default)]
+    pub context_history_reference_exists: Option<String>,
+    /// Mark it checked once no row breaks it (`{table}`, `{name}`).
+    #[serde(default)]
+    pub context_history_validate: Vec<String>,
+    /// "What arrived": a read-only query answering one readings row as text, newest first,
+    /// over `{readings}` and `{offset}`; absent when this target is not read back.
+    #[serde(default)]
+    pub readings_arrived: Option<String>,
     /// Transaction begin, or absent for acknowledged individual statements.
     pub begin: Option<String>,
     /// Transaction commit; must accompany begin and rollback.
@@ -390,11 +412,26 @@ pub struct Planned<D> {
     plan: SqlPlan,
     table: String,
     layout: crate::layout::Layout,
+    /// The reviewed layout, kept as the proposal a signed contract's lines reshape.
+    proposal: crate::layout::Layout,
+    /// The lines the layout was last reshaped by.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
     /// Channels in the point register, as committed (log, channel): a reading of one of them
     /// sends no register write. Bounded by the site's configured channels.
     registered: std::collections::BTreeSet<(String, String)>,
     /// Channels registered in the open transaction; counted only once it commits.
     registering: std::collections::BTreeSet<(String, String)>,
+    /// The signed contract's table names; none keeps the layout's own.
+    names: crate::names::Names,
+    /// The layout as the lines reshape it, before names: what the tables were called.
+    own: crate::layout::Layout,
+    /// Tables already under their contract name this session (bounded by the contract).
+    moved: BTreeSet<String>,
+    /// History foreign keys in place this session (bounded by the contract).
+    linked: BTreeSet<String>,
+    /// What adding a foreign key found and left as it was (one per constraint), shown first in
+    /// what arrived.
+    reports: Vec<String>,
 }
 impl<D: Driver> Planned<D> {
     /// Capture the table binding and immutable data plan.
@@ -424,6 +461,13 @@ impl<D: Driver> Planned<D> {
         Ok(Self {
             driver,
             plan,
+            proposal: layout.clone(),
+            own: layout.clone(),
+            lines: Vec::new(),
+            names: Default::default(),
+            moved: Default::default(),
+            linked: Default::default(),
+            reports: Vec::new(),
             layout,
             table: super::table(base)?.into(),
             registered: Default::default(),
@@ -441,6 +485,132 @@ impl<D: Driver> Planned<D> {
             if self.driver.query(&sql, &params).await?.as_deref() != Some("1") {
                 return Err(Error::Detail("Site context readback differs from the confirmed meaning; evidence was not marked sent".into()));
             }
+        }
+        Ok(())
+    }
+    /// The layout for a snapshot's schema, under the contract's names.
+    fn projected(
+        &self,
+        schema: &BTreeMap<String, kyubi_context_contract::context_rows::Definition>,
+    ) -> Result<crate::layout::Layout, Error> {
+        Ok(self
+            .names
+            .apply(&self.layout.project(schema)?, Some(&self.layout)))
+    }
+    /// Whether a table is there (its catalog lists columns for it).
+    async fn exists(&mut self, table: &str) -> Result<bool, Error> {
+        let query = self.plan.catalog_columns.clone().ok_or_else(|| {
+            Error::Detail("this database profile cannot read its catalog to rename tables".into())
+        })?;
+        let mut binder = Binder::new(&self.plan);
+        let value = binder.value(Param::Text(table.into()))?;
+        let sql = render(&query, &BTreeMap::from([("table_name".into(), value)]))?;
+        // Some catalogs answer nothing at all for a table that is not there.
+        let Some(columns) = self.driver.query(&sql, &binder.params).await? else {
+            return Ok(false);
+        };
+        if self
+            .plan
+            .catalog_bytes
+            .is_some_and(|n| columns.len() > n.get())
+        {
+            return Err(Error::Detail(format!(
+                "Table {table}: catalog response too large"
+            )));
+        }
+        let columns: Vec<serde_json::Value> = if columns.trim().is_empty() {
+            Vec::new()
+        } else {
+            serde_json::from_str(&columns).map_err(failure)?
+        };
+        Ok(!columns.is_empty())
+    }
+    /// Bring each named table to its contract name: renamed from what it was called, so every
+    /// row stays (never dropped, never copied); a table already under its name is left alone.
+    /// Two tables, old and new, both there: the new one is used and the old one kept as it is.
+    async fn move_tables(
+        &mut self,
+        named: &crate::layout::Layout,
+        own: &crate::layout::Layout,
+    ) -> Result<(), Error> {
+        for (role, new, was) in self.names.moves(named, own, &self.table)? {
+            if self.moved.contains(&new) {
+                continue;
+            }
+            if !self.exists(&new).await? {
+                for old in was {
+                    if self.exists(&old).await? {
+                        let template = self.plan.rename_table.clone().ok_or_else(|| {
+                            Error::Detail(format!(
+                                "{role}: this database profile cannot rename {old} to {new}"
+                            ))
+                        })?;
+                        let sql = render(
+                            &template,
+                            &BTreeMap::from([("from".into(), old), ("to".into(), new.clone())]),
+                        )?;
+                        self.driver.statement(&sql).await?;
+                        break;
+                    }
+                }
+            }
+            self.moved.insert(new);
+        }
+        Ok(())
+    }
+    /// The history tables' FOREIGN KEY constraints, once each: identities already in the table
+    /// are filled in first; rows already there that would break a reference are counted and
+    /// reported, never deleted (the constraint then holds for new rows only).
+    async fn link(&mut self, layout: &crate::layout::Layout) -> Result<(), Error> {
+        let links = crate::context_layout::foreign_keys(layout, &self.table, &self.plan)?;
+        let mut missing = Vec::new();
+        for step in crate::context_layout::link_plans(&links, &self.plan)? {
+            if self.linked.contains(&step.name) {
+                continue;
+            }
+            let there = match &step.exists {
+                Some(query) => self
+                    .driver
+                    .scalar(query)
+                    .await?
+                    .is_some_and(|n| n.trim() != "0"),
+                None => false,
+            };
+            if there {
+                self.linked.insert(step.name);
+            } else {
+                missing.push(step);
+            }
+        }
+        // Every identity table filled from the rows already there before any constraint.
+        for step in &missing {
+            if let Some(sql) = &step.backfill {
+                self.driver.statement(sql).await?;
+            }
+        }
+        for step in missing {
+            for sql in &step.add {
+                self.driver.statement(sql).await?;
+            }
+            let broken: u64 = self
+                .driver
+                .scalar(&step.violations)
+                .await?
+                .and_then(|n| n.trim().parse().ok())
+                .unwrap_or(0);
+            if broken > 0 {
+                let why = format!(
+                    "{}.{}: {broken} rows already there name an id {} never had; kept, not deleted; the foreign key holds for new rows",
+                    step.table, step.column, step.target
+                );
+                eprintln!("{why}");
+                self.reports.push(why);
+            } else {
+                for sql in &step.validate {
+                    self.driver.statement(sql).await?;
+                }
+            }
+            self.linked.insert(step.name);
         }
         Ok(())
     }
@@ -486,6 +656,150 @@ impl<D: Driver> Planned<D> {
 }
 #[async_trait]
 impl<D: Driver> Database for Planned<D> {
+    fn preview(
+        &self,
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        row: &Row,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, Error> {
+        // The layout [`Self::map`] would write under these lines, without moving or adding
+        // anything at the target.
+        let (names, columns) = crate::names::Names::split(lines, &self.plan)?;
+        let own = crate::mapped::reshape(&self.proposal, &columns, crate::mapped::Unmapped::Keep)?;
+        let layout = names.apply(&own, None);
+        let named = |table: &str| {
+            lines
+                .iter()
+                .find(|l| l.part.starts_with("table:") && l.field == table)
+                .map(|l| l.field.as_str())
+        };
+        // Shown with its values in place (the dialect's own literals), so a person reads the
+        // statement the delivery sends with the values it binds.
+        let mut shown = self.plan.clone();
+        shown.values = crate::values::ValuePlan::Escaped {
+            escape: "double-quote".into(),
+            requires: Vec::new(),
+        };
+        let Some(snapshot) = &row.context else {
+            let table = layout.table(&self.table)?;
+            let mut items = Vec::new();
+            if let Some((sql, _)) = crate::current::reading(&layout, &self.table, &shown, row)? {
+                items.push(statement_item(&sql, named));
+            }
+            items.push(kyubi_sink_process::preview::item(
+                format!("INSERT INTO {table}"),
+                crate::mapped::preview::row(&layout, row, &columns)?,
+            ));
+            return Ok(items);
+        };
+        // A snapshot: every table its delivery writes (identity, history, current, register),
+        // one item per statement kind and table, in the order they are sent; how many more
+        // rows of the same kind is said, not shown.
+        let projected = names.apply(&layout.project(&snapshot.schema)?, Some(&layout));
+        let statements = crate::context_layout::statements(&projected, &self.table, &shown, row)?;
+        let mut groups: Vec<(String, String, usize)> = Vec::new();
+        for (sql, _) in statements {
+            let head = head(&sql);
+            match groups.iter_mut().find(|(h, ..)| *h == head) {
+                Some((.., more)) => *more += 1,
+                None => groups.push((head, sql, 0)),
+            }
+        }
+        Ok(groups
+            .into_iter()
+            .map(|(_, sql, more)| {
+                let mut item = statement_item(&sql, named);
+                if more > 0 {
+                    kyubi_sink_process::preview::push(
+                        &mut item.pieces,
+                        format!("-- and {more} more like it\n"),
+                    );
+                }
+                item
+            })
+            .collect())
+    }
+    async fn describe(
+        &mut self,
+        only: &[String],
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        crate::existing::describe(&mut self.driver, &self.plan, only).await
+    }
+    async fn arrived(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        let query =
+            self.plan.readings_arrived.clone().ok_or_else(|| {
+                Error::Detail("this SQL output cannot read back what arrived".into())
+            })?;
+        let skip = match after {
+            Some(token) => token
+                .parse::<usize>()
+                .map_err(|_| Error::Detail("not a page of what arrived".into()))?,
+            None => 0,
+        };
+        let readings = self.layout.table(&self.table)?;
+        let mut items = Vec::new();
+        // What adding a foreign key found, first.
+        if skip == 0 {
+            items.extend(self.reports.iter().map(|text| {
+                kyubi_adapter_contract::adapter_sink::ArrivedItem {
+                    place: "foreign keys".into(),
+                    text: text.clone(),
+                }
+            }));
+        }
+        // One bounded read per row: the far side answers one value per query.
+        for offset in skip..skip + limit.get() {
+            let sql = render(
+                &query,
+                &BTreeMap::from([
+                    ("readings".into(), readings.clone()),
+                    ("offset".into(), offset.to_string()),
+                ]),
+            )?;
+            match self.driver.scalar(&sql).await? {
+                Some(text) => items.push(kyubi_adapter_contract::adapter_sink::ArrivedItem {
+                    place: readings.clone(),
+                    text,
+                }),
+                None => return Ok((items, None)),
+            }
+        }
+        Ok((items, Some((skip + limit.get()).to_string())))
+    }
+    async fn map(
+        &mut self,
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<(), Error> {
+        if lines == self.lines.as_slice() {
+            return Ok(());
+        }
+        let (names, columns) = crate::names::Names::split(lines, &self.plan)?;
+        // A table keeps writing a column no line maps: its NOT NULL columns refuse a gap.
+        let own = crate::mapped::reshape(&self.proposal, &columns, crate::mapped::Unmapped::Keep)?;
+        let named = names.apply(&own, None);
+        if names != self.names {
+            self.moved.clear();
+            self.linked.clear();
+            self.reports.clear();
+        }
+        self.names = names;
+        // Tables the layout lists move to their contract names before anything is created.
+        self.move_tables(&named, &own).await?;
+        self.own = own;
+        self.layout = named;
+        self.lines = lines.to_vec();
+        // A column the lines name for the first time is added to the readings table.
+        self.prepare().await
+    }
     async fn prepare(&mut self) -> Result<(), Error> {
         self.plan.identifiers(&self.layout, &self.table)?;
         crate::existing::validate(&mut self.driver, &self.plan, &self.layout, &self.table).await?;
@@ -516,7 +830,13 @@ impl<D: Driver> Database for Planned<D> {
         for sql in preparation {
             self.driver.statement(&render(sql, &self.base()?)?).await?;
         }
-        for sql in crate::context_layout::prepare(&self.layout, &self.table, &self.plan)? {
+        // Context tables Kyubi creates are made with the first snapshot (preflight), under the
+        // names the contract in force gives them: made here, before the contract's lines
+        // arrive, they would come back under their old names after every restart.
+        let mut ahead = self.layout.clone();
+        ahead.context.retain(|t| t.existing);
+        ahead.identities.clear();
+        for sql in crate::context_layout::prepare(&ahead, &self.table, &self.plan)? {
             self.driver.statement(&sql).await?;
         }
         // The readings' FOREIGN KEY to the point register, once.
@@ -565,7 +885,10 @@ impl<D: Driver> Database for Planned<D> {
     }
     async fn preflight(&mut self, row: &Row) -> Result<(), Error> {
         if let Some(snapshot) = &row.context {
-            let layout = self.layout.project(&snapshot.schema)?;
+            let layout = self.projected(&snapshot.schema)?;
+            // Tables derived from the schema move to their contract names first.
+            let own = self.own.project(&snapshot.schema)?;
+            self.move_tables(&layout, &own).await?;
             crate::existing::validate(&mut self.driver, &self.plan, &layout, &self.table).await?;
             for sql in crate::context_layout::prepare(&layout, &self.table, &self.plan)? {
                 self.driver.statement(&sql).await?;
@@ -574,6 +897,7 @@ impl<D: Driver> Database for Planned<D> {
             for sql in crate::current::views(&layout, &self.table, &self.plan, snapshot)? {
                 self.driver.statement(&sql).await?;
             }
+            self.link(&layout).await?;
         }
         Ok(())
     }
@@ -586,7 +910,7 @@ impl<D: Driver> Database for Planned<D> {
     }
     async fn put(&mut self, row: &Row) -> Result<(), Error> {
         let layout = if let Some(snapshot) = &row.context {
-            self.layout.project(&snapshot.schema)?
+            self.projected(&snapshot.schema)?
         } else {
             self.layout.clone()
         };
@@ -684,6 +1008,29 @@ impl<D: Driver> Database for Planned<D> {
         self.plan.refuses(error)
     }
 }
+/// A statement's verb and table (`INSERT INTO assets_history`): where its preview goes.
+fn head(sql: &str) -> String {
+    let words: Vec<&str> = sql.split_whitespace().take(3).collect();
+    match words.as_slice() {
+        ["INSERT", "INTO", table, ..] | ["DELETE", "FROM", table, ..] => {
+            format!("{} {} {}", words[0], words[1], table.trim_end_matches('('))
+        }
+        [verb, table, ..] => format!("{verb} {table}"),
+        _ => sql.chars().take(64).collect(),
+    }
+}
+/// One statement as a preview item, its table marked with the contract line naming it.
+fn statement_item<'a>(
+    sql: &str,
+    named: impl Fn(&str) -> Option<&'a str>,
+) -> kyubi_adapter_contract::adapter_sink::PreviewItem {
+    let place = head(sql);
+    let table = place.rsplit(' ').next().unwrap_or_default().to_owned();
+    kyubi_sink_process::preview::item(
+        place,
+        crate::mapped::preview::statement(sql, &table, named(&table)),
+    )
+}
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Definition {
@@ -699,6 +1046,8 @@ struct Definition {
     #[serde(default)]
     fields: Vec<SetupField>,
     compatibility: Compatibility,
+    /// Complete override when Reference fields change; otherwise inherit base declaration data.
+    credentials: Option<Vec<kyubi_credentials::CredentialDeclaration>>,
     sql: SqlPlan,
 }
 /// Captured profile bytes and their derived metadata, owned for the process lifetime.
@@ -709,6 +1058,7 @@ pub struct Profile {
     versions: String,
     delivery: String,
     rating: String,
+    credentials: String,
 }
 impl Profile {
     /// Read an explicit package-assembly input, never an installed runtime path.
@@ -772,6 +1122,13 @@ impl Profile {
         let setup = toml::to_string(&setup).map_err(|_| "Cannot capture profile descriptor")?;
         let versions = toml::to_string(&definition.compatibility)
             .map_err(|_| "Cannot capture compatibility")?;
+        let credentials = match &definition.credentials {
+            Some(credentials) => toml::to_string(&super::CredentialFile {
+                credentials: credentials.clone(),
+            })
+            .map_err(|_| "Cannot encode credential declarations")?,
+            None => base.credentials.to_owned(),
+        };
         let captured = Self {
             definition,
             raw,
@@ -779,11 +1136,13 @@ impl Profile {
             versions,
             delivery: base.delivery.into(),
             rating: base.rating.into(),
+            credentials,
         };
         let docs = captured.documents();
         if captured.plan().verify_wait_ms > docs.delivery()?.ack_timeout_ms.get() {
             return Err("Readback exceeds delivery budget".into());
         }
+        docs.credential_requirements()?;
         docs.declaration()?.initial_draft()?;
         Ok(captured)
     }
@@ -804,6 +1163,7 @@ impl Profile {
         Documents {
             sql: None,
             setup: &self.setup,
+            credentials: &self.credentials,
             versions: &self.versions,
             delivery: &self.delivery,
             rating: &self.rating,
@@ -916,6 +1276,29 @@ fn command_with_context(
         } else {
             docs.manifest(args[1].clone(), args[2].clone(), bytes)?
         };
+        // A reviewed SQL package that reads its own catalog describes its target, so its
+        // mapping contract is checked before each batch.
+        if profile.is_none()
+            && docs
+                .sql_plan()?
+                .is_some_and(|plan| plan.catalog_columns.is_some())
+        {
+            kyubi_sink_process::package::enable_describe(&mut m)?;
+        }
+        // Every output on this runner writes from its signed contract's lines.
+        kyubi_sink_process::package::enable_mapped(&mut m)?;
+        // Every output on this runner shows what it would send ("Will send") from its
+        // delivering code without sending it: a planned table its rows, a package without a
+        // plan its own body.
+        kyubi_sink_process::package::enable_preview(&mut m)?;
+        // A table read back by its profile's query, or a package without one (it keeps
+        // copies of what it sent).
+        if docs
+            .sql_plan()?
+            .is_none_or(|plan| plan.readings_arrived.is_some())
+        {
+            kyubi_sink_process::package::enable_arrived(&mut m)?;
+        }
         if context
             && !m.sink.as_ref().is_some_and(|s| {
                 s.capabilities
@@ -1104,6 +1487,7 @@ timestamp="TIMESTAMP"
     #[test]
     fn inventory_binds_captured_profile_and_runtime_requires_bundle_local_path() {
         let base = Documents {
+            credentials: "credentials=[]",
             sql: None,
             setup: r#"id="generic"
 label="Generic"
@@ -1376,6 +1760,146 @@ mod register_tests {
         row.position = position.into();
         row
     }
+    #[derive(Default)]
+    struct Rows {
+        sent: Vec<String>,
+        rows: Vec<String>,
+    }
+    #[async_trait]
+    impl Driver for Rows {
+        fn parameters(&mut self) -> Option<&mut dyn crate::Parameters> {
+            Some(self)
+        }
+        async fn statement(&mut self, sql: &str) -> Result<(), Error> {
+            self.sent.push(sql.into());
+            Ok(())
+        }
+        async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+            let offset: usize = sql
+                .rsplit("OFFSET ")
+                .next()
+                .and_then(|t| t.split(')').next())
+                .and_then(|t| t.trim().parse().ok())
+                .unwrap_or(usize::MAX);
+            Ok(self.rows.iter().rev().nth(offset).cloned())
+        }
+    }
+    #[async_trait]
+    impl crate::Parameters for Rows {
+        async fn execute_bound(&mut self, sql: &str, _: &[Param]) -> Result<(), Error> {
+            self.statement(sql).await
+        }
+        async fn query_bound(&mut self, sql: &str, _: &[Param]) -> Result<Option<String>, Error> {
+            self.scalar(sql).await
+        }
+    }
+    #[test]
+    fn a_snapshot_previews_every_table_its_delivery_writes_under_the_contract_names() {
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+        let database = Planned::with_layout(Rows::default(), plan, layout, "fixture").unwrap();
+        let log = kyubi_core::testing::sample_log();
+        let evidence = kyubi_context_contract::testing::evidence();
+        let rows: Vec<Row> = evidence
+            .iter()
+            .map(|e| Row::from_envelope(&log, e).unwrap())
+            .collect();
+        let snapshot = rows.iter().find(|r| r.context.is_some()).unwrap();
+        let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
+            part: part.into(),
+            field: field.into(),
+        };
+        let lines = [
+            line("table:asset.current", "assets_current"),
+            line("table:asset.history", "assets_history"),
+            line("table:asset.ids", "assets_ids"),
+        ];
+        let items = database.preview(&lines, snapshot).unwrap();
+        let places: Vec<&str> = items.iter().map(|i| i.place.as_str()).collect();
+        for table in ["assets_current", "assets_history", "assets_ids"] {
+            assert!(
+                places.iter().any(|p| p.ends_with(table)),
+                "{table} missing from {places:?}"
+            );
+            // The table's name is the part its contract line produced.
+            assert!(
+                items
+                    .iter()
+                    .flat_map(|i| &i.pieces)
+                    .any(|p| p.field.as_deref() == Some(table))
+            );
+        }
+        // More than the asset tables: every entity the snapshot carries, one item per kind.
+        assert!(places.len() > 3, "{places:?}");
+        let mut unique = places.clone();
+        unique.dedup();
+        assert_eq!(unique.len(), places.len());
+        // The values are in place, as the dialect writes literals; nothing was sent.
+        let text: String = items
+            .iter()
+            .flat_map(|i| &i.pieces)
+            .map(|p| p.text.as_str())
+            .collect();
+        assert!(!text.contains("$1"), "{text}");
+        assert!(database.driver.sent.is_empty());
+        // A reading previews its row (and its channel's register entry when one is kept).
+        let reading = rows.iter().find(|r| r.context.is_none()).unwrap();
+        let items = database.preview(&lines, reading).unwrap();
+        assert!(items.last().unwrap().place.starts_with("INSERT INTO "));
+    }
+    #[tokio::test]
+    async fn a_changed_contract_line_adds_its_column_and_what_arrived_reads_back_newest_first() {
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let driver = Rows {
+            rows: (1..=5).map(|i| format!("{{\"position\":{i}}}")).collect(),
+            ..Rows::default()
+        };
+        let mut database = Planned::with_layout(driver, plan, layout, "fixture").unwrap();
+        let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
+            part: part.into(),
+            field: field.into(),
+        };
+        database
+            .map(&[
+                line("value", "reading.measured"),
+                line("signal", "reading.tag"),
+            ])
+            .await
+            .unwrap();
+        assert!(
+            database
+                .driver
+                .sent
+                .iter()
+                .any(|s| s.contains("ADD COLUMN IF NOT EXISTS measured")),
+            "{:?}",
+            database.driver.sent
+        );
+        assert!(database.layout.names().contains(",tag,"));
+        // The same lines again change nothing.
+        let sent = database.driver.sent.len();
+        database
+            .map(&[
+                line("value", "reading.measured"),
+                line("signal", "reading.tag"),
+            ])
+            .await
+            .unwrap();
+        assert_eq!(database.driver.sent.len(), sent);
+        let two = std::num::NonZeroUsize::new(2).unwrap();
+        let (first, next) = database.arrived(two, None).await.unwrap();
+        assert_eq!(
+            first.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(),
+            ["{\"position\":5}", "{\"position\":4}"]
+        );
+        let (_, next) = database.arrived(two, next).await.unwrap();
+        let (last, end) = database.arrived(two, next).await.unwrap();
+        assert_eq!(last.len(), 1);
+        assert!(end.is_none());
+    }
     #[tokio::test]
     async fn a_channel_is_registered_once_and_forgotten_when_its_transaction_rolls_back() {
         let plan: SqlPlan =
@@ -1459,6 +1983,66 @@ mod existing_tests {
         }
     }
     #[tokio::test]
+    async fn the_target_describes_only_the_tables_the_contract_maps_with_their_own_types() {
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let mut db = Catalog {
+            columns: r#"[{"name":"value","type":"double precision"},{"name":"time","type":"timestamptz"}]"#
+                .into(),
+            permission: true,
+            statements: vec![],
+        };
+        let described = crate::existing::describe(&mut db, &plan, &["reading".into()])
+            .await
+            .unwrap();
+        let named: Vec<_> = described
+            .iter()
+            .map(|f| (f.name.as_str(), f.native.as_str()))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("reading.value", "double precision"),
+                ("reading.time", "timestamptz")
+            ]
+        );
+        assert!(db.statements.is_empty(), "describing changes nothing");
+        // A name that is not a table name is refused before any query.
+        assert!(
+            crate::existing::describe(&mut db, &plan, &["x; drop table y".into()])
+                .await
+                .is_err()
+        );
+    }
+    #[tokio::test]
+    async fn planned_catalog_inspection_uses_its_driver_without_restoring_raw_transaction_methods()
+    {
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let driver = Catalog {
+            columns: r#"[{"name":"value","type":"double precision"}]"#.into(),
+            permission: true,
+            statements: vec![],
+        };
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let mut planned = Planned::with_layout(driver, plan, layout, "reading").unwrap();
+        let transaction: &mut dyn Database = &mut planned;
+        let described = transaction.describe(&["reading".into()]).await.unwrap();
+        assert_eq!(described.len(), 1);
+        assert_eq!(described[0].name, "reading.value");
+        assert_eq!(described[0].native, "double precision");
+        assert!(
+            transaction
+                .describe(&["x; drop table y".into()])
+                .await
+                .is_err()
+        );
+        assert!(
+            planned.driver.statements.is_empty(),
+            "inspection is read-only"
+        );
+    }
+    #[tokio::test]
     async fn update_modes_require_permission_before_any_statement() {
         for mode in [
             crate::context_layout::History::AppendOnly,
@@ -1494,10 +2078,17 @@ mod existing_tests {
                 let mut database = Planned {
                     driver,
                     plan,
+                    proposal: layout.clone(),
+                    own: layout.clone(),
+                    lines: Vec::new(),
                     layout,
                     table: "fixture".into(),
                     registered: Default::default(),
                     registering: Default::default(),
+                    names: Default::default(),
+                    moved: Default::default(),
+                    linked: Default::default(),
+                    reports: Vec::new(),
                 };
                 let result = database.prepare().await;
                 if permission || mode == crate::context_layout::History::AppendOnly {
@@ -1534,10 +2125,17 @@ mod existing_tests {
             let mut database = Planned {
                 driver,
                 plan,
+                proposal: layout.clone(),
+                own: layout.clone(),
+                lines: Vec::new(),
                 layout,
                 table: "fixture".into(),
                 registered: Default::default(),
                 registering: Default::default(),
+                names: Default::default(),
+                moved: Default::default(),
+                linked: Default::default(),
+                reports: Vec::new(),
             };
             let cause = database.prepare().await.unwrap_err().to_string();
             assert!(cause.contains("fixture_assets"), "{cause}");
@@ -1576,10 +2174,19 @@ mod added_column_tests {
                 statements: vec![],
             },
             plan: toml::from_str(profile).unwrap(),
+            proposal: crate::layout::Layout::parse(include_str!("../layouts/default.toml"))
+                .unwrap()
+                .clone(),
+            lines: Vec::new(),
+            own: crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
             layout: crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
             table: "fixture".into(),
             registered: Default::default(),
             registering: Default::default(),
+            names: Default::default(),
+            moved: Default::default(),
+            linked: Default::default(),
+            reports: Vec::new(),
         };
         database.prepare().await.unwrap();
         database.driver.statements

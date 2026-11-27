@@ -449,6 +449,28 @@ pub fn read_bounded(path: &Path, limit: std::num::NonZeroUsize) -> std::io::Resu
 mod tests {
     use super::*;
     #[test]
+    fn a_copied_descriptor_cannot_extend_a_dropped_lease() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mapping.csv");
+        let lease = FileLease::acquire(&path).unwrap();
+        let copied = lease.file.try_clone().unwrap();
+        assert_eq!(
+            FileLease::acquire(&path).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        drop(lease);
+        let next = FileLease::acquire(&path).unwrap();
+        // The stale copy must neither retain the old ownership nor release the new one.
+        drop(copied);
+        assert_eq!(
+            FileLease::acquire(&path).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        drop(next);
+        FileLease::acquire(&path).unwrap();
+    }
+
+    #[test]
     fn a_file_rewritten_in_place_with_its_length_and_times_put_back_is_not_unchanged() {
         use std::io::Write as _;
         let dir = tempfile::tempdir().unwrap();

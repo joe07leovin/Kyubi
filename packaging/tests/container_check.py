@@ -141,10 +141,14 @@ def helm(args, work):
          "--version", args.version, "--out", str(charts)])
     name = PACKAGE["name"]
 
+    program = getattr(args, "helm_program", None)
+    chart = str(charts / name) if program else f"/charts/{name}"
+
     def helm_run(*words, check=True):
-        return run(["podman", "run", "--rm", "-v", f"{charts}:/charts:ro", HELM, *words], check=check)
-    helm_run("lint", "--strict", f"/charts/{name}")
-    rendered = helm_run("template", "site", f"/charts/{name}").stdout
+        command = [program] if program else ["podman", "run", "--rm", "-v", f"{charts}:/charts:ro", HELM]
+        return run([*command, *words], check=check)
+    helm_run("lint", "--strict", chart)
+    rendered = helm_run("template", "site", chart).stdout
     for expected in ("kind: StatefulSet", "readOnlyRootFilesystem: true", "runAsNonRoot: true",
                      f"mountPath: {CONTAINER['data']}", "terminationGracePeriodSeconds"):
         assert expected in rendered, expected
@@ -152,29 +156,52 @@ def helm(args, work):
     assert "kind: Service\n" not in rendered
     nexo = ["--set", "role=nexo", "--set-string", "settings=role = 'central'",
             "--set-string", "settingsFiles.ca\\.pem=PUBLIC"]
-    central = helm_run("template", "central", f"/charts/{name}", *nexo).stdout
+    central = helm_run("template", "central", chart, *nexo).stdout
     for expected in ("kind: Service", "type: LoadBalancer", "port: 443", "targetPort: link",
-                     "containerPort: 8443", '"nexo"', "tcpSocket:", "ca.pem: |"):
+                     "containerPort: 8443", '"nexo"', "ca.pem: |"):
         assert expected in central, expected
+    for output in (rendered, central):
+        assert "tcpSocket:" not in output
+        assert "- status" not in output
+        for mode in ("startup", "liveness", "readiness"):
+            assert f'{mode}Probe:' in output
+            assert f'"service", "probe", "{mode}"' in output
+        assert "KYUBI_PROBE_SETTINGS_BYTES" in output
+        assert "runtime-probes.toml: |" in output
+        assert 'bind = "127.0.0.1:9473"' in output
+        assert 'recovery_ms = 600000' in output
     for hostile in (["--set", "replicas=2"], ["--set", "image.digest=latest; rm -rf /"],
                     ["--set", "places.data=relative/path"], ["--set", "unknown=1"],
                     ["--set", "role=other"], ["--set", "role=nexo"],
                     ["--set", "role=nexo", "--set-string", "settings=x", "--set", "nexo.port=443"],
-                    ["--set-string", "settingsFiles.../key=x"]):
-        refused = helm_run("template", "site", f"/charts/{name}", *hostile, check=False)
+                    ["--set-string", "settingsFiles.../key=x"],
+                    ["--set", "probes.connections=0"], ["--set", "probes.port=65536"],
+                    ["--set", "probes.startupFailureThreshold=0"],
+                    ["--set-string", "settingsFiles.runtime-probes\\.toml=x"]):
+        refused = helm_run("template", "site", chart, *hostile, check=False)
         assert refused.returncode != 0, f"helm accepted {hostile}"
-    print("    chart lints, renders both roles, and refuses 8 forbidden values")
+    print("    chart lints, renders both roles, and refuses 12 forbidden values")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--archive", required=True)
+    parser.add_argument("--archive")
+    parser.add_argument("--helm-only", action="store_true", help="check only the chart, without a container build")
+    parser.add_argument("--helm-program", help="use an installed Helm executable instead of the container")
     parser.add_argument("--profile", default="edge")
     parser.add_argument("--version", default="0.1.0")
     parser.add_argument("--tag", default="localhost/kyubi-edge:check")
     parser.add_argument("--disk", default=str(ROOT / "target"),
                         help="a folder on a disk the log accepts (ext4, xfs, ...) for the volumes")
     args = parser.parse_args()
+    if args.helm_only:
+        with tempfile.TemporaryDirectory(prefix="kyubi-chart-check-") as directory:
+            helm(args, Path(directory))
+        report()
+        print("CHART CHECK PASSED")
+        return
+    if not args.archive:
+        parser.error("--archive is required unless --helm-only is selected")
     work = Path(tempfile.mkdtemp(prefix="kyubi-container-check-", dir=args.disk))
     producer = None
     container = None

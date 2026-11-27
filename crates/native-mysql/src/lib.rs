@@ -9,6 +9,7 @@ use mysql_async::prelude::Queryable;
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: Some(include_str!("../../../connectors/native-mysql/sql.toml")),
     setup: include_str!("../../../connectors/native-mysql/setup.toml"),
+    credentials: include_str!("../../../connectors/native-mysql/credentials.toml"),
     delivery: include_str!("../../../connectors/native-mysql/delivery.toml"),
     versions: include_str!("../../../connectors/native-mysql/versions.toml"),
     rating: include_str!("../../../connectors/native-mysql/rating.toml"),
