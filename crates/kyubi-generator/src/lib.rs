@@ -14,7 +14,9 @@
 //! ([`Limits`], `generate/limits.toml`).
 pub mod diagram;
 pub mod import;
+mod process_areas;
 pub mod record;
+mod representation;
 pub mod views;
 
 use serde::Deserialize;
@@ -79,6 +81,8 @@ impl Limits {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PackFile {
+    #[serde(default)]
+    faceplates: BTreeMap<String, representation::Faceplate>,
     name: String,
     version: String,
     licence: String,
@@ -95,7 +99,10 @@ struct PackFile {
     /// The pack's own words (a server name, a folder): `values.<name>` in templates; a site
     /// changes them in its copy of the pack.
     #[serde(default)]
-    values: BTreeMap<String, String>,
+    values: BTreeMap<String, toml::Value>,
+    /// Typed numeric settings for templates in both strict YAML and TOML.
+    #[serde(default)]
+    integers: BTreeMap<String, i64>,
     /// The grid a pack that reads the `diagram` view draws on.
     #[serde(default)]
     grid: Option<diagram::Grid>,
@@ -135,6 +142,7 @@ struct FileSpec {
 /// A loaded pack: its declarations and parsed templates.
 #[derive(Debug, Clone)]
 pub struct Pack {
+    faceplates: BTreeMap<String, representation::Faceplate>,
     /// The pack's name.
     pub name: String,
     /// Its version.
@@ -147,7 +155,7 @@ pub struct Pack {
     pub cites: Vec<String>,
     views: BTreeMap<String, u32>,
     maps: Vec<MapSpec>,
-    values: BTreeMap<String, String>,
+    values: BTreeMap<String, toml::Value>,
     grid: Option<diagram::Grid>,
     import: Option<import::Spec>,
     files: Vec<(FileSpec, kyubi_templates::Template)>,
@@ -186,9 +194,18 @@ impl Pack {
         } else {
             (folder.join("pack.toml"), kyubi_strict::Format::Toml)
         };
-        let declared: PackFile =
+        let mut declared: PackFile =
             kyubi_strict::load(&read(&path)?, format, kyubi_strict::Limits::shipped())
                 .map_err(|e| fail!("{}: {e}", path.display()))?;
+        for (key, number) in declared.integers {
+            if declared
+                .values
+                .insert(key.clone(), toml::Value::Integer(number))
+                .is_some()
+            {
+                return Err(fail!("duplicate pack setting `{key}`"));
+            }
+        }
         if !kyubi_templates::is_identifier(&declared.name, limits.name_chars) {
             return Err(fail!("pack name {:?} is not a plain name", declared.name));
         }
@@ -209,7 +226,10 @@ impl Pack {
                 }
             }
         }
-        match (declared.views.contains_key("diagram"), declared.grid) {
+        match (
+            declared.views.contains_key("diagram") || declared.views.contains_key("process_areas"),
+            declared.grid,
+        ) {
             (true, None) => {
                 return Err(fail!(
                     "pack {} reads the diagram view but has no [grid]",
@@ -295,6 +315,7 @@ impl Pack {
             return Err(fail!("pack {} writes one path twice", declared.name));
         }
         Ok(Self {
+            faceplates: declared.faceplates,
             name: declared.name,
             version: declared.version,
             licence: declared.licence,
@@ -310,11 +331,24 @@ impl Pack {
     }
 
     /// The template context: only the views the pack declared, with its maps applied.
-    fn context(&self, model: &views::Views) -> Result<Value, Error> {
+    fn context(&self, model: &views::Views, limits: Limits) -> Result<Value, Error> {
         let all = model.to_value();
         let mut context = Map::new();
         for view in self.views.keys() {
             context.insert(view.clone(), all.get(view).cloned().unwrap_or(Value::Null));
+        }
+        if self.views.contains_key("process_machines") {
+            context.insert(
+                "process_machines".into(),
+                serde_json::to_value(model.process_machines())
+                    .map_err(|e| fail!("cannot encode process machines: {e}"))?,
+            );
+        }
+        if self.views.contains_key("machine_kinds") {
+            context.insert(
+                "machine_kinds".into(),
+                representation::project(model, &self.faceplates, limits)?,
+            );
         }
         if let (true, Some(grid)) = (self.views.contains_key("diagram"), self.grid) {
             context.insert(
@@ -359,6 +393,13 @@ impl Pack {
                     }
                 }
             }
+        }
+        if self.views.contains_key("process_areas") {
+            let grid = self
+                .grid
+                .ok_or_else(|| fail!("process areas need a grid"))?;
+            let areas = process_areas::layout(&context, grid, limits)?;
+            context.insert("process_areas".into(), areas);
         }
         Ok(Value::Object(context))
     }
@@ -405,7 +446,7 @@ impl Pack {
         limits: Limits,
     ) -> Result<(GeneratedSet, Contents), Error> {
         model.check(limits)?;
-        let context = self.context(model)?;
+        let context = self.context(model, limits)?;
         let mut files = Vec::new();
         let mut contents = Vec::new();
         let mut total = 0_usize;

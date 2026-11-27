@@ -74,6 +74,14 @@ endpoints = ["upstream", "downstream"]
 shape = "flow"
 forward = "feeds"
 back = "fed by"
+[shape.drive]
+attributes = {driver="short_text", driven="short_text"}
+references = {driver="asset", driven="asset"}
+endpoints = ["driver", "driven"]
+[links.drives]
+shape = "drive"
+forward = "drives"
+back = "driven by"
 [shape.point]
 attributes = {asset="short_text", label="text", measure="text", unit="text", sort="text"}
 references = {asset="asset"}

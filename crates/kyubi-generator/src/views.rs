@@ -10,7 +10,11 @@ use std::collections::BTreeMap;
 /// Each view and its version.
 pub const VERSIONS: &[(&str, u32)] = &[
     ("site", 1),
+    ("display_names", 1),
     ("machines", 1),
+    ("process_machines", 1),
+    ("process_areas", 1),
+    ("machine_kinds", 1),
     ("signals", 1),
     ("schemas", 1),
     ("relations", 1),
@@ -121,6 +125,10 @@ pub struct Relation {
     pub to: String,
     /// What the relation is.
     pub kind: String,
+    /// Forward wording from the selected context schema.
+    pub forward: Option<String>,
+    /// Reverse wording from the selected context schema.
+    pub back: Option<String>,
     /// The `from` machine's `xid`.
     pub from_xid: String,
     /// The `to` machine's `xid`.
@@ -130,6 +138,17 @@ pub struct Relation {
 /// Every view of one site, as one model position.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Views {
+    /// Operator-facing site and hierarchy names keyed by their stable model paths.
+    pub display_names: BTreeMap<String, String>,
+    /// Selected site dictionary's runtime representation folder.
+    #[serde(skip)]
+    pub representation_folder: Option<std::path::PathBuf>,
+    /// Parent relations from the selected site ontology.
+    #[serde(skip)]
+    pub parents: BTreeMap<String, String>,
+    /// Member meanings from the selected site ontology.
+    #[serde(skip)]
+    pub meanings: BTreeMap<String, String>,
     /// The site.
     pub site: Site,
     /// Its machines, by path.
@@ -197,6 +216,10 @@ impl Views {
             })
             .collect();
         let mut views = Self {
+            display_names: BTreeMap::new(),
+            representation_folder: None,
+            parents: BTreeMap::new(),
+            meanings: BTreeMap::new(),
             site,
             machines,
             signals,
@@ -208,6 +231,12 @@ impl Views {
             machine.xid = format!("M{}", at + 1);
         }
         views
+    }
+
+    /// Apply the selected site ontology parent relations.
+    pub fn with_parents(mut self, parents: BTreeMap<String, String>) -> Self {
+        self.parents = parents;
+        self
     }
 
     /// The machines' confirmed kinds, by path (a path with no machine is ignored).
@@ -233,6 +262,8 @@ impl Views {
             .into_iter()
             .filter_map(|(from, to, kind)| {
                 Some(Relation {
+                    forward: None,
+                    back: None,
                     from_xid: xid(&from)?,
                     to_xid: xid(&to)?,
                     from,
@@ -245,6 +276,46 @@ impl Views {
         found.dedup();
         self.relations = found;
         self
+    }
+
+    /// Stable upstream-first order. Cycles are drawn once and retain their remaining edges.
+    pub(crate) fn process_machines(&self) -> Vec<&Machine> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let mut remaining: BTreeMap<_, _> = self
+            .machines
+            .iter()
+            .map(|m| (m.id.as_str(), (m, 0usize)))
+            .collect();
+        let mut outgoing: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for edge in &self.relations {
+            if let Some((_, degree)) = remaining.get_mut(edge.to.as_str()) {
+                *degree += 1;
+                outgoing.entry(&edge.from).or_default().push(&edge.to);
+            }
+        }
+        let mut ready: BTreeSet<_> = remaining
+            .iter()
+            .filter(|(_, (_, d))| *d == 0)
+            .map(|(&id, _)| id)
+            .collect();
+        let mut ordered = Vec::new();
+        while let Some(id) = ready
+            .pop_first()
+            .or_else(|| remaining.keys().next().copied())
+        {
+            if let Some((machine, _)) = remaining.remove(id) {
+                ordered.push(machine);
+                for &next in outgoing.get(id).into_iter().flatten() {
+                    if let Some((_, degree)) = remaining.get_mut(next) {
+                        *degree -= 1;
+                        if *degree == 0 {
+                            ready.insert(next);
+                        }
+                    }
+                }
+            }
+        }
+        ordered
     }
 
     /// The views as the template context's values.
