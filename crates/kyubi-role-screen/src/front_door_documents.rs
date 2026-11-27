@@ -32,6 +32,90 @@ const FOLDERS: [(&str, Kind); 7] = [
     ("plc", Kind::Plc),
 ];
 
+/// The worker retains its directory position across refreshes, including entries it skips.
+struct WatchedFolders {
+    root: PathBuf,
+    folder: usize,
+    entries: Option<std::fs::ReadDir>,
+    uploads: Option<std::fs::ReadDir>,
+    receipts: ReceiptScan,
+    entries_per_refresh: usize,
+}
+
+impl WatchedFolders {
+    fn upload_batch(&mut self, dir: &Path) -> Vec<PathBuf> {
+        if self.uploads.is_none() {
+            self.uploads = std::fs::read_dir(dir).ok();
+        }
+        let mut files = Vec::new();
+        for _ in 0..self.entries_per_refresh {
+            match self.uploads.as_mut().and_then(Iterator::next) {
+                Some(Ok(entry)) if entry.path().is_file() => files.push(entry.path()),
+                Some(_) => {}
+                None => {
+                    self.uploads = None;
+                    break;
+                }
+            }
+        }
+        files
+    }
+
+    /// A slow reader holds one input. Each later file is opened only when requested.
+    fn inputs(
+        &mut self,
+        limit: usize,
+    ) -> impl Iterator<Item = (String, Kind, Result<Vec<u8>, &'static str>)> {
+        self.batch().into_iter().filter_map(move |(kind, path)| {
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                return None;
+            }
+            Some((name, kind, read_watched(&path, limit)))
+        })
+    }
+
+    fn batch(&mut self) -> Vec<(Kind, PathBuf)> {
+        let mut files = Vec::new();
+        let mut remaining = self.entries_per_refresh;
+        while remaining > 0 {
+            let Some(&(sub, kind)) = FOLDERS.get(self.folder) else {
+                self.folder = 0;
+                break;
+            };
+            if self.entries.is_none() {
+                self.entries = std::fs::read_dir(self.root.join(sub)).ok();
+            }
+            match self.entries.as_mut().and_then(Iterator::next) {
+                None => {
+                    self.folder += 1;
+                    self.entries = None;
+                }
+                Some(entry) => {
+                    remaining -= 1;
+                    if let Ok(entry) = entry
+                        && entry.path().is_file()
+                    {
+                        files.push((kind, entry.path()));
+                    }
+                }
+            }
+        }
+        files
+    }
+}
+
+fn read_watched(path: &Path, document_bytes: usize) -> Result<Vec<u8>, &'static str> {
+    let limit = std::num::NonZeroUsize::new(document_bytes).ok_or("larger than document_bytes")?;
+    kyubi_fs::read_bounded(path, limit).map_err(|_| {
+        if path.metadata().is_ok_and(|m| m.len() > limit.get() as u64) {
+            "larger than document_bytes"
+        } else {
+            "cannot be read"
+        }
+    })
+}
+
 /// One reader run in a confined child: its task name, the child's work, its answer read back.
 /// The plant machine of a program's instance name, with its live tags.
 pub(crate) type PlantOf<'a> = dyn Fn(&str) -> Option<(api::PlantNode, Vec<PlantTag>)> + 'a;
@@ -165,6 +249,67 @@ struct Receipt {
     at_ms: i64,
 }
 
+/// Inspect one directory slice per refresh. Only the oldest receipt for each name
+/// can advance. Page by name so waiting receipts cannot starve unrelated uploads.
+#[derive(Default)]
+struct ReceiptScan {
+    entries: Option<std::fs::ReadDir>,
+    after_name: Option<String>,
+    more_names: bool,
+    oldest: std::collections::BTreeMap<String, (Receipt, PathBuf)>,
+}
+
+impl ReceiptScan {
+    fn batch(&mut self, dir: &Path, limit: usize) -> Vec<(Receipt, PathBuf)> {
+        if self.entries.is_none() {
+            self.entries = std::fs::read_dir(dir).ok();
+        }
+        for _ in 0..limit {
+            let Some(entry) = self.entries.as_mut().and_then(Iterator::next) else {
+                self.entries = None;
+                self.after_name = if std::mem::take(&mut self.more_names) {
+                    self.oldest.last_key_value().map(|(name, _)| name.clone())
+                } else {
+                    None
+                };
+                let mut batch: Vec<_> = std::mem::take(&mut self.oldest).into_values().collect();
+                batch.sort_by(|(a, _), (b, _)| (a.at_ms, &a.version).cmp(&(b.at_ms, &b.version)));
+                return batch;
+            };
+            let Ok(entry) = entry else { continue };
+            let path = entry.path();
+            if !path.extension().is_some_and(|ext| ext == "json") {
+                continue;
+            }
+            let Ok(bytes) = kyubi_fs::read_bounded(
+                &path,
+                std::num::NonZeroUsize::new(4096).unwrap_or(std::num::NonZeroUsize::MIN),
+            ) else {
+                continue;
+            };
+            let Ok(receipt) = serde_json::from_slice::<Receipt>(&bytes) else {
+                continue;
+            };
+            if self
+                .after_name
+                .as_ref()
+                .is_some_and(|name| receipt.name <= *name)
+                || self.oldest.get(&receipt.name).is_some_and(|(old, _)| {
+                    (old.at_ms, &old.version) <= (receipt.at_ms, &receipt.version)
+                })
+            {
+                continue;
+            }
+            self.oldest.insert(receipt.name.clone(), (receipt, path));
+            if self.oldest.len() > limit {
+                self.more_names = true;
+                self.oldest.pop_last();
+            }
+        }
+        Vec::new()
+    }
+}
+
 /// A new document version: its name, its records to seal (`DocumentKept` first) and its
 /// passages.
 struct NewVersion {
@@ -283,8 +428,22 @@ impl DocumentSide {
         let settings = Settings::for_config(config).map_err(anyhow::Error::msg)?;
         let state = kyubi_collector::state::dir(config);
         let log_dir = state.join("documents-log");
-        let store = Store::open(&state.join("documents")).map_err(|e| anyhow!("{e}"))?;
-        let folder = config.parent().unwrap_or(Path::new(".")).join("documents");
+        let store = Store::with_settings(&state.join("documents"), &settings)
+            .map_err(|e| anyhow!("{e}"))?;
+        let mut folders = WatchedFolders {
+            root: config.parent().unwrap_or(Path::new(".")).join("documents"),
+            folder: 0,
+            entries: None,
+            uploads: None,
+            receipts: ReceiptScan::default(),
+            entries_per_refresh: settings
+                .scan_entries
+                .or(Settings::shipped()
+                    .map_err(anyhow::Error::msg)?
+                    .scan_entries)
+                .context("missing shipped document scan budget")?
+                .get(),
+        };
         let state_dir = state.clone();
         let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
         let policy = kyubi_collector::settings::effective(config)?;
@@ -318,7 +477,7 @@ impl DocumentSide {
             document_bytes: settings.document_bytes,
             config: config.to_owned(),
             settings: settings.clone(),
-            store: Store::open(&state.join("documents")).map_err(|e| anyhow!("{e}"))?,
+            store: store.clone(),
             receipts: state.join("documents-uploads"),
             receipts_max: settings.documents,
             receiving: std::sync::Mutex::new(()),
@@ -356,7 +515,7 @@ impl DocumentSide {
                     loop {
                         let Some(side) = worker.upgrade() else { break };
                         let records =
-                            side.scan(&config, &folder, &state, &settings, &store, now().get());
+                            side.scan(&mut folders, &state, &settings, &store, now().get());
                         for new in records {
                             let sealed = match rebuild.writer(&mut wal).await {
                                 Some(writer) => side.seal_version(writer, &new).await,
@@ -434,8 +593,7 @@ impl DocumentSide {
     /// records to seal and their passages. Files that cannot be kept are noted with why.
     fn scan(
         &self,
-        config: &Path,
-        folder: &Path,
+        folders: &mut WatchedFolders,
         state: &Path,
         settings: &Settings,
         store: &Store,
@@ -443,7 +601,7 @@ impl DocumentSide {
     ) -> Vec<NewVersion> {
         let mut found = Vec::new();
         let mut refused = Vec::new();
-        let ring = ring(config);
+        let ring = ring(&self.config);
         // What `take` could not keep; merged with the folder's refusals below.
         let mut rejected: Vec<(String, String)> = Vec::new();
         let mut take = |name: String, kind: Kind, bytes: Vec<u8>| {
@@ -488,37 +646,10 @@ impl DocumentSide {
                 _ => {}
             }
         };
-        let read = |path: &Path| -> Result<Vec<u8>, &'static str> {
-            let too_big = std::fs::metadata(path)
-                .map(|m| m.len() > settings.document_bytes as u64)
-                .unwrap_or(true);
-            if too_big {
-                return Err("larger than document_bytes");
-            }
-            std::fs::read(path).map_err(|_| "cannot be read")
-        };
-        for (sub, kind) in FOLDERS {
-            let Ok(entries) = std::fs::read_dir(folder.join(sub)) else {
-                continue;
-            };
-            let mut files: Vec<PathBuf> = entries
-                .filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| p.is_file())
-                .collect();
-            files.sort();
-            for path in files {
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                if name.starts_with('.') {
-                    continue;
-                }
-                match read(&path) {
-                    Ok(bytes) => take(name, kind, bytes),
-                    Err(why) => refused.push((name, why.to_owned())),
-                }
+        for (name, kind, input) in folders.inputs(settings.document_bytes) {
+            match input {
+                Ok(bytes) => take(name, kind, bytes),
+                Err(why) => refused.push((name, why.to_owned())),
             }
         }
         // The ask-setup lane's attachments, taken over by the same digest. Their bytes are kept
@@ -526,7 +657,8 @@ impl DocumentSide {
         // A plaintext attachment an earlier version left there is moved into the store and its
         // plaintext removed; one whose bytes do not hash to its name is refused and left.
         let uploads = state.join("uploads");
-        if let Ok(entries) = std::fs::read_dir(&uploads) {
+        let entries = folders.upload_batch(&uploads);
+        if !entries.is_empty() {
             let mut names: std::collections::BTreeMap<String, String> =
                 // Read within the same bound as a document; a larger index is not read at all.
                 std::num::NonZeroUsize::new(settings.document_bytes)
@@ -541,11 +673,7 @@ impl DocumentSide {
             let is_digest = |n: &str| n.len() == 64 && n.bytes().all(|b| b.is_ascii_hexdigit());
             let mut plaintext = Vec::new();
             let mut held = Vec::new();
-            for path in entries
-                .filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| p.is_file())
-            {
+            for path in entries {
                 let Some(file) = path
                     .file_name()
                     .and_then(|n| n.to_str())
@@ -553,21 +681,28 @@ impl DocumentSide {
                 else {
                     continue;
                 };
-                if is_digest(&file) {
-                    plaintext.push((file, path));
+                let (digest, entry_path) = if is_digest(&file) {
+                    // Its metadata may lie outside this batch.
+                    let metadata = uploads.join(format!("{file}.json"));
+                    plaintext.push((file.clone(), path));
+                    (file, metadata)
                 } else if let Some(digest) = file.strip_suffix(".json").filter(|d| is_digest(d)) {
-                    // The newest entry's name; the entries are the ask lane's own record.
+                    held.push(digest.to_owned());
+                    (digest.to_owned(), path)
+                } else {
+                    continue;
+                };
+                if let std::collections::btree_map::Entry::Vacant(entry) = names.entry(digest) {
                     let name = std::num::NonZeroUsize::new(settings.document_bytes)
-                        .and_then(|limit| kyubi_fs::read_bounded(&path, limit).ok())
+                        .and_then(|limit| kyubi_fs::read_bounded(&entry_path, limit).ok())
                         .and_then(|bytes| {
                             serde_json::from_slice::<Vec<serde_json::Value>>(&bytes).ok()
                         })
                         .and_then(|e| e.last()?.get("name")?.as_str().map(str::to_owned))
                         .filter(|n| plain_name(n));
                     if let Some(name) = name {
-                        names.entry(digest.to_owned()).or_insert(name);
+                        entry.insert(name);
                     }
-                    held.push(digest.to_owned());
                 }
             }
             plaintext.sort();
@@ -576,7 +711,7 @@ impl DocumentSide {
                     .get(&digest)
                     .cloned()
                     .unwrap_or_else(|| digest.clone());
-                match read(&path) {
+                match read_watched(&path, settings.document_bytes) {
                     Ok(bytes) if kyubi_documents::version(&bytes) != digest => {
                         refused.push((name, "its bytes do not match its digest".to_owned()));
                     }
@@ -616,7 +751,7 @@ impl DocumentSide {
                 let Some(ring) = ring.as_ref() else {
                     continue;
                 };
-                match store.get(ring, &digest) {
+                match store.get_bounded(ring, &digest, settings.document_bytes) {
                     Ok(bytes) => match kyubi_documents::filing::guess_kind(&name, &bytes) {
                         Some(kind) => take(name, kind, bytes.to_vec()),
                         None => refused.push((name, "no reader for this kind of file".to_owned())),
@@ -627,7 +762,10 @@ impl DocumentSide {
         }
         drop(take);
         refused.extend(rejected);
-        found.extend(self.take_receipts(store, settings, at_ms, &mut refused));
+        let receipts = folders
+            .receipts
+            .batch(&self.receipts, folders.entries_per_refresh);
+        found.extend(self.take_receipts(receipts, store, settings, at_ms, &mut refused));
         if let Ok(mut shared) = self.shared.write() {
             shared.refused = refused;
         }
@@ -659,6 +797,7 @@ impl DocumentSide {
             .documents
             .has(&version);
         if !known {
+            let _receiving = self.receiving.lock().map_err(|_| api::Error::Unavailable)?;
             let ring = ring(&self.config).ok_or(api::Error::Refused(api::Reason::NoDataKeys))?;
             // Read now, so a file no reader takes is refused before it is acknowledged; the
             // engine reads it again when it seals it.
@@ -676,7 +815,6 @@ impl DocumentSide {
                 )
                 .and_then(|_| passages(kind, content, &self.settings))
                 .map_err(|_| api::Error::InvalidRequest)?;
-            let _receiving = self.receiving.lock().map_err(|_| api::Error::Unavailable)?;
             let receipt = self.receipts.join(format!("{version}.json"));
             if !receipt.is_file() {
                 std::fs::create_dir_all(&self.receipts).map_err(|_| api::Error::Unavailable)?;
@@ -698,9 +836,10 @@ impl DocumentSide {
                 }
                 // The bytes first (encrypted, by their digest), then the receipt: an
                 // acknowledged upload always has both.
-                self.store
-                    .put(&ring, content)
-                    .map_err(|_| api::Error::Unavailable)?;
+                self.store.put(&ring, content).map_err(|e| match e {
+                    kyubi_documents::store::StoreError::Budget => api::Error::Budget,
+                    _ => api::Error::Unavailable,
+                })?;
                 let bytes = serde_json::to_vec(&Receipt {
                     version: version.clone(),
                     name: file.name.clone(),
@@ -729,31 +868,17 @@ impl DocumentSide {
     /// are sealed one after another, each reading the one before.
     fn take_receipts(
         &self,
+        receipts: Vec<(Receipt, PathBuf)>,
         store: &Store,
         settings: &Settings,
         at_ms: i64,
         refused: &mut Vec<(String, String)>,
     ) -> Vec<NewVersion> {
-        let Ok(entries) = std::fs::read_dir(&self.receipts) else {
-            return Vec::new();
-        };
-        let mut receipts: Vec<(Receipt, PathBuf)> = entries
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "json"))
-            .filter_map(|path| {
-                let bytes =
-                    kyubi_fs::read_bounded(&path, std::num::NonZeroUsize::new(4096)?).ok()?;
-                Some((serde_json::from_slice::<Receipt>(&bytes).ok()?, path))
-            })
-            .collect();
-        receipts.sort_by(|a, b| (a.0.at_ms, &a.0.version).cmp(&(b.0.at_ms, &b.0.version)));
         if let Ok(gone) = self.gone.lock() {
             refused.extend(gone.iter().cloned());
         }
         let ring = ring(&self.config);
         let mut found = Vec::new();
-        let mut names = std::collections::BTreeSet::new();
         for (receipt, path) in receipts {
             let sealed = self
                 .shared
@@ -763,9 +888,6 @@ impl DocumentSide {
                 if let Err(e) = std::fs::remove_file(&path) {
                     tracing::warn!(path = %path.display(), "documents: a sealed upload's receipt stays: {e}");
                 }
-                continue;
-            }
-            if !names.insert(receipt.name.clone()) {
                 continue;
             }
             // Not sealed last time: shown as waiting, with why, until its wait is over.
@@ -780,7 +902,7 @@ impl DocumentSide {
                 ));
                 continue;
             };
-            let bytes = match store.get(ring, &receipt.version) {
+            let bytes = match store.get_bounded(ring, &receipt.version, settings.document_bytes) {
                 Ok(bytes) => bytes,
                 Err(e) => {
                     refused.push((
@@ -1502,3 +1624,7 @@ async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> R
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+#[path = "front_door_document_scan_tests.rs"]
+mod scan_tests;

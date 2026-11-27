@@ -235,7 +235,7 @@ export type Progress =
   | { readonly state: 'queued' }
   | { readonly state: 'running'; readonly completed: number; readonly total: number | null }
   | { readonly state: 'complete' }
-  | { readonly state: 'failed'; readonly error: ErrorCode };
+  | { readonly state: 'failed'; readonly error: ErrorCode; readonly reason?: string };
 
 export type MappingEdit =
   | { readonly edit: 'confirm'; readonly tag: TagRef; readonly evidence?: string; readonly asked_at_ms?: number }
@@ -293,6 +293,7 @@ export type LookQuery =
   | ({ readonly operation: 'machines' } & PageRequest)
   | ({ readonly operation: 'measures'; readonly parent: string } & PageRequest)
   | { readonly operation: 'relationships'; readonly machine: string }
+  | { readonly operation: 'kind_proposals' }
   | { readonly operation: 'link_proposals' }
   | { readonly operation: 'link_draft'; readonly sentence: string }
   | { readonly operation: 'rule_moment'; readonly from_ms: number; readonly to_ms: number }
@@ -312,7 +313,7 @@ export type LookQuery =
   | { readonly operation: 'kept' }
   | { readonly operation: 'writes' }
   | { readonly operation: 'documents'; readonly search: string | null; readonly limit: number }
-  | { readonly operation: 'kind_proposals'; readonly limit: number }
+  | { readonly operation: 'machine_kind_proposals'; readonly limit: number }
   | { readonly operation: 'document_file'; readonly version: string; readonly search: string | null; readonly after: number; readonly limit: number }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
@@ -565,7 +566,11 @@ export type RelationshipChange =
   | { readonly operation: 'propose_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'remove_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean };
+export interface KindProposalsView { readonly total: number; readonly items: readonly (readonly [string, string])[] }
+
 export interface RelationshipsView {
+  readonly broader?: readonly string[];
+  readonly evidenced_kinds?: readonly string[];
   readonly machine: PlantNode;
   readonly schema: string;
   readonly is_a: readonly string[];
@@ -635,7 +640,7 @@ export interface KindProposalView { readonly machine: PlantNode; readonly now: s
 /** Decisions › Kinds: proposals (counted), then machines nothing decides yet. */
 /** A site rule Kyubi proposes from confirmed kinds: names starting `contains` are `kind` here. */
 export interface KindRuleProposalView { readonly contains: string; readonly kind: string; readonly from: readonly string[] }
-export interface KindProposalsView { readonly items: readonly KindProposalView[]; readonly total: number; readonly undecided: number; readonly rules: readonly KindRuleProposalView[]; readonly view: string; readonly digest: string }
+export interface MachineKindProposalsView { readonly items: readonly KindProposalView[]; readonly total: number; readonly undecided: number; readonly rules: readonly KindRuleProposalView[]; readonly view: string; readonly digest: string }
 /** A finding shown once, with the names of its copies (backup twins). */
 export interface FoldedFindingView { readonly finding: DocumentFindingView; readonly copies: readonly string[] }
 /** A machine a PLC program describes, and the plant machine of that name with the live tags the file names. */

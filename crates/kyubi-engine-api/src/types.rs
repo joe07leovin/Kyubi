@@ -499,10 +499,12 @@ pub enum LookQuery {
     /// The relations waiting for a person.
     LinkProposals {},
     /// The kinds Kyubi proposes for machines from their evidence.
-    KindProposals {
+    MachineKindProposals {
         /// Maximum proposals.
         limit: NonZeroUsize,
     },
+    /// Unmatched vocabulary evidence waiting for site review.
+    KindProposals {},
     /// A sentence read as a relation between two machines, with the packs' words.
     LinkDraft {
         /// The sentence.
@@ -618,7 +620,7 @@ impl LookQuery {
             | Self::Schema { limit, .. }
             | Self::Documents { limit, .. }
             | Self::DocumentFile { limit, .. }
-            | Self::KindProposals { limit }
+            | Self::MachineKindProposals { limit }
             | Self::RegisterMap { limit } => Some(*limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
@@ -648,6 +650,7 @@ impl LookQuery {
             | Self::Rule { .. }
             | Self::RuleMoment { .. }
             | Self::Relationships { .. }
+            | Self::KindProposals {}
             | Self::LinkProposals {}
             | Self::LinkDraft { .. } => None,
         }
@@ -763,10 +766,12 @@ pub enum LookReply {
     RuleMoment(crate::views::RuleMomentView),
     /// One machine's relationships.
     Relationships(Box<crate::views::RelationshipsView>),
+    /// The site vocabulary inbox.
+    KindProposals(crate::views::KindProposalsView),
     /// The relations waiting for a person.
     LinkProposals(crate::views::LinkProposalsView),
     /// The kinds proposed for machines.
-    KindProposals(crate::views::KindProposalsView),
+    MachineKindProposals(crate::views::MachineKindProposalsView),
     /// A sentence read as a relation.
     LinkDraft(Box<crate::views::LinkDraftView>),
     /// Downsampled history.
@@ -833,8 +838,12 @@ impl LookReply {
                 | (LookQuery::Rule { .. }, Self::Rule(_))
                 | (LookQuery::RuleMoment { .. }, Self::RuleMoment(_))
                 | (LookQuery::Relationships { .. }, Self::Relationships(_))
+                | (LookQuery::KindProposals {}, Self::KindProposals(_))
                 | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
-                | (LookQuery::KindProposals { .. }, Self::KindProposals(_))
+                | (
+                    LookQuery::MachineKindProposals { .. },
+                    Self::MachineKindProposals(_)
+                )
                 | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
@@ -880,8 +889,9 @@ impl LookReply {
             Self::Rule(v) => v.versions.len().max(v.sites.len()),
             Self::RuleMoment(v) => v.readings.len(),
             Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
-            Self::LinkProposals(v) => v.items.len(),
             Self::KindProposals(v) => v.items.len(),
+            Self::LinkProposals(v) => v.items.len(),
+            Self::MachineKindProposals(v) => v.items.len(),
             Self::LinkDraft(_) => 1,
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),

@@ -1,5 +1,7 @@
 // Settings: who is viewing, the theme and Log out, moved here from the top bar (v27), and Ask:
 // who answers it. The rest of the settings arrive with their own screens.
+import { AcceptedEvidence } from '../../app/ConfirmationEvidence';
+import { useUrlState } from '../../app/url';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { DetailList } from '../../components/DetailList';
@@ -16,6 +18,13 @@ export function SettingsScreen() {
   const { theme, setTheme } = usePreferences();
   const [viewer] = usePoll((client, signal) => client.viewer(signal), 'viewer');
   const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
+  const [section] = useUrlState('section');
+  const evidence = <Panel title={en.confirmationEvidence.title}>
+    <div className="panel-body"><p><AcceptedEvidence /></p><p className="help">{en.confirmationEvidence.configuration}</p></div>
+  </Panel>;
+  if (section === 'confirmation-evidence') {
+    return <><ScreenHeader title={t.title} /><div className="settings">{evidence}</div></>;
+  }
   return <>
     <ScreenHeader title={t.title} />
     <div className="settings">
@@ -51,6 +60,7 @@ export function SettingsScreen() {
           </div>
         </div>
       </Panel>
+      {evidence}
       <AskSetupSection />
       <Panel title={t.session}>
         <div className="panel-body">

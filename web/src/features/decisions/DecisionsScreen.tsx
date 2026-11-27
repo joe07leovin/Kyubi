@@ -6,9 +6,10 @@
 // relations between machines proposed on Model, approved or turned down here.
 // Waiting writes link to the existing approval detail in Site.
 // machine kinds Kyubi proposes from evidence: set (asked how it was checked) or declined.
+import { MappingRefusal } from '../../app/ConfirmationEvidence';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { EvidenceKind, KindProposalView, KindProposalsView, Review, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
+import type { EvidenceKind, KindProposalView, MachineKindProposalsView, Review, LinkProposalsView, MappingEdit, UnsureTag, UnsureView, WaitingWrite } from '../../api/types';
 import { sequence, useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useDecisionCount, useWaitingWrites } from '../../app/decisions';
 import { useUnsure } from '../../app/Naming';
@@ -22,6 +23,7 @@ import { DecisionTable, confirmable } from '../../components/DecisionTable';
 import { EmptyState } from '../../components/EmptyState';
 import { Pager } from '../../components/Pager';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Select } from '../../components/Select';
 import { Table } from '../../components/Table';
 import { Truncate } from '../../components/Truncate';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -50,9 +52,11 @@ export function DecisionsScreen() {
   const waitingRules = rules.kind === 'ready' ? rules.data.items.filter((r) => r.waiting) : [];
   const [learning] = useLearning();
   const [links] = usePoll((client, signal) => client.linkProposals(signal), 'link-proposals');
+  const [vocabulary] = usePoll((client, signal) => client.kindProposals(signal), 'kind-proposals');
+  const inbox = vocabulary.kind === 'ready' ? vocabulary.data : null;
   const waitingLinks = links.kind === 'ready' ? links.data : null;
   const linkDecide = useLinkDecide();
-  const [kinds] = usePoll((client, signal) => client.kindProposals(settings.page_items, signal), 'kind-proposals');
+  const [kinds] = usePoll((client, signal) => client.machineKindProposals(settings.page_items, signal), 'machine-kind-proposals');
   const waitingKinds = kinds.kind === 'ready' ? kinds.data : null;
   const kindDecline = useKindDecline();
   const waitingModels = learning.kind === 'ready' ? waitingVersions(learning.data) : [];
@@ -67,25 +71,32 @@ export function DecisionsScreen() {
     ...(waitingKinds === null ? [] : [{ id: 'kinds' as const, label: d.kinds.kinds, count: waitingKinds.total }]),
     ...(rules.kind === 'ready' ? [{ id: 'rules' as const, label: d.kinds.rules, count: waitingRules.length }] : []),
     ...(waitingLinks === null ? [] : [{ id: 'relationships' as const, label: d.kinds.relationships, count: waitingLinks.total }]),
-    { id: 'ontology', label: d.kinds.ontology, soon: en.site.soon },
+    { id: 'ontology', label: d.kinds.ontology, ...(inbox === null ? { soon: en.site.soon } : { count: inbox.total }) },
     ...(waitingWrites === undefined ? [] : [writeTab]),
     ...(learning.kind === 'ready' ? [{ id: 'learning' as const, label: d.kinds.learning, count: waitingModels.length }] : [{ id: 'learning' as const, label: d.kinds.learning, soon: en.site.soon }]),
   ];
   const shown: Filter = tabs.find((x) => x.id === filter && x.soon === undefined)?.id ?? 'all';
   return <>
     <ScreenHeader title={en.nav.decisions} />
-    <TabPanel label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter}>
-    {decide.said === null ? null : <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{decide.partial ?? (decide.said.kind === 'done' ? en.model.done : decide.said.kind === 'refused' ? refusedText(decide.said) : en.unreachable.title)}</p>}
+    <TabPanel placement="page" label={d.filters} tabs={tabs} selected={shown} onSelect={setFilter}>
+    {decide.said === null ? null : (
+      <p className={decide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">
+        {decide.partial}
+        {decide.said.kind === 'refused'
+          ? decide.partial === null || decide.said.reason === 'evidence_unknown' ? <> <MappingRefusal outcome={decide.said} /></> : null
+          : decide.partial === null && (decide.said.kind === 'done' ? en.model.done : en.unreachable.title)}
+      </p>
+    )}
     {pending === null || state.kind !== 'ready' ? null : (
       <Question pending={pending} kinds={state.data.evidence} busy={decide.busy} onCancel={() => { setPending(null); }} onConfirm={(evidence) => { decide.run(pending.view, pending.edits(evidence), () => { setPending(null); }); }} />
     )}
-    {shown === 'rules' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || shown === 'kinds' ? null : (
+    {shown === 'ontology' || shown === 'rules' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || shown === 'kinds' ? null : (
       <Show state={state}>
         {(view) => {
           const ready = view.page.items.filter(confirmable);
           const next = view.page.next;
           if (view.total === 0) {
-            return shown === 'names' || waitingRules.length + waitingModels.length + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) + (waitingKinds?.total ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
+            return shown === 'names' || waitingRules.length + waitingModels.length + (inbox?.total ?? 0) + (waitingLinks?.total ?? 0) + (waitingWrites?.length ?? 0) + (waitingKinds?.total ?? 0) === 0 ? <EmptyState text={d.empty} /> : null;
           }
           return <>
             {view.total > view.page.items.length ? (
@@ -131,9 +142,14 @@ export function DecisionsScreen() {
     {/* The receipt of the last decision stays on screen while the list reloads or empties. */}
     {linkDecide.said === null ? null : <p className={linkDecide.said.kind === 'done' ? 'state state-ok' : 'field-problem'} role="status">{linkDecide.said.kind === 'done' ? d.linkDone : linkDecide.said.kind === 'refused' ? refusedText(linkDecide.said) : en.unreachable.title}</p>}
     {(shown === 'all' || shown === 'relationships') && waitingLinks !== null && waitingLinks.total > 0 ? <LinksWaiting view={waitingLinks} decide={linkDecide} /> : null}
+    {(shown === 'all' || shown === 'ontology') && inbox !== null && inbox.items.length > 0 ? <Table caption={d.kinds.ontology} rows={inbox.items} rowKey={(row) => JSON.stringify(row)} columns={[
+      { key: 'tag', header: d.proposedTag, cell: (row) => <Truncate text={row[0]} /> },
+      { key: 'axis', header: d.observedField, cell: (row) => row[1] },
+    ]} /> : null}
+    {shown === 'ontology' && inbox?.total === 0 ? <EmptyState text={d.empty} /> : null}
     {shown === 'learning' && waitingModels.length === 0 ? <EmptyState text={d.empty} /> : null}
     {(shown === 'all' || shown === 'learning') && learning.kind === 'ready' && waitingModels.length > 0 ? <ModelsWaiting view={learning.data.view} waiting={waitingModels} /> : null}
-    {shown === 'names' || shown === 'kinds' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || waitingRules.length === 0 ? null : (
+    {shown === 'ontology' || shown === 'names' || shown === 'kinds' || shown === 'learning' || shown === 'relationships' || shown === 'writes' || waitingRules.length === 0 ? null : (
       <table className="decisions">
         <caption className="sr-only">{d.ruleKind}</caption>
         <tbody>
@@ -253,7 +269,7 @@ function ModelsWaiting({ view, waiting }: { readonly view: string; readonly wait
 /** Machine kinds Kyubi proposes from evidence, each with why, which evidence decides it and what
  * it goes against; then machines nothing decides yet, with what would. */
 function KindsWaiting({ view, busy, onSet, onDecline }: {
-  readonly view: KindProposalsView;
+  readonly view: MachineKindProposalsView;
   readonly busy: boolean;
   readonly onSet: (proposal: KindProposalView, kind: string) => void;
   readonly onDecline: (proposal: KindProposalView) => void;
@@ -290,7 +306,7 @@ function KindsWaiting({ view, busy, onSet, onDecline }: {
   );
 }
 
-function setKindIt(view: KindProposalsView, p: KindProposalView, kind: string): Pending {
+function setKindIt(view: MachineKindProposalsView, p: KindProposalView, kind: string): Pending {
   return { title: d.kindTitle(p.machine.label, kind), view: view.view, edits: (evidence) => [{ edit: 'set_kind', machine: p.machine.id, kind, ...(evidence === null ? {} : { evidence }) }] };
 }
 
@@ -344,9 +360,9 @@ function Question({ pending, kinds, busy, onConfirm, onCancel }: {
       {plain.length === 0 ? null : (
         <div className="field">
           <label htmlFor="decision-evidence">{d.checked}</label>
-          <select id="decision-evidence" className="select" value={chosen} onChange={(e) => { setChosen(e.target.value); }}>
+          <Select id="decision-evidence" value={chosen} onChange={(e) => { setChosen(e.target.value); }}>
             {plain.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-          </select>
+          </Select>
         </div>
       )}
     </ConfirmDialog>

@@ -105,7 +105,7 @@ pub(crate) fn view(
     decided: &BTreeMap<String, bool>,
     mapping: Digest,
     limit: usize,
-) -> Result<KindProposalsView, Error> {
+) -> Result<MachineKindProposalsView, Error> {
     let mut proposed = Vec::new();
     let mut undecided = Vec::new();
     for mut p in all()? {
@@ -121,7 +121,7 @@ pub(crate) fn view(
             _ => {}
         }
     }
-    Ok(KindProposalsView {
+    Ok(MachineKindProposalsView {
         total: proposed.len() as u64,
         undecided: undecided.len() as u64,
         items: proposed.into_iter().chain(undecided).take(limit).collect(),

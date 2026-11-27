@@ -2317,6 +2317,47 @@ fn two_versions_uploaded_under_one_name_are_both_kept_across_a_restart() {
 }
 
 #[test]
+fn stored_versions_count_toward_admission_after_restart_before_receipts_are_replayed() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let mut limits = kyubi_documents::Settings::shipped().unwrap();
+    limits.documents = 1;
+    std::fs::write(
+        config.with_file_name("documents.toml"),
+        toml::to_string(&limits).unwrap(),
+    )
+    .unwrap();
+
+    // A previous process kept a version on disk before it published its receipt.
+    let state = kyubi_collector::state::dir(&config);
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(&state.join("documents")).unwrap();
+    let first = b"2026-11-22 06:01 EXAMPLE first note\n";
+    let (kept, _) = store.put(&ring, first).unwrap();
+
+    let door = ports(&config);
+    let next = b"2026-11-22 06:02 EXAMPLE second note\n";
+    let upload = api::DocumentUpload {
+        name: "second.txt".to_owned(),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(next),
+    };
+    assert_eq!(
+        run(door.upload(&person("engineer"), upload)),
+        Err(api::Error::Budget)
+    );
+    assert_eq!(store.versions().unwrap(), vec![kept.clone()]);
+    assert_eq!(&store.get(&ring, &kept).unwrap()[..], first);
+    let receipt = format!("{}.json", kyubi_documents::version(next));
+    assert!(!state.join("documents-uploads").join(receipt).exists());
+}
+
+#[test]
 fn uploads_past_the_documents_limit_are_refused_and_nothing_is_stored_for_them() {
     // Audit N04: kept and waiting versions stay within the documents limit (2 here).
     use api::Uploads as _;
@@ -4325,14 +4366,8 @@ fn site_tags_preselects_each_position_and_reads_the_measures() {
             .and_then(|v| v.measure.clone())
             .map(|m| (m.measure, m.unit))
     };
-    assert_eq!(
-        measure("frequency"),
-        Some(("frequency".into(), Some("Hz".into())))
-    );
-    assert_eq!(
-        measure("busVoltage"),
-        Some(("voltage".into(), Some("V".into())))
-    );
+    assert_eq!(measure("frequency"), Some(("frequency".into(), None)));
+    assert_eq!(measure("busVoltage"), Some(("voltage".into(), None)));
     assert_eq!(measure("pHValue"), Some(("ph".into(), Some("pH".into()))));
     assert_eq!(
         measure("actuDayRunTime").map(|m| m.0),
@@ -4488,6 +4523,7 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
         view.levels.iter().map(|l| l.column.clone()).collect()
     };
     let before = levels(&tag_pattern(&ports, None, api::TagShow::All));
+    let before_revision = ports.prepared().unwrap().view;
     let mapping = mapping_bytes(&config);
     ports
         .apply_schema(
@@ -4505,6 +4541,11 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
     );
     let after = levels(&tag_pattern(&ports, None, api::TagShow::All));
     assert_ne!(after, before, "the new schema's levels, without a restart");
+    assert_ne!(
+        before_revision,
+        ports.prepared().unwrap().view,
+        "a review made under the previous schema must have a different revision"
+    );
     // The new schema's place levels, in its order.
     let schema = kyubi_collector::workspace::load(&config)
         .unwrap()
@@ -5169,6 +5210,168 @@ fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_
     assert_eq!(kept.name, "example-wait.plcopen.xml");
 }
 
+#[test]
+fn unchanged_mapping_reuses_the_prepared_rows_and_a_base_only_change_replaces_them() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let absent = ports.prepared().unwrap();
+    assert!(Arc::ptr_eq(&absent, &ports.prepared().unwrap()));
+    let store = kyubi_collector::state::store(&config);
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    std::fs::write(&store, []).unwrap();
+    let empty = ports.prepared().unwrap();
+    assert!(absent.rows.is_empty() && empty.rows.is_empty());
+    assert_ne!(absent.base, empty.base);
+    assert_ne!(absent.view, empty.view);
+    assert!(Arc::ptr_eq(&empty, &ports.prepared().unwrap()));
+}
+
+#[test]
+fn changing_only_the_configured_source_invalidates_the_mapping_review() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let text = std::fs::read_to_string(&config).unwrap();
+    let policy: toml::Value = toml::from_str(kyubi_config::installed_sources::DEFAULTS).unwrap();
+    let pin = "0".repeat(64);
+    let write = |id: &str| {
+        std::fs::write(&config, format!(
+            "{text}\n[[source]]\nid='{id}'\nadapter='fixture'\nversion='1'\ndigest='{pin}'\nenabled=false\nchannels=[]\npolicy={policy}\n[source.settings]\nadapter='fixture'\nvalues={{}}\n"
+        )).unwrap();
+    };
+    write("source-a");
+    let ports = ports(&config);
+    let before = ports.prepared().unwrap();
+    write("source-b");
+    let after = ports.prepared().unwrap();
+    assert_eq!(before.base, after.base);
+    assert_ne!(before.view, after.view);
+}
+
+/// Wait until `job` says it has ended.
+async fn ended(door: &Ports, who: &api::Caller, job: &api::JobHandle) -> api::Progress {
+    use api::Jobs as _;
+    for _ in 0..800 {
+        let progress = door.progress(who, job).await.unwrap();
+        if matches!(
+            progress,
+            api::Progress::Complete { .. } | api::Progress::Failed { .. }
+        ) {
+            return progress;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the change never ended")
+}
+
+/// A screens.toml beside `config` with `jobs` places.
+fn with_jobs(config: &Path, jobs: usize) {
+    let screens = include_str!("../../../config/screens.toml")
+        .replace("jobs = 64", &format!("jobs = {jobs}"));
+    std::fs::write(config.with_file_name("screens.toml"), screens).unwrap();
+}
+
+#[test]
+fn a_change_past_the_running_limit_is_refused_and_the_running_one_stays_known() {
+    // Audit N06: one place (jobs = 1), and a change whose work is held (a blocked store).
+    use api::Jobs as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    with_jobs(&config, 1);
+    let door = ports(&config);
+    let who = person("engineer");
+    let ran_second = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // One runtime for the whole walk: its blocking work outlives each call.
+    let third = run(async {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Mutex::new(held);
+        let first = door
+            .submit(&who, api::Group::Context, move |_| {
+                held.lock().unwrap().recv().unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+        // The second is refused before anything of it happens; the first is still known.
+        let flag = ran_second.clone();
+        let second = door
+            .submit(&who, api::Group::Context, move |_| {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            })
+            .await;
+        assert_eq!(second.unwrap_err(), api::Error::TryLater);
+        assert!(matches!(
+            door.progress(&who, &first).await.unwrap(),
+            api::Progress::Queued | api::Progress::Running { .. }
+        ));
+        // Released: it completes (whether anyone asks or not: the work is the engine's).
+        release.send(()).unwrap();
+        assert!(matches!(
+            ended(&door, &who, &first).await,
+            api::Progress::Complete { .. }
+        ));
+        // At the limit, a finished one makes room: the next change is taken.
+        let third = door
+            .submit(&who, api::Group::Context, |_| Ok(()))
+            .await
+            .unwrap();
+        ended(&door, &who, &third).await;
+        // Another caller is never told about it.
+        assert_eq!(
+            door.progress(&person("other"), &third).await.unwrap_err(),
+            api::Error::NotFound
+        );
+        third
+    });
+    assert!(!ran_second.load(std::sync::atomic::Ordering::SeqCst));
+    // After a restart the engine does not know the handle: not found, never "no effect".
+    let closed = door.documents.closed().unwrap();
+    drop(door);
+    let _ = closed.recv();
+    let again = ports(&config);
+    assert_eq!(
+        run(again.progress(&who, &third)).unwrap_err(),
+        api::Error::NotFound
+    );
+}
+
+#[test]
+fn a_running_change_is_never_forgotten_to_make_room() {
+    // Audit N06: finished results are forgotten oldest finished first, never a running one.
+    use api::Jobs as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    with_jobs(&config, 2);
+    let door = ports(&config);
+    let who = person("engineer");
+    run(async {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Mutex::new(held);
+        let running = door
+            .submit(&who, api::Group::Context, move |_| {
+                held.lock().unwrap().recv().unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+        // One place left: quick changes in turn, each ended before the next.
+        for _ in 0..5 {
+            let quick = door
+                .submit(&who, api::Group::Context, |_| Ok(()))
+                .await
+                .unwrap();
+            ended(&door, &who, &quick).await;
+            assert!(matches!(
+                door.progress(&who, &running).await.unwrap(),
+                api::Progress::Queued | api::Progress::Running { .. }
+            ));
+        }
+        release.send(()).unwrap();
+        ended(&door, &who, &running).await;
+    });
+}
+
 /// A PLCopen export (EXAMPLE) with one function-block instance named like `machine` and
 /// `alarms` alarm words, each with a backup twin.
 fn program_with_twins(machine: &str, alarms: usize) -> Vec<u8> {
@@ -5314,17 +5517,17 @@ fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searc
     ));
 }
 
-fn kind_proposals(door: &Ports) -> api::KindProposalsView {
+fn kind_proposals(door: &Ports) -> api::MachineKindProposalsView {
     match door
         .look_now(
-            api::LookQuery::KindProposals {
+            api::LookQuery::MachineKindProposals {
                 limit: NonZeroUsize::new(100).unwrap(),
             },
             budget(),
         )
         .unwrap()
     {
-        api::LookReply::KindProposals(view) => view,
+        api::LookReply::MachineKindProposals(view) => view,
         _ => panic!("not a kind proposals reply"),
     }
 }

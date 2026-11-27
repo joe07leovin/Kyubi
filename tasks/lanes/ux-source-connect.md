@@ -1,0 +1,3 @@
+Implemented. Added the flat package-driven form, essential and advanced fields, Test → Browse, grouped selection, stored-secret metadata, and one refusal notice with optional field marking. Kept direct add for packages without discovery. Certificate filenames are absent from the current draft view.
+Served. Rebuilt the fake front door and captured empty, found, and refused at both viewport sizes in light and dark. The initial capture found an outer border and two long-text regressions. Fixed both in the working version.
+Visually checked. Reviewed the initial dark empty capture. Clean recapture pending at docs/designs/source-connect.built-{empty,found,refused}-*.png.

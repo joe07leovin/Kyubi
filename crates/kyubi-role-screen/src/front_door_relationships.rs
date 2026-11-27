@@ -21,6 +21,20 @@ impl Ports {
         kinds.dedup();
         view.outputs = model_outputs(&channels.installed.connections, &kinds);
         view.kinds = kinds;
+        if let Some(site) = &self.vocabulary {
+            let limit = page.get().min(self.screens.page_items.get());
+            view.evidenced_kinds = site
+                .terms("", Some("equipment_classes"), limit)
+                .map_err(|_| api::Error::Unavailable)?
+                .into_iter()
+                .map(|term| term.label)
+                .collect();
+            if let Some(kind) = &view.machine.class {
+                view.broader = site
+                    .broader(kind, limit)
+                    .map_err(|_| api::Error::Unavailable)?;
+            }
+        }
         self.links_of(&p, machine, &mut view)?;
         Ok(view)
     }
@@ -157,6 +171,8 @@ pub(super) fn relationships(
         proposed: Vec::new(),
         rules,
         tables,
+        broader: Vec::new(),
+        evidenced_kinds: Vec::new(),
         kinds: Vec::new(),
         outputs: Vec::new(),
     })

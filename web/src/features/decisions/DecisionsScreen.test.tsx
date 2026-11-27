@@ -32,6 +32,27 @@ afterEach(() => {
 });
 
 describe('Decisions', () => {
+  it('shows unmatched tag evidence from the installed site ontology', async () => {
+    const { node } = engineFor(engine({ 'look:kind_proposals': ok({ total: 1, items: [['Zylotron', 'equipment_classes']] }) }), <DecisionsScreen />);
+    render(node);
+    const table = await screen.findByRole('table', { name: d.kinds.ontology });
+    expect(within(table).getByText('Zylotron')).toBeTruthy();
+    expect(within(table).getByText('equipment_classes')).toBeTruthy();
+  });
+
+  it.each([{ accepted: evidence }, { accepted: [] }])('explains an unrecognised kind using the site evidence list $accepted', async ({ accepted }) => {
+    render(engineFor(engine({
+      'look:unsure': ok({ ...view, evidence: accepted }),
+      '/v1/context/review': () => ({ status: 400, body: { error: 'refused', code: 'evidence_unknown', message: 'Unknown evidence' } }),
+    }), <DecisionsScreen />).node);
+    fireEvent.click(await screen.findByRole('button', { name: d.confirm(2) }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.model.confirm }));
+    const link = await screen.findByRole('link', { name: en.confirmationEvidence.settings });
+    expect(link.getAttribute('href')).toBe('#/settings?section=confirmation-evidence');
+    const message = link.closest('p');
+    expect(message?.textContent).toContain(accepted.length === 0 ? en.confirmationEvidence.empty : en.confirmationEvidence.accepted(accepted.map((kind) => kind.label)));
+    expect(message?.textContent).toContain(en.confirmationEvidence.add);
+  });
   it('groups names by machine with the reason once, one action per row, and one Confirm at the foot', async () => {
     const { node } = engineFor(engine(), <DecisionsScreen />);
     const { container } = render(node);
@@ -197,8 +218,8 @@ describe('Decisions', () => {
 
   it('shows each proposed kind with why, which evidence decides it and what it goes against, and what would decide the rest', async () => {
     window.location.hash = '#/decisions?filter=kinds';
-    const { container } = render(engineFor(engine({ 'look:kind_proposals': ok(contract.kind_proposals) }), <DecisionsScreen />).node);
-    const k = contract.kind_proposals;
+    const { container } = render(engineFor(engine({ 'look:machine_kind_proposals': ok(contract.machine_kind_proposals) }), <DecisionsScreen />).node);
+    const k = contract.machine_kind_proposals;
     const first = k.items[0];
     const second = k.items[1];
     if (first?.best == null || second === undefined) { throw new Error('the contract has a proposal and an undecided machine'); }
@@ -218,14 +239,14 @@ describe('Decisions', () => {
 
   it('sets a proposed kind after asking how it was checked, and declines one on the view it was shown on', async () => {
     window.location.hash = '#/decisions?filter=kinds';
-    const { fake, node } = engineFor(engine({ 'look:kind_proposals': ok(contract.kind_proposals) }), <DecisionsScreen />);
+    const { fake, node } = engineFor(engine({ 'look:machine_kind_proposals': ok(contract.machine_kind_proposals) }), <DecisionsScreen />);
     render(node);
     fireEvent.click(await screen.findByRole('button', { name: d.setKindOf('P-101', 'pump') }));
     const dialog = screen.getByRole('dialog', { name: d.kindTitle('P-101', 'pump') });
     fireEvent.change(within(dialog).getByLabelText(d.checked), { target: { value: 'drawing' } });
     fireEvent.click(within(dialog).getByRole('button', { name: en.model.confirm }));
     await waitFor(() => {
-      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body).toEqual({ resource: 'mapping', candidate: { id: 'mapping', digest: contract.kind_proposals.view }, edit: { edit: 'set_kind', machine: 'n1', kind: 'pump', evidence: 'drawing' } });
+      expect(fake.calls.find((c) => c.path === '/v1/context/review')?.body).toEqual({ resource: 'mapping', candidate: { id: 'mapping', digest: contract.machine_kind_proposals.view }, edit: { edit: 'set_kind', machine: 'n1', kind: 'pump', evidence: 'drawing' } });
     });
     fireEvent.click(await screen.findByRole('button', { name: d.declineKindOf('P-101', 'pump') }));
     await waitFor(() => {
@@ -237,7 +258,7 @@ describe('Decisions', () => {
   it('asks to confirm a site rule proposed from confirmed kinds, with where it comes from', async () => {
     window.location.hash = '#/decisions?filter=kinds';
     const kinds = { items: [], total: 0, undecided: 0, rules: [{ contains: 'TK', kind: 'vessel', from: ['tk-201', 'tk-202'] }], view: 'v1', digest: 'k1' };
-    const { fake, node } = engineFor(engine({ 'look:kind_proposals': ok(kinds) }), <DecisionsScreen />);
+    const { fake, node } = engineFor(engine({ 'look:machine_kind_proposals': ok(kinds) }), <DecisionsScreen />);
     const { container } = render(node);
     expect(await screen.findByText(d.kindRule('TK', 'vessel'))).toBeTruthy();
     expect(screen.getByText(d.kindRuleFrom(['tk-201', 'tk-202']))).toBeTruthy();

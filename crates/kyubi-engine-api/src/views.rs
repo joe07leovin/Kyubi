@@ -667,6 +667,15 @@ pub struct LinkProposalsView {
     pub digest: Digest,
 }
 
+/// Pending site vocabulary evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KindProposalsView {
+    /// Unmatched tag and its observed axis (empty for untyped evidence).
+    pub items: Vec<(String, String)>,
+    /// Total pending before the display limit.
+    pub total: u64,
+}
+
 /// A sentence read as a relation between two machines ("Pump 1 feeds Tank 2"): a draft a
 /// person checks and proposes, never applied by itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -711,6 +720,12 @@ pub struct RelationshipsView {
     pub rules: Vec<KindRuleView>,
     /// The model's entities as a SQL output lays them out.
     pub tables: Vec<ModelTableView>,
+    /// Source-declared broader classes for this machine's selected kind.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub broader: Vec<String>,
+    /// Equipment kinds evidenced across the site, in evidence order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidenced_kinds: Vec<String>,
     /// The machine kinds in the model: a SQL output on the model layout keeps a view per kind.
     #[serde(default)]
     pub kinds: Vec<String>,
@@ -3299,7 +3314,7 @@ pub struct DocumentView {
 /// The kinds Kyubi proposes for machines from their evidence, waiting for a person.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct KindProposalsView {
+pub struct MachineKindProposalsView {
     /// The proposals and the machines nothing decides yet, at most the page.
     pub items: Vec<KindProposalView>,
     /// Machines with a proposed kind (shown or not).

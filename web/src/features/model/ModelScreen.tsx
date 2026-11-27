@@ -22,7 +22,7 @@ export function ModelScreen() {
   const tabs = Object.entries(m.tabs).filter(([id]) => BUILT.has(id)).map(([id, label]) => ({ id, label: id === 'naming' && state.kind === 'ready' ? m.namingTab(state.data.total) : label }));
   return <>
     <ScreenHeader title={m.title} actions={fileOpen ? undefined : <a className={(tab === 'naming' && state.kind === 'ready' && state.data.total > 0) ? 'btn-2' : 'btn'} data-primary={(tab === 'naming' && state.kind === 'ready' && state.data.total > 0) ? undefined : true} href="#/model?tab=drawings">{en.r2.addDrawing}</a>} />
-    <TabPanel label={m.sections} tabs={tabs} selected={tab} onSelect={setTab}>
+    <TabPanel placement="page" label={m.sections} tabs={tabs} selected={tab} onSelect={setTab}>
       {tab === 'schemas' ? <Schemas /> : tab === 'drawings' ? <Drawings /> : tab === 'naming' ? <div className="column"><NameGroups /><Naming {...naming} /><Words /></div> : <Plant />}
     </TabPanel>
   </>;

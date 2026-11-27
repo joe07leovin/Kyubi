@@ -41,7 +41,7 @@ import type {
   WritesView,
   DocumentsView,
   DocumentFileView,
-  KindProposalsView,
+  MachineKindProposalsView,
   DocumentUpload,
   DocumentUploaded,
   LearningView,
@@ -59,6 +59,7 @@ import type {
   RulesView,
   RuleView,
   RuleMomentView,
+  KindProposalsView,
   RelationshipsView,
   LinkProposalsView,
   LinkDraftView,
@@ -208,8 +209,8 @@ export class Client {
   }
 
   /** The kinds Kyubi proposes for machines from their evidence. */
-  kindProposals(limit: number, signal: AbortSignal | null = null): Promise<KindProposalsView> {
-    return this.look({ operation: 'kind_proposals', limit }, d.kindProposalsView, signal);
+  machineKindProposals(limit: number, signal: AbortSignal | null = null): Promise<MachineKindProposalsView> {
+    return this.look({ operation: 'machine_kind_proposals', limit }, d.machineKindProposalsView, signal);
   }
 
   /** Decline a machine's proposed kind, on the proposals it was shown on. */
@@ -231,6 +232,10 @@ export class Client {
   }
 
   /** The relations between machines waiting for a person. */
+  kindProposals(signal: AbortSignal | null = null): Promise<KindProposalsView> {
+    return this.look({ operation: 'kind_proposals' }, d.kindProposalsView, signal);
+  }
+
   linkProposals(signal: AbortSignal | null = null): Promise<LinkProposalsView> {
     return this.look({ operation: 'link_proposals' }, d.linkProposalsView, signal);
   }

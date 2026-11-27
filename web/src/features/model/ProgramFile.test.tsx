@@ -83,7 +83,7 @@ describe('From drawings › a PLC file', () => {
       items: [{ machine: sample.machines[0]?.machine, now: null, best: { kind: 'drive', percent: 85, reasons: ['LINE-A-program.xml types it DriveStatusX (DRIVES, line 12)'] }, runner_up: null, won_by: 'documents', overruled: [], would_decide: null }],
       total: 1, undecided: 0, rules: [], view: 'v1', digest: 'k1',
     };
-    const { node } = engineFor({ 'look:document_file': ok(sample), 'look:kind_proposals': ok(kinds) }, <Drawings />);
+    const { node } = engineFor({ 'look:document_file': ok(sample), 'look:machine_kind_proposals': ok(kinds) }, <Drawings />);
     render(node);
     expect(await screen.findByText(t.kindProposed('drive', 85))).toBeTruthy();
     expect(screen.getByRole('link', { name: t.decideKindOf('DRV-A1') }).getAttribute('href')).toBe('#/decisions?filter=kinds');

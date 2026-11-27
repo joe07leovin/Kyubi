@@ -495,7 +495,7 @@
     },
     "resource": "model"
   },
-  "kind_proposals": {
+  "machine_kind_proposals": {
     "digest": "abababababababababababababababababababababababababababababababab",
     "items": [
       {
@@ -1003,7 +1003,7 @@
     },
     {
       "limit": 1,
-      "operation": "kind_proposals"
+      "operation": "machine_kind_proposals"
     },
     {
       "operation": "sources"

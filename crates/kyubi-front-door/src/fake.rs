@@ -399,6 +399,7 @@ impl Look for FakeEngine {
             | LookQuery::Readings { .. }
             | LookQuery::Measures { .. }
             | LookQuery::Relationships { .. }
+            | LookQuery::KindProposals {}
             | LookQuery::LinkProposals {}
             | LookQuery::LinkDraft { .. }
             | LookQuery::Machines { .. }
@@ -418,7 +419,7 @@ impl Look for FakeEngine {
             | LookQuery::Writes {}
             | LookQuery::Documents { .. }
             | LookQuery::DocumentFile { .. }
-            | LookQuery::KindProposals { .. }
+            | LookQuery::MachineKindProposals { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),
             LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
             LookQuery::Packages {} => self.packages.view().map(LookReply::Packages),

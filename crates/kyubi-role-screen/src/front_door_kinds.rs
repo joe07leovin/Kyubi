@@ -345,12 +345,12 @@ impl Ports {
     pub(super) fn kind_proposals(
         &self,
         limit: usize,
-    ) -> Result<api::KindProposalsView, api::Error> {
+    ) -> Result<api::MachineKindProposalsView, api::Error> {
         let p = self.prepared()?;
         let (proposed, undecided) = self.waiting_kinds(&p)?;
         let rules = self.rules_waiting(&p)?;
         let digest = self.kinds_digest_now(&p)?;
-        Ok(api::KindProposalsView {
+        Ok(api::MachineKindProposalsView {
             rules: rules
                 .iter()
                 .take(limit)

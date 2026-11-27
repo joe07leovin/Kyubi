@@ -999,10 +999,13 @@ impl Plant {
                             ],
                         },
                     ],
+                    broader: Vec::new(),
+                    evidenced_kinds: Vec::new(),
                     kinds: state
                         .kinds
                         .values()
                         .cloned()
+                        .chain(["press", "pump", "tank"].map(String::from))
                         .collect::<BTreeSet<_>>()
                         .into_iter()
                         .collect(),
@@ -1026,6 +1029,7 @@ impl Plant {
                 view.machine.class = state.kinds.get(machine.as_str()).cloned();
                 Ok(LookReply::Relationships(Box::new(view)))
             }
+            LookQuery::KindProposals {} => Err(Error::Unsupported),
             LookQuery::LinkProposals {} => Ok(LookReply::LinkProposals(
                 state.links.proposals(budget.items.get())?,
             )),
@@ -1184,8 +1188,8 @@ impl Plant {
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
             LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
-            LookQuery::KindProposals { limit } => {
-                Ok(LookReply::KindProposals(crate::fake_kinds::view(
+            LookQuery::MachineKindProposals { limit } => {
+                Ok(LookReply::MachineKindProposals(crate::fake_kinds::view(
                     &state.kinds,
                     &state.kinds_declined,
                     &state.kind_rules,
