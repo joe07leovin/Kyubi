@@ -40,6 +40,8 @@ pub struct Signal {
     pub machine: String,
     /// Its own name: the path's last segment.
     pub leaf: String,
+    /// Publication path rendered by the selected schema, when resolved.
+    pub publication_path: Option<String>,
     /// The source device.
     pub device: String,
     /// Its address there.
