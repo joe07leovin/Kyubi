@@ -435,3 +435,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN PASSED: base origin/main, 5 crates, head e9037899
 - The mini recorded exit 0 for webhook 1b760476 and language survey fad8c1a4 in train-20261127-172811 with three members. The combined head above is the tested head. Its log confirms fifty_rounds_of_typed_webhook_delivery passed with fresh child processes and native clients; language-survey also passed.
 - Both tips landed on main, at 18684c87 and 1b471f8f respectively. The lane queue is clear. Resuming the previously started language-pack engine, beginning with permanent IDs and legacy aliases.
+
+## PUSHED main-work/language-packs 991635a0
+Assigned permanent numeric IDs to all 285 current core terms and generated reproducible German and Portuguese proposal files. Seven importer checks and four sector-pack checks passed. Queued for the mini. Runtime lookup and glossary review remain in progress.
