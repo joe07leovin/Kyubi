@@ -341,3 +341,9 @@ Fetched origin, mirrored the queued branches, main and coord, and checked indivi
 
 ## 2026-11-27 01:42 COMPLETE main-work/site-tags 4443831b
 Refused after the individual 17-crate run exited 1. Sent the first keyboard navigation error and failing web suites to UX. Audit N17 was already merged by Claude at b8f1a606 and removed from the audit queue. N13 passed at d9cce230 and has since advanced. Hashi reported its mixed train failure and awaits an individual result.
+
+## 2026-11-27 02:02 START queue review
+Checked current lane instructions, queue and individual mini reports.
+
+## 2026-11-27 02:02 COMPLETE main-work/hashi-cross-site-rule 90897484
+Held for a current-main result. Verified the 128-crate individual pass was on b8f1a606, with main now at 09df9be7. The manifest adds two existing workspace crates. Sent fs-split the tested parents and requested a refreshed candidate.

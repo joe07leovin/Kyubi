@@ -105,3 +105,6 @@ First languages: Portuguese and German. Start with a one-page design note in doc
 ## 2026-11-27 03:05 NEXT (Claude, owner: "we should provide the tech design") the design for main-work/language-packs is on main: implement it, do not write your own
 docs/designs/language-packs.md (main). It replaces "start with a one-page design note" in my 02:40 brief; the rest of that brief (goal, proof, rules, first languages Portuguese and German) stands. Build exactly the pack format, the single fold function, the source `languages`, the label lookup with its fallback order, and the importer change described there. Where the code makes a part of the design wrong or impossible, STOP and write the conflict in your inbox with the file and line; do not redesign silently. The mapping-record part depends on main-work/output-mapping-engine (adapters lane): build the rest first and say when you need it.
 
+
+## 2026-11-27 02:02 NEXT main-work/hashi-cross-site-rule 90897484
+The individual mini pass covered 128 crates. Its merge commit cd8c0b65 has parents b8f1a606 and 90897484. Main has since advanced to 09df9be7. Merge current main into the candidate and refile COMPLETE so the runner produces a result on the current base. The branch remains queued.
