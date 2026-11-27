@@ -54,14 +54,18 @@ pub(crate) fn check(
                     bytes: policy.document_bytes,
                     depth: policy.expression_depth,
                 };
-                let version = kyubi_rules_lang::document::Document::parse(
+                let document = kyubi_rules_lang::document::Document::parse(
                     kyubi_rules_lang::document::Kind::Rule,
                     text,
                     limits,
                     pack,
                 )
-                .map_err(|e| e.to_string())?
-                .value()["version"]
+                .map_err(|e| e.to_string())?;
+                // Cross-site plans are evaluated over the central verified copies.
+                if document.value().get("cross_site").is_some() {
+                    return Ok(None);
+                }
+                let version = document.value()["version"]
                     .as_u64()
                     .ok_or_else(|| "the rule has no version".to_owned())?;
                 Plan::check(
@@ -71,10 +75,12 @@ pub(crate) fn check(
                     policy,
                     kyubi_rules_engine::plan::thing_names(),
                 )
+                .map(Some)
                 .map_err(|e| e.to_string())
             });
         match checked {
-            Ok(plan) => plans.running.push(plan),
+            Ok(Some(plan)) => plans.running.push(plan),
+            Ok(None) => {}
             Err(reason) => {
                 plans.refused.insert(id.clone(), reason);
             }
@@ -102,6 +108,48 @@ mod tests {
         for bad in ["", "--", "a--b", &"x".repeat(33)] {
             assert!(site(bad).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn approved_cross_site_shape_round_trips_without_creating_a_plant_plan() {
+        use kyubi_rules_lang::document::{Document, Kind, Limits};
+        let rule = include_str!("../../tests/fixtures/cross-site-rule.yaml");
+        let policy = policy();
+        let limits = Limits {
+            bytes: policy.document_bytes,
+            depth: policy.expression_depth,
+        };
+        let pack = crate::book::tests_pack();
+        let doc = Document::parse(Kind::Rule, rule, limits, &pack).unwrap();
+        let canonical = doc.canonical_yaml().unwrap();
+        assert_eq!(
+            doc.value(),
+            Document::parse(
+                Kind::Rule,
+                std::str::from_utf8(&canonical).unwrap(),
+                limits,
+                &pack
+            )
+            .unwrap()
+            .value()
+        );
+        let plans = check(
+            &[("delivery-deficit".into(), canonical)],
+            &site("west").unwrap(),
+            &pack,
+            &policy,
+        );
+        assert!(plans.refused.is_empty(), "{:?}", plans.refused);
+        assert!(plans.running.is_empty());
+        assert!(
+            Document::parse(
+                Kind::Rule,
+                &rule.replace("site: east", "site: west"),
+                limits,
+                &pack
+            )
+            .is_err()
+        );
     }
 
     #[test]
