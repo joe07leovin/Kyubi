@@ -1280,7 +1280,10 @@ fn hostile_calls_through_the_real_door_are_refused_audited_and_change_nothing() 
             ),
             (post("/v1/look", Some(token), "{not json"), "400"),
             (
-                post("/v1/context/review", Some(token), &"x".repeat(70_000)),
+                // A client using 100-continue waits for permission to send its oversized body.
+                format!(
+                    "POST /v1/context/review HTTP/1.1\r\nHost: local\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: 70000\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n"
+                ),
                 "413",
             ),
             (post("/v1/context/review", Some(token), &missing), "404"),
