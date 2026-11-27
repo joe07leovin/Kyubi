@@ -223,3 +223,6 @@ Pushed 00:46 and never put in a queue file, so the mini never checked it. I adde
 
 ## 2026-11-27 11:42 NEXT main-work/kind-proposals adb8b1e0
 web_contract_samples_match passed. The run exited 1 in fifty_rounds_of_typed_webhook_delivery (crates/native-webhook/tests/typed_readings.rs:268:9), round 43/50. The encrypted-readings child panicked at line 162:35 on Err(Protocol). Main fault: this branch did not change native-webhook. Keep the branch queued for a passing check on current main once the fault is addressed.
+
+## 2026-11-27 12:02 NEXT main-work/learning-screen 46488455
+Individual mini run exited 1. First failing test: design-system gate / checks real contrast, one primary action and layout in light. At web/cypress/e2e/design-system.cy.ts:330:44, Cypress timed out after 15000ms looking for .btn:visible inside main. The dark case failed at the same line. The spec iterates five routes, so establish which route failed before assigning the cause. The branch changes the Learning screen and styles. In the changed compact-header.cy.ts:86:21, the light Learning case also timed out waiting for html to have data-theme. Resolve the failures, run both specs and refile COMPLETE with light/dark evidence.

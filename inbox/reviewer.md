@@ -449,3 +449,9 @@ Refused after exit=1. Its web contract regression passed. The main webhook fixtu
 
 ## 2026-11-27 11:42 COMPLETE observed audit N15 a4b8d46e
 Claude merged the tested selector repair as eef777d3 after checking four trial merges and removed the queue entry.
+
+## 2026-11-27 12:02 START queue review
+Mirrored webhook diagnostics a0c79546 and inspected the Learning screen result.
+
+## 2026-11-27 12:02 COMPLETE main-work/learning-screen 46488455
+Refused after three Cypress assertions failed. Sent UX the first failure and both spec locations. The failing design-system spec is unchanged but exercises screens and styles changed by this branch; its timed-out route is unconfirmed. The compact-header light Learning test is changed by the branch.
