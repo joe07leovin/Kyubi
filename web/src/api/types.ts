@@ -247,7 +247,7 @@ export type MappingEdit =
   /** Every tag of one group exactly as the view showed it; with fix_past_from, outputs are corrected from then. */
   | { readonly edit: 'confirm_group'; readonly key: string; readonly count: number; readonly digest: string; readonly evidence?: string; readonly fix_past_from?: number }
   /** Place tags by the naming pattern as one group: no tags = every waiting tag that fits (count and digest as shown); cells = one place for all. */
-  | { readonly edit: 'place'; readonly pattern: NamePattern; readonly tags: readonly TagRef[]; readonly count: number; readonly digest: string; readonly cells: Readonly<Record<string, string>>; readonly evidence?: string }
+  | { readonly edit: 'place'; readonly fix_past_from?: number; readonly pattern: NamePattern; readonly tags: readonly TagRef[]; readonly count: number; readonly digest: string; readonly cells: Readonly<Record<string, string>>; readonly evidence?: string }
   /** Undo a placing: the tags wait again. */
   | { readonly edit: 'unplace'; readonly tags: readonly TagRef[] };
 
@@ -905,6 +905,7 @@ export interface PatternColumn { readonly role: string; readonly typed: boolean;
 export interface PatternRow { readonly tag: TagRef; readonly name: string; readonly placed: boolean; readonly fits: boolean; readonly place: readonly string[]; readonly why: string; readonly last: string | null; readonly at_ms: number | null }
 /** Site › Tags: the naming pattern read from the tag names and the tags with their places. */
 export interface TagPatternView {
+  readonly group_counts?: Readonly<Record<string, number>> | undefined;
   readonly view: string;
   readonly example: string;
   readonly patterned: number;

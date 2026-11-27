@@ -9,7 +9,7 @@ const cases = [
   ['model-plant', '/model?tab=plant', '.machine-select'],
   ['model-schemas', '/model?tab=schemas', '.machine-select'],
   ['model-drawings', '/model?tab=drawings', '.documents-search'],
-  ['model-naming', '/model?tab=naming', '.tab-body'],
+  ['site-tags', '/site?tab=tags', '.tags-placement table'],
   ['rules', '/rules', '.rule-list'],
   ['decisions', '/decisions', '.tab-body'],
   ['learning', '/learning', '.tab-body'],
@@ -54,13 +54,9 @@ describe('Shared compact header', () => {
       }
       login('/#' + route);
       cy.get(ready).first().should('be.visible');
-      if (name === 'model-naming') {
-        cy.contains('main button, main a', en.r2.addDrawing).should('not.exist');
-        cy.contains('summary', en.model.groups.historyOptions).parent('details').should('not.have.attr', 'open');
-        cy.contains('a', en.model.groups.checkPlacement).should('have.attr', 'href').and('include', 'tab=tags');
-      }
+
       if (name === 'learning') {
-        cy.get('.learning-detail tbody tr').each(($row) => {
+        cy.contains('.learning-detail table caption', en.learning.ranges).closest('table').find('tbody tr').each(($row) => {
           const cells = $row.find('td');
           expect(cells.eq(1).text()).to.match(/^(Stopped|Running)$/);
           for (const index of [2, 3]) { expect(cells.eq(index).text()).to.match(/ (Hz|A)$/); }
@@ -69,7 +65,7 @@ describe('Shared compact header', () => {
       }
       capture(name);
       if (name === 'learning') {
-        cy.get(`section[aria-label="${en.learning.outsideTitle}"] li`).should('have.length', 3);
+        cy.get(`section[aria-label="${en.learning.outsideTitle}"] tbody tr`).should('have.length', 3);
         capture('learning-outside');
       }
     });
@@ -84,21 +80,28 @@ describe('Shared compact header', () => {
       cy.contains('button', en.learning.fault).should('be.visible');
       cy.contains('button', en.learning.noFault).should('be.visible');
       cy.document().then((doc) => doc.fonts.ready);
+      cy.get('.learning-detail').closest('main').scrollTo('top', { ensureScrollable: false });
+      cy.scrollTo('top', { ensureScrollable: false });
+      cy.get('.learning-detail h2').first().should((heading) => {
+        const bar = heading[0].ownerDocument.querySelector('.top-bar');
+        expect(heading[0].getBoundingClientRect().top).to.be.at.least(bar?.getBoundingClientRect().bottom ?? 0);
+      });
       cy.screenshot(`learning-screen.built-1366x768-${theme}`, { capture: 'viewport', overwrite: true });
       cy.get('nav a[href="#/decisions"]').click();
       cy.contains('.view-tabs button', en.decisions.kinds.learning).click();
       cy.contains('button', en.learning.noFault).should('be.visible');
       if (theme === 'dark') {
-        cy.contains('li', 'VSD-1').within(() => {
+        cy.contains('tbody tr', 'VSD-1').within(() => {
           cy.contains('button', en.learning.noFault).click();
         });
         cy.contains('[role="status"]', en.learning.answerSaved).should('be.visible');
         cy.get('nav a[href="#/learning"]').click();
-        cy.contains('li', 'VSD-1').within(() => {
+        cy.contains('tbody tr', 'VSD-1').within(() => {
           cy.contains('span', en.learning.noFault).should('be.visible');
           cy.contains('button', en.learning.trend).click();
-          cy.get('iframe').should('be.visible');
+
         });
+        cy.get('.detail-row iframe').should('be.visible');
       }
     });
   }
@@ -132,6 +135,19 @@ describe('Shared compact header', () => {
         cy.contains('.field-problem', en.setup.sourceUnchanged).scrollIntoView().should('contain.text', 'refused. Nothing');
       }
       cy.screenshot(`source-connect.built-${state}-1366x768-light`, { capture: 'viewport', overwrite: true });
+    });
+  }
+  for (const theme of ['light', 'dark']) {
+    it(`captures Site Tags for owner comparison in ${theme}`, () => {
+      login('/#/site?tab=tags');
+      cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+      cy.reload();
+      cy.get('html').should('have.attr', 'data-theme', theme);
+      cy.get('.tags-placement table').should('be.visible');
+      cy.get('.tags-pattern').should('not.have.attr', 'open');
+      cy.get('.tags-subject [data-primary]').should('have.length', 1);
+      cy.document().then((doc) => doc.fonts.ready);
+      cy.screenshot(`site-tags.built-1366x768-${theme}`, { capture: 'viewport', overwrite: true });
     });
   }
   it('puts the opened PLC file directly below the Model tabs', () => {

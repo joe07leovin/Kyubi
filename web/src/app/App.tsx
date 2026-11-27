@@ -26,7 +26,7 @@ import { firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
 import { EngineContext, usePoll, type Engine } from './engine';
 import { useSite } from './site';
-import { useDecisionCount } from './decisions';
+import { useDecisionCount, useWaitingTagCount } from './decisions';
 import { useLeaving } from './motion';
 import { icon, screenFor, screens } from './registry';
 import { after, within } from '../lib/timers';
@@ -220,6 +220,7 @@ function Workspace() {
     return () => { window.removeEventListener('keydown', keydown); };
   }, [active, askOpen, entry.id, setAskOpen]);
   const waiting = useDecisionCount();
+  const waitingTags = useWaitingTagCount();
   const attention = useAttention();
   const faults = attention.state.kind === 'faults' ? attention.state.faults : [];
   const toast = useFaultToast(faults, attention.ready, active !== null || leaving);
@@ -270,7 +271,7 @@ function Workspace() {
           <div hidden={askMode === 'rule'}><AskData attach={<Upload client={client} label={en.notifications.attach} />} /></div>
           <div hidden={askMode !== 'rule'}><AskRule /></div>
         </AskPanelOf>}
-        notices={<NotificationsPanel state={attention.state} now={attention.now} waiting={waiting} earlier={earlier} />} />
+        notices={<NotificationsPanel state={attention.state} now={attention.now} waiting={waiting} waitingTags={waitingTags} earlier={earlier} />} />
     </div>
   );
 }

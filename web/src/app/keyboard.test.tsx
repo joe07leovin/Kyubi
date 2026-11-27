@@ -3,10 +3,11 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { computeAccessibleName } from 'dom-accessibility-api';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ReadingsView, UnsureTag } from '../api/types';
+import contract from '../api/contract.json';
+import type { ReadingsView } from '../api/types';
 import { en } from '../strings/en';
 import { fakeEngine, ok, settings } from '../test/fakeEngine';
-import { NOW, liveReading, plant, sources, tag, unsure, machines, machineMeasures } from '../test/samples';
+import { NOW, liveReading, plant, sources, machines, machineMeasures } from '../test/samples';
 import { App } from './App';
 
 const MAX_TABS = 80;
@@ -35,8 +36,11 @@ describe('the six goal steps by keyboard alone', () => {
     // Exercise the real focus order without test-driver delays between keystrokes.
     const user = userEvent.setup({ delay: null });
     const meaning = 'Plant/Press 1/door closed';
-    let open: UnsureTag[] = [tag('TT101_PV', { look_alikes: 0 }), tag('M7', { problems: ['`signal`: required value is empty'] })];
+    const [fitting, missing] = contract.tag_pattern.rows.items;
+    if (!fitting || !missing) { throw new Error('The journey needs a fitting tag and an unplaced tag'); }
+    let open = [fitting, missing];
     let mapped = false;
+    let reviewed = '';
     const readingsNow = (): ReadingsView => ({
       total: 1,
       not_tracked: 0,
@@ -50,17 +54,24 @@ describe('the six goal steps by keyboard alone', () => {
       'look:screens': ok({ ...settings, refresh_ms: 60_000 }),
       'look:sources': ok(sources),
       'look:readings': () => ({ status: 200, body: readingsNow() }),
-      'look:unsure': () => ({ status: 200, body: unsure(open) }),
+      'look:tag_pattern': (b) => {
+        const items = b.show === 'fit' ? open.filter((row) => row.fits) : open;
+        const fit = open.filter((row) => row.fits).length;
+        return { status: 200, body: { ...contract.tag_pattern, evidence: [], missing: [], total: 2, waiting: open.length, fit, group_counts: { fit, needs: open.length - fit }, rows: { items, next: null } } };
+      },
       'look:machines': ok(machines), 'look:measures': ok(machineMeasures),
       'look:plant': (b) => ({ status: 200, body: b.parent === 'n1' ? child : tree }),
       'look:unknown_words': ok({ items: [], next: null }),
       '/v1/context/review': (b) => {
-        const edited = JSON.stringify(b.edit);
-        open = open.filter((t) => !edited.includes(`"address":"${t.tag.address}"`));
-        mapped = open.length === 0;
+        reviewed = JSON.stringify(b.edit);
         return { status: 200, body: { state: 'ready', value: { digest: 'd', expires_at_ms: 1, approval_required: false } } };
       },
-      '/v1/context/apply': ok({ id: 'job' }),
+      '/v1/context/apply': () => {
+        const corrected = reviewed.includes(missing.tag.address) && reviewed.includes('Press 1');
+        open = open.filter((row) => corrected ? row !== missing : row !== fitting);
+        mapped = corrected && open.length === 0;
+        return { status: 200, body: { id: 'job' } };
+      },
       '/v1/jobs/progress': ok({ state: 'complete', result: null }),
     });
     render(<App fetcher={fake.fetcher} now={() => NOW} />);
@@ -86,30 +97,31 @@ describe('the six goal steps by keyboard alone', () => {
     await user.keyboard('{Enter}');
     expect(await screen.findByRole('heading', { name: 'Press 1' })).toBeTruthy();
 
-    await tabTo(user, en.model.namingTab(2), true);
+    await tabTo(user, en.tags.waiting(2), true);
     await user.keyboard('{Enter}');
-    await screen.findByText('TT101_PV');
+    const table = await screen.findByRole('table', { name: en.tags.waiting(2) });
+    expect(within(table).getByText(fitting.name)).toBeTruthy();
+    expect(window.location.hash).toContain('/site?tab=tags');
 
-    // 4 and 5: an unsure tag, confirmed after the question.
-    await tabTo(user, en.model.confirm);
+    // Confirm the fitting row, then supply the missing place for the other row.
+    await tabTo(user, en.tags.placeTags(1));
     await user.keyboard('{Enter}');
-    const dialog = screen.getByRole('dialog', { name: en.model.sureTitle('TT101_PV') });
-    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: en.model.confirm }));
+    const dialog = screen.getByRole('dialog');
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: en.tags.placeTags(1) }));
     await user.keyboard('{Enter}');
-    expect(await screen.findByRole('status', { name: en.model.done })).toBeTruthy();
-    await waitFor(() => {
-      expect(screen.queryByText('TT101_PV')).toBeNull();
-    });
+    await waitFor(() => { expect(screen.queryByRole('checkbox', { name: en.tags.select(fitting.name) })).toBeNull(); });
+    await tabTo(user, en.tags.choosePlace);
+    await user.keyboard('{Enter}');
+    await tabTo(user, 'Equipment');
+    await user.keyboard('Press 1');
+    await tabTo(user, en.tags.placeTags(1));
+    await user.keyboard('{Enter}');
+    await screen.findByText(en.tags.noRows);
 
-    // 5: a tag that needs a correction: Correct, type the value, Enter, confirm.
-    await tabTo(user, en.model.correct);
-    await user.keyboard('{Enter}');
-    await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByLabelText('Machine'));
-    });
-    await user.keyboard('{Control>}a{/Control}Press 1{Enter}');
-    await user.keyboard('{Enter}');
-    expect(await screen.findByText(en.model.unsureEmpty)).toBeTruthy();
+    expect(fake.calls.filter((call) => call.path === '/v1/context/review').map((call) => call.body.edit)).toMatchObject([
+      { edit: 'place', tags: [], count: 1, digest: contract.tag_pattern.fit_digest },
+      { edit: 'place', tags: [missing.tag], count: 1, cells: { equipment: 'Press 1' } },
+    ]);
 
     // 6: the reading now shows at its place in the model (the engine's parts follow the meaning).
     await tabTo(user, en.nav.site);

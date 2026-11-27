@@ -1057,6 +1057,9 @@ pub enum MappingEdit {
         /// Evidence kind, from the view's list; empty when the view lists none.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         evidence: String,
+        /// Earliest historical reading to correct when the operator explicitly requests it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fix_past_from: Option<i64>,
     },
     /// Undo a placing: the tags wait again (their names are kept, marked for a new look).
     Unplace {
@@ -3966,6 +3969,9 @@ pub struct PatternRow {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TagPatternView {
+    /// Counts by placement group across every filtered page.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_counts: BTreeMap<String, u64>,
     /// The mapping view a placing is reviewed against.
     pub view: Digest,
     /// One name with every position.

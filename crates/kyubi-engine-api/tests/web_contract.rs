@@ -127,6 +127,7 @@ fn samples() -> serde_json::Value {
             machine: "Press 1".into(),
         },
         MappingEdit::Place {
+            fix_past_from: None,
             pattern: name_pattern(),
             tags: vec![],
             count: 1198,
@@ -135,6 +136,7 @@ fn samples() -> serde_json::Value {
             evidence: String::new(),
         },
         MappingEdit::Place {
+            fix_past_from: None,
             pattern: name_pattern(),
             tags: vec![tag.clone()],
             count: 1,
@@ -441,6 +443,7 @@ fn samples() -> serde_json::Value {
         "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()), relationship: None, register: None },
         "edits": edits,
         "tag_pattern": TagPatternView {
+            group_counts: Default::default(),
             view: digest(),
             example: "DUB-PK2-P101-SPD".into(),
             patterned: 1198,
