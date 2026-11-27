@@ -12,9 +12,9 @@
 @font-face { font-family: "Atkinson Next"; src: url("../../web/src/fonts/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf"); font-weight: 200 800; }
 @font-face { font-family: "Atkinson Mono"; src: url("../../web/src/fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf"); font-weight: 200 800; }
 body { margin: 0; }
-.ky { --bg-1: #f7f7f5; --bg-2: #e7e9e8; --bg-3: #d8dbdd; --sel-bg: #c8d2dd; --sel-fg: #14243d;
-  --fg-1: #111213; --fg-2: #46494c; --edge-1: #e3e5e4; --edge-2: #d0d3d3; --outline: #747a7f;
-  --blued: #1f3c88; --gilt: #a8700f; --sage: #2f6a55; }
+.ky { --bg-1: #fcfbf8; --bg-2: #fcfbf8; --bg-3: #fcfbf8; --sel-bg: #eef2f6; --sel-fg: #202322;
+  --fg-1: #202322; --fg-2: #565b58; --edge-1: #e3e5e4; --edge-2: #d0d3d3; --outline: #747a7f;
+  --blued: #375679; --gilt: #855609; --sage: #2f6a55; }
 .ky[data-theme="dark"] { --bg-1: #0b1625; --bg-2: #15253b; --bg-3: #1f3554; --sel-bg: #2b4a76; --sel-fg: #eef2f8;
   --fg-1: #eeeae0; --fg-2: #b9bcc2; --edge-1: #172638; --edge-2: #23374f; --outline: #8295ae;
   --blued: #a9bff0; --gilt: #e2bf68; --sage: #86c7b0; }
@@ -129,6 +129,11 @@ body { margin: 0; }
 @media(max-width:1100px){.ky.pilot{display:block}.ky .rail,.ky .place,.ky .tools .live,.ky .tools .mono,.ky .tabs>span{display:none}}
 @media(max-width:950px){.ky.pilot .workspace,.ky.pilot .workspace:has(.lang:nth-child(11)){grid-template-columns:1fr}.ky .packlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.ky main{padding:12px}.ky.pilot .toolbar,.ky.pilot .term{grid-template-columns:minmax(90px,.8fr) minmax(0,1.5fr)}.ky.pilot .toolbar .filters{grid-column:1/-1}.ky.pilot .toolbar .io{grid-column:1/-1}.ky.pilot .columns{display:none}.ky.pilot .term>:last-child{grid-column:2}.ky.pilot .term .evidence{grid-column:1/-1}.ky.pilot .review button{min-height:36px}.ky.pilot .lang{height:56px}}
+.ky .tabs > span,.ky .tabs > a{display:flex;align-items:center;padding:0;border-bottom:2px solid transparent}
+.ky .tabs > a.on{border-bottom-color:var(--blued)}
+.ky.pilot .review .pri{background:var(--blued);border-color:var(--blued);color:var(--bg-1)}
+.ky.pilot #search{width:16ch}.ky.pilot #type{width:12ch}
+.ky.pilot .lang.active,.ky.pilot .rail .on{box-shadow:inset 2px 0 var(--blued)}
 </style>
 </head>
 <body>
