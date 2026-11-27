@@ -62,20 +62,18 @@ describe('Client, calls in flight', () => {
     return { fetcher, held, most: () => most, answerOne };
   };
 
-  it('holds one call at a time until the door has said its number, then never more than that number', async () => {
+  it('once the door has said its number, never has more calls at the door than that number, and every call is answered', async () => {
     const d = door(3);
     const client = new Client('t', d.fetcher);
     const first = client.screens();
-    const early = [client.sources().catch(() => 'done'), client.sources().catch(() => 'done')];
     await new Promise((r) => { setTimeout(r, 0); });
-    expect(d.held.length).toBe(1);
     await d.answerOne();
     expect((await first).calls_at_once).toBe(3);
-    const later = Array.from({ length: 6 }, () => client.sources().catch(() => 'done'));
+    const later = Array.from({ length: 8 }, () => client.sources().catch(() => 'done'));
     await new Promise((r) => { setTimeout(r, 0); });
     expect(d.held.length).toBe(3);
     while (d.held.length > 0) { await d.answerOne(); }
-    expect(await Promise.all([...early, ...later])).toEqual(Array.from({ length: 8 }, () => 'done'));
+    expect(await Promise.all(later)).toEqual(Array.from({ length: 8 }, () => 'done'));
     expect(d.most()).toBe(3);
   });
 
@@ -83,11 +81,14 @@ describe('Client, calls in flight', () => {
     const d = door(1);
     const client = new Client('t', d.fetcher);
     const first = client.screens();
+    await new Promise((r) => { setTimeout(r, 0); });
     await d.answerOne();
     await first;
     const running = client.sources().catch(() => 'done');
     const stop = new AbortController();
     const waiting = client.sources(stop.signal);
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(d.held.length).toBe(1);
     stop.abort();
     await expect(waiting).rejects.toBeInstanceOf(Unreachable);
     expect(d.held.length).toBe(1);

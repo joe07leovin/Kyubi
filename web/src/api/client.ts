@@ -97,8 +97,9 @@ export class Client {
   ) {}
 
   // The door refuses a caller's calls above its per-caller limit, so the page never has more in
-  // flight than the door said (screens.calls_at_once). One at a time until the door has said.
-  private allowed = 1;
+  // flight than the door said (screens.calls_at_once). The page's first call asks the door for
+  // that number; nothing is held back before the door has said it.
+  private allowed = Number.POSITIVE_INFINITY;
   private flying = 0;
   private readonly waiting: (() => void)[] = [];
 
