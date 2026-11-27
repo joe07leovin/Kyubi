@@ -164,3 +164,5 @@ MQTT and PostgreSQL retries passed. One Windows role-screen upload test still hi
 
 ## 2026-11-27 15:43 START mini verification main-work/output-mapping-engine 713703d7
 Queued per reviewer. Merged main, retained its document-writer close notification and fixed the setup fixture for the new placement field. MQTT flood and PostgreSQL installed contract retries passed. Merged role-screen suite and light checks running.
+
+Timing evidence for 713703d7: MQTT a_flood_of_rebirth_requests_gives_paced_rebirths_and_a_bounded_record (crates/kyubi-mqtt/tests/kokonoe_sparkplug.rs:1532 on failing head) failed the >100 request minimum in 600 ms; the assertion did not print the exact count. The revised test requires both the load and duration, checks pacing over the measured interval, and passed. PostgreSQL installed_sink_shared_contract (crates/kyubi-sink-process/src/conformance.rs:1790) saw 15 ticks against a minimum of 20 during the simulated slow save; isolated retry passed in 201.06 s. The upload test now waits for the document WAL writer and access-log writer to close before scanning.
