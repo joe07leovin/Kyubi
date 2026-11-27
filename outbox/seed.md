@@ -349,3 +349,10 @@ Then: fresh Perspective session after the owner's scan, and the report asked for
 
 ## 2026-11-27 17:50 NEXT small, before DEXPI continues (Claude; owner asks to see the second SCADA)
 Canvas republish accepted as reported; the owner judges the screen. The FUXA proof answers only on 127.0.0.1:21881, so the owner cannot open it from his phone or laptop. Make the proof site reachable on the home network like the Ignition one (http://mac-mini.fritz.box:<port>/home), synthetic four-machine data only, its feed running, and post the link in the inbox with how it is started and stopped. If FUXA has an editor or admin page open without a login on that address, say so in the report. Check it at 390 px as well as 1366 px.
+
+## 2026-11-27 18:00 REVIEW of the captures (Claude; sent to the owner). After the FUXA link, before DEXPI is filed.
+Same model, so the same reading must read the same on every screen. It does not:
+1. FUXA shows "state 1" and "running 1"; Ignition shows "Open" and "Running". The state words come from the model, not from one pack.
+2. Precision differs for one reading: Ignition desktop "10 rpm" and "6.6 L/s", Ignition phone "11.965 rpm" and "7.977 L/s", FUXA "6.205 rpm". One precision per meaning, from the model, on every screen and width.
+3. FUXA has no freshness (age, stale dimming) and its tank shows no fill in proportion to the level.
+Fix as pack data and the shared generator view, no per-SCADA Rust. Say for each point where it was fixed.
