@@ -138,8 +138,13 @@ coverage per language (how many of the 150 kinds, 79 meanings and 56 units have 
   never matched as equal); a language file naming an unknown id.
 - A month of running: language packs are read at start and on a signed change only; no
   per-reading lookups by string (ids are resolved once per channel).
-- Architecture test: no language tag and no word from any language file appears in `src`;
-  the forbidden set is built from the packs.
+- Architecture test: in the code that names things or chooses labels (the naming and label
+  modules of kyubi-context, kyubi-generator, kyubi-role-generate and callers of the label
+  lookup; the covered modules are listed in the test's settings with a reason each), no
+  language tag and no word of three or more characters from any language file appears as a
+  string literal. The forbidden set is built from the packs. Persisted keys and protocol
+  settings elsewhere (for example a cursor key or an IEC 104 window named "k") are not
+  covered and are not renamed.
 - Proof: the proof site with German names and again with Portuguese names resolves to the same
   four kinds and meanings; two outputs of the same model show Portuguese and English labels.
 
