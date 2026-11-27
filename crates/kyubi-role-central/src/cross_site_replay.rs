@@ -142,12 +142,7 @@ pub(super) fn run(
     from_ms: i64,
     to_ms: i64,
 ) -> anyhow::Result<()> {
-    let bytes = kyubi_fs::read_bounded(
-        path,
-        kyubi_collector::settings::bootstrap()
-            .runtime
-            .runtime_input_max_bytes,
-    )?;
+    let bytes = super::read_site_input(&context.config, path)?;
     let rule: Rule = toml::from_str(std::str::from_utf8(&bytes)?)?;
     execute(context, &rule, directory, from_ms, to_ms, None)
 }
@@ -180,12 +175,7 @@ fn require_current_approval(
 }
 
 pub(super) fn run_live(context: &Context, path: &Path, to_ms: i64) -> anyhow::Result<()> {
-    let bytes = kyubi_fs::read_bounded(
-        path,
-        kyubi_collector::settings::bootstrap()
-            .runtime
-            .runtime_input_max_bytes,
-    )?;
+    let bytes = super::read_site_input(&context.config, path)?;
     let active: Activation = toml::from_str(std::str::from_utf8(&bytes)?)?;
     let book = context.ports.rule_book()?;
     let view = book.rule(&context.config, active.rule_id.as_str())?;

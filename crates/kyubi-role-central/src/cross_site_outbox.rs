@@ -195,12 +195,7 @@ pub(super) fn pickup(
 ) -> anyhow::Result<()> {
     use kyubi_core::{EdgeId, LogId, LogKind};
     use std::time::{SystemTime, UNIX_EPOCH};
-    let bytes = kyubi_fs::read_bounded(
-        settings,
-        kyubi_collector::settings::bootstrap()
-            .runtime
-            .runtime_input_max_bytes,
-    )?;
+    let bytes = super::read_site_input(&context.config, settings)?;
     let cfg: PickupSettings = toml::from_str(std::str::from_utf8(&bytes)?)?;
     let reader = super::replica::open(
         &cfg.central_replica,

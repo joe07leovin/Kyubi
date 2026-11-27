@@ -8,7 +8,7 @@ mod cross_site_replay;
 mod nexo;
 mod replica;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
 
@@ -109,6 +109,11 @@ enum Published {
     },
 }
 
+fn read_site_input(config: &Path, path: &Path) -> anyhow::Result<Vec<u8>> {
+    let limit = replica::policy(config)?.runtime.runtime_input_max_bytes;
+    Ok(kyubi_fs::read_bounded(path, limit)?)
+}
+
 fn run(context: &Context, command: Command) -> anyhow::Result<()> {
     match command {
         Command::Nexo { settings } => {
@@ -149,5 +154,35 @@ fn run_published(context: &Context, command: Published) -> anyhow::Result<()> {
             context.credentials.clone(),
             &context.owners,
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn central_inputs_honor_the_installed_site_limit() -> anyhow::Result<()> {
+        let (site, config, _) = kyubi_collector::workspace::catalog::fixture();
+        let path = site.path().join("central-input.toml");
+        let input = b"key = 123";
+        std::fs::write(&path, input)?;
+        let current = kyubi_collector::settings::load(&config)?;
+        kyubi_collector::settings::update(
+            &config,
+            current.revision,
+            "runtime.runtime_input_max_bytes",
+            input.len() as u64,
+            Some("test-reviewer"),
+        )?;
+        assert_eq!(read_site_input(&config, &path)?, input);
+        std::fs::write(&path, b"key = 1234")?;
+        assert!(
+            read_site_input(&config, &path)
+                .unwrap_err()
+                .to_string()
+                .contains("10 bytes > 9 bytes")
+        );
+        Ok(())
     }
 }
