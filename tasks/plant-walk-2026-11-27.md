@@ -33,7 +33,7 @@ Owner: the reviewer fixes this list; the builders keep their lanes.
 | C2 | Set-up > Check and sign | Two bare 64-character revision hashes. |
 | C3 | Settings | "Select the pattern pack under [patterns] in naming-evidence.toml ... add an [[evidence]] entry": tells a person to edit a file. "Run the Kyubi installer again and pick Modify" on a box that had no installer. |
 | C4 | Model > From drawings | "Search index: hashed-ngram, 36,776 passages, 43.7 MB in memory". |
-| C5 | Model > machine | "A Type not declared, gaa3. Type from isa95." ; "No must-have statement is declared for this type." ; tab "Now 2". |
+| C5 | Model > machine | "A Type not declared, <area>. Type from <schema>." ; "No must-have statement is declared for this type." ; tab "Now 2". |
 | C6 | Model > Relationships | "In the database" lists table definitions. |
 | C7 | Home | "Nexo" (renamed Hashi); a legend "Broken  Late" with no marks. |
 
