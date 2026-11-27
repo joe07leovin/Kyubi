@@ -354,3 +354,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN PASSED: base origin/main, 128 crates, head 11aa4521
 - Mini log: test fifty_rounds_of_typed_webhook_delivery ... ok. All 50 fresh processes passed with the three concurrent cases, including encrypted readings. The run finished in 18.2 minutes.
 - Windows formatting, Clippy with warnings denied, all native-webhook tests including the 50-round proof, and all 59 architecture tests passed. Verified that the candidate includes current main. The shared fixture binds one listener per process and routes each delivery to its own body list.
+
+## 2026-11-27 START main-work/webhook-birth-race a0c79546 — reopened on main
+- AFFECTED RUN FAILED: base origin/main, 75 crates, head adb8b1e0
+- Verified the retained mini log: round 43/50, with_encryption_at_rest_the_webhook_still_carries_values, typed_readings.rs:162:35, called Result::unwrap() on an Err value: Protocol. Both sibling cases passed. That log does not distinguish transport failure from an HTTP refusal.
+- Queued diagnostics on current main. On failure they capture the transport error or HTTP status, fixture endpoint, how many bodies reached the route, and macOS socket state. Same 50-round test and deadlines.
