@@ -98,7 +98,8 @@
               "path": "siteMenuRow",
               "direction": "column",
               "instances": [],
-              "useDefaultViewHeight": false
+              "useDefaultViewWidth": false,
+              "useDefaultViewHeight": true
             },
             "position": {
               "grow": 1

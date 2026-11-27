@@ -7,6 +7,8 @@ description = "Site-named read-only Perspective project with the process overvie
 node_path = ""
 menu_width = "clamp(9rem, 18vw, 16rem)"
 menu_background = "#eef3f2"
+menu_row_width = 144
+menu_row_height = 36
 
 [views]
 site = 1

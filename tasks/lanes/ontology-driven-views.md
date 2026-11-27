@@ -13,11 +13,15 @@ The mini rendered seven project files from the synthetic model. The site page sh
 | screen-demo | proof | tank01 | `/machines/proof-tank01` |
 | screen-demo | proof | valve01 | `/machines/proof-valve01` |
 
-**Live verification pending.** Two fresh Perspective sessions still served the previous overview after installation. The screenshot below records that result. Menu clicks and detail-page rendering still need verification after the owner activates the resources. The mini had zero lane-owned headless browser processes after the checks.
+**First scan verified all four routes.** In a fresh 1366 × 768 Perspective session, clicking each menu control changed the URL to the generated page above. The detail heading identified the selected machine. The screenshot exposed a layout fault: the motor button measured 790 pixels across and its text was outside the menu. The valve LED also displayed ERROR. These captures record that first pass.
 
-![KyubiScreenProof still serving the previous four-machine overview while project activation is pending](ontology-driven-views-proof/stage2-awaiting-activation.png)
+![Home after activation, with the machine button text clipped](ontology-driven-views-proof/stage2-home.png)
 
-Hardcoding gate pending the exact-head mini run. New site-project pack settings are `node_path`, `menu_width` and `menu_background`.
+[Motor detail](ontology-driven-views-proof/stage2-motor01.png) · [Pump detail](ontology-driven-views-proof/stage2-pump01.png) · [Tank detail](ontology-driven-views-proof/stage2-tank01.png) · [Valve detail showing the indicator error](ontology-driven-views-proof/stage2-valve01.png)
+
+The synthetic publisher had stopped after an MQTT connection reset. The overview reported **No reading**. The four detail captures show cached values and quality overlays. A new version staged only in KyubiScreenProof sizes each menu row to the available width, hides the instance picker on a pinned detail, and checks tag quality before displaying a reading or Boolean indicator. Another fresh session still served the old geometry. Verification of the staged corrections awaits the next project scan. Zero lane-owned headless browsers remained after the checks.
+
+Hardcoding gate pending the exact-head mini run. New site-project settings are `node_path`, `menu_width`, `menu_background`, `menu_row_width` and `menu_row_height`.
 
 ### Stage 1 product readiness (23:35 rule)
 

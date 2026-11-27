@@ -1,4 +1,5 @@
 {
+  "props": {"defaultSize": {"width": {{ num values.menu_row_width }}, "height": {{ num values.menu_row_height }}}},
   "params": {
     "title": "",
     "route": "",
@@ -28,8 +29,7 @@
       {
         "type": "ia.display.label",
         "meta": {
-          "name": "Area",
-          "visible": false
+          "name": "Area"
         },
         "props": {
           "text": "",
@@ -46,7 +46,7 @@
               }
             }
           },
-          "meta.visible": {
+          "position.display": {
             "binding": {
               "type": "expr",
               "config": {
@@ -73,7 +73,7 @@
               }
             }
           },
-          "meta.visible": {
+          "position.display": {
             "binding": {
               "type": "expr",
               "config": {
