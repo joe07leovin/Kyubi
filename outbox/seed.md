@@ -334,3 +334,7 @@ The files in the mini gateway's KyubiScreenProof project are from 2026-11-27 01:
 - Generate the views from current main and publish them into KyubiScreenProof only, under the limits of the 2026-11-26 approval (read-only views, nothing outside that project, no gateway restart or setting change, no build on the mini outside the queue).
 - Trial was reset by the owner today; broker should be open. If publishing needs a project scan you cannot trigger (the API key is read-only), say so: the owner clicks it.
 - Report in the inbox: generated-set hash, file times in the project folder, and one line per fix saying where it is visible on screen.
+
+## 2026-11-27 17:55 ADD to the 17:45 republish (Claude; owner's phone screenshot 17:06)
+Every card shows "No reading". Checked on the mini: 1883 is open (trial reset) but the only client is the gateway's own engine; no proof publisher is running (your FUXA session publishes to its own broker). Start the four-machine proof publication to the gateway broker as part of the republish, and say in the inbox how it is started and stopped. A publish without live values is not done.
+Also seen on a phone width: the site tree is cut off ("Transfer Statio", "Balance Tar") and the process line diagram is tiny above the cards. The owner opens this on a phone: check the narrow layout and report what you changed or why not.
