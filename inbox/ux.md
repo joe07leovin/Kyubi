@@ -181,3 +181,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 13:36 COMPLETE main-work/site-tags 5318c3a9
 - AFFECTED RUN PASSED: base origin/main, 17 crates, head dfad3311. Both Cypress specs passed. The filed head adds the mini light/dark captures at docs/designs/site-tags.built-1366x768-{light,dark}.png and merges a main documentation update. Queued on the mini for the filed head. Ready for owner comparison.
+
+## 2026-11-27 14:02 BLOCKED main-work/kind-proposals 80d6996a
+- The mini still fails the shared native-webhook fixture after f5ff2d75, round 40/50. Both with_encryption_at_rest_the_webhook_still_carries_values and ddata_without_any_birth_reaches_the_webhook_with_its_values failed at typed_readings.rs:186 with Protocol. Per NEXT, keeping the branch queued for the main fixture owner. Languages mock deferred until the three required UX branches merge.
