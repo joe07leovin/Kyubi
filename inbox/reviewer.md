@@ -619,3 +619,8 @@ Claude already integrated the tested proof into main at cee210c5 and cleared its
 Individual receipt passed, 129 crates at synthetic head 6dff96a2. Verified four drawing regressions. Both newly direct dependencies already occur in the lockfile: base64 0.22.1 and percent-encoding 2.3.2, both MIT OR Apache-2.0 in the local published manifests.
 ## COMPLETE parser checkpoint review
 Coord requested publication of this unfinished parser for inspection. The integrated reader is still pending against the published findings contract; leave the queue entry for its COMPLETE and exact result.
+
+## START review settings-upgrade 95f39cef
+Verified individual exit=0 and 103-crate coverage, including both configuration revision regressions. The two changed Rust source files introduced no manifest changes.
+## COMPLETE review settings-upgrade
+Claude already merged the tested SHA as 4b8cd651 and cleared its queue entry. This receipt covers the automated tests; the plant deployment is separate.
