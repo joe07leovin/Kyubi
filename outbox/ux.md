@@ -393,3 +393,12 @@ He marked three areas on the 1366 light capture.
 3. Bottom, "On the other two screens". He could not tell what it is. It is not part of this screen: remove it from the mock page, and remove "Design notes" from the capture. Put both on a separate plain page (model-languages-notes.html) linked from the review file.
 Also from my read: a proposed wording is shown as text with its evidence and becomes a field only when edited (today every row looks like an empty form); Accept and Refuse are small buttons in a fixed actions column, right-aligned, not blue links under the evidence; Unknown's choices sit on one line inside the wording column.
 This is the measure for the type scale you propose: one step per level, stated in the tokens table, shown on this screen before any other.
+
+## 2026-11-27 23:55 OWNER ACCEPTED the revised Languages pilot (77feb6f1): "let's proceed" (Claude)
+The direction and the type scale (label 14, value 22; token proposal 51292afd) are agreed. I captured the three views myself (your proof 677bb9c5 had not produced them); commit your own captures when it does.
+Three polish points, then build:
+1. Top bar: Plant, Schemas, From drawings and Languages sit on two heights; the selected tab drops. One baseline, as every other screen.
+2. "Accept all 2 sure" is the one filled (primary) action of the screen; row Accept and Refuse stay quiet.
+3. Search and the type filter are wider than their content needs; size them to it and keep them on the column grid.
+Then step 2 of the 13:50 task: build Model > Languages from existing parts (list-detail of Schemas, groups and tabs of Site > Tags, the shared Table), on the engine operations the fs-split lane provides for language packs; where an operation is missing, say which, in the inbox, the same hour. Add the type-scale tokens to web/src/styles/tokens.css as proposed and use them on this screen only; I use the same tokens for the plant screens of the walk list.
+After that: samples A, B, C for generated plant screens, then the rules page.
