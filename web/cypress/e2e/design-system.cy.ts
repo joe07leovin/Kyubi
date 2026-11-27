@@ -314,6 +314,8 @@ describe('design-system gate', () => {
         cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
         // The templates are on the Name step (an earlier test may have named the site already).
         cy.visit('/#/setup?step=name');
+        cy.reload();
+        cy.get('html').should('have.attr', 'data-theme', theme);
         cy.contains(en.setup.templates(6)).should('be.visible');
         cy.contains('button', 'Water and wastewater').click();
         cy.contains(en.setup.stackTitle).should('be.visible');

@@ -30,3 +30,7 @@ required = true
 essential = true
 max_bytes = 65536
 default = "[\"Tag1:DINT\"]"
+[fields.kind]
+type = "list"
+element = "string"
+unique = true
