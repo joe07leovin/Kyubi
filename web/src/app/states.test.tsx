@@ -1,6 +1,9 @@
+import contract from '../api/contract.json';
+import { Tags } from '../features/site/Tags';
+import { Words } from './Naming';
 // Every panel that shows engine data, in each state it can be in: loading, empty, refused,
 // no answer, full, and old (stale). One table, so a new panel adds a row, not a new test file.
-import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { act, render, screen, within, waitFor } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { describe, expect, it } from 'vitest';
 import { HomeScreen } from '../features/home/HomeScreen';
@@ -60,7 +63,7 @@ const cases: readonly Case[] = [
     fullText: 'oil temperature',
     old: { data: oldReading, text: en.sources.staleFor(3), ago: false },
   },
-  { panel: en.model.unsure, Screen: ModelScreen, view: 'look:unsure', empty: unsure([]), emptyText: en.model.unsureEmpty, full: unsure([tag('TT1')]), fullText: 'TT1', old: null },
+  { panel: en.site.tabs.tags, Screen: Tags, view: 'look:tag_pattern', empty: { ...contract.tag_pattern, total: 0, waiting: 0, rows: { items: [], next: null } }, emptyText: en.tags.none, full: contract.tag_pattern, fullText: 'FLOW_TOTAL_1', old: null },
   {
     panel: en.model.tree,
     Screen: ModelScreen,
@@ -71,7 +74,7 @@ const cases: readonly Case[] = [
     fullText: 'Press 1',
     old: null,
   },
-  { panel: en.model.words, Screen: ModelScreen, view: 'look:unknown_words', empty: { items: [], next: null }, emptyText: en.model.wordsEmpty, full: words, fullText: 'glorbinator', old: null },
+  { panel: en.model.words, Screen: Words, view: 'look:unknown_words', empty: { items: [], next: null }, emptyText: en.model.wordsEmpty, full: words, fullText: 'glorbinator', old: null },
 ];
 
 async function show(c: Case, handler: Handler) {
@@ -80,9 +83,6 @@ async function show(c: Case, handler: Handler) {
   const view = render(node);
   // Flush the independent background views before checking the target panel.
   await act(async () => { await Promise.resolve(); });
-  if (c.panel === en.model.unsure || c.panel === en.model.words) {
-    fireEvent.click(screen.getByRole('button', { name: /^Names/ }));
-  }
   return { ...view, panel: () => c.Screen === HomeScreen || c.panel === en.nav.site || c.panel === en.model.tree ? view.container : screen.queryAllByRole('region', { name: c.panel }).at(-1) ?? view.container };
 }
 
