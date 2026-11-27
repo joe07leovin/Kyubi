@@ -34,6 +34,7 @@ Engine designs (technical, read with the lane brief named inside each):
 | compact-header/documents-plc.html (+ -1366x768.png) | Compact chrome for every screen: one app bar (place / page, tabs, live, box, Ask) sharing the rail's background; the subject's name, facts and actions on one line; one text size, hierarchy by weight and ink; Lucide icons as in components/Icon.tsx; the "K" stands for the existing Kyubi logo | 2026-11-26 | Approved for dev |
 | install-devops.md | Install, storage paths, encryption at rest, DevOps scripts from the model, starter stack | 2026-11-20 | Design, M2 |
 | learning.md | Learning: kinds, packs, dataset builder, trainers, ONNX runtime, CPU not GPU | 2026-11-20 | Design, parked |
+| language-packs.md | Language packs: Kyubi's model as the language in the middle; a file per language beside the dictionary (labels, words, folding rules, link words), naming in the source's languages, labels per output with a stated fallback, packs filled from the seeded sources' own labels | 2026-11-27 | Design, in scope (fs-split lane) |
 | core-split.md | Core split: small contract, features in own crates, open records | 2026-11-20 | Brief |
 | clr-core.md | One model, many languages: profiles compiled into tables | 2026-11-18 | Merged |
 | rules-engine.md | The rules engine | 2026-11-17 | Being built in rounds |
