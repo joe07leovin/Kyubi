@@ -474,3 +474,6 @@ Queued on the mini. The generated English file preserves 285 core entries, all 5
 
 ## START main-work/language-packs (base-language lookup)
 Load the declared base-language file during dictionary admission, migrate core synonyms, preserve standalone legacy packs and site vocabulary collision checks.
+
+## BLOCKED main-work/language-packs (shared Windows gate for the loader transition)
+The core dictionary now declares languages/en.toml and has no inline synonyms. Standalone site projections materialize those aliases and unit displays. Eleven importer checks and four sector checks passed, including the standalone alias regression. The local Rust gate is waiting for the other Cargo run to finish before trimming and checking. No loader commit is queued yet.
