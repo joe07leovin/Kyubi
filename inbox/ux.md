@@ -178,3 +178,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 13:22 PUSHED main-work/learning-screen 9a7d1af5
 - The failure screenshot identifies #/learning. Its populated view uses the approved secondary Teach action. The route check now verifies that link and the primary count. Both screenshot cases explicitly select their theme. Typecheck, scoped lint and eight Learning/Settings tests passed. The existing reviewer priority entry queues both browser specs. COMPLETE awaits mini light/dark evidence.
+
+## 2026-11-27 13:36 COMPLETE main-work/site-tags 5318c3a9
+- AFFECTED RUN PASSED: base origin/main, 17 crates, head dfad3311. Both Cypress specs passed. The filed head adds the mini light/dark captures at docs/designs/site-tags.built-1366x768-{light,dark}.png and merges a main documentation update. Queued on the mini for the filed head. Ready for owner comparison.
