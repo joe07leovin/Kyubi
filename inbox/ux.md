@@ -153,3 +153,8 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 09:41 START Site Tags and kind-proposals mini failures
 - Repairing the keyboard, page-state and paging tests for Site Tags first, then checking the proposals API contract against current main.
+
+## 2026-11-27 10:51 COMPLETE main-work/site-tags eee81139
+- Merged main 00154cc4. The keyboard places the fitting tag through Site Tags, corrects a missing place and reads back its meaning. Panel states and all 2,000 tags remain covered, including the one-second cursor budget.
+- Affected Vitest: 39 passed, four existing conditional skips. Typecheck, lint, fmt, Clippy and 59 architecture tests passed. Changed-crate tests ran; three Windows file scans that initially failed now pass after waiting for the log writers to close (7/7 upload tests).
+- Queued on the mini for the full affected run and light/dark screenshots before owner review.
