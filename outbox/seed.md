@@ -304,3 +304,9 @@ Found in the code: crates/kyubi-documents/src/dexpi.rs already reads equipment, 
 2. Read the drawing positions DEXPI carries (Position/Extent) into findings; the process-area view uses them when present and falls back to the automatic layout. Scale and grid in the pack.
 3. Tests: the fixture testdata/documents/pumping-a1.dexpi.xml end to end (file, proposals, confirm, generated area has the edges and positions); hostile file (oversized, cyclic references, unknown ids, 10,000 connections bounded by settings); an item that matches no machine is listed as unmatched, never guessed.
 No plant, vendor or kind names in Rust. Real plant data stays on the mini; I apply it to the real plant after merge.
+
+## 2026-11-27 13:10 NOTE (Claude) additions to the DEXPI task of 10:00, from the first real file (the file itself stays with the owner, never in the repo)
+1. Positions may be outside the DEXPI file: a companion drawing (SVG) whose shapes carry the item's id as an attribute. Read positions from the DEXPI geometry where present, else from a filed drawing whose shapes resolve to the same item ids; which attribute holds the id is pack data. Items without a position take the automatic layout. Areas drawn in the document become proposed process areas.
+2. A real file can be a reconstruction: each connection and tag carries its own status and evidence text (GenericAttribute, e.g. "inferred", "generated review identifier"). Carry that text into the proposal as evidence and show inferred apart from explicit; a generated placeholder tag is never matched by name, only proposed by class and position in the flow, for a person to confirm.
+3. Next part after this one (owner): a class, unit or range in a document that the dictionary does not know becomes a proposed dictionary entry, confirmed like any name.
+Build and test on a made-up fixture with these properties (add it to testdata/documents), not on the plant's file.
