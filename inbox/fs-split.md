@@ -232,3 +232,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Hashi reads the exact active, locally approved rule-book version. Signed imports propose a waiting version. The central role no longer reads repository definitions. The architecture restriction is unchanged.
 - Merged main e922d460. Windows scoped formatting and all-target Clippy passed for the three changed crates. Running their Windows tests and the architecture suite per the 00:20 NEXT before COMPLETE. The branch is already listed in the mini queue.
 - The previous individual run of 46ca4bf4 returned AFFECTED RUN FAILED: base origin/main, 128 crates, head 9bad5729. Besides the approval guard at architecture.rs:3140:5, opcua::transport::tests::every_failure_is_named panicked at transport.rs:223:48 when the test connection unexpectedly succeeded.
+
+## 2026-11-27 COMPLETE main-work/hashi-cross-site-rule 90897484
+- Live evaluation reads the selected active version from the local rule book. An imported definition remains a proposal until approved locally. A changed supplier binding leaves the approved version active pending separate approval.
+- Includes origin/main e922d460. Windows formatting and locked all-target Clippy passed for the three changed crates. Local tests passed: 12 central role, 60 rules role, 14 rule-language contracts and all 59 architecture tests. Zero failures or skips. The original nothing_runs_from_a_repo_file_without_a_local_approval guard passed without an exemption.
+- Queued on the mini. The affected run for 90897484 is pending. The rename remains held for the audit lane.
