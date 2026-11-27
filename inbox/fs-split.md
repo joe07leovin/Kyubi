@@ -306,3 +306,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 START main-work/hashi-cross-site-rule d6c5a830 — diagnose mini failure
 - AFFECTED RUN FAILED: base origin/main, 128 crates, head d6c5a830
 - native-webhook typed_readings: ddata_without_any_birth_reaches_the_webhook_with_its_values and with_encryption_at_rest_the_webhook_still_carries_values both panicked at crates/native-webhook/tests/typed_readings.rs:139:35, called Result::unwrap() on an Err value: Protocol. The third case passed. Checking the fixtures and transport evidence before changing code.
+
+## 2026-11-27 COMPLETE main-work/hashi-cross-site-rule d6c5a830 — mini rerun
+- AFFECTED RUN PASSED: base origin/main, 128 crates, head d6c5a830
+- The same commit passed in 18.1 minutes. The two webhook failures from attempt 1 did not recur. Original log and result retained; branch remains queued pending merge.
