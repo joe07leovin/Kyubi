@@ -23,6 +23,22 @@ fn has(findings: &[Finding], kind: &str, subject: &str, value: &str) -> bool {
 }
 
 #[test]
+fn duplicate_tags_keep_their_distinct_connection_endpoints() {
+    let xml = br#"<PlantModel>
+        <Equipment ID="a" TagName="P"><Nozzle ID="out"/></Equipment>
+        <Equipment ID="b" TagName="P"><Nozzle ID="in"/></Equipment>
+        <Connection FromID="out" ToID="in"/>
+    </PlantModel>"#;
+    let findings = dexpi::read(xml, &settings()).unwrap();
+    let link = findings.iter().find(|f| f.kind == "connection").unwrap();
+    assert_eq!((link.subject.as_str(), link.value.as_str()), ("P", "P"));
+    assert_eq!(
+        (link.item.as_deref(), link.other_item.as_deref()),
+        (Some("a"), Some("b"))
+    );
+}
+
+#[test]
 fn repeated_unresolved_connections_count_toward_the_import_budget() {
     let mut limits = settings();
     limits.findings = 32;
@@ -485,6 +501,9 @@ fn evidence_record(version: &str, n: u32) -> DocumentRecord {
     DocumentRecord::DocumentEvidence {
         version: version.into(),
         finding: Finding {
+            item: None,
+            other_item: None,
+            status: None,
             kind: "tag".into(),
             subject: format!("EXAMPLE_V{n}"),
             value: "INT".into(),
@@ -518,6 +537,43 @@ fn a_version_sealed_in_batches_is_shown_only_once_all_of_its_evidence_is_in() {
     // A version with no findings is shown at once.
     documents.take(kept_record("x", Some(0)));
     assert!(documents.has("x"));
+}
+
+#[test]
+fn evidence_source_fields_round_trip_and_older_records_read_without_them() {
+    use kyubi_core::RecordKind as _;
+    let mut enc = Encoder::new(b"");
+    enc.text("version")
+        .text("connection")
+        .text("A")
+        .text("B")
+        .u32(0)
+        .text("pipe 1")
+        .u8(Sure::High.code())
+        .text("dexpi");
+    let bytes = enc.into_bytes();
+    let mut dec = Decoder::new(&bytes);
+    dec.bytes().unwrap();
+    let mut evidence = DocumentRecord::decode_body("DocumentEvidence", 2, &mut dec).unwrap();
+    let DocumentRecord::DocumentEvidence { finding, .. } = &mut evidence else {
+        panic!("expected evidence")
+    };
+    assert_eq!(
+        (&finding.item, &finding.other_item, &finding.status),
+        (&None, &None, &None)
+    );
+    finding.item = Some("A1".into());
+    finding.other_item = Some("B2".into());
+    finding.status = Some("inferred from the drawing".into());
+    let mut enc = Encoder::new(b"");
+    evidence.encode_body(&mut enc);
+    let bytes = enc.into_bytes();
+    let mut dec = Decoder::new(&bytes);
+    dec.bytes().unwrap();
+    assert_eq!(
+        DocumentRecord::decode_body("DocumentEvidence", 3, &mut dec).unwrap(),
+        evidence
+    );
 }
 
 #[test]

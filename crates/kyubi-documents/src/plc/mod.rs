@@ -362,6 +362,9 @@ impl Out<'_> {
             ));
         }
         self.findings.push(Finding {
+            item: None,
+            other_item: None,
+            status: None,
             kind: kind.into(),
             subject: subject.trim().into(),
             value: value.trim().into(),
@@ -647,6 +650,9 @@ pub fn confined_findings(answer: &[u8]) -> Result<Vec<Finding>, Refused> {
     Ok(rows
         .into_iter()
         .map(|(kind, subject, value, page, place, sure, how)| Finding {
+            item: None,
+            other_item: None,
+            status: None,
             kind,
             subject,
             value,

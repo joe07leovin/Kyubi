@@ -31,6 +31,9 @@ pub fn read(bytes: &[u8], settings: &Settings) -> Result<Vec<Finding>, Refused> 
                 continue;
             }
             findings.push(Finding {
+                item: None,
+                other_item: None,
+                status: None,
                 kind: "event".into(),
                 subject: tag.as_str().to_owned(),
                 value: event.clone(),

@@ -21,6 +21,9 @@ pub fn read(pages: &[Page], settings: &Settings) -> Result<Vec<Finding>, Refused
                     continue;
                 }
                 findings.push(Finding {
+                    item: None,
+                    other_item: None,
+                    status: None,
                     kind: "tag".into(),
                     subject: tag.as_str().to_owned(),
                     value: run.text.trim().to_owned(),

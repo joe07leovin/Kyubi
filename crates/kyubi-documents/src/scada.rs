@@ -95,6 +95,9 @@ impl Out<'_> {
             ));
         }
         self.findings.push(Finding {
+            item: None,
+            other_item: None,
+            status: None,
             kind: kind.into(),
             subject: subject.into(),
             value,

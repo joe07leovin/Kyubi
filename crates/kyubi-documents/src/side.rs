@@ -149,6 +149,9 @@ impl Documents {
             .into_iter()
             .filter(|p| matches!(p.state.as_str(), "confirmed" | "changed"))
             .map(|p| crate::Finding {
+                item: None,
+                other_item: None,
+                status: None,
                 kind: "register".into(),
                 subject: p.name,
                 value: p.point,

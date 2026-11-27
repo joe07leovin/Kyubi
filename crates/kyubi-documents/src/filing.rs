@@ -118,6 +118,9 @@ mod tests {
             findings: subjects
                 .iter()
                 .map(|s| Finding {
+                    item: None,
+                    other_item: None,
+                    status: None,
                     kind: "machine".into(),
                     subject: (*s).into(),
                     value: String::new(),

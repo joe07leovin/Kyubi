@@ -119,6 +119,12 @@ impl Sure {
 /// One thing a document says about the plant.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Finding {
+    /// Source element identifier within the document version.
+    pub item: Option<String>,
+    /// Source element identifier at the other end of a connection.
+    pub other_item: Option<String>,
+    /// Status supplied by the document, independent of reader confidence.
+    pub status: Option<String>,
     /// What it is: `machine`, `instrument`, `connection`, `type`, `range`, `alarm`, `unit`,
     /// `event`, `tag`, `annotation`.
     pub kind: String,
@@ -242,9 +248,23 @@ pub enum DocumentRecord {
     },
 }
 
+fn source_field(dec: &mut Decoder<'_>, version: u32) -> Result<Option<String>, DecodeError> {
+    if version < 3 {
+        return Ok(None);
+    }
+    match dec.u8()? {
+        0 => Ok(None),
+        1 => Ok(Some(dec.text()?.to_owned())),
+        code => Err(DecodeError::UnknownCode {
+            field: "source field presence",
+            code: code.into(),
+        }),
+    }
+}
+
 impl kyubi_core::RecordKind for DocumentRecord {
-    /// 2: `DocumentKept` says how many evidence records follow it.
-    const VERSION: u32 = 2;
+    /// Version 2 adds the evidence count. Version 3 adds optional source IDs and evidence status.
+    const VERSION: u32 = 3;
     const NAMES: &'static [&'static str] = &[
         "DocumentKept",
         "DocumentEvidence",
@@ -291,6 +311,12 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     .text(&finding.place)
                     .u8(finding.sure.code())
                     .text(&finding.how);
+                for field in [&finding.item, &finding.other_item, &finding.status] {
+                    enc.u8(u8::from(field.is_some()));
+                    if let Some(text) = field {
+                        enc.text(text);
+                    }
+                }
             }
             Self::DocumentDecision {
                 version,
@@ -376,6 +402,9 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     place: dec.text()?.to_owned(),
                     sure: Sure::from_code(dec.u8()?),
                     how: dec.text()?.to_owned(),
+                    item: source_field(dec, kind_version)?,
+                    other_item: source_field(dec, kind_version)?,
+                    status: source_field(dec, kind_version)?,
                 },
             },
             "RegisterDecision" => Self::RegisterDecision {
