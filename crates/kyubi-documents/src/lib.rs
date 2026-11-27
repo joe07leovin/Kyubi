@@ -158,10 +158,10 @@ pub struct Finding {
     pub status: Option<String>,
     /// Source drawing frame.
     #[serde(default)]
-    pub frame: Option<DrawingFrame>,
+    pub frame: Option<Box<DrawingFrame>>,
     /// Source item location.
     #[serde(default)]
-    pub position: Option<DrawingPosition>,
+    pub position: Option<Box<DrawingPosition>>,
     /// What it is: `machine`, `instrument`, `connection`, `type`, `range`, `alarm`, `unit`,
     /// `event`, `tag`, `annotation`.
     pub kind: String,
@@ -481,23 +481,23 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     other_item: source_field(dec, kind_version)?,
                     status: source_field(dec, kind_version)?,
                     frame: if kind_version >= 4 && present(dec)? {
-                        Some(DrawingFrame {
+                        Some(Box::new(DrawingFrame {
                             unit: source_field(dec, kind_version)?,
                             y_grows: dec.text()?.to_owned(),
                             bounds: bounds(dec)?,
-                        })
+                        }))
                     } else {
                         None
                     },
                     position: if kind_version >= 4 && present(dec)? {
-                        Some(DrawingPosition {
+                        Some(Box::new(DrawingPosition {
                             point: [dec.i64()?, dec.i64()?],
                             extent: if present(dec)? {
                                 Some(bounds(dec)?)
                             } else {
                                 None
                             },
-                        })
+                        }))
                     } else {
                         None
                     },

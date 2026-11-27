@@ -491,15 +491,15 @@ fn evidence_source_fields_round_trip_and_older_records_read_without_them() {
         json.as_object_mut().unwrap().remove(key);
     }
     assert_eq!(serde_json::from_value::<Finding>(json).unwrap(), *finding);
-    finding.frame = Some(DrawingFrame {
+    finding.frame = Some(Box::new(DrawingFrame {
         unit: Some("mm".into()),
         y_grows: "up".into(),
         bounds: [-100, 0, 500, 200],
-    });
-    finding.position = Some(DrawingPosition {
+    }));
+    finding.position = Some(Box::new(DrawingPosition {
         point: [-50, 100],
         extent: Some([-60, 90, -40, 110]),
-    });
+    }));
     finding.item = Some("A1".into());
     finding.other_item = Some("B2".into());
     finding.status = Some("inferred from the drawing".into());
