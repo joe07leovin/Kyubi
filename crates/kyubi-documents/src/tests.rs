@@ -23,6 +23,24 @@ fn has(findings: &[Finding], kind: &str, subject: &str, value: &str) -> bool {
 }
 
 #[test]
+fn repeated_unresolved_connections_count_toward_the_import_budget() {
+    let mut limits = settings();
+    limits.findings = 32;
+    limits.xml_nodes = 20_000;
+    let xml = format!(
+        "<PlantModel>{}</PlantModel>",
+        "<Connection FromID='unknown' ToID='unknown'/>".repeat(10_000)
+    );
+    limits.document_bytes = xml.len();
+    assert!(
+        dexpi::read(xml.as_bytes(), &limits)
+            .unwrap_err()
+            .to_string()
+            .contains("more connections")
+    );
+}
+
+#[test]
 fn reconstructed_evidence_is_attached_to_its_own_item_or_connection() {
     let read = read(
         Kind::Dexpi,
@@ -46,8 +64,8 @@ fn reconstructed_evidence_is_attached_to_its_own_item_or_connection() {
     assert_eq!(
         pairs(&inferred.place),
         [
-            ["Status", "inferred"],
-            ["Evidence", "Segment crosses the drawing boundary"]
+            ["Evidence", "Segment crosses the drawing boundary"],
+            ["Status", "inferred"]
         ]
     );
     assert!(
@@ -65,8 +83,26 @@ fn inline_geometry_stays_with_the_identified_item() {
         &settings(),
     )
     .unwrap();
-    assert!(has(&read.findings, "position", "T-21", "[12,34]"));
-    assert!(has(&read.findings, "extent", "T-21", "[8,30,16,38]"));
+    let frame = read
+        .findings
+        .iter()
+        .find(|f| f.kind == "frame" && f.subject == "DRAW-A")
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&frame.value).unwrap(),
+        serde_json::json!({
+            "unit":"Metre","y_grows":"up","bounds":[0,0,200000,100000]
+        })
+    );
+    let position = read
+        .findings
+        .iter()
+        .find(|f| f.kind == "position" && f.subject == "T-21")
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&position.value).unwrap(),
+        serde_json::json!({"point":[12000,34000],"extent":[8000,30000,16000,38000]})
+    );
     assert!(
         read.findings
             .iter()

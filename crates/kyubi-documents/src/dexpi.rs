@@ -51,42 +51,57 @@ pub fn read(bytes: &[u8], settings: &Settings) -> Result<Vec<Finding>, Refused> 
     // Every item with an ID, and the tagged item each ID belongs to (a nozzle is its equipment).
     let mut owner: BTreeMap<String, String> = BTreeMap::new();
     let mut findings = Vec::new();
+    let source_unit = root
+        .child("PlantInformation")
+        .and_then(|info| info.attr("Units"));
+    for drawing in root
+        .children
+        .iter()
+        .filter(|child| child.local() == "Drawing" && child.namespace == root.namespace)
+    {
+        if let (Some(id), Some(extent)) = (drawing.attr("ID"), bounds(drawing)) {
+            let value = serde_json::json!({"unit": drawing.attr("Units").or(source_unit), "y_grows":"up", "bounds":extent});
+            findings.push(finding(
+                "frame",
+                id,
+                &value.to_string(),
+                &format!("Drawing {id}"),
+            ));
+        }
+    }
     walk(&root, None, &mut owner, &mut findings);
-    connections(&root, &owner, &mut findings);
+    connections(&root, &owner, &mut findings, settings.findings)?;
     Ok(findings)
 }
 
-/// DEXPI coordinates are evidence only when both axes are finite.
-fn coordinates(node: &Node) -> Option<[f64; 2]> {
-    let x: f64 = node.attr("X")?.parse().ok()?;
-    let y: f64 = node.attr("Y")?.parse().ok()?;
-    (x.is_finite() && y.is_finite()).then_some([x, y])
+/// Convert source coordinates to integer thousandths. Refuse out-of-range values before casting.
+fn coordinates(node: &Node) -> Option<[i64; 2]> {
+    let axis = |key| {
+        let scaled = (node.attr(key)?.parse::<f64>().ok()? * 1000.0).round();
+        (scaled >= i64::MIN as f64 && scaled < -(i64::MIN as f64)).then_some(scaled as i64)
+    };
+    Some([axis("X")?, axis("Y")?])
+}
+
+fn bounds(node: &Node) -> Option<[i64; 4]> {
+    let extent = node.child("Extent")?;
+    let [left, bottom] = coordinates(extent.child("Min")?)?;
+    let [right, top] = coordinates(extent.child("Max")?)?;
+    (left <= right && bottom <= top).then_some([left, bottom, right, top])
 }
 
 fn geometry(node: &Node, tag: &str, id: &str, findings: &mut Vec<Finding>) {
-    if let Some([x, y]) = node
+    if let Some(point) = node
         .child("Position")
         .and_then(|position| position.child("Location"))
         .and_then(coordinates)
     {
+        let value = serde_json::json!({"point":point,"extent":bounds(node)});
         findings.push(finding(
             "position",
             tag,
-            &format!("[{x},{y}]"),
+            &value.to_string(),
             &format!("Position {id}"),
-        ));
-    }
-    if let Some(extent) = node.child("Extent")
-        && let Some([left, bottom]) = extent.child("Min").and_then(coordinates)
-        && let Some([right, top]) = extent.child("Max").and_then(coordinates)
-        && left <= right
-        && bottom <= top
-    {
-        findings.push(finding(
-            "extent",
-            tag,
-            &format!("[{left},{bottom},{right},{top}]"),
-            &format!("Extent {id}"),
         ));
     }
 }
@@ -158,18 +173,23 @@ fn walk(
     }
 }
 
-fn connections(root: &Node, owner: &BTreeMap<String, String>, findings: &mut Vec<Finding>) {
-    fn each<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
-        if node.local() == "Connection" {
-            out.push(node);
+fn connections(
+    root: &Node,
+    owner: &BTreeMap<String, String>,
+    findings: &mut Vec<Finding>,
+    limit: usize,
+) -> Result<(), Refused> {
+    let mut remaining = limit;
+    // Walk the bounded XML tree, never the graph described by its references.
+    let mut pending = vec![root];
+    while let Some(connection) = pending.pop() {
+        pending.extend(connection.children.iter().rev());
+        if connection.local() != "Connection" {
+            continue;
         }
-        for child in &node.children {
-            each(child, out);
-        }
-    }
-    let mut found = Vec::new();
-    each(root, &mut found);
-    for connection in found {
+        remaining = remaining
+            .checked_sub(1)
+            .ok_or_else(|| refused("the document holds more connections than findings allows"))?;
         let (Some(from), Some(to)) = (
             connection.attr("FromID").and_then(|id| owner.get(id)),
             connection.attr("ToID").and_then(|id| owner.get(id)),
@@ -206,4 +226,5 @@ fn connections(root: &Node, owner: &BTreeMap<String, String>, findings: &mut Vec
             ));
         }
     }
+    Ok(())
 }
