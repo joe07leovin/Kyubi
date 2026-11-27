@@ -488,3 +488,15 @@
 - Change planned: finish the already-active N18 retained-target run without switching its source tree, then return incompressible/non-saving bytes before wrapper construction. No limit/format change or guard relaxation; this repair precedes N06.
 - Tests planned: near-limit incompressible real WAL append/readback accepted with compression off and on, prove old-code failure, then affected compression proof. No rerun of N18’s124 passed targets or the full130-crate local gate.
 - Mini/queue: N19ad304a88 is now ancestor of origin/mainc354a251; remove its queue line. Storage keeps its existing line and review remains open despite mini PASS. N18 native progress continues; current sourcecheckpoint unchanged.
+
+## 2026-11-27 COMPLETE main-work/audit-n18 00bcdaa6
+- Finding: unsupported raw/transaction defaults allowed incomplete SQL implementations and a false binds claim to compile; old mini fixture also used constant chunks_exact.
+- Change: required Database operations, explicit Driver/Parameters ports and validated composition; preserve current-main catalog/preview/readback/mapping through Planned. Four native consumers plus the existing rules fixture migrated; no dependency/format/setting/vendor switch, no newer unrelated main re-merge.
+- Tests: pinned six-crate fmt/Clippy PASS;176 own runtime,2 documentation compile-fail and59 architecture PASS;6 existing real-server cases remain ignored. Actual old trait compiles both incomplete controls; current rejects E0046. Earlier124 successes not repeated after cleanup; final remaining run2394.2s, min8.962GiB. Existing reset-on-close fixture stderr not suppressed.
+- Mini result: queued exact00bcdaa6, actual no-build scope10 crates/no web; current-head macOS/Linux/live-server proof not claimed. Next newest Storage compression near-limit fallback review, then N06 cancellation; N19 already merged and queue line removed.
+
+## 2026-11-27 START main-work/store-changes incompressible fallback review
+- Finding: b2dae012 passed the130-crate mini train, but review identified Record::of(Compressed) checking expanded data before raw fallback near the frame limit.
+- Change planned: return raw when compressed bytes do not save space before wrapper construction, retaining the existing final encoded-size check and all admission/format bounds.
+- Tests planned: deterministic near-limit incompressible real WAL control accepted off, rejected by old on, then exact append/readback/chain proof for both after fix; scoped fmt/Clippy and WAL tests, no local130-crate rerun.
+- Mini result: existing Storage line retained; new head will replace it after proof. N18 now queued too (2/3); no wait for its review merge before this fix.
