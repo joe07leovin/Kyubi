@@ -47,6 +47,13 @@ Done at the boundary, not as a rewrite:
 4. The existing `name` ("pump") stays in the dictionary as an alias: today's code, mappings,
    rule sentences and sealed records that say "pump" keep resolving. Nothing already written
    has to be rewritten.
+5. Promotion (a site concept becomes part of a shared pack): the receiving pack registers a new
+   id in its own block with `promoted_from = <site id>`. The site id is never copied, changed or
+   reused: it moves to the site's `retired` list with `replaced_by = <pack id>`, and every lookup
+   of the old number resolves to the new one (one hop; a chain or a cycle refuses the registry).
+   So a concept has one live identity, and everything sealed under the site number still reads.
+   Another site that defined the same concept on its own is joined the same way, by a confirmed
+   `replaced_by`, never by guessing from the name.
 Not in this slice: writing the number into contracts, outputs and the sealed log beside the
 name (next, additive), and code no longer relying on names at all (last, once).
 
@@ -130,6 +137,38 @@ follows its existing `provenance` source_id to sources that publish labels in th
 keeps the label and alternative labels with their provenance. A source with no label in a
 language contributes nothing: no machine translation, no invented word. The Result states the
 coverage per language (how many of the 150 kinds, 79 meanings and 56 units have a label).
+
+## The term table (owner 2026-11-27)
+How a plant fills a language, the way SCADA engineers already work: everything is written once
+in the base language, and one table per language lists every term (kinds, meanings, units, link
+words, and later whole sentences) with its id, the base-language text and the translation.
+- The table is a view over the language file, nothing else is stored.
+- Each row: translation typed in, or empty. Rows found in public sources arrive pre-filled as
+  proposals with their source; a typed or imported row is the person's and wins.
+- Export and import as a file (CSV and XLSX through the existing mapping readers), keyed by id,
+  so a translator works outside Kyubi. Import is a signed change: unknown ids and over-long
+  text are refused per row with the reason, the rest is applied.
+- The table shows coverage (filled of total) and which outputs use the language.
+- A site's table overrides the pack's; a confirmed site row can be promoted to the pack like
+  any site concept.
+
+## Kyubi fills the table, a person only reviews (owner 2026-11-27: hybrid, not manual)
+The table is never an empty form. Every row arrives with a proposal and its reason, from three
+proposers that run in this order and are plugged in the same way (a new proposer is a pack or a
+provider, not a code change):
+1. Public source: a label found by a shared identifier. Evidence: the source and its id.
+2. The plant itself: a word seen in this site's tag names or documents where the tag is already
+   confirmed as that concept (the plant's own usage, the strongest evidence for that site).
+3. Translation through the Ask provider, given the term's description, its kind and two
+   neighbouring terms as context, so "level" is the filling level and not a floor. Evidence:
+   "translated", with the provider named. With no provider (offline site) this step is skipped.
+Rows are grouped like names are today: Sure (two proposers agree, or a source by identifier),
+Likely (one proposer), Unknown (none, or proposers disagree: both shown). One action accepts
+all Sure rows; Likely rows are read and accepted as a group; only Unknown rows are typed.
+Nothing proposed is used for naming or labels until accepted; an accepted row records who
+accepted it and what the evidence was. Typing and file import stay, as the way out, not the way in.
+This replaces the earlier "no machine translation" line for proposals only: a translated word
+is never written into a pack unaccepted.
 
 ## What breaks, and the test for each
 - Load: 20,000 points, two languages active: naming time and memory against today's, stated.

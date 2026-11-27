@@ -28,7 +28,13 @@ const WITH_BIRTHS: &str = include_str!("../../native-mqtt-in/tests/fixtures/spar
 const DDATA_ONLY: &str =
     include_str!("../../native-mqtt-in/tests/fixtures/sparkplug_ddata_only.txt");
 
-type Bodies = Arc<Mutex<BTreeMap<u64, Vec<serde_json::Value>>>>;
+#[derive(Default)]
+struct Batch {
+    received: Vec<serde_json::Value>,
+    first_request: Arc<tokio::sync::Notify>,
+}
+
+type Bodies = Arc<Mutex<BTreeMap<u64, Batch>>>;
 
 struct Receiver {
     address: std::net::SocketAddr,
@@ -66,10 +72,16 @@ impl Receiver {
         })
     }
 
-    fn register(&self) -> (u64, String) {
+    fn register(&self) -> (u64, String, Arc<tokio::sync::Notify>) {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        self.bodies.lock().unwrap().insert(id, Vec::new());
-        (id, format!("http://{}/events/{id}", self.address))
+        let batch = Batch::default();
+        let first_request = batch.first_request.clone();
+        self.bodies.lock().unwrap().insert(id, batch);
+        (
+            id,
+            format!("http://{}/events/{id}", self.address),
+            first_request,
+        )
     }
 }
 
@@ -80,7 +92,10 @@ async fn record(
 ) -> StatusCode {
     let mut cases = bodies.lock().unwrap();
     if let Some(records) = cases.get_mut(&id) {
-        records.push(body);
+        if records.received.is_empty() {
+            records.first_request.notify_one();
+        }
+        records.received.push(body);
         StatusCode::OK
     } else {
         StatusCode::NOT_FOUND
@@ -143,7 +158,7 @@ async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
     )
     .unwrap();
     let receiver = Receiver::shared();
-    let (id, url) = receiver.register();
+    let (id, url, first_request) = receiver.register();
     let mut settings: SetupDraft = native_webhook::DOCUMENTS
         .declaration()
         .unwrap()
@@ -159,9 +174,30 @@ async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
     sink.open(log, settings, Vec::new(), credentials)
         .await
         .unwrap();
-    sink.deliver(envelopes).await.unwrap();
+    // Each client allocates a local TCP port on its first send. Let the other cases
+    // connect as soon as this route receives its first request, even mid-batch.
+    static CONNECT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let connecting = CONNECT.lock().await;
+    let delivery = sink.deliver(envelopes);
+    tokio::pin!(delivery);
+    tokio::select! {
+        result = &mut delivery => {
+            drop(connecting);
+            result.unwrap();
+        }
+        () = first_request.notified() => {
+            drop(connecting);
+            delivery.await.unwrap();
+        }
+    }
     let mut out = Vec::new();
-    let bodies = receiver.bodies.lock().unwrap().remove(&id).unwrap();
+    let bodies = receiver
+        .bodies
+        .lock()
+        .unwrap()
+        .remove(&id)
+        .unwrap()
+        .received;
     assert_eq!(bodies.len(), recording.lines().count());
     for body in bodies {
         assert_eq!(
