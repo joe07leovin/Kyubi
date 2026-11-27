@@ -133,7 +133,7 @@
   "type": "ia.container.flex",
   "meta": {
     "name": "Machine"
-  }, "custom":{"owner":{{ machine.id }}}, "propConfig":{"position.display":{"binding":{"type":"property","config":{"path":"view.params"},"transforms":[{"type":"script","code":"\tfrom base64 import urlsafe_b64encode\n\tif value.device: return any(i.device == value.device and i.label == self.custom.owner for k in self.view.custom.kinds for i in k.instances)\n\tif not value.area: return True\n\tparts = self.custom.owner.split('/')[:-1]\n\treturn any(urlsafe_b64encode('/'.join(parts[:depth]).encode('utf-8')).rstrip('=') == value.area for depth in range(1,len(parts)+1))"}]}}},
+  }, "custom":{"owner":{{ machine.id }}}, "propConfig":{"position.display":{"binding":{"type":"expr","config":{"expression":"concat({view.params.device}, \"|\", {view.params.area})"},"transforms":[{"type":"script","code":"\tfrom base64 import urlsafe_b64encode\n\tif self.view.params.device: return any(i.device == self.view.params.device and i.label == self.custom.owner for k in self.view.custom.kinds for i in k.instances)\n\tif not self.view.params.area: return True\n\tparts = self.custom.owner.split('/')[:-1]\n\treturn any(urlsafe_b64encode('/'.join(parts[:depth]).encode('utf-8')).rstrip('=') == self.view.params.area for depth in range(1,len(parts)+1))"}]}}},
   "props": {
     "direction": "column",
     "style": {

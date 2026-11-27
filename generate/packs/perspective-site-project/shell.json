@@ -103,14 +103,14 @@
             "propConfig": {
               "props.items": {
                 "binding": {
-                  "type": "property",
+                  "type": "expr",
                   "config": {
-                    "path": "view.params"
+                    "expression": "concat({view.params.device}, \"|\", {view.params.area})"
                   },
                   "transforms": [
                     {
                       "type": "script",
-                      "code": "\tfrom base64 import urlsafe_b64encode\n\tnames = self.view.custom.names\n\tgroups = {(): []}\n\tactive = value.device or ''\n\tdef node(text, url, selected=False):\n\t\treturn {'label':text, 'expanded':True, 'data':url, 'items':[], 'icon':{'path':'', 'style':{'display':'none'}}, 'style':{'fontWeight':600 if selected else 400, 'color':self.view.custom.settings.menu_active if selected else self.view.custom.settings.menu_text}}\n\tfor owner,device in sorted((str(i.label),str(i.device)) for k in self.view.custom.kinds for i in k.instances):\n\t\tparts = owner.split('/')\n\t\tfor index in range(1,len(parts)):\n\t\t\tkey = tuple(parts[:index])\n\t\t\tif key not in groups:\n\t\t\t\tpath = '/'.join(key)\n\t\t\t\ttoken = urlsafe_b64encode(path.encode('utf-8')).rstrip('=')\n\t\t\t\tentry = node(names.get(path,key[-1]),'/areas/'+token,not active and (value.area == token or not value.area))\n\t\t\t\tgroups[key[:-1]].append(entry)\n\t\t\t\tgroups[key] = entry['items']\n\t\tgroups[tuple(parts[:-1])].append(node(names.get(owner,parts[-1]),'/machines/'+device,device == active))\n\treturn groups[()]"
+                      "code": "\tfrom base64 import urlsafe_b64encode\n\tnames = self.view.custom.names\n\tgroups = {(): []}\n\tactive = self.view.params.device or ''\n\tdef node(text, url, selected=False):\n\t\treturn {'label':text, 'expanded':True, 'data':url, 'items':[], 'icon':{'path':'', 'style':{'display':'none'}}, 'style':{'fontWeight':600 if selected else 400, 'color':self.view.custom.settings.menu_active if selected else self.view.custom.settings.menu_text}}\n\tfor owner,device in sorted((str(i.label),str(i.device)) for k in self.view.custom.kinds for i in k.instances):\n\t\tparts = owner.split('/')\n\t\tfor index in range(1,len(parts)):\n\t\t\tkey = tuple(parts[:index])\n\t\t\tif key not in groups:\n\t\t\t\tpath = '/'.join(key)\n\t\t\t\ttoken = urlsafe_b64encode(path.encode('utf-8')).rstrip('=')\n\t\t\t\tentry = node(names.get(path,key[-1]),'/areas/'+token,not active and (self.view.params.area == token or not self.view.params.area))\n\t\t\t\tgroups[key[:-1]].append(entry)\n\t\t\t\tgroups[key] = entry['items']\n\t\tgroups[tuple(parts[:-1])].append(node(names.get(owner,parts[-1]),'/machines/'+device,device == active))\n\treturn groups[()]"
                     }
                   ]
                 }

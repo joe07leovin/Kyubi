@@ -50,6 +50,8 @@ out = "com.inductiveautomation.perspective/views/processCanvas/resource.json"
 
 [integers]
 narrow_width = 820
+design_width = 1120
+design_height = 768
 column_step = 252
 left_margin = 42
 symbol_y = 164

@@ -753,7 +753,12 @@ fn overview_keeps_each_machines_own_members_units_and_range() {
     assert_eq!(tag["references"]["1"], "{view.params.nodePath}");
     assert_eq!(tag["references"]["2"], "{this.custom.suffix}");
     assert!(
-        first[4]["propConfig"]["props.text"]["binding"]["config"]["expression"]
+        first
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["meta"]["name"] == "Range")
+            .unwrap()["propConfig"]["props.text"]["binding"]["config"]["expression"]
             .as_str()
             .unwrap()
             .contains('–')
