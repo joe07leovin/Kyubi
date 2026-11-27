@@ -221,3 +221,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 17:58 START main-work/kind-proposals
 - Merging main with the landed webhook cold-start repair at 18684c87 for the requested individual check.
+
+## 2026-11-27 18:16 START main-work/site-tags-polish current-base refresh
+- Refreshing the verified Site Tags polish branch against main 18684c87 and retaining the filed screenshots.
