@@ -455,6 +455,6 @@ reason = "The mapping library loads edge profiles for collector contracts and fr
 crates = ["kyubi-output-mapping", "kyubi-front-door", "kyubi-collector"]
 
 [[inputs]]
-paths = ["docs/designs/model-languages.html", "docs/designs/model-languages-pilot.html", "docs/designs/generated-screen-samples/*.html", "docs/designs/generated-screen-samples/*.css"]
+paths = ["docs/designs/model-languages.html", "docs/designs/model-languages-pilot.html", "docs/designs/model-languages-notes.html", "docs/designs/generated-screen-samples/*.html", "docs/designs/generated-screen-samples/*.css"]
 reason = "Owner review HTML and styles are rendered by the browser capture suite."
 web = true

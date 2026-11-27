@@ -189,7 +189,7 @@ describe('Shared compact header', () => {
 
 describe('Languages review variants', () => {
   for (const pilot of [false, true]) {
-    const sample = pilot ? 'model-languages-pilot' : 'model-languages';
+    const sample = pilot ? 'model-languages-pilot-revised' : 'model-languages';
     for (const [width, height] of [[1366, 768], [390, 844]]) {
       for (const theme of ['light', 'night']) {
         it(`shows ${sample} at ${String(width)} in ${theme}`, () => {
@@ -208,6 +208,13 @@ describe('Languages review variants', () => {
             expect(doc.documentElement.scrollWidth).to.be.at.most(width);
           });
           cy.screenshot(`${sample}.built-${String(width)}x${String(height)}-${theme}`, { capture: 'fullPage', overwrite: true });
+          if (pilot) {
+            cy.get('#import').should('not.be.visible');
+            cy.contains('Design notes').should('not.exist');
+            cy.get('#rows input').should('not.exist');
+            cy.contains('.term', 'Bomba').contains('button', 'Edit').click();
+            cy.get('input[aria-label="Site wording for Pump"]').should('have.value', 'Bomba');
+          }
           cy.get('#filters').contains('button', 'Accepted').click();
           cy.contains('#rows', 'Marta Silva').should('be.visible');
         });
