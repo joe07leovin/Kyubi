@@ -2,7 +2,9 @@
 
 Both versions open the same Portuguese maintenance-display pack with five terms to review and two previously accepted terms. The seven numeric IDs are illustrative. Pick the layout that makes it easiest to see coverage, find a disputed term and understand the evidence before accepting it.
 
-| View | [A · Current design](model-languages.html) | [B · Hierarchy pilot](model-languages-pilot.html) |
+The revised pilot HTML is ready. The four pilot thumbnails below show the previous revision while the mini renders the replacement set. [Proposed type scale](https://github.com/joe07leovin/Kyubi/blob/51292afd/docs/designs/design-system-additions.md)
+
+| View | [A · Current design](model-languages.html) | [B · Revised hierarchy pilot](model-languages-pilot.html) |
 |---|---|---|
 | Desktop · light | [![Current design at 1366x768 in light mode](model-languages.review-1366x768-light.png)](model-languages.review-1366x768-light.png) | [![Hierarchy pilot at 1366x768 in light mode](model-languages-pilot.review-1366x768-light.png)](model-languages-pilot.review-1366x768-light.png) |
 | Desktop · night | [![Current design at 1366x768 in night mode](model-languages.review-1366x768-night.png)](model-languages.review-1366x768-night.png) | [![Hierarchy pilot at 1366x768 in night mode](model-languages-pilot.review-1366x768-night.png)](model-languages-pilot.review-1366x768-night.png) |
