@@ -828,6 +828,10 @@ fn engineering(layout: &TemplateLayout, facts: &Engineering) -> Vec<Property> {
         (name, code) => name.clone().or_else(|| code.clone()),
     };
     [
+        keys.semantic_role
+            .as_deref()
+            .zip(facts.role.clone())
+            .map(|(k, v)| prop(k, PropertyValue::String(Some(v)))),
         unit.map(|u| prop(&keys.unit, PropertyValue::String(Some(u)))),
         number(&facts.low).map(|v| prop(&keys.low, PropertyValue::Double(Some(v)))),
         number(&facts.high).map(|v| prop(&keys.high, PropertyValue::Double(Some(v)))),

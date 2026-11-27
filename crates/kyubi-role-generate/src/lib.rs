@@ -109,7 +109,42 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
                 )
             })
             .collect();
-    let signals = kyubi_collector::output_schemas::confirmed(config)?
+    let (mappings, kinds) =
+        kyubi_collector::output_schemas::confirmed_for_views(config, &channels)?;
+    // Resolve both the level id and segment against the confirmed machine owners.
+    let mut owners = std::collections::BTreeMap::new();
+    for path in mappings.iter().filter_map(|m| m.path.as_ref()) {
+        if let Some(owner) = &path.owner {
+            let mut levels = Vec::new();
+            let mut segments = Vec::new();
+            for component in path.path.components() {
+                levels.push((component.id.to_string(), component.segment.to_string()));
+                segments.push(component.segment.as_str());
+                if segments.join("/") == *owner {
+                    owners.insert(levels, owner.clone());
+                    break;
+                }
+            }
+        }
+    }
+    let limit = kyubi_collector::settings::effective(config)?
+        .runtime
+        .runtime_input_max_bytes
+        .get();
+    let declared = channels.context.links();
+    let relations =
+        kyubi_collector::context_links::read(&kyubi_collector::state::store(config), limit)?
+            .into_iter()
+            .filter(|link| declared.contains_key(&link.relation))
+            .filter_map(|link| {
+                Some((
+                    owners.get(&link.from)?.clone(),
+                    owners.get(&link.to)?.clone(),
+                    link.relation,
+                ))
+            })
+            .collect();
+    let signals = mappings
         .into_iter()
         .map(|m| {
             let name = m
@@ -120,6 +155,11 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
                 Some((machine, leaf)) if m.path.is_some() => (machine.to_owned(), leaf.to_owned()),
                 _ => (String::new(), name.clone()),
             };
+            let machine = m
+                .path
+                .as_ref()
+                .and_then(|p| p.owner.clone())
+                .unwrap_or(machine);
             let key = (m.device.to_string(), m.address.to_string());
             Signal {
                 name,
@@ -139,14 +179,56 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
             }
         })
         .collect();
-    Ok(Views::new(
+    let parents = channels
+        .ontology
+        .as_ref()
+        .into_iter()
+        .flat_map(|d| d.ontology.classes())
+        .filter_map(|c| Some((c.name.clone(), c.parent.clone()?)))
+        .collect();
+    let mut views = Views::new(
         Site {
             id: edge.clone(),
             name: edge,
         },
         signals,
         Vec::new(),
-    ))
+    )
+    .with_relations(relations)
+    .with_kinds(&kinds)
+    .with_parents(parents);
+    for edge in &mut views.relations {
+        if let Some(link) = declared.get(&edge.kind) {
+            edge.forward = Some(link.forward.clone());
+            edge.back = Some(link.back.clone());
+        }
+    }
+    let names_path = config.with_file_name("display-names.json");
+    match kyubi_fs::read_bounded(
+        &names_path,
+        std::num::NonZeroUsize::new(limit).context("zero input limit")?,
+    ) {
+        Ok(bytes) => {
+            views.display_names = serde_json::from_slice(&bytes)
+                .with_context(|| format!("invalid display names in {}", names_path.display()))?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot read {}", names_path.display()));
+        }
+    }
+    views.representation_folder = channels
+        .ontology
+        .as_ref()
+        .and_then(|d| d.representation_folder.clone());
+    views.meanings = channels
+        .ontology
+        .as_ref()
+        .into_iter()
+        .flat_map(|d| d.ontology.properties())
+        .filter_map(|p| Some((p.name.clone(), p.semantic_role.clone()?)))
+        .collect();
+    Ok(views)
 }
 
 /// Write `pack`'s set for the site at `config` into `out` (a new folder).

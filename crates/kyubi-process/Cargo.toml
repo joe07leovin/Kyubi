@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-process"
-description = "Bounded child admission, isolated launch and reaping shared by adapter hosts"
+description = "Bounded child lifecycle, private framing and current runtime supervision shared by independent hosts"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ publish.workspace = true
 
 [dependencies]
 zeroize.workspace = true
-tokio = { workspace = true, features = ["process", "sync", "rt", "io-util"] }
+tokio = { workspace = true, features = ["process", "sync", "rt", "io-util", "net", "time", "macros"] }
 thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true

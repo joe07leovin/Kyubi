@@ -324,7 +324,7 @@ impl Book {
             summary: read.as_ref().map_or_else(unreadable, |r| {
                 crate::rules_ask::summary(r, pack, self.limits.depth)
             }),
-            cross_site: false,
+            cross_site: read.as_ref().is_some_and(|r| r.get("cross_site").is_some()),
             waiting: entry.running.is_some() && entry.waiting().is_some(),
             waiting_for: entry.held_for.clone(),
         }

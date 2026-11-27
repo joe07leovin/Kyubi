@@ -93,6 +93,18 @@ impl Registry {
             state,
         ))
     }
+    pub fn health(&self, directory: &std::path::Path) -> Result<(), Error> {
+        if !std::fs::metadata(directory.join("registry.sqlite"))?.is_file() {
+            return Err(Error::Refused("registry storage is unavailable"));
+        }
+        // A bounded read through the actual connection, without copying the registry BLOB.
+        let _: i64 = self.connection.query_row(
+            "SELECT length(document) FROM registry WHERE id=1",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(())
+    }
     pub fn save(&mut self, state: &State) -> Result<(), Error> {
         let bytes = kyubi_process::encode_bounded(state, self.limit)?;
         self.connection.execute("INSERT INTO registry(id,document) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET document=excluded.document", [bytes])?;
