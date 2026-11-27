@@ -500,3 +500,15 @@
 - Change planned: return raw when compressed bytes do not save space before wrapper construction, retaining the existing final encoded-size check and all admission/format bounds.
 - Tests planned: deterministic near-limit incompressible real WAL control accepted off, rejected by old on, then exact append/readback/chain proof for both after fix; scoped fmt/Clippy and WAL tests, no local130-crate rerun.
 - Mini result: existing Storage line retained; new head will replace it after proof. N18 now queued too (2/3); no wait for its review merge before this fix.
+
+## 2026-11-27 COMPLETE main-work/store-changes 4b11d5af (near-limit review fix)
+- Finding: b2dae012 review reproduced a non-saving compressed stream exceeding its wrapper bound before raw fallback.
+- Change: four-line early raw fallback before wrapper construction; final encoded-size comparison, kind/byte/encryption/format rules unchanged. Existing tutorial updated; no dependency/setting/format change.
+- Tests: deterministic exact MAX_FRAME_PAYLOAD envelope appends/closes/reopens/verifies off, then old on fails0/1. Fixed both modes retain original bytes and identical readback; fmt/Clippy PASS, WAL168 PASS/1 existing ignored, architecture59 PASS. One scoped199.1s gate, min7.723GiB; no local130-crate rerun. Logs target/store-fallback-before.log and store-fallback-gate.log.
+- Mini result: new4b11d5af pushed on existing queued Storage line; old130-crate train is not relabelled as new-head proof. Linux disk runtime remains explicit. N1800bcdaa6 queued/pending; next N06 cancellation.
+
+## 2026-11-27 START main-work/n06-job-admission cancellation follow-up
+- Finding: a queued job is admitted before audit seal; cancelling that caller future can leak the sole slot and refuse all later work until restart.
+- Change planned: reuse job ownership/state and withdraw only the untransferred reservation on cancellation; once a worker owns it, preserve its capacity and visible outcome until completion. No new service, limits or engine dependency.
+- Tests planned: deterministic pending-seal cancellation with jobs1, then next change runs; audit/seal failure, duplicate/concurrent/cross-caller and already-running cancellation controls as affected. Focused local crate checks/architecture; full affected gate mini only.
+- Mini result: pending new candidate; Storage and N18 occupy2/3 slots. No fresh red N18 receipt/outbox; integrate main once for this held follow-up, preserve source and credentials. Advisories follow after handoff.
