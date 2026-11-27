@@ -279,3 +279,8 @@
 - Requested proof is in Result: exact prior mini lines show test_affected (17 tests) and package-chart/package helpers (9 tests) passed at candidate 8ed03607/tested 918812b5; five entire real commit diffs compare old/new selected checks with captured graph revision explicit. These prior results/previews are not claimed as fresh rename-candidate mini proof.
 - No selector behavior, policy ownership, assertion, new dependency or production data changed in this refresh. Disk monitor minimum 23.786 GiB above unchanged 5 GiB floor; no cleanup. No user WAL/state/credential changes.
 - queued on the mini after N13 ad2bb3ca; queue exactly two (N13 then N15). Fresh affected/platform proof pending, builder ready for review, not reviewer DONE. Later items remain in owner order behind these results; fix any new red first.
+
+## 2026-11-27 START N15 folder-ownership REDO
+- Newest NEXT 04:45: N13 ad2bb3ca merged (2f377317), N15 d65dfcab proof accepted and mini passed, but policy refuses generate/packs/**, fixtures/perspective-process/** and tasks/lanes/*-proof/** in a trial branch merge. Fix that gap before later items.
+- Merge current main (currently 00154cc4, includes requested 3245a5e6), add folder-level ownership for generator packs/two generator crates, fixtures, and lane proof documentation. Add current-main top-level-folder coverage plus exact refusal/selection regressions; preserve unknown behavior refusal and all old controls. No new blanket ignore or per-file allowlist.
+- Tooling/config/test-only scope; focused Python checks and normal selector previews locally, no Rust build/full workspace gate. Keep queue N15 only until repair is locally green, then push/refile COMPLETE. Continue existing no-cleanup and 5 GiB disk-stop rule (22.732 GiB observed).
