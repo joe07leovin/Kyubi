@@ -1,0 +1,14 @@
+<mxfile><diagram name="Training loop"><mxGraphModel><root>
+  <mxCell id="0"/>
+  <mxCell id="1" parent="0"/>
+  <mxCell id="west" value="West area" vertex="1" parent="1"><mxGeometry x="0" y="0" width="240" height="160" as="geometry"/></mxCell>
+  <mxCell id="east" value="East area" vertex="1" parent="1"><mxGeometry x="280" y="0" width="240" height="160" as="geometry"/></mxCell>
+  <mxCell id="tank" value="Tank TK-101" vertex="1" parent="west"><mxGeometry x="20" y="30" width="160" height="100" as="geometry"/></mxCell>
+  <mxCell id="pump" value="Pump P-101" vertex="1" parent="tank"><mxGeometry x="30" y="25" width="65" height="35" as="geometry"/></mxCell>
+  <mxCell id="header" value="Header" vertex="1" parent="east"><mxGeometry x="20" y="55" width="20" height="20" as="geometry"/></mxCell>
+  <mxCell id="blank" vertex="1" parent="east"><mxGeometry x="150" y="20" width="30" height="30" as="geometry"/></mxCell>
+  <mxCell id="instrument" value="Pressure PT-1O1" vertex="1" parent="east"><mxGeometry x="150" y="110" width="45" height="25" as="geometry"/></mxCell>
+  <mxCell id="supply" edge="1" source="pump" target="header" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+  <mxCell id="branch-a" edge="1" source="header" target="blank" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+  <mxCell id="branch-b" edge="1" source="header" target="instrument" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel></diagram></mxfile>
