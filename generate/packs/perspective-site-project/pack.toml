@@ -51,6 +51,10 @@ out = "com.inductiveautomation.perspective/views/processCanvas/resource.json"
 
 [integers]
 narrow_width = 820
+stale_seconds = 15
+precision_default = 2
+age_size = 14
+readout_height = 62
 design_width = 1120
 design_height = 768
 column_step = 252
@@ -153,3 +157,28 @@ out = "com.inductiveautomation.perspective/views/siteMachine/view.json"
 [[file]]
 template = "view-resource.json"
 out = "com.inductiveautomation.perspective/views/siteMachine/resource.json"
+
+
+[values.precision_by_meaning]
+speed = "0"
+flow = "1"
+level = "2"
+
+[values.precision_by_unit]
+rpm = "0"
+"L/s" = "1"
+m = "2"
+
+[values.readout]
+muted_opacity = "0.45"
+age_color = "#435d68"
+
+[[map]]
+name = "appearance"
+view = "process_machines"
+from = "component"
+default = "mimic"
+[map.table]
+"ia.symbol.vessel" = "simple"
+"ia.symbol.pump" = "simple"
+"ia.symbol.valve" = "simple"

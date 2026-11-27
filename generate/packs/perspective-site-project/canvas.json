@@ -95,7 +95,7 @@
     "name": "Equipment"
   },
   "props": {
-    "appearance": "mimic",
+    "appearance": {{ machine.appearance }},
     "label": {
       "location": "hidden"
     },
@@ -105,7 +105,9 @@
     },
     "displayStand": false,
     "displayAgitator": false,
-    "liquidColor": {{ values.canvas.liquid }}
+    "liquidColor": {{ values.canvas.liquid }},
+    "displayFillLevel": true,
+    "liquidOpacity": 1.0
   },
   "custom": {
     "owner": {{ machine.id }},
@@ -113,10 +115,16 @@
     "signals": {{ json machine.signals }},
     "member": "",
     "address": "",
-    "base": "", "sample": null
+    "base": "",
+    "sample": null,
+    "stamp": null,
+    "good": false,
+    "age": -1,
+    "stale": true
   },
   "position": {
-    "x": {{ num machine.x }}, "y": {{ num values.symbol_y }},
+    "x": {{ num machine.x }},
+    "y": {{ num values.symbol_y }},
     "width": {{ num values.symbol_width }},
     "height": {{ num values.symbol_height }}
   },
@@ -135,8 +143,28 @@
         ]
       }
     },
-    "custom.base": {"binding": {"type": "property", "config": {"path": "view.custom.index"}, "transforms": [{"type": "script", "code": "\treturn self.view.params.nodePath + '/' + value[self.custom.owner]['suffix']"}]}},
-    "custom.address": {"binding": {"type": "expr", "config": {"expression": "if(len({this.custom.member}) > 0, concat({this.custom.base}, \"/\", {this.custom.member}), \"\")"}}},
+    "custom.base": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.index"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn self.view.params.nodePath + '/' + value[self.custom.owner]['suffix']"
+          }
+        ]
+      }
+    },
+    "custom.address": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "if(len({this.custom.member}) > 0, concat({this.custom.base}, \"/\", {this.custom.member}), \"\")"
+        }
+      }
+    },
     "custom.sample": {
       "binding": {
         "type": "tag",
@@ -146,7 +174,13 @@
           "references": {
             "1": "{this.custom.address}"
           }
-        }
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tself.custom.good = value is not None and quality.isGood()\n\tif self.custom.good: self.custom.stamp = timestamp\n\treturn value if self.custom.good else None"
+          }
+        ]
       }
     },
     {{ machine.property }}: {
@@ -161,6 +195,30 @@
             "code": "\trule = self.view.custom.settings.animation.get(self.custom.kind or '')\n\tif not rule: return self.view.custom.index[self.custom.owner]['symbol']\n\tif rule['mode'] == 'fraction':\n\t\ts = next((s for s in self.custom.signals if (s.measure or s.leaf) == self.custom.member), None)\n\t\tif value is None or not quality.isGood() or not s or s.high is None or s.low is None or s.high <= s.low: return None\n\t\treturn max(0, min(100, 100.0*(float(value)-s.low)/(s.high-s.low)))\n\tif value is None or not quality.isGood() or not self.custom.member: return 'default'\n\tactive = abs(float(value)) > 0 if rule['mode'] == 'motion' else bool(value)\n\treturn rule['on'] if active else rule['off']"
           }
         ]
+      }
+    },
+    "custom.age": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "if(isNull({this.custom.stamp}), -1, toInt(max(0, floor(dateDiff({this.custom.stamp}, now(1000), \"second\")))))"
+        }
+      }
+    },
+    "custom.stale": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "!{this.custom.good} || {this.custom.age} < 0 || {this.custom.age} >= {view.custom.settings.stale_seconds}"
+        }
+      }
+    },
+    "props.style.opacity": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "if({this.custom.stale}, toFloat({view.custom.settings.readout.muted_opacity}), 1.0)"
+        }
       }
     }
   },
@@ -220,16 +278,12 @@
   }
 }{{#each machine.signals as signal}},
 {
-  "type": "ia.display.label",
+  "type": "ia.container.flex",
   "meta": {
-    "name": "Reading"
+    "name": "SignalReadout"
   },
   "props": {
-    "style": {
-      "fontSize": {{ num values.reading_size }},
-      "fontWeight": 600,
-      "fontVariantNumeric": "tabular-nums"
-    }
+    "direction": "column"
   },
   "custom": {
     "owner": {{ machine.id }},
@@ -239,18 +293,24 @@
     "encoding": {{ json signal.encoding }},
     "siblings": {{ json machine.signals }},
     "address": "",
-    "row": 0
+    "row": 0,
+    "stamp": null,
+    "good": false,
+    "age": -1,
+    "stale": true,
+    "formatted": "No reading"
   },
   "position": {
-    "x": {{ num machine.x }}, "width": {{ num values.label_width }},
-    "height": {{ num values.line_height }}
+    "x": {{ num machine.x }},
+    "width": {{ num values.label_width }},
+    "height": {{ num values.readout_height }}
   },
   "propConfig": {
     "position.y": {
       "binding": {
         "type": "expr",
         "config": {
-          "expression": "{view.custom.settings.symbol_y} + {view.custom.settings.symbol_height} + {view.custom.settings.line_height} * (1 + {this.custom.row}) + 8"
+          "expression": "{view.custom.settings.symbol_y} + {view.custom.settings.symbol_height} + {view.custom.settings.line_height} + {view.custom.settings.readout_height} * {this.custom.row} + 8"
         }
       }
     },
@@ -282,7 +342,31 @@
         ]
       }
     },
-    "props.text": {
+    "custom.age": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "if(isNull({this.custom.stamp}), -1, toInt(max(0, floor(dateDiff({this.custom.stamp}, now(1000), \"second\")))))"
+        }
+      }
+    },
+    "custom.stale": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "!{this.custom.good} || {this.custom.age} < 0 || {this.custom.age} >= {view.custom.settings.stale_seconds}"
+        }
+      }
+    },
+    "props.style.opacity": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "if({this.custom.stale}, toFloat({view.custom.settings.readout.muted_opacity}), 1.0)"
+        }
+      }
+    },
+    "custom.formatted": {
       "binding": {
         "type": "tag",
         "config": {
@@ -295,12 +379,59 @@
         "transforms": [
           {
             "type": "script",
-            "code": "\tif value is None or not quality.isGood(): return 'No reading'\n\trule = self.view.custom.settings.animation.get(self.view.custom.index[self.custom.owner]['kind'], {})\n\tif rule.get('mode') == 'binary' and self.custom.member == rule['member']: return rule['on'].capitalize() if value else rule['off'].capitalize()\n\treturn (unicode(value) + ' ' + (self.custom.unit or '')).strip()"
+            "code": "\tself.custom.good = value is not None and quality.isGood()\n\tif self.custom.good: self.custom.stamp = timestamp\n\tif not self.custom.good: return self.custom.formatted or 'No reading'\n\tsettings = self.view.custom.settings\n\trule = settings.animation.get(self.view.custom.index[self.custom.owner]['kind'], {})\n\tmeaning = self.custom.measure or self.custom.member\n\tif rule.get('mode') == 'binary' and meaning == rule['member']: return rule['on'].capitalize() if value else rule['off'].capitalize()\n\tunit = self.custom.unit or ''\n\tif self.custom.encoding == 'bool': return unicode(value)\n\tdigits = int(settings.precision_by_meaning.get(meaning,settings.precision_by_unit.get(unit,settings.precision_default)))\n\treturn (('%.*f' % (max(0,min(8,digits)),float(value)))+' '+unit).strip()"
           }
         ]
       }
     }
-  }
+  },
+  "children": [
+    {
+      "type": "ia.display.label",
+      "meta": {
+        "name": "Value"
+      },
+      "props": {
+        "style": {
+          "fontSize": {{ num values.reading_size }},
+          "fontWeight": 600,
+          "fontVariantNumeric": "tabular-nums"
+        }
+      },
+      "propConfig": {
+        "props.text": {
+          "binding": {
+            "type": "property",
+            "config": {
+              "path": "parent.custom.formatted"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "ia.display.label",
+      "meta": {
+        "name": "Freshness"
+      },
+      "props": {
+        "style": {
+          "fontSize": {{ num values.age_size }},
+          "color": {{ values.readout.age_color }}
+        }
+      },
+      "propConfig": {
+        "props.text": {
+          "binding": {
+            "type": "expr",
+            "config": {
+              "expression": "if({parent.custom.age} < 0, \"Awaiting reading\", concat(if({parent.custom.stale}, \"Stale \u00b7 \", \"Updated \"), {parent.custom.age}, \" s ago\"))"
+            }
+          }
+        }
+      }
+    }
+  ]
 }{{/each}}{{/each}}
     ]
 }{{#if region_more}},{{/if}}{{/each}}]}

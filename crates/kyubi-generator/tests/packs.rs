@@ -989,3 +989,94 @@ fn perspective_menu_and_process_view_share_display_names_without_changing_instan
         }
     }
 }
+
+#[test]
+fn fifth_machine_on_a_branch_gets_its_own_column_and_pipe_from_the_pump() {
+    let assets = [
+        ("transfer/drive", "motor"),
+        ("transfer/pump", "pump"),
+        ("transfer/tank-a", "tank"),
+        ("transfer/tank-b", "tank"),
+        ("transfer/valve", "valve"),
+    ];
+    let signals: Vec<_> = assets
+        .iter()
+        .map(|(id, _)| signal(id, "sample", id, "f64be", "", None))
+        .collect();
+    let kinds = assets
+        .iter()
+        .map(|(id, kind)| (id.to_string(), kind.to_string()))
+        .collect();
+    let relations: Vec<_> = [
+        ("transfer/drive", "transfer/pump", "drives"),
+        ("transfer/pump", "transfer/tank-a", "feeds"),
+        ("transfer/pump", "transfer/tank-b", "feeds"),
+        ("transfer/tank-b", "transfer/valve", "feeds"),
+    ]
+    .map(|(a, b, k)| (a.into(), b.into(), k.into()))
+    .into();
+    let render = |signals, relations| {
+        let mut model = Views::new(demo().site, signals, vec![])
+            .with_kinds(&kinds)
+            .with_relations(relations);
+        model.representation_folder =
+            Some(root().join("context/dictionary/representations/ont-001"));
+        let (_, files) = pack("perspective-site-project")
+            .generate(&model, 1, limits())
+            .unwrap();
+        let (_, bytes) = files
+            .iter()
+            .find(|(p, _)| p.ends_with("processCanvas/view.json"))
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(bytes).unwrap()
+    };
+    let canvas = render(signals.clone(), relations.clone());
+    assert_eq!(
+        canvas,
+        render(
+            signals.into_iter().rev().collect(),
+            relations.into_iter().rev().collect()
+        )
+    );
+    let area = &canvas["root"]["children"][0];
+    let centers: std::collections::BTreeMap<_, _> = area["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|node| node["meta"]["name"] == "Equipment")
+        .map(|node| {
+            (
+                node["custom"]["owner"].as_str().unwrap(),
+                node["position"]["x"].as_i64().unwrap()
+                    + node["position"]["width"].as_i64().unwrap() / 2,
+            )
+        })
+        .collect();
+    assert_eq!(centers.len(), 5);
+    let pump = centers["transfer/pump"];
+    let near = centers["transfer/tank-a"];
+    let far = centers["transfer/tank-b"];
+    assert!(
+        centers["transfer/drive"] < pump
+            && pump < near
+            && near < far
+            && far < centers["transfer/valve"]
+    );
+    let pipes = area["props"]["pipes"].as_array().unwrap();
+    assert_eq!(pipes.len(), 4);
+    let outlets: Vec<_> = pipes
+        .iter()
+        .filter(|p| p["origin"]["x"] == pump && p["name"] == "feeds")
+        .collect();
+    assert_eq!(outlets.len(), 2);
+    assert!(
+        outlets
+            .iter()
+            .any(|p| p["origin"]["connections"][0]["x"] == near)
+    );
+    assert!(outlets.iter().any(|p| {
+        let elbow = &p["origin"]["connections"][0];
+        elbow["y"].as_i64() < p["origin"]["y"].as_i64()
+            && elbow["connections"][0]["connections"][0]["x"] == far
+    }));
+}
