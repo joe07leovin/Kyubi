@@ -352,3 +352,6 @@ Current DEXPI checkpoint is available on origin for integration. Native viewer p
 
 ## START main-work/findings-contract
 Splitting the shared Finding contract from readers and consumers on current main. The small contract gets the available queue slot first.
+
+## PUSHED main-work/findings-contract a3ff5b4e
+Adapters can integrate against this branch now. Finding has optional item, other_item, status, frame and position, serde defaults, and versioned sealed-record decoding. Source points, extents and frame bounds use signed whole thousandths. Existing readers only initialize new fields to None. Test covers legacy evidence, missing JSON fields and a full binary round trip. Shared local Cargo slot currently belongs to WAL Clippy. Mini queue and COMPLETE follow local checks.
