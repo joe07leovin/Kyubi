@@ -205,3 +205,7 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 16:39 PUSHED main-work/learning-screen 282b083d
 - The split now stacks when Ask reduces the Learning screen below the width needed by the compact reading table. Typecheck, lint and all six Learning unit tests passed. Queued in the reviewer priority file; COMPLETE awaits the two passing mini browser specs per the 16:22 NEXT.
+
+## 2026-11-27 16:41 PUSHED main-work/site-tags-polish fc7fe737
+- Moved the pattern explanation inside its disclosure, restored the real placement confidence meter and percentage, quieted disabled Undo, and put Show more below each group. Regression checks cover the confidence and the footer while keeping the original paging budget.
+- Typecheck, lint, all six scoped Vitest tests, fmt, Clippy, all 59 architecture tests and the changed-crate suites passed. Queued on the mini for fresh 1366x768 light/dark evidence beside the design.
