@@ -9,7 +9,7 @@ On a test site with document storage enabled, open **Model › From drawings ›
 To check the three examples from the repository, run:
 
 ```sh
-cargo test --locked all_fixture_forms_retain_identity_and_grade_at_the_filing_boundary
+cargo test --locked -p kyubi-documents --lib all_fixture_forms_retain_identity_and_grade_at_the_filing_boundary
 ```
 
 Expect one matching test to pass. It checks that the pump has the same position in all three drawings, that each has three connections, and that filing leaves the evidence awaiting confirmation. The graph names the ends of each connection explicitly. In the SVG, an endpoint touching a shape supplies geometric evidence. Ambiguous matches stay unresolved. The mistyped instrument label remains a naming candidate.
@@ -21,5 +21,5 @@ The shipped drawing profile in `config/drawing-profile.toml` names the SVG ident
 The reader accepts static geometry in source coordinates. Unsupported SVG elements, external references, scripts and transforms produce a refusal. Drawings with a missing or cyclic parent or pages exceeding the configured XML or inflation bounds also produce a reason. For a refusal example, run:
 
 ```sh
-cargo test --locked svg_refuses_active_content_and_external_references
+cargo test --locked -p kyubi-documents --lib svg_refuses_active_content_and_external_references
 ```
