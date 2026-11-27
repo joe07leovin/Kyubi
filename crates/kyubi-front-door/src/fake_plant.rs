@@ -669,6 +669,7 @@ impl Plant {
                 stale_after_ms: self.settings.stale_after_ms,
                 change_wait_ms: self.settings.change_wait_ms,
                 card_values: self.settings.card_values,
+                calls_at_once: budget.calls,
             })),
             LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
                 overview: self.overview(&state),
