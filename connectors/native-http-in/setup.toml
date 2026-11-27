@@ -43,6 +43,10 @@ help = "JSON array of accepted names; an unselected point is explicitly refused"
 required = true
 max_bytes = 8192
 default = "[\"temperature\"]"
+[fields.kind]
+type = "list"
+element = "string"
+unique = true
 
 [[fields]]
 id = "name_pointer"
