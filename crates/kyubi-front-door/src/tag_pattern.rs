@@ -20,6 +20,12 @@ pub struct Item {
     pub placed: bool,
     /// Kyubi's guess of its place, level by level (empty when none).
     pub place: Vec<String>,
+    /// Why its source's signed inbound contract keeps it waiting ("contract broken: ..."),
+    /// when it does: it never fits, so it is never placed by the pattern.
+    pub held: Option<String>,
+    /// The same guess with each value's level (schema column), when Kyubi knows it: what an
+    /// inbound contract proposal pins a messy name by.
+    pub guessed: Vec<(String, String)>,
     /// Its confirmed place, by level (schema column), when placed.
     pub cells: Vec<(String, String)>,
     /// Why Kyubi guessed that place, in words (empty when no guess).
@@ -254,7 +260,7 @@ fn to_api(pattern: &Pattern) -> api::NamePattern {
 pub fn fitting<'a>(items: &'a [Item], pattern: &Pattern) -> Vec<&'a Item> {
     items
         .iter()
-        .filter(|i| !i.placed && pattern.place(&i.name).is_ok())
+        .filter(|i| !i.placed && i.held.is_none() && pattern.place(&i.name).is_ok())
         .collect()
 }
 
@@ -328,7 +334,7 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         .collect();
     let fits: Vec<bool> = items
         .iter()
-        .map(|i| pattern.place(&i.name).is_ok())
+        .map(|i| i.held.is_none() && pattern.place(&i.name).is_ok())
         .collect();
     let fit: Vec<&Item> = items
         .iter()
@@ -353,6 +359,9 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         })
         .map(|(i, f)| {
             let (place, why) = match (i.placed, pattern.place(&i.name)) {
+                (false, _) if i.held.is_some() => {
+                    (i.place.clone(), i.held.clone().unwrap_or_default())
+                }
                 // Placed: as stored, in the pattern's order of levels (the others when it names none).
                 (true, _) => {
                     let ordered: Vec<String> = pattern

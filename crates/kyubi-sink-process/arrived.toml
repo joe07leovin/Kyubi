@@ -1,0 +1,3 @@
+# What an output keeps of what it sent, for "What arrived" (docs/designs/output-mapping.md).
+# Copies stay in the package's own data folder for this log; the oldest go first.
+keep = 200

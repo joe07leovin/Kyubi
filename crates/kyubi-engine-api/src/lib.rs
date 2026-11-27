@@ -10,6 +10,8 @@ mod ask_setup;
 pub use ask_setup::*;
 mod packages;
 pub use packages::*;
+mod contracts;
+pub use contracts::*;
 mod ports;
 pub use ports::*;
 mod data;

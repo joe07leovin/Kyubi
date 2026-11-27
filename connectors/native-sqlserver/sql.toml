@@ -17,10 +17,21 @@ context_current_prepare = "IF OBJECT_ID(N'{current_table}', N'U') IS NULL CREATE
 context_reference = ", FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns})"
 context_kind_view = "CREATE OR ALTER VIEW {view} AS SELECT * FROM {current_table} WHERE {column}={kind}"
 # The readings' FOREIGN KEY to the point register; readings already stored are not checked.
+# Readable table names from a signed contract: renamed keeping every row, never dropped; words a
+# table may not be called (https://learn.microsoft.com/sql/t-sql/language-elements/reserved-keywords-transact-sql).
+rename_table = "EXEC sp_rename N'{from}', N'{to}'"
+reserved_words = ["add","all","alter","and","any","as","asc","authorization","backup","begin","between","break","browse","bulk","by","cascade","case","check","checkpoint","close","clustered","coalesce","collate","column","commit","compute","constraint","contains","continue","convert","create","cross","current","current_date","current_time","current_timestamp","current_user","cursor","database","dbcc","deallocate","declare","default","delete","deny","desc","distinct","double","drop","else","end","errlvl","escape","except","exec","execute","exists","exit","external","fetch","file","fillfactor","for","foreign","from","full","function","goto","grant","group","having","holdlock","identity","if","in","index","inner","insert","intersect","into","is","join","key","kill","left","like","lineno","merge","national","nocheck","nonclustered","not","null","nullif","of","off","offsets","on","open","option","or","order","outer","over","percent","pivot","plan","primary","print","proc","procedure","public","raiserror","read","references","replication","restore","restrict","return","revert","revoke","right","rollback","rowcount","rule","save","schema","select","session_user","set","setuser","shutdown","some","statistics","system_user","table","tablesample","then","to","top","tran","transaction","trigger","truncate","union","unique","unpivot","update","use","user","values","varying","view","waitfor","when","where","while","with"]
+# History tables' FOREIGN KEYs to their identity tables: added WITH NOCHECK, then checked once none
+# of the rows already there breaks them.
+context_history_reference = ["IF OBJECT_ID(N'{name}', N'F') IS NULL ALTER TABLE {table} WITH NOCHECK ADD CONSTRAINT {name} FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns})"]
+context_history_reference_exists = "SELECT COUNT(*) FROM sys.foreign_keys WHERE name = N'{name}'"
+context_history_validate = ["ALTER TABLE {table} WITH CHECK CHECK CONSTRAINT {name}"]
 context_readings_reference = ["IF OBJECT_ID(N'{name}', N'F') IS NULL ALTER TABLE {readings} WITH NOCHECK ADD CONSTRAINT {name} FOREIGN KEY ({columns}) REFERENCES {target} ({target_columns})"]
 prepare = ["IF OBJECT_ID(N'{table}', N'U') IS NULL CREATE TABLE {table} (log_id VARCHAR(128) COLLATE Latin1_General_100_BIN2 NOT NULL, position VARCHAR(20) COLLATE Latin1_General_100_BIN2 NOT NULL, evidence VARCHAR(MAX) COLLATE Latin1_General_100_BIN2 NOT NULL, PRIMARY KEY(log_id,position))", "IF OBJECT_ID(N'{readings}', N'U') IS NULL CREATE TABLE {readings} ({definitions}, PRIMARY KEY({keys}))"]
 # A readings table made before a column the layout added gains it (nullable).
 readings_add_column = ["IF COL_LENGTH(N'{readings}', N'{column}') IS NULL ALTER TABLE {readings} ADD {definition}"]
+# "What arrived": one readings row as JSON text, newest first (read-only).
+readings_arrived = "SELECT (SELECT * FROM {readings} ORDER BY log_id DESC, position DESC OFFSET {offset} ROWS FETCH NEXT 1 ROWS ONLY FOR JSON PATH, WITHOUT_ARRAY_WRAPPER)"
 put = ["IF NOT EXISTS (SELECT 1 FROM {table} WITH (UPDLOCK,HOLDLOCK) WHERE log_id={log} AND position={position}) INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence})", "IF NOT EXISTS (SELECT 1 FROM {readings} WITH (UPDLOCK,HOLDLOCK) WHERE {identity_log}={log} AND {identity_position}={position}) INSERT INTO {readings} ({columns}) VALUES ({values})"]
 begin = "SET XACT_ABORT ON; BEGIN TRANSACTION"
 commit = "COMMIT TRANSACTION"

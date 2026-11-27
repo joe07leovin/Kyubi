@@ -7,6 +7,14 @@ tags = ["Output", "SQL", "TimescaleDB"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi writes readings into TimescaleDB."
 
+# The edge schema this output maps to by default (context/edge/); the owner can swap it.
+edge_schema = "postgres-context"
+
+# What it can carry: the central groups it accepts (docs/designs/output-mapping.md).
+[target]
+accepts = ["tree", "reading", "current", "kind", "has_part", "relationship"]
+style = "tables"
+
 # How the release packages it (tools/package_adapters.py): one package per entry.
 
 [[packages]]

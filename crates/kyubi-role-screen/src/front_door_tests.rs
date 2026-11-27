@@ -3491,10 +3491,10 @@ fn tag_pattern(
     }
 }
 
-#[test]
-fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoes_it() {
-    let dir = TempDir::new().unwrap();
-    let config = stored_prefill(dir.path());
+/// The demo plant's 18 channels, named as a Dublin PLC would name them (16 by one pattern,
+/// two that are not), imported as the site's mapping; nothing placed yet.
+fn dublin_names(dir: &Path) -> PathBuf {
+    let config = stored_prefill(dir);
     let schema = kyubi_collector::workspace::load(&config)
         .unwrap()
         .context
@@ -3519,7 +3519,7 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
         row.uom = (*unit).to_owned();
         "pump".clone_into(&mut row.equipment_class);
     }
-    let file = dir.path().join("pattern.csv");
+    let file = dir.join("pattern.csv");
     let metadata = kyubi_context::mapping_revision::ExportMetadata {
         base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
             &config,
@@ -3533,6 +3533,13 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
     )
     .unwrap();
     import(&config, &file, "setup");
+    config
+}
+
+#[test]
+fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoes_it() {
+    let dir = TempDir::new().unwrap();
+    let config = dublin_names(dir.path());
     let ports = ports(&config);
     let first = tag_pattern(&ports, None, api::TagShow::Waiting);
     assert_eq!(
