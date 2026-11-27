@@ -159,19 +159,33 @@ describe('Shared compact header', () => {
   });
 });
 
-describe('Owner review mock', () => {
-  it('captures Model Languages at the requested viewport', () => {
-    cy.viewport(1366, 768);
-    cy.task<string>('languageMock').then((html) => {
-      cy.intercept('GET', '/ux-languages-review.html', {
-        headers: { 'content-type': 'text/html; charset=utf-8' }, body: html,
-      });
-      cy.visit('/ux-languages-review.html');
-    });
-    cy.get('#selected').should('be.visible');
-    cy.document().then((doc) => doc.fonts.ready);
-    cy.screenshot('model-languages.built-1366x768-light', { capture: 'viewport', overwrite: true });
-  });
+describe('Languages review variants', () => {
+  for (const pilot of [false, true]) {
+    const sample = pilot ? 'model-languages-pilot' : 'model-languages';
+    for (const [width, height] of [[1366, 768], [390, 844]]) {
+      for (const theme of ['light', 'night']) {
+        it(`shows ${sample} at ${String(width)} in ${theme}`, () => {
+          cy.viewport(width, height);
+          cy.task<string>('languageMock', pilot).then((html) => {
+            cy.intercept('GET', '/ux-languages-review.html', {
+              headers: { 'content-type': 'text/html; charset=utf-8' }, body: html,
+            });
+            cy.visit('/ux-languages-review.html#' + theme);
+          });
+          cy.get('#selected').should('contain.text', 'pt-PT');
+          cy.contains('#rows', 'D-14').should('exist');
+          cy.get('.ky').should('have.attr', 'data-theme', theme === 'night' ? 'dark' : 'light');
+          cy.document().then((doc) => doc.fonts.ready);
+          cy.document().should((doc) => {
+            expect(doc.documentElement.scrollWidth).to.be.at.most(width);
+          });
+          cy.screenshot(`${sample}.built-${String(width)}x${String(height)}-${theme}`, { capture: 'fullPage', overwrite: true });
+          cy.get('#filters').contains('button', 'Accepted').click();
+          cy.contains('#rows', 'Marta Silva').should('be.visible');
+        });
+      }
+    }
+  }
 });
 
 describe('Generated plant screens', () => {

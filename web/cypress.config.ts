@@ -46,8 +46,8 @@ export default defineConfig({
             .replace(font, 'data:font/ttf;base64,' + readFileSync(new URL(font, directory)).toString('base64'));
           return source.replace('<link rel="stylesheet" href="samples.css">', () => '<style>' + css + '</style>');
         },
-        languageMock: () => {
-          const source = new URL('../docs/designs/model-languages.html', import.meta.url);
+        languageMock: (pilot: boolean) => {
+          const source = new URL(pilot ? '../docs/designs/model-languages-pilot.html' : '../docs/designs/model-languages.html', import.meta.url);
           let html = readFileSync(source, 'utf8');
           for (const path of [
             '../../web/src/fonts/jost/Jost[wght].ttf',
