@@ -7,6 +7,22 @@ import import_seed as imp
 
 
 class ImportTests(unittest.TestCase):
+    def test_permanent_ids_are_in_range_unique_and_cover_legacy_names(self):
+        words = {"units": {"example": 1}}
+        block = {"dictionary": "sample", "first": 1, "last": 9, "entries": words}
+        self.assertEqual(imp.dictionary_allocations([block], "sample", words), words)
+        for invalid in (True, 0, 10, -1, "1"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "outside"):
+                imp.dictionary_allocations([{**block, "entries": {"units": {"example": invalid}}}],
+                                           "sample", words)
+        with self.assertRaisesRegex(ValueError, "duplicate concept ID"):
+            imp.dictionary_allocations([{**block, "entries": {"units": {"a": 1, "b": 1}}}],
+                                       "sample", words)
+        with self.assertRaisesRegex(ValueError, "overlapping ID range"):
+            imp.dictionary_allocations([block, {**block, "dictionary": "other"}], "sample", words)
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            imp.dictionary_allocations([block], "sample", {"units": {"new"}})
+
     def test_regeneration_matches_both_shipped_files_twice(self):
         first = imp.outputs()
         self.assertEqual(first, imp.outputs())
