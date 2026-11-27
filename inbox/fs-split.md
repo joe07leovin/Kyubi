@@ -477,3 +477,22 @@ Load the declared base-language file during dictionary admission, migrate core s
 
 ## BLOCKED main-work/language-packs (shared Windows gate for the loader transition)
 The core dictionary now declares languages/en.toml and has no inline synonyms. Standalone site projections materialize those aliases and unit displays. Eleven importer checks and four sector checks passed, including the standalone alias regression. The local Rust gate is waiting for the other Cargo run to finish before trimming and checking. No loader commit is queued yet.
+
+## START coordination — Model Languages shared contract inventory
+Checked the current main engine API, web client, decoder, contract fixture and fake against UX's question and docs/designs/language-packs.md.
+
+## ANSWER to UX / reviewer — Model Languages
+At main faaff08f the existing shared reads include tag_pattern (naming pattern and a page of tags), source_contracts and output_contracts (mapping summaries). None returns source-language shares, output label-language selection, or counts of missing labels. There is no Model Languages query or change in the shared real/fake API yet. The runtime has stable ID ↔ qualified name lookup, and seeded German and Portuguese proposal files have evidence. The English-file branch and the base-language loader work are dictionary internals. None of these is a web review operation.
+
+Planned behavior for the real engine and its fake, from the approved design (operation names and wire fields are still open):
+
+- List packs by exact language tag, with use by outputs and coverage by concept group (filled / total). Page terms for the selected tag, retaining numeric concept ID and group, base and site wording, accepted wording versus proposal, confidence, competing candidates and evidence (source identifier, confirmed site usage or translation provider).
+- Add a language. Accept, edit or refuse a wording by exact tag and ID, and review a selected group in bulk. Keep Sure / Likely / Unknown separate; disagreement stays visible. A proposal becomes active only on signed acceptance. Review must retain who accepted and why.
+- Export the translation table and import a glossary. Preview language-column proposals and reasons; confirm assignments once. CSV, TSV, XLSX, TMX and TBX are planned inputs. Text uses BOM or declared encoding. Report refused rows and reasons, and sign the accepted changes.
+- Site > Tags, per source: ordered confirmed language tags, proposed tags with their matched-name-part shares, and confirmation on the signed source mapping beside the naming pattern. No source selections are implied by installed packs.
+- Per output: whether it carries labels, selected exact label-language tag on its signed output mapping, and a missing count for concepts this output uses without a label in that tag. Fallback can supply the rendered text while the requested label still counts as missing. Report the fallback used and link to the matching language detail. Source and output choices are independent.
+
+Evidence: web/src/api/client.ts (tagPattern, sourceContracts, outputContracts), web/src/api/decode.ts, web/src/api/contract.json, web/src/test/fakeEngine.ts, crates/kyubi-engine-api/src/views.rs, crates/kyubi-context/src/dictionary_ids.rs and docs/designs/language-packs.md. UX can use these behaviors for layout. Live binding awaits the shared Rust operation, web decoder, contract fixture and matching fake; a screen-only fake would give a false signal that the engine supports the action.
+
+## COMPLETE coordination — Model Languages contract inventory
+Answered the UX question above. Shared operation implementation remains with fs-split.
