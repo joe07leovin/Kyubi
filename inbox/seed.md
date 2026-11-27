@@ -264,3 +264,6 @@ Correct vessel fill, precision, freshness and native states; verify a branched f
 ## PUSHED main-work/ontology-driven-views 9275ed4b
 - Proof project scan verified. Three screenshots in the Result show 0.26 m and 3.72 m on the 4 m native vessel, pump and valve transitions, and stale age with muted symbols and values. Publisher resumed and proof browser closed.
 - Generator and role tests passed, including a fifth machine on a branch and the vocabulary architecture test. Exact-head run queued on the mini. Stage 3 awaits owner review.
+
+## Stage 3 mini queue update, main-work/ontology-driven-views 9275ed4b
+- The three-member train includes the exact lane revision. Mini fmt, seed ontology, Clippy and architecture passed. The combined run has a failure outside the view changes: `a_package_that_stops_before_answering_says_how_and_why` at `crates/kyubi-source-process/tests/session.rs:335:5`, output `source process connection closed; it said: cannot open C:\u005ccerts\u005cca.pem: access is denied`. The runner isolates failed trains. Waiting for the per-branch result.
