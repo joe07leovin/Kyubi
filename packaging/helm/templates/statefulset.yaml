@@ -19,10 +19,8 @@ spec:
     metadata:
       labels:
         {{- include "kyubi.labels" . | nindent 8 }}
-      {{- if .Values.settings }}
       annotations:
-        kyubi/settings-sha256: {{ printf "%s%v" .Values.settings .Values.settingsFiles | sha256sum }}
-      {{- end }}
+        kyubi/settings-sha256: {{ printf "%s%v%v" .Values.settings .Values.settingsFiles .Values.probes | sha256sum }}
     spec:
       terminationGracePeriodSeconds: {{ .Values.stopSeconds }}
       automountServiceAccountToken: false
@@ -58,6 +56,10 @@ spec:
             - name: KYUBI_CONFIG
               value: {{ printf "%s/kyubi.toml" .Values.places.data | quote }}
           {{- end }}
+            - name: KYUBI_PROBE_SETTINGS
+              value: {{ printf "%s/runtime-probes.toml" .Values.places.settings | quote }}
+            - name: KYUBI_PROBE_SETTINGS_BYTES
+              value: {{ .Values.probes.settingsBytes | quote }}
           {{- with .Values.secretRefs }}
           envFrom:
             {{- range . }}
@@ -65,29 +67,30 @@ spec:
                 name: {{ . }}
             {{- end }}
           {{- end }}
-          livenessProbe: &probe
-            {{- if eq .Values.role "nexo" }}
-            # Nexo answers on its front door; `kyubi status` reads a plant log it does not have.
-            tcpSocket:
-              port: link
-            {{- else }}
+          startupProbe:
             exec:
-              command:
-                - {{ printf "%s/entrypoint.sh" .Values.places.program }}
-                - status
-            {{- end }}
+              command: [{{ printf "%s/kyubi" .Values.places.program | quote }}, "service", "probe", "startup"]
+            periodSeconds: {{ .Values.probes.startupPeriodSeconds }}
+            timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.startupFailureThreshold }}
+          livenessProbe:
+            exec:
+              command: [{{ printf "%s/kyubi" .Values.places.program | quote }}, "service", "probe", "liveness"]
             periodSeconds: {{ .Values.probes.periodSeconds }}
             timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
             failureThreshold: {{ .Values.probes.failureThreshold }}
-          readinessProbe: *probe
+          readinessProbe:
+            exec:
+              command: [{{ printf "%s/kyubi" .Values.places.program | quote }}, "service", "probe", "readiness"]
+            periodSeconds: {{ .Values.probes.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.failureThreshold }}
           volumeMounts:
             - name: data
               mountPath: {{ .Values.places.data }}
-            {{- if .Values.settings }}
             - name: settings
               mountPath: {{ .Values.places.settings }}
               readOnly: true
-            {{- end }}
             - name: tmp
               mountPath: /tmp
           resources:
@@ -95,11 +98,9 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-        {{- if .Values.settings }}
         - name: settings
           configMap:
             name: {{ include "kyubi.name" . }}-settings
-        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

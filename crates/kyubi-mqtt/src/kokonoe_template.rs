@@ -52,6 +52,8 @@ pub struct ModelBinding {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EngineeringKeys {
+    /// Optional UDT property for the ontology role.
+    pub semantic_role: Option<String>,
     /// Unit property.
     pub unit: String,
     /// Low limit property.
@@ -218,6 +220,8 @@ pub enum TemplateError {
 /// One engineering fact set of a member, from its point's mapping.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Engineering {
+    /// Semantic role inherited from the active ontology.
+    pub role: Option<String>,
     /// Unit code.
     pub unit: Option<String>,
     /// Unit display name.
@@ -236,6 +240,7 @@ impl Engineering {
         use kyubi_context::engineering as row;
         let get = |key: &str| fields.get(key).cloned();
         Self {
+            role: get(row::SEMANTIC_ROLE),
             unit: get(row::UNIT_CODE),
             unit_name: get(row::UNIT_NAME),
             low: get(row::RANGE_LOW),
@@ -248,6 +253,7 @@ impl Engineering {
     fn agree(&self, other: &Self) -> Self {
         let pick = |a: &Option<String>, b: &Option<String>| if a == b { a.clone() } else { None };
         Self {
+            role: pick(&self.role, &other.role),
             unit: pick(&self.unit, &other.unit),
             unit_name: pick(&self.unit_name, &other.unit_name),
             low: pick(&self.low, &other.low),
@@ -476,6 +482,38 @@ fn version(members: &BTreeMap<String, MemberDef>) -> String {
         digest.update((name.len() as u64).to_le_bytes());
         digest.update(name.as_bytes());
         digest.update(m.datatype.code().to_le_bytes());
+        if let Some(role) = &m.engineering.role {
+            digest.update((role.len() as u64).to_le_bytes());
+            digest.update(role.as_bytes());
+        }
     }
     kyubi_fs::hex::encode(&digest.finalize()[..8])
+}
+
+#[cfg(test)]
+mod meaning_tests {
+    use super::*;
+    #[test]
+    fn changing_ontology_role_changes_the_udt_definition_version() {
+        let mut fields = BTreeMap::from([(
+            kyubi_context::engineering::SEMANTIC_ROLE.into(),
+            "measure".into(),
+        )]);
+        let definition = |fields: &BTreeMap<String, String>| {
+            let engineering = Engineering::from_row(fields);
+            version(&BTreeMap::from([(
+                "level".into(),
+                MemberDef {
+                    datatype: DataType::Double,
+                    engineering,
+                },
+            )]))
+        };
+        let measured = definition(&fields);
+        fields.insert(
+            kyubi_context::engineering::SEMANTIC_ROLE.into(),
+            "setpoint".into(),
+        );
+        assert_ne!(measured, definition(&fields));
+    }
 }
