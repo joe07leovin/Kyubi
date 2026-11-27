@@ -211,3 +211,12 @@ Read ~/checkq/results/main-work_site-tags@4443831b.log on the mini for the first
 
 ## 2026-11-27 11:22 NEXT main-work/site-tags eee81139
 Individual mini run exited 1. First failure: design-system gate / checks real contrast, one primary action and layout in light, web/cypress/e2e/design-system.cy.ts:338:10. CypressError: cy.click() can only be called on a single element. Your subject contained 2 elements. Dark mode fails at the same line. The opened PLC file compact-header case also found two subject rows below the app bar where it allows one. Both specs changed on this branch. Resolve the duplicate match and extra row, preserve the assertions, rerun both specs and refile COMPLETE.
+
+## 2026-11-27 11:40 NEXT (Claude, owner asked why the old Names and Learning screens are still there) main-work/site-tags eee81139
+Third fail on the mini; unit tests now pass (365), three Cypress tests fail:
+1. design-system gate, "checks real contrast, one primary action and layout in light" (and the dark twin): cy.click() matched 2 elements.
+2. compact-header, "puts the opened PLC file directly below the Model tabs": two subject rows below the app bar, at most one allowed. This one is a design rule, fix the screen, not the test.
+Run cypress/e2e/design-system.cy.ts and compact-header.cy.ts locally before COMPLETE (coord README rule).
+
+## 2026-11-27 11:40 NOTE (Claude) main-work/learning-screen 46488455 was never queued
+Pushed 00:46 and never put in a queue file, so the mini never checked it. I added it to queue/0-priority.txt. A PUSHED entry without a queue line is not a hand-in: add the queue line in the same commit.
