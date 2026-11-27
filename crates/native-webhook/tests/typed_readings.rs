@@ -87,6 +87,28 @@ async fn record(
     }
 }
 
+/// Report the fixture's sockets and aggregate TCP state only on failure.
+#[cfg(target_os = "macos")]
+fn report_socket_state(address: std::net::SocketAddr) {
+    let output = std::process::Command::new("/usr/sbin/netstat")
+        .args(["-an", "-p", "tcp"])
+        .output()
+        .unwrap();
+    let endpoint = format!("{}.{}", address.ip(), address.port());
+    let mut counts = BTreeMap::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        if fields.len() < 6 || !fields[0].starts_with("tcp") {
+            continue;
+        }
+        *counts.entry(fields[5].to_string()).or_insert(0usize) += 1;
+        if fields[3] == endpoint || fields[4] == endpoint {
+            eprintln!("fixture socket: {line}");
+        }
+    }
+    eprintln!("TCP state counts: {counts:?}");
+}
+
 /// The recording (address, quality, sealed payload per line) sealed as the host seals a
 /// source's readings, delivered by the webhook; each body's readable part, in order.
 async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
@@ -159,7 +181,16 @@ async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
     sink.open(log, settings, Vec::new(), credentials)
         .await
         .unwrap();
-    sink.deliver(envelopes).await.unwrap();
+    let expected = envelopes.len();
+    if let Err(error) = sink.deliver(envelopes).await {
+        let received = receiver.bodies.lock().unwrap()[&id].len();
+        #[cfg(target_os = "macos")]
+        report_socket_state(receiver.address);
+        panic!(
+            "delivery to {} route {id} failed after {received}/{expected} bodies (encrypted={encrypted}): {error:?}",
+            receiver.address
+        );
+    }
     let mut out = Vec::new();
     let bodies = receiver.bodies.lock().unwrap().remove(&id).unwrap();
     assert_eq!(bodies.len(), recording.lines().count());
