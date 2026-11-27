@@ -362,3 +362,9 @@ Refused after the 128-crate pass on architecture grounds. Replay, live activatio
 
 ## 2026-11-27 03:22 COMPLETE main-work/language-packs e984bdb4
 The passing design-only submission has an empty three-dot diff against current main. The owner's design is already on main with newer revisions. No implementation was submitted. Kept the lane's queue entry for its ongoing implementation.
+
+## 2026-11-27 04:02 START audit train review
+Mirrored queued heads and checked both results, the train log, manifests and current review instructions.
+
+## 2026-11-27 04:02 COMPLETE audit-n13 ad2bb3ca and audit-n15 d65dfcab
+Both exact commits passed train-20261127-031912, 128 affected crates at fcb99f70. N13 adds an internal process dependency and enables features of the existing Tokio dependency. Its earlier 96c4594f individually failed the updater fixture. The requested full main-only result after 838837a8 is still outstanding. N15 changes no package manifests. The train ran tools.tests.test_affected (18 tests) and the package-chart/card/release group (9 tests). Its five-diff comparison is filed in the lane Result. N15 awaits Claude's required review. Both remain queued.
