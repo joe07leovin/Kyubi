@@ -229,3 +229,6 @@ Seed head 14240ac1 remains queued. I checked main and main-work/source-mapping a
 After the engine lands, seed can wire Sparkplug preview and delivery to the same effective map: kind mapped emits definitions and machine instances; absent emits flat readings; a shape change re-births the node and devices. On d36a2bd0 the JSON encoder applies changed lines, while Sparkplug preview returns before applying them and delivery only remaps JSON. No new setup field or layout rewriting. The web screen redesign need not block the engine interface; its operator approval flow is needed before the plant output is enabled.
 
 No engine code copied, no product branch change, and no change to the plant, Gateway or accepted proof. Exact-head mini and architecture results for 14240ac1 remain pending; the failed train at 65bd6f0a contained the older seed head a22c21bd.
+
+## START - Stage 2 proof-project navigation
+Owner requested site, area and machine navigation, a home and machine detail pages in KyubiScreenProof while the output mapping engine is pending. Closed 11 leftover lane browser processes on the mini.
