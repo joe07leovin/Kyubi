@@ -2,6 +2,36 @@
 
 ## Result on the mini
 
+### Stage 3 · Area process canvas
+
+On the mini, the installed Ignition 8.3.10 Perspective module contains all five native symbol identifiers below. Its Designer includes the pipe drawing tool and the runtime includes coordinate-container pipe configuration. The pack references the components supplied by the Gateway. Inductive Automation licences the runtime and artwork under its [Master Software License Agreement](https://inductiveautomation.com/ignition/license). The proof runs under an evaluation licence. See the [8.3 symbols palette](https://www.docs.inductiveautomation.com/docs/8.3/appendix/components/perspective-components/perspective-symbols-palette) and [coordinate pipes](https://www.docs.inductiveautomation.com/docs/8.3/ignition-modules/perspective/working-with-perspective-components/perspective-pipes).
+
+| Installed component | Animation available | Proof mapping |
+|---|---|---|
+| `ia.symbol.vessel` | Fill, agitator, running/stopped/faulted | Normalise the confirmed level within its engineering range and bind the fill in the vessel. |
+| `ia.symbol.pump` | Running, stopped, faulted | Display flow beside the pump. A confirmed running signal can drive animation. |
+| `ia.symbol.valve` | Open, closed, partially closed and failed transitions | Map the proof Boolean state to open or closed. |
+| `ia.symbol.motor` | Running, stopped, faulted | Use measured shaft speed for motion. |
+| `ia.symbol.sensor` | Running, stopped, faulted | The pack supports a state binding. The fixture contains no standalone sensor. |
+| Coordinate-container pipes | Connection geometry, appearance, width and colour | Draw confirmed feed links as pipes and drive links as thinner couplings. |
+
+Desktop area pages use upstream-first machine order and show linked external machines at area boundaries. Equipment and reading bindings, line styles, spacing and typography are pack settings. Narrow screens use cards. On the mini, a fresh Perspective session opened the Transfer Station area at 1366 × 768. It painted four native equipment symbols and three native pipe segments on first load. Its pipe mask measured 869 × 225.5 pixels. The two captures below used the running synthetic proof publisher and the same viewport, 10.003 seconds apart.
+
+| Confirmed signal | First capture | Second capture |
+|---|---:|---:|
+| Pump Drive speed | 11.999 rpm | 10.947 rpm |
+| Transfer Pump flow | 7.999 L/s | 7.298 L/s |
+| Tank Inlet Valve state | Closed | Open |
+| Balance Tank level | 4.000 m | 3.649 m |
+
+![Transfer Station process canvas at the first reading](ontology-driven-views-proof/canvas-a.png)
+
+![Transfer Station process canvas ten seconds later](ontology-driven-views-proof/canvas-b.png)
+
+The 760-pixel-wide area route displayed the four live cards. On desktop the menu opened Balance Tank detail with its single filled vessel, trend caption and linked inlet valve. The area and detail routes have separate generated primary resources so that a machine selection can be discarded on the return trip. Zero lane-owned headless browser processes remained after capture.
+
+Hardcoding: architecture test passed at `06d6f65b`; new pack keys include `process_areas`, `grid`, the kind-to-component and component-to-property maps, `animation`, `connections`, and canvas dimensions and typography. The current generator's pack tests verify emitted area structure, equipment ordering and vessel bindings. The mini's cached renderer predates the area projection, so staging materialised the synthetic area's coordinates from its four confirmed machine paths and three relations before rendering. The full exact-head affected check is queued separately.
+
 ### Stage 2 review · KyubiScreenProof
 
 The site-project pack now uses Perspective Menu Tree. The site's optional `display-names.json` beside `channels.toml` maps a site ID or hierarchy path to its operator-facing label. Routes and MQTT device IDs still use the original model identities. The [proof model's names](ontology-driven-views-proof/display-names.json) identify Water Demonstration Works, its Transfer Station, and four machines.
