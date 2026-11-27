@@ -323,3 +323,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-27 START main-work/webhook-birth-race 418f2863 — candidate proof
 - Set the fixture listener to bind without address reuse. Removed the temporary HTTP diagnostics. The diff from main is confined to the typed-reading test file. Same 50-round proof queued; local all-target checks are still running.
+
+## 2026-11-27 START main-work/webhook-birth-race f3474647 — isolate concurrent bind
+- AFFECTED RUN FAILED: base origin/main, 1 crates, head 418f2863
+- Exclusive binding alone failed on round 42/50 in with_encryption_at_rest_the_webhook_still_carries_values. macOS errno 49 now came directly from bind(127.0.0.1:0) at typed_readings.rs:30, before starting the HTTP receiver. Windows passed including 50 rounds.
+- f3474647 serializes only port allocation through listen; HTTP traffic and assertions remain concurrent. Queued for the same 50-round proof.
