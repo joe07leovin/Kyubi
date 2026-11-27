@@ -313,3 +313,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## 2026-11-27 START main-work/webhook-birth-race
 - Investigating both Protocol failures on main, with the original log retained. Proof target is 50 mini rounds with no retries.
+
+## 2026-11-27 START main-work/webhook-birth-race fbedd786 — diagnostic run
+- Queued 50 fresh processes running the three original cases concurrently. Stops on the first failed round and records whether the HTTP request failed in transport or received a refusal. Original timeout and delivery path retained. Cause and fix still open.
