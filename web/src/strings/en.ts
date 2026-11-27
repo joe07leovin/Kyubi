@@ -727,6 +727,7 @@ export const en = {
     search: (n: number) => `Search ${count(n)}`, searchLabel: (direction: 'in' | 'out') => (direction === 'in' ? 'Search the adapters that read' : 'Search the adapters that send'),
     adapters: (direction: 'in' | 'out', n: number) => `${direction === 'in' ? 'Adapters' : 'Output adapters'} · ${count(n)}`,
     noMatch: 'No adapter matches.',
+    howToInstall: 'How to install', availableVersion: (v: string) => `v${v} · available to install`,
     pkgVersion: (v: string) => `v${v} · installed`,
     edit: 'Edit', editOf: (id: string) => `Edit ${id}`, settingUp: 'setting up', isNew: 'new',
     conflictOn: (field: string) => `${field} was changed by someone else while you were editing it. Choose which to keep.`,
