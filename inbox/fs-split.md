@@ -458,3 +458,6 @@ The working copy now loads optional permanent IDs, checks ownership across layer
 ## COMPLETE main-work/language-packs 9e9b1992 (individual mini receipt)
 AFFECTED RUN PASSED: base origin/main, 0 crates, head 9e9b1992
 The individual run exited 0 and passed seed-ontology. The unpublished runtime lookup has a separate local Rust gate pending.
+
+## COMPLETE main-work/language-packs 1b6d6800 (core dictionary ID lookup)
+Queued on the mini. All 285 published IDs resolve to their existing name or unit code and back. The Windows dictionary tests also loaded a pack with every numeric ID removed and rejected a number shared by two terms. Formatting, Clippy, the kyubi-context library and integration tests, 59 architecture tests, ten importer tests and four sector-pack tests passed. Merged origin/main through 75aa6c0c before handoff. English language-file extraction and glossary review remain open.
