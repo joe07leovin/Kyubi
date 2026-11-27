@@ -355,3 +355,7 @@ Splitting the shared Finding contract from readers and consumers on current main
 
 ## PUSHED main-work/findings-contract a3ff5b4e
 Adapters can integrate against this branch now. Finding has optional item, other_item, status, frame and position, serde defaults, and versioned sealed-record decoding. Source points, extents and frame bounds use signed whole thousandths. Existing readers only initialize new fields to None. Test covers legacy evidence, missing JSON fields and a full binary round trip. Shared local Cargo slot currently belongs to WAL Clippy. Mini queue and COMPLETE follow local checks.
+
+## COMPLETE main-work/findings-contract 41ead11f
+The five optional fields are published for adapters. JSON defaults and the sealed record codec preserve earlier evidence. Signed coordinates use thousandths of the source unit; absent geometry costs only two optional pointers per finding. The contract test covers legacy evidence bytes, missing JSON fields, source status independent of confidence, and a full round trip with negative coordinates.
+Current origin/main cee210c5 is included. Formatting for kyubi-documents and all-target Clippy passed. Document tests: 49 passed; architecture: 59 passed. Queued on the mini. The native DEXPI viewer proof belongs to the separate published checkpoint adfa0a23.
