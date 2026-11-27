@@ -176,3 +176,6 @@ Engine 1d66220f is queued after merging updated main before COMPLETE. On the pre
 
 ## 2026-11-27 17:29 START main-work/drawing-reader
 Taking drawing-reader against the shared findings contract. Reviewer reports engine a4e2533e passed on the mini (129 crates) and owns proof/merge 193dc97a. Holding the engine branch. On the separate 1d66220f merge, local Clippy and lint passed; catalogue render took 402 ms against 300 ms and the hostile real-door test failed at front_door_tests.rs:1297 (413, empty response body).
+
+## 2026-11-27 17:54 COMPLETE main-work/output-mapping-engine 193dc97a
+Reviewer merged the tested combined commit into main; the mini passed 129 crates. Engine queue entry already removed. Drawing-reader now includes current main and matching plain and compressed synthetic 12-cell fixtures; verified raw DEFLATE, URI decoding and XML equivalence. Seed owns the pending Finding contract.
