@@ -284,3 +284,6 @@ Reproduce the four-machine screen on a second SCADA with pack data and a differe
 
 ## START main-work/second-scada — resolved publication path and FUXA proof
 Resuming the approved generic field and two-template regression on the existing branch. The DEXPI document proposals and geometry require separate model and UI changes beyond this branch's one approved Rust change. Queued next, including the 13:10 additions, subject to checking lane ownership at pickup.
+
+## PUSHED main-work/second-scada 8535f5b6
+- Added the schema-resolved publication path and checked the two-template regression. The new pack emits SVG process areas, JSON model data and the native FUXA project database import. The preflight client connected over native MQTT JSON; verifying final rendering and screenshots. Exact-head affected queued on the mini.
