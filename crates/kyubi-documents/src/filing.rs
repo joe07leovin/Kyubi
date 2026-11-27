@@ -14,6 +14,9 @@ use std::collections::BTreeSet;
 pub fn guess_kind(name: &str, bytes: &[u8]) -> Option<Kind> {
     let lower = name.to_ascii_lowercase();
     let head = &bytes[..bytes.len().min(64)];
+    if lower.ends_with(".drawio") || lower.ends_with(".svg") {
+        return Some(Kind::Drawing);
+    }
     let pdf = head.starts_with(b"%PDF") || lower.ends_with(".pdf");
     if crate::plc::is_program(name, bytes) {
         return Some(Kind::Plc);

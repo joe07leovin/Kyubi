@@ -104,7 +104,7 @@ reason = "Runtime settings and fixtures consumed by these engines."
 crates = ["kyubi-adapter-contract", "kyubi-config"]
 
 [[inputs]]
-paths = ["config/documents.toml"]
+paths = ["config/documents.toml", "config/drawing-profile.toml"]
 reason = "Runtime settings and fixtures consumed by these engines."
 crates = ["kyubi-documents", "kyubi-role-screen"]
 

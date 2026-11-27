@@ -38,6 +38,8 @@ pub use side::{Budget, Documents, Look, RegisterProposal};
 pub enum Kind {
     /// DEXPI (Proteus) XML: equipment, instruments and connections.
     Dexpi,
+    /// A graph drawing or companion SVG.
+    Drawing,
     /// A datasheet or manual as PDF.
     Datasheet,
     /// Notes or a logbook as text.
@@ -57,6 +59,7 @@ impl Kind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Dexpi => "dexpi",
+            Self::Drawing => "drawing",
             Self::Datasheet => "datasheet",
             Self::Logbook => "logbook",
             Self::Pid => "pid",
@@ -70,6 +73,7 @@ impl Kind {
     pub fn parse(word: &str) -> Option<Self> {
         Some(match word {
             "dexpi" => Self::Dexpi,
+            "drawing" => Self::Drawing,
             "datasheet" => Self::Datasheet,
             "logbook" => Self::Logbook,
             "pid" => Self::Pid,
@@ -627,6 +631,7 @@ pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refus
     }
     let (pages, findings) = match kind {
         Kind::Dexpi => (1, dexpi::read(bytes, settings)?),
+        Kind::Drawing => drawing::read(bytes, settings)?,
         Kind::Datasheet => {
             let pages = pdf::pages(bytes, settings)?;
             let mut findings = datasheet::rules(&pages);

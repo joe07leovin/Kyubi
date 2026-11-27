@@ -13,16 +13,28 @@ use std::{
 /// # Errors
 /// Refuses malformed pages and drawings exceeding the site's document, stream or XML bounds.
 pub fn graph_pages(bytes: &[u8], settings: &Settings) -> Result<Vec<xml::Node>, Refused> {
+    let limits = xml_limits(settings)?;
+    let text = std::str::from_utf8(bytes).map_err(|_| refused("drawing is not UTF-8"))?;
+    let root = parse(text, limits)?;
+    pages_from_root(root, settings, limits)
+}
+
+fn xml_limits(settings: &Settings) -> Result<Limits, Refused> {
     let nonzero = |n| NonZeroUsize::new(n).ok_or_else(|| refused("drawing XML budget is zero"));
-    let mut limits = Limits {
+    Ok(Limits {
         document_bytes: nonzero(settings.document_bytes)?,
         rows: nonzero(settings.findings)?,
         xml_depth: nonzero(settings.xml_depth)?,
         xml_nodes: nonzero(settings.xml_nodes)?,
         runtime_threads: NonZeroUsize::MIN,
-    };
-    let text = std::str::from_utf8(bytes).map_err(|_| refused("drawing is not UTF-8"))?;
-    let root = parse(text, limits)?;
+    })
+}
+
+fn pages_from_root(
+    root: xml::Node,
+    settings: &Settings,
+    mut limits: Limits,
+) -> Result<Vec<xml::Node>, Refused> {
     if root.local() == "mxGraphModel" {
         validate_graph(&root)?;
         return Ok(vec![root]);
@@ -41,7 +53,8 @@ pub fn graph_pages(bytes: &[u8], settings: &Settings) -> Result<Vec<xml::Node>, 
             return Err(refused("expected a diagram page"));
         }
         let graph = if page.children.is_empty() {
-            limits.xml_nodes = nonzero(nodes_left)?;
+            limits.xml_nodes = NonZeroUsize::new(nodes_left)
+                .ok_or_else(|| refused("drawing node budget exhausted"))?;
             let (graph, size) = compressed_page(&page.text, settings, limits, bytes_left)?;
             bytes_left -= size;
             nodes_left -= node_count(&graph);
@@ -249,3 +262,6 @@ mod tests {
         assert!(failure.0.contains("Budget"), "{}", failure.0);
     }
 }
+
+mod findings;
+pub use findings::{Profile, read};
