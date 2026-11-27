@@ -227,3 +227,8 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN FAILED: base origin/main, 129 crates, head 65bd6f0a
 - nothing_runs_from_a_repo_file_without_a_local_approval panicked at crates/kyubi-connectors/tests/architecture.rs:3141:5. Hashi live evaluation reads a promotion file directly. Reworking activation around an approved local rule-book version. Keep the architecture check and reader restriction intact.
 - no_text_is_double_encoded panicked at crates/kyubi-connectors/tests/architecture.rs:3187:5, naming kyubi-role-screen/src/front_door_setup.rs outside the Hashi diff. The supplier pickup regression passed. Hold 46ca4bf4.
+
+## 2026-11-27 PUSHED main-work/hashi-cross-site-rule 90897484
+- Hashi reads the exact active, locally approved rule-book version. Signed imports propose a waiting version. The central role no longer reads repository definitions. The architecture restriction is unchanged.
+- Merged main e922d460. Windows scoped formatting and all-target Clippy passed for the three changed crates. Running their Windows tests and the architecture suite per the 00:20 NEXT before COMPLETE. The branch is already listed in the mini queue.
+- The previous individual run of 46ca4bf4 returned AFFECTED RUN FAILED: base origin/main, 128 crates, head 9bad5729. Besides the approval guard at architecture.rs:3140:5, opcua::transport::tests::every_failure_is_named panicked at transport.rs:223:48 when the test connection unexpectedly succeeded.
