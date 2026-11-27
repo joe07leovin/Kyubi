@@ -2,6 +2,22 @@
 
 ## Result on the mini
 
+### Stage 3 review after the scan
+
+The same live Perspective session in KyubiScreenProof showed the following on the area canvas. The captures were taken ten seconds apart with a 0–4 m level range. The native vessel's liquid spans its 67 px interior width. Its visible height grew from about 7 px to 96 px. The synthetic publisher supplied a separate pump running Boolean and valve state.
+
+| Capture | Tank level and fill | Transfer pump | Inlet valve |
+|---|---|---|---|
+| [Low level](ontology-driven-views-proof/redo-level-a.png) | 0.26 m, 6.5% | 7.9 L/s, stopped | Closed |
+| [High level](ontology-driven-views-proof/redo-level-b.png) | 3.72 m, 93% | 7.1 L/s, running | Open |
+| [Publisher paused](ontology-driven-views-proof/redo-level-stale.png) | Last value 3.72 m, 20 s old | Flow 20 s old, run feedback 22 s old | Open feedback 22 s old |
+
+The browser reported native pump and valve state classes changing from stopped/closed to running/open. After pausing the synthetic publisher, its sequence stayed at 836. At the 15 s freshness threshold the canvas marks readings stale. At capture all four symbols and five readouts had opacity 0.45. After resuming the publisher its sequence reached 851 and numeric readings updated. State feedback retains its own timestamp. Zero lane browser processes remained.
+
+The fifth-machine regression models one drive, one pump, two tanks fed by the pump and a downstream valve. The generator orders machines by their links, resolves equal choices by identity, and assigns each a column from the pack grid. Adjacent links run straight. A link spanning a column takes the overhead route. Reversing input order produces the same layout.
+
+Hardcoding: architecture test passed at `2caa755a` (`generator_source_has_no_pack_vocabulary_literals`). Native appearance, precision by meaning and unit, stale threshold and muted opacity live in the Perspective pack. The live project used the mini's cached renderer with the area projection and typed template values materialised for compatibility. The branch generator was checked independently by its pack tests. The exact-head mini result is recorded on coord.
+
 ### Stage 3 · Area process canvas
 
 On the mini, the installed Ignition 8.3.10 Perspective module contains all five native symbol identifiers below. Its Designer includes the pipe drawing tool and the runtime includes coordinate-container pipe configuration. The pack references the components supplied by the Gateway. Inductive Automation licences the runtime and artwork under its [Master Software License Agreement](https://inductiveautomation.com/ignition/license). The proof runs under an evaluation licence. See the [8.3 symbols palette](https://www.docs.inductiveautomation.com/docs/8.3/appendix/components/perspective-components/perspective-symbols-palette) and [coordinate pipes](https://www.docs.inductiveautomation.com/docs/8.3/ignition-modules/perspective/working-with-perspective-components/perspective-pipes).
