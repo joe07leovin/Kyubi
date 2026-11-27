@@ -76,9 +76,10 @@ fn signed(site: &Site, version: &str, healthy: bool) -> tempfile::TempDir {
     let status = if healthy {
         // POSIX shell only: `date +%N` is GNU (macOS prints "N"). The status is dated the last
         // millisecond of the second it is written in, never before the switch it follows.
-        "printf '{\"phase\":\"running\",\"at_ms\":%s,\"instance\":424242}' \"$(( $(date +%s) * 1000 + 999 ))\"; exit 0"
+        // Pad the valid JSON beyond the pipe capacity to exercise concurrent draining.
+        "printf '%*s' 2097152 ''; printf '{\"phase\":\"running\",\"at_ms\":%s,\"instance\":424242}' \"$(( $(date +%s) * 1000 + 999 ))\"; exit 0".to_owned()
     } else {
-        "exit 1"
+        "exit 1".into()
     };
     let script =
         format!("#!/bin/sh\nif [ \"$1\" = status ]; then {status}; fi\necho \"ran {version}\"\n");

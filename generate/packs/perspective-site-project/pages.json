@@ -1,0 +1,7 @@
+{
+  "pages": {
+    "/": {"viewPath": "sitePage"},
+    "/areas/:area": {"viewPath": "siteArea"},
+    "/machines/:device": {"viewPath": "siteMachine"}
+  }
+}

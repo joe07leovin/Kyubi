@@ -10,6 +10,8 @@ use crate::mapping_schema::col;
 /// One equipment class or signal property of ONT-001.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Term {
+    /// Confirmed semantic role used by UDTs and faceplates.
+    pub semantic_role: Option<String>,
     /// The stored value (`tank`, `temperature`).
     pub name: String,
     /// Other ways a plant writes it: matched whole, ignoring case (`temp`, `tk`, `running`).
@@ -59,6 +61,7 @@ impl Term {
     /// A term with no synonyms, no ISA letter and no rule fields.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
+            semantic_role: None,
             name: name.into(),
             synonyms: Vec::new(),
             isa_letter: None,
