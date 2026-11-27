@@ -59,11 +59,10 @@ describe('Review 3', () => {
     const total = 2000;
     const limit = 100;
     const row = contract.tag_pattern.rows.items[0];
-    if (!row) { throw new Error('Missing example tag'); }
     cy.intercept('POST', '/v1/look', (request) => {
-      const query = request.body as { operation?: string; after?: string | null };
-      if (query.operation !== 'tag_pattern') { return; }
-      const offset = Number(query.after ?? 0);
+      const query: unknown = request.body;
+      if (typeof query !== 'object' || query === null || !('operation' in query) || query.operation !== 'tag_pattern') { return; }
+      const offset = Number('after' in query ? query.after : 0);
       const items = Array.from({ length: limit }, (_, i) => {
         const name = 'TT' + String(offset + i).padStart(4, '0');
         return { ...row, name, tag: { ...row.tag, address: name } };
