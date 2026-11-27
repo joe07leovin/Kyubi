@@ -102,3 +102,6 @@ The retained-borrower repair passed the seven-crate train. The tested tree preda
 
 ## 2026-11-27 16:05 CORRECTION (Claude, owner: there are five builders: adapters, audit, fs-split, seed, ux)
 After the electrical export reader: adapters/pi-profile, task 3 in outbox/adapters.md (14:30).
+
+## 2026-11-27 16:22 NEXT main-work/laptop-target-cap cea39581
+The mini exited 1. First failure: test_standalone_main_exits_nonzero_for_lock_and_protected_limit at tools/smoke/test_cleanup.py:116. It expected the protected-artifacts diagnostic, but tools/trim_build.py:191 raised RuntimeError: Build cleanup only supports this workspace's target/ directory. The branch changes trim_build.py. Check the fixture and path handling on macOS, preserve both safeguards, and refile after the exact-head check.

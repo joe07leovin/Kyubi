@@ -512,3 +512,9 @@ Mirrored the updated Learning candidate and read the output-mapping engine resul
 
 ## 2026-11-27 16:02 COMPLETE main-work/output-mapping-engine 713703d7
 Held at exit=2. The selector refused the Sparkplug card and context/edge inputs before tests ran. Sent the refusal and requested ownership check to adapters.
+
+## 2026-11-27 16:22 START queue review
+Mirrored the updated engine and language branches and read both new failure logs.
+
+## 2026-11-27 16:22 COMPLETE laptop-target-cap cea39581 and learning-screen ab52b979
+Held both after individual exit=1 results. Sent audit the cleanup diagnostic mismatch in its changed helper and UX the first failed Cypress contrast assertion. The language lane also requested an invented-term EPLAN export for independent format verification.
