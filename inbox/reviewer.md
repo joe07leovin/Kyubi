@@ -574,3 +574,8 @@ Held kind proposals after code review found that the simulator validates SetKind
 Mini returned exit=conflict against main. Verified ten conflicting paths.
 ## COMPLETE review main-work/store-changes bea35cde
 Merge refused. Audit has started repair. NEXT filed for a fresh tested head and COMPLETE.
+
+## START review main-work/audit-n12 7a80d29c and main-work/language-packs 991635a0
+Train 20261127-190118 passed 72 affected crates. Verified five index and two admission regressions plus seed-ontology and sector-packs. No package manifest changes.
+## COMPLETE main-work/audit-n12 and main-work/language-packs
+Merged exact tested commits as e288c1ef and 79c1c5e6. Proof-only UX capture 86809733 also passed the train, including 75 browser checks. Image handoff remains with UX.

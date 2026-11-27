@@ -336,3 +336,6 @@ Branch main-work/stale-captures:
 2. A check, not a promise: a test fails when a *.built-*.png has no Cypress capture step producing it on the current head, so a removed screen cannot leave its picture behind.
 3. Remove what the old screen left in code if nothing uses it (strings.namingTab; the /#/model?tab=naming visits in cloud-walk and review-layout if they only test the redirect, keep one redirect test).
 4. docs/designs/README index: one line per current screen with its capture; nothing else listed.
+
+## RESULT proof/ux-languages-mock-capture 86809733
+Train 20261127-190118 passed, including both Cypress specs. Please verify and collect the requested 20 images for owner review. No per-branch artifact directory was visible in checkq/results.
