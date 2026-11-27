@@ -1,7 +1,7 @@
 import contract from '../../src/api/contract.json';
 import { machines, ruleDetail, ruleList } from '../../src/test/samples';
 import { en } from '../../src/strings/en';
-import { login, reviewClock } from '../support/disposable';
+import { login, reviewClock, toSources } from '../support/disposable';
 
 const cases = [
   ['home', '/', '[data-flow-node]'],
@@ -54,7 +54,53 @@ describe('Shared compact header', () => {
       }
       login('/#' + route);
       cy.get(ready).first().should('be.visible');
+
+      if (name === 'learning') {
+        cy.get('.learning-detail tbody tr').each(($row) => {
+          const cells = $row.find('td');
+          expect(cells.eq(1).text()).to.match(/^(Stopped|Running)$/);
+          for (const index of [2, 3]) { expect(cells.eq(index).text()).to.match(/ (Hz|A)$/); }
+          expect(cells.eq(4).text()).to.match(/ readings?$/);
+        });
+      }
       capture(name);
+      if (name === 'learning') {
+        cy.contains('button', en.learning.outsideOf(3)).click();
+        cy.get(`section[aria-label="${en.learning.outsideTitle}"] li`).should('have.length', 3);
+        capture('learning-outside');
+      }
+    });
+  }
+  for (const state of ['found', 'refused'] as const) {
+    it(`shows a source connection that is ${state}`, () => {
+      toSources();
+      cy.get('.adapter-grid .pkg-act button').first().click();
+      const form = `[role="group"][aria-label="${en.setup.newSource}"]`;
+      if (state === 'refused') {
+        cy.contains(form + ' label', /^Address/u).then(($label) => {
+          const details = $label.closest('details:not([open])');
+          if (details.length) { cy.wrap(details).children('summary').click(); }
+          cy.get('#' + String($label.attr('for'))).clear().type('192.0.2.1');
+        });
+      }
+      cy.contains(form + ' button', /^Connect$/u).click();
+      if (state === 'found') {
+        cy.get('.points tbody input[type=checkbox]').first().check();
+        cy.contains(en.setup.sourceSelection(1, 1)).should('be.visible');
+        cy.get('.points table').scrollIntoView({ offset: { top: -80, left: 0 } });
+        cy.get('.points table').within(() => {
+          cy.get('th[scope=col]').each(($header, index) => {
+            if ([en.setup.pointColumns.name, en.setup.pointColumns.place].some((name) => name === $header.text().trim())) {
+              cy.get('tbody tr').find(`td:nth-child(${String(index + 1)})`).should(($cells) => {
+                expect($cells.toArray().some((cell) => cell.textContent.trim())).to.equal(true);
+              });
+            }
+          });
+        });
+      } else {
+        cy.contains('.field-problem', en.setup.sourceUnchanged).scrollIntoView().should('contain.text', 'refused. Nothing');
+      }
+      cy.screenshot(`source-connect.built-${state}-1366x768-light`, { capture: 'viewport', overwrite: true });
     });
   }
   for (const theme of ['light', 'dark']) {

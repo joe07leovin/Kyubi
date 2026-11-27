@@ -347,6 +347,7 @@ struct Prepared {
     unsure: Vec<usize>,
     look_alikes: HashMap<(String, Vec<String>), Vec<usize>>,
     problems: HashMap<usize, Vec<String>>,
+    missing: HashMap<usize, Vec<String>>,
     columns: Vec<api::ColumnView>,
     tree: HashMap<Option<api::Name>, Vec<api::PlantNode>>,
     unmapped: api::Unmapped,
@@ -462,12 +463,29 @@ fn prepare(
     let configured = kyubi_base::mapping_import::configured_channels(&channels, demo)?;
     // Each unsure row as if answered Yes alone: what would the import's check still refuse?
     let mut problems = HashMap::new();
+    let mut missing = HashMap::new();
     for &i in &unsure {
         let mut row = rows[i].clone();
         row.status = MappingStatus::Confirmed.as_str().to_owned();
         if let Err(found) =
             kyubi_context::context_mapping::check(&channels.context, &configured, &[row])
         {
+            missing.insert(
+                i,
+                found
+                    .iter()
+                    .filter_map(|problem| {
+                        use kyubi_context::MappingProblemKind as K;
+                        match &problem.kind {
+                            K::Empty { field } => Some(schema.label(field).to_owned()),
+                            K::Context { field, reason } if reason.contains("required") => {
+                                Some(schema.label(field).to_owned())
+                            }
+                            _ => None,
+                        }
+                    })
+                    .collect(),
+            );
             problems.insert(
                 i,
                 found
@@ -523,6 +541,7 @@ fn prepare(
         unsure,
         look_alikes,
         problems,
+        missing,
         columns,
         tree,
         unmapped: api::Unmapped {
@@ -2073,6 +2092,7 @@ impl Ports {
                 .iter()
                 .take(limit.get())
                 .map(|&(i, size)| api::UnknownName {
+                    missing: p.missing.get(&i).cloned().unwrap_or_default(),
                     tag: api::TagRef {
                         device: p.rows[i].device.clone(),
                         address: p.rows[i].address.clone(),

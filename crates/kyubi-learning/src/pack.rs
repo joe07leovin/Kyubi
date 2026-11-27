@@ -32,6 +32,8 @@ pub struct Settings {
     pub state_above: Option<f64>,
     /// Most operating states kept per input.
     pub max_states: usize,
+    /// Recent out-of-band readings retained per pack.
+    pub outside_preview: usize,
     /// Bins of the binned curve shown on screen.
     pub bins: usize,
     /// R² the quadratic must add over the straight line to be kept.
@@ -65,6 +67,7 @@ impl Default for Settings {
             warm_up: 100,
             state_above: None,
             max_states: 8,
+            outside_preview: 32,
             bins: 20,
             quadratic_gain: 0.02,
             pair_ms: 5_000,
@@ -98,6 +101,9 @@ pub struct Pack {
     /// The word whose value says the operating state (normal ranges).
     #[serde(default)]
     pub state: Option<String>,
+    /// Operator labels indexed by nonnegative operating state.
+    #[serde(default)]
+    pub state_labels: Vec<String>,
     /// The word a model or curve predicts.
     #[serde(default)]
     pub target: Option<String>,

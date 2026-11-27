@@ -263,7 +263,7 @@ describe('design-system gate', () => {
         cy.get('html').should('have.attr', 'data-theme', theme);
         cy.get('section[aria-label="pumping-a1.dexpi.xml"]').should('be.visible');
         cy.contains(en.documents.unchanged).should('be.visible');
-        cy.contains('button', en.documents.upload).should('be.visible');
+        cy.contains('button', en.r2.addDrawing).should('be.visible');
         cy.contains(en.documents.filesTo(['kind:dexpi', 'area:Pumping station'])).should('exist');
         cy.get('#documents-find').type('high temperature alarm{enter}');
         cy.contains(en.documents.passage('p101-datasheet.pdf', 2)).should('be.visible');
@@ -390,7 +390,7 @@ describe('design-system gate', () => {
         cy.get('h1').should('be.visible');
         cy.contains('.brand-line', en.shell.brand).should('be.visible');
         logo(theme);
-        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        cy.get('main').find('.btn:visible').should('have.length', 1);
         contrast();
         for (const viewport of [[1280, 720], [1366, 768]] as const) {
           cy.viewport(viewport[0], viewport[1]);
@@ -490,7 +490,7 @@ describe('design-system gate', () => {
       cy.contains('aside', 'Owner: operator');
       for (const viewport of [[1280, 720], [1366, 768]] as const) {
         cy.viewport(viewport[0], viewport[1]);
-        cy.get('main .btn').filter(':visible').should('have.length', 1);
+        cy.get('main').find('.btn:visible').should('have.length', 1);
         contrast();
         cy.document().then((doc) => {
           expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);

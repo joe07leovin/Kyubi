@@ -26,11 +26,11 @@ export function LearningScreen() {
   const [filter, setFilter] = useUrlState('filter', 'all');
   const [picked, setPicked] = useUrlState('pack');
   return <>
-    <ScreenHeader title={t.title} actions={<a className="btn" data-primary href="#/learning/teach">{t.teach}</a>} />
+    <ScreenHeader title={t.title} />
     <Show state={state}>
       {(view) => {
         if (view.packs.length === 0) {
-          return <EmptyState text={t.none} />;
+          return <div className="detail-head"><EmptyState text={t.none} /><a className="btn" data-primary href="#/learning/teach">{t.teach}</a></div>;
         }
         const count = (f: Filter) => view.packs.filter((p) => f === 'all' || packState(p) === f).length;
         const chosenFilter = FILTERS.find((f) => f === filter) ?? 'all';
@@ -45,7 +45,7 @@ export function LearningScreen() {
         return <>
           <TabPanel placement="page" label={t.filters} tabs={tabs.filter((x) => x.id === 'all' || (x.count ?? 0) > 0)} selected={chosenFilter} onSelect={setFilter}>
           <div className="rules-split">
-            <ul className="plain rule-list" aria-label={t.list}>
+            <ul className="plain rule-list learning-list" aria-label={t.list}>
               {shown.map((pack) => (
                 <li key={pack.id}>
                   <button type="button" className="rule-row" aria-pressed={chosen?.id === pack.id} onClick={() => { setPicked(pack.id); }}>
@@ -73,6 +73,9 @@ function StateWord({ state }: { readonly state: PackState }) {
 function Pack({ view, pack }: { readonly view: LearningView; readonly pack: LearningPackView }) {
   const decide = useLearningChange();
   const model = isModel(pack);
+  const [outside, setOutside] = useUrlState('outside');
+  const evidence = pack.ranges.flatMap((range) => (range.display?.outside ?? []).map((sample) => ({ range, sample })))
+    .sort((a, b) => b.sample.seq - a.sample.seq);
   return (
     <section className="rule-detail learning-detail" aria-label={pack.label}>
       <div className="detail-head">
@@ -80,10 +83,17 @@ function Pack({ view, pack }: { readonly view: LearningView; readonly pack: Lear
           <p className="caption">{t.head(t.kinds[pack.kind])}</p>
           <h2 className="detail-name">{pack.label}</h2>
         </div>
-        {model ? <div className="acts"><button type="button" className="btn-2" disabled={decide.busy} onClick={() => { decide.run(view.view, 'pack', pack.id, { change: 'train' }); }}>{t.train}</button></div> : null}
+        <div className="acts"><a className="btn" data-primary href="#/learning/teach">{t.teach}</a>{model ? <button type="button" className="btn-2" disabled={decide.busy} onClick={() => { decide.run(view.view, 'pack', pack.id, { change: 'train' }); }}>{t.train}</button> : null}</div>
       </div>
       <Said decide={decide} done={t.trained} />
       <p className="help">{pack.description}</p>
+      {outside === pack.id && evidence.length > 0 ? <section aria-label={t.outsideTitle}>
+        <h3>{t.outsideTitle}</h3><p className="help">{t.outsideRecent(evidence.length, pack.outside)}</p>
+        <ul className="plain facts-list">{evidence.map(({ range, sample }) => <li key={sample.seq} className="line">
+          <time dateTime={new Date(sample.at_ms).toISOString()}>{new Date(sample.at_ms).toLocaleString()}</time>
+          <span className="line">{en.list([range.input, range.display?.state_label ?? t.unlabelledState, range.display?.unit ? en.figure(sample.value) + ' ' + range.display.unit : t.noRangeUnit])}</span>
+        </li>)}</ul>
+      </section> : null}
       <div className="cols2">
         <section aria-label={t.learnsFrom}>
           <h3 className="caption">{t.learnsFrom}</h3>
@@ -95,7 +105,7 @@ function Pack({ view, pack }: { readonly view: LearningView; readonly pack: Lear
           ]} />
           {pack.kind === 'normal-range' ? <>
             <h3 className="caption">{t.checked}</h3>
-            <DetailList rows={[{ label: t.outside, value: <span className="num">{t.outsideOf(pack.outside)}</span> }]} />
+            <DetailList rows={[{ label: t.outside, value: evidence.length > 0 ? <button type="button" className="linkish" aria-expanded={outside === pack.id} onClick={() => { setOutside(outside === pack.id ? '' : pack.id); }}>{t.outsideOf(pack.outside)}</button> : <span className="num">{t.outsideOf(pack.outside)}</span> }]} />
           </> : null}
         </section>
         {/* The right column holds what this pack shows beside its inputs: model versions, the
@@ -119,10 +129,10 @@ function Ranges({ pack }: { readonly pack: LearningPackView }) {
         rowKey={(r) => `${r.input}:${String(r.state)}`}
         columns={[
           { key: 'input', header: t.rangeColumns.input, cell: (r) => r.input },
-          { key: 'state', header: t.rangeColumns.state, cell: (r) => t.stateWord(r.state) },
-          { key: 'mean', header: t.rangeColumns.mean, cell: (r) => t.meanSpread(r.mean, r.spread), align: 'end' },
-          { key: 'band', header: t.rangeColumns.band, cell: (r) => t.band(r.low, r.high), align: 'end' },
-          { key: 'n', header: t.rangeColumns.readings, cell: (r) => en.count(r.count), align: 'end' },
+          { key: 'state', header: t.rangeColumns.state, cell: (r) => r.display?.state_label ?? t.unlabelledState },
+          { key: 'mean', header: t.rangeColumns.mean, cell: (r) => r.display?.unit ? t.meanSpread(r.mean, r.spread) + ' ' + r.display.unit : t.noRangeUnit, align: 'end' },
+          { key: 'band', header: t.observed, cell: (r) => r.display?.unit ? t.band(r.low, r.high) + ' ' + r.display.unit : t.noRangeUnit, align: 'end' },
+          { key: 'n', header: t.rangeColumns.readings, cell: (r) => t.readingsOf(r.count), align: 'end' },
         ]}
       />
     )}

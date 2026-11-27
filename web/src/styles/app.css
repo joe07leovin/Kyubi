@@ -897,7 +897,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .pkg-text, .choice-detail, .detail-name, .fixed-value, .facts dd, .facts dt { overflow-wrap: anywhere; min-width: 0; }
 .crumb li { overflow-wrap: anywhere; }
 /* Site tabs (v27): a count beside a tab, a part not in this version shown once and marked soon. */
-.tab-count { margin-inline-start: var(--space-1); font: var(--type-caption); color: var(--blued); }
+.tab-count { margin-inline-start: var(--space-1); font: var(--type-caption); color: var(--fg-2); }
 .view-tabs .tab-soon { cursor: default; color: var(--text-secondary); }
 .view-tabs .tab-soon .tab-count { color: var(--text-secondary); }
 .view-tabs .tab-soon:active { transform: none; }
@@ -1604,3 +1604,12 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .tags-pattern .positions { margin-block: var(--space-3); }
 .tags-placement tr > th[scope="rowgroup"] { padding-block-start: var(--space-4); }
 .tags-history { border-block-start: var(--rule) solid var(--edge-2); }
+.name-review { border-block-start: var(--rule) solid var(--edge-2); padding-block: var(--space-3); }
+.name-review h2 { font: var(--type-section); }
+.name-review .group-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); }
+.doc-sections > .doc-file + section { border-top: 0; padding-top: 0; }
+.doc-file-facts { flex-wrap: nowrap; min-width: 0; }
+.doc-file-facts .file-kind { flex-shrink: 0; }
+.learning-list .rule-row:not([aria-pressed='true']) { background: transparent; }
+.learning-list .rule-row { border: 0; border-radius: 0; border-bottom: var(--rule) solid var(--edge-2); }
+.learning-detail .facts { column-gap: 0; }

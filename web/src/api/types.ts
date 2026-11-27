@@ -266,7 +266,7 @@ export interface NameGroup {
   readonly digest: string;
 }
 
-export interface UnknownName { readonly tag: TagRef; readonly name: string; readonly machine: string; readonly machine_tags: number; readonly reason: string }
+export interface UnknownName { readonly missing?: readonly string[]; readonly tag: TagRef; readonly name: string; readonly machine: string; readonly machine_tags: number; readonly reason: string }
 
 export interface NameGroupsView {
   readonly view: string;
@@ -638,7 +638,12 @@ export interface ProgramMachineView { readonly instance: string; readonly fb_typ
 export interface DocumentFileView { readonly document: DocumentView; readonly reader: string; readonly machines: readonly ProgramMachineView[]; readonly machines_not_shown: number; readonly findings: readonly FoldedFindingView[]; readonly total: number; readonly folded: number; readonly matching: number; readonly next: number | null }
 export interface DocumentsView { readonly documents: readonly DocumentView[]; readonly not_shown: number; readonly passages: readonly DocumentPassageView[]; readonly refused: readonly RefusedDocument[]; readonly model: string; readonly indexed: number; readonly index_bytes: number }
 /** What the learning engine learned (crates/kyubi-learning): packs, ranges, curves, model versions. */
-export interface LearnedRange { readonly input: string; readonly state: number; readonly count: number; readonly mean: number; readonly spread: number; readonly low: number; readonly high: number }
+export interface RangeDisplay {
+  readonly unit: string | null;
+  readonly state_label: string | null;
+  readonly outside: readonly { readonly seq: number; readonly at_ms: number; readonly value: number }[];
+}
+export interface LearnedRange { readonly display?: RangeDisplay | null; readonly input: string; readonly state: number; readonly count: number; readonly mean: number; readonly spread: number; readonly low: number; readonly high: number }
 /** x, mean y, readings */
 export type CurveBin = readonly [number, number, number];
 export interface LearnedCurve { readonly a: number; readonly b: number; readonly c: number; readonly r2: number; readonly samples: number; readonly bins: readonly CurveBin[] }
