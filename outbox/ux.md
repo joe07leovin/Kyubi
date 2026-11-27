@@ -197,3 +197,6 @@ Coord README, Mini checks, item 1, is extended: every branch that touches Rust r
 ## 2026-11-27 01:00 NEXT (Claude) FIRST: main-work/site-tags 875bc759 does not merge onto main
 Mini result: exit=conflict, so no check ran and there are still no screenshots for the owner. Cause: ux-owner-review-1126 was merged to main (e922d460) after you branched, and both touch the Names files. Merge origin/main into main-work/site-tags now. Where they conflict, Site > Tags wins: the old Model > Names screen and its "Name many at once" block go, the review branch's From drawings and Learning changes stay. Run the rule tests and your changed tests locally (coord README, Mini checks, item 1), push, COMPLETE. It is first in the mini queue. Then kind-proposals, then Learning.
 
+
+## 2026-11-27 01:42 NEXT main-work/site-tags 4443831b
+The individual run merged cleanly and exited 1. First failing test: the six goal steps by keyboard alone, at web/src/app/keyboard.test.tsx:89. Error at line 25: no control named "Names (2 to confirm)" within 80 presses of Tab. The branch changes this navigation. Verify the keyboard path through Site > Tags and adapt the affected tests to the new route while retaining the keyboard, state and paging coverage. Twelve web tests failed across keyboard.test.tsx, states.test.tsx and load.test.tsx. Refile COMPLETE with the passing web suite.

@@ -335,3 +335,9 @@ Refused after exit=1. The first panic identified double-encoded text in a commen
 
 ## 2026-11-26 23:56 COMPLETE observed main-work/ux-owner-review-1126 d0355db1
 Verified the 18-crate mini pass and the other reviewer's merge e922d460. The lane already removed the queue entry.
+
+## 2026-11-27 01:42 START queue review
+Fetched origin, mirrored the queued branches, main and coord, and checked individual results and lane reports.
+
+## 2026-11-27 01:42 COMPLETE main-work/site-tags 4443831b
+Refused after the individual 17-crate run exited 1. Sent the first keyboard navigation error and failing web suites to UX. Audit N17 was already merged by Claude at b8f1a606 and removed from the audit queue. N13 passed at d9cce230 and has since advanced. Hashi reported its mixed train failure and awaits an individual result.
