@@ -129,6 +129,37 @@ pub fn proposed(
         .collect()
 }
 
+/// Machine paths explicitly accepted for unique source items in this document version.
+/// Source labels are suggestions during review; only sealed item links resolve here.
+pub fn confirmed_item_owners(kept: &Kept) -> std::collections::BTreeMap<String, String> {
+    let mut owners = std::collections::BTreeMap::new();
+    if !kept.decision.as_ref().is_some_and(|decision| decision.0) {
+        return owners;
+    }
+    let mut ids = BTreeSet::new();
+    let mut ambiguous = BTreeSet::new();
+    for finding in &kept.findings {
+        if matches!(finding.kind.as_str(), "machine" | "instrument")
+            && let Some(id) = finding.item.as_deref()
+            && !ids.insert(id)
+        {
+            ambiguous.insert(id.to_owned());
+        }
+    }
+    for link in &kept.links {
+        if let Some(value) = link.strip_prefix("item-machine:")
+            && let Ok([id, owner]) = serde_json::from_str::<[String; 2]>(value)
+            && ids.contains(id.as_str())
+            && let Some(previous) = owners.insert(id.clone(), owner.clone())
+            && previous != owner
+        {
+            ambiguous.insert(id);
+        }
+    }
+    owners.retain(|id, _| !ambiguous.contains(id));
+    owners
+}
+
 /// Position findings in the drawing whose own source ID occurs in the paired model.
 pub struct DrawingPositions<'a> {
     /// Matched drawing findings, in source order.

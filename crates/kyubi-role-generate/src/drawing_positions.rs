@@ -82,31 +82,12 @@ pub(super) fn project(documents: &Documents, model: &mut Views) {
         if !doc.decision.as_ref().is_some_and(|d| d.0) {
             continue;
         }
-        let mut item_counts = BTreeMap::new();
-        for f in &doc.findings {
-            if matches!(f.kind.as_str(), "machine" | "instrument")
-                && let Some(id) = f.item.as_deref()
-            {
-                *item_counts.entry(id).or_insert(0usize) += 1;
-            }
-        }
-        let links: Vec<[String; 2]> = doc
-            .links
+        let confirmed = kyubi_documents::filing::confirmed_item_owners(doc);
+        let bindings = confirmed
             .iter()
-            .filter_map(|l| serde_json::from_str(l.strip_prefix("item-machine:")?).ok())
-            .collect();
-        let mut bindings = BTreeMap::new();
-        let mut ambiguous = BTreeSet::new();
-        for [id, owner] in &links {
-            if item_counts.get(id.as_str()) == Some(&1)
-                && owners.contains(owner.as_str())
-                && let Some(previous) = bindings.insert(id.as_str(), owner.as_str())
-                && previous != owner.as_str()
-            {
-                ambiguous.insert(id.as_str());
-            }
-        }
-        bindings.retain(|id, _| !ambiguous.contains(id));
+            .filter(|(_, owner)| owners.contains(owner.as_str()))
+            .map(|(id, owner)| (id.as_str(), owner.as_str()))
+            .collect::<BTreeMap<_, _>>();
         if bindings.is_empty() {
             continue;
         }
