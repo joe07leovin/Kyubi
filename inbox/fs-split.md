@@ -445,3 +445,6 @@ The mini recorded exit 0 for 991635a0 in train-20261127-190118 with two other br
 
 ## START main-work/language-packs (published IDs and retirements)
 Check published numbers against main and verify that a retired site number has a single live replacement. Continuing language packs per the 19:35 withdrawal of the upgrade assignment.
+
+## COMPLETE main-work/language-packs 9e9b1992 (registry validation)
+Queued on the mini. Ten importer tests passed locally. The seed check now compares current allocations with origin/main and refuses reassigned IDs, changed retirements, non-live replacements, and unmatched cross-pack promotions. Runtime resolution of sealed IDs remains part of the language-pack engine.
