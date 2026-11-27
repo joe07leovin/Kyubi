@@ -499,7 +499,6 @@ mod source_contract_walk {
     }
 
     fn budget() -> ReadBudget {
-        calls: NonZeroUsize::new(4).unwrap(),
         ReadBudget {
             calls: NonZeroUsize::new(4).unwrap(),
             items: NonZeroUsize::new(256).unwrap(),

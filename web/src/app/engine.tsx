@@ -57,7 +57,7 @@ export function usePoll<T>(load: Load<T>, key: string, enabled = true): readonly
     queryKey: queryKeys.view(key), enabled,
     retry: false, staleTime: engine.settings.refresh_ms, gcTime: engine.settings.stale_after_ms,
     // An engine that does not have an operation will not have it two seconds later: asked once.
-    refetchInterval: (asked) => asked.state.error instanceof Refused && asked.state.error.code === 'unsupported' ? false : engine.settings.refresh_ms,
+    refetchInterval: (asked: { readonly state: { readonly error: unknown } }) => asked.state.error instanceof Refused && asked.state.error.code === 'unsupported' ? false : engine.settings.refresh_ms,
     refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
       const generation = cache.getQueryData<Reachability>(reachKey)?.generation ?? 0;

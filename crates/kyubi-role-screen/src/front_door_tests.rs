@@ -24,7 +24,6 @@ fn person(name: &str) -> api::Caller {
 }
 
 fn budget() -> api::ReadBudget {
-    calls: NonZeroUsize::new(4).unwrap(),
     api::ReadBudget {
         calls: NonZeroUsize::new(4).unwrap(),
         items: NonZeroUsize::new(256).unwrap(),
