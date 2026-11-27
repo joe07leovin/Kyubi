@@ -6,7 +6,7 @@ use kyubi_engine_api as api;
 use kyubi_learning::{Kind, Pack, PackLook};
 use sha2::{Digest as _, Sha256};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// The learning packs: `learning/` beside the configuration, else beside the program, else the
 /// repository's; a pack that fails its checks is left out and logged.
