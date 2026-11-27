@@ -268,3 +268,10 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 QUESTION main-work/language-packs — architecture check and persisted keys
 - Read the numeric ID design on main de0f8a8c. Its line 44 moves existing English synonyms into en.toml, including the compressor abbreviation "k" in context/dictionary/ont-001.toml:148. Line 141 forbids every such word in src. Even an exact, case-sensitive string-literal check excluding tests would reject crates/native-sql-in/src/position.rs:18, where serde uses "k" as the persisted cursor key, and crates/kyubi-iec104/src/settings.rs:106, which reads the IEC 104 window setting "k".
 - These keys predate language packs and must keep their meanings. May the check enforce pack-only vocabulary in naming and label selection, while permitting unrelated persisted and protocol keys? Stopped the slice at this conflict as instructed. The seed importer draft is local. Hashi current-base recheck is proceeding separately.
+
+## 2026-11-27 COMPLETE main-work/hashi-cross-site-rule b0104e7d
+- Merged main through bc1a8b4f. Windows scoped formatting, Clippy with warnings denied, and the central, rules-role and rules-language tests passed. Architecture: 59 passed, 0 failed. The final merge after those checks changed only the language-pack design note.
+- Queued on the mini for the fresh base. Prior 128-crate pass was for candidate 90897484.
+
+## 2026-11-27 START main-work/language-packs numeric ID implementation
+- Read the answer on the architecture check and the revised design. Resuming the slice with permanent numeric IDs and scoped vocabulary checks.
