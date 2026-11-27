@@ -8,7 +8,7 @@
 //! storage form (ADR 0003), decoded through `Envelope::decode`, so its hash is
 //! always checked.
 
-use kyubi_core::Envelope;
+use kyubi_core::{Envelope, RecordKind as _};
 
 use crate::format::{FormatError, be_u32, check_magic, crc};
 
@@ -141,12 +141,30 @@ pub fn read_frame_with(
             computed,
         });
     }
+    let envelope = if version == OLD_FRAME_VERSION {
+        Envelope::decode_old(payload, owners)?
+    } else {
+        Envelope::decode(payload)?
+    };
+    // The stored envelope is verified first. Opening compression preserves its original
+    // sealed bytes; malformed compressed data is a complete invalid frame, never a torn tail.
+    let envelope = if crate::compression::Compressed::is(&envelope.record().kind()) {
+        let record = crate::compression::open(envelope.record()).map_err(|reason| {
+            FormatError::Envelope(
+                kyubi_core::ValueError::RefusedByOwner {
+                    kind: "StorageCompressed".into(),
+                    reason,
+                }
+                .into(),
+            )
+        })?;
+        envelope.opened(record)
+    } else {
+        envelope
+    };
+    kyubi_observation_contract::validate(envelope.record()).map_err(FormatError::Envelope)?;
     Ok(FrameRead::Complete {
-        envelope: if version == OLD_FRAME_VERSION {
-            Envelope::decode_old(payload, owners)?
-        } else {
-            Envelope::decode(payload)?
-        },
+        envelope,
         len: total,
     })
 }

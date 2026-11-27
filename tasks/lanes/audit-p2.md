@@ -46,6 +46,9 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | schema-formula-link | Formula groups (members_where), refusing a ratio averaged over members, record inputs filtered by field (OTIF per customer), schema computed fields, explain and replay (known-holes 15b) |
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
 
+## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
+
+
 ## Result — N07 (BUILT)
 Commit: code verified at `53ba1de2`; the final branch commit adds this Result only.
 Cause: `packaging/helm/templates/statefulset.yaml:68–82` used retained status/TCP reachability as runtime health.
@@ -73,6 +76,7 @@ Check output: `== fmt: ok`; `== clippy: ok`; `== architecture: ok`; `== tests: o
 `AFFECTED RUN PASSED: base origin/main, 119 crates, head 95c31057` — `powershell -ExecutionPolicy Bypass -File mini-check.ps1`, on the Mac mini.
 Tutorial: `docs/tutorials/self-update.md`; actual signed-update CLI accepts the padded answer, rolls back a failed exit and refuses an oversized answer while keeping 9.0.0 active. `TUTORIAL CHECK PASSED`.
 Limits: native execution verified on macOS; Windows/Linux execution and real service-manager upgrades were not run. No live service or plant evidence changed.
+
 ## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
 
 ## Result — N19 (candidate; mini gate queued)

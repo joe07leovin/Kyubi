@@ -57,3 +57,6 @@ pub use segment::{Open, Sealed, Segment};
 pub use storage::{LockGuard, OsStorage, Storage, StorageFile};
 pub use verified::Verified;
 pub use writer::{Importing, Mode, Published, Sealing, WalWriter};
+
+/// Bounded storage compression, applied before encryption and opened after seal verification.
+pub mod compression;

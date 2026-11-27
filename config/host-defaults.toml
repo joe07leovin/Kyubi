@@ -16,6 +16,8 @@ lookup_window_records = 4096
 lookup_yield_records = 256
 
 [storage]
+compression_level = 3
+
 # Choose one delivered-history target, e.g. retention = { days = 30 } or { gb = 10 }.
 segment_bytes = 67108864
 batch_records = 1024

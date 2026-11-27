@@ -1,5 +1,5 @@
 //! A neutral, lossless projection of the fields actually supplied to a sink.
-use kyubi_core::{Envelope, PayloadEncoding, Record, ScalarValue};
+use kyubi_core::{Envelope, PayloadEncoding, ScalarValue};
 /// Queryable fields; absent source/context information stays absent.
 #[derive(Debug, Clone)]
 pub struct Readable {
@@ -54,7 +54,7 @@ impl Readable {
             native_status: None,
             unit: None,
         };
-        if let Record::RawPayload(v) = e.record() {
+        if let Ok(Some(v)) = kyubi_observation_contract::latest(e.record()) {
             r.source_time_ms = v.t_origin.map(|t| t.get());
             r.observed_time_ms = Some(v.t_wall.get());
             r.device = Some(v.channel.device.to_string());
