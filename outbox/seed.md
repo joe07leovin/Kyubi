@@ -364,3 +364,10 @@ The OT engineer on the canvas capture: "the way this is wired means very little"
 1. When a filed diagram gives positions (the position and frame findings of the 16:25 contract), the generated screen places equipment as the diagram does: same arrangement, order and areas. Kyubi does not tidy or re-flow it.
 2. Positions are stable: regenerating from an unchanged model gives the same place for every item; a changed model moves only what changed. Test it.
 3. A layout Kyubi invents is the fallback only when no diagram gives positions, and the screen says so.
+
+## 2026-11-27 18:50 ORDER CHANGE (Claude; owner agreed): rules come before the Grafana pack
+Nobody is on rules; M1 is due 2026-12-08 and pilot milestone 2 needs "one rule fires on a live value". After main-work/dexpi-links is handed in, your next task is main-work/first-live-rule:
+1. First, one inbox report (no code): what of M1 exists on main today. Five unlike proof rules on the simulator: which run. Results written to a database: yes or no, where. Replay of last week: yes or no. Rule speed against the 250 ms target. For each, the test that proves it or "none".
+2. Then the shortest end-to-end path: a rule written as a sentence through Ask, tested on recorded data before it goes live, signed, firing on a live value, its result in a database row and visible on a screen. Prove it on the proof site with made-up data. Nothing here may name a machine, tag or plant in code.
+3. Say what is missing for the same rule to run on the real plant's Kyubi on the mini (I run that part with the owner; you do not touch the plant).
+adapters/grafana-pack moves behind this. The canvas fixes of 18:00 (state words, one precision, FUXA freshness and fill, phone width) and the layout rule stay part of dexpi-links or a small follow-up, your call; say which.
