@@ -72,7 +72,7 @@
             "fontWeight": 600
           }
         },
-        "custom":{"area":{{ region.id }}}, "position": {
+        "custom":{"area":{{ region.id }},"automatic":{{ json region.automatic }}}, "position": {
           "x": {{ num values.left_margin }},
           "y": {{ num values.line_height }},
           "width": 550,
@@ -84,7 +84,7 @@
               "type": "property",
               "config": {
                 "path": "view.custom.names"
-              },"transforms":[{"type":"script","code":"\treturn value.get(self.custom.area, self.custom.area.rsplit('/',1)[-1] or 'Process overview')"}]
+              },"transforms":[{"type":"script","code":"\treturn value.get(self.custom.area, self.custom.area.rsplit('/',1)[-1] or 'Process overview') + (' - Automatic layout' if self.custom.automatic else '')"}]
             }
           }
         }

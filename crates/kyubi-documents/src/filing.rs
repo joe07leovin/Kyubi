@@ -68,6 +68,7 @@ pub fn proposed(
     let mut links = BTreeSet::new();
     links.insert(format!("kind:{}", kept.kind.as_str()));
     if let Some(from) = from
+        && !from.starts_with("drawing-owner:")
         && targets.iter().any(|(to, _)| to == from)
     {
         links.insert(from.to_owned());
@@ -78,8 +79,34 @@ pub fn proposed(
         .split([' ', '_', '.', '/', '(', ')', ','])
         .filter(|t| !t.is_empty())
         .collect();
+    if kept.kind == Kind::Dexpi {
+        let mut candidates = std::collections::BTreeMap::<_, Vec<_>>::new();
+        for (key, label) in targets {
+            if let Some(owner) = key.strip_prefix("drawing-owner:") {
+                candidates.entry(label.as_str()).or_default().push(owner);
+            }
+        }
+        let mut items = std::collections::BTreeMap::<_, Vec<_>>::new();
+        for finding in &kept.findings {
+            if matches!(finding.kind.as_str(), "machine" | "instrument")
+                && let Some(item) = finding.item.as_deref()
+            {
+                items
+                    .entry(finding.subject.as_str())
+                    .or_default()
+                    .push(item);
+            }
+        }
+        for (label, ids) in items {
+            if let [id] = ids.as_slice()
+                && let Some([owner]) = candidates.get(label).map(Vec::as_slice)
+            {
+                links.insert(format!("item-machine:{}", serde_json::json!([id, owner])));
+            }
+        }
+    }
     for (to, label) in targets {
-        if label.chars().count() < 2 {
+        if to.starts_with("drawing-owner:") || label.chars().count() < 2 {
             continue;
         }
         let in_findings = kept

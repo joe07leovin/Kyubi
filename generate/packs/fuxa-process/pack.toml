@@ -53,3 +53,6 @@ out = "site.json"
 [[file]]
 template = "project.sql"
 out = "project.sql"
+
+[integers]
+drawing_span = 640

@@ -74,7 +74,7 @@ CREATE TEMP VIEW drawings AS
    LEFT JOIN captions c ON c.path=(m.value ->> 'id')
  )
  SELECT p.id,l.svg,max(820,(SELECT max(m.value ->> 'x')+220 FROM json_each(p.model,'$.machines') m)) AS width,
- max(340,245+28*(SELECT max(json_array_length(m.value,'$.signals')) FROM json_each(p.model,'$.machines') m)) AS height
+ max(340,(SELECT max((m.value ->> 'y')+155+28*json_array_length(m.value,'$.signals')) FROM json_each(p.model,'$.machines') m)) AS height
  FROM labels l JOIN pages p ON p.id=l.page WHERE l.idx=json_array_length(p.model,'$.machines');
 INSERT INTO views(name,value)
  SELECT p.id,json_object('id',p.id,'name',p.caption,'type','svg',

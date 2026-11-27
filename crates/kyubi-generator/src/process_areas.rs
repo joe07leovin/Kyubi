@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn layout(
     context: &Map<String, Value>,
+    drawing_points: &BTreeMap<String, crate::views::DrawingPoint>,
     grid: Grid,
     limits: Limits,
 ) -> Result<Value, Error> {
@@ -56,21 +57,58 @@ pub(crate) fn layout(
                 edges.push((from, to, kind, style));
             }
         }
+        let frames: BTreeSet<_> = visible
+            .iter()
+            .filter_map(|id| drawing_points.get(*id).map(|p| &p.frame))
+            .collect();
+        if frames.len() > 1 {
+            return Err(fail!(
+                "area {area} contains positions from different drawing frames"
+            ));
+        }
+        let frame = frames.first();
+        let mut unplaced = Vec::new();
         let mut positions = BTreeMap::new();
         let mut nodes = Vec::new();
         for m in machines {
             let Some(id) = m["id"].as_str().filter(|id| visible.contains(id)) else {
                 continue;
             };
-            let column = i64::try_from(nodes.len()).map_err(|_| fail!("too many columns"))?;
-            let x = column
-                .checked_mul(grid.column)
-                .and_then(|n| n.checked_add(grid.margin))
-                .ok_or_else(|| fail!("area width overflows grid"))?;
-            positions.insert(id, (x, grid.row));
+            let (x, y) = if let Some(point) = drawing_points.get(id) {
+                let span = context["values"]["drawing_span"]
+                    .as_i64()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| fail!("a filed drawing needs a positive drawing_span"))?;
+                let longest = point.size[0].max(point.size[1]);
+                if point.size.iter().any(|n| *n <= 0) {
+                    return Err(fail!("invalid drawing frame"));
+                }
+                let axis = |offset: i128| -> Result<i64, Error> {
+                    let scaled = offset
+                        .checked_mul(i128::from(span))
+                        .ok_or_else(|| fail!("drawing scale overflow"))?
+                        / longest;
+                    i64::try_from(scaled)
+                        .ok()
+                        .and_then(|n| n.checked_add(grid.margin))
+                        .ok_or_else(|| fail!("drawing coordinate overflow"))
+                };
+                (axis(point.offset[0])?, axis(point.offset[1])?)
+            } else if frame.is_some() {
+                unplaced.push(id);
+                continue;
+            } else {
+                let column = i64::try_from(nodes.len()).map_err(|_| fail!("too many columns"))?;
+                let x = column
+                    .checked_mul(grid.column)
+                    .and_then(|n| n.checked_add(grid.margin))
+                    .ok_or_else(|| fail!("area width overflows grid"))?;
+                (x, grid.row)
+            };
+            positions.insert(id, (x, y));
             let mut node = m.clone();
             node["x"] = x.into();
-            node["y"] = grid.row.into();
+            node["y"] = y.into();
             nodes.push(node);
         }
         let mut segments = Vec::new();
@@ -95,7 +133,57 @@ pub(crate) fn layout(
             let detour = end <= start || end.abs_diff(start) > grid.column as u64;
             segments.push(json!({"from":from,"to":to,"kind":kind,"width":width,"style":style,"x1":start,"x2":end,"y":start_y,"y1":start_y,"y2":end_y,"detour":detour,"lane":grid.row/2}));
         }
-        areas.push(json!({"id":area,"machines":nodes,"edges":segments}));
+        areas.push(json!({"id":area,"machines":nodes,"edges":segments,"automatic":frame.is_none(),"frame":frame,"unplaced":unplaced}));
     }
     Ok(Value::Array(areas))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::views::DrawingPoint;
+
+    #[test]
+    fn filed_geometry_is_stable_when_a_different_item_moves() {
+        let point = |x, y| DrawingPoint {
+            frame: ("version".into(), "plan".into()),
+            offset: [x, y],
+            size: [200000, 120000],
+        };
+        let mut points = BTreeMap::from([
+            ("area/a".into(), point(22000, 46000)),
+            ("area/b".into(), point(68000, 97000)),
+        ]);
+        let context = json!({"process_machines":[{"id":"area/a"},{"id":"area/b"},{"id":"area/c"}],
+            "relations":[{"from":"area/a","to":"area/b","kind":"feeds"}],
+            "values":{"drawing_span":640,"connections":{"feeds":{"width":"2"}}}});
+        let context = context.as_object().unwrap();
+        let grid = Grid {
+            column: 226,
+            row: 90,
+            node_width: 120,
+            node_height: 80,
+            margin: 35,
+        };
+        let limits = Limits::parse(include_str!("../../../generate/limits.toml")).unwrap();
+        let render = |p: &BTreeMap<String, DrawingPoint>| layout(context, p, grid, limits).unwrap();
+        let before = render(&points);
+        assert_eq!(before, render(&points));
+        assert_eq!(before[0]["automatic"], false);
+        assert_eq!(before[0]["unplaced"], json!(["area/c"]));
+        assert_eq!(
+            (
+                before[0]["machines"][0]["x"].as_i64(),
+                before[0]["machines"][0]["y"].as_i64()
+            ),
+            (Some(105), Some(182))
+        );
+        assert_eq!(before[0]["edges"][0]["y2"], 385);
+        points.insert("area/b".into(), point(100000, 27000));
+        let after = render(&points);
+        assert_eq!(before[0]["machines"][0], after[0]["machines"][0]);
+        assert_ne!(before[0]["machines"][1]["y"], after[0]["machines"][1]["y"]);
+        assert_eq!(render(&BTreeMap::new())[0]["automatic"], true);
+    }
 }

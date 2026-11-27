@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="PAGE_WIDTH" height="PAGE_HEIGHT" font-family="sans-serif" fill="#17333c">
+{{#if item.automatic}}<text x="12" y="20" font-size="13">Automatic layout</text>{{/if}}
 <defs>
   <g id="motor"><rect x="16" y="17" width="84" height="46" rx="6"/><path d="M23 26h67m-67 11h67m-67 11h67m-67 10h67M15 68h90"/></g>
   <g id="pump"><circle cx="56" cy="39" r="32"/><path d="M30 59l-8 14h66l-8-14M57 9h43v13H81M46 25l25 14-25 15z"/></g>

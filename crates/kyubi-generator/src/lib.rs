@@ -414,7 +414,7 @@ impl Pack {
             let grid = self
                 .grid
                 .ok_or_else(|| fail!("process areas need a grid"))?;
-            let areas = process_areas::layout(&context, grid, limits)?;
+            let areas = process_areas::layout(&context, &model.drawing_points, grid, limits)?;
             context.insert("process_areas".into(), areas);
         }
         Ok(Value::Object(context))
