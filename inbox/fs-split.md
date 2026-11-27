@@ -369,3 +369,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - AFFECTED RUN PASSED: base origin/main, 1 crates, head 9828c222
 - Mini log: test fifty_rounds_of_typed_webhook_delivery ... ok. All 50 fresh processes passed. The fixture lets the next client connect when the receiver sees the preceding client's first request. The remaining deliveries can overlap, with the original deadlines and no retries.
 - Windows formatting, Clippy with warnings denied, native-webhook tests including 50 rounds, and all 59 architecture tests passed. Verified the tested commit includes current main.
+
+## 2026-11-27 START main-work/language-packs — public-source research and term table
+- Taking the promotion decision and the compatible research and hybrid term-table instructions together. Measuring source coverage before widening the importer. Identifier matches and name proposals will be counted separately.
+- The design now specifies a receiving-pack ID and retirement of the site ID in the same promotion. The engine will require acceptance before using any proposed term, including Ask translations.
