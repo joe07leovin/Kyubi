@@ -2509,7 +2509,8 @@ fn an_upload_without_data_keys_is_refused_and_nothing_is_kept() {
             .await
     });
     assert_eq!(refused, Err(api::Error::Refused(api::Reason::NoDataKeys)));
-    let _ = closed_access(&config, ports);
+    // On Windows the active log writer exclusively locks its files.
+    closed_access(&config, ports);
     let mut folders = vec![dir.path().to_path_buf()];
     while let Some(at) = folders.pop() {
         for entry in std::fs::read_dir(&at).unwrap() {
@@ -2658,7 +2659,7 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
     assert!(document.links.contains(&"kind:datasheet".to_owned()));
     assert!(document.proposed.is_empty());
     let documents_closed = ports.documents.closed().unwrap();
-    let _ = closed_access(&config, ports);
+    closed_access(&config, ports);
     let _ = documents_closed.recv();
     let mut folders = vec![dir.path().to_path_buf()];
     while let Some(at) = folders.pop() {
@@ -2671,7 +2672,8 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
                 // at-rest cipher (kyubi_collector::at_rest), which this test does not install.
                 continue;
             } else {
-                let bytes = std::fs::read(&path).unwrap();
+                let bytes = std::fs::read(&path)
+                    .unwrap_or_else(|e| panic!("cannot scan {}: {e}", path.display()));
                 for phrase in [
                     &b"seal water valve left open"[..],
                     b"tripped on high temperature",
@@ -3587,6 +3589,7 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
         .map(|e| e.id.clone())
         .unwrap_or_default();
     let place = |count: u64, digest: api::Digest| api::MappingEdit::Place {
+        fix_past_from: None,
         pattern: pattern.clone(),
         tags: vec![],
         count,
@@ -4461,6 +4464,7 @@ fn site_tags_places_metric_paths_as_proposed() {
         .map(|e| e.id.clone())
         .unwrap_or_default();
     let place = api::MappingEdit::Place {
+        fix_past_from: None,
         pattern,
         tags: vec![],
         count: view.fit,
@@ -4698,6 +4702,7 @@ fn place_all_with(
     );
     assert!(view.fit > 0, "{pack}: nothing fits {roles:?}");
     let place = api::MappingEdit::Place {
+        fix_past_from: None,
         pattern: view.pattern.clone(),
         tags: vec![],
         count: view.fit,
@@ -4877,6 +4882,7 @@ fn a_refused_place_says_why() {
         }
         let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
         let edit = api::MappingEdit::Place {
+            fix_past_from: None,
             pattern,
             tags: vec![],
             count: view.fit,
