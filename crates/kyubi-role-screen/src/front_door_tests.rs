@@ -2490,6 +2490,7 @@ fn an_upload_without_data_keys_is_refused_and_nothing_is_kept() {
             .await
     });
     assert_eq!(refused, Err(api::Error::Refused(api::Reason::NoDataKeys)));
+    closed_access(&config, ports);
     let mut folders = vec![dir.path().to_path_buf()];
     while let Some(at) = folders.pop() {
         for entry in std::fs::read_dir(&at).unwrap() {
@@ -2577,32 +2578,6 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
     // Audit N03: nothing Kyubi keeps holds an upload or an attachment in plaintext, the
     // attachment an earlier version left in plaintext included; the documents stay readable.
     assert!(!uploads.join(&digest).exists());
-    let mut folders = vec![dir.path().to_path_buf()];
-    while let Some(at) = folders.pop() {
-        for entry in std::fs::read_dir(&at).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                folders.push(path);
-            } else if path.extension().is_some_and(|x| x == "seg") {
-                // Log segments: an encrypted site's logs are sealed through the process's
-                // at-rest cipher (kyubi_collector::at_rest), which this test does not install.
-                continue;
-            } else {
-                let bytes = std::fs::read(&path).unwrap();
-                for phrase in [
-                    &b"seal water valve left open"[..],
-                    b"tripped on high temperature",
-                ] {
-                    assert!(
-                        !bytes.windows(phrase.len()).any(|w| w == phrase),
-                        "{} holds {:?} in plaintext",
-                        path.display(),
-                        String::from_utf8_lossy(phrase)
-                    );
-                }
-            }
-        }
-    }
     let ring = crate::front_door_documents::ring(&config).unwrap();
     let store = kyubi_documents::store::Store::open(
         &kyubi_collector::state::dir(&config).join("documents"),
@@ -2663,6 +2638,33 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
         .unwrap();
     assert!(document.links.contains(&"kind:datasheet".to_owned()));
     assert!(document.proposed.is_empty());
+    closed_access(&config, ports);
+    let mut folders = vec![dir.path().to_path_buf()];
+    while let Some(at) = folders.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|x| x == "seg") {
+                // Log segments: an encrypted site's logs are sealed through the process's
+                // at-rest cipher (kyubi_collector::at_rest), which this test does not install.
+                continue;
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                for phrase in [
+                    &b"seal water valve left open"[..],
+                    b"tripped on high temperature",
+                ] {
+                    assert!(
+                        !bytes.windows(phrase.len()).any(|w| w == phrase),
+                        "{} holds {:?} in plaintext",
+                        path.display(),
+                        String::from_utf8_lossy(phrase)
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]
