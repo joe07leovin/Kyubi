@@ -22,6 +22,10 @@
   "real-settings.json": {
    "sources": ["webservice_manual"],
    "documented": "The same process-instance request for the laptop demo's CorrectiveMaint workflow."
+  },
+  "cards.toml": {
+   "sources": ["webservice_manual"],
+   "documented": "Write profile of the generic HTTP core (REST v3 only, as the reader): GET {endpoint}classes/{class}/cards?filter={\"attribute\":{\"simple\":{\"attribute\":\"Code\",\"operator\":\"equal\",\"value\":[...]}}}&start&limit finds a card by Code; POST classes/{class}/cards creates one (data._id is its id); PUT classes/{class}/cards/{id} updates it; GET and POST classes/{class}/cards/{id}/relations for the BuildingEquipment relation (_type, _sourceType, _sourceId, _destinationType, _destinationId). Session in CMDBuild-Authorization. Not re-read from this build sandbox and not run against a real server: proven against an in-process stand-in only."
   }
  },
  "mappings": {
