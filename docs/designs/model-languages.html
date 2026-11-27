@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model › Languages · proposal for review</title>
+<style>
+/* Kyubi design standard 2026-11-23. Tokens copied from web/src/styles/tokens.css on main.
+   One text size (14), hierarchy by weight and ink. App bar and rail share one surface.
+   Merges Model > Names into the approved Site > Tags (docs/designs/site-tags.html, 2026-11-22). */
+@font-face { font-family: Jost; src: url("../../web/src/fonts/jost/Jost[wght].ttf"); font-weight: 100 900; }
+@font-face { font-family: "Atkinson Next"; src: url("../../web/src/fonts/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf"); font-weight: 200 800; }
+@font-face { font-family: "Atkinson Mono"; src: url("../../web/src/fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf"); font-weight: 200 800; }
+body { margin: 0; }
+.ky { --bg-1: #f7f7f5; --bg-2: #e7e9e8; --bg-3: #d8dbdd; --sel-bg: #c8d2dd; --sel-fg: #14243d;
+  --fg-1: #111213; --fg-2: #46494c; --edge-1: #e3e5e4; --edge-2: #d0d3d3; --outline: #747a7f;
+  --blued: #1f3c88; --gilt: #a8700f; --sage: #2f6a55; }
+.ky[data-theme="dark"] { --bg-1: #0b1625; --bg-2: #15253b; --bg-3: #1f3554; --sel-bg: #2b4a76; --sel-fg: #eef2f8;
+  --fg-1: #eeeae0; --fg-2: #b9bcc2; --edge-1: #172638; --edge-2: #23374f; --outline: #8295ae;
+  --blued: #a9bff0; --gilt: #e2bf68; --sage: #86c7b0; }
+.ky * { box-sizing: border-box; }
+.ky { min-height: 900px; display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: 48px 1fr;
+  background: var(--bg-1); color: var(--fg-1); font: 400 14px/1.5 "Atkinson Next", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.ky .mono { font-family: "Atkinson Mono", ui-monospace, monospace; }
+.ky .q { color: var(--fg-2); }
+.ky .s { font-weight: 600; }
+.ky .bar { grid-column: 1 / 3; display: flex; align-items: stretch; background: var(--bg-2); border-bottom: 1px solid var(--edge-2); padding-right: 24px; }
+.ky .brand { width: 72px; display: flex; align-items: center; justify-content: center; font: 600 14px Jost; }
+.ky .place { display: flex; align-items: center; gap: 8px; padding: 0 24px 0 16px; font-family: Jost; }
+.ky .tabs { display: flex; gap: 24px; }
+.ky .tabs a { display: flex; align-items: center; gap: 8px; color: var(--fg-2); text-decoration: none; border-bottom: 2px solid transparent; padding-top: 2px; }
+.ky .tabs a.on { color: var(--fg-1); font-weight: 600; border-bottom-color: var(--fg-1); }
+.ky .tabs a .n { color: var(--fg-2); font-weight: 400; }
+.ky .tools { margin-left: auto; display: flex; align-items: center; gap: 24px; color: var(--fg-2); }
+.ky .live { display: flex; align-items: center; gap: 8px; }
+.ky .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); }
+.ky .rail { background: var(--bg-2); border-right: 1px solid var(--edge-2); display: flex; flex-direction: column; padding: 8px 0; }
+.ky .rail a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; color: var(--fg-2); text-decoration: none; font-size: 12px; }
+.ky .rail a.on { background: var(--sel-bg); color: var(--sel-fg); font-weight: 600; }
+.ky .rail svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ky .rail .gap { flex: 1; }
+.ky main { padding: 16px 24px 32px; min-width: 0; }
+.ky .subject { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-bottom: 16px; border-bottom: 1px solid var(--edge-2); }
+.ky .subject .name { font-family: Jost; font-weight: 600; }
+.ky .show { display: flex; gap: 16px; }
+.ky .show a { color: var(--fg-2); text-decoration: none; }
+.ky .show a.on { color: var(--fg-1); font-weight: 600; }
+.ky .acts { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.ky .btn { font: inherit; height: 32px; padding: 0 16px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.ky .btn.pri { background: var(--blued); color: var(--bg-1); border: 1px solid var(--blued); font-weight: 600; }
+.ky .btn.sec { background: transparent; color: var(--fg-1); border: 1px solid var(--outline); }
+.ky .btn.ter { background: transparent; color: var(--fg-2); border: 0; padding: 0; height: auto; text-decoration: underline; text-underline-offset: 3px; }
+.ky details { padding: 16px 0; border-bottom: 1px solid var(--edge-2); }
+.ky details.last { border-bottom: 0; padding-top: 24px; }
+.ky summary { cursor: pointer; }
+.ky .arrow { color: var(--fg-2); padding: 0 4px; }
+.ky .positions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; padding: 16px 0 0 16px; }
+.ky .positions dl { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 0 16px; }
+.ky .positions dt { font-family: "Atkinson Mono", ui-monospace, monospace; }
+.ky .positions dd { margin: 0; color: var(--fg-2); }
+.ky .positions select { font: inherit; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--outline); background: var(--bg-1); color: var(--fg-1); margin-top: 4px; }
+.ky .body { padding: 8px 0 0 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.ky .scroll { overflow-x: auto; }
+.ky table { width: 100%; min-width: 960px; border-collapse: collapse; table-layout: fixed; }
+.ky th { text-align: left; font-weight: 600; color: var(--fg-2); padding: 16px 16px 8px 0; border-bottom: 1px solid var(--edge-2); }
+.ky td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--edge-1); vertical-align: baseline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ky td.why { white-space: normal; }
+.ky td:last-child, .ky th:last-child { padding-right: 0; text-align: right; }
+.ky tr.group td { padding-top: 24px; border-bottom: 1px solid var(--edge-2); white-space: normal; }
+.ky tr.group .name { font-family: Jost; font-weight: 600; margin-right: 8px; }
+.ky input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--blued); vertical-align: -2px; }
+.ky .bar-s { display: inline-block; width: 40px; height: 4px; border-radius: 2px; background: var(--bg-3); vertical-align: middle; margin-right: 8px; position: relative; }
+.ky .bar-s i { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--fg-2); }
+.ky .bar-s.unsure i { background: var(--gilt); }
+.ky .flag { display: inline-flex; align-items: center; gap: 8px; }
+.ky .flag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gilt); }
+.ky input[type="datetime-local"] { font: inherit; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--outline); background: var(--bg-1); color: var(--fg-1); }
+.ky .logo { display: block; width: 40px; height: 32px; background: url("logo/kyubi-light.svg") no-repeat center / contain; }
+.ky[data-theme="dark"] .logo { background-image: url("logo/kyubi-dark.svg"); }
+/* Sato (a site's Kyubi) and Hashi (the bridge between sites): docs/designs/icons, drawn like the Lucide set. */
+.ky .place svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ky .place .at { display: inline-flex; align-items: center; gap: 8px; color: var(--fg-2); }
+
+.ky main { padding: 18px 24px; }
+.ky .tabs > span { padding: 0 6px; }
+.ky .workspace { display:grid; grid-template-columns: minmax(180px, 23%) minmax(0,1fr); column-gap:24px; }
+.ky h1,.ky h2,.ky h3 { font:600 14px Jost,sans-serif; margin:0; }
+.ky .head,.ky .line { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.ky .head { min-height:40px; border-bottom:1px solid var(--edge-2); }
+.ky .lang { padding:12px; border-bottom:1px solid var(--edge-2); }
+.ky .lang.active { background:var(--sel-bg); color:var(--sel-fg); }
+.ky .lang small,.ky .term small { display:block; font-size:14px; color:var(--fg-2); }
+.ky .lang small { margin-top:4px; }
+.ky .groupname { display:flex; align-items:center; gap:12px; padding:12px 0 6px; }
+.ky .groupname button { margin-left:auto; }
+.ky .term { display:grid; grid-template-columns:minmax(130px,1fr) minmax(140px,1fr) minmax(220px,2fr); gap:16px; padding:6px 0; align-items:center; border-bottom:1px solid var(--edge-1); }
+.ky input:not([type="checkbox"]),.ky select { font:inherit; background:var(--bg-1); color:var(--fg-1); border:1px solid var(--outline); padding:4px 8px; max-width:100%; box-sizing:border-box; }
+.ky .mappings { display:grid; grid-template-columns:1fr 1fr; gap:28px; margin-top:20px; border-top:1px solid var(--edge-2); padding-top:12px; }
+.ky .mappings p { margin:6px 0; }
+.ky p { color:var(--fg-2); }
+@media(max-width:800px){ .ky .workspace,.ky .mappings {grid-template-columns:1fr;} .ky .term {grid-template-columns:1fr 1fr;} .ky .term > :last-child {grid-column:1/-1;} }
+
+</style>
+</head>
+<body>
+<div class="ky" data-theme="light">
+  <header class="bar">
+    <div class="brand"><span class="logo" role="img" aria-label="Kyubi"></span></div>
+    <div class="place"><span class="at"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5c6-4 14-4 20 0"/><path d="M3 18.5c5-6 13-6 18 0"/><path d="M4 8.7V18"/><path d="M20 8.7V18"/><path d="M8.5 6.8v8.6"/><path d="M15.5 6.8v8.6"/><path d="M12 6.1v8.3"/><path d="M2 18.5h3"/><path d="M19 18.5h3"/></svg>Group</span><span class="q">/</span><span class="at"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20h20"/><path d="M2 13c1.9-.3 3.4-1.6 4.5-4 1.1 2.4 2.6 3.7 4.5 4"/><path d="M3.5 12.8V20"/><path d="M9.5 12.8V20"/><path d="M5.5 20v-3h2v3"/><path d="M11.5 10.5c2.3-.4 4.2-2.3 5.5-6 1.3 3.7 3.2 5.6 5.5 6"/><path d="M13.5 10.2V20"/><path d="M20.5 10.2V20"/><path d="M15.5 20v-4h3v4"/></svg>Dublin</span><span class="q">/</span><span class="s">Model</span></div>
+    <nav class="tabs" aria-label="Model"><span>Plant</span><span>Schemas</span><span>From drawings</span><a class="on" href="#terms" aria-current="page">Languages</a></nav>
+    <div class="tools"><span class="live"><span class="dot"></span>Live</span><span class="mono">dublin-edge</span><button class="btn ter" style="text-decoration: none">Ask</button></div>
+  </header>
+
+  <nav class="rail" aria-label="Main">
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Home</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16h.01"/><path d="M16 16h.01"/><path d="M3 19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.769-.422l-4.462 2.844A.5.5 0 0 1 15 10.5v-2a.5.5 0 0 0-.769-.422L9.77 10.922A.5.5 0 0 1 9 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M8 16h.01"/></svg>Site</a>
+    <a href="#terms" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>Model</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>Rules</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344"/><path d="m9 11 3 3L22 4"/></svg>Decisions</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4"/><path d="M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294"/><path d="M17.996 5.125a4 4 0 012.526 5.77"/><path d="M18 18a4 4 0 002-7.465"/><path d="M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517"/><path d="M6 18a4 4 0 01-2-7.465"/><path d="M6.004 5.125a4 4 0 00-2.526 5.77"/></svg>Learning</a>
+    <span class="gap"></span>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>Settings</a>
+  </nav>
+
+
+  <main id="terms">
+    <div class="workspace">
+      <aside aria-label="Languages">
+        <div class="head"><h1>Languages</h1><span class="q">Accepted terms</span></div>
+        <div class="lang"><div class="line"><strong>English</strong><span class="mono">24 / 24</span></div><small>Base language · operator display</small></div>
+        <div class="lang active"><div class="line"><strong>Portuguese</strong><span class="mono">19 / 24</span></div><small>Maintenance display</small></div>
+        <div class="lang"><div class="line"><strong>German</strong><span class="mono">21 / 24</span></div><small>Read from source tags</small></div>
+      </aside>
+      <section aria-labelledby="selected">
+        <div class="head"><h2 id="selected">Portuguese · 5 terms to review</h2><div><button class="btn ter">Export table</button> &nbsp; <button class="btn ter">Import table</button></div></div>
+        <div class="term"><strong>English / term ID</strong><strong>Portuguese</strong><strong>Evidence</strong></div>
+        <div class="groupname"><h3>Sure · 2</h3><button class="btn">Accept all 2 sure terms</button></div>
+        <div class="term"><span>Pump<small class="mono">kind.pump</small></span><strong>Bomba</strong><span>Confirmed pump P-101 in the site drawing and the translation provider agree.</span></div>
+        <div class="term"><span>Pressure<small class="mono">measure.pressure</small></span><strong>Pressão</strong><span>Pressure tag PT-02 and the translation provider agree.</span></div>
+        <div class="groupname"><h3>Likely · 2</h3><button class="btn sec">Accept 2 likely terms</button></div>
+        <div class="term"><span>Tank<small class="mono">kind.tank</small></span><strong>Depósito</strong><span>Site wording · drawing D-12 uses this for confirmed tank T-01. Overrides the pack when accepted.</span></div>
+        <div class="term"><span>Flow<small class="mono">measure.flow</small></span><strong>Vazão</strong><span>Translated by the site's Ask provider using the flow meter description.</span></div>
+        <div class="groupname"><h3>Unknown · 1</h3></div>
+        <div class="term"><span>Drive<small class="mono">kind.drive</small></span><label><input aria-label="Portuguese term for drive" placeholder="Enter site wording"></label><span>Sources disagree. Drawing D-14 says “variador”. The Ask provider proposed “acionamento”.</span></div>
+      </section>
+    </div>
+    <div class="mappings">
+      <section aria-labelledby="source"><h2 id="source">Site › Tags · naming pattern</h2><p>Source languages for PLC-01</p><div class="line"><span>German <b class="mono">78%</b> · English <b class="mono">22%</b> of tag names</span><button class="btn sec">Confirm languages</button></div></section>
+      <section aria-labelledby="output"><h2 id="output">What goes into this output · Maintenance display</h2><p><label>Label language &nbsp;<select><option>Portuguese</option><option>English</option></select></label></p><span>5 labels have no Portuguese yet. <a href="#terms">Review terms</a></span></section>
+    </div>
+  </main>
+</div></body></html>
