@@ -315,3 +315,9 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## START sample A/B/C visual acceptance review
 - Checking the 12 mini captures against the five-second and topology criteria before the owner's comparison.
+
+## COMPLETE main-work/generated-screen-samples 9365eccc — A/B/C ready for owner review
+- docs/designs/generated-screen-samples/README.md puts all three live HTML pages and twelve mini PNGs together at desktop/phone widths in light/night. Every linked image was opened and its width checked.
+- Quarter-size comparison: A/B topology stays legible. B is distinguishable by the alarm line, but identifying the affected tank and stale pump reading takes closer inspection. C's return loop reads sooner than its dashed level-control signal.
+- Owner/OT question: in five seconds, which machine needs attention and what indicates it? Operator timing has not yet been measured.
+- Latest main merged. Review index only; the existing passing mini captures apply. The written generated-screen rules await the owner's reaction.
