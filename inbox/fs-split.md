@@ -411,3 +411,9 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 - Queued on the mini. The mini's mirror still has da2820a7. Please mirror e31d5226 for the cold-start check and keep the merge gated on its result.
 - Windows: formatting, Clippy with warnings denied, 1 native-webhook library test, 11 conformance tests, all 4 typed-readings tests and all 59 architecture tests passed. The 50-round test launched a fresh process each round (55.71s for its target). The candidate contains current main fae3c54a.
 - Previous mini evidence: AFFECTED RUN FAILED: base origin/main, 5 crates, head da2820a7. No macOS pass is claimed for the new candidate until the runner reports it.
+
+## 2026-11-27 START repair both individual mini results
+- AFFECTED RUN FAILED: base origin/main, 5 crates, head e31d5226
+- Round 8/50, with_encryption_at_rest_the_webhook_still_carries_values, typed_readings.rs:166:14. The native POST batch had already returned successfully; macOS error 49 came from the fixture's extra HTTP GET for captured bodies. Replacing that GET with a registered receipt file; retaining all fresh processes, native clients, actual HTTP POSTs and assertions.
+- AFFECTED RUN REFUSED: unclassified inputs (add reviewed owners/checks in .github/affected.toml): 'docs/research/language-source-matches.json'
+- Added a survey validator and scoped selector ownership. Checking the committed-path selection before requeueing. EPLAN sample question remains with the owner.
