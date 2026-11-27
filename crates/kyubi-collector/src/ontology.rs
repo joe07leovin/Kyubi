@@ -84,7 +84,7 @@ pub fn info(dictionary: Option<&Dictionary>) -> Option<OntologyInfo> {
 #[allow(clippy::expect_used)]
 pub fn test_dictionary() -> Dictionary {
     Dictionary::load(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/dictionary"),
+        &crate::deploy_folder::context_folder("dictionary").expect("the shipped dictionary folder"),
         &["ONT-001".into()],
         crate::settings::bootstrap().runtime.runtime_input_max_bytes,
     )
