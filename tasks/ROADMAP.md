@@ -119,6 +119,16 @@ Ask with a small scoped model; screens drawn from the model and SCADA import fil
 standby hot and hot-hot; data-diode mode; Raspberry Pi; NATS; MCP
 access for AI clients; more adapters by demand.
 
+Language packs (owner 2026-11-27: a killer feature; first in this list unless the pilot plant's
+naming is not English, then it moves into the pilot). No translator bus: Kyubi's model is the
+language in the middle, so each language is handled once. In: a word list per language as a
+pack, used by the same naming step ("Füllstand", "nível" and "level" all become the same
+meaning), confirmed by a person. Out: labels per language in the pack, chosen on the output's
+map. Free text (alarm messages, notes, documents): Ask proposes a translation, a person confirms,
+the original is always kept. Number and date formats per output; decoding of non-Unicode sources
+at the adapter. State 2026-11-27: ontology ont-001 holds English ids only and no labels in any
+other language; the web has one English text file.
+
 ## Not doing
 
 A pipeline canvas; user scripts as the main way to build logic; our own firewall, bastion or
