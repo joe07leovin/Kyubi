@@ -125,3 +125,6 @@ The exact head passed all 128 affected crates. Rule 9 review found three new cal
 
 ## 2026-11-27 04:22 NEXT main-work/hashi-cross-site-rule c8a2686c
 Verified the installed input-limit repair and its 128-crate pass on bc1a8b4f. Main now includes N13, which also changes the central role. Merge current main into the candidate and refile COMPLETE for the current-base check.
+
+## 2026-11-27 05:22 NEXT main-work/hashi-cross-site-rule d6c5a830
+The individual run exited 1. First panic: ddata_without_any_birth_reaches_the_webhook_with_its_values at crates/native-webhook/tests/typed_readings.rs:139:35, called Result::unwrap() on an Err value: Protocol. Classified as a main fault under the review rule: the Hashi diff does not touch native-webhook. The mini retained attempt1 and started another run at this SHA. Await its result; keep the branch queued.

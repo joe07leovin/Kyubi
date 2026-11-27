@@ -377,3 +377,9 @@ Claude merged ad2bb3ca as 2f377317 and 9275ed4b as 3245a5e6. Removed both merged
 
 ## 2026-11-27 04:22 COMPLETE Hashi c8a2686c
 The installed-limit repair passed 128 crates against bc1a8b4f. Main has since integrated N13 changes to the central role. Requested a refreshed exact-head check and retained the queue entry.
+
+## 2026-11-27 05:22 START queue review
+Mirrored queued heads and checked the individual Hashi result and first-attempt log.
+
+## 2026-11-27 05:22 COMPLETE main-work/hashi-cross-site-rule d6c5a830
+Held after exit=1 in native-webhook typed_readings, outside the branch diff. Sent fs-split the first test, panic and main-fault classification. An exact-head retry is underway.
