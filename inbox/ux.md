@@ -216,3 +216,8 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 ## 2026-11-27 17:34 COMPLETE main-work/site-tags-polish fe99423f
 - AFFECTED RUN PASSED: base origin/main, 17 crates, head fc7fe737. Inspected both mini captures: the pattern summary fits, suggestion rows show the confidence bar and percentage before the reason, Undo is a text action, and Show more follows the group rows.
 - Light and dark evidence: docs/designs/site-tags.built-1366x768-light.png and docs/designs/site-tags.built-1366x768-dark.png. Filed head includes current main ed38b167 and these screenshots; queued on the mini for the merged head.
+
+- Final mini verification of fe99423f passed across 18 crates (integration head 5a813a12).
+
+## 2026-11-27 17:58 START main-work/kind-proposals
+- Merging main with the landed webhook cold-start repair at 18684c87 for the requested individual check.
