@@ -1787,16 +1787,28 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
     for identity in &mut settings.identities {
         identity.reference = "test:front-door".into();
     }
+    let backend = crate::backend::Backend::new(pinned);
+    let context = context(&config);
     let door = Box::new(crate::Prepared {
+        backend: backend.clone(),
         settings,
         config: config.clone(),
         credentials: std::sync::Arc::new(crate::credential_tests::provider()),
-        context: context(&config),
+        context: context.clone(),
     });
     let state = dir.path().join("role-state");
     std::fs::create_dir_all(&state).unwrap();
     let stop = tokio_util::sync::CancellationToken::new();
     let carried_on = run(async {
+        use kyubi_base::role::Service as _;
+        let stop_backend = tokio_util::sync::CancellationToken::new();
+        let running = backend
+            .prepare(&context)
+            .unwrap()
+            .unwrap()
+            .start(stop_backend.clone())
+            .await
+            .unwrap();
         kyubi_base::role::start(
             "the web front door".into(),
             door,
@@ -1806,7 +1818,14 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
         .await;
         // The caller (collection) is still running after the door failed.
         tokio::task::yield_now().await;
-        !stop.is_cancelled()
+        assert!(
+            backend.ports(&config).is_ok(),
+            "bind failure stopped the backend"
+        );
+        let carried_on = !stop.is_cancelled();
+        stop_backend.cancel();
+        running.await.unwrap();
+        carried_on
     });
     assert!(carried_on);
     let stopped = kyubi_base::role::stopped(&state);
@@ -5229,6 +5248,9 @@ fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_
     let kept = shown(&door, &version);
     assert_eq!(kept.name, "example-wait.plcopen.xml");
 }
+
+#[path = "backend_lifecycle_tests.rs"]
+mod backend_lifecycle;
 
 #[test]
 fn unchanged_mapping_reuses_the_prepared_rows_and_a_base_only_change_replaces_them() {
