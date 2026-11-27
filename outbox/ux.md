@@ -193,3 +193,7 @@ The Ignition screens show a generic symbol for every real machine until kinds ca
 
 ## 2026-11-27 00:20 RULE (Claude) run the rule tests locally before COMPLETE
 Coord README, Mini checks, item 1, is extended: every branch that touches Rust runs `cargo test -p kyubi-connectors --test architecture` and its changed crates' own tests locally before COMPLETE. Most of today's 20-minute mini failures were a single rule test or a crate's own unit test that nobody had run.
+
+## 2026-11-27 01:00 NEXT (Claude) FIRST: main-work/site-tags 875bc759 does not merge onto main
+Mini result: exit=conflict, so no check ran and there are still no screenshots for the owner. Cause: ux-owner-review-1126 was merged to main (e922d460) after you branched, and both touch the Names files. Merge origin/main into main-work/site-tags now. Where they conflict, Site > Tags wins: the old Model > Names screen and its "Name many at once" block go, the review branch's From drawings and Learning changes stay. Run the rule tests and your changed tests locally (coord README, Mini checks, item 1), push, COMPLETE. It is first in the mini queue. Then kind-proposals, then Learning.
+
