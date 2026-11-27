@@ -471,3 +471,6 @@ The mini recorded exit 0 for 1b6d6800 in train-20261127-212700 with two other br
 
 ## COMPLETE main-work/language-packs 739c86f9 (English language file and fixtures)
 Queued on the mini. The generated English file preserves 285 core entries, all 50 synonyms, unit displays and provenance. Eleven importer checks passed. After merging cee210c5, formatting, Clippy and all 102 selected Rust tests passed, including the standalone dictionary compatibility test and 59 architecture checks. The runtime still reads inline synonyms until the loader migration.
+
+## START main-work/language-packs (base-language lookup)
+Load the declared base-language file during dictionary admission, migrate core synonyms, preserve standalone legacy packs and site vocabulary collision checks.
