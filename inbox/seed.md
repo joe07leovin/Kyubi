@@ -260,3 +260,7 @@ Fresh 1366x768 area page painted four native symbols and three connections on fi
 
 ## START stage 3 reviewer corrections
 Correct vessel fill, precision, freshness and native states; verify a branched five-machine fixture and capture live/stopped proof.
+
+## PUSHED main-work/ontology-driven-views 9275ed4b
+- Proof project scan verified. Three screenshots in the Result show 0.26 m and 3.72 m on the 4 m native vessel, pump and valve transitions, and stale age with muted symbols and values. Publisher resumed and proof browser closed.
+- Generator and role tests passed, including a fifth machine on a branch and the vocabulary architecture test. Exact-head run queued on the mini. Stage 3 awaits owner review.
