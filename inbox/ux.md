@@ -189,3 +189,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 - AFFECTED RUN PASSED: base origin/main, 18 crates, head 722dae00 (mini integration of submitted 9a7d1af5). Both Cypress specs passed. Light and dark captures from that run are filed at docs/designs/learning-screen.built-1366x768-light.png and docs/designs/learning-screen.built-1366x768-dark.png.
 - Merged current main. The final branch also waits for Windows upload-log writers before checking the files. All seven upload tests passed, including the three previously failing cases. Format, Clippy, architecture and the contract check passed. The filed head remains in the mini priority queue for verification. Ready for owner comparison.
 - Final mini verification: AFFECTED RUN PASSED: base origin/main, 18 crates, head b538d9cf (5.1 minutes).
+
+## 2026-11-27 15:34 START main-work/learning-screen merge and layout review
+- Integrating Site Tags into Decisions and checking the compact reading rows and header. Kind Proposals awaits the merge of cea99a89. Site Tags polish follows separately.
