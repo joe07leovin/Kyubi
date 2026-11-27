@@ -1,0 +1,44 @@
+id = "opcua-tree"
+version = 1
+title = "OPC UA address space (browse path)"
+directions = ["in"]
+style = "path"
+
+# A variable's browse path from the root folder: the root, folders, the object that owns the
+# variable, the variable. Folders are numbered from the root; the two nearest the object are
+# proposed as site and area when the tree has them; a person confirms or changes each.
+[address]
+split = "/"
+head = ["root"]
+tail = ["object", "variable"]
+between = "folder"
+whole = "name"
+
+[[field]]
+name = "name"
+type = "text"
+direction = "in"
+[[field]]
+name = "root"
+type = "text"
+direction = "in"
+[[field]]
+name = "folder1"
+type = "text"
+from = "site"
+direction = "in"
+[[field]]
+name = "folder2"
+type = "text"
+from = "area"
+direction = "in"
+[[field]]
+name = "object"
+type = "text"
+from = "machine"
+direction = "in"
+[[field]]
+name = "variable"
+type = "text"
+from = "signal"
+direction = "in"

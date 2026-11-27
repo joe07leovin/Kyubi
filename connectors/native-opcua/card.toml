@@ -9,6 +9,9 @@ description = "Reads PLCs, SCADA and historians that speak OPC UA."
 # Ticked to start with on a box installed with one of these profiles.
 suggested_for = ["edge-screen", "central", "everything"]
 
+# How data arrives: the edge schema it maps in from by default (context/edge/).
+edge_schema = "opcua-tree"
+
 # How the release packages it (tools/package_adapters.py): one package per entry.
 
 [[packages]]

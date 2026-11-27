@@ -17,6 +17,9 @@ pub use adapt::MemoryBudget;
 pub mod ledger;
 pub mod package;
 mod position;
+/// Preview pieces for "Will send", shared by every package that previews.
+pub mod preview;
+pub mod sent;
 pub mod server;
 use async_trait::async_trait;
 use futures_util::StreamExt;
@@ -83,6 +86,11 @@ pub enum Error {
     /// Stopped after refusals or a full set-aside store; waits for a person.
     #[error("stopped, waiting for a person: {0}")]
     Stopped(String),
+    /// The output's mapping contract no longer matches its target ("contract broken: ..."),
+    /// or the target could not be checked: this output holds its deliveries, in order, until
+    /// the target or the contract is fixed. Its bookmark does not move; others keep going.
+    #[error("{0}")]
+    Paused(String),
     /// The far side answered with its own error code. Only package data decides whether
     /// that code means "never accepted"; otherwise it is "try again".
     #[error("{reason} (code {code})")]
@@ -175,6 +183,21 @@ pub trait Delivery: Send {
     /// Maintain adapter session obligations at an idle sealed head.
     async fn maintain(&mut self) -> Result<(), Error> {
         Ok(())
+    }
+    /// The target as it describes itself, for the output's mapping contract; `None` from a
+    /// destination that cannot describe its target.
+    async fn describe(
+        &mut self,
+        _only: Vec<String>,
+    ) -> Result<Option<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>>, Error> {
+        Ok(None)
+    }
+    /// The contract (`output@version`) the next deliveries are made under, and its lines.
+    fn cite(
+        &mut self,
+        _contract: Option<String>,
+        _lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    ) {
     }
     /// Release destination resources.
     async fn close(&mut self) -> Result<(), Error>;
@@ -415,6 +438,121 @@ impl Host {
         Delivery::close(&mut session).await?;
         Ok(versions)
     }
+    /// Open the destination as the running output would, read back what landed there (newest
+    /// first, at most `limit`), and close: nothing delivered, no position changed.
+    ///
+    /// # Errors
+    /// The package cannot read back its target, or the destination cannot be opened.
+    pub async fn arrived(
+        &self,
+        log: &LogId,
+        limit: std::num::NonZeroUsize,
+        after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        let reads = self
+            .configuration
+            .package
+            .manifest
+            .sink
+            .as_ref()
+            .is_some_and(|d| {
+                d.capabilities
+                    .contains(&kyubi_adapter_contract::adapter_sink::Capability::Arrived)
+            });
+        if !reads {
+            return Err(Error::Detail(
+                "this output cannot read back what arrived at its target".into(),
+            ));
+        }
+        if let Some(capability) = self.gates.refused_log(log) {
+            return Err(undeclared_capability(capability));
+        }
+        let mut session = self.spawn(Some(log))?;
+        if let Err(error) = self.open_session(&mut session, log).await {
+            return Err(session.explained(error).await);
+        }
+        let answer = match session
+            .exchange(Operation::Arrived { limit, after }, None)
+            .await
+        {
+            Ok(Outcome::Arrived { items, next }) => Ok((items, next)),
+            Ok(_) => Err(Error::Protocol),
+            Err(error) => Err(session.explained(error).await),
+        };
+        Delivery::close(&mut session).await?;
+        answer
+    }
+    /// Open the destination as the running output would, have the package render what a
+    /// delivery under `lines` would send for `envelopes` (recent sealed records), and close:
+    /// nothing is sent and no position changes. At most `limit` items, secrets masked.
+    ///
+    /// # Errors
+    /// The package cannot render without sending, or the destination cannot be opened.
+    pub async fn preview(
+        &self,
+        log: &LogId,
+        envelopes: &[kyubi_core::Envelope],
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        let renders = self
+            .configuration
+            .package
+            .manifest
+            .sink
+            .as_ref()
+            .is_some_and(|d| {
+                d.capabilities
+                    .contains(&kyubi_adapter_contract::adapter_sink::Capability::Preview)
+            });
+        if !renders {
+            return Err(Error::Detail(
+                "this output cannot show what it will send without sending it".into(),
+            ));
+        }
+        if let Some(capability) = self.gates.refused_log(log) {
+            return Err(undeclared_capability(capability));
+        }
+        let (stored, old_layouts) = kyubi_adapter_contract::adapter_sink::to_delivery(envelopes);
+        let opened = envelopes
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| kyubi_adapter_contract::adapter_sink::is_opened(e))
+            .map(|(index, e)| kyubi_adapter_contract::adapter_sink::Opened {
+                index,
+                record: e.record().to_bytes(),
+            })
+            .collect();
+        let mut session = self.spawn(Some(log))?;
+        if let Err(error) = self.open_session(&mut session, log).await {
+            return Err(session.explained(error).await);
+        }
+        let answer = match session
+            .exchange(
+                Operation::Preview {
+                    envelopes: stored,
+                    old_layouts,
+                    opened,
+                    lines,
+                    limit,
+                },
+                None,
+            )
+            .await
+        {
+            Ok(Outcome::Previewed { items, more }) => Ok((items, more)),
+            Ok(_) => Err(Error::Protocol),
+            Err(error) => Err(session.explained(error).await),
+        };
+        Delivery::close(&mut session).await?;
+        answer
+    }
     fn spawn(&self, log: Option<&LogId>) -> Result<Session, Error> {
         let mut specification = self.configuration.process.clone();
         if let Some(log) = log
@@ -468,6 +606,28 @@ impl Host {
                 }),
             window: None,
             applied: None,
+            describes: self
+                .configuration
+                .package
+                .manifest
+                .sink
+                .as_ref()
+                .is_some_and(|d| {
+                    d.capabilities
+                        .contains(&kyubi_adapter_contract::adapter_sink::Capability::Describe)
+                }),
+            contract: None,
+            lines: Vec::new(),
+            maps: self
+                .configuration
+                .package
+                .manifest
+                .sink
+                .as_ref()
+                .is_some_and(|d| {
+                    d.capabilities
+                        .contains(&kyubi_adapter_contract::adapter_sink::Capability::Mapped)
+                }),
             gates: self.gates.clone(),
             peers: Vec::new(),
             child,
@@ -556,6 +716,14 @@ struct Session {
     windowed: bool,
     window: Option<std::num::NonZeroUsize>,
     applied: Option<std::num::NonZeroUsize>,
+    /// Whether the package describes its target and takes the contract's name.
+    describes: bool,
+    /// The contract the next batches are delivered under, sent to a describing package.
+    contract: Option<String>,
+    /// The contract's lines, sent with it: the package writes from them.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    /// Whether the package writes from the contract's lines.
+    maps: bool,
     gates: Gates,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
@@ -618,6 +786,16 @@ impl Session {
                     window: self.window,
                     old_layouts,
                     opened,
+                    contract: if self.describes || self.maps {
+                        self.contract.clone()
+                    } else {
+                        None
+                    },
+                    lines: if self.maps {
+                        self.lines.clone()
+                    } else {
+                        Vec::new()
+                    },
                 },
                 None,
             )
@@ -718,6 +896,27 @@ impl Delivery for Session {
             Err(error) => Err(self.explained(error).await),
         }
     }
+    async fn describe(
+        &mut self,
+        only: Vec<String>,
+    ) -> Result<Option<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>>, Error> {
+        if !self.describes {
+            return Ok(None);
+        }
+        match self.exchange(Operation::Describe { only }, None).await {
+            Ok(Outcome::Described { fields }) => Ok(Some(fields)),
+            Ok(_) => Err(Error::Protocol),
+            Err(error) => Err(self.explained(error).await),
+        }
+    }
+    fn cite(
+        &mut self,
+        contract: Option<String>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    ) {
+        self.contract = contract;
+        self.lines = lines;
+    }
     async fn close(&mut self) -> Result<(), Error> {
         match self.close_once().await {
             Ok(()) => Ok(()),
@@ -791,9 +990,39 @@ impl Session {
     }
 }
 
+/// The output's mapping contract, checked before each batch (docs/designs/output-mapping.md).
+/// The host knows no schema: the check is given to it, built from the signed contract.
+pub trait ContractCheck: Send + Sync {
+    /// The name each batch carries (`output@version`).
+    fn cite(&self) -> String;
+    /// How long the target's own description is trusted before it is read again.
+    fn describe_every(&self) -> Duration;
+    /// The containers (tables, classes) the contract maps: all the target is asked about.
+    fn containers(&self) -> Vec<String>;
+    /// The contract's lines, sent with each batch so the package writes from them.
+    fn lines(&self) -> Vec<kyubi_adapter_contract::adapter_sink::MappedLine> {
+        Vec::new()
+    }
+    /// Check the target's description against the contract: `Err` names what broke, in
+    /// plain words ("contract broken: ...").
+    ///
+    /// # Errors
+    /// The contract no longer matches the target.
+    fn check(
+        &self,
+        fields: &[kyubi_adapter_contract::adapter_sink::DescribedField],
+    ) -> Result<(), String>;
+}
+/// Read a newer signed revision. None keeps the batch on its current revision.
+pub type ContractUpdate =
+    dyn Fn(Option<&str>) -> Result<Option<Arc<dyn ContractCheck>>, String> + Send + Sync;
+
 /// One independent, durable destination. Failure never owns or locks the ingestion writer.
 pub struct ProcessSink {
     destination: String,
+    /// The signed mapping contract, and when the target last matched it.
+    contract: Option<(Arc<dyn ContractCheck>, Option<tokio::time::Instant>)>,
+    updates: Option<Arc<ContractUpdate>>,
     policy: DeliveryPolicy,
     factory: Arc<dyn DeliveryFactory>,
     positions: Arc<dyn PositionStore>,
@@ -852,6 +1081,8 @@ impl ProcessSink {
             delivering: false,
             paced_until: tokio::time::Instant::now(),
             saving: None,
+            contract: None,
+            updates: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
             windowed: false,
             memory: MemoryBudget::new(host.delivery_memory_bytes),
@@ -901,6 +1132,56 @@ impl ProcessSink {
         self.refusals.store = Some(store);
         self.refusals.policy = Some(policy);
         self
+    }
+    /// Deliver under a signed mapping contract: before each batch the target's own
+    /// description is checked against it, and each batch carries the contract's name.
+    #[must_use]
+    pub fn contracted(mut self, check: Arc<dyn ContractCheck>) -> Self {
+        self.contract = Some((check, None));
+        self
+    }
+    /// Follow changes to the signed map, including the first signature after startup.
+    #[must_use]
+    pub fn following_contract(mut self, updates: Arc<ContractUpdate>) -> Self {
+        self.updates = Some(updates);
+        self
+    }
+
+    /// Check the contract against the target before a batch; `Err(Paused)` holds the batch.
+    async fn checked(&mut self, session: &mut dyn Delivery) -> Result<(), Error> {
+        if let Some(updates) = &self.updates {
+            let current = self.contract.as_ref().map(|(check, _)| check.cite());
+            if let Some(next) = updates(current.as_deref()).map_err(Error::Paused)? {
+                self.contract = Some((next, None));
+            }
+        }
+        let Some((check, matched)) = &mut self.contract else {
+            return Ok(());
+        };
+        let stale = matched.is_none_or(|at| at.elapsed() >= check.describe_every());
+        if stale {
+            let Some(fields) = session.describe(check.containers()).await? else {
+                return Err(Error::Paused(
+                    "contract cannot be checked: this output's package does not describe its target"
+                        .into(),
+                ));
+            };
+            match check.check(&fields) {
+                Ok(()) => *matched = Some(tokio::time::Instant::now()),
+                Err(why) => {
+                    *matched = None;
+                    return Err(Error::Paused(why));
+                }
+            }
+        }
+        session.cite(Some(check.cite()), check.lines());
+        Ok(())
+    }
+    /// The target refused or failed: trust its description no longer.
+    fn distrust(&mut self) {
+        if let Some((_, matched)) = &mut self.contract {
+            *matched = None;
+        }
     }
     /// Where the one alarm goes when this destination stops.
     pub fn alarmed(mut self, alarms: Arc<dyn kyubi_core::AlarmSink>) -> Self {
@@ -1046,6 +1327,7 @@ impl ProcessSink {
         if let Some(reason) = &self.refusals.stopped {
             return Err(Error::Stopped(reason.clone()));
         }
+        self.checked(session).await?;
         let from = match self.position {
             Some(id) => id.next().map_err(|_| Error::Protocol)?,
             None => SeqId::FIRST,
@@ -1064,6 +1346,14 @@ impl ProcessSink {
                 window: Some(std::num::NonZeroUsize::MAX),
                 old_layouts: vec![],
                 opened: vec![],
+                // Room for the longest contract name the host may cite.
+                contract: self.contract.as_ref().map(|(check, _)| check.cite()),
+                // Room for the contract's lines, sent with every batch.
+                lines: self
+                    .contract
+                    .as_ref()
+                    .map(|(check, _)| check.lines())
+                    .unwrap_or_default(),
             },
         };
         let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
@@ -1522,7 +1812,28 @@ impl Sink for ProcessSink {
                             let _ = session.close().await;
                             break;
                         }
+                        // The contract no longer matches the target: hold this output's batches
+                        // in order (the bookmark does not move) and look again later. Not a
+                        // failure of the destination: no restart, no set-aside.
+                        Ok(Err(Error::Paused(cause))) => {
+                            let next_try = self.contract.as_ref().map_or(
+                                Duration::from_millis(self.policy.idle_ms.get()),
+                                |(c, _)| c.describe_every(),
+                            );
+                            if let Some(observer) = &self.observer {
+                                observer.failure(&cause);
+                                observer.state(
+                                    &kyubi_adapter_contract::operations::DestinationState::Waiting {
+                                        cause: cause.clone(),
+                                        next_try,
+                                    },
+                                );
+                            }
+                            eprintln!("{}: paused: {cause}", self.destination);
+                            tokio::select! {_=&mut shutdown=>{return self.finish(log,&mut *session).await;},_=crate::wait(tokio::time::sleep(next_try))=>{}}
+                        }
                         Ok(Err(error)) => {
+                            self.distrust();
                             self.failed(&error);
                             last = Some(error.to_string());
                             break;

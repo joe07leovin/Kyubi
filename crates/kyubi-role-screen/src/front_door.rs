@@ -2360,6 +2360,15 @@ impl Ports {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),
             })),
+            Q::OutputContracts {} => self.contracts_view().map(R::OutputContracts),
+            Q::SourceContracts {} => self.source_contracts_view().map(R::SourceContracts),
+            Q::SourceCameIn { source } => self.came_in_view(&source).map(R::SourceCameIn),
+            Q::OutputArrived { output, after } => self
+                .arrived_view(output.as_str(), after.clone())
+                .map(R::OutputArrived),
+            Q::OutputPreview { output, lines } => self
+                .preview_view(output.as_str(), &lines)
+                .map(R::OutputPreview),
             Q::Screens {} => Ok(R::Screens(api::ScreenSettings {
                 refresh_ms: self.screens.refresh_ms,
                 page_items: self.screens.page_items.min(budget.items),
@@ -2501,6 +2510,12 @@ impl Ports {
         };
         let mut rows = p.rows.clone();
         match edit {
+            api::MappingEdit::Place {
+                fix_past_from: Some(from),
+                ..
+            } if *from > now => {
+                return Err(api::Reason::ValueInvalid.into());
+            }
             api::MappingEdit::Place { .. } | api::MappingEdit::Unplace { .. } => {
                 self.placed_rows(p, edit, &mut rows)?;
             }
@@ -2926,7 +2941,11 @@ impl Ports {
                 Some(confirmed)
             }
             // A placing is sealed as one confirmed group, named by its pattern's levels.
-            api::MappingEdit::Place { pattern, .. } => {
+            api::MappingEdit::Place {
+                pattern,
+                fix_past_from,
+                ..
+            } => {
                 let members = self.placed_rows(&p, edit, &mut p.rows.clone())?;
                 let confirmed = Confirmed {
                     group: pattern
@@ -2945,7 +2964,7 @@ impl Ports {
                         .iter()
                         .map(|&i| (p.rows[i].device.clone(), p.rows[i].address.clone()))
                         .collect(),
-                    fix_past_from: None,
+                    fix_past_from: *fix_past_from,
                 };
                 if !self
                     .behaviour
@@ -3533,6 +3552,12 @@ mod views;
 
 #[path = "front_door_setup.rs"]
 mod setup;
+
+#[path = "front_door_output_fit.rs"]
+pub(crate) mod output_fit;
+
+#[path = "front_door_source_fit.rs"]
+mod source_fit;
 
 #[path = "front_door_ask_setup.rs"]
 mod ask_setup_port;

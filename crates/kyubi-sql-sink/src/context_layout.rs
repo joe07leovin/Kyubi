@@ -329,7 +329,34 @@ pub fn prepare(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Vec<String
             ));
         }
     }
+    let links = foreign_keys(layout, base, plan)?;
     let mut statements = Vec::new();
+    // Identity tables first: the history tables' constraints point at them.
+    for identity in links.identities.values() {
+        if !names.insert(identity.table.clone()) {
+            return Err(Error::Detail(format!(
+                "Context identity table {} collides with another table",
+                identity.table
+            )));
+        }
+        statements.push(render(
+            template,
+            &BTreeMap::from([
+                ("context_table".into(), identity.table.clone()),
+                (
+                    "context_definitions".into(),
+                    format!(
+                        "{} {},{} {}",
+                        identity.log, identity.log_type, identity.id, identity.id_type
+                    ),
+                ),
+                (
+                    "context_keys".into(),
+                    format!("{},{}", identity.log, identity.id),
+                ),
+            ]),
+        )?);
+    }
     for table in &layout.context {
         if table.existing {
             continue;
@@ -386,7 +413,7 @@ pub fn statements(
     snapshot
         .validate()
         .map_err(|error| Error::Detail(error.to_string()))?;
-    let mut statements = Vec::new();
+    let mut statements = identity_rows(layout, base, plan, &row.log, snapshot)?;
     for table in &layout.context {
         let name = table.name(base)?;
         if table.existing
@@ -681,4 +708,291 @@ pub fn confirmations(
         }
     }
     Ok(queries)
+}
+
+/// One entity's history identity table: every id the entity has had, one row each, so a
+/// versioned row and a reference can both point at it with a real FOREIGN KEY (a history table
+/// keeps every version, so an id is not unique there).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Identity {
+    /// Physical table name (the contract's `<entity>.ids`).
+    pub table: String,
+    /// Log column.
+    pub log: String,
+    /// Its SQL type.
+    pub log_type: String,
+    /// Id column.
+    pub id: String,
+    /// Its SQL type.
+    pub id_type: String,
+}
+/// One FOREIGN KEY of a history table: its columns (log, then `column`) to an identity table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    /// The history table.
+    pub table: String,
+    /// The constraint's name.
+    pub name: String,
+    /// Its log column.
+    pub log: String,
+    /// The column holding the id (its own `id`, or a reference).
+    pub column: String,
+    /// The entity it points at.
+    pub entity: String,
+    /// It is the table's own id (its identity table is filled from the rows already there).
+    pub own: bool,
+}
+/// The history foreign keys a layout gets: identity tables by entity, the constraints, and each
+/// link left out with its reason.
+#[derive(Debug, Default)]
+pub struct Links {
+    /// Identity tables by entity.
+    pub identities: BTreeMap<String, Identity>,
+    /// The constraints.
+    pub links: Vec<Link>,
+    /// Links left out, each with its reason.
+    pub left_out: Vec<String>,
+}
+/// The base SQL type, without length or nullability: VARCHAR(256) and VARCHAR(128) NOT NULL
+/// may be linked (Postgres, MySQL); VARCHAR and NVARCHAR may not (SQL Server).
+fn plain_type(sql: &str) -> String {
+    sql.trim()
+        .to_ascii_uppercase()
+        .split(['(', ' '])
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
+/// A constraint name: readable when the profile's identifier length allows, else a digest.
+fn constraint(table: &str, column: &str, plan: &SqlPlan) -> String {
+    use sha2::{Digest, Sha256};
+    let name = format!("{table}_{column}_fk");
+    if plan.identifier_bytes.is_none_or(|n| name.len() <= n.get()) {
+        return name;
+    }
+    let digest = kyubi_fs::hex::encode(&Sha256::digest(name.as_bytes()));
+    format!("fk_{}", &digest[..24])
+}
+/// The identity tables and FOREIGN KEY constraints of a layout's created history tables: one
+/// per entity the signed contract names an identity table for (`layout.identities`). Each
+/// history table points at its own identity table; each reference at its target's, unless the
+/// column's base type differs from the target id's (left out with the reason). None when the
+/// profile cannot add them.
+///
+/// # Errors
+/// A name is not an identifier, or the profile has no type for a column.
+pub fn foreign_keys(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Links, Error> {
+    let mut links = Links::default();
+    if layout.identities.is_empty() {
+        return Ok(links);
+    }
+    if plan.context_history_reference.is_empty() {
+        links
+            .left_out
+            .push("this database profile adds no foreign keys to history tables".into());
+        return Ok(links);
+    }
+    let sql = |table: &Table, role: &str| -> Result<String, Error> {
+        plan.types
+            .get(table.type_key(role))
+            .cloned()
+            .ok_or(Error::Protocol)
+    };
+    let created: Vec<&Table> = layout.context.iter().filter(|t| !t.existing).collect();
+    for (entity, name) in &layout.identities {
+        let Some(table) = created.iter().find(|t| &t.entity == entity) else {
+            continue;
+        };
+        let (Some(log), Some(id)) = (table.columns.get("log"), table.columns.get("id")) else {
+            links
+                .left_out
+                .push(format!("{entity}: its table has no log and id columns"));
+            continue;
+        };
+        crate::table(name)?;
+        links.identities.insert(
+            entity.clone(),
+            Identity {
+                table: name.clone(),
+                log: log.clone(),
+                log_type: sql(table, "log")?,
+                id: id.clone(),
+                id_type: sql(table, "id")?,
+            },
+        );
+    }
+    for table in &created {
+        let name = table.name(base)?;
+        let log = table.key("log")?.to_owned();
+        if links.identities.contains_key(&table.entity) {
+            let column = table.key("id")?.to_owned();
+            links.links.push(Link {
+                name: constraint(&name, &column, plan),
+                table: name.clone(),
+                log: log.clone(),
+                column,
+                entity: table.entity.clone(),
+                own: true,
+            });
+        }
+        for (role, target) in &table.references {
+            let Some(identity) = links.identities.get(target) else {
+                continue;
+            };
+            if plain_type(&sql(table, role)?) != plain_type(&identity.id_type) {
+                links.left_out.push(format!(
+                    "{}.{role}: its type differs from {target}'s id type",
+                    table.entity
+                ));
+                continue;
+            }
+            let column = table.key(role)?.to_owned();
+            links.links.push(Link {
+                name: constraint(&name, &column, plan),
+                table: name.clone(),
+                log: log.clone(),
+                column,
+                entity: target.clone(),
+                own: false,
+            });
+        }
+    }
+    Ok(links)
+}
+/// How one constraint is added to a table that may already hold rows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkPlan {
+    /// The constraint's name.
+    pub name: String,
+    /// The history table.
+    pub table: String,
+    /// The column it checks.
+    pub column: String,
+    /// The identity table it points at.
+    pub target: String,
+    /// Whether it is there already (a count), when the profile can ask.
+    pub exists: Option<String>,
+    /// The table's own ids already there, into its identity table first.
+    pub backfill: Option<String>,
+    /// The statements adding it without checking the rows already there.
+    pub add: Vec<String>,
+    /// How many rows already there break it (a count; reported, never deleted).
+    pub violations: String,
+    /// The statements marking it checked, run only when none does.
+    pub validate: Vec<String>,
+}
+/// The statements adding each of `links`' constraints (dialect shape from the profile; the
+/// fill and the count are plain SQL over reviewed identifiers).
+///
+/// # Errors
+/// A template does not render.
+pub fn link_plans(links: &Links, plan: &SqlPlan) -> Result<Vec<LinkPlan>, Error> {
+    let mut out = Vec::new();
+    for link in &links.links {
+        let identity = &links.identities[&link.entity];
+        let bindings = BTreeMap::from([
+            ("table".into(), link.table.clone()),
+            ("name".into(), link.name.clone()),
+            ("columns".into(), format!("{},{}", link.log, link.column)),
+            ("target".into(), identity.table.clone()),
+            (
+                "target_columns".into(),
+                format!("{},{}", identity.log, identity.id),
+            ),
+        ]);
+        let all = |templates: &[String]| -> Result<Vec<String>, Error> {
+            templates.iter().map(|t| render(t, &bindings)).collect()
+        };
+        let (t, l, c, i, il, ii) = (
+            &link.table,
+            &link.log,
+            &link.column,
+            &identity.table,
+            &identity.log,
+            &identity.id,
+        );
+        out.push(LinkPlan {
+            name: link.name.clone(),
+            table: t.clone(),
+            column: c.clone(),
+            target: i.clone(),
+            exists: plan
+                .context_history_reference_exists
+                .as_ref()
+                .map(|q| render(q, &bindings))
+                .transpose()?,
+            backfill: link.own.then(|| format!(
+                "INSERT INTO {i} ({il},{ii}) SELECT DISTINCT h.{l},h.{c} FROM {t} h WHERE NOT EXISTS (SELECT 1 FROM {i} x WHERE x.{il}=h.{l} AND x.{ii}=h.{c})"
+            )),
+            add: all(&plan.context_history_reference)?,
+            violations: format!(
+                "SELECT COUNT(*) FROM {t} h WHERE h.{c} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {i} x WHERE x.{il}=h.{l} AND x.{ii}=h.{c})"
+            ),
+            validate: all(&plan.context_history_validate)?,
+        });
+    }
+    Ok(out)
+}
+/// Every id a created history table's rows carry or their references name, into its entity's
+/// identity table (once: INSERT ... WHERE NOT EXISTS), before the rows that point at it.
+fn identity_rows(
+    layout: &Layout,
+    base: &str,
+    plan: &SqlPlan,
+    log: &str,
+    snapshot: &Snapshot,
+) -> Result<Vec<(String, Vec<Param>)>, Error> {
+    let links = foreign_keys(layout, base, plan)?;
+    if links.identities.is_empty() || links.links.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut ids: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for table in layout.context.iter().filter(|t| !t.existing) {
+        let rows = members(table, snapshot)?.into_iter().chain(
+            snapshot
+                .closed
+                .iter()
+                .filter(|r| r.entity == table.entity)
+                .cloned(),
+        );
+        for row in rows {
+            if links.identities.contains_key(&table.entity) {
+                ids.entry(table.entity.as_str())
+                    .or_default()
+                    .insert(row.id.clone());
+            }
+            let values = selected_values(table, log, &row, snapshot)?;
+            for (role, target) in &table.references {
+                if !links.identities.contains_key(target) {
+                    continue;
+                }
+                if let Some(Value::String(id)) = values.get(role)
+                    && !id.is_empty()
+                {
+                    ids.entry(target.as_str()).or_default().insert(id.clone());
+                }
+            }
+        }
+    }
+    let mut statements = Vec::new();
+    for (entity, entity_ids) in ids {
+        let identity = &links.identities[entity];
+        let (t, lc, ic) = (&identity.table, &identity.log, &identity.id);
+        for id in entity_ids {
+            let mut b = Binder::new(plan);
+            let (l1, i1) = (
+                b.value(Param::Text(log.to_owned()))?,
+                b.value(Param::Text(id.clone()))?,
+            );
+            let (l2, i2) = (
+                b.value(Param::Text(log.to_owned()))?,
+                b.value(Param::Text(id))?,
+            );
+            statements.push((
+                format!("INSERT INTO {t} ({lc},{ic}) SELECT {l1},{i1} WHERE NOT EXISTS (SELECT 1 FROM {t} WHERE {lc}={l2} AND {ic}={i2})"),
+                b.params,
+            ));
+        }
+    }
+    Ok(statements)
 }
