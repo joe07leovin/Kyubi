@@ -37,6 +37,7 @@ async-trait.workspace = true
 kyubi-wal.workspace = true
 kyubi-mapping-csv.workspace = true
 kyubi-sink-process.workspace = true
+kyubi-output-mapping.workspace = true
 serde.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true

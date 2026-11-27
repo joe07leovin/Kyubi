@@ -84,6 +84,10 @@ struct State {
     setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest)>,
     /// Schema packs a person uploaded (their texts), offered beside the shipped ones.
     company_schemas: Vec<String>,
+    /// Contract changes applied to the simulated outputs.
+    contracts: crate::fake_contracts::Edits,
+    /// Inbound contracts signed for the simulated sources.
+    source_contracts: crate::fake_source_contracts::Sources,
     jobs: BTreeMap<Name, (Caller, Progress)>,
     next_job: u64,
     /// Decisions on the EXAMPLE documents: version → (confirmed, by).
@@ -392,6 +396,8 @@ impl Plant {
                 setup: SetupDraft::default(),
                 setup_reviews: BTreeMap::new(),
                 company_schemas: Vec::new(),
+                contracts: crate::fake_contracts::Edits::default(),
+                source_contracts: crate::fake_source_contracts::Sources::default(),
                 jobs: BTreeMap::new(),
                 next_job: 1,
                 documents: BTreeMap::new(),
@@ -630,6 +636,33 @@ impl Plant {
         let state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let at = self.settings.at_ms;
         match query {
+            LookQuery::OutputContracts {} => {
+                crate::fake_contracts::edited(&state.contracts).map(LookReply::OutputContracts)
+            }
+            LookQuery::SourceContracts {} => {
+                let items = Self::named(&state, at);
+                let pattern = self.read_pattern(&state, &items)?;
+                state
+                    .source_contracts
+                    .view(&items, &pattern)
+                    .map(LookReply::SourceContracts)
+            }
+            LookQuery::SourceCameIn { source } => {
+                let items = Self::named(&state, at);
+                let pattern = self.read_pattern(&state, &items)?;
+                state
+                    .source_contracts
+                    .came_in(&items, &pattern, source, crate::fake_contracts::wall_ms())
+                    .map(LookReply::SourceCameIn)
+            }
+            LookQuery::OutputArrived { output, after } => {
+                crate::fake_contracts::arrived(output, after.as_deref())
+                    .map(LookReply::OutputArrived)
+            }
+            LookQuery::OutputPreview { output, lines } => {
+                crate::fake_contracts::preview(&state.contracts, output, lines)
+                    .map(LookReply::OutputPreview)
+            }
             LookQuery::Screens {} => Ok(LookReply::Screens(ScreenSettings {
                 refresh_ms: self.settings.refresh_ms,
                 page_items: self.settings.page_items.min(budget.items),
@@ -793,9 +826,7 @@ impl Plant {
                 let sent = match pattern {
                     Some(sent) => sent,
                     None => {
-                        let mut read = crate::tag_pattern::view(&items, &ask)?.pattern;
-                        crate::fake_tags::suggested(&mut read);
-                        first = read;
+                        first = self.read_pattern(&state, &items)?;
                         &first
                     }
                 };
@@ -2009,6 +2040,19 @@ impl Plant {
         items
     }
 
+    /// The pattern Site › Tags shows before a person changes it: read from the names, with the
+    /// meanings the simulator suggests.
+    fn read_pattern(
+        &self,
+        state: &State,
+        items: &[crate::tag_pattern::Item],
+    ) -> Result<NamePattern, Error> {
+        let ask = self.tags_ask(state, None, TagShow::All, None, None, NonZeroUsize::MIN);
+        let mut read = crate::tag_pattern::view(items, &ask)?.pattern;
+        crate::fake_tags::suggested(&mut read);
+        Ok(read)
+    }
+
     fn tags_ask<'a>(
         &'a self,
         state: &State,
@@ -2610,13 +2654,30 @@ impl Plant {
             },
             other => other.clone(),
         };
-        state.setup.edited(
-            &chosen,
-            person,
-            self.settings.at_ms,
-            self.settings.cell_bytes,
-            &Self::choices(&state.company_schemas).adapters,
-        )?;
+        match &chosen {
+            // Contract changes are checked when applied, against the contract in force.
+            SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractLines { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractTable { .. } => {}
+            SetupEdit::SourceContractLine { source, .. }
+            | SetupEdit::SourceContractLines { source, .. }
+            | SetupEdit::SourceContractProposal { source, .. } => {
+                let items = Self::named(&state, self.settings.at_ms);
+                if !state.source_contracts.has(&items, source) {
+                    return Err(Error::NotFound);
+                }
+            }
+            _ => {
+                state.setup.edited(
+                    &chosen,
+                    person,
+                    self.settings.at_ms,
+                    self.settings.cell_bytes,
+                    &Self::choices(&state.company_schemas).adapters,
+                )?;
+            }
+        }
         if state.setup_reviews.len() >= self.settings.jobs.get() {
             return Err(Error::TryLater);
         }
@@ -2661,6 +2722,22 @@ impl Plant {
         let progress = if view != Self::setup_view(&state)? {
             Progress::Failed {
                 error: Error::Conflict,
+            }
+        } else if matches!(
+            edit,
+            SetupEdit::SourceContractLine { .. }
+                | SetupEdit::SourceContractLines { .. }
+                | SetupEdit::SourceContractProposal { .. }
+        ) {
+            // Applied as the engine applies it: reviewed against the contract in force.
+            let items = Self::named(&state, self.settings.at_ms);
+            let pattern = self.read_pattern(&state, &items)?;
+            match state
+                .source_contracts
+                .edit(&items, &pattern, &edit, person.as_str())
+            {
+                Ok(()) => Progress::Complete { result: None },
+                Err(error) => Progress::Failed { error },
             }
         } else {
             state.setup = match &edit {
@@ -2710,6 +2787,33 @@ impl Plant {
                         ok: true,
                         cause: None,
                     })
+                }
+                SetupEdit::ContractLine {
+                    output,
+                    field,
+                    part,
+                } => {
+                    state.contracts.line(output, field, part.as_deref());
+                    state.setup.clone()
+                }
+                SetupEdit::ContractTable {
+                    output,
+                    table,
+                    name,
+                } => {
+                    state.contracts.table(output, table, name)?;
+                    state.setup.clone()
+                }
+                SetupEdit::ContractLines { output, lines } => {
+                    if lines.is_empty() {
+                        return Err(Error::InvalidRequest);
+                    }
+                    state.contracts.lines(output, lines)?;
+                    state.setup.clone()
+                }
+                SetupEdit::ContractProposal { output } => {
+                    state.contracts.proposal(output);
+                    state.setup.clone()
                 }
                 SetupEdit::SchemaUpload { text } => {
                     let pack = Self::schema_check(&state.company_schemas, text)

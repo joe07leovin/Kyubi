@@ -266,7 +266,7 @@ pub struct CatalogTable {
     pub keys: Vec<Vec<String>>,
 }
 /// Read one reviewed catalog template with a bound table value.
-pub async fn query_table<D: Database>(
+pub async fn query_table<D: Database + ?Sized>(
     driver: &mut D,
     plan: &SqlPlan,
     template: &str,
@@ -283,7 +283,7 @@ pub async fn query_table<D: Database>(
     Ok(response)
 }
 /// Read tables, columns, types and keys within a caller-supplied table budget.
-pub async fn discover<D: Database>(
+pub async fn discover<D: Database + ?Sized>(
     driver: &mut D,
     plan: &SqlPlan,
     limit: std::num::NonZeroUsize,
@@ -376,6 +376,38 @@ pub fn propose(
         }
     }
     proposals
+}
+
+/// The named tables' columns, as the target describes them (the host's mapping-contract
+/// check): `table.column` with the column's own type. A table the target no longer has gives
+/// no columns.
+///
+/// # Errors
+/// The profile cannot inspect its tables, a name is not a table name, or a catalog reply is
+/// over its budget.
+pub async fn describe<D: Database + ?Sized>(
+    driver: &mut D,
+    plan: &SqlPlan,
+    only: &[String],
+) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+    let template = plan
+        .catalog_columns
+        .as_deref()
+        .ok_or_else(|| Error::Detail("Profile cannot inspect destination tables".into()))?;
+    let mut out = Vec::new();
+    for name in only {
+        crate::table(name)?;
+        let columns: Vec<Column> =
+            serde_json::from_str(&query_table(driver, plan, template, name).await?)
+                .map_err(crate::failure)?;
+        out.extend(columns.into_iter().map(|c| {
+            kyubi_adapter_contract::adapter_sink::DescribedField {
+                name: format!("{name}.{}", c.name),
+                native: c.data_type,
+            }
+        }));
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

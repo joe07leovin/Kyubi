@@ -215,6 +215,25 @@ fn root(package: &InstalledAdapter, artifact: &Path) -> PathBuf {
     root
 }
 
+/// One installed package's card text as installed (pinned by its digest), if it names one;
+/// bounded by `limit` bytes. For the output's mapping contract (its `[target]`).
+pub(crate) fn card_text(
+    package: &InstalledAdapter,
+    artifact: &Path,
+    limit: usize,
+) -> Option<String> {
+    let path = package.manifest.data.get(KEY)?;
+    let file = package.manifest.files.iter().find(|f| &f.path == path)?;
+    let bytes = usize::try_from(file.bytes).ok().filter(|b| *b <= limit)?;
+    kyubi_fs::PinnedText {
+        path: root(package, artifact).join(path),
+        sha256: file.sha256.clone(),
+        bytes: NonZeroUsize::new(bytes)?,
+    }
+    .read()
+    .ok()
+}
+
 /// Read and check one installed package's card, if it names one.
 fn read(package: &InstalledAdapter, artifact: &Path, limits: Limits) -> Option<api::Presentation> {
     let path = package.manifest.data.get(KEY)?;
