@@ -144,7 +144,7 @@ fn http_never_creates_a_backend_and_duplicate_or_cross_site_ownership_refuses() 
     });
 }
 
-async fn walk(mode: &str) -> (Vec<Vec<u8>>, serde_json::Value) {
+fn walk(mode: &str) -> (Vec<Vec<u8>>, serde_json::Value) {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());
     small_cadence(&config);
@@ -164,46 +164,26 @@ async fn walk(mode: &str) -> (Vec<Vec<u8>>, serde_json::Value) {
     let door = crate::Door {
         backend: backend.clone(),
     };
-    let stop_backend = CancellationToken::new();
-    let running = backend
-        .prepare(&context)
-        .unwrap()
-        .unwrap()
-        .start(stop_backend.clone())
-        .await
-        .unwrap();
-    let ports = backend.ports(&config).unwrap();
-    let _ = ports.prepared().unwrap();
-    ports.reads.bind(HashMap::from([(
-        ("press-1".into(), "D:1".into()),
-        "speed".into(),
-    )]));
-    let mut http = if mode == "off" {
-        assert!(door.prepare(&context).unwrap().is_none());
-        None
-    } else {
-        let stop = CancellationToken::new();
-        let serve = door
+    // Mapping fixture admission is synchronous and owns its own runtime.
+    run(async {
+        let stop_backend = CancellationToken::new();
+        let running = backend
             .prepare(&context)
             .unwrap()
             .unwrap()
-            .start(stop.clone())
+            .start(stop_backend.clone())
             .await
             .unwrap();
-        Some((stop, tokio::spawn(serve)))
-    };
-    for phase in 0..3_u16 {
-        // In restart mode the middle phase runs while HTTP is stopped altogether.
-        if mode == "restart" && phase == 1 {
-            let (stop, task) = http.take().unwrap();
-            stop.cancel();
-            tokio::time::timeout(Duration::from_secs(5), task)
-                .await
-                .unwrap()
-                .unwrap()
-                .unwrap();
-        }
-        if mode == "restart" && phase == 2 {
+        let ports = backend.ports(&config).unwrap();
+        let _ = ports.prepared().unwrap();
+        ports.reads.bind(HashMap::from([(
+            ("press-1".into(), "D:1".into()),
+            "speed".into(),
+        )]));
+        let mut http = if mode == "off" {
+            assert!(door.prepare(&context).unwrap().is_none());
+            None
+        } else {
             let stop = CancellationToken::new();
             let serve = door
                 .prepare(&context)
@@ -212,87 +192,108 @@ async fn walk(mode: &str) -> (Vec<Vec<u8>>, serde_json::Value) {
                 .start(stop.clone())
                 .await
                 .unwrap();
-            http = Some((stop, tokio::spawn(serve)));
+            Some((stop, tokio::spawn(serve)))
+        };
+        for phase in 0..3_u16 {
+            // In restart mode the middle phase runs while HTTP is stopped altogether.
+            if mode == "restart" && phase == 1 {
+                let (stop, task) = http.take().unwrap();
+                stop.cancel();
+                tokio::time::timeout(Duration::from_secs(5), task)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .unwrap();
+            }
+            if mode == "restart" && phase == 2 {
+                let stop = CancellationToken::new();
+                let serve = door
+                    .prepare(&context)
+                    .unwrap()
+                    .unwrap()
+                    .start(stop.clone())
+                    .await
+                    .unwrap();
+                http = Some((stop, tokio::spawn(serve)));
+            }
+            std::fs::write(
+                folder.join(format!("shift-{phase}.txt")),
+                format!("2026-11-22 06:00 EXAMPLE pump A shift {phase}: checked and running\n"),
+            )
+            .unwrap();
+            seal(
+                &config,
+                (0..8_u16)
+                    .map(|n| reading(1, phase * 8 + n, None))
+                    .collect(),
+            )
+            .await;
+            until(
+                "documents and learning progress without an HTTP request",
+                || {
+                    documents(&ports, None).documents.len() == usize::from(phase + 1)
+                        && ports.learning_view().unwrap().packs.iter().any(|pack| {
+                            pack.id == "range"
+                                && pack
+                                    .ranges
+                                    .iter()
+                                    .any(|range| range.count == u64::from(phase + 1) * 8)
+                        })
+                },
+            )
+            .await;
+            assert!(
+                Arc::ptr_eq(&ports, &backend.ports(&config).unwrap()),
+                "HTTP replaced backend ownership"
+            );
         }
-        std::fs::write(
-            folder.join(format!("shift-{phase}.txt")),
-            format!("2026-11-22 06:00 EXAMPLE pump A shift {phase}: checked and running\n"),
-        )
-        .unwrap();
-        seal(
-            &config,
-            (0..8_u16)
-                .map(|n| reading(1, phase * 8 + n, None))
-                .collect(),
-        )
-        .await;
-        until(
-            "documents and learning progress without an HTTP request",
-            || {
-                documents(&ports, None).documents.len() == usize::from(phase + 1)
-                    && ports.learning_view().unwrap().packs.iter().any(|pack| {
-                        pack.id == "range"
-                            && pack
-                                .ranges
-                                .iter()
-                                .any(|range| range.count == u64::from(phase + 1) * 8)
-                    })
+        let before_hostile = documents(&ports, None).documents.len();
+        let refused = api::Uploads::upload(
+            &*ports,
+            &person("engineer"),
+            api::DocumentUpload {
+                name: "../../escape.txt".into(),
+                kind: None,
+                from: None,
+                content: "malformed-base64!".into(),
             },
         )
         .await;
-        assert!(
-            Arc::ptr_eq(&ports, &backend.ports(&config).unwrap()),
-            "HTTP replaced backend ownership"
+        assert!(refused.is_err());
+        assert_eq!(documents(&ports, None).documents.len(), before_hostile);
+        let learned = serde_json::to_value(ports.learning_view().unwrap()).unwrap();
+        if let Some((stop, task)) = http.take() {
+            stop.cancel();
+            tokio::time::timeout(Duration::from_secs(5), task)
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+        }
+        // Durable independent readback after the sole backend writer has closed.
+        let closed = ports.documents.closed().unwrap();
+        stop_backend.cancel();
+        running.await.unwrap();
+        drop(ports);
+        assert_eq!(
+            closed.recv_timeout(Duration::from_secs(5)),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
+            "backend writer did not close"
         );
-    }
-    let before_hostile = documents(&ports, None).documents.len();
-    let refused = api::Uploads::upload(
-        &*ports,
-        &person("engineer"),
-        api::DocumentUpload {
-            name: "../../escape.txt".into(),
-            kind: None,
-            from: None,
-            content: "malformed-base64!".into(),
-        },
-    )
-    .await;
-    assert!(refused.is_err());
-    assert_eq!(documents(&ports, None).documents.len(), before_hostile);
-    let learned = serde_json::to_value(ports.learning_view().unwrap()).unwrap();
-    if let Some((stop, task)) = http.take() {
-        stop.cancel();
-        tokio::time::timeout(Duration::from_secs(5), task)
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
-    }
-    // Durable independent readback after the sole backend writer has closed.
-    let closed = ports.documents.closed().unwrap();
-    stop_backend.cancel();
-    running.await.unwrap();
-    drop(ports);
-    assert_eq!(
-        closed.recv_timeout(Duration::from_secs(5)),
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
-        "backend writer did not close"
-    );
-    let evidence = sealed_documents(&config);
-    assert!(!evidence.is_empty());
-    (evidence, learned)
+        let evidence = sealed_documents(&config);
+        assert!(!evidence.is_empty());
+        (evidence, learned)
+    })
 }
 
 #[test]
 fn identical_durable_stream_and_learning_with_http_off_on_and_restarted() {
-    run(async {
-        let off = walk("off").await;
-        let on = walk("on").await;
-        let restarted = walk("restart").await;
-        assert_eq!(off, on, "HTTP changed sealed document evidence or learning");
-        assert_eq!(
-            off, restarted,
-            "HTTP restart changed or duplicated durable evidence"
-        );
-    });
+    let off = walk("off");
+    let on = walk("on");
+    let restarted = walk("restart");
+    assert_eq!(off, on, "HTTP changed sealed document evidence or learning");
+    assert_eq!(
+        off, restarted,
+        "HTTP restart changed or duplicated durable evidence"
+    );
 }

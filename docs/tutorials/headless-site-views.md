@@ -22,7 +22,9 @@ The middle restart phase has no HTTP server at all. Expect these tests to pass:
 The last case reads the sealed document log independently after its writer closes, compares
 canonical records byte for byte and compares the learned range. A cleanup timeout is a
 failure, never proof that the writer closed. No production files or services are used.
-Submit this lane through the coord mini queue; do not build on the laptop or start checks by SSH.
+The lane runs only its scoped formatting, Clippy, changed-crate tests and architecture guard
+locally under the coord rules. Submit wider affected and platform checks through the mini
+queue; do not start checks on the mini by SSH.
 
 ## On a configured site
 
