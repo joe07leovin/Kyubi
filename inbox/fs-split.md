@@ -438,3 +438,10 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 
 ## PUSHED main-work/language-packs 991635a0
 Assigned permanent numeric IDs to all 285 current core terms and generated reproducible German and Portuguese proposal files. Seven importer checks and four sector-pack checks passed. Queued for the mini. Runtime lookup and glossary review remain in progress.
+
+## COMPLETE main-work/language-packs 991635a0 (core ID allocation and proposal generation)
+AFFECTED RUN PASSED: base origin/main, 72 crates, head 5ff22037
+The mini recorded exit 0 for 991635a0 in train-20261127-190118 with two other branches. Merged at 79c1c5e6.
+
+## START main-work/language-packs (published IDs and retirements)
+Check published numbers against main and verify that a retired site number has a single live replacement. Continuing language packs per the 19:35 withdrawal of the upgrade assignment.
