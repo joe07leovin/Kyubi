@@ -378,3 +378,11 @@
 ## 2026-11-27 COMPLETE main-work/audit-n16 c61976b3 (exact-head mini PASS)
 - Owner status recheck recovered exact receipt: main-work/audit-n16 c61976b3 exit=0 minutes=1.3; AFFECTED RUN PASSED: base origin/main,2 crates,head c61976b3. This is fresh mini proof of the latest pushed combination, not the previous train. Local131 library+59 architecture proof remains recorded.
 - Ready for reviewer merge; no new test or source change. Capa27fc52a exact result remains pending. Two queue entries retained until merge as instructed; N19bcf50a39 saved next. Latest outbox17:43 is already addressed by the pushed cap selector merge. No duplicate gate, cleanup or worktree changes.
+
+## 2026-11-27 COMPLETE main-work/laptop-target-cap a27fc52a (exact-head mini PASS)
+- Owner overview recheck recovered exact receipt: main-work/laptop-target-cap a27fc52a exit=0 minutes=0.2; AFFECTED RUN PASSED: base origin/main,0 crates,head a27fc52a. This tooling-only branch selects actual affected/build-tools/smoke/target-cache external checks; zero Rust crates is expected, not a Rust coverage claim.
+- N16c61976b3 exact mini also remains green: exit0,1.3m,2 crates. Both are ready for reviewer merge, not yet claimed merged. Same two queue entries retained; no new checks, source edits, cleanup or third candidate started.
+
+## 2026-11-27 QUESTION N12 omitted from newer NEXT order
+- Owner asked a complete done/remaining list. N12 remains in audit-p2's item table, but is absent from the newer N16/N19/N18/identity/N06/advisory NEXT order. Confirmed on current main18684c87: kyubi-documents/src/index.rs search still clones version/text for every passage, collects all positive hits, sorts then truncates; no N12 closure Result is present. This is still open, not completed by N11's scan budget.
+- Preserving the assigned N19-first order and current queue cap; no unsolicited new source task started. Please assign N12's place in the remaining sequence or identify its separate owner. Store-changes bea35cde is also a held review candidate, with prior macOS123-crate/Windows proof and explicit Linux disk-runtime limitation; not listed as merged.
