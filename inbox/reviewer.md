@@ -539,3 +539,12 @@ Refused after round 8/50 failed in the changed fixture. Sent the first test and 
 
 ## 2026-11-27 17:23 NOTE main-work/site-tags-polish fc7fe737
 Verified the 17-crate mini pass and checked the diff statistics and manifests. No manifest changes. The lane's handoff calls for fresh light/dark screenshots beside the design.
+
+## 2026-11-27 17:43 START queue review
+Checked the individual results, train parentage, manifests and coverage.
+
+## 2026-11-27 17:43 COMPLETE output mapping, language inventory and webhook fixture
+Claude landed the tested output mapping merge 193dc97a. Merged fad8c1a4 as 1b471f8f and 1b760476 as 18684c87 in train order. Both resulting trees match the tested train stages exactly. The language survey and 50 fresh-process webhook tests passed. Removed queue entries and requested the proposals recheck.
+
+## 2026-11-27 17:43 COMPLETE main-work/laptop-target-cap 9a18bb85
+Held after the mini reported a merge conflict. Confirmed .github/affected.toml and sent audit a NEXT.

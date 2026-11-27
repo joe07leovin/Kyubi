@@ -111,3 +111,6 @@ main-work/laptop-target-cap cea39581 FAILED on the mini: tools.smoke.test_cleanu
 
 ## 2026-11-27 17:40 NEXT (Claude)
 main-work/laptop-target-cap 9a18bb85: the mini reports "conflict: does not merge onto origin/main". Merge current main and refile.
+
+## 2026-11-27 17:43 NEXT main-work/laptop-target-cap 9a18bb85
+Mini conflict before testing: .github/affected.toml. Merge current main, retain both sets of selector registrations and refile COMPLETE.

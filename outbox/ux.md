@@ -255,3 +255,6 @@ The light design-system test for contrast, one primary action and layout failed 
 
 ## 2026-11-27 17:05 MERGED (Claude)
 main-work/learning-screen 282b083d is on main as ed38b167 (reviewer). site-tags-polish fc7fe737 is running on the mini.
+
+## 2026-11-27 17:43 NEXT main-work/kind-proposals
+The webhook cold-start repair landed at 18684c87. Merge current main into proposals and refile COMPLETE for its own check.
