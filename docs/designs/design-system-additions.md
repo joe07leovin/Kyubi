@@ -17,3 +17,17 @@
 **Review together.** Compare normal transfer with the fault at the same size. Ask the operator which machine needs attention before asking for the exact reading. On the two-area plant, ask them to trace the return line and distinguish the manual return valve from the level-controlled inlet. The captures demonstrate the layouts. Operator recognition time still needs a witnessed trial. [Two-area sample](generated-screen-samples/wash-recovery.review-1366x768-light.png)
 
 The sample uses its own trial values. The semantic aliases above are the proposed contract for application screens. The design reference is OpenBridge’s treatment of instruments and illumination. Kyubi supplies its own typefaces, palette, symbols and process relationships. [OpenBridge design](https://www.openbridge.no/design)
+
+## Result for the light ground pilot
+
+Languages and the normal Transfer station demonstrate this proposal. Night stays available through the theme control. Light is the default.
+
+| Existing token | Proposed light value | What changes |
+|---|---|---|
+| bg-1, bg-2, bg-3 | #fcfbf8 | Page, app bar, rail and groups share warm white. Existing edge-2 (#d0d3d3) separates groups. |
+| sel-bg, sel-fg | #eef2f6, #202322 | Selected list rows use a pale tint and a two-pixel accent mark. |
+| fg-1, fg-2, fg-3 | #202322, #565b58, #565b58 | Primary and secondary text measure 15.32:1 and 6.69:1 against the ground. |
+| blued | #375679 | Selection and the single primary action. Contrast is 7.33:1. |
+| signal, gilt, sage | #a33028, #855609, #2f6a55 | Alarm or loss, uncertain or stale, and confirmed. Contrast is 6.74:1, 6.09:1 and 6.12:1. |
+
+Applying these values globally would change the app bar and rail across all screens, plus grouped surfaces on Site, Model, Settings and Home. Those screens would each need a light-mode review of group boundaries, focus, selected rows and meaningful states. This proposal changes the two demonstration screens only.
