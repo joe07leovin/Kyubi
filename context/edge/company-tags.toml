@@ -1,0 +1,47 @@
+id = "company-tags"
+version = 1
+title = "A company's own tag names (area - equipment - signal)"
+directions = ["in"]
+style = "path"
+
+# A company's own tag schema, the default for a source whose card names none. Its fields are
+# the site schema's own levels (as they are named on Tags) and the central part each one is:
+# placing a tag by the naming pattern is this mapping. Copy it to make a company's own.
+[address]
+split = "-"
+head = ["area", "equipment"]
+tail = ["signal"]
+whole = "name"
+
+[[field]]
+name = "name"
+type = "text"
+direction = "in"
+[[field]]
+name = "enterprise"
+type = "text"
+direction = "in"
+[[field]]
+name = "site"
+type = "text"
+from = "site"
+direction = "in"
+[[field]]
+name = "area"
+type = "text"
+from = "area"
+direction = "in"
+[[field]]
+name = "unit"
+type = "text"
+direction = "in"
+[[field]]
+name = "equipment"
+type = "text"
+from = "machine"
+direction = "in"
+[[field]]
+name = "signal"
+type = "text"
+from = "signal"
+direction = "in"

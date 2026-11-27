@@ -34,9 +34,12 @@ pub fn builder(
 }
 /// Require an actual final 2xx confirmation, not a transport queue receipt.
 pub async fn confirmed(request: reqwest::RequestBuilder) -> Result<(), Error> {
-    let response = request.send().await.map_err(|_| Error::Protocol)?;
+    let response = request.send().await.map_err(|error| {
+        // Keep the transport and OS causes without exposing the destination URL.
+        Error::cause(error.without_url())
+    })?;
     if !response.status().is_success() {
-        return Err(Error::Protocol);
+        return Err(Error::cause(ResponseError::Status(response.status())));
     }
     Ok(())
 }

@@ -1,0 +1,18 @@
+# The simulator's EXAMPLE outputs, read by fake_contracts.rs: each by name, the shipped edge
+# schema (context/edge/) its contract is proposed from, why it is paused (if it is), and whether
+# it shares one database with the others marked shared (their table names must not clash).
+
+[[output]]
+name = "simulated-output"
+edge_schema = "postgres-context"
+shared = true
+
+[[output]]
+name = "example-uns"
+edge_schema = "uns-isa95"
+paused = "contract broken: `payload.value` is gone"
+
+[[output]]
+name = "simulated-archive"
+edge_schema = "postgres-context"
+shared = true

@@ -1,0 +1,22 @@
+# The simulator's EXAMPLE pushed sources (no plant names), read by fake_source_contracts.rs.
+# Each is signed from its first births; later births renamed a device and gave a metric a
+# folder level, so those wait as "contract broken" while the rest keep flowing.
+
+[[source]]
+name = "simulated-sparkplug"
+# The shipped edge schema (context/edge/) its card reads names by.
+edge_schema = "sparkplug-paths"
+# Group / edge node / device / metric, as first born.
+born = [
+    "ExampleGroup/Edge1/Dev1/speed",
+    "ExampleGroup/Edge1/Dev1/temperature",
+    "ExampleGroup/Edge1/Dev2/level",
+    "ExampleGroup/Edge2/Dev3/pressure",
+    "ExampleGroup/Edge2/Dev3/flow",
+    "ExampleGroup/Edge2/Dev3/running",
+]
+# Later births: a renamed device and a metric with a folder level.
+later = [
+    "ExampleGroup/Edge1/Dev1b/speed",
+    "ExampleGroup/Edge2/Dev3/Motor/current",
+]
