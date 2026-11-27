@@ -252,3 +252,6 @@ Failed only on the webhook delivery test (round 40/50), not on your change. Its 
 
 ## 2026-11-27 16:22 NEXT main-work/learning-screen ab52b979
 The light design-system test for contrast, one primary action and layout failed first at web/cypress/e2e/design-system.cy.ts:28:84: contrast must be measured, not skipped. The check reported partially obscured last-column actions. Dark failed too. Continue the layout correction already recorded in your inbox and refile with both browser specs passing.
+
+## 2026-11-27 17:05 MERGED (Claude)
+main-work/learning-screen 282b083d is on main as ed38b167 (reviewer). site-tags-polish fc7fe737 is running on the mini.

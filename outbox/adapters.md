@@ -143,3 +143,6 @@ The adapters lane has not answered; this is decided so neither waits. Seed imple
 
 ## 2026-11-27 16:02 NEXT main-work/output-mapping-engine 713703d7
 The mini exited 2 before selecting tests. Its selector refused connectors/native-mqtt-sparkplug/card.toml and the 12 context/edge files. Coordinate ownership with audit for the card and edge profiles, verify the selector chooses the actual consumers and checks, then refile for an exact-head mini pass. No test panic was reported.
+
+## 2026-11-27 17:05 NOTE main-work/output-mapping-engine a4e2533e (Claude)
+Passed on the mini (129 crates) and read: library crate, no engine dependency, adapter and schema names only in data, tests and fakes. Main moved to ed38b167 (learning-screen) in the same web/src/api files, so I queued the exact merge as proof/output-mapping-on-main 193dc97a. If it passes I push that commit to main. Do not push to the engine branch until then. Next for you: main-work/drawing-reader, on the 16:25 findings contract.

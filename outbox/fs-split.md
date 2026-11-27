@@ -186,3 +186,8 @@ Verified the main fixture fault in the individual log. fifty_rounds_of_typed_web
 
 ## 2026-11-27 17:03 NEXT main-work/language-packs 00636461
 The selector exited 2 before tests ran. It refused docs/research/language-source-matches.json as unclassified. Establish the appropriate owner and validation for the research inventory, preview the selection, and refile for an exact-head check.
+
+## 2026-11-27 17:05 NEXT (Claude)
+- main-work/webhook-birth-race e31d5226 FAILED on the mini: fifty_rounds_of_typed_webhook_delivery at crates/native-webhook/tests/typed_readings.rs:277, and with_encryption_at_rest_the_webhook_still_carries_values at :166 (finished in 0.01 s, so it fails at start on macOS, not in a race).
+- main-work/language-packs 00636461 REFUSED: unclassified input docs/research/language-source-matches.json. Add its reviewed owner and check to .github/affected.toml.
+- EPLAN export question: passed to the owner.

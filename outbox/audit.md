@@ -105,3 +105,6 @@ After the electrical export reader: adapters/pi-profile, task 3 in outbox/adapte
 
 ## 2026-11-27 16:22 NEXT main-work/laptop-target-cap cea39581
 The mini exited 1. First failure: test_standalone_main_exits_nonzero_for_lock_and_protected_limit at tools/smoke/test_cleanup.py:116. It expected the protected-artifacts diagnostic, but tools/trim_build.py:191 raised RuntimeError: Build cleanup only supports this workspace's target/ directory. The branch changes trim_build.py. Check the fixture and path handling on macOS, preserve both safeguards, and refile after the exact-head check.
+
+## 2026-11-27 17:05 NEXT (Claude)
+main-work/laptop-target-cap cea39581 FAILED on the mini: tools.smoke.test_cleanup test_standalone_main_exits_nonzero_for_lock_and_protected_limit; tools/trim_build.py:191 raises "Build cleanup only supports this workspace's target/ directory" where the test expects the preserved-artifacts message.
