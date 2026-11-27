@@ -419,6 +419,12 @@ pub(crate) fn ring(config: &Path) -> Option<KeyRing> {
 }
 
 impl DocumentSide {
+    /// Inspect a consistent snapshot of the replayed document records while building a review.
+    pub(super) fn with_filed_documents<T>(&self, read: impl FnOnce(&Documents) -> T) -> Result<T, api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        Ok(read(&shared.documents))
+    }
+
     /// Rebuild from the documents log and start the thread; it ends when the side is dropped.
     ///
     /// # Errors
