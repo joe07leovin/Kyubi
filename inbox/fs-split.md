@@ -261,3 +261,6 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 QUESTION main-work/language-packs — dictionary folder inheritance
 - The 03:05 NEXT asks me to stop and cite a design/code conflict before changing the design. docs/designs/language-packs.md:19 and :26 specify reuse of the existing inherited representation_folder selection. On main, crates/kyubi-context/src/dictionary_pack.rs:82 enables deny_unknown_fields and the Pack at :84 has no representation_folder. The selection actually lives on main-work/ontology-driven-views in that file at :176–189.
 - Can the representation selection land on main first, or should the language branch take a shared folder-selection helper ahead of that merge? The latter needs agreement with the views lane so both use the same inheritance and path validation. Paused implementation pending direction; the owner design remains intact.
+
+## 2026-11-27 START main-work/hashi-cross-site-rule current-base recheck
+- Merged main 09df9be7 into the candidate for the requested fresh mini proof. Running the changed crates and architecture checks before refiling.
