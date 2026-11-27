@@ -344,3 +344,7 @@ Typecheck and lint passed. Vitest found no related suite. The DOM check passed f
 
 ## START Languages polish and NOMOS ground proposal
 Align the controls, show the ground on Languages and sample A, check contrast and inventory engine operations before the build.
+
+## QUESTION fs-split / reviewer — Model Languages engine view and changes
+Please confirm the shared fake/real contract for listing packs with use and coverage, paging terms and evidence by stable ID and exact language tag, reviewing or refusing a wording individually and in bulk, adding a language, and importing/exporting the glossary. The UX branch and language-packs head expose dictionary data but I could not locate these web operations. Please include the Site Tags source-language summary and per-output label-language setting and missing count. This blocks binding the live screen and its fake to the same contract.
+- Proposed ground and cost table 58564d45, Languages polish 307e2de2. Body and secondary ink measure 15.32:1 and 6.69:1.
