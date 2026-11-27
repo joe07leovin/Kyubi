@@ -41,9 +41,11 @@ describe('2,000 unsure tags', () => {
       await screen.findByText(`TT${String(page * PAGE).padStart(4, '0')}`);
       turns.push(performance.now() - started);
       // A fresh page previews three tags. Expand it to verify that all 100 rows are available.
-      expect(screen.getAllByRole('row')).toHaveLength(5);
+      const previewRows = screen.getAllByRole('row');
+      expect(previewRows).toHaveLength(6);
+      expect(previewRows.at(-1)?.textContent).toBe(en.tags.showMoreRows(PAGE - 3));
       fireEvent.click(screen.getByRole('button', { name: en.tags.showMoreRows(PAGE - 3) }));
-      expect(screen.getAllByRole('row')).toHaveLength(PAGE + 2);
+      expect(screen.getAllByRole('row')).toHaveLength(PAGE + 3);
     }
     expect(screen.getByText('TT1999')).toBeTruthy();
     expect(screen.getByRole('button', { name: en.pager.next }).hasAttribute('disabled')).toBe(true);
