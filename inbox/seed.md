@@ -287,3 +287,8 @@ Resuming the approved generic field and two-template regression on the existing 
 
 ## PUSHED main-work/second-scada 8535f5b6
 - Added the schema-resolved publication path and checked the two-template regression. The new pack emits SVG process areas, JSON model data and the native FUXA project database import. The preflight client connected over native MQTT JSON; verifying final rendering and screenshots. Exact-head affected queued on the mini.
+
+## COMPLETE main-work/second-scada 00efe4b9
+- FUXA 1.3.6 ran the branch-generated four-machine, three-link site with the native MQTT JSON output. Screenshots 10.05 s apart show 0.315 m and 3.668 m; five readings and the two Boolean transitions were visible. Result and both images in tasks/lanes/second-scada.md. The proof site is accessible on the mini at http://127.0.0.1:21881/home.
+- One generic Rust change exposes the resolver's publication path. Two schema templates produced five different subscriptions; every other native FUXA project property compared equal. Changed-crate tests, architecture vocabulary test, Clippy, fmt and all 59 connector architecture checks passed.
+- AFFECTED RUN PASSED: base origin/main, 3 crates, head 00efe4b9
