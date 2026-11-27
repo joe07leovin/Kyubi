@@ -33,6 +33,7 @@ async fn health_round_trips_idle_owner_refuses_unavailable_copies_and_closed_own
             &caller(),
             LookQuery::Health {},
             ReadBudget {
+                calls: NonZeroUsize::MIN,
                 items: NonZeroUsize::MIN,
                 bytes: NonZeroUsize::MAX,
             },
@@ -269,6 +270,7 @@ async fn sites(service: &Service) -> Vec<kyubi_engine_api::sites::Site> {
             &caller(),
             LookQuery::Sites { after: None, limit },
             ReadBudget {
+                calls: NonZeroUsize::MIN,
                 items: limit,
                 bytes: NonZeroUsize::new(65536).unwrap(),
             },

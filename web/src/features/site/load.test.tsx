@@ -28,7 +28,7 @@ describe('2,000 unsure tags', () => {
           missing: [], group_counts: { fit: TAGS }, rows: { items, next: after + length < TAGS ? String(after + length) : null } } };
       } },
       <Tags />,
-      { settings: { refresh_ms: 60_000, page_items: PAGE, stale_after_ms: 15_000, change_wait_ms: 600_000, card_values: 12 } },
+      { settings: { refresh_ms: 60_000, page_items: PAGE, stale_after_ms: 15_000, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4 } },
     );
     const first = performance.now();
     render(node);
