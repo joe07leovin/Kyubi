@@ -233,3 +233,6 @@ Mini result for main-work/ux-owner-review-1126 d0355db1 (5.2 minutes). AFFECTED 
 
 ## 2026-11-27 18:20 START main-work/languages-screen mock
 - Taking the Languages mock per the reviewer’s go-ahead. Site Tags polish verification is owned by the reviewer through proof/tags-polish-on-main; this supersedes the preceding queue note. The OpenBridge design proposal follows the Languages mock.
+
+## 2026-11-27 18:22 main-work/languages-screen ed6374fb — mock capture queued
+- The plain HTML mock and design index are pushed. proof/ux-languages-mock-capture ff247c9e is the screenshot-only branch; please do not merge it. The mock review handoff follows once the mini returns the 1366x768 image.
