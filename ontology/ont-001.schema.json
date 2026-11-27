@@ -52,6 +52,9 @@
           },
           "provenance": {
             "$ref": "#/$defs/provenance"
+          },
+          "id": {
+            "$ref": "#/$defs/concept_id"
           }
         }
       }
@@ -149,6 +152,9 @@
           },
           "provenance": {
             "$ref": "#/$defs/provenance"
+          },
+          "id": {
+            "$ref": "#/$defs/concept_id"
           }
         }
       }
@@ -188,6 +194,11 @@
       "items": {
         "$ref": "#/$defs/origin"
       }
+    },
+    "concept_id": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
     }
   }
 }

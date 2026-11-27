@@ -2359,6 +2359,7 @@ impl Ports {
                 stale_after_ms: self.screens.stale_after_ms,
                 change_wait_ms: self.screens.change_wait_ms,
                 card_values: self.screens.card_values,
+                calls_at_once: budget.calls,
             })),
             Q::Status {} => {
                 let policy = kyubi_collector::settings::effective(&self.config)
@@ -3245,13 +3246,28 @@ impl api::Look for Ports {
         query: api::LookQuery,
         budget: api::ReadBudget,
     ) -> Result<api::LookReply, api::Error> {
+        if query.limit().is_some_and(|l| l > budget.items) {
+            return Err(api::Error::Budget);
+        }
+        let search = match &query {
+            api::LookQuery::Documents {
+                search: Some(words),
+                ..
+            } => self.documents.reserve_search(words)?,
+            _ => None,
+        };
         // File reads stay off the async workers.
         let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
         // The writes view says what the person looking may do.
         let person = caller.person.as_ref().map(|p| p.as_str().to_owned());
-        tokio::task::spawn_blocking(move || match query {
-            api::LookQuery::Writes {} => Ok(api::LookReply::Writes(me.writes(person.as_deref()))),
-            query => me.look_now(query, budget),
+        tokio::task::spawn_blocking(move || {
+            let _search = search;
+            match query {
+                api::LookQuery::Writes {} => {
+                    Ok(api::LookReply::Writes(me.writes(person.as_deref())))
+                }
+                query => me.look_now(query, budget),
+            }
         })
         .await
         .map_err(|_| api::Error::Unavailable)?

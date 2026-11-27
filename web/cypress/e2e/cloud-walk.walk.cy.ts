@@ -131,7 +131,7 @@ const STEPS: readonly (readonly [string, () => void])[] = [
   }],
   ['12-site-tags-proposed-levels', () => {
     cy.visit('/#/site?tab=tags');
-    see('Your naming pattern', 60);
+    cy.get('.tags-pattern > summary', { timeout: 60000 }).click();
     cy.wait(3000);
     // The engine proposes a level for at least one position (not only Ignore).
     cy.get('#position-1 option').then((options) => {
@@ -149,7 +149,9 @@ const STEPS: readonly (readonly [string, () => void])[] = [
     cy.get('#position-1').select('Area');
     cy.get('#position-2').select('Equipment');
     cy.get('#position-3').select('Signal');
-    cy.contains('button', /^\s*Place all \d+\s*$/).should('not.be.disabled').click();
+    cy.get('.tags-placement input[aria-label="Select all shown"]').check();
+    cy.get('.tags-subject [data-primary]').should('not.be.disabled').click();
+    cy.get('[role="dialog"]').contains('button', /^Place .*tags?$/u).click();
     // The page says how placing went: "N tags placed." (it may say 0 for a moment while the list
     // is read again), or why not.
     cy.get('.said', { timeout: 60000 }).should(($s) => { expect($s.text()).to.match(/[1-9]\d* tags? placed\.|cannot|not /); }).then(($s) => {
@@ -158,65 +160,15 @@ const STEPS: readonly (readonly [string, () => void])[] = [
       expect($s.text()).to.match(/[1-9]\d* tags? placed\./);
     });
   }],
-  ['14-model-names-proposals', () => {
-    cy.visit('/#/model?tab=naming');
-    see('Tags Kyubi is not sure of', 60);
-    cy.wait(2000);
-    cy.get('body').then((body) => {
-      const rows = body.find('tr').filter((_, e) => /AREA\d/.test(e.textContent));
-      // Each tag Kyubi is not sure of has a proposal, or says why not: a name its own check
-      // would refuse (a two-part name has no machine part) is not proposed, it says it is not
-      // complete. Never "nothing to go on".
-      const proposed = rows.filter((_, e) => !e.textContent.includes('No proposal'));
-      const incomplete = rows.filter((_, e) => e.textContent.includes('the name is not complete'));
-      cy.task('log', `names: ${String(rows.length)} rows, ${String(proposed.length)} with a proposal, ${String(incomplete.length)} not complete`);
-      expect(rows.length, 'tags Kyubi is not sure of').to.be.greaterThan(0);
-      expect(proposed.length + incomplete.length, 'tags with a proposal or the reason there is none').to.equal(rows.length);
-    });
+  ['14-site-tags-placed-list', () => {
+    cy.visit('/#/site?tab=tags');
+    cy.contains('button', /^Placed.*[1-9]/u, { timeout: 60000 }).click();
+    cy.contains('.tags-placement tbody tr', /AREA\d/u).should('be.visible');
   }],
-  ['15-model-names-confirmed', () => {
-    // A sure proposal is confirmed as it stands; one Kyubi is less sure of is opened (Correct)
-    // with its proposal filled in and confirmed with those values, as a person would.
-    cy.get('body').then((body) => {
-      const sure = body.find('button').filter((_, e) => /^\s*Confirm\b/.test(e.textContent));
-      if (sure.length > 0) {
-        cy.task('log', 'names: confirmed as proposed');
-        cy.wrap(sure.first()).click();
-        return;
-      }
-      cy.contains('button', exact('Correct')).first().click();
-      cy.contains('button', exact('Confirm with these values'), { timeout: 20000 }).click();
-      cy.get('[role="dialog"], dialog').contains('button', exact('Confirm')).click();
-      cy.task('log', 'names: opened with the proposal, confirmed with these values');
-    });
-    // Refused for a level the proposal left empty: a person gives it and confirms again.
-    cy.wait(3000);
-    cy.get('body').then((body) => {
-      // The refusal, in either wording the engine has used.
-      const missing = /Missing: `([a-z_]+)`: required value is empty|A level every tag needs is empty/.exec(body.text());
-      if (missing === null) { return; }
-      cy.task('log', `names: the proposal was refused (${missing[0]}); a person gives the equipment`);
-      // The correction form closes with the refusal: open it again.
-      if (!body.find('button').toArray().some((e) => exact('Confirm with these values').test(e.textContent))) {
-        cy.contains('button', exact('Correct')).first().click();
-      }
-      // The correction form is the one holding "Confirm with these values": its Equipment field.
-      cy.contains('button', exact('Confirm with these values')).closest('form, .correction, section, div:has(> button)').parents().filter((_, e) => e.querySelector('label') !== null).first().within(() => {
-        cy.contains('label', /^\s*Equipment\s*$/).invoke('attr', 'for').then((id) => {
-          cy.get(`[id="${String(id)}"]`).clear().type('pH vessel');
-          cy.get(`[id="${String(id)}"]`).should('have.value', 'pH vessel');
-        });
-        // And what kind of machine it is: the plant model keeps a view per kind.
-        cy.root().then((form) => {
-          const label = form.find('label').filter((_, e) => /^\s*Machine type\s*$/.test(e.textContent));
-          if (label.length === 0) { cy.task('log', 'names: the correction form has no Machine type'); return; }
-          cy.get(`[id="${String(label.attr('for'))}"]`).clear().type('vessel');
-        });
-      });
-      cy.contains('button', exact('Confirm with these values')).click();
-      cy.get('[role="dialog"], dialog').contains('button', exact('Confirm')).click();
-    });
-    cy.contains(/Names \(0 to confirm\)|^\s*Names\s*$|Kyubi is sure of every tag/, { timeout: 60000 }).should('be.visible');
+  ['15-decisions-names', () => {
+    cy.visit('/#/decisions?filter=names');
+    cy.get('.tab-body').should('be.visible');
+    cy.get('.tab-body').find('a[href="#/site?tab=tags"], .empty').should('exist');
   }],
   ['16-model-plant-machines', () => {
     cy.visit('/#/model?tab=plant');

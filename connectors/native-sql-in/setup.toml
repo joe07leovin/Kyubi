@@ -148,3 +148,7 @@ help = "JSON array of addresses (read/key/column); Browse lists what the databas
 required = true
 max_bytes = 65536
 default = "[]"
+[fields.kind]
+type = "list"
+element = "string"
+unique = true
