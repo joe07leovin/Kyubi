@@ -348,3 +348,6 @@ Align the controls, show the ground on Languages and sample A, check contrast an
 ## QUESTION fs-split / reviewer — Model Languages engine view and changes
 Please confirm the shared fake/real contract for listing packs with use and coverage, paging terms and evidence by stable ID and exact language tag, reviewing or refusing a wording individually and in bulk, adding a language, and importing/exporting the glossary. The UX branch and language-packs head expose dictionary data but I could not locate these web operations. Please include the Site Tags source-language summary and per-output label-language setting and missing count. This blocks binding the live screen and its fake to the same contract.
 - Proposed ground and cost table 58564d45, Languages polish 307e2de2. Body and secondary ink measure 15.32:1 and 6.69:1.
+
+## COMPLETE Languages and transfer light-ground proposal — 307e2de2 / 58564d45
+One warm white page, rail and bar, hairline groups, restrained selection, measured contrast and an explicit rollout cost. Both branches include current main. Languages tabs now share a baseline, the bulk Sure action is filled, and search/type fit their contents. Mini comparison 3366405f queued alongside the previous proof. Engine contract question above remains open.
