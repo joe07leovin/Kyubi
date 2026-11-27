@@ -201,25 +201,28 @@ pub(super) async fn connect_any(addresses: &[SocketAddr]) -> Result<TcpStream, S
 mod tests {
     use super::*;
 
-    /// A loopback port nothing listens on.
-    fn closed_port() -> SocketAddr {
-        std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
+    /// Hold the port without listening so a parallel fixture cannot reuse it.
+    fn closed_port() -> tokio::net::TcpSocket {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind(([127, 0, 0, 1], 0).into()).unwrap();
+        socket
     }
 
     #[tokio::test]
     async fn the_next_address_is_tried_when_one_refuses() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let open = listener.local_addr().unwrap();
-        let stream = connect_any(&[closed_port(), open]).await.unwrap();
+        let closed = closed_port();
+        let stream = connect_any(&[closed.local_addr().unwrap(), open])
+            .await
+            .unwrap();
         assert_eq!(stream.peer_addr().unwrap(), open);
     }
 
     #[tokio::test]
     async fn every_failure_is_named() {
-        let (a, b) = (closed_port(), closed_port());
+        let guards = [closed_port(), closed_port()];
+        let [a, b] = guards.each_ref().map(|socket| socket.local_addr().unwrap());
         let error = connect_any(&[a, b]).await.unwrap_err();
         assert!(error.contains(&a.to_string()), "{error}");
         assert!(error.contains(&b.to_string()), "{error}");

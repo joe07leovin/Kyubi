@@ -348,6 +348,75 @@ fn manual_clock() -> (Arc<AtomicI64>, kyubi_wal::Clock) {
 }
 
 #[tokio::test]
+async fn checked_tick_retains_the_real_checkpoint_outcome_without_changing_its_policy() {
+    let e = env();
+    let (now, clock) = manual_clock();
+    let mut writer = e
+        .writer(
+            e.builder()
+                .clock(clock)
+                .acked_interval(Duration::from_secs(1)),
+        )
+        .await;
+    let sealed = writer.append(sample_records(1..3)).await.unwrap();
+    let head = writer.head();
+    assert!(
+        !writer.tick_checked().await.unwrap(),
+        "no checkpoint is due yet"
+    );
+    assert_eq!(e.acked(), None);
+    now.fetch_add(1000, Ordering::SeqCst);
+    e.faults.inject(Fault::RenameFail);
+    assert!(
+        writer.tick_checked().await.is_err(),
+        "a current failure cannot look healthy"
+    );
+    assert!(!writer.is_poisoned());
+    assert_eq!(writer.head(), head);
+    assert_eq!(replay_all(&writer, SeqId::FIRST).await, sealed);
+    assert!(
+        writer.tick_checked().await.unwrap(),
+        "the same due checkpoint succeeds after recovery"
+    );
+    assert_eq!(e.acked(), Some(acked_head(head)));
+    e.faults.clear_ops();
+    assert!(!writer.tick_checked().await.unwrap());
+    assert!(e.faults.ops().iter().all(|op| !op.modifies()));
+    writer.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn checked_tick_surfaces_full_sync_and_directory_failures_with_sealed_data_unchanged() {
+    for fault in [
+        Fault::DiskFull { written: 0 },
+        Fault::SyncFailFor {
+            file: ACKED_TEMP_FILE,
+        },
+        Fault::DirSyncFail,
+    ] {
+        let e = env();
+        let (now, clock) = manual_clock();
+        let mut writer = e
+            .writer(
+                e.builder()
+                    .clock(clock)
+                    .acked_interval(Duration::from_secs(1)),
+            )
+            .await;
+        let sealed = writer.append(sample_records(1..3)).await.unwrap();
+        let head = writer.head();
+        now.fetch_add(1000, Ordering::SeqCst);
+        e.faults.inject(fault);
+        assert!(writer.tick_checked().await.is_err());
+        assert_eq!(writer.head(), head);
+        assert_eq!(replay_all(&writer, SeqId::FIRST).await, sealed);
+        assert_eq!(verify(&sample_log(), &sealed).unwrap(), head);
+        // A rename followed by failed directory sync may already be visible; the returned
+        // error stays authoritative. Do not turn a readable ACKED into proof of success.
+    }
+}
+
+#[tokio::test]
 async fn acked_is_written_after_the_interval_and_by_tick() {
     let e = env();
     let mut w = e.writer(e.builder().acked_interval(Duration::ZERO)).await;

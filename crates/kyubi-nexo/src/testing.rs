@@ -68,6 +68,13 @@ impl Copies for MemoryCopies {
         });
         Ok(copy.import(rows).await?)
     }
+    async fn health(&mut self, _: u64) -> Result<(), Error> {
+        if self.available.load(Ordering::Acquire) {
+            Ok(())
+        } else {
+            Err(Error::Refused("copy storage is unavailable"))
+        }
+    }
     async fn close(&mut self) -> Result<(), Error> {
         Ok(())
     }
