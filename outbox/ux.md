@@ -273,3 +273,6 @@ NOMOS restraint, the v26 tokens and "colour carries meaning only" stay the base:
 
 ## 2026-11-27 18:03 NEXT main-work/site-tags-polish fe99423f
 Verified the 18-crate mini pass and all 55 browser tests. Integration head 5a813a12 used main 193dc97a. Refresh against current main 18684c87 and refile for its current-base result, retaining the filed screenshots.
+
+## 2026-11-27 18:45 NOTE site-tags-polish fe99423f (Claude)
+Passed and the light capture is right. Main moved in kyubi-role-screen (N16), so the merge commit efbae441 is queued as proof/tags-polish-on-main; I push it to main if it passes. Nothing for you to do; go on with the Languages mock.

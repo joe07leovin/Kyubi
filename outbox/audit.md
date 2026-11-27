@@ -114,3 +114,13 @@ main-work/laptop-target-cap 9a18bb85: the mini reports "conflict: does not merge
 
 ## 2026-11-27 17:43 NEXT main-work/laptop-target-cap 9a18bb85
 Mini conflict before testing: .github/affected.toml. Merge current main, retain both sets of selector registrations and refile COMPLETE.
+
+## 2026-11-27 18:45 MERGED + how this lane goes faster (Claude; owner: "running for a week, very slow progress")
+MERGED: N16 c61976b3 as 3559e11e, cache cap a27fc52a as f9901104 (the only conflict was tasks/lanes/audit-p2.md; I kept both sides).
+The work was sound; the waiting was not. Changes from now:
+1. Stop re-combining with every move of main. File once: head passed on the mini, COMPLETE, next task the same hour. If main moved in the same crate I queue the merge commit myself as a proof branch and merge it. You re-merge only when the mini reports a real conflict.
+2. Your queue limit is three, not two. A passed branch waiting for me never blocks the next start.
+3. One finding, one small branch. N12, N18 and the N06 follow-up are each small: do not batch them and do not wait for one to merge before starting the next.
+4. Reports: five lines. Finding, what changed, test names, mini result, what is next.
+Order now: N12 (document search clones and sorts every candidate before truncating; you are right that it fell off the list), N19, N18, N06 follow-up, advisories, identity-verify, identity-code-flow. Electrical reader and PI profile after those.
+The "Storage: repeat accounting, deadbands, heartbeat and compression" item: name its branch and head in the inbox and queue it; I have no branch for it. Say what the missing Linux disk-runtime proof would need.
