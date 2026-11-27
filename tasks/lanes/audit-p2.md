@@ -65,6 +65,29 @@ Changed: declare that existing seed check in affected.toml, map seed/ontology/di
 Regression: seed tool, generated dictionary, core ontology, nested pack and provisioner inputs retain exact check/owner sets; all original hostile/unknown-input and frozen pre-fix negative controls retained. No Python or Rust runtime tests on laptop; queued mini proof still required.
 Local proof: Python syntax/TOML PASS; no-build selection previews PASS (original seed preview refused before repair). Pinned fmt and all-target Clippy -D warnings for kyubi-connectors PASS (1m23s); actual diff selects 0 Rust crates and affected/package external checks. Python/runtime proof remains mini-only. Held outside the two-slot queue, not COMPLETE or mini green.
 
+## Result — N17 (candidate; depends on seed-owned N13)
+Cause: global dispatch 10, document seal queue 16, updater sleep 50 ms and SQL field-name purpose inference bypassed declared owner policy/metadata.
+Changed here: typed gateway.dispatch_per_s in host policy, default 10, admission ceiling retained; typed document seal_queue in document settings, default 16, checked against captured host admission capacity before allocation. Both activate on owner restart.
+Metadata: seven native SQL-family packages supply credentials.toml; manifest/reference coverage validation extracted once and reused. SQL and profile capture refuse invalid declarations; profiles inherit or explicitly override. No names choose purpose; existing package credential meanings/bounds preserved in data.
+Tests: non-default global/per-point dispatch behavior and serde/admission refusal; non-default document queue, exact FIFO/backpressure/disconnection and zero/missing refusal; renamed fields with equivalent purpose/limits plus missing/duplicate/unknown/non-reference/zero/hostile declaration refusal.
+Updater: seed's N13 (7943fd9e, inherited 7c164734 fix) removes the polling loop completely. This branch does not duplicate that change; updater closure requires N13 merged and the combined revision gated.
+Gate: queued on the mini; only editor rustfmt, TOML/reference inspection and git diff --check locally. No builds/tests on this laptop; old-code/current regression execution and affected gate remain pending, not BUILT.
+Tutorial: docs/tutorials/declared-operating-policy.md; disposable budget/credential checks, no target writes or real credential resolution.
+Safety: point rate ceilings, separate approval, immutable evidence and uncertain-write behavior preserved. No engine dependency edge/new external dependency. Shared contract consumers must be checked by the affected gate; no full-workspace command requested.
+Limits: not a complete literal audit or platform/load certification. Default budgets preserved; development configs missing new required fields refuse explicitly. Profile/packaged data rollout still uses existing reviewed installation.
+
+
+## N17 mini repair — local preflight passed; mini pending
+
+- Merged `origin/main` at `23f2d429`. SQL conflict resolution retains credential declaration
+  validation plus main's rule-evidence/context record declarations; neither behavior was dropped.
+- Constructed the dispatch-budget fixture with its non-default field in the initializer.
+  The same global/per-target assertions and rejection cases remain; no production policy change.
+- Local PASS: pinned fmt plus Clippy `--locked --all-targets -- -D warnings` for all twelve
+  changed crates (contract, documents, gateway, SQL sink, screen composition and seven native
+  consumers), existing target reused, two jobs, incremental off. Clippy finished in 4m 00s.
+- No Rust runtime tests ran locally. Fresh affected/runtime proof remains queued on the mini.
+
 ## Result — N14 (candidate; mini gate queued)
 Cause: `crates/kyubi-host/src/update/fetch.rs` had only byte caps; an idle or drip-feeding source could wait indefinitely, and synchronous file work blocked the async timer path.
 Changed: captured connect/idle/total policy plus buffer/queue bounds in the owned update.toml; no timer resets across files/progress; only new fetch settings inherit owned defaults for old installed files.
@@ -129,3 +152,9 @@ Submission: main 3ebfefd6 merged. Held outside the two-slot queue (N17/N13); no 
 ### N15 current-main proof refresh — 2026-11-27
 Integrated main e922d460 cleanly (merge 6c21b289). Tooling-only candidate; selector code, required regression assertions, actual mini excerpts and five whole-diff comparison above are preserved. Local Python 3.13 focused selector/package-chart suite: Ran 20 tests in 215.590s, OK, exit 0. Both negative controls printed: actual 8ed03607 loses the old owner for staged and committed Git renames; the earlier source fails the four ownership assertions. No Cargo build or full gate was invoked for this Python-only repair.
 The recorded mini lines remain evidence for 8ed03607 tested at 918812b5, not a fresh mini pass for the rename fix. This refresh is held behind N13 qualification; not COMPLETE or queued. N13 light checks passed but the newly required local Rust runtime proof is blocked by laptop storage; no later Rust/advisory task started out of order.
+
+### N17 post-pass main integration — 2026-11-26
+Reviewer 15:50 reports N17 passed on the mini. Merged current main 67708d28; the sole conflict was the N14/N17 Result append, resolved by retaining both sections and their evidence. No production code or assertions changed by the resolution. Local scoped fmt and all-target Clippy passed for the twelve changed crates (4m31s). Main then advanced to 8e93fe7b with only UI/capture/result files; merged that too, with no candidate web change or Rust input change. Post-merge preflight is recorded in the audit inbox; fresh integration proof remains queued, not yet green.
+
+### N17 updater-fixture integration — 2026-11-26
+Integrated main 3ebfefd6 including updater fixture repair 838837a8 (reviewer reports 50/50 rounds). The sole conflict appends N17 queue-policy tests and main N11 document-scan tests: retain both modules with independent cfg(test) gates. No assertion, production limit or deadline changed in this resolution. Local changed-crate light preflight and fresh mini submission are recorded in the audit inbox; prior failed result is not relabelled green.
