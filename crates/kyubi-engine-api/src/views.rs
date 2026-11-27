@@ -3391,12 +3391,32 @@ pub struct DocumentView {
     pub digest: Digest,
 }
 
+/// Source positions supplied by an explicitly paired drawing version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrawingMatchView {
+    /// Drawing version containing the positions.
+    pub version: String,
+    /// Positions with one matching source ID in the model.
+    pub resolved: u64,
+    /// All position findings from this drawing.
+    pub total: u64,
+    /// Unresolved source IDs within the response budget. Absent IDs are null.
+    pub unresolved: Vec<Option<String>>,
+}
+
 /// One kept document as a file a person reads (Model › From drawings › a PLC file): the file and
 /// where it is proposed to be filed, the machines it describes, and a page of its findings with
 /// each copy (a backup twin) folded into the finding it copies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentFileView {
+    /// Paired drawing matches for this DEXPI model, bounded by the requested page size.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drawing_matches: Vec<DrawingMatchView>,
+    /// Paired drawings beyond this response, when any were omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_drawings: Option<u64>,
     /// The document as the list shows it; its findings are the page below, not here.
     pub document: DocumentView,
     /// The reader that read it (the profile's name).

@@ -183,6 +183,20 @@ impl Documents {
         self.kept.get(version)
     }
 
+    /// Drawings explicitly paired to this model version, in version order.
+    pub fn paired_drawings<'a>(&'a self, model: &'a Kept) -> impl Iterator<Item = &'a Kept> {
+        let model_key = format!("document:{}", model.version);
+        let outgoing: std::collections::BTreeSet<_> = model
+            .links
+            .iter()
+            .filter_map(|key| key.strip_prefix("document:"))
+            .collect();
+        self.kept.values().filter(move |other| {
+            other.version != model.version
+                && (outgoing.contains(other.version.as_str()) || other.links.contains(&model_key))
+        })
+    }
+
     /// The records to seal for a document: nothing when this version is kept already.
     ///
     /// # Errors

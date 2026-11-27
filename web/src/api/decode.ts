@@ -47,7 +47,7 @@ import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, Co
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  FlowsView, DocumentsView, DocumentFileView, FoldedFindingView, ProgramMachineView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DrawingMatchView, DocumentFileView, FoldedFindingView, ProgramMachineView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -495,7 +495,10 @@ const documentView = object<DocumentView>({
   digest: text,
 });
 
+const drawingMatches = list(object<DrawingMatchView>({ version: text, resolved: count, total: count, unresolved: list(nullable(text)) }));
 export const documentFileView = object<DocumentFileView>({
+  drawing_matches: (value, path) => value === undefined ? [] : drawingMatches(value, path),
+  more_drawings: (value, path) => value === undefined ? 0 : count(value, path),
   document: documentView,
   reader: text,
   machines: list(object<ProgramMachineView>({ instance: text, fb_type: text, place: text, line: count, machine: nullable(plantNode), tags: list(text), explained: count, tags_total: count })),

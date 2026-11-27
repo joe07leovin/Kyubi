@@ -1422,7 +1422,35 @@ impl DocumentSide {
             .collect();
         let mut document = Self::document_view(&shared, k, 0, targets);
         document.not_shown = k.findings.len() as u64;
+        let mut drawing_matches = Vec::new();
+        let mut more_drawings = 0;
+        let mut remaining_ids = limit;
+        if k.kind == kyubi_documents::Kind::Dexpi {
+            for drawing in shared.documents.paired_drawings(k) {
+                if drawing_matches.len() == limit {
+                    more_drawings += 1;
+                    continue;
+                }
+                if let Some(matches) = kyubi_documents::filing::drawing_positions(k, drawing) {
+                    let unresolved = matches
+                        .unresolved
+                        .iter()
+                        .take(remaining_ids)
+                        .map(|f| f.item.clone())
+                        .collect::<Vec<_>>();
+                    remaining_ids -= unresolved.len();
+                    drawing_matches.push(api::DrawingMatchView {
+                        version: drawing.version.clone(),
+                        resolved: matches.resolved.len() as u64,
+                        total: (matches.resolved.len() + matches.unresolved.len()) as u64,
+                        unresolved,
+                    });
+                }
+            }
+        }
         Ok(api::DocumentFileView {
+            drawing_matches,
+            more_drawings: (more_drawings != 0).then_some(more_drawings),
             document,
             reader: k
                 .findings

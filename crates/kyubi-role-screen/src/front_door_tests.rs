@@ -5464,6 +5464,69 @@ fn document_file(
 }
 
 #[test]
+fn a_document_file_reports_drawing_matches_after_confirming_the_pair() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let door = ports(&config);
+    let upload = |name: &str, xml: &str, from| {
+        run(door.upload(
+            &person("engineer"),
+            api::DocumentUpload {
+                name: name.into(),
+                kind: Some("dexpi".into()),
+                from,
+                content: base64::engine::general_purpose::STANDARD.encode(xml),
+            },
+        ))
+        .unwrap()
+        .version
+    };
+    let model = upload(
+        "model.xml",
+        "<PlantModel><Equipment ID='A' TagName='T'/></PlantModel>",
+        None,
+    );
+    shown(&door, &model);
+    let pair = format!("document:{model}");
+    let drawing = upload(
+        "positions.xml",
+        "<PlantModel><Equipment ID='A' TagName='same'><Position><Location X='1' Y='2'/></Position></Equipment><Equipment ID='B' TagName='same'><Position><Location X='3' Y='4'/></Position></Equipment></PlantModel>",
+        Some(pair.clone()),
+    );
+    let kept = shown(&door, &drawing);
+    assert!(kept.proposed.contains(&pair));
+    assert!(
+        document_file(&door, &model, None, 0, 10)
+            .drawing_matches
+            .is_empty()
+    );
+    door.documents
+        .decide(
+            &drawing,
+            true,
+            "engineer",
+            kept.digest,
+            1234,
+            &door.filing_targets(),
+        )
+        .unwrap();
+    for _ in 0..1200 {
+        let matches = document_file(&door, &model, None, 0, 10).drawing_matches;
+        if let Some(pair) = matches.first() {
+            assert_eq!(pair.version, drawing);
+            assert_eq!((pair.resolved, pair.total), (1, 2));
+            assert_eq!(pair.unresolved, vec![Some("B".to_owned())]);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("confirmed pair did not reach the document view");
+}
+
+#[test]
 fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searched_and_paged() {
     let dir = tempfile::tempdir().unwrap();
     let config = stored_prefill(dir.path());
