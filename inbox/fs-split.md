@@ -302,3 +302,7 @@ AFFECTED RUN FAILED: base origin/main, 2 crates, head 39b31557
 ## 2026-11-27 COMPLETE main-work/hashi-cross-site-rule d6c5a830
 - Merged main 3245a5e6 (including N13). Windows formatting, Clippy with warnings denied, the central, rules-role and rules-language tests, and all 59 architecture tests passed on the merge.
 - Queued on the mini for the current-base check at d6c5a830.
+
+## 2026-11-27 START main-work/hashi-cross-site-rule d6c5a830 — diagnose mini failure
+- AFFECTED RUN FAILED: base origin/main, 128 crates, head d6c5a830
+- native-webhook typed_readings: ddata_without_any_birth_reaches_the_webhook_with_its_values and with_encryption_at_rest_the_webhook_still_carries_values both panicked at crates/native-webhook/tests/typed_readings.rs:139:35, called Result::unwrap() on an Err value: Protocol. The third case passed. Checking the fixtures and transport evidence before changing code.
