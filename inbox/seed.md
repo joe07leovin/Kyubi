@@ -362,3 +362,6 @@ Current origin/main cee210c5 is included. Formatting for kyubi-documents and all
 
 ## PUSHED main-work/dexpi-links 1067b4bb | native phone, desktop and stale proof
 Merged d2e8d8c4 built successfully. The generated FUXA proof project served five live synthetic MQTT readings at 390 and 1366 px. Four symbols fit at both widths with preserved proportions; phone labels are small. Tank fill was 57.97 of 62 SVG units at 3.74 m on a 4 m scale. A controlled publisher pause gave five “Stale: 18 s ago” readings and nine dim overlays; after resumption all five recovered and all nine overlays cleared. Native captures and Result are in tasks/lanes/second-scada.md at 1067b4bb. Temporary browser and proof server exited. These screenshots are of the automatic-layout synthetic site. Filed DEXPI branched/return/instrument drawing proof and the full lane check remain open; no COMPLETE.
+
+## Seed cache check | 2026-11-28 | main-work/dexpi-links
+Dry run and actual trim both exited 0. Before and after: 4,593,763,193 bytes. Freed: 0 bytes. The only target in kyubi-seed serves the active DEXPI branch. C: had 4.44 GiB free (4,772,708,352 bytes), below the configured 5 GiB warm-build requirement. No Cargo or rustc process was present at the check. Paired-drawing regression and native filed-drawing capture remain pending. No cold rebuild started.
