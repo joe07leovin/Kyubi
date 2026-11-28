@@ -547,6 +547,16 @@
     "resource": "model"
   },
   "language_packs": {
+    "base_language": "en",
+    "fallback": {
+      "order": [
+        "output",
+        "site",
+        "dictionary",
+        "alias"
+      ],
+      "site_language": null
+    },
     "packs": [
       {
         "coverage": [
@@ -560,7 +570,8 @@
         "language": "de",
         "outputs": []
       }
-    ]
+    ],
+    "revision": "62f59488588f56fb93b47fcc556cf64d078d303182f332beb9a20089e2b2c3e8"
   },
   "language_packs_query": {
     "operation": "language_packs"

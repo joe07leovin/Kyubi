@@ -40,6 +40,8 @@ pub(crate) type Clock = fn() -> TimestampMs;
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Screens {
+    /// Optional display-label policy; older sites inherit the shipped order.
+    pub label_fallback: Option<api::LabelFallback>,
     /// How often a page asks again.
     pub refresh_ms: NonZeroU64,
     /// Items a page asks for at once.
@@ -2476,7 +2478,13 @@ impl Ports {
             })),
             Q::LanguagePacks {} => {
                 let prepared = self.prepared()?;
-                let mut view = crate::language_table::packs(prepared.dictionary.as_ref());
+                let catalog = self.site_language(&prepared, "")?;
+                let fallback = match &self.screens.label_fallback {
+                    Some(policy) => policy.clone(),
+                    None => api::LabelFallback::shipped()?,
+                };
+                let mut view =
+                    crate::language_table::packs(prepared.dictionary.as_ref(), &catalog, fallback);
                 if let Some(dictionary) = &prepared.dictionary {
                     for pack in &mut view.packs {
                         let site = self.site_language(&prepared, &pack.language)?;
@@ -2927,14 +2935,20 @@ impl Ports {
         revision: api::Digest,
         decision: &api::LanguageDecision,
         person: &api::Name,
-    ) -> Result<(crate::site_language::SiteLanguage, api::SiteWordingDecision), api::Error> {
+    ) -> Result<(crate::site_language::SiteLanguage, api::SiteLanguageChange), api::Error> {
         let prepared = self.prepared()?;
         let dictionary = prepared.dictionary.as_ref().ok_or(api::Error::NotFound)?;
         let language = decision.language();
-        if !dictionary.language_coverage().contains_key(language) {
-            return Err(api::Error::NotFound);
-        }
-        let site = self.site_language(&prepared, language)?;
+        let catalog = self.site_language(&prepared, "")?;
+        let installed = dictionary
+            .language_tags()
+            .chain(catalog.registered())
+            .any(|tag| decision.matches_registered_tag(tag));
+        let site = if matches!(decision, api::LanguageDecision::LanguageAdd { .. }) {
+            catalog
+        } else {
+            self.site_language(&prepared, language)?
+        };
         if site.revision != revision {
             return Err(api::Error::Conflict);
         }
@@ -2944,21 +2958,16 @@ impl Ports {
             bytes: self.screens.cell_bytes,
             calls: self.screens.jobs,
         };
-        let rows = decision.resolve(budget, |id| {
-            crate::language_table::exact(dictionary, language, id, &current)
-        })?;
-        Ok((
-            site,
-            api::SiteWordingDecision {
-                language: language.into(),
-                rows,
-                signed: api::WordingAcceptance {
-                    by: person.as_str().into(),
-                    at_ms: (self.now)().get(),
-                },
-                refused: matches!(decision, api::LanguageDecision::LanguageRefuse { .. }),
+        let change = decision.resolve_site(
+            installed,
+            budget,
+            api::WordingAcceptance {
+                by: person.as_str().into(),
+                at_ms: (self.now)().get(),
             },
-        ))
+            |id| crate::language_table::exact(dictionary, language, id, &current),
+        )?;
+        Ok((site, change))
     }
 
     fn review_now(
@@ -3612,7 +3621,12 @@ impl api::Context for Ports {
             return self
                 .submit(caller, api::Group::Context, move |me| {
                     let (site, change) = me.language_change(revision, &decision, &person)?;
-                    site.append(change)
+                    match change {
+                        api::SiteLanguageChange::Register { language, signed } => {
+                            site.register(language, signed)
+                        }
+                        api::SiteLanguageChange::Wording(change) => site.append(change),
+                    }
                 })
                 .await;
         }

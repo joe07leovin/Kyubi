@@ -18,9 +18,19 @@ pub enum Scope {
     /// One source member.
     Member,
 }
-/// A type's field and identity projection, supplied by a schema pack.
+/// Structural sources to try, in order, when reading a projected thing.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct ProjectionOrder {
+    /// Name sources in descending preference.
+    pub name: Vec<String>,
+    /// Kind sources in descending preference.
+    pub kind: Vec<String>,
+}
+
+/// A type's field and identity projection, supplied by a schema pack.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(try_from = "ProjectionRuleFile")]
 pub struct ProjectionRule {
     /// Structural iteration scope.
     pub scope: Scope,
@@ -28,7 +38,36 @@ pub struct ProjectionRule {
     pub identity: Vec<String>,
     /// Attribute to confirmed input source. Dollar-prefixed names are structural inputs.
     pub fields: BTreeMap<String, String>,
+    /// Precedence resolved when loading this pack.
+    pub order: ProjectionOrder,
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectionRuleFile {
+    scope: Scope,
+    identity: Vec<String>,
+    fields: BTreeMap<String, String>,
+    order: Option<ProjectionOrder>,
+}
+
+impl TryFrom<ProjectionRuleFile> for ProjectionRule {
+    type Error = toml::de::Error;
+
+    fn try_from(rule: ProjectionRuleFile) -> Result<Self, Self::Error> {
+        let order = match rule.order {
+            Some(order) => order,
+            None => toml::from_str(include_str!("../../../context/projection-order.toml"))?,
+        };
+        Ok(Self {
+            scope: rule.scope,
+            identity: rule.identity,
+            fields: rule.fields,
+            order,
+        })
+    }
+}
+
 /// Emit declared things and relations, merging only compatible confirmed attributes.
 pub fn add(
     snapshot: &mut Snapshot,
