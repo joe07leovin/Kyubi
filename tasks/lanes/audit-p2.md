@@ -499,3 +499,14 @@ Resources: C:about34GiB recovered externally. Own cache dry run refuses while an
 Tutorial: docs/tutorials/engineering-export-evidence.md; disposable-box settings construction verified, actual CLI/browser walk still unverified pending rebuilt executable/mini.
 Limit: made-up fixtures, no commercial producer export verified; native CAD projects and engineering spreadsheet semantics are not covered. No automatic asset binding or PLC write.
 Next: mini Rust/architecture/all-target Clippy, dependent and browser closure; then reviewer contract/normal-flow acceptance. PI source profile remains research-only and follows this reader.
+
+
+## Result — shared document contract integration (2026-11-28)
+Status: BRIEF; source integrated and tests added, Rust/normal tutorial qualification pending.
+Authority: audit outbox ANSWER approves optional relationship and requires explicit binding; main d177c44b now carries the DEXPI consumer, merged once at464be86f without conflict.
+Changed: reuse that consumer for any source-identified machine finding, independent of document vendor/kind; no second binding or proposal store.
+Typed links: only active-schema relationship IDs are proposed, after confirmed per-version item bindings; unknown IDs do not fall back to the reader's legacy default. Untyped DEXPI mappings stay data and unchanged.
+Tests written: engineering binding requires review and rejects ambiguous label matches; normal upload→binding review→individual drives approval→restart, sharing the existing unchanged bounded proposal waiter.
+Local after integration: six-root fmt --check, TypeScript, scoped lint and20 focused web tests PASS; Rust additions not compiled or run locally. Main's native drawing projection and additive API fields retained.
+Tutorial: corrected to distinguish accepted filing bindings from a separately approved model relation; disposable empty-box walk still pending rebuilt executable.
+Next: refresh this branch's existing mini queue slot, fix any first failing check, then file COMPLETE only with required proof. No local cold build or new target.

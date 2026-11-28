@@ -98,11 +98,12 @@ fn document_proposals(
         }
     }
     let mut meanings = BTreeMap::new();
-    for (kind, spec) in p.context.links() {
-        for (reader, findings) in spec.document_findings {
+    let links = p.context.links();
+    for (kind, spec) in &links {
+        for (reader, findings) in &spec.document_findings {
             for finding in findings {
                 meanings
-                    .entry((reader.clone(), finding))
+                    .entry((reader.clone(), finding.clone()))
                     .or_insert_with(Vec::new)
                     .push(kind.clone());
             }
@@ -132,8 +133,17 @@ fn document_proposals(
             let (Some(item), Some(other)) = (&f.item, &f.other_item) else {
                 continue;
             };
-            let Some(kinds) = meanings.get(&(f.how.clone(), f.kind.clone())) else {
-                continue;
+            // A typed source proposal uses only the active schema's declared link ID.
+            // Unknown typed IDs never fall back to an unrelated reader default.
+            let kinds: &[String] = match &f.relationship {
+                Some(id) if links.contains_key(id) => std::slice::from_ref(id),
+                Some(_) => continue,
+                None => {
+                    let Some(kinds) = meanings.get(&(f.how.clone(), f.kind.clone())) else {
+                        continue;
+                    };
+                    kinds
+                }
             };
             let endpoint = |id: &str| {
                 owners

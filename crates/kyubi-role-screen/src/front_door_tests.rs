@@ -3781,6 +3781,19 @@ fn link_proposals(ports: &Ports) -> api::LinkProposalsView {
     }
 }
 
+fn wait_for_link_proposals(ports: &Ports, expected: u64) -> api::LinkProposalsView {
+    let mut waiting = link_proposals(ports);
+    for _ in 0..1200 {
+        if waiting.total == expected {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        waiting = link_proposals(ports);
+    }
+    assert_eq!(waiting.total, expected);
+    waiting
+}
+
 fn relationships_of(ports: &Ports, machine: &api::Name) -> api::RelationshipsView {
     match ports
         .look_now(
@@ -3910,15 +3923,7 @@ fn filed_connections_wait_for_individual_relationship_decisions() {
             &ports.filing_targets(),
         )
         .unwrap();
-    let mut waiting = link_proposals(&ports);
-    for _ in 0..1200 {
-        if waiting.total == 2 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-        waiting = link_proposals(&ports);
-    }
-    assert_eq!(waiting.total, 2);
+    let mut waiting = wait_for_link_proposals(&ports, 2);
     assert!(ports.confirmed_links().unwrap().is_empty());
     for approve in [false, true] {
         let item = waiting
@@ -6261,4 +6266,83 @@ fn engineering_upload_is_auto_detected_sealed_once_and_rebuilt_without_label_ide
     assert!(restored.decision.is_none());
     stop(again);
     assert_eq!(evidence_in_log(&config, &version), expected.len());
+}
+
+#[test]
+fn bound_engineering_drives_wait_for_an_individual_relationship_decision() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let mut settings = kyubi_documents::Settings::shipped().unwrap();
+    settings.engineering = Some(
+        toml::from_str(include_str!(
+            "../../../testdata/documents/electrical/site-profiles.toml"
+        ))
+        .unwrap(),
+    );
+    std::fs::write(
+        config.with_file_name("documents.toml"),
+        toml::to_string(&settings).unwrap(),
+    )
+    .unwrap();
+    let door = ports(&config);
+    confirm_two_machines(&door);
+    let machines = door.prepared().unwrap().machines.clone();
+    let (a, b) = (&machines[0].node, &machines[1].node);
+    let xml = include_str!("../../../testdata/documents/electrical/example-loop.aml")
+        .replace("D-1", &a.label)
+        .replace("M-1", &b.label);
+    let version = upload_document(&door, "example.aml", xml.as_bytes(), None);
+    let doc = shown(&door, &version);
+    assert_eq!(
+        doc.proposed
+            .iter()
+            .filter(|s| s.starts_with("item-machine:"))
+            .count(),
+        2
+    );
+    assert!(
+        link_proposals(&door).items.is_empty(),
+        "source items have no model binding before review"
+    );
+    door.documents
+        .decide(
+            &version,
+            true,
+            "engineer",
+            doc.digest,
+            1234,
+            &door.filing_targets(),
+        )
+        .unwrap();
+    let waiting = wait_for_link_proposals(&door, 1);
+    let proposal = &waiting.items[0];
+    assert_eq!(proposal.relation, "drives");
+    assert_eq!(proposal.from.id, a.id);
+    assert_eq!(proposal.to.id, b.id);
+    assert!(proposal.why.contains(&version));
+    assert!(
+        door.confirmed_links().unwrap().is_empty(),
+        "filing is not relationship approval"
+    );
+    let change = link_change(
+        waiting.digest,
+        api::RelationshipChange::DecideRelationship {
+            proposal: proposal.id.clone(),
+            approve: true,
+        },
+    );
+    run(async {
+        let digest = review(&door, &person("engineer"), change).await.unwrap();
+        apply(&door, &person("engineer"), digest).await.unwrap();
+    });
+    let confirmed = door.confirmed_links().unwrap();
+    assert_eq!(confirmed.len(), 1);
+    assert_eq!(confirmed[0].relation, "drives");
+    assert_eq!(link_proposals(&door).total, 0);
+    stop(door);
+    let again = ports(&config);
+    assert_eq!(again.confirmed_links().unwrap(), confirmed);
+    assert_eq!(link_proposals(&again).total, 0);
+    stop(again);
 }

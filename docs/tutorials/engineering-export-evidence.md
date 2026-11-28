@@ -30,9 +30,12 @@ chat or a command log. This creates the data keys required for encrypted documen
 On **Model → From drawings**, use **Add a drawing** to upload
 `testdata/documents/electrical/example-loop.aml`. Expect **Engineering export**, five findings:
 two machine-kind candidates, two source labels, and **D-1 drives M-1** with source IDs
-`drive-1` and `motor-1`. These are document proposals. Neither matching labels nor confirming
-the document binds those IDs to real model assets; model relations still require an explicit
-model binding and the normal human-reviewed relationship action.
+`drive-1` and `motor-1`. These are document proposals. This empty example box has no model
+machines to bind. On a populated site, uniquely matching source items can offer explicit
+source-ID-to-machine bindings in the filing review; ambiguous labels offer none. Confirming
+that review accepts those bindings, then the typed relation waits as an individual proposal
+in Decisions. It is not a confirmed model relation until separately approved there. A link ID
+absent from the active schema never falls back to another relationship.
 
 Upload the same file again: one version remains. Stop normally with Ctrl+C and restart the
 last command: the same five findings return from sealed evidence, still unconfirmed unless

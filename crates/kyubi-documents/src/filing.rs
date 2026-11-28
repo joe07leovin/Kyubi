@@ -110,7 +110,7 @@ pub fn proposed(
         .split([' ', '_', '.', '/', '(', ')', ','])
         .filter(|t| !t.is_empty())
         .collect();
-    if kept.kind == Kind::Dexpi {
+    if kept.findings.iter().any(|finding| finding.item.is_some()) {
         let mut candidates = std::collections::BTreeMap::<_, Vec<_>>::new();
         for (key, label) in targets {
             if let Some(owner) = key.strip_prefix("drawing-owner:") {
@@ -320,6 +320,47 @@ mod tests {
                 .expect("paired versions")
                 .resolved
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn source_identified_engineering_items_use_the_same_explicit_binding_review() {
+        let mut export = kept("example.aml", Kind::Engineering, &["D-1", "M-1"]);
+        export.findings[0].item = Some("drive-1".into());
+        export.findings[1].item = Some("motor-1".into());
+        let targets = vec![
+            ("drawing-owner:line/drive".into(), "D-1".into()),
+            ("drawing-owner:line/motor".into(), "M-1".into()),
+        ];
+        let offered = proposed(&export, &targets, None, 32);
+        assert_eq!(
+            offered
+                .iter()
+                .filter(|s| s.starts_with("item-machine:"))
+                .count(),
+            2
+        );
+        export.links = offered;
+        assert!(
+            confirmed_item_owners(&export).is_empty(),
+            "proposals are not bindings"
+        );
+        export.decision = Some((true, "engineer".into(), 1));
+        let owners = confirmed_item_owners(&export);
+        assert_eq!(
+            owners.get("drive-1").map(String::as_str),
+            Some("line/drive")
+        );
+        assert_eq!(
+            owners.get("motor-1").map(String::as_str),
+            Some("line/motor")
+        );
+        let duplicate = ("drawing-owner:other/drive".into(), "D-1".into());
+        export.links.clear();
+        assert!(
+            !proposed(&export, &[targets[0].clone(), duplicate], None, 32)
+                .iter()
+                .any(|s| s.starts_with("item-machine:"))
         );
     }
 
