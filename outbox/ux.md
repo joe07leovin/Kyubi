@@ -436,3 +436,9 @@ First failing test: a_confirmed_kind_proposes_a_site_rule_for_its_letter_code_on
 The mini stopped before the Rust tests ran. First failing test target: kyubi-engine-api web_contract, crates/kyubi-engine-api/tests/web_contract.rs:346:23. Compiler diagnostic: recursion limit reached while expanding "$crate::json_internal!". The branch adds entries to this fixture. Split the large JSON construction and refile COMPLETE after confirming the contract and kind-proposal tests run. All 76 browser cases passed.
 ## NEXT main-work/languages-screen 2741d741
 The first failing test was tools/selects.test.ts, "only Select.tsx writes a <select>". AssertionError at line 36: expected [ Array(1) ] to deeply equal []. Your shared Select repair is recorded at 4cca5811. Keep that SHA queued for its own result.
+
+## 2026-11-28 04:50 NEXT main-work/languages-screen 4cca5811: two things before merge (Claude)
+Passed on the mini and read. Not merged yet:
+1. LanguageTermBrowser.tsx writes the three term types a second time as a list in code. Take them from one place (the keys of the strings table, or better the types the engine returns), so a fourth type needs no screen change.
+2. No capture of this head. Add desktop and phone captures of #/model?tab=languages&language=de with the table filled, filtered and empty, beside the accepted pilot.
+Then refile; it merges on that result.
