@@ -100,6 +100,15 @@ const DAY_MS = 86_400_000;
 const placementFields: Readonly<Record<string, string>> = { machine: 'a machine', area: 'an area' };
 
 export const en = {
+  decisionAnswer: {
+    choices: { yes: 'Yes', no: 'No', instead: 'Instead', not_sure: 'Not sure' },
+    reason: 'Reason', choose: 'Choose a reason', value: 'Correct value', note: 'Note (optional)',
+    to: 'Refer to (optional)', send: 'Submit answer', label: 'Answer',
+    reasons: { wrong_machine: 'Wrong machine', wrong_meaning: 'Wrong meaning', not_a_signal: 'Not a signal',
+      other: 'Other', not_in_plant: 'Not in this plant', wrong_direction: 'Wrong direction',
+      wrong_kind: 'Wrong kind', not_connected: 'Not connected', no_longer: 'No longer applies',
+      fix_later: 'Fix later', correct_as_is: 'Correct as it is', wrong_machine_type: 'Wrong machine type' },
+  },
   changePartial: (completed: number, total: number) => `${count(completed)} of ${count(total)} changes were saved. The remaining changes stopped. Check the current changes before continuing.`,
   unsaved: {
     indicator: 'Unsaved changes',

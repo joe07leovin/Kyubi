@@ -181,3 +181,5 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 - Page state in the URL (site, tab, selected node or row, opaque paging cursors) so a view can be reloaded
   and shared; one small context for what does not belong in the URL (theme, Ask open, current fault dismissal). Ask starts closed; those viewer preferences are remembered locally, isolated by browser profile and front-door origin.
   No other global store.
+
+- **DecisionAnswer** uses Button, Select and labelled fields for a proposal’s supported answers. Its caller supplies allowed choices, translated reason IDs and the submission handler.

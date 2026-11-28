@@ -1657,3 +1657,8 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 /* The add button stays on the tool line; what happened to an upload is said on its own line. */
 .documents-top .upload { display: contents; }
 .documents-top .upload .help { flex: 1 1 100%; margin: 0; }
+
+.decision-answer .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; }
+.decision-answer form { display: grid; gap: var(--space-2); margin-block-start: var(--space-3); }
+.decision-answer label { display: grid; gap: var(--space-1); }
+.decision-answer form .btn { justify-self: start; }
