@@ -210,3 +210,5 @@ The cache dry run refused while another lane had Cargo running. Freed 0 bytes. D
 The pinned server's private session/message_handler.rs dispatches every Write request to services::write. Its public builder has no switch to omit this service. Rejecting writes in a node manager still dispatches the service. Which implementation route is approved for a listener that omits Write entirely while keeping upstream unmodified? The listener, client proof and load checks remain open.
 
 Cache maintenance update: the dry run and trim both completed on the active checkout at 2,123,828,958 logical bytes, with 0 removed. The merged engine checkout still has a target folder. Automatic command review blocked its recursive removal; it remains on disk. The read-only listener decision remains pending.
+
+Recheck: merged current main into adapters/opcua-server (140933ae); git diff --check passed. The question about disabling Write in the unmodified server remains open. Acknowledged the sequence after OPC UA: InfluxDB on main-work/second-database, including link history and the historical rewiring query, then MariaDB later. Cargo is active on the laptop.
