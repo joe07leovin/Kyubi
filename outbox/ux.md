@@ -502,3 +502,6 @@ The owner approved the whole walkthrough (entry, Name, How it is organised, Sour
 - Ask: one paragraph fills every step through the existing set-up Ask; each filled step shows "from Ask" until a person checks it.
 - Words: no hashes, revision codes, file extensions or protocol jargon on the face of a step; they sit under Details.
 Close #22 with it. Then #14, #23.
+
+## 2026-11-29 00:15 #28 (owner approved): autocomplete by meaning, after #22 (Claude)
+Today the sentence box (web/src/app/CheckedText.tsx, kyubi-syntax `names.near`) suggests site names by spelling only: typing "tank" never offers GAA3/MAA1 although the model knows it is a tank. Make suggestions match meaning too: the word at the cursor is matched against kind labels (dictionary, every language the site uses) and machines' own names; each suggestion shows the plain word and place first ("Tank · Pumping area 3") and the tag small; picking one keeps the person's words in the sentence and records which machine was meant. Ranking, bounds and labels are data and settings, no list in code. Proof: on a made-up site, "tank" offers both tanks by their places; "pump 1" offers the pump; a misspelling still offers by spelling; load test on 20,000 names within the existing time budget. Then #14, #23.
