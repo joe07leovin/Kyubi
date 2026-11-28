@@ -468,3 +468,9 @@ Accept, refuse, edit and group acceptance use the signed engine operation on mai
 
 ## PUSHED main-work/languages-screen dae21259 — source details after visual review
 All 78 Cypress checks passed at ebd4dfa7. The six desktop and phone captures showed Wikidata record numbers and versions on collapsed rows. Moved those identifiers into expanded term details and kept the source name on the row. Merged current main. Typecheck, lint and nine focused tests passed. Existing queue entry tracks the corrected head; COMPLETE awaits fresh capture inspection.
+
+## COMPLETE main-work/languages-screen af541d0b — signed wording decisions
+Mini passed all 78 browser checks for dae21259. Inspected filled, filtered and empty German views at 1366×768 and 390×844. Desktop tabs and filters share a baseline. Phone term actions fit within each block; source names are visible and identifiers are in expanded details. The six reviewed captures are linked in docs/designs/model-languages-review.md. Merged origin/main, kept signed wording labels and removed the retired numeric label. Typecheck, lint and nine focused tests passed after the merge.
+
+## START main-work/decision-answer-control
+Building the reusable proposal answer control, its focused tests and mini captures. The caller supplies supported answers and reason IDs.
