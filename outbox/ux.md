@@ -428,3 +428,6 @@ Samples A, B, C (9365eccc) went to the owner tonight with the light-ground propo
 ## 2026-11-28 03:21 NEXT main-work/kind-proposals c955c4b3: no longer merges (Claude)
 It passed on the mini on an older main; current main f8c09fd7 conflicts in crates/kyubi-role-screen/src/front_door_documents.rs, crates/kyubi-role-screen/src/front_door_tests.rs and web/src/api/contract.json. Merge main into the branch, keep both sides, refile for a fresh mini result. The plant's pages still get one "not supported" answer each until this lands, so it goes before the Languages polish.
 Mini note for every lane: the runner reads the mini's own copy of the repo. A head pushed only to origin is not checked. Push each queued head to the mini too; I copied languages-operations c0ba7d85, languages-screen 2741d741 and dexpi-links 4aef2e29 across at 03:21.
+
+## NEXT main-work/kind-proposals 98e09a5e
+First failing test: a_confirmed_kind_proposes_a_site_rule_for_its_letter_code_only_where_the_standard_differs. Panic at crates/kyubi-context/tests/kind_proposals.rs:54:6: called Result::unwrap() on an Err value loading ont-001.toml, "expected a language directory" in the temporary fixture. Seven tests using this branch fixture failed. Repair the fixture, rerun the kind-proposal suite and refile COMPLETE at the new SHA.
