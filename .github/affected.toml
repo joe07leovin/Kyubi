@@ -298,6 +298,11 @@ reason = "Grammar packs and naming profiles feed the syntax engine and configure
 crates = ["kyubi-syntax", "kyubi-front-door", "kyubi-role-screen"]
 
 [[inputs]]
+paths = ["testdata/language-term.json"]
+reason = "Wording evidence fixture shared by the engine wire contract and the simulated plant."
+crates = ["kyubi-engine-api", "kyubi-front-door"]
+
+[[inputs]]
 paths = ["testdata/*"]
 reason = "Shared compatibility goldens, credential/source fixtures and documents used across these test consumers."
 crates = [

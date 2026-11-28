@@ -4180,3 +4180,57 @@ pub struct TagPatternView {
     /// Tags the list holds in all.
     pub listed: u64,
 }
+
+/// A lookup in one exact language; missing wording has no fallback in the review table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageTermView {
+    /// Exact requested tag.
+    pub language: String,
+    /// Permanent concept number.
+    pub id: std::num::NonZeroU32,
+    /// Wording from the selected pack.
+    pub wording: Option<LanguageWording>,
+}
+
+/// Published base wording or an unaccepted translation candidate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageWording {
+    /// Concept namespace.
+    pub group: LanguageTermGroup,
+    /// Label or unit display.
+    pub label: String,
+    /// Additional spellings.
+    pub synonyms: Vec<String>,
+    /// Whether this wording belongs to the declared base language.
+    pub base: bool,
+    /// Attributions carried by the pack.
+    pub provenance: Vec<LanguageEvidence>,
+}
+
+/// The modeled concepts that currently have registered term IDs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LanguageTermGroup {
+    /// Equipment class.
+    EquipmentClass,
+    /// Signal property.
+    SignalProperty,
+    /// Unit of measure.
+    Unit,
+}
+
+/// Evidence for a wording.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageEvidence {
+    /// Source publication.
+    pub source: String,
+    /// Identifier in the publication.
+    pub source_id: String,
+    /// Publication version when supplied.
+    pub version: Option<String>,
+    /// Licence of the source.
+    pub licence: String,
+}

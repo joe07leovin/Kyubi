@@ -322,6 +322,7 @@ export type LookQuery =
   | { readonly operation: 'signal_names'; readonly signal: SignalRef }
   | { readonly operation: 'ask_setup' }
   | { readonly operation: 'packages' }
+  | { readonly operation: 'language_term'; readonly language: string; readonly id: number }
   | { readonly operation: 'output_contracts' }
   | { readonly operation: 'source_contracts' }
   | { readonly operation: 'output_arrived'; readonly output: string; readonly after?: string }
@@ -994,6 +995,18 @@ export interface OutputContractView {
   /** A topic or path template whose {part}s it always carries. */
   readonly template: string | null;
 }
+export interface LanguageTermView {
+  readonly language: string;
+  readonly id: number;
+  readonly wording: {
+    readonly group: 'equipment_class' | 'signal_property' | 'unit';
+    readonly label: string;
+    readonly synonyms: readonly string[];
+    readonly base: boolean;
+    readonly provenance: readonly { readonly source: string; readonly source_id: string; readonly version: string | null; readonly licence: string }[];
+  } | null;
+}
+
 export interface OutputContractsView { readonly outputs: readonly OutputContractView[] }
 /** Each source's inbound contract: its names mapped into the central schema, read the other way. */
 export type SourceVerdict =

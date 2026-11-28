@@ -4332,6 +4332,29 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
     check(view);
 }
 
+#[test]
+fn language_term_returns_the_exact_candidate_and_its_evidence() {
+    let dir = TempDir::new().unwrap();
+    let ports = ports(&stored_prefill(dir.path()));
+    let expected: api::LanguageTermView =
+        serde_json::from_str(include_str!("../../../testdata/language-term.json")).unwrap();
+    for (tag, wording) in [
+        (expected.language.as_str(), expected.wording.as_ref()),
+        ("de-DE", None),
+    ] {
+        let query = api::LookQuery::LanguageTerm {
+            language: tag.into(),
+            id: expected.id,
+        };
+        let api::LookReply::LanguageTerm(reply) = ports.look_now(query, budget()).unwrap() else {
+            panic!("expected language term")
+        };
+        assert_eq!(reply.language, tag);
+        assert_eq!(reply.id, expected.id);
+        assert_eq!(reply.wording.as_ref(), wording);
+    }
+}
+
 /// Site › Tags on Sparkplug-style names (EXAMPLE values) with the naming and dictionary
 /// packs: each position comes preselected at the level Kyubi proposes, with its
 /// reason and confidence, and the measure position's values carry the dictionary's measure
