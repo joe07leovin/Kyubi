@@ -473,14 +473,28 @@ impl Ports {
             .map_err(|_| api::Error::Unavailable)?
             .into_iter()
             .find(|fit| &fit.output == output)
-            .and_then(|fit| fit.target)
-            .ok_or(api::Error::Unavailable)?;
-        if target.edge_schema != schema.id {
-            return Err(api::Error::Conflict);
+            .and_then(|fit| fit.target);
+        if let Some(installed) = &target {
+            if installed.edge_schema != schema.id {
+                return Err(api::Error::Conflict);
+            }
+        } else {
+            // With the package offline, the signed schema still permits removing optional
+            // fields. Adding a mapping or renaming a table needs the installed target.
+            if !reviewed.changed.is_empty() || !reviewed.renamed.is_empty() {
+                return Err(api::Error::Unavailable);
+            }
+            if reviewed.removed.iter().any(|line| {
+                schema
+                    .field(&line.field)
+                    .is_some_and(|field| field.required)
+            }) {
+                return Err(api::Error::InvalidRequest);
+            }
         }
         let found = kyubi_output_mapping::fit(
             &held(&draft),
-            Some(&target),
+            target.as_ref(),
             schema,
             &reviewed.contract,
             &central,
@@ -496,7 +510,7 @@ impl Ports {
             &settings,
             &[OutputFit {
                 output: output.clone(),
-                target: Some(target),
+                target,
                 fit: found,
                 contract: Some(applied),
             }],
