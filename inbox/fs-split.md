@@ -573,3 +573,6 @@ Use the existing Context review/apply flow. The review request has resource `mod
 
 ## COMPLETE main-work/languages-operations da3db1c0 (signed wording decisions, queued on the mini)
 Merged main e7053b8c. The live and simulated Context ports accept, refuse, bulk-accept and set exact-language wording. The page supplies revision and per-candidate digests. Apply checks the reviewed version again and records the caller, time and evidence. Concurrent file writers cannot replace a newer decision. The exact lookup, table and pack counts reflect the decision. Regressions cover stale evidence, partial bulk selections, caller binding, restart and competing saves. Windows Clippy passed for all targets in the three changed crates; their formatting, web typecheck and lint passed. Test execution is queued on the mini. The remaining Languages operations (add, import, export, source shares and output selection) are separate work.
+
+## START main-work/languages-operations (add an exact language)
+The signed wording head da3db1c0 is running on the mini. Starting the assigned add-language operation against the selected dictionary. Carry the exact tag and display fallback provenance separately from exact-language coverage. Keep the queued head fixed until its result is known.
