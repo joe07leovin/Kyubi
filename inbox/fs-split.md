@@ -610,3 +610,10 @@ Merged origin/main 32b81fb3. Client.reviewLanguage(catalog.revision, {operation:
 
 ## STATUS main-work/languages-operations 1efca8f2 (mini mirror confirmed)
 The mini mirror has the exact language_add head. The fs-split queue still lists it once. The runner is processing earlier jobs, and there is no receipt for 1efca8f2 yet. Keeping the pushed head fixed for verification.
+
+## RESULT main-work/languages-operations 1efca8f2 (language_add)
+AFFECTED RUN PASSED: base origin/main, 131 crates, head 7ed337a2
+The mini recorded exit 0 in 29.0 minutes for branch revision 1efca8f2 tested on base dc4e35fc. All 78 browser checks passed. Reviewer owns the recheck at c2090bec on current main.
+
+## START main-work/languages-operations (glossary transfer)
+Continuing with the approved glossary import and export. Begin with the existing bounded mapping readers and evidence for assigning columns, keeping the pending reviewer revision fixed.
