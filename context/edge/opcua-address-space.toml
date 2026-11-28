@@ -74,3 +74,8 @@ from = "relation"
 name = "reference.target"
 type = "ref"
 from = "related"
+
+[[field]]
+name = "variable.eu_range"
+type = "range"
+from = "engineering_range"

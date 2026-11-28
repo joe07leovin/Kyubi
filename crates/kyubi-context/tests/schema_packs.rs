@@ -488,3 +488,23 @@ fn a_tag_confirmed_where_kyubi_proposed_it_is_in_the_plant_model() {
     row.status = "suggested".into();
     assert!(build(&row).rows().is_empty());
 }
+#[test]
+fn engineering_range_is_one_optional_mapping_part() {
+    use kyubi_context::engineering::{ENGINEERING_RANGE, row_fields};
+
+    let engine = catalog().select(&selection("isa95")).unwrap();
+    let mut measure = row(&engine, "level");
+    let configured = [channel(&measure.address)];
+    let fields = |m: &RawMappingRow| {
+        let confirmed =
+            kyubi_context::context_mapping::check(&engine, &configured, std::slice::from_ref(m))
+                .unwrap();
+        row_fields(&engine, &confirmed[0])
+    };
+    assert!(!fields(&measure).contains_key(ENGINEERING_RANGE));
+    measure.min = "-2.5".into();
+    measure.max = "0".into();
+    let emitted: serde_json::Value =
+        serde_json::from_str(&fields(&measure)[ENGINEERING_RANGE]).unwrap();
+    assert_eq!(emitted, serde_json::json!({"low": -2.5, "high": 0.0}));
+}

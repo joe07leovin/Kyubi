@@ -3,7 +3,7 @@
 # nobody. Each part belongs to a group; an output card accepts groups, an edge schema maps parts.
 # Types are the central types an edge field is checked against.
 
-types = ["text", "number", "integer", "time", "ref", "flag"]
+types = ["text", "number", "integer", "time", "ref", "flag", "range"]
 
 [[group]]
 name = "tree"
@@ -83,3 +83,9 @@ type = "text"
 name = "related"
 group = "relationship"
 type = "ref"
+
+# Optional pair of finite endpoints in the measure's unit, supplied together by a confirmed mapping.
+[[part]]
+name = "engineering_range"
+group = "reading"
+type = "range"

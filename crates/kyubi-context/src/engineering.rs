@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 pub const UNIT_CODE: &str = "unit_code";
 /// How people write the unit, from the selected dictionary.
 pub const UNIT_NAME: &str = "unit_name";
+/// The complete optional range in the measure's unit, as one mapping part.
+pub const ENGINEERING_RANGE: &str = "engineering_range";
 /// The low end of the engineering range.
 pub const RANGE_LOW: &str = "range_low";
 /// The high end of the engineering range.
@@ -35,6 +37,10 @@ pub fn row_fields(engine: &Engine, mapping: &ChannelMapping) -> BTreeMap<String,
         out.insert(UNIT_CODE.into(), code);
     }
     if let Some(range) = &mapping.range {
+        out.insert(
+            ENGINEERING_RANGE.into(),
+            serde_json::json!({"low": range.min(), "high": range.max()}).to_string(),
+        );
         out.insert(RANGE_LOW.into(), range.min().to_string());
         out.insert(RANGE_HIGH.into(), range.max().to_string());
     }
