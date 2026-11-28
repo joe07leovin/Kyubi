@@ -176,8 +176,12 @@ impl Settings {
             return Err(StartError::Settings);
         }
         let l = &self.limits;
+        // Another computer reaches the door only encrypted and signed in: by a token identity,
+        // or by the password sign-in the admin role opens (the program checks an admin exists).
         if !self.bind.ip().is_loopback()
-            && (self.tls.is_none() || !self.login_required || self.identities.is_empty())
+            && (self.tls.is_none()
+                || !self.login_required
+                || (self.identities.is_empty() && self.admin_role.is_none()))
         {
             return Err(StartError::RemoteSecurity);
         }
@@ -244,6 +248,14 @@ mod tests {
             private_key_reference: "env:KEY".into(),
         });
         s.validate().unwrap();
+        // No one could sign in: no token identity and no admin sign-in.
+        let people = std::mem::take(&mut s.identities);
+        s.admin_role = None;
+        assert!(matches!(s.validate(), Err(StartError::RemoteSecurity)));
+        // The admin's password sign-in alone is a way in.
+        s.admin_role = s.roles.keys().next().cloned();
+        s.validate().unwrap();
+        s.identities = people;
         s.login_required = false;
         s.anonymous_role = Some(Name::new("observer").unwrap());
         assert!(matches!(s.validate(), Err(StartError::RemoteSecurity)));

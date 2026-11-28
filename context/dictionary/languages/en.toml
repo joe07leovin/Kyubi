@@ -1,0 +1,1456 @@
+# Generated from pinned ontology sources.
+language = "en"
+name = "English"
+dictionary = "ONT-001"
+
+[fold]
+case = true
+strip_marks = false
+replace = []
+separators = ["_", "-", ".", " "]
+
+[[equipment_classes]]
+id = 1
+label = "access-nozzle"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AccessNozzle" }]
+
+[[equipment_classes]]
+id = 2
+label = "agglomerator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Agglomerator" }]
+
+[[equipment_classes]]
+id = 3
+label = "agitator"
+synonyms = ["ag", "agt"]
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/agitator", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Agitator" }]
+
+[[equipment_classes]]
+id = 4
+label = "agitator-rotor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AgitatorRotor" }]
+
+[[equipment_classes]]
+id = 5
+label = "air-cooling-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AirCoolingSystem" }]
+
+[[equipment_classes]]
+id = 6
+label = "air-ejector"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AirEjector" }]
+
+[[equipment_classes]]
+id = 7
+label = "alternating-current-generator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AlternatingCurrentGenerator" }]
+
+[[equipment_classes]]
+id = 8
+label = "alternating-current-motor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AlternatingCurrentMotor" }]
+
+[[equipment_classes]]
+id = 9
+label = "alternating-current-motor-as-component"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AlternatingCurrentMotorAsComponent" }]
+
+[[equipment_classes]]
+id = 10
+label = "axial-blower"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AxialBlower" }]
+
+[[equipment_classes]]
+id = 11
+label = "axial-compressor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AxialCompressor" }]
+
+[[equipment_classes]]
+id = 12
+label = "axial-fan"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AxialFan" }]
+
+[[equipment_classes]]
+id = 13
+label = "batch-weigher"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.BatchWeigher" }]
+
+[[equipment_classes]]
+id = 14
+label = "blower"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Blower" }]
+
+[[equipment_classes]]
+id = 15
+label = "boiler"
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/boiler", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Boiler" }]
+
+[[equipment_classes]]
+id = 16
+label = "briquetting-roller"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.BriquettingRoller" }]
+
+[[equipment_classes]]
+id = 17
+label = "burner"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Burner" }]
+
+[[equipment_classes]]
+id = 18
+label = "centrifugal-blower"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.CentrifugalBlower" }]
+
+[[equipment_classes]]
+id = 19
+label = "centrifugal-compressor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.CentrifugalCompressor" }]
+
+[[equipment_classes]]
+id = 20
+label = "centrifugal-pump"
+synonyms = ["centrifugal pump"]
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.CentrifugalPump" }, { source = "Wikidata", version = "2545005845", licence = "CC0-1.0", source_id = "Q627111" }]
+
+[[equipment_classes]]
+id = 21
+label = "centrifuge"
+synonyms = ["cf", "centrifugal device", "centrifuges"]
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/centrifuge", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Centrifuge" }, { source = "Wikidata", version = "2561099766", licence = "CC0-1.0", source_id = "Q191134" }]
+
+[[equipment_classes]]
+id = 22
+label = "chamber"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Chamber" }]
+
+[[equipment_classes]]
+id = 23
+label = "chamber-owner"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ChamberOwner" }]
+
+[[equipment_classes]]
+id = 24
+label = "chimney"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Chimney" }]
+
+[[equipment_classes]]
+id = 25
+label = "column-internals-arrangement"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ColumnInternalsArrangement" }]
+
+[[equipment_classes]]
+id = 26
+label = "column-packings-arrangement"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ColumnPackingsArrangement" }]
+
+[[equipment_classes]]
+id = 27
+label = "column-section"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ColumnSection" }]
+
+[[equipment_classes]]
+id = 28
+label = "column-trays-arrangement"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ColumnTraysArrangement" }]
+
+[[equipment_classes]]
+id = 29
+label = "combustion-engine"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.CombustionEngine" }]
+
+[[equipment_classes]]
+id = 30
+label = "combustion-engine-as-component"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.CombustionEngineAsComponent" }]
+
+[[equipment_classes]]
+id = 31
+label = "compressor"
+synonyms = ["k", "cp", "gas compressor"]
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/compressor", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Compressor" }, { source = "Wikidata", version = "2574394527", licence = "CC0-1.0", source_id = "Q178898" }]
+
+[[equipment_classes]]
+id = 32
+label = "continuous-weigher"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ContinuousWeigher" }]
+
+[[equipment_classes]]
+id = 33
+label = "controller"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "equipment_classes/controller", version = "0.2", licence = "none" }]
+
+[[equipment_classes]]
+id = 34
+label = "convection-dryer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ConvectionDryer" }]
+
+[[equipment_classes]]
+id = 35
+label = "conveyor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Conveyor" }]
+
+[[equipment_classes]]
+id = 36
+label = "cooling-tower"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.CoolingTower" }]
+
+[[equipment_classes]]
+id = 37
+label = "cooling-tower-rotor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.CoolingTowerRotor" }]
+
+[[equipment_classes]]
+id = 38
+label = "crusher"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Crusher" }]
+
+[[equipment_classes]]
+id = 39
+label = "crusher-element"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.CrusherElement" }]
+
+[[equipment_classes]]
+id = 40
+label = "crystallizer"
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/crystallizer", version = "0.1", licence = "project-owned" }]
+
+[[equipment_classes]]
+id = 41
+label = "direct-current-generator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.DirectCurrentGenerator" }]
+
+[[equipment_classes]]
+id = 42
+label = "direct-current-motor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.DirectCurrentMotor" }]
+
+[[equipment_classes]]
+id = 43
+label = "direct-current-motor-as-component"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.DirectCurrentMotorAsComponent" }]
+
+[[equipment_classes]]
+id = 44
+label = "displacer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Displacer" }]
+
+[[equipment_classes]]
+id = 45
+label = "dry-cooling-tower"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.DryCoolingTower" }]
+
+[[equipment_classes]]
+id = 46
+label = "dryer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Dryer" }]
+
+[[equipment_classes]]
+id = 47
+label = "drying-chamber"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.DryingChamber" }]
+
+[[equipment_classes]]
+id = 48
+label = "ejector-pump"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.EjectorPump" }]
+
+[[equipment_classes]]
+id = 49
+label = "electric-generator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ElectricGenerator" }]
+
+[[equipment_classes]]
+id = 50
+label = "electric-heater"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ElectricHeater" }]
+
+[[equipment_classes]]
+id = 51
+label = "electrical-separator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ElectricalSeparator" }]
+
+[[equipment_classes]]
+id = 52
+label = "equipment-vent"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.EquipmentVent" }]
+
+[[equipment_classes]]
+id = 53
+label = "extruder"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Extruder" }]
+
+[[equipment_classes]]
+id = 54
+label = "fan"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Fan" }]
+
+[[equipment_classes]]
+id = 55
+label = "feeder"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Feeder" }]
+
+[[equipment_classes]]
+id = 56
+label = "filter"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Filter" }]
+
+[[equipment_classes]]
+id = 57
+label = "filter-unit"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.FilterUnit" }]
+
+[[equipment_classes]]
+id = 58
+label = "filtering-centrifuge"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.FilteringCentrifuge" }]
+
+[[equipment_classes]]
+id = 59
+label = "filtering-centrifuge-drum"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.FilteringCentrifugeDrum" }]
+
+[[equipment_classes]]
+id = 60
+label = "flare"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Flare" }]
+
+[[equipment_classes]]
+id = 61
+label = "forklift-truck"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ForkliftTruck" }]
+
+[[equipment_classes]]
+id = 62
+label = "furnace"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Furnace" }]
+
+[[equipment_classes]]
+id = 63
+label = "gas-filter"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.GasFilter" }]
+
+[[equipment_classes]]
+id = 64
+label = "gas-turbine"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.GasTurbine" }]
+
+[[equipment_classes]]
+id = 65
+label = "gear-box"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.GearBox" }]
+
+[[equipment_classes]]
+id = 66
+label = "gravitational-separator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.GravitationalSeparator" }]
+
+[[equipment_classes]]
+id = 67
+label = "grinder"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Grinder" }]
+
+[[equipment_classes]]
+id = 68
+label = "grinding-element"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.GrindingElement" }]
+
+[[equipment_classes]]
+id = 69
+label = "heat-exchanger"
+synonyms = ["hx", "exchanger", "heat exchanger"]
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/heat-exchanger", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.HeatExchanger" }, { source = "Wikidata", version = "2567813457", licence = "CC0-1.0", source_id = "Q189124" }]
+
+[[equipment_classes]]
+id = 70
+label = "heat-exchanger-rotor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.HeatExchangerRotor" }]
+
+[[equipment_classes]]
+id = 71
+label = "heated-surface-dryer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.HeatedSurfaceDryer" }]
+
+[[equipment_classes]]
+id = 72
+label = "heater"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Heater" }]
+
+[[equipment_classes]]
+id = 73
+label = "impeller"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Impeller" }]
+
+[[equipment_classes]]
+id = 74
+label = "instrument-nozzle"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.InstrumentNozzle" }]
+
+[[equipment_classes]]
+id = 75
+label = "kneader"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Kneader" }]
+
+[[equipment_classes]]
+id = 76
+label = "lift"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Lift" }]
+
+[[equipment_classes]]
+id = 77
+label = "liquid-filter"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.LiquidFilter" }]
+
+[[equipment_classes]]
+id = 78
+label = "loading-unloading-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.LoadingUnloadingSystem" }]
+
+[[equipment_classes]]
+id = 79
+label = "machinery-equipment"
+provenance = [{ source = "Machinery", version = "1.04.2", licence = "MIT", source_id = "http://opcfoundation.org/UA/Machinery/#ns=1;i=1007" }]
+
+[[equipment_classes]]
+id = 80
+label = "mechanical-separator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.MechanicalSeparator" }]
+
+[[equipment_classes]]
+id = 81
+label = "mill"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Mill" }]
+
+[[equipment_classes]]
+id = 82
+label = "mixer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Mixer" }]
+
+[[equipment_classes]]
+id = 83
+label = "mixing-element-assembly"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.MixingElementAssembly" }]
+
+[[equipment_classes]]
+id = 84
+label = "mobile-transport-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.MobileTransportSystem" }]
+
+[[equipment_classes]]
+id = 85
+label = "motor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Motor" }]
+
+[[equipment_classes]]
+id = 86
+label = "motor-as-component"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.MotorAsComponent" }]
+
+[[equipment_classes]]
+id = 87
+label = "mount"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Mount" }]
+
+[[equipment_classes]]
+id = 88
+label = "nozzle"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Nozzle" }]
+
+[[equipment_classes]]
+id = 89
+label = "nozzle-owner"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.NozzleOwner" }]
+
+[[equipment_classes]]
+id = 90
+label = "packaging-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.PackagingSystem" }]
+
+[[equipment_classes]]
+id = 91
+label = "pelletizer-disc"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.PelletizerDisc" }]
+
+[[equipment_classes]]
+id = 92
+label = "plate-heat-exchanger"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.PlateHeatExchanger" }]
+
+[[equipment_classes]]
+id = 93
+label = "pressure-vessel"
+synonyms = ["pressure vessel", "pressurized vessel", "pressurized container", "pressure container"]
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.PressureVessel" }, { source = "Wikidata", version = "2556698663", licence = "CC0-1.0", source_id = "Q740460" }]
+
+[[equipment_classes]]
+id = 94
+label = "process-column"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ProcessColumn" }]
+
+[[equipment_classes]]
+id = 95
+label = "process-equipment"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ProcessEquipment" }]
+
+[[equipment_classes]]
+id = 96
+label = "process-nozzle"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ProcessNozzle" }]
+
+[[equipment_classes]]
+id = 97
+label = "pump"
+synonyms = ["p", "pu", "pmp"]
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/pump", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Pump" }, { source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=1052" }, { source = "Wikidata", version = "2534296989", licence = "CC0-1.0", source_id = "Q134574" }]
+
+[[equipment_classes]]
+id = 98
+label = "radial-fan"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RadialFan" }]
+
+[[equipment_classes]]
+id = 99
+label = "rail-waggon"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RailWaggon" }]
+
+[[equipment_classes]]
+id = 100
+label = "reactor"
+synonyms = ["r", "rx", "rct"]
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/reactor", version = "0.1", licence = "project-owned" }]
+
+[[equipment_classes]]
+id = 101
+label = "reciprocating-compressor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ReciprocatingCompressor" }]
+
+[[equipment_classes]]
+id = 102
+label = "reciprocating-extruder"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ReciprocatingExtruder" }]
+
+[[equipment_classes]]
+id = 103
+label = "reciprocating-pressure-agglomerator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ReciprocatingPressureAgglomerator" }]
+
+[[equipment_classes]]
+id = 104
+label = "reciprocating-pump"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ReciprocatingPump" }]
+
+[[equipment_classes]]
+id = 105
+label = "revolving-sieve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RevolvingSieve" }]
+
+[[equipment_classes]]
+id = 106
+label = "rotary-compressor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RotaryCompressor" }]
+
+[[equipment_classes]]
+id = 107
+label = "rotary-mixer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RotaryMixer" }]
+
+[[equipment_classes]]
+id = 108
+label = "rotary-pump"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RotaryPump" }]
+
+[[equipment_classes]]
+id = 109
+label = "rotating-extruder"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RotatingExtruder" }]
+
+[[equipment_classes]]
+id = 110
+label = "rotating-growth-agglomerator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RotatingGrowthAgglomerator" }]
+
+[[equipment_classes]]
+id = 111
+label = "rotating-pressure-agglomerator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RotatingPressureAgglomerator" }]
+
+[[equipment_classes]]
+id = 112
+label = "screw"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Screw" }]
+
+[[equipment_classes]]
+id = 113
+label = "scrubber"
+synonyms = ["sc", "scr"]
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/scrubber", version = "0.1", licence = "project-owned" }]
+
+[[equipment_classes]]
+id = 114
+label = "scrubbing-separator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ScrubbingSeparator" }]
+
+[[equipment_classes]]
+id = 115
+label = "sedimental-centrifuge"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SedimentalCentrifuge" }]
+
+[[equipment_classes]]
+id = 116
+label = "sedimental-centrifuge-drum"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SedimentalCentrifugeDrum" }]
+
+[[equipment_classes]]
+id = 117
+label = "separator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Separator" }]
+
+[[equipment_classes]]
+id = 118
+label = "ship"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Ship" }]
+
+[[equipment_classes]]
+id = 119
+label = "sieve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Sieve" }]
+
+[[equipment_classes]]
+id = 120
+label = "sieve-element"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SieveElement" }]
+
+[[equipment_classes]]
+id = 121
+label = "silo"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Silo" }]
+
+[[equipment_classes]]
+id = 122
+label = "spiral-heat-exchanger"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SpiralHeatExchanger" }]
+
+[[equipment_classes]]
+id = 123
+label = "spray-cooler"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SprayCooler" }]
+
+[[equipment_classes]]
+id = 124
+label = "spray-nozzle"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SprayNozzle" }]
+
+[[equipment_classes]]
+id = 125
+label = "static-mixer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.StaticMixer" }]
+
+[[equipment_classes]]
+id = 126
+label = "stationary-sieve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.StationarySieve" }]
+
+[[equipment_classes]]
+id = 127
+label = "stationary-transport-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.StationaryTransportSystem" }]
+
+[[equipment_classes]]
+id = 128
+label = "steam-generator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SteamGenerator" }]
+
+[[equipment_classes]]
+id = 129
+label = "steam-turbine"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SteamTurbine" }]
+
+[[equipment_classes]]
+id = 130
+label = "sub-tagged-column-section"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SubTaggedColumnSection" }]
+
+[[equipment_classes]]
+id = 131
+label = "switch"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "equipment_classes/switch", version = "0.2", licence = "none" }]
+
+[[equipment_classes]]
+id = 132
+label = "tagged-column-section"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.TaggedColumnSection" }]
+
+[[equipment_classes]]
+id = 133
+label = "tagged-plant-item"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.TaggedPlantItem" }]
+
+[[equipment_classes]]
+id = 134
+label = "tank"
+synonyms = ["tk", "tnk"]
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/tank", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Tank" }]
+
+[[equipment_classes]]
+id = 135
+label = "thin-film-evaporator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ThinFilmEvaporator" }]
+
+[[equipment_classes]]
+id = 136
+label = "transmission-driver"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.TransmissionDriver" }]
+
+[[equipment_classes]]
+id = 137
+label = "transmission-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.TransmissionSystem" }]
+
+[[equipment_classes]]
+id = 138
+label = "transmitter"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "equipment_classes/transmitter", version = "0.2", licence = "none" }]
+
+[[equipment_classes]]
+id = 139
+label = "transportable-container"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.TransportableContainer" }]
+
+[[equipment_classes]]
+id = 140
+label = "truck"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Truck" }]
+
+[[equipment_classes]]
+id = 141
+label = "tube-bundle"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.TubeBundle" }]
+
+[[equipment_classes]]
+id = 142
+label = "tubular-heat-exchanger"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.TubularHeatExchanger" }]
+
+[[equipment_classes]]
+id = 143
+label = "turbine"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Turbine" }]
+
+[[equipment_classes]]
+id = 144
+label = "valve"
+synonyms = ["xv", "fv", "cv", "hv"]
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/valve", version = "0.1", licence = "project-owned" }]
+
+[[equipment_classes]]
+id = 145
+label = "vent"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Vent" }]
+
+[[equipment_classes]]
+id = 146
+label = "vessel"
+provenance = [{ source = "Kyubi", source_id = "equipment_classes/vessel", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Vessel" }]
+
+[[equipment_classes]]
+id = 147
+label = "vibrating-sieve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.VibratingSieve" }]
+
+[[equipment_classes]]
+id = 148
+label = "waste-gas-emitter"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.WasteGasEmitter" }]
+
+[[equipment_classes]]
+id = 149
+label = "weigher"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Weigher" }]
+
+[[equipment_classes]]
+id = 150
+label = "wet-cooling-tower"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.WetCoolingTower" }]
+
+[[signal_properties]]
+id = 151
+label = "acceleration"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Acceleration" }]
+
+[[signal_properties]]
+id = 152
+label = "ambient-humidity"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15099" }]
+
+[[signal_properties]]
+id = 153
+label = "ambient-temperature"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15101" }]
+
+[[signal_properties]]
+id = 154
+label = "analysis"
+provenance = [{ source = "Kyubi", source_id = "signal_properties/analysis", version = "0.1", licence = "project-owned" }]
+
+[[signal_properties]]
+id = 155
+label = "axial-load-of-pump-rotor"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15103" }]
+
+[[signal_properties]]
+id = 156
+label = "axial-rotor-position"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15105" }]
+
+[[signal_properties]]
+id = 157
+label = "back-pressure"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15107" }]
+
+[[signal_properties]]
+id = 158
+label = "bearing-temperature"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15109" }]
+
+[[signal_properties]]
+id = 159
+label = "clearance-flow"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15111" }]
+
+[[signal_properties]]
+id = 160
+label = "command"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "signal_properties/command", version = "0.2", licence = "none" }]
+
+[[signal_properties]]
+id = 161
+label = "conductivity"
+synonyms = ["cond"]
+provenance = [{ source = "Kyubi", source_id = "signal_properties/conductivity", version = "0.1", licence = "project-owned" }]
+
+[[signal_properties]]
+id = 162
+label = "coolant-temperature"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15113" }]
+
+[[signal_properties]]
+id = 163
+label = "count"
+provenance = [{ source = "Kyubi", source_id = "signal_properties/count", version = "0.1", licence = "project-owned" }]
+
+[[signal_properties]]
+id = 164
+label = "density"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15115" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Density" }]
+
+[[signal_properties]]
+id = 165
+label = "differential-pressure"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15117" }]
+
+[[signal_properties]]
+id = 166
+label = "duration"
+synonyms = ["runtime", "run-time", "hours"]
+provenance = [{ source = "Kyubi", source_id = "signal_properties/duration", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Time" }]
+
+[[signal_properties]]
+id = 167
+label = "dynamic-viscosity"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15119" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/DynamicViscosity" }]
+
+[[signal_properties]]
+id = 168
+label = "electric-current"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/ElectricCurrent" }]
+
+[[signal_properties]]
+id = 169
+label = "electronic-temperature"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15121" }]
+
+[[signal_properties]]
+id = 170
+label = "energy"
+provenance = [{ source = "Kyubi", source_id = "signal_properties/energy", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Energy" }]
+
+[[signal_properties]]
+id = 171
+label = "equipment-life"
+provenance = [{ source = "Machinery", version = "1.04.2", licence = "MIT", source_id = "http://opcfoundation.org/UA/Machinery/#ns=1;i=6109" }]
+
+[[signal_properties]]
+id = 172
+label = "flow"
+provenance = [{ source = "Kyubi", source_id = "signal_properties/flow", version = "0.1", licence = "project-owned" }]
+
+[[signal_properties]]
+id = 173
+label = "fluid-temperature"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15123" }]
+
+[[signal_properties]]
+id = 174
+label = "frequency"
+synonyms = ["freq"]
+provenance = [{ source = "Kyubi", source_id = "signal_properties/frequency", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Frequency" }]
+
+[[signal_properties]]
+id = 175
+label = "housing-temperature"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15125" }]
+
+[[signal_properties]]
+id = 176
+label = "hydraulic-efficiency"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15127" }]
+
+[[signal_properties]]
+id = 177
+label = "inlet-pressure-of-the-installation"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15129" }]
+
+[[signal_properties]]
+id = 178
+label = "installation-total-head"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15131" }]
+
+[[signal_properties]]
+id = 179
+label = "kinematic-viscosity"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15133" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/KinematicViscosity" }]
+
+[[signal_properties]]
+id = 180
+label = "leakage-rate-of-flow"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15135" }]
+
+[[signal_properties]]
+id = 181
+label = "length"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Length" }]
+
+[[signal_properties]]
+id = 182
+label = "level"
+synonyms = ["lvl"]
+provenance = [{ source = "Kyubi", source_id = "signal_properties/level", version = "0.1", licence = "project-owned" }, { source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15137" }]
+
+[[signal_properties]]
+id = 183
+label = "load"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "signal_properties/load", version = "0.2", licence = "none" }]
+
+[[signal_properties]]
+id = 184
+label = "lubricating-oil-consumption"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15139" }]
+
+[[signal_properties]]
+id = 185
+label = "lubricating-oil-pressure"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15141" }]
+
+[[signal_properties]]
+id = 186
+label = "mass"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Mass" }]
+
+[[signal_properties]]
+id = 187
+label = "mass-flow-rate"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15143" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/MassFlowRate" }]
+
+[[signal_properties]]
+id = 188
+label = "mean-velocity-at-throat"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15145" }]
+
+[[signal_properties]]
+id = 189
+label = "mechanical-efficiency"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15147" }]
+
+[[signal_properties]]
+id = 190
+label = "mode"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "signal_properties/mode", version = "0.2", licence = "none" }]
+
+[[signal_properties]]
+id = 191
+label = "net-positive-inlet-pressure"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15149" }]
+
+[[signal_properties]]
+id = 192
+label = "net-positive-suction-head"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15151" }]
+
+[[signal_properties]]
+id = 193
+label = "number-of-starts"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15153" }]
+
+[[signal_properties]]
+id = 194
+label = "outlet-pressure-of-the-installation"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15155" }]
+
+[[signal_properties]]
+id = 195
+label = "output"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "signal_properties/output", version = "0.2", licence = "none" }]
+
+[[signal_properties]]
+id = 196
+label = "overall-efficiency"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15157" }]
+
+[[signal_properties]]
+id = 197
+label = "ph"
+provenance = [{ source = "Kyubi", source_id = "signal_properties/ph", version = "0.1", licence = "project-owned" }]
+
+[[signal_properties]]
+id = 198
+label = "position"
+synonyms = ["pos"]
+provenance = [{ source = "Kyubi", source_id = "signal_properties/position", version = "0.1", licence = "project-owned" }]
+
+[[signal_properties]]
+id = 199
+label = "power"
+provenance = [{ source = "Kyubi", source_id = "signal_properties/power", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Power" }]
+
+[[signal_properties]]
+id = 200
+label = "power-loss-due-to-internal-leakage"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15159" }]
+
+[[signal_properties]]
+id = 201
+label = "pressure"
+synonyms = ["press", "pres"]
+provenance = [{ source = "Kyubi", source_id = "signal_properties/pressure", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Pressure" }]
+
+[[signal_properties]]
+id = 202
+label = "process-pressure"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15161" }]
+
+[[signal_properties]]
+id = 203
+label = "pump-efficiency"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15163" }]
+
+[[signal_properties]]
+id = 204
+label = "pump-humidity"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15165" }]
+
+[[signal_properties]]
+id = 205
+label = "pump-power-input"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15167" }]
+
+[[signal_properties]]
+id = 206
+label = "pump-power-output"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15169" }]
+
+[[signal_properties]]
+id = 207
+label = "pump-temperature"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15171" }]
+
+[[signal_properties]]
+id = 208
+label = "pump-total-head"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15173" }]
+
+[[signal_properties]]
+id = 209
+label = "radial-load-of-pump-rotor"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15175" }]
+
+[[signal_properties]]
+id = 210
+label = "sound-energy"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15177" }]
+
+[[signal_properties]]
+id = 211
+label = "sound-energy-level"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15179" }]
+
+[[signal_properties]]
+id = 212
+label = "sound-power"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15181" }]
+
+[[signal_properties]]
+id = 213
+label = "sound-power-level"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15183" }]
+
+[[signal_properties]]
+id = 214
+label = "sound-pressure"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15185" }]
+
+[[signal_properties]]
+id = 215
+label = "sound-pressure-level"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15187" }]
+
+[[signal_properties]]
+id = 216
+label = "speed"
+synonyms = ["rpm"]
+provenance = [{ source = "Kyubi", source_id = "signal_properties/speed", version = "0.1", licence = "project-owned" }, { source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15189" }]
+
+[[signal_properties]]
+id = 217
+label = "state"
+synonyms = ["running", "on", "off", "open", "closed", "status"]
+provenance = [{ source = "Kyubi", source_id = "signal_properties/state", version = "0.1", licence = "project-owned" }, { source = "Kyubi core vocabulary", source_id = "signal_properties/state#status", version = "0.2", licence = "none" }]
+
+[[signal_properties]]
+id = 218
+label = "temperature"
+synonyms = ["temp"]
+provenance = [{ source = "Kyubi", source_id = "signal_properties/temperature", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Temperature" }]
+
+[[signal_properties]]
+id = 219
+label = "throughput"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15191" }]
+
+[[signal_properties]]
+id = 220
+label = "torque"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Torque" }]
+
+[[signal_properties]]
+id = 221
+label = "total-head-at-inlet-area-of-the-installation"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15193" }]
+
+[[signal_properties]]
+id = 222
+label = "total-head-at-outlet-area-of-the-installation"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15195" }]
+
+[[signal_properties]]
+id = 223
+label = "value"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "signal_properties/value", version = "0.2", licence = "none" }]
+
+[[signal_properties]]
+id = 224
+label = "velocity"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Velocity" }]
+
+[[signal_properties]]
+id = 225
+label = "voltage"
+synonyms = ["volt", "volts", "volt-age"]
+provenance = [{ source = "Kyubi", source_id = "signal_properties/voltage", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Voltage" }]
+
+[[signal_properties]]
+id = 226
+label = "volume"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Volume" }]
+
+[[signal_properties]]
+id = 227
+label = "volume-flow-rate"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/VolumeFlowRate" }]
+
+[[signal_properties]]
+id = 228
+label = "volumetric-efficiency"
+provenance = [{ source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=15197" }]
+
+[[signal_properties]]
+id = 229
+label = "weight"
+provenance = [{ source = "Kyubi", source_id = "signal_properties/weight", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 230
+display = "A"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/A" }]
+
+[[units]]
+id = 231
+display = "Hz"
+provenance = [{ source = "Kyubi", source_id = "units/Hz", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/HZ" }]
+
+[[units]]
+id = 232
+display = "J"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/J" }]
+
+[[units]]
+id = 233
+display = "K"
+provenance = [{ source = "Kyubi", source_id = "units/K", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/K" }]
+
+[[units]]
+id = 234
+display = "L"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/L" }]
+
+[[units]]
+id = 235
+display = "MPa"
+provenance = [{ source = "Kyubi", source_id = "units/MPa", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/MegaPA" }]
+
+[[units]]
+id = 236
+display = "MW"
+provenance = [{ source = "Kyubi", source_id = "units/MW", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/MegaW" }]
+
+[[units]]
+id = 237
+display = "MWh"
+provenance = [{ source = "Kyubi", source_id = "units/MWh", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 238
+display = "N·m"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/N-M" }]
+
+[[units]]
+id = 239
+display = "Pa"
+provenance = [{ source = "Kyubi", source_id = "units/Pa", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/PA" }]
+
+[[units]]
+id = 240
+display = "Pa·s"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/PA-SEC" }]
+
+[[units]]
+id = 241
+display = "V"
+provenance = [{ source = "Kyubi", source_id = "units/V", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/V" }]
+
+[[units]]
+id = 242
+display = "W"
+provenance = [{ source = "Kyubi", source_id = "units/W", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/W" }]
+
+[[units]]
+id = 243
+display = "bar"
+provenance = [{ source = "Kyubi", source_id = "units/bar", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/BAR" }]
+
+[[units]]
+id = 244
+display = "barg"
+provenance = [{ source = "Kyubi", source_id = "units/barg", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 245
+display = "cm"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/CentiM" }]
+
+[[units]]
+id = 246
+display = "°C"
+provenance = [{ source = "Kyubi", source_id = "units/degC", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/DEG_C" }]
+
+[[units]]
+id = 247
+display = "°F"
+provenance = [{ source = "Kyubi", source_id = "units/degF", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 248
+display = "g"
+provenance = [{ source = "Kyubi", source_id = "units/g", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/GM" }]
+
+[[units]]
+id = 249
+display = "gpm"
+provenance = [{ source = "Kyubi", source_id = "units/gpm", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 250
+display = "h"
+provenance = [{ source = "Kyubi", source_id = "units/h", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/HR" }]
+
+[[units]]
+id = 251
+display = "kHz"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloHZ" }]
+
+[[units]]
+id = 252
+display = "kJ"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloJ" }]
+
+[[units]]
+id = 253
+display = "kPa"
+provenance = [{ source = "Kyubi", source_id = "units/kPa", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloPA" }]
+
+[[units]]
+id = 254
+display = "kV"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloV" }]
+
+[[units]]
+id = 255
+display = "kW"
+provenance = [{ source = "Kyubi", source_id = "units/kW", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloW" }]
+
+[[units]]
+id = 256
+display = "kWh"
+provenance = [{ source = "Kyubi", source_id = "units/kWh", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 257
+display = "kg"
+provenance = [{ source = "Kyubi", source_id = "units/kg", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloGM" }]
+
+[[units]]
+id = 258
+display = "kg/h"
+provenance = [{ source = "Kyubi", source_id = "units/kg/h", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 259
+display = "kg/m³"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloGM-PER-M3" }]
+
+[[units]]
+id = 260
+display = "kg/s"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloGM-PER-SEC" }]
+
+[[units]]
+id = 261
+display = "l/h"
+provenance = [{ source = "Kyubi", source_id = "units/l/h", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 262
+display = "l/min"
+provenance = [{ source = "Kyubi", source_id = "units/l/min", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 263
+display = "l/s"
+provenance = [{ source = "Kyubi", source_id = "units/l/s", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/L-PER-SEC" }]
+
+[[units]]
+id = 264
+display = "m"
+provenance = [{ source = "Kyubi", source_id = "units/m", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M" }]
+
+[[units]]
+id = 265
+display = "m/s"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M-PER-SEC" }]
+
+[[units]]
+id = 266
+display = "m/s²"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M-PER-SEC2" }]
+
+[[units]]
+id = 267
+display = "m³/h"
+provenance = [{ source = "Kyubi", source_id = "units/m3/h", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 268
+display = "m³/s"
+provenance = [{ source = "Kyubi", source_id = "units/m3/s", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M3-PER-SEC" }]
+
+[[units]]
+id = 269
+display = "mA"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/MilliA" }]
+
+[[units]]
+id = 270
+display = "mS/cm"
+provenance = [{ source = "Kyubi", source_id = "units/mS/cm", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 271
+display = "mbar"
+provenance = [{ source = "Kyubi", source_id = "units/mbar", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/MilliBAR" }]
+
+[[units]]
+id = 272
+display = "min"
+provenance = [{ source = "Kyubi", source_id = "units/min", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/MIN" }]
+
+[[units]]
+id = 273
+display = "mm"
+provenance = [{ source = "Kyubi", source_id = "units/mm", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/MilliM" }]
+
+[[units]]
+id = 274
+display = "m²"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M2" }]
+
+[[units]]
+id = 275
+display = "m²/s"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M2-PER-SEC" }]
+
+[[units]]
+id = 276
+display = "m³"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M3" }]
+
+[[units]]
+id = 277
+display = "pH"
+provenance = [{ source = "Kyubi", source_id = "units/pH", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 278
+display = "%"
+provenance = [{ source = "Kyubi", source_id = "units/pct", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 279
+display = "psi"
+provenance = [{ source = "Kyubi", source_id = "units/psi", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 280
+display = "rad/s"
+provenance = [{ source = "Kyubi", source_id = "units/rad/s", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 281
+display = "rpm"
+provenance = [{ source = "Kyubi", source_id = "units/rpm", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 282
+display = "s"
+provenance = [{ source = "Kyubi", source_id = "units/s", version = "0.1", licence = "project-owned" }, { source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/SEC" }]
+
+[[units]]
+id = 283
+display = "t"
+provenance = [{ source = "Kyubi", source_id = "units/t", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 284
+display = "t/h"
+provenance = [{ source = "Kyubi", source_id = "units/t/h", version = "0.1", licence = "project-owned" }]
+
+[[units]]
+id = 285
+display = "µS/cm"
+provenance = [{ source = "Kyubi", source_id = "units/uS/cm", version = "0.1", licence = "project-owned" }]
