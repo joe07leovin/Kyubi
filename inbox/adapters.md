@@ -223,3 +223,5 @@ Licence and optional engineering-range checkpoint. Listener and proof pending; q
 
 ## 03:44 START main-work/second-database
 Started from current main in the existing adapters checkout. The current influx-series layout maps six fields; the card accepts tree, reading and kind only. The central schema lacks distinct stable point/machine IDs, measure and sort, link validity and edition fields needed by the design. Reporting this before changing the schema. Will trace the definitions-log position through delivery and verify which fields the signed output contract can already carry.
+
+04:34 second-database design check: commit 56959ab1 adds six proposed tags; all twelve mapped fields resolve and type-check. Delivery still handles the signed map by renaming existing layout columns. kyubi-sql-sink/central-fields.toml resolves only six central parts and mapped::reshape silently skips the rest. Native::open discards the supplied mapping rows. The sealed Row already exposes context snapshots; these findings precede changes to delivery. No wire or replay proof yet.
