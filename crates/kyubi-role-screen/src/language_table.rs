@@ -7,6 +7,7 @@ fn group(value: ConceptGroup) -> api::LanguageTermGroup {
         ConceptGroup::EquipmentClass => api::LanguageTermGroup::EquipmentClass,
         ConceptGroup::SignalProperty => api::LanguageTermGroup::SignalProperty,
         ConceptGroup::Unit => api::LanguageTermGroup::Unit,
+        ConceptGroup::LinkKind => api::LanguageTermGroup::LinkKind,
     }
 }
 
@@ -15,6 +16,7 @@ pub(crate) fn wording(w: &Wording) -> api::LanguageWording {
         group: group(w.group),
         label: w.label.clone(),
         synonyms: w.synonyms.clone(),
+        back: w.back.clone(),
         base: w.base,
         provenance: w
             .provenance

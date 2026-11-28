@@ -851,7 +851,7 @@ export const sourceContractsView = object<SourceContractsView>({
     broken_total: count,
   })),
 });
-const languageGroup = oneOf<LanguageReviewRow['group']>(['equipment_class', 'signal_property', 'unit']);
+const languageGroup = oneOf<LanguageReviewRow['group']>(['equipment_class', 'signal_property', 'unit', 'link_kind']);
 export const languagePacksView = object<LanguagePacksView>({
   packs: list(object<LanguagePackSummary>({
     language: text, outputs: list(text), coverage: list(object<LanguagePackSummary['coverage'][number]>({

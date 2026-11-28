@@ -425,3 +425,8 @@ last = 65535
 "t" = 283
 "t/h" = 284
 "uS/cm" = 285
+
+[packs.entries.link_kinds]
+"attached_to" = 417
+"drives" = 418
+"feeds" = 419
