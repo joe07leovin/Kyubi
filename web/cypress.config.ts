@@ -42,6 +42,17 @@ export default defineConfig({
         return {};
       });
       on('task', {
+        plantMock: (sample: string) => {
+          if (!['transfer', 'transfer-fault', 'wash-recovery'].includes(sample)) {
+            throw new Error('Unknown plant sample');
+          }
+          const directory = new URL('../docs/designs/generated-screen-samples/', import.meta.url);
+          const source = readFileSync(new URL(sample + '.html', directory), 'utf8');
+          const font = '../../../web/src/fonts/jost/Jost[wght].ttf';
+          const css = readFileSync(new URL('samples.css', directory), 'utf8')
+            .replace(font, 'data:font/ttf;base64,' + readFileSync(new URL(font, directory)).toString('base64'));
+          return source.replace('<link rel="stylesheet" href="samples.css">', () => '<style>' + css + '</style>');
+        },
         log: (message: string) => { console.info(message); return null; },
         fakeTime: () => Number(process.env.KYUBI_FAKE_TIME_MS ?? Date.now()),
         referenceUrl: () => process.env.KYUBI_REFERENCE_URL ?? '',

@@ -211,3 +211,28 @@ describe('Languages table review captures', () => {
     });
   }
 });
+
+describe('Generated plant screens', () => {
+  for (const sample of ['transfer-fault', 'wash-recovery']) {
+    {
+      const width = 390, height = 844;
+      for (const theme of ['light', 'night']) {
+        it(`shows ${sample} at ${String(width)} in ${theme}`, () => {
+          cy.viewport(width, height);
+          cy.task<string>('plantMock', sample).then((html) => {
+            cy.intercept('GET', '/plant-review.html', {
+              headers: { 'content-type': 'text/html; charset=utf-8' }, body: html,
+            });
+            cy.visit('/plant-review.html#' + theme);
+          });
+          cy.get('html').should('have.attr', 'data-theme', theme);
+          cy.document().then((doc) => doc.fonts.ready);
+          cy.document().should((doc) => {
+            expect(doc.documentElement.scrollWidth).to.be.at.most(width);
+          });
+          cy.screenshot(`${sample}-phone-review.built-${String(width)}x${String(height)}-${theme}`, { capture: 'fullPage', overwrite: true });
+        });
+      }
+    }
+  }
+});
