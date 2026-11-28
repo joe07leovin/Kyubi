@@ -662,7 +662,15 @@ impl Engine {
         limit: NonZeroUsize,
     ) -> Result<Self, ContextError> {
         crate::shape::validate(&pack.shape, &pack.projection).map_err(|e| invalid("shape", e))?;
+        let mut kind_numbers = BTreeMap::new();
         for (id, link) in &pack.links {
+            let number = kyubi_context_contract::model_edition::kind_number(id);
+            if let Some(previous) = kind_numbers.insert(number, id) {
+                return Err(invalid(
+                    "links",
+                    format!("link kinds {previous} and {id} share number {number}"),
+                ));
+            }
             let ok = pack.shape.get(&link.shape).is_some_and(|d| {
                 let [a, b] = d.endpoints.as_slice() else {
                     return false;

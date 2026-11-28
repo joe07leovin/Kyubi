@@ -9,6 +9,15 @@ pub struct Link {
     pub to: Hash32,
 }
 
+/// Stable numeric identity of a schema pack's relation key. Independent of its
+/// translated labels, declaration order and which other packs are active.
+pub fn kind_number(key: &str) -> u32 {
+    let mut encoder = Encoder::new(b"kyubi.model-link-kind.v1");
+    let digest = encoder.text(key).finish();
+    let bytes = digest.as_bytes();
+    u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+}
+
 /// One approved transition. Log position orders transitions with the same approval time.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModelEdition {
