@@ -189,52 +189,100 @@ pub(crate) fn arrange<'a>(
         .zip(&xy)
         .map(|(thing, &(x, y))| Node { id: thing.id, x, y })
         .collect();
-    // Spread ties that share a gap across it.
-    let mut channel_use: BTreeMap<(i64, bool), i64> = BTreeMap::new();
-    let mut slot = |key: (i64, bool), width: i64| -> i64 {
-        let used = channel_use.entry(key).or_insert(0);
-        *used += 1;
-        // Slots from the middle outwards: 0, +1, -1, +2, -2 ... of a quarter of the gap.
-        let n = *used - 1;
-        let step = (width / 4).max(1);
-        let side = if n % 2 == 0 { 1 } else { -1 };
-        (side * ((n + 1) / 2) * step / 2).clamp(-width / 2 + 1, width / 2 - 1)
-    };
+    // Where each tie runs: through the gap right of its start, the gap left of its end, and,
+    // when it skips columns or runs back, along the gap under the lower of its two rows, below
+    // the room kept there for names.
     let half_h = settings.node_height / 2;
-    let mut paths = Vec::new();
+    let lane_top = settings.node_height + settings.label;
+    let lane_room = settings.row - lane_top;
+    if lane_room <= 1 {
+        return Err(refused(
+            "a layered drawing needs room under the names for ties to run",
+        ));
+    }
+    let gap_after = |c: usize| -> Result<i64, Error> {
+        Ok(at(c, settings.column)? + settings.node_width + col_gap / 2)
+    };
+    let gap_before = |c: usize| -> Result<i64, Error> { Ok(at(c, settings.column)? - col_gap / 2) };
+    struct Route {
+        n: usize,
+        from: usize,
+        to: usize,
+        out: Option<i64>,
+        back: Option<i64>,
+        lane: Option<i64>,
+    }
+    let mut routes = Vec::new();
     for &(n, from, to) in &edges {
-        let (fx, fy) = xy[from];
-        let (tx, ty) = xy[to];
-        let start = [fx + settings.node_width, fy + half_h];
-        let end = [tx, ty + half_h];
-        let gap_after = |x: i64| x + settings.node_width + col_gap / 2;
-        let gap_before = |x: i64| x - col_gap / 2;
-        let mut points = vec![start];
-        if column[to] == column[from] + 1 {
-            if start[1] != end[1] {
-                let x = gap_after(fx) + slot((gap_after(fx), true), col_gap);
-                points.push([x, start[1]]);
-                points.push([x, end[1]]);
+        let (_, fy) = xy[from];
+        let (_, ty) = xy[to];
+        let next = column[to] == column[from] + 1;
+        let route = if next {
+            Route {
+                n,
+                from,
+                to,
+                out: (fy != ty).then(|| gap_after(column[from])).transpose()?,
+                back: None,
+                lane: None,
             }
         } else {
             let lane_row = row[from].max(row[to]);
-            let lane = at(lane_row, settings.row)? + settings.node_height + row_gap / 2;
-            let lane = lane + slot((lane, false), row_gap);
-            let out = gap_after(fx) + slot((gap_after(fx), true), col_gap);
-            let back = gap_before(tx) + slot((gap_before(tx), true), col_gap);
-            points.push([out, start[1]]);
-            points.push([out, lane]);
-            points.push([back, lane]);
-            points.push([back, end[1]]);
+            Route {
+                n,
+                from,
+                to,
+                out: Some(gap_after(column[from])?),
+                back: Some(gap_before(column[to])?),
+                lane: Some(at(lane_row, settings.row)? + lane_top + lane_room / 2),
+            }
+        };
+        routes.push(route);
+    }
+    // Ties sharing a gap are spread evenly across it, in the order given.
+    let mut count: BTreeMap<(bool, i64), i64> = BTreeMap::new();
+    for r in &routes {
+        for (vertical, at) in [(true, r.out), (true, r.back), (false, r.lane)] {
+            if let Some(at) = at {
+                *count.entry((vertical, at)).or_insert(0) += 1;
+            }
+        }
+    }
+    let mut used: BTreeMap<(bool, i64), i64> = BTreeMap::new();
+    let mut spread = |vertical: bool, at: i64| -> i64 {
+        let k = count.get(&(vertical, at)).copied().unwrap_or(1);
+        let i = used.entry((vertical, at)).or_insert(0);
+        *i += 1;
+        let room = if vertical { col_gap } else { lane_room };
+        at - room / 2 + *i * room / (k + 1)
+    };
+    let mut paths = Vec::new();
+    for r in routes {
+        let (fx, fy) = xy[r.from];
+        let (tx, ty) = xy[r.to];
+        let start = [fx + settings.node_width, fy + half_h];
+        let end = [tx, ty + half_h];
+        let mut points = vec![start];
+        match (r.out, r.back, r.lane) {
+            (Some(out), Some(back), Some(lane)) => {
+                let (out, back, lane) =
+                    (spread(true, out), spread(true, back), spread(false, lane));
+                points.extend([[out, start[1]], [out, lane], [back, lane], [back, end[1]]]);
+            }
+            (Some(out), _, _) => {
+                let out = spread(true, out);
+                points.extend([[out, start[1]], [out, end[1]]]);
+            }
+            _ => {}
         }
         points.push(end);
         paths.push(Path {
-            tie: n,
+            tie: r.n,
             x1: start[0],
             x2: end[0],
             y1: start[1],
             y2: end[1],
-            detour: column[to] != column[from] + 1,
+            detour: r.lane.is_some(),
             elbow: points.len() > 2,
             points,
         });

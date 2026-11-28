@@ -66,6 +66,9 @@ pub struct Settings {
     pub node_height: i64,
     /// Space around the drawing.
     pub margin: i64,
+    /// Room kept under a thing for its name; a routed tie never runs there.
+    #[serde(default)]
+    pub label: i64,
     /// The longer side of a source's sheet, in these units; needed only where a source placed
     /// something.
     pub span: Option<i64>,
