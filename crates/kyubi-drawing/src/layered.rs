@@ -39,13 +39,56 @@ pub(crate) fn arrange<'a>(
             (from != to).then_some((n, from, to))
         })
         .collect();
-    // Columns along the ties.
+    // A tie that closes a loop is drawn, but does not decide columns: walking the ties from
+    // the things nothing leads to (then the rest, in the order given), a tie back to a thing
+    // still being walked closes a loop.
+    let mut out_ties: Vec<Vec<(usize, usize)>> = vec![Vec::new(); things.len()];
+    let mut leads_in = vec![false; things.len()];
+    for &(n, from, to) in &edges {
+        out_ties[from].push((n, to));
+        leads_in[to] = true;
+    }
+    let mut closing = std::collections::BTreeSet::new();
+    let mut state = vec![0_u8; things.len()];
+    let starts = (0..things.len())
+        .filter(|&i| !leads_in[i])
+        .chain((0..things.len()).filter(|&i| leads_in[i]));
+    for start in starts {
+        if state[start] != 0 {
+            continue;
+        }
+        state[start] = 1;
+        let mut stack = vec![(start, 0_usize)];
+        while let Some((at, next)) = stack.last_mut() {
+            let at = *at;
+            if let Some(&(n, to)) = out_ties[at].get(*next) {
+                *next += 1;
+                match state[to] {
+                    0 => {
+                        state[to] = 1;
+                        stack.push((to, 0));
+                    }
+                    1 => {
+                        closing.insert(n);
+                    }
+                    _ => {}
+                }
+            } else {
+                state[at] = 2;
+                stack.pop();
+            }
+        }
+    }
+    // Columns along the remaining ties: one past the furthest thing leading in.
     let mut column = vec![0_usize; things.len()];
     for _ in 0..things.len() {
         let mut moved = false;
-        for &(_, from, to) in &edges {
+        for &(n, from, to) in &edges {
+            if closing.contains(&n) {
+                continue;
+            }
             let next = column[from] + 1;
-            if next < things.len() && column[to] < next {
+            if column[to] < next {
                 column[to] = next;
                 moved = true;
             }
