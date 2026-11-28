@@ -39,46 +39,72 @@ pub(crate) fn arrange<'a>(
             (from != to).then_some((n, from, to))
         })
         .collect();
-    // A tie that closes a loop is drawn, but does not decide columns: walking the ties from
-    // the things nothing leads to (then the rest, in the order given), a tie back to a thing
-    // still being walked closes a loop.
-    let mut out_ties: Vec<Vec<(usize, usize)>> = vec![Vec::new(); things.len()];
-    let mut leads_in = vec![false; things.len()];
-    for &(n, from, to) in &edges {
-        out_ties[from].push((n, to));
-        leads_in[to] = true;
+    // A tie that closes a loop is drawn, but does not decide columns. Which ties close loops:
+    // order the things so as few ties as possible point backwards (things nothing leads to
+    // first, things that lead nowhere last, otherwise the thing with most ties out over ties
+    // in, ties broken by the order given), then every tie pointing backwards closes a loop.
+    let n_things = things.len();
+    let mut ins = vec![0_usize; n_things];
+    let mut outs = vec![0_usize; n_things];
+    for &(_, from, to) in &edges {
+        outs[from] += 1;
+        ins[to] += 1;
     }
-    let mut closing = std::collections::BTreeSet::new();
-    let mut state = vec![0_u8; things.len()];
-    let starts = (0..things.len())
-        .filter(|&i| !leads_in[i])
-        .chain((0..things.len()).filter(|&i| leads_in[i]));
-    for start in starts {
-        if state[start] != 0 {
-            continue;
-        }
-        state[start] = 1;
-        let mut stack = vec![(start, 0_usize)];
-        while let Some((at, next)) = stack.last_mut() {
-            let at = *at;
-            if let Some(&(n, to)) = out_ties[at].get(*next) {
-                *next += 1;
-                match state[to] {
-                    0 => {
-                        state[to] = 1;
-                        stack.push((to, 0));
-                    }
-                    1 => {
-                        closing.insert(n);
-                    }
-                    _ => {}
-                }
-            } else {
-                state[at] = 2;
-                stack.pop();
+    let mut gone = vec![false; n_things];
+    let (mut first, mut last) = (Vec::new(), Vec::new());
+    let mut remaining = n_things;
+    let mut take = |i: usize, gone: &mut Vec<bool>, ins: &mut Vec<usize>, outs: &mut Vec<usize>| {
+        gone[i] = true;
+        for &(_, from, to) in &edges {
+            if from == i && !gone[to] {
+                ins[to] -= 1;
+            }
+            if to == i && !gone[from] {
+                outs[from] -= 1;
             }
         }
+    };
+    while remaining > 0 {
+        let mut moved = true;
+        while moved {
+            moved = false;
+            for i in 0..n_things {
+                if !gone[i] && outs[i] == 0 {
+                    take(i, &mut gone, &mut ins, &mut outs);
+                    last.push(i);
+                    remaining -= 1;
+                    moved = true;
+                }
+            }
+            for i in 0..n_things {
+                if !gone[i] && ins[i] == 0 {
+                    take(i, &mut gone, &mut ins, &mut outs);
+                    first.push(i);
+                    remaining -= 1;
+                    moved = true;
+                }
+            }
+        }
+        let best = (0..n_things).filter(|&i| !gone[i]).max_by(|&a, &b| {
+            let score = |i: usize| outs[i] as i64 - ins[i] as i64;
+            score(a).cmp(&score(b)).then(b.cmp(&a))
+        });
+        if let Some(i) = best {
+            take(i, &mut gone, &mut ins, &mut outs);
+            first.push(i);
+            remaining -= 1;
+        }
     }
+    last.reverse();
+    let mut rank = vec![0_usize; n_things];
+    for (r, i) in first.iter().chain(&last).enumerate() {
+        rank[*i] = r;
+    }
+    let closing: std::collections::BTreeSet<usize> = edges
+        .iter()
+        .filter(|&&(_, from, to)| rank[from] > rank[to])
+        .map(|&(n, _, _)| n)
+        .collect();
     // Columns along the remaining ties: one past the furthest thing leading in.
     let mut column = vec![0_usize; things.len()];
     for _ in 0..things.len() {
