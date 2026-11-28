@@ -962,6 +962,34 @@ fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() 
 }
 
 #[test]
+fn viewers_read_the_same_site_precision_and_state_words() {
+    let mut model = demo();
+    model.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let mut formats = Vec::new();
+    for (name, suffix, field) in [
+        (
+            "perspective-site-project",
+            "processCanvas/view.json",
+            "readingFormat",
+        ),
+        ("perspective-process-overview", "view.json", "readingFormat"),
+        ("fuxa-process", "site.json", "reading_format"),
+    ] {
+        let (_, files) = pack(name).generate(&model, 1, limits()).unwrap();
+        let (_, bytes) = files
+            .iter()
+            .find(|(path, _)| path.ends_with(suffix))
+            .unwrap();
+        let document: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+        let format = document.get("custom").unwrap_or(&document)[field].clone();
+        assert_eq!(format["by_meaning"]["speed"], 0);
+        assert_eq!(format["states"]["valve"]["state"][1], "Open");
+        formats.push(format);
+    }
+    assert!(formats.windows(2).all(|pair| pair[0] == pair[1]));
+}
+
+#[test]
 fn perspective_menu_and_process_view_share_display_names_without_changing_instance_ids() {
     let mut views = demo();
     views.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
@@ -993,6 +1021,74 @@ fn perspective_menu_and_process_view_share_display_names_without_changing_instan
             );
             assert!(drawing["root"]["children"][0]["props"]["pipes"].is_array());
         }
+    }
+}
+
+#[test]
+fn filed_points_reach_both_viewers_without_moving_an_unchanged_machine() {
+    use kyubi_generator::views::DrawingPoint;
+    let a = "area/a";
+    let b = "area/b";
+    let mut model = Views::new(
+        demo().site,
+        vec![
+            signal(a, "speed", "Speed", "f64be", "rpm", None),
+            signal(b, "level", "Level", "f64be", "m", Some((0., 4.))),
+        ],
+        vec![],
+    )
+    .with_kinds(
+        &[(a.into(), "motor".into()), (b.into(), "tank".into())]
+            .into_iter()
+            .collect(),
+    )
+    .with_relations(vec![(a.into(), b.into(), "feeds".into())]);
+    model.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let point = |x, y| DrawingPoint {
+        frame: ("version".into(), "drawing".into()),
+        size: [100, 100],
+        offset: [x, y],
+    };
+    model.drawing_points.insert(a.into(), point(10, 20));
+    model.drawing_points.insert(b.into(), point(30, 40));
+    for move_b in [false, true] {
+        if move_b {
+            model.drawing_points.insert(b.into(), point(30, 50));
+        }
+        let (_, fuxa) = pack("fuxa-process").generate(&model, 1, limits()).unwrap();
+        let svg = fuxa
+            .iter()
+            .find(|(path, _)| path.ends_with("/area.svg"))
+            .unwrap();
+        let svg = std::str::from_utf8(&svg.1).unwrap();
+        assert!(svg.contains("translate(195 355)"));
+        assert!(svg.contains(if move_b {
+            "translate(515 835)"
+        } else {
+            "translate(515 675)"
+        }));
+        assert!(!svg.contains("Automatic layout"));
+        let (_, perspective) = pack("perspective-site-project")
+            .generate(&model, 1, limits())
+            .unwrap();
+        let canvas = perspective
+            .iter()
+            .find(|(path, _)| path.ends_with("processCanvas/view.json"))
+            .unwrap();
+        let canvas: serde_json::Value = serde_json::from_slice(&canvas.1).unwrap();
+        let nodes = canvas["root"]["children"][0]["children"]
+            .as_array()
+            .unwrap();
+        let position = |owner: &str| {
+            nodes
+                .iter()
+                .find(|n| n["meta"]["name"] == "Equipment" && n["custom"]["owner"] == owner)
+                .unwrap()["position"]
+                .clone()
+        };
+        assert_eq!(position(a)["x"], 202);
+        assert_eq!(position(a)["y"], 362);
+        assert_eq!(position(b)["y"], if move_b { 842 } else { 682 });
     }
 }
 
@@ -1085,4 +1181,24 @@ fn fifth_machine_on_a_branch_gets_its_own_column_and_pipe_from_the_pump() {
         elbow["y"].as_i64() < p["origin"]["y"].as_i64()
             && elbow["connections"][0]["connections"][0]["x"] == far
     }));
+}
+
+/// Exercise the emitted FUXA script against generated machine and signal identifiers.
+#[test]
+#[ignore = "native viewer proof requires Node.js"]
+fn fuxa_freshness_follows_each_generated_signal_timestamp() {
+    let mut model = demo();
+    model.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let (_, files) = pack("fuxa-process").generate(&model, 1, limits()).unwrap();
+    let set = tempfile::tempdir().unwrap();
+    for name in ["freshness.js", "site.json"] {
+        let (_, bytes) = files.iter().find(|(path, _)| path.ends_with(name)).unwrap();
+        std::fs::write(set.path().join(name), bytes).unwrap();
+    }
+    let status = std::process::Command::new("node")
+        .arg(root().join("tasks/lanes/second-scada-proof/check-freshness.mjs"))
+        .arg(set.path())
+        .status()
+        .unwrap();
+    assert!(status.success());
 }

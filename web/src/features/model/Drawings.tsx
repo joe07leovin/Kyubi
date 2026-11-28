@@ -6,22 +6,20 @@
 import { Button } from '../../components/Button';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { DocumentFindingView, DocumentView, DocumentsView } from '../../api/types';
+import type { DocumentView, DocumentsView } from '../../api/types';
 import { useEngineChange, type Outcome, refusedText } from '../../app/change';
 import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { EmptyState } from '../../components/EmptyState';
-import { Panel } from '../../components/Panel';
-import { StatusBadge, type Tone } from '../../components/StatusBadge';
-import { Table } from '../../components/Table';
+import { StatusBadge } from '../../components/StatusBadge';
 import { Upload } from '../../components/Upload';
 import { useUrlState } from '../../app/url';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
+import { DocumentItems } from './DocumentItems';
 import { ProgramFile } from './ProgramFile';
 
 const t = en.documents;
-const SURE: Readonly<Record<string, Tone>> = { high: 'ok', medium: 'warn', low: 'none' };
 
 export function Drawings() {
   const [opened, open] = useUrlState('document');
@@ -37,17 +35,17 @@ function List({ open }: { readonly open: (version: string) => void }) {
   const [search, setSearch] = useState<string | null>(null);
   const [state, reload] = usePoll((client, signal) => client.documents(search, settings.page_items, signal), `documents:${search ?? ''}`);
   return (
-    <Panel title={en.model.tabs.drawings} actions={<Upload client={client} label={en.r2.addDrawing} />}>
-      <div className="panel-body">
-      <form className="documents-search" role="search" onSubmit={(e) => { e.preventDefault(); setSearch(words.trim() === '' ? null : words.trim()); }}>
-        <label htmlFor="documents-find" className="caption">{t.search}</label>
-        <input id="documents-find" type="search" value={words} onChange={(e) => { setWords(e.target.value); }} />
-        <button type="submit" className="btn-2">{t.find}</button>
-        <span className="help">{t.searchHelp}</span>
-      </form>
+    <section className="documents" aria-label={en.model.tabs.drawings}>
+      <header className="documents-top">
+        <h2>{en.model.tabs.drawings}</h2>
+        <form className="documents-search" role="search" onSubmit={(e) => { e.preventDefault(); setSearch(words.trim() === '' ? null : words.trim()); }}>
+          <input id="documents-find" className="input" type="search" aria-label={t.search} placeholder={t.search} title={t.searchHelp} value={words} onChange={(e) => { setWords(e.target.value); }} />
+          <button type="submit" className="btn-2">{t.find}</button>
+        </form>
+        <Upload client={client} label={en.r2.addDrawing} help={false} />
+      </header>
       <Show state={state}>{(view) => <Body view={view} searched={search !== null} reload={reload} open={open} />}</Show>
-      </div>
-    </Panel>
+    </section>
   );
 }
 
@@ -117,17 +115,8 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
         <span className="help">{t.about(t.meta(d.pages, d.bytes, d.versions), t.linked(d.links))}</span>
         {d.proposed.length === 0 || d.decision !== null ? null : <span className="documents-filing">{t.filesTo(d.proposed)}</span>}
       </header>
-      <Table<DocumentFindingView>
-        density="compact"
-        caption={t.adds(d.findings.length + d.not_shown)}
-        rows={d.findings}
-        rowKey={(f) => `${f.kind}:${f.subject}:${f.value}:${String(f.page)}:${f.place}`}
-        columns={[
-          { key: 'found', header: t.found, cell: (f) => <span><strong>{f.subject}</strong> {t.findingKinds[f.kind] ?? f.kind} <span className="mono">{f.value}</span></span> },
-          { key: 'why', header: t.why, cell: (f) => <span>{t.where(f.page, f.place)} <span className="help">{t.by(t.readers[f.how] ?? f.how)}</span></span> },
-          { key: 'sure', header: t.sure, cell: (f) => <StatusBadge tone={SURE[f.sure] ?? 'none'} label={t.sureWords[f.sure] ?? f.sure} /> },
-        ]}
-      />
+      <p className="help">{t.items.summary(d.findings.length + d.not_shown, [...new Set(d.findings.map((f) => t.readers[f.how] ?? f.how))])}</p>
+      <DocumentItems findings={d.findings} caption={t.adds(d.findings.length + d.not_shown)} />
       {d.not_shown > 0 ? <p className="help">{t.more(d.not_shown)}</p> : null}
       <div className="said">
         {outcome === null ? null : outcome.kind === 'done' ? <p role="status">{t.done}</p> : (

@@ -1,1 +1,1 @@
-{"site":{{json site}},"names":{{json display_names}},"signals":{{json signals}},"wire":{{json values.wire}}}
+{"site":{{json site}},"names":{{json display_names}},"machines":{{json process_machines}},"signals":{{json signals}},"reading_format":{{json reading_format}},"stale_seconds":{{num values.stale_seconds}},"wire":{{json values.wire}}}

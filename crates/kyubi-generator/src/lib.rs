@@ -344,11 +344,27 @@ impl Pack {
                     .map_err(|e| fail!("cannot encode process machines: {e}"))?,
             );
         }
-        if self.views.contains_key("machine_kinds") {
-            context.insert(
-                "machine_kinds".into(),
-                representation::project(model, &self.faceplates, limits)?,
-            );
+        if self.views.contains_key("machine_kinds") || self.views.contains_key("reading_format") {
+            let data = representation::load(model, limits)?;
+            if self.views.contains_key("reading_format") {
+                if let Some(machines) = context
+                    .get_mut("process_machines")
+                    .and_then(Value::as_array_mut)
+                {
+                    data.reading_format.signals(machines)?;
+                }
+                context.insert(
+                    "reading_format".into(),
+                    serde_json::to_value(&data.reading_format)
+                        .map_err(|e| fail!("cannot encode reading format: {e}"))?,
+                );
+            }
+            if self.views.contains_key("machine_kinds") {
+                context.insert(
+                    "machine_kinds".into(),
+                    representation::project(model, &data, &self.faceplates, limits)?,
+                );
+            }
         }
         if let (true, Some(grid)) = (self.views.contains_key("diagram"), self.grid) {
             context.insert(
@@ -398,7 +414,7 @@ impl Pack {
             let grid = self
                 .grid
                 .ok_or_else(|| fail!("process areas need a grid"))?;
-            let areas = process_areas::layout(&context, grid, limits)?;
+            let areas = process_areas::layout(&context, &model.drawing_points, grid, limits)?;
             context.insert("process_areas".into(), areas);
         }
         Ok(Value::Object(context))

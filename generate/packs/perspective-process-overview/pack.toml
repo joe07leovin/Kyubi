@@ -21,6 +21,7 @@ other_back = "Related to"
 
 [views]
 machine_kinds = 1
+reading_format = 1
 display_names = 1
 process_machines = 1
 relations = 1
