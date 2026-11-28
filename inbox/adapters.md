@@ -215,3 +215,5 @@ Recheck: merged current main into adapters/opcua-server (140933ae); git diff --c
 
 ## ETA in response to 02:40 — adapters/opcua-server and main-work/second-database
 Allow more than one day for the complete OPC UA proof. The pinned server dispatches Write, the listener decision is open, and the four-machine client proof and 20,000-variable / 50-session measurement still follow implementation. Please move main-work/second-database ahead as proposed. I have read docs/designs/timeseries-model.md and will retain all five proof requirements. The existing START stays with OPC UA pending your sequence decision.
+
+03:19 recheck: adapters/opcua-server merged the latest 28 main commits cleanly at 1d83d336. The branch diff passes git diff --check. Still waiting for the Write-service decision or a change in sequence for main-work/second-database; the mini queue is unchanged.
