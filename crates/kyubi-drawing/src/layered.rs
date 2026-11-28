@@ -179,7 +179,12 @@ pub(crate) fn arrange<'a>(
     };
     let mut xy = Vec::with_capacity(things.len());
     for i in 0..things.len() {
-        xy.push((at(column[i], settings.column)?, at(row[i], settings.row)?));
+        // The first column keeps a gap before it too: a tie running back into it turns there,
+        // inside the drawing.
+        xy.push((
+            at(column[i], settings.column)? + col_gap / 2,
+            at(row[i], settings.row)?,
+        ));
     }
     let nodes = things
         .iter()
@@ -206,9 +211,9 @@ pub(crate) fn arrange<'a>(
         ));
     }
     let gap_after = |c: usize| -> Result<i64, Error> {
-        Ok(at(c, settings.column)? + settings.node_width + col_gap / 2)
+        Ok(at(c, settings.column)? + settings.node_width + col_gap)
     };
-    let gap_before = |c: usize| -> Result<i64, Error> { Ok(at(c, settings.column)? - col_gap / 2) };
+    let gap_before = |c: usize| -> Result<i64, Error> { at(c, settings.column) };
     struct Route {
         n: usize,
         from: usize,

@@ -234,6 +234,14 @@ fn a_layered_group_reads_along_its_ties_and_no_tie_crosses_a_thing() {
     assert_eq!(x("spare"), x("well"));
     assert_eq!(drawn.paths.len(), ties.len());
     check_routes(&drawn, &ties);
+    // A tie running back into the first column turns inside the drawing.
+    assert!(
+        drawn
+            .paths
+            .iter()
+            .flat_map(|p| &p.points)
+            .all(|[x, y]| *x >= 0 && *y >= 0)
+    );
     // The same input, the same picture.
     assert_eq!(drawn, layered(&things, &ties));
 }

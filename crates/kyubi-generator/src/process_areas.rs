@@ -95,17 +95,19 @@ pub(crate) fn layout(
             node_width: grid.node_width,
             node_height: grid.node_height,
             margin: grid.margin,
-            label: 0,
-            label_width: 0,
-            sweeps: 0,
+            label: grid.label,
+            label_width: grid.label_width,
+            sweeps: grid.sweeps,
             span: context["values"]["drawing_span"].as_i64(),
         };
-        let drawn = kyubi_drawing::arrange(&things, &ties, settings).map_err(|why| match why {
-            kyubi_drawing::Error::Frames => {
-                fail!("area {area} contains positions from different drawing frames")
-            }
-            kyubi_drawing::Error::Refused(why) => Error(why),
-        })?;
+        let drawn = kyubi_drawing::arrange_as(grid.arrangement, &things, &ties, settings).map_err(
+            |why| match why {
+                kyubi_drawing::Error::Frames => {
+                    fail!("area {area} contains positions from different drawing frames")
+                }
+                kyubi_drawing::Error::Refused(why) => Error(why),
+            },
+        )?;
         let by_id: BTreeMap<&str, &Value> = machines
             .iter()
             .filter_map(|m| Some((m["id"].as_str()?, m)))
@@ -128,7 +130,9 @@ pub(crate) fn layout(
                 .and_then(|w| w.parse().ok())
                 .filter(|w| *w > 0)
                 .ok_or_else(|| fail!("invalid line width"))?;
-            segments.push(json!({"from":from,"to":to,"kind":kind,"width":width,"style":style,"x1":path.x1,"x2":path.x2,"y":path.y1,"y1":path.y1,"y2":path.y2,"detour":path.detour,"elbow":path.elbow,"lane":grid.row/2}));
+            segments.push(json!({"from":from,"to":to,"kind":kind,"width":width,"style":style,"x1":path.x1,"x2":path.x2,"y":path.y1,"y1":path.y1,"y2":path.y2,"detour":path.detour,"elbow":path.elbow,"lane":grid.row/2,
+                "routed":!path.points.is_empty(),"straight":path.points.is_empty(),
+                "points":path.points.iter().map(|[x, y]| json!({"x":x,"y":y})).collect::<Vec<_>>()}));
         }
         let frame = drawn.frame;
         let unplaced = drawn.unplaced;
@@ -164,6 +168,10 @@ mod tests {
             node_width: 120,
             node_height: 80,
             margin: 35,
+            arrangement: kyubi_drawing::Arrangement::Row,
+            label: 0,
+            label_width: 0,
+            sweeps: 0,
         };
         let limits = Limits::parse(include_str!("../../../generate/limits.toml")).unwrap();
         let render = |p: &BTreeMap<String, DrawingPoint>| layout(context, p, grid, limits).unwrap();
