@@ -450,3 +450,6 @@ AFFECTED RUN PASSED: base origin/main, 76 crates, head 8ae6f4c4. Mini exit 0 in 
 
 ## START phone recaptures of generated samples B and C
 Using the revised phone symbols and arrow spacing from 18cd6a51, then visually checking both samples.
+
+## PUSHED proof/ux-plant-phone-bc 932e0c7a — corrected phone samples B and C
+Queued four fresh 390×844 light/night captures using sample revision 18cd6a51. Typecheck and changed-file lint passed; Vitest found no related files. Visual inspection and final image handoff await the mini.
