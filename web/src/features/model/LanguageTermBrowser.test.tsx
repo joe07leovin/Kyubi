@@ -8,7 +8,7 @@ import { LanguageTermBrowser } from './LanguageTermBrowser';
 
 it('reads a page per cursor and starts again when a filter changes', async () => {
   const { node, fake } = engineFor({ 'look:language_terms': (query) => ({
-    status: 200, body: query.after === null ? { ...contract.language_terms, next: 20 } : { items: [], next: null },
+    status: 200, body: query.after === null ? { ...contract.language_terms, next: 20 } : { ...contract.language_terms, items: [], next: null },
   }) }, <LanguageTermBrowser language="de" />, { settings: { ...settings, page_items: 1 } });
   const user = userEvent.setup();
   render(node);

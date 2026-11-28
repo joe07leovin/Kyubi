@@ -460,7 +460,7 @@ fn the_dexpi_export_reads_back_through_the_document_engine_as_the_same_plant() {
         ]
     );
     assert_eq!(
-        of("on"),
+        of("association"),
         vec![
             ("running".to_owned(), "press-3".to_owned()),
             ("speed".to_owned(), "press-3".to_owned()),

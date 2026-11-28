@@ -1,0 +1,74 @@
+# The decision engine (technical design, owner 2026-11-28)
+
+Status: design. Nothing here is built.
+
+## Why
+Kyubi proposes and a person decides, in many places: a tag's name, a machine's kind, a drawing,
+a drawing item's machine, a relationship, a register, a language wording, a rule, a write, a
+generated screen. Each place grew its own answer: `approve: bool`, `confirmed: bool`, Yes / No /
+Not sure, accept / refuse, and one place (equipment rule warnings) with reasons: fix later,
+correct as is, wrong machine type. Most say "no" without saying why, few let a person say
+"no, it is this instead", and only naming lowers the trust of the rule that guessed wrong.
+The owner: "the decision flows yes / no / confirm / reject should be extracted as well."
+
+## What exists (read before building)
+- The review and apply port: a change is reviewed into a digest bound to what the person saw,
+  then applied; a stale view is refused; the result is sealed and signed. Every decision
+  already goes through it. It stays; the engine sits on top of it.
+- Decisions › the inbox of what waits on a person.
+- `kyubi-context/src/behaviour/weigh.rs`: kept versus corrected per rule, turned into trust.
+- `mapping_evidence.rs` `RuleAnswer`: the one answer with reasons.
+
+## The engine
+A crate of its own, `kyubi-decisions`, that names no feature: it knows proposals, answers,
+reasons and trust, not tags or drawings.
+
+```
+ any proposer                    DECISION ENGINE                         any screen
+ ────────────                    ───────────────                         ──────────
+ naming, kinds,       Proposal   ┌──────────────────────────────┐  Answer  Site › Tags
+ filing, links,   ─────────────► │ waits, with its evidence      │ ◄────── From drawings
+ registers,         subject,     │ Yes                           │         Decisions inbox
+ languages, rules,  what, why,   │ No, because <reason>          │         Rules, Languages …
+ screens            which rule   │ It is this instead <value>    │
+                                 │ Not sure (hand to someone)    │
+                                 └──────────────┬───────────────┘
+                                                │ review and apply (existing port), signed
+                         ┌──────────────────────┼───────────────────────┐
+                         ▼                      ▼                       ▼
+                 the feature applies    the rule that proposed     the record keeps who,
+                 Yes or the correction  it gains or loses trust    when, the reason, the
+                                        by reason                  value, and is never edited
+```
+
+- **One answer shape.** `Yes`, `No { reason, note }`, `Instead { value, reason, note }`,
+  `NotSure { to }`. Every proposer says which answers it takes.
+- **Reasons are data.** Each proposer's reasons are a pack list (id, wording in the language
+  files, and what the reason does): never propose again, lower this rule's trust, ask for the
+  right value, leave out of evidence for now. `RuleAnswer` becomes the first such list.
+- **A correction outranks its source.** "Instead" is a signed site record; a later version of
+  the source that disagrees is shown as a disagreement, never applied over it.
+- **Trust by reason.** Kept raises the proposing rule's trust; a refusal lowers it only for
+  reasons that say the rule was wrong (wrong machine, wrong meaning), not for "fix later".
+- **Bulk answers name what was seen.** "Yes to all sure" binds the exact rows reviewed (as the
+  review port already does for languages).
+- **One inbox.** Decisions lists every waiting proposal from every proposer, filtered by kind.
+
+## How features change
+A feature stops owning its yes/no. It registers as a proposer (its subject kind, its answers,
+its reason list, how to apply Yes and Instead) and keeps only applying. Existing sealed records
+stay readable; new decisions are written in the shared shape.
+
+## Order
+1. The crate: answer shape, reason lists as data, the record, trust by reason; tests.
+2. First proposer moved onto it: drawing items and links (being reworked now with the drawing
+   engine), then tag naming (most used), then the rest one at a time.
+3. One answer control on the screens (Yes / No with reason / Instead / Not sure), from the
+   component inventory, used everywhere.
+
+## What breaks, and the test for each
+- A stale view: refused, as today.
+- An answer a proposer does not take, an unknown reason, an "Instead" value the subject refuses.
+- A thousand bulk answers: bounded, one record per row, in one review.
+- Trust: a rule refused for "fix later" keeps its trust; for "wrong machine" it loses it.
+- The engine names no feature (architecture test).

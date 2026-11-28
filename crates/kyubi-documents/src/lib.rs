@@ -167,6 +167,11 @@ pub struct Finding {
     /// Source item location.
     #[serde(default)]
     pub position: Option<Box<DrawingPosition>>,
+    /// For a statement that ties two items: the tie in the source's own words, exactly as
+    /// written (an element name, an association type). Which kind of link that is comes from
+    /// the dictionary's sources, never from this crate. None for every other statement.
+    #[serde(default)]
+    pub relation: Option<String>,
     /// What it is: `machine`, `instrument`, `connection`, `type`, `range`, `alarm`, `unit`,
     /// `event`, `tag`, `annotation`.
     pub kind: String,
@@ -320,8 +325,8 @@ fn bounds(dec: &mut Decoder<'_>) -> Result<[i64; 4], DecodeError> {
 }
 
 impl kyubi_core::RecordKind for DocumentRecord {
-    /// Version 2 adds the evidence count. Version 3 adds optional source IDs and evidence status. Version 4 adds drawing geometry.
-    const VERSION: u32 = 4;
+    /// Version 2 adds the evidence count. Version 3 adds optional source IDs and evidence status. Version 4 adds drawing geometry. Version 5 adds the source's word for a tie.
+    const VERSION: u32 = 5;
     const NAMES: &'static [&'static str] = &[
         "DocumentKept",
         "DocumentEvidence",
@@ -396,6 +401,10 @@ impl kyubi_core::RecordKind for DocumentRecord {
                             enc.i64(v);
                         }
                     }
+                }
+                enc.u8(u8::from(finding.relation.is_some()));
+                if let Some(relation) = &finding.relation {
+                    enc.text(relation);
                 }
             }
             Self::DocumentDecision {
@@ -503,6 +512,11 @@ impl kyubi_core::RecordKind for DocumentRecord {
                                 None
                             },
                         }))
+                    } else {
+                        None
+                    },
+                    relation: if kind_version >= 5 && present(dec)? {
+                        Some(dec.text()?.to_owned())
                     } else {
                         None
                     },

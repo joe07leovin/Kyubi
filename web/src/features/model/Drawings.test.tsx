@@ -12,8 +12,8 @@ const view: DocumentsView = {
   documents: [{
     name: 'p101-datasheet.pdf', kind: 'datasheet', version: VERSION, versions: 2, pages: 2, bytes: 2048, at_ms: 1, links: ['machine:P-101'], proposed: ['kind:datasheet', 'area:Pumping station'],
     findings: [
-      { kind: 'alarm', subject: 'P-101', value: 'high temperature 80 °C', page: 2, place: 'line 5', sure: 'medium', how: 'rules' },
-      { kind: 'type', subject: 'P-101', value: 'Centrifugal pump', page: 1, place: 'line 3', sure: 'medium', how: 'rules' },
+      { kind: 'alarm', subject: 'P-101', value: 'high temperature 80 °C', page: 2, place: 'line 5', sure: 'medium', how: 'rules', relation: null, meaning: null },
+      { kind: 'type', subject: 'P-101', value: 'CentrifugalPump', page: 1, place: 'line 3', sure: 'medium', how: 'rules', relation: null, meaning: { id: 20, label: 'centrifugal-pump' } },
     ],
     not_shown: 0, decision: null, digest: 'view-1',
   }],
@@ -33,6 +33,10 @@ describe('From drawings', () => {
     const doc = await screen.findByRole('region', { name: 'p101-datasheet.pdf' });
     expect(within(doc).getByText('high temperature 80 °C')).toBeTruthy();
     expect(within(doc).getByText(t.where(2, 'line 5'))).toBeTruthy();
+    // A word the dictionary knows is shown as its concept, with the number and what was written.
+    expect(within(doc).getByText('centrifugal-pump')).toBeTruthy();
+    // No permanent number is shown; what the file wrote is in the item's details.
+    expect(within(doc).queryByText(/\b20\b/u)).toBeNull();
     expect(within(doc).getByText(t.unchanged)).toBeTruthy();
     expect(screen.getByText('scan.pdf')).toBeTruthy();
     expect(fake.calls.some((c) => c.path === '/v1/context/review')).toBe(false);
