@@ -429,3 +429,9 @@ Preserve workbook substring matching and exercise confirmation through scoring. 
 
 ## PUSHED main-work/kind-proposals 9e66b5a5 — leading-code scoring correction
 Confirmed rules now score only a complete leading letter code under the same policy used for grouping. Workbook rules keep case-insensitive substring matching. The signed confirmation regression scores lowercase TK, embedded TK and a longer TKA code. Context coverage includes TA versus STATION1 and workbook substring scoring. Formatting passed. The laptop had 4,995,936,256 bytes free (below the configured 5 GB warm build budget), so the Rust test and Clippy results await the mini. Both origin and mini have the corrected head; the queue entry is active.
+
+## COMPLETE main-work/kind-proposals 9e66b5a5 — confirmed leading-code scoring
+AFFECTED RUN PASSED: base origin/main, 76 crates, head 9e66b5a5.
+
+## START Languages pack coverage binding
+Bind the public Languages tab to the published 0e50ca26 list, preserving exact regional selection and the separate review table.
