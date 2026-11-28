@@ -627,3 +627,6 @@ The mini recorded exit 0 in 47.3 minutes. The reviewer owns this integration bra
 
 ## STATUS glossary transfer (column confirmation)
 Implemented the shared operation that binds a reviewed column selection to its sheet. It requires a base language and a translation, checks column indices and registered tags, and preserves each row's original words, position or refusal reason. The new regression covers swapped columns, duplicate assignment, unreadable rows and missing words. Formatting passed. Windows Clippy for these changes is waiting for the shared Cargo slot. The latest mini receipts still cover language registration only. XML glossary formats and signed import/export remain in development.
+
+## START main-work/english-labels
+Taking the priority request for readable English drawing labels in a separate checkout. The glossary draft is preserved. This change is limited to English labels and their importer, with a comparison of all permanent IDs, aliases and synonyms.
