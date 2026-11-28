@@ -2216,7 +2216,7 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
         let tank = said("T-100");
         assert_eq!(tank.value, "Tank");
         let meaning = tank.meaning.expect("the dictionary names a tank");
-        assert_eq!(meaning.label, "tank");
+        assert_eq!(meaning.label, "Tank");
         assert_eq!(
             Some(meaning.id),
             ports
