@@ -384,3 +384,6 @@ Binding selected terms to fs-split's checked language_term read at 171e75f5. Pac
 
 ## COMPLETE main-work/languages-screen 59ed901b — individual term-detail binding
 Expanded rows call the shared language_term client from 171e75f5 with the exact tag and numeric ID. The checked fixture renders wording, synonyms and source evidence. Missing regional wording stays empty; collapsed rows make no calls. Local typecheck, changed-file lint and 4 focused tests passed. Merged current main, replaced the two finished capture jobs with the application branch in queue/ux.txt. Full affected run queued on the mini. Pack and term listing, the public Languages tab and signed changes await shared operations; the wider screen pass remains paused.
+
+## COMPLETE main-work/languages-screen 59ed901b — mini receipt
+AFFECTED RUN PASSED: base origin/main, 90 crates, head 33333c1f. The mini passed the individual term-detail binding with audit repair 7e19039a in 23.8 minutes. Both landed on main at f2abf846. Paged terms remain in fs-split verification.
