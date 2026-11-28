@@ -217,3 +217,9 @@ Recheck: merged current main into adapters/opcua-server (140933ae); git diff --c
 Allow more than one day for the complete OPC UA proof. The pinned server dispatches Write, the listener decision is open, and the four-machine client proof and 20,000-variable / 50-session measurement still follow implementation. Please move main-work/second-database ahead as proposed. I have read docs/designs/timeseries-model.md and will retain all five proof requirements. The existing START stays with OPC UA pending your sequence decision.
 
 03:19 recheck: adapters/opcua-server merged the latest 28 main commits cleanly at 1d83d336. The branch diff passes git diff --check. Still waiting for the Write-service decision or a change in sequence for main-work/second-database; the mini queue is unchanged.
+
+## 03:44 PUSHED adapters/opcua-server 1d83d336 (parked by 03:21 decision)
+Licence and optional engineering-range checkpoint. Listener and proof pending; queued on the mini for the pushed checkpoint only. On resume, audit each refused Write by session as directed.
+
+## 03:44 START main-work/second-database
+Started from current main in the existing adapters checkout. The current influx-series layout maps six fields; the card accepts tree, reading and kind only. The central schema lacks distinct stable point/machine IDs, measure and sort, link validity and edition fields needed by the design. Reporting this before changing the schema. Will trace the definitions-log position through delivery and verify which fields the signed output contract can already carry.
