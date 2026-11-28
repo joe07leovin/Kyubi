@@ -1434,7 +1434,7 @@ advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "transmitter"
-description = "Transmitter"
+description = "An instrument that measures one quantity and sends it as a signal."
 id = 138
 advisory.parent = "conceptual-object"
 

@@ -184,8 +184,12 @@ def syntax_model(key, config):
             written = [dotted(t) for t in stmt.targets if isinstance(t, ast.Attribute)]
             if isinstance(stmt.value, ast.Attribute):
                 written.append(dotted(stmt.value))
+            # A path starts at a root the module named earlier (`R = MODEL(name='Plant')`).
+            written = [".".join([aliases.get(w.split(".")[0], w.split(".")[0]), *w.split(".")[1:]]) for w in written if w]
+            given = next((k.value.value for k in call.keywords if k.arg == config["package_name"]
+                          and isinstance(k.value, ast.Constant) and isinstance(k.value.value, str)), None) if call else None
             for name in names:
-                aliases[name] = next((w for w in written if w), name)
+                aliases[name] = next((w for w in written if w), given or name)
             continue
         target = stmt.targets[0]
         args = {k.arg: k.value for k in call.keywords} if call else {}
@@ -351,6 +355,8 @@ def additions(seed):
             origin = dict(source=word(hand["source"]), source_id=group + "/" + name,
                           version=word(hand["version"]), licence=word(hand["licence"]))
             term = seed.term(group, name, row["description"], origin)
+            # Kyubi's own sentence describes its word, also where a standard has the same word.
+            term["description"] = word(row["description"])
             if row.get("generic"):
                 require(group == "signal_properties", "only a measure can be generic")
                 term["generic"] = True

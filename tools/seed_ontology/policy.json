@@ -135,6 +135,7 @@
       "sources": ["dexpi", "dexpi-piping", "dexpi-instrumentation", "dexpi-plant-structure", "dexpi-plant", "dexpi-core"],
       "group": "equipment_classes",
       "packages": ["PACKAGE", "MODEL"],
+      "package_name": "name",
       "classes": ["ABSTRACT_CLASS", "CONCRETE_CLASS"],
       "parents": "superTypes",
       "parts": ["COMPOSITION_PROPERTY"],
