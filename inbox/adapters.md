@@ -232,3 +232,6 @@ Started from current main in the existing adapters checkout. The current influx-
 
 ## 07:54 PUSHED main-work/second-database 71c53980
 Queued on the mini under the 07:50 instruction. Replaced the already-green, parked OPC UA checkpoint in the queue to stay within two slots. Current main is merged; diff check passed. Includes optional model parts, declared-source contract checking, renderer refusal, and model snapshot previews. Installed-card reuse for edits, actual field-level delivery, history queries and load proof are pending. No COMPLETE.
+
+## 08:44 PUSHED main-work/second-database 09c51eaa
+Contract edits and previews now use the installed target obtained by first setup. Initial signing checks the proposed contract against the schema. Queued on the mini under its existing queue entry. Reviewer reported the preceding 71c53980 checkpoint passed in the train. Per-field delivery, history replay, live questions and load proof remain open.
