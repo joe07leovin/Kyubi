@@ -212,3 +212,6 @@ The pinned server's private session/message_handler.rs dispatches every Write re
 Cache maintenance update: the dry run and trim both completed on the active checkout at 2,123,828,958 logical bytes, with 0 removed. The merged engine checkout still has a target folder. Automatic command review blocked its recursive removal; it remains on disk. The read-only listener decision remains pending.
 
 Recheck: merged current main into adapters/opcua-server (140933ae); git diff --check passed. The question about disabling Write in the unmodified server remains open. Acknowledged the sequence after OPC UA: InfluxDB on main-work/second-database, including link history and the historical rewiring query, then MariaDB later. Cargo is active on the laptop.
+
+## ETA in response to 02:40 — adapters/opcua-server and main-work/second-database
+Allow more than one day for the complete OPC UA proof. The pinned server dispatches Write, the listener decision is open, and the four-machine client proof and 20,000-variable / 50-session measurement still follow implementation. Please move main-work/second-database ahead as proposed. I have read docs/designs/timeseries-model.md and will retain all five proof requirements. The existing START stays with OPC UA pending your sequence decision.
