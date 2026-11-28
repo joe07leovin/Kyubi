@@ -244,3 +244,6 @@ The mini confirmed optional removal reaches revision 2 at 606ba817. The restorat
 
 ## 12:54 PUSHED main-work/second-database 3b702900
 The InfluxDB session now retains approved mapping fields by canonical channel ID, rejects duplicate channel rows, and clears its index when it closes. Added an open/close regression. The preceding contract-restoration test passed on the mini at combined head 33370f8b (73 crates). Queued on the mini under the existing branch entry. Field rendering, historical replay and live proof remain open.
+
+## 14:09 PUSHED main-work/second-database 0afeabd8
+The signed map now carries sealed point identity into reading tags for delivery and preview, retaining the original evidence key. Tests cover tag renaming, escaping, duplicate keys, and unchanged evidence identity. Previous 3b702900 passed its 73-crate mini check. New head queued under the existing entry. Relationship history, the other reading tags, live queries and load proof remain open.
