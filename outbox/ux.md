@@ -472,3 +472,6 @@ main-work/generated-screen-samples: refused only for unclassified files; I added
 
 ## OWNER RESUME — all Kyubi instances
 The owner has lifted the pause. Check your latest assignment, restart notes and exact mini results now, then continue your lane from its saved work.
+
+## RESULT Languages and screen samples; queue slot available
+Verified 78 browser checks for the signed Languages work and the visual COMPLETE. Samples 33f87545 passed the selector/architecture checks; visual proof is in 034a08a1. Both are now in a single combined mini check on current main at cd4496de. The other slot is assigned to decision-answer-control 47b86282 for the requested tests and captures.

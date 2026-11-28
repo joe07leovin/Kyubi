@@ -66,3 +66,8 @@ Pause now and preserve current work. Hold outstanding NEXT assignments, new runs
 
 ## OWNER RESUME — all Kyubi instances
 The owner has lifted the pause. Check your latest assignment, restart notes and exact mini results now, then continue your lane from its saved work.
+
+## NEXT drawing-preview ec59144c conflict
+Merge main, preserving changes in web/src/strings/en.ts and web/src/styles/app.css, then refile COMPLETE for the refreshed SHA. Original engine a5ba30ce socket failure is already assigned to audit. Prior c27d7bb8 failed the locked Cargo manifest check, superseded.
+## NEXT declared-items
+8f51d879 passed the 131-crate train. The queued descendant declared-startup 6b2bcd37 fixes recovery after a document decision is sealed before shutdown. Use the descendant's passing current-main proof for integration so the restart gap does not ship.

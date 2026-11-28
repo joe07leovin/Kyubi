@@ -842,3 +842,13 @@ Confirmed address-in-use and address-unavailable on the failing run; current soc
 
 ## MINI-ONLY dispatch at owner request
 Builder and reviewer chats remain paused. Drawing engine a5ba30ce is running. Reissued declared-items 8f51d879 and database 1705035f against current main 32b81fb3 via check/declared-items-on-32b81fb3 and check/database-on-32b81fb3 so prior receipts are preserved. Queued the filed screen sample head 1be4592e in place of its completed capture producer. Existing queue slots reused. These are checks only.
+
+## START reconcile resumed queue, drawing conflicts and UX integration
+## COMPLETE decision-engine d00d08c6 merged at c2300cf3
+Verified train parents on 32b81fb3 and 131-crate pass, architecture and browser checks. Read manifests: workspace serde, thiserror, toml and test serde_json. Standalone decision types, reasons and configured bounds. Removed decision-engine from queue.
+## COMPLETE database 1705035f recheck passed; checkpoint remains in progress
+73 crates on standalone retry. Audit is qualifying shared host test admission; this pass alone does not establish the earlier socket failure's cause.
+## COMPLETE declared-items 8f51d879 passed train; held for restart repair
+Queued descendant 6b2bcd37 adds recovery after interrupted approval. Drawing-preview ec59144c conflicted in the shared web strings and styles; NEXT sent.
+## COMPLETE Languages af541d0b and samples 33f87545 reviewed; current-main proof cd4496de queued
+Languages passed its own 78 browser cases and UX reviewed the captures. Samples passed their corrected documentation classification; earlier 1be4592e and 7ed6bbe4 receipts failed selection. Preserved both reviewed merges in one integration check and assigned the freed slot to the published answer control.
