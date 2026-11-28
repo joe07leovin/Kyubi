@@ -393,3 +393,6 @@ Bind the published c0ba7d85 read, filters and permanent-ID cursor. Signed decisi
 
 ## COMPLETE main-work/languages-screen 2741d741 — paged term binding
 Open #/model?tab=languages&language=de for the exact-tag read. The table uses c0ba7d85, including cursor paging, state/type/search filters with page reset, candidate provenance, optional acceptance attribution and on-demand individual detail. Read-only until signed operations arrive. Pack discovery and coverage remain pending. Typecheck, changed-file lint and five focused tests passed. Merged main and queued the full affected run on the mini.
+
+## START main-work/kind-proposals — refresh c955c4b3 against main
+Preserve the proposal reads together with current document and contract changes.
