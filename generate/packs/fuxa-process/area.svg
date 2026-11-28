@@ -1,4 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="PAGE_WIDTH" height="PAGE_HEIGHT" font-family="sans-serif" fill="#17333c">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="PAGE_WIDTH" height="PAGE_HEIGHT" viewBox="0 0 PAGE_WIDTH PAGE_HEIGHT" font-family="sans-serif" fill="#17333c" class="kyubi-process-drawing">
+<style>
+  .view-container:has(> .kyubi-process-drawing) { transform: none !important; }
+  .kyubi-process-drawing { width: min(100vw, 100%); height: auto; }
+  @media (max-width: 639px) {
+    .work-home:has(.kyubi-process-drawing) { min-width: 0 !important; }
+  }
+</style>
 {{#if item.automatic}}<text x="12" y="20" font-size="13">Automatic layout</text>{{/if}}
 <defs>
   <g id="motor"><rect x="16" y="17" width="84" height="46" rx="6"/><path d="M23 26h67m-67 11h67m-67 11h67m-67 10h67M15 68h90"/></g>

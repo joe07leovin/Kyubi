@@ -104,7 +104,8 @@ INSERT INTO views(name,value)
  SELECT p.id,json_object('id',p.id,'name',p.caption,'type','svg',
  'profile',json_object('width',d.width,
  'height',d.height,'bkcolor','#f2f6f5'),'items',json((SELECT json_group_object(id,json(gauge)) FROM gauges WHERE page=p.id)),
- 'variables',json('{}'),'svgcontent',replace(replace(d.svg,'width="PAGE_WIDTH"','width="' || d.width || '"'),'height="PAGE_HEIGHT"','height="' || d.height || '"')) FROM pages AS p JOIN drawings d ON p.id=d.id;
+ 'variables',json('{}'),'svgcontent',replace(d.svg,'width="PAGE_WIDTH" height="PAGE_HEIGHT" viewBox="0 0 PAGE_WIDTH PAGE_HEIGHT"',
+   printf('width="%d" height="%d" viewBox="0 0 %d %d"',d.width,d.height,d.width,d.height))) FROM pages AS p JOIN drawings d ON p.id=d.id;
 INSERT INTO general(name,value)
  SELECT 'layout',json_object('autoresize',json('true'),'zoom','autoresize','start',(SELECT id FROM pages ORDER BY length(model ->> 'id'),id LIMIT 1),
  'navigation',json_object('mode','over','type','inline','bkcolor','#e5eeee','fgcolor','#19333d','items',json_group_array(json_object('view',id,'text',caption,'icon','dashboard'))),

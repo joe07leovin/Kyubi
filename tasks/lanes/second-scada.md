@@ -53,3 +53,15 @@ Create the new proof user's _appdata directory first. Start FUXA with that user 
 ### Manifest path regression
 
 The mini imported a two-page manifest using directories named west and north/secondary-treatment-and-recirculation. SQLite returned both full page IDs and the distinct SVG title from each page's own directory. The importer strips the /area.json suffix to locate sibling artwork.
+
+### Native FUXA checkpoint, 28 November 2026
+
+The Windows generator built from merge d2e8d8c4. It generated the synthetic Transfer Station project from confirmed mappings for four machines and five signals. The proof used the mini's FUXA 1.3.6 runtime on loopback, with a separate project database subscribed to the running synthetic MQTT publisher. The generated database contents matched the captured project after the final SQL template change.
+
+| Native session | Observed result |
+| --- | --- |
+| [390 × 844](second-scada-proof/merged-390.png) | All four symbols fit between x=21 and x=337. The unmodified FUXA host reserved 640 px and previously placed the tank at x=506. The SVG now scales proportionally. Labels are small at whole-diagram scale. |
+| [1366 × 768](second-scada-proof/merged-1366.png) | All four symbols fit between x=50 and x=807. Tank level was 3.74 m and the fill was 57.97 of 62 SVG units on its 0–4 m scale. |
+| [Publisher paused](second-scada-proof/merged-stale.png) | All five readings showed “Stale: 18 s ago”. Nine overlays dimmed the readings and symbols. After resuming the publisher, all five showed “Updated 2 s ago” and all nine overlays cleared. |
+
+The generator's simulated clock check also passed for all five signals. The proof publisher resumed and the proof browser and temporary FUXA listener exited. This capture shows **Automatic layout** on the four-machine proof site. The filed DEXPI drawing with a branch, return and instrument still needs a separate native capture.
