@@ -1,14 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import contract from '../../api/contract.json';
-import { engineFor } from '../../test/fakeEngine';
+import { engineFor, ok, refuse } from '../../test/fakeEngine';
 import { en } from '../../strings/en';
 import { DocumentDiagram } from './DocumentDiagram';
 
 const t = en.documents.diagram;
 
 it('draws each item with its name and each tie as a pipe, as the engine placed them', async () => {
-  const { node } = engineFor({ 'look:document_drawing': { status: 200, body: contract.document_drawing } },
+  const { node } = engineFor({ 'look:document_drawing': ok(contract.document_drawing) },
     <DocumentDiagram version={'ab'.repeat(32)} name="pumping.xml" />);
   const { container } = render(node);
   expect(await screen.findByRole('img', { name: t.label('pumping.xml') })).toBeTruthy();
@@ -21,7 +21,7 @@ it('draws each item with its name and each tie as a pipe, as the engine placed t
 });
 
 it('draws nothing when the engine cannot draw the document', async () => {
-  const { node, fake } = engineFor({ 'look:document_drawing': { status: 501, body: { error: 'unsupported', message: 'not here' } } },
+  const { node, fake } = engineFor({ 'look:document_drawing': refuse(501, 'unsupported') },
     <DocumentDiagram version={'ab'.repeat(32)} name="pumping.xml" />);
   const { container } = render(node);
   await expect.poll(() => fake.calls.length).toBeGreaterThan(0);

@@ -9,6 +9,9 @@ import { en } from '../../strings/en';
 const t = en.documents.diagram;
 // The arrow where a pipe enters, in the drawing's units.
 const ARROW = 6;
+const HALF_ARROW = 3;
+// A name sits under the middle of its symbol.
+const MIDDLE = 0.5;
 // The name sits this far under its symbol, in the drawing's units.
 const NAME_DROP = 16;
 
@@ -22,7 +25,7 @@ function Diagram({ view, name }: { readonly view: DocumentDrawingView; readonly 
           return (
             <g key={`${tie.from}\u0000${tie.to}`}>
               <polyline className="diagram-tie" points={tie.points.map(([x, y]) => `${String(x)},${String(y)}`).join(' ')} />
-              {last === undefined ? null : <path className="diagram-arrow" d={`M${String(last[0])} ${String(last[1])} l-${String(ARROW)} -${String(ARROW / 2)} l0 ${String(ARROW)} z`} />}
+              {last === undefined ? null : <path className="diagram-arrow" d={`M${String(last[0])} ${String(last[1])} l-${String(ARROW)} -${String(HALF_ARROW)} l0 ${String(ARROW)} z`} />}
             </g>
           );
         })}
@@ -31,7 +34,7 @@ function Diagram({ view, name }: { readonly view: DocumentDrawingView; readonly 
             {node.symbol === null
               ? <rect className="diagram-box" x={node.x} y={node.y} width={w} height={h} />
               : <image href={node.symbol} x={node.x} y={node.y} width={w} height={h} />}
-            <text className="diagram-name" x={node.x + w / 2} y={node.y + h + NAME_DROP}>{node.name}</text>
+            <text className="diagram-name" x={node.x + w * MIDDLE} y={node.y + h + NAME_DROP}>{node.name}</text>
           </g>
         ))}
       </svg>
