@@ -768,3 +768,26 @@
 - Tests: focused scanner negative controls, comments/test-only controls, multiline/reversed/macro comparisons, new package/source vocabulary and allow-list growth refusal. No broad laptop gate or new engine dependency; Rust qualification remains on mini.
 - Ownership: kyubi-documents, kyubi-role-generate, front_door_documents.rs and front_door_links.rs remain reviewer-owned and untouched on this branch. Large-file refactors are outside this slice.
 - Next: report the two guards and source-tree-read table first, then smallest-crate reductions. Queue remains3/3; priority coupling candidate will need the reader slot exchanged rather than a fourth entry; no tests or deletion started.
+
+## 2026-11-28 START main-work/audit-coupling (first guard/read-path report)
+- Finding: verified13 CARGO_MANIFEST_DIR leads by reading their callers and module gates:11 fixture-only uses,1 existing debug fallback,1 real benchmark CLI default. No collector release source-tree fallback was found among these13.
+- Change: two requested tests are added to the existing architecture suite, calling one read-only dependency-free source lint; names come from package cards, seed sources and installed format data. Exact owner/value/count exceptions and Git-backed shrink-only validation are being finalized; no blanket file exemption. Frozen document/model files untouched.
+- Tests:18 Python negative controls PASS, including new package/source discovery, reversed/multiline/raw/escaped comparisons, typed-enum guard discrimination, cfg(test) fields, bracket-looking text, malformed input, CRLF,5,000 comparisons and committed exception-growth refusal. Rust wrappers not run locally; no COMPLETE/BUILT claim.
+- Fix: offline benchmark CLI now requires explicit --root instead of reading the builder's checkout by default; existing development-fixture helper/callers retained. Missing-root regression written, tutorial invocation corrected. Cargo/Rust tests remain on mini, no new dependency or cold laptop build.
+- Next: finish verified baseline and file the initial guarded candidate/table before smallest-crate reductions. New reader red6611c144 (Sure clone_on_copy, serialized-width PREFIX classification) is recorded for its backlog per newest NEXT; coupling retains priority. Queue remains3/3; no fourth entry.
+
+| Lead | Source place | Verified reach / decision |
+|---|---|---|
+|1|crates/kyubi-front-door/src/fake_tags.rs:232|Syntax fixture grammar read; module gated by any(test, feature=test-support). No normal front-door runtime call.|
+|2|crates/kyubi-front-door/src/fake_plant.rs:2634|Fake schema catalogue; same test-support module gate.|
+|3|crates/kyubi-front-door/src/fake_plant.rs:2704|Fake site-template catalogue; same test-support gate.|
+|4|crates/kyubi-front-door/src/fake_contracts.rs:133|Fake output edge library; same test-support gate.|
+|5|crates/kyubi-sql-sink/src/lib.rs:862|qualification::Installed simulator layout; whole qualification module gated feature=test-support at714.|
+|6|crates/kyubi-sql-sink/src/lib.rs:966|qualification::context external verification script; same fixture-only gate.|
+|7|crates/kyubi-sql-sink/src/lib.rs:967|qualification::context layout fixture argument; same fixture-only gate.|
+|8|crates/kyubi-sql-sink/src/lib.rs:979|qualification::profiles enumerates fixture profiles; same fixture-only gate.|
+|9|crates/kyubi-source-process/src/conformance/smoke.rs:41|Simulator package qualification; conformance module gated feature=test-support in lib.rs.|
+|10|crates/kyubi-source-process/src/conformance/installed.rs:108|Disposable outage proxy; same conformance test-support gate.|
+|11|crates/kyubi-collector/src/deploy_folder.rs:25|Existing cfg!(debug_assertions).then repository fallback; release never evaluates it and installed_whole refuses incomplete shipped folders. No change needed.|
+|12|crates/kyubi-context-bench/src/lib.rs:20 via src/main.rs|Real standalone CLI default read, even outside checkout. Fixed CLI to require explicit --root; public default_root stays only as the documented development-fixture helper. No daemon/collector dependency.|
+|13|crates/kyubi-iec104/src/tests/tls_cases.rs:188|TLS identity compatibility fixture; parent tests module has cfg(test), child file name hid that from the text scan.|
