@@ -567,3 +567,6 @@ The mini recorded exit 0 in 19.6 minutes. This is the exact branch head with bot
 
 ## START main-work/languages-operations (signed wording decisions)
 Coverage landed at ae96882a. Continuing the assigned write path: review and apply exact wording decisions through the existing Context capability. Bind each decision to its tag, permanent ID and reviewed evidence; bulk acceptance must identify the reviewed rows. Reuse the existing caller, review digest and audit/job flow.
+
+## HANDOFF main-work/languages-operations (signed wording request shapes for UX)
+Use the existing Context review/apply flow. The review request has resource `model`, candidate ID `languages` with the selected dictionary revision digest, and a `language` object. Its `operation` is `language_accept` or `language_refuse` with exact tag `language` and `row: {id, digest}`; `language_accept_group` takes the same tag and a nonempty `rows` array ordered by permanent ID. `language_set_wording` takes `language`, `id`, `label` and `synonyms`. Each row digest identifies the exact candidate and evidence. UX should use engine-supplied digests. Read-side digest delivery, signed persistence, and mini verification are still pending. Keep mutation controls gated until those land.
