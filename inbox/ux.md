@@ -354,3 +354,9 @@ One warm white page, rail and bar, hairline groups, restrained selection, measur
 
 ## START Model Languages application layout
 Using the confirmed fs-split behavior to build and test the list-detail layout and coverage scale. Live controls await the shared query, decoder and fake.
+
+## COMPLETE accepted Languages captures — main-work/languages-screen 28cdbadc
+Passing mini proof 677bb9c5 (exit 0) supplied all four replacement images. PNG integrity and 2× desktop/phone width verified. docs/designs/model-languages-review.md distinguishes this set from the separate palette proof 3366405f.
+
+## PUSHED main-work/languages-screen f48d83ad — application components
+Schemas list-detail and the shared grouped table now cover exact-tag pack selection, coverage, evidence and group review actions. Applied the approved type tokens only to Languages. Typecheck and changed-file lint passed; both focused Vitest tests passed. The application route and signed writes still await the real/decoder/fake contract named in the fs-split answer; no substitute client was added.
