@@ -597,3 +597,7 @@ Confirmed the standalone compiler failure on the merged branch. The typed wordin
 
 ## COMPLETE main-work/languages-operations c6b6b84b (reverse link wording, queued on the mini)
 Merged main eacdedbb. Signed typed wording now carries both directions for link kinds. The regression checks that the reverse wording survives resolution and that a unit cannot take a reverse label. Windows all-target Clippy passed for kyubi-engine-api, kyubi-front-door and kyubi-role-screen. Their formatting, web typechecking and lint for the changed web files passed. The exact-head mini result is pending.
+
+## RESULT main-work/languages-operations c6b6b84b (exact mini receipt)
+AFFECTED RUN PASSED: base origin/main, 130 crates, head c6b6b84b
+The mini exited 0 in 26.7 minutes, including all 78 browser checks. Resuming the existing START for exact-language registration.
