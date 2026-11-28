@@ -48,6 +48,11 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 
 ## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
 
+## Repair — identity verifier preflight (2026-11-26)
+Cause: pinned Rust deprecates AtomicUsize::fetch_update; -D warnings correctly stops the verifier candidate.
+Changed: the requested try_update rename also failed incompatible_msrv (stable since 1.95, repo minimum 1.89). Use a compare_exchange_weak admission loop with the same AcqRel/Acquire ordering, captured policy budget and RAII release; no lint suppression, MSRV increase or role/nonce/token/limit/acceptance change.
+Tests retained: challenge_capacity_busy_admission_and_one_use_are_explicit and concurrent_replay_has_one_winner_and_signed_load_keeps_state_bounded cover refusal without consuming an attempt, one replay winner and released capacity. Added a synchronized 16-caller admission regression: exactly three held slots, no over-admission, all capacity released. Runtime remains mini-only.
+Integration: current origin/main dd0b8be7 merged; scoped fmt/Clippy results filed in inbox/audit.md. Held outside the two-slot mini queue; no login integration or new M2 slice claimed.
 
 ## Result — N07 (BUILT)
 Commit: code verified at `53ba1de2`; the final branch commit adds this Result only.
@@ -439,6 +444,41 @@ Resources: guarded own-cache reclamation freed1275008377+2274306136bytes; all pr
 Safety: the full library covers capacity, running ownership, stale/cross-caller requests, audit refusal and hostile inputs. This repair changes fixture construction, not command execution or WAL encoding. Tutorial remains docs/tutorials/pending-change-cancellation.md; no new operator action.
 Limits: Windows native proof only here; macOS/full affected proof queued, Linux and manual browser/socket-disconnect proof unclaimed. Existing optional missing-web-assets build warning remains; no UI assets or screen were changed or tested.
 
+
+## Integration checkpoint — identity verifier (2026-11-28)
+Main eefdfffc integrated into29f14320 before qualification. Both actual conflicts preserve both sides: RSA fixture plus output-mapping dev dependencies, and verifier repair plus full main audit history. No manual verifier Rust or acceptance change; CAS/RAII/MSRV repair retained. Tutorial now reflects current scoped-local/heavy-mini policy. This is an unpublished, unqualified integration checkpoint; current fmt/Clippy/own runtime/architecture proof and the full affected/platform run remain pending.
+
+## Result — identity verifier integration qualification (2026-11-28)
+Status: BUILT for the verifier/deprecation repair boundary; full affected/platform and reviewer proof queued after push, not browser-login completion.
+Commit: this integration candidate on main-work/identity-verify, with main eefdfffc merged into29f14320 once before qualification.
+Cause: fetch_update is deprecated on pinned Rust; try_update violates declared Rust1.89. Existing29f14320 CAS/RAII repair retained exactly, without a lint suppression, higher MSRV or changed admission/claim acceptance.
+Integration: both actual conflicts retain RSA fixture and output-mapping dev dependencies, plus both audit histories. No manual verifier Rust change; tutorial now states current scoped-local/heavy-mini policy.
+Windows proof: front-door fmt/all-target Clippy -D warnings PASS; complete own library66/66, web-fresh target4/4 and architecture59/59 PASS. Total129 first-execution tests, zero ignored; no full-workspace gate or advisory306 replay.
+Concurrency: synchronized16 callers hold exactly3 slots until release; busy refuses without consuming a challenge. Existing replay has one winner, signed512-token load remains bounded, and stale/rewound clocks cannot revive trust or challenges.
+Security: real signatures, issuer/audience/nonce/claim shape, duplicate/deep/oversized input, private/ambiguous JWKS, cross-issuer identity and unmapped-role refusals run through the verifier. Errors never echo the token; provider names/groups grant no roles.
+Receipt: target/identity-verify-local.log/.exit and progress JSON, exit0, minimum free6.500GiB; pinned toolchain, incremental off, two jobs, Docker tests disabled and existing target reused. No cleanup during the gate.
+Scope: no provider HTTP/key discovery, browser callback, session issue/revocation, bearer acceptance, sealed-login audit or command approval added; those remain later slices. Existing real TLS/login/front-door and reaping tests passed in the same own suite.
+Mini: selector10 own paths/130 affected because direct external dependency edges changed; no web source edits/checks. Heavy dependent and macOS/Linux proof belong on mini; only Windows runtime is claimed here.
+Tutorial: docs/tutorials/work-account-verification.md; its signed fixtures ran within the own suite. A production identity provider and browser login were not exercised or enabled.
+Next: assigned identity-code-flow after this handoff; advisory e7db772b stays independently queued with reviewer-owned exception QUESTION unanswered and no waiver applied.
+
+
+## Integration checkpoint — identity code flow (2026-11-28)
+Qualified verifiera0e8b47a (which includes main eefdfffc) integrated into715ef329 before qualification, without a merge conflict. Verifier acceptance/CAS repair and both histories retained; no manual flow Rust change. Code flow directly adds URL, so its workspace minimum reuses the qualified2.5.9 security fix rather than adding known-vulnerable2.5.8; no other advisory migration/exception is pulled in. Tutorial follows current scoped-local/heavy-mini rules. This local checkpoint is unqualified until its current scoped gate passes.
+
+## Result — identity code-flow integration qualification (2026-11-28)
+Status: BUILT for the injected code-flow coordinator; dependent/platform/reviewer proof queued after push, not exposed browser login or production SSO completion.
+Commit: this integration candidate on main-work/identity-code-flow; qualified verifiera0e8b47a/main eefdfffc merged into715ef329 without conflict before qualification.
+Changed: retained flow/verifier Rust acceptance and repaired CAS admission unchanged. The new direct URL dependency now uses central patched minimum2.5.9 and form_urlencoded1.2.3; no unrelated advisory migration or exception. Tutorial follows current local/mini policy.
+Windows proof: front-door fmt/all-target Clippy -D warnings PASS; complete own library72/72, web_fresh4/4 and architecture59/59 PASS first execution,135 total/zero ignored. New flow and retained verification tests ran together because cancellation/error integration shares that boundary.
+Walk: signed peer decodes the actual exchange form, checks callback/client/PKCE and returns only a configured local person/role once. Authorization URL omits verifier/browser secret; no provider token becomes an API credential.
+Failure/security: wrong browser/state/provider, expiry, hostile/oversized codes, malformed/oversized/late responses and unavailable/hung exchange refuse; cancellation consumes the admitted attempt and releases capacity, never retries a code. Busy preserves another attempt and full tables never evict.
+Bounds: shared deadline helper, captured data limits, owned pending state and RAII nonce cancellation reused; expiry/drop releases both tables. Public ports enforce transport read/TLS/redirect/proxy/retry obligations; no HTTP transport implementation is claimed.
+Receipt: target/identity-flow-local.log/.exit/progress JSON, exit0/min5.287GiB. Pinned toolchain, incremental off, two jobs, Docker disabled and same target; busy cache maintenance refused without bypass, no cleanup during the gate.
+Scope: no real provider/account/plant, public login route, network discovery, actual secure-cookie boundary, session issue/revocation, sealed-login audit or command approval implementation. Existing local sign-in remains unchanged; optional missing-web-assets warning is not UI acceptance.
+Mini: heavy affected/platform closure queued, never local full workspace/ignored gate. Integration changes only the owned Rust/config/tutorial/task paths and central patched URL minimum; no web screen/source work.
+Tutorial: docs/tutorials/work-account-code-flow.md; simulated signed walk ran inside the own library suite, alongside verifier replay/capacity/hostile/clock and existing TLS/login/reaping tests.
+Next: review/mini results and outstanding advisory policy decision first; electrical-export-reader research then PI profile follow the assigned order. Queue cap3 retained.
 ## Result — dependency maintenance candidate (2026-11-28)
 Status: locally qualified migration candidate; not overall BUILT while cargo-deny needs reviewer decisions and full affected/platform proof is pending.
 Commit: this candidate on main-work/advisories, base f2abf846; latest lane instruction defers another main merge until a real integration conflict/failure.
@@ -534,3 +574,34 @@ Local gate:Python checks and diff --check PASS;no Rust source changed or laptop 
 Tutorial:docs/tutorials/shared-network-checks.md,parking-place analogy,exact disposable command,expected refusal/waiting and deployment limits. No plant/WAL/data/credential path changed;network state/capacity of product not altered or benchmarked.
 Handoff:queue this scoped candidate after push;retire old passed identity queue heads now superseded by reviewer-owned proof/identity-on-main77beb34a. Original drawing-engine run not repeated;drawing-preview remains reviewer's follow-up.
 Next:port mini result/adoption first,then exact approved Claude-owned coupling relocation at saved f05fc719 and requeue. No further technical QUESTION required under17:21 restart rule.
+## Result — identity header compatibility refresh (2026-11-28)
+Status: implemented review correction; mini qualification pending, not a new green or browser-login completion.
+Authority: audit NEXT12:45; main e7053b8c merged at00cfcc4b, only report-file conflict retained both complete histories.
+Cause: Header deny_unknown_fields rejected harmless non-critical metadata such as legacy certificate thumbprints before signature verification.
+Fix: retain typed alg/kid/typ and ignore opaque extension values; reject presence of crit/b64/jku/jwk/x5u/x5c, including null. Keys and algorithm still come only from captured trust, not token metadata.
+Tests added: six separately named signed provider-shaped accept/refuse controls; refusal covers all six forbidden names and b64 true/false/null. Existing fixture signer reused, no account/key/network dependency.
+Further controls: duplicate known headers still refuse, altered ignored metadata without a new signature refuses, header subjects/roles cannot grant identity, ignored metadata byte/depth limits still refuse, and a refused attempt remains consumed.
+Local checks: touched-root fmt --check and diff --check PASS. Rust tests/Clippy/architecture and affected/platform proof NOT RUN locally under09:20 no-cold-build exception; queued on mini in existing slot.
+Tutorial: docs/tutorials/work-account-verification.md updated; primary protocol/provider references, synthetic shape labels and no live-provider claim. No new engine dependency, operational literal, permission or default activation.
+Next: merge current main and this correction into identity-code-flow, refile both exact heads. Coupling3b32a4e5 first guard/table stage remains queued; reader red remains reviewer-deferred.
+
+
+## Result — identity code-flow review refresh (2026-11-28)
+Status: integration correction implemented; fresh mini qualification pending, previous green is not reused for this changed tree.
+Authority: audit NEXT12:45 after coupling first guard/table handoff; existing branch/queue slot retained.
+Main: origin/main e7053b8c merged at445fcf58. Cargo.toml conflict retains main time and patched URL; lane conflict retains both histories. Index proof:all131 changed paths belong to incoming main,127 parent-identical plus2 exact reproducible automatic combinations and2 named conflicts, no unrelated web edit.
+Verifier: merge d5995a52 reuses the one shared header correction and all eight signed-fixture controls. Flow's fixture visibility, PKCE/browser binding, one-use admission, cancellation and deadline paths preserved; only report conflict retained both histories.
+Local: touched-root fmt --check and diff --check PASS; affected selector preview recorded, no heavy gate or laptop cold build. New Rust tests/Clippy/architecture/platform acceptance queued on mini, not claimed executed.
+Tutorial: work-account-code-flow.md points to shared header acceptance/refusal controls; no provider HTTP transport, login route, real account or browser-session claim.
+Next:fresh mini/reviewer receipts for both identity heads and coupling3b32a4e5; coupling reductions continue smallest crate first, frozen document/model consumers remain reviewer-owned. Reader red retained backlog.
+
+
+## Result — portable network admission test errno (2026-11-28)
+Status: exact macOS fixture correction implemented;fresh mini confirmation pending,not overall port-fault closure.
+Cause:the budget control injected BlockingIOError(11). On macOS11 is EDEADLK while errno.EAGAIN is35;the gate correctly propagates that unrelated error instead of waiting. Windows passed because its EAGAIN equals the fixture's copied value.
+Fix:fixture imports errno and injects errno.EAGAIN;the unrelated IO error fixture likewise uses errno.EIO. Native production handler,14test assertions,count,admission deadlines andoperation retry policy unchanged.
+Evidence:reviewer exact15f19777 traceback plus Apple's darwin-xnu bsd/sys/errno.h (https://github.com/apple/darwin-xnu/blob/main/bsd/sys/errno.h). No native macOS failure reproduced on this Windows host;the same14controls run locally and then on mini.
+Integration:main09d37c34 merged before COMPLETE;single audit-history conflict retains both histories,all40pre-edit staged paths verified incoming-main. No manual web/productRust edit or dependency change.
+Local checks:requested14process controls PASS3.424s and diff --check PASS;receipt target/port-errno-controls.log. No repeated54test preflight,widegate,ignoredtest or laptopRustbuild.
+Tutorial:existing shared-network-checks.md command and behavior unchanged;no new operator step. No data/WAL/credential/cache deletion.
+Handoff:requeue repaired port head first andcarry exactcorrection into coupling;samelease andboth-live-worker adoption requirement remains. Native/webhook/Linux/macOSacceptance not claimed until receipts.

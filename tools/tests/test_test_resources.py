@@ -1,6 +1,7 @@
 """Real process admission tests, no Cargo or plant/network services required."""
 from __future__ import annotations
 import contextlib
+import errno
 import functools
 import io
 import json
@@ -180,7 +181,7 @@ class NetworkAdmission(unittest.TestCase):
 
     def test_budget_exhaustion_refuses_without_running_or_retrying_a_test(self):
         self.write_policy(wait_seconds=0.02)
-        with mock.patch.object(resources, "lease", side_effect=BlockingIOError(11, "busy")), \
+        with mock.patch.object(resources, "lease", side_effect=BlockingIOError(errno.EAGAIN, "busy")), \
              contextlib.redirect_stdout(io.StringIO()):
             entered = False
             with self.assertRaises(TimeoutError):
@@ -197,7 +198,7 @@ class NetworkAdmission(unittest.TestCase):
                 with resources.phase("tests", self.policy):
                     self.fail("invalid policy admitted a test")
         self.write_policy()
-        with mock.patch.object(resources, "lease", side_effect=OSError(5, "unavailable")), \
+        with mock.patch.object(resources, "lease", side_effect=OSError(errno.EIO, "unavailable")), \
              self.assertRaises(OSError):
             with resources.phase("tests", self.policy):
                 self.fail("failed lease admitted a test")
