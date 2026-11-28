@@ -239,3 +239,6 @@ First failing test: front_door::tests::language_review_page_matches_the_shared_c
 
 ## NEXT signed wording cfbf1ee7 — standalone result differs from the combined failure
 Mini standalone head 338302d3 failed before tests. First compiler diagnostic E0063 at crates/kyubi-engine-api/src/language_terms.rs:378:30: missing field back in initializer of views::LanguageWording. The separate 4023c833 run found the empty-page fixture issue. Check the branch-added wording initializer on b46c4528 against current main and refile any needed correction for an exact result.
+
+## NEXT signed wording b46c4528 — repair c6b6b84b already queued
+Standalone mini result failed before tests at crates/kyubi-engine-api/src/language_terms.rs:378:30: E0063 missing field back in initializer of views::LanguageWording. No panic. Await the exact result for the replacement with reverse link wording.

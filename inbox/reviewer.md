@@ -815,3 +815,9 @@ One document changed. Verified 281+79+56=416 and both coverage totals. Language-
 Standalone receipt 338302d3 failed compiling LanguageWording in language_terms.rs:378 before tests. Separate combined fixture failure already addressed. NEXT in fs-split outbox.
 ## COMPLETE identity-code-flow 6ce10c81 passed; security review pending
 Exact 130-crate result includes the browser binding, PKCE and malformed-answer tests. No external sign-in demonstrated. Retained queued for the outstanding security read.
+
+## START reconcile coupling, wording and database receipts
+## COMPLETE audit-coupling 3b32a4e5 and signed wording b46c4528 refused
+Two new coupling guards failed against changed main; the relocation question remains with the reviewer who owns filing.rs. Wording failed compilation on the missing back field; replacement c6b6b84b is mirrored. Exact diagnostics in the audit and fs-split outboxes.
+## COMPLETE second-database 0afeabd8 checkpoint passed
+Mini passed 73 crates. Fifteen changed files, no manifest changes. Relationship history, remaining reading tags, live queries and load proof remain outstanding. Queue retained.
