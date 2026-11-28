@@ -3354,6 +3354,24 @@ pub struct DocumentFindingView {
     pub sure: String,
     /// `dexpi`, `rules`, `ask`, `logbook` or `pid`.
     pub how: String,
+    /// For a statement that ties two items: the tie in the source's own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relation: Option<String>,
+    /// The dictionary concept the statement's own word names (`relation` for a tie, else
+    /// `value`), when the reader's publication is one of the dictionary's sources and the
+    /// word is that publication's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meaning: Option<FindingMeaning>,
+}
+
+/// A dictionary concept a document's own word resolved to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FindingMeaning {
+    /// The concept's permanent number.
+    pub id: u32,
+    /// Its wording in the dictionary's base language, for display only.
+    pub label: String,
 }
 
 /// One register a document proposed (a register map's row), with its evidence and state.
@@ -3485,6 +3503,20 @@ pub struct DocumentView {
     pub digest: Digest,
 }
 
+/// Source positions supplied by an explicitly paired drawing version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrawingMatchView {
+    /// Drawing version containing the positions.
+    pub version: String,
+    /// Positions with one matching source ID in the model.
+    pub resolved: u64,
+    /// All position findings from this drawing.
+    pub total: u64,
+    /// Unresolved source IDs within the response budget. Absent IDs are null.
+    pub unresolved: Vec<Option<String>>,
+}
+
 /// The kinds Kyubi proposes for machines from their evidence, waiting for a person.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3555,6 +3587,12 @@ pub struct KindScoreView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentFileView {
+    /// Paired drawing matches for this DEXPI model, bounded by the requested page size.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drawing_matches: Vec<DrawingMatchView>,
+    /// Paired drawings beyond this response, when any were omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_drawings: Option<u64>,
     /// The document as the list shows it; its findings are the page below, not here.
     pub document: DocumentView,
     /// The reader that read it (the profile's name).
@@ -4278,6 +4316,9 @@ pub struct LanguageWording {
     pub label: String,
     /// Additional spellings.
     pub synonyms: Vec<String>,
+    /// How a link kind reads from its other end; absent for every other concept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<String>,
     /// Whether this wording belongs to the declared base language.
     pub base: bool,
     /// Attributions carried by the pack.
@@ -4294,6 +4335,8 @@ pub enum LanguageTermGroup {
     SignalProperty,
     /// Unit of measure.
     Unit,
+    /// Kind of link between two things.
+    LinkKind,
 }
 
 /// Evidence for a wording.

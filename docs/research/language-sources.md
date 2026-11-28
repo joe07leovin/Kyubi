@@ -2,9 +2,9 @@
 
 ## Scope and measurement
 
-The pinned importer finds labels for 51 of 285 German terms and 41 Portuguese terms. Following Wikidata’s external QUDT identifiers raises the **identifier-backed** union to **63 German and 60 Portuguese**. Searching additional sources by English name gives a reviewer candidates for a further **123 German and 120 Portuguese** terms. The remaining **99 German and 105 Portuguese** terms have no candidate in this survey. None of these counts indicates approval to use a translation at a plant.
+The pinned importer finds labels for 51 of 416 German terms and 41 Portuguese terms. Following Wikidata’s external QUDT identifiers raises the **identifier-backed** union to **63 German and 60 Portuguese**. Searching additional sources by English name gives a reviewer candidates for a further **123 German and 120 Portuguese** terms. The remaining **230 German and 236 Portuguese** terms have no candidate in this survey. None of these counts indicates approval to use a translation at a plant.
 
-Each coverage cell counts distinct Kyubi terms in the order **equipment kinds / signal meanings / units**, against 150 / 79 / 56. Each source counts a term once per language, prioritizing a shared ID over a name match. The [match inventory](language-source-matches.json) records origin identifiers, revision or dictionary keys where available, and the join used. It contains no source translations.
+Each coverage cell counts distinct Kyubi terms in the order **equipment kinds / signal meanings / units**, against 281 / 79 / 56. Each source counts a term once per language, prioritizing a shared ID over a name match. The [match inventory](language-source-matches.json) records origin identifiers, revision or dictionary keys where available, and the join used. It contains no source translations.
 
 | Source | Scope and language evidence | Redistribution in Kyubi | Fetch and identity | German (kinds / meanings / units) | Portuguese (kinds / meanings / units) |
 | --- | --- | --- | --- | --- | --- |
@@ -33,8 +33,8 @@ Each coverage cell counts distinct Kyubi terms in the order **equipment kinds / 
 
 | Language | Shared identifier | Additional name-only candidates | No candidate found |
 | --- | --- | --- | --- |
-| German | 6 / 19 / 38 | 87 / 36 / 0 | 57 / 24 / 18 |
-| Portuguese | 6 / 19 / 35 | 84 / 34 / 2 | 60 / 26 / 19 |
+| German | 6 / 19 / 38 | 87 / 36 / 0 | 188 / 24 / 18 |
+| Portuguese | 6 / 19 / 35 | 84 / 34 / 2 | 191 / 26 / 19 |
 
 Each axis sums to its ONT-001 population. For units the lexical search uses English RDF labels on the 38 units with QUDT provenance. The other 18 have no English unit name in that join. Matching arbitrary symbols as ordinary words would mix unit codes with homonyms. German GEMET was measured on the pinned snapshot only. Each missing fetch or unresolved licence stays outside the union.
 

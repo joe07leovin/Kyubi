@@ -15,6 +15,7 @@ pub const VERSIONS: &[(&str, u32)] = &[
     ("process_machines", 1),
     ("process_areas", 1),
     ("machine_kinds", 1),
+    ("reading_format", 1),
     ("signals", 1),
     ("schemas", 1),
     ("relations", 1),
@@ -137,9 +138,23 @@ pub struct Relation {
     pub to_xid: String,
 }
 
+/// A filed source point in its frame, relative to the upper left in source thousandths.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DrawingPoint {
+    /// Drawing version and frame identity; frames from unrelated drawings cannot be overlaid.
+    pub frame: (String, String),
+    /// Offsets measured in the same units as the frame size.
+    pub offset: [i128; 2],
+    /// Width and height of the source frame.
+    pub size: [i128; 2],
+}
+
 /// Every view of one site, as one model position.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Views {
+    /// Drawing points indexed by the explicitly confirmed machine path.
+    #[serde(skip)]
+    pub drawing_points: BTreeMap<String, DrawingPoint>,
     /// Operator-facing site and hierarchy names keyed by their stable model paths.
     pub display_names: BTreeMap<String, String>,
     /// Selected site dictionary's runtime representation folder.
@@ -218,6 +233,7 @@ impl Views {
             })
             .collect();
         let mut views = Self {
+            drawing_points: BTreeMap::new(),
             display_names: BTreeMap::new(),
             representation_folder: None,
             parents: BTreeMap::new(),

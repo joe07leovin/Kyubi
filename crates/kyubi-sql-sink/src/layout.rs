@@ -372,11 +372,19 @@ impl Layout {
                 .as_i64()
                 .ok_or_else(|| invalid("clock is not signed milliseconds"))?;
             if c.data_type == Type::Timestamp {
-                let t = chrono::DateTime::from_timestamp_millis(ms)
-                    .ok_or_else(|| invalid("timestamp out of range"))?;
-                return Ok(serde_json::json!(
-                    t.format("%Y-%m-%d %H:%M:%S%.3f").to_string()
-                ));
+                // Immutable SQL timestamp text; the selected column owns its precision.
+                const SQL_TIMESTAMP: &[time::format_description::BorrowedFormatItem<'static>] = time::macros::format_description!(
+                    "[year]-[month]-[day] [hour]:[minute]:[second].[subsecond digits:3]"
+                );
+                let t = time::OffsetDateTime::from_unix_timestamp_nanos(
+                    i128::from(ms) * time::Duration::MILLISECOND.whole_nanoseconds(),
+                )
+                .ok()
+                .ok_or_else(|| invalid("timestamp out of range"))?;
+                let text = t
+                    .format(SQL_TIMESTAMP)
+                    .map_err(|_| invalid("timestamp out of range"))?;
+                return Ok(serde_json::json!(text));
             }
             let n = match unit {
                 Unit::Seconds => {
@@ -859,5 +867,38 @@ mod tests {
         r.readable.value_i64 = None;
         r.readable.value_f64 = Some(1.25);
         assert_eq!(l.object(&r, "", true).unwrap()["readable"]["reading"], 1.25);
+    }
+    #[test]
+    fn timestamp_layout_text_keeps_negative_millis_extended_years_and_overflow_refusal() {
+        let layout = Layout::parse(SHIPPED).unwrap();
+        let mut column = layout
+            .column
+            .iter()
+            .find(|c| c.field == Field::SourceTime)
+            .unwrap()
+            .clone();
+        column.data_type = Type::Timestamp;
+        column.unit = Some(Unit::Milliseconds);
+        let mut row = row();
+        for (ms, expected) in [
+            (0_i64, Some("1970-01-01 00:00:00.000")),
+            (-1_i64, Some("1969-12-31 23:59:59.999")),
+            (1_i64, Some("1970-01-01 00:00:00.001")),
+            (946684799999_i64, Some("1999-12-31 23:59:59.999")),
+            (946684800000_i64, Some("2000-01-01 00:00:00.000")),
+            (1700000000001_i64, Some("2023-11-14 22:13:20.001")),
+            (253402300799999_i64, Some("9999-12-31 23:59:59.999")),
+            (253402300800000_i64, Some("+10000-01-01 00:00:00.000")),
+            (-9223372036854775808_i64, None),
+            (9223372036854775807_i64, None),
+        ] {
+            row.readable.source_time_ms = Some(ms);
+            let value = layout.value(&column, &row);
+            if let Some(text) = expected {
+                assert_eq!(value.unwrap(), serde_json::json!(text));
+            } else {
+                assert!(value.is_err());
+            }
+        }
     }
 }

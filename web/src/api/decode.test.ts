@@ -84,6 +84,9 @@ describe('the engine contract', () => {
     expect(languages.packs[0]?.coverage[0]).toEqual({ group: 'equipment_class', total: 3, accepted: 0, proposed: 2 });
     const page = d.decode(d.languageTermsPage, contract.language_terms);
     expect(page.next).toBeNull();
+    expect(page.revision).toMatch(/^[a-f0-9]{64}$/);
+    expect(page.items[0]?.candidate_digests).toHaveLength(page.items[0]?.candidates.length ?? 0);
+    expect(page.items[0]?.candidate_digests[0]).toMatch(/^[a-f0-9]{64}$/);
     expect(page.items[0]?.accepted).toBeNull();
     expect(page.items[0]?.candidates[0]?.synonyms).toContain('Zentrifugalpumpe');
     const term = d.decode(d.languageTermView, contract.language_term);

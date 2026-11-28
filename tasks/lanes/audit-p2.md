@@ -438,3 +438,48 @@ Gate: target/n06-fixture-resume.log/.exit, exit0,1551.6s, minimum free5.442GiB a
 Resources: guarded own-cache reclamation freed1275008377+2274306136bytes; all process/lease/path checks retained. Six unfinished advisory binaries restored byte-identical; no source/WAL/credentials/proofs/other lane output deleted. One-off cleanup settings stay untracked; checked-in budgets unchanged.
 Safety: the full library covers capacity, running ownership, stale/cross-caller requests, audit refusal and hostile inputs. This repair changes fixture construction, not command execution or WAL encoding. Tutorial remains docs/tutorials/pending-change-cancellation.md; no new operator action.
 Limits: Windows native proof only here; macOS/full affected proof queued, Linux and manual browser/socket-disconnect proof unclaimed. Existing optional missing-web-assets build warning remains; no UI assets or screen were changed or tested.
+
+## Result — dependency maintenance candidate (2026-11-28)
+Status: locally qualified migration candidate; not overall BUILT while cargo-deny needs reviewer decisions and full affected/platform proof is pending.
+Commit: this candidate on main-work/advisories, base f2abf846; latest lane instruction defers another main merge until a real integration conflict/failure.
+Changed: URL2.5.9, Parquet60.2, Ratatui0.30.2, MySQL0.37.1; unused textarea removed. Four direct Chrono consumers now use time through existing neutral calendar utilities and adapter-owned formats; SDK code/pins unchanged.
+Compatibility: public counterfactual91/91 matches (diagnostic only); production goldens cover leap fractions, negative/expanded dates, PostgreSQL wire microseconds, exact TDS fractional/offset/null/refusal text and original MTConnect timestamp evidence.
+Regression: Ratatui required a static border lifetime and infallible preview-backend handling; changed row-margin painting failed the committed snapshot. One row-height correction restores old text/styles; no snapshot or expectation changed.
+Windows proof: nine-root fmt/all-target Clippy -D warnings PASS; libraries90 and integrations157 PASS, including independent DuckDB2.0 readback and 10,000-row delivery; architecture59 PASS. Total306 unique passing tests;14 existing live-server tests ignored, never run.
+Receipts: target/advisories-date-api-fix-local.log, advisories-upgrades-examples-local.log, advisories-row-style-local.log, advisories-runtime-resume-local.log, advisories-architecture-local.log. Completed stages retained across exact API/style corrections and disk recovery.
+Policy: cargo-deny still FAIL3 (RUSTSEC-2026-0543, RUSTSEC-2025-0134, RUSTSEC-2024-0449); bans/licences/sources PASS. URL/Parquet/paste findings clear; no new ignore or exception applied.
+Remaining parents: Chrono only Arrow/Parquet and pinned async-opcua0.19; rustls-pemfile only rumqttc0.25.1; unsafe-libyaml through serde_yaml required by pinned async-opcua-core0.19. No first-party direct Chrono dependency remains.
+Decision requested: reviewer-owned external-only exceptions through2027-02-15, removed when upstream date/PEM/YAML paths move to maintained handling. Proposal only; no builder approval or blanket claim that upstream paths are unreachable.
+Resources: guarded own-cache dry/apply reclaimed1945482047 then2272418258bytes; saved binaries/logs retained. Architecture compilation alone stopped at configured5GiB floor (exit75), resumed after external recovery, then passed; no completed application suite replayed for that stop.
+Mini/platform: selector selects130 crates for manifest/lock changes; heavy closure belongs on mini, never laptop. macOS/Linux and live DB/TLS runtime unclaimed. Intentional-disconnect simulator teardown emits WinError64/10054 traces; contract assertions pass.
+Tutorial: no new operator action; existing adapter configuration, formats and workflows preserved. Next: reviewer exception decision/full affected result, then assigned identity items.
+
+
+## Result — approved external advisory policy closure (2026-11-28)
+Status: BUILT; exact branch requeued for mini/reviewer acceptance, not merged or risk-free.
+Commit: this policy follow-up on main-work/advisories; qualified Rust candidate e7db772b is unchanged.
+Authority: reviewer 06:21 decision on coord approves exactly Chrono0543, PEM0134 and YAML0449 external paths through2027-02-15; no builder-owned waiver.
+Changed: three ignores and matching dated entries name versions, upstream paths, removal conditions and reasons. Existing tools/checks.py security entrypoint checks full-feature resolved paths before cargo-deny.
+Guard: refuses all direct workspace normal/build/dev/target/renamed edges to covered crates, other upstream parents/versions and direct serde_yaml bypass; all boundaries come from policy data, no vendor logic in the checker.
+Regression: four new tests fail on old code (missing checker); final entire check-accounting suite10/10 PASS. Missing graph, incomplete roots, malformed paths, version changes, extra upstream shortcuts and direct workspace aliases are refused.
+Actual graph: locked all-feature metadata passes;12 in-memory direct workspace injections (three dependency kinds across four protected crates) refuse. No manifest, SDK, WAL, credential, runtime limit or Rust source changed in this follow-up.
+Scan: pinned cargo-deny0.20.2 check exit0 in25.45s: advisories ok, bans ok, licenses ok, sources ok. Remaining upstream risks are accepted temporarily, not patched or declared unreachable.
+Proof: target/advisories-approved-policy-scan.log/.exit; advisories-policy-final-checks.log; advisories-policy-direct-probe.log. Prior nine-root fmt/Clippy and306 unique Windows Rust tests remain valid and were not replayed.
+Selector:27 changed paths/130 affected plus check-accounting, no web; heavy dependent/platform gate stays on mini. No new local build; unchanged Rust scope does not require another local architecture compile.
+Resources: configured idle-cache dry run removed0bytes; current storage stays near5GiB. No retention bypass, source/data/proof cleanup or extra target was used.
+Tutorial: nothing new to operate; this changes contributor dependency policy only. Live DB/TLS and Linux/macOS runtime acceptance remain as recorded in the prior candidate.
+Next: exact-head mini scan/affected result and reviewer merge; identity branches already mini-green await daytime security read. Electrical reader research is filed on coord64d752b4 before implementation; PI profile follows.
+
+
+## Result — advisory current-main refresh (2026-11-28)
+Status: BUILT integration refresh; fresh combined mini acceptance pending, not merged.
+Commit: this merge on main-work/advisories; origin/main f5b3cb76 integrated once as explicitly requested by NEXT6da5eef0.
+Integration: automatic merge, zero conflicts/manual resolutions; retained both audit histories and the advisory timestamp migration alongside the already-merged SQL capability split. No manual Rust or web edit.
+Existing mini: all130 crates and check-accounting PASS at f40d099f (parentsae96882a/6da5eef0), accepted in the newest NEXT. Approved exception scope and dependency scan stand.
+Tree proof: reconstructed merge-tree(ae96882a,6da5eef0) differs from this index only at the six already-merged Model Languages web files. Every non-web byte, Rust test, dependency/lock and policy/checker is identical to that accepted tree.
+Proof: target/advisories-refresh-tree-proof.json records both exact tree IDs and the six paths; final Result text is the only additional difference made after that comparison.
+Scoped check: native-postgres cargo fmt --check PASS; no compilation or failed gate. No repeated306-test local Rust suite or130-crate laptop run; current Rust bytes retain the mini proof.
+Resources: C:4.93GiB below configured5GiB warm floor, guarded dry run removed0bytes. No new checkout/target, manual retention override or data/WAL/proof deletion.
+Mini: retain the same advisory queue line at the new head for the requested fresh combined check; identity branches remain mini-green awaiting daytime security read.
+Scope: approved external exceptions still expire2027-02-15; no broadened path, first-party exemption, new dependency or active risk claim. No new operator action/tutorial.
+Next: fresh mini/reviewer acceptance, then electrical reader and PI profile work from their filed research; no fourth queued branch.

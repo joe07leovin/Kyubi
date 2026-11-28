@@ -43,6 +43,8 @@ fn finding(kind: &str, subject: &str, value: &str, pou: &str, line: u32) -> Docu
         place: format!("{pou}, line {line}"),
         sure: "high".into(),
         how: READER.into(),
+        relation: None,
+        meaning: None,
     }
 }
 
@@ -177,6 +179,8 @@ pub(crate) fn file(
         })
         .collect();
     DocumentFileView {
+        drawing_matches: Vec::new(),
+        more_drawings: None,
         total: all.len() as u64,
         folded: folded.len() as u64,
         matching: matching.len() as u64,

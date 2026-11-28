@@ -78,6 +78,7 @@ impl Tag {
 }
 
 struct State {
+    languages: crate::fake_language::Languages,
     version: u64,
     tags: Vec<Tag>,
     reviews: BTreeMap<[u8; 32], (Caller, MappingEdit, u64, i64)>,
@@ -418,6 +419,7 @@ impl Plant {
                 kind_reviews: BTreeMap::new(),
                 kind_rules: BTreeMap::new(),
                 kind_rule_reviews: BTreeMap::new(),
+                languages: Default::default(),
                 learning: Self::learning(settings.at_ms),
                 learning_reviews: BTreeMap::new(),
                 writes: Self::writes(settings.at_ms),
@@ -652,14 +654,12 @@ impl Plant {
         let state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let at = self.settings.at_ms;
         match query {
-            LookQuery::LanguagePacks {} => {
-                Ok(LookReply::LanguagePacks(crate::fake_language::packs()?))
-            }
+            LookQuery::LanguagePacks {} => Ok(LookReply::LanguagePacks(state.languages.packs()?)),
             LookQuery::LanguageTerms(query) => {
-                Ok(LookReply::LanguageTerms(crate::fake_language::page(query)?))
+                Ok(LookReply::LanguageTerms(state.languages.page(query)?))
             }
             LookQuery::LanguageTerm { language, id } => Ok(LookReply::LanguageTerm(
-                crate::fake_language::exact(language, *id)?,
+                state.languages.exact(language, *id)?,
             )),
             LookQuery::OutputContracts {} => {
                 crate::fake_contracts::edited(&state.contracts).map(LookReply::OutputContracts)
@@ -1419,6 +1419,8 @@ impl Plant {
                 place: place.into(),
                 sure: sure.into(),
                 how: how.into(),
+                relation: None,
+                meaning: None,
             }
         };
         let documents: Vec<DocumentView> = EXAMPLE_DOCUMENTS
@@ -2375,6 +2377,14 @@ impl Plant {
         change: &ContextChange,
     ) -> Result<ReviewResult, Error> {
         caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        if let Some(decision) = change.language_decision()? {
+            return self
+                .state
+                .lock()
+                .map_err(|_| Error::Unavailable)?
+                .languages
+                .review(caller, change.candidate.digest, decision, self.settings);
+        }
         if let Some(relationship) = &change.relationship {
             let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
             let key = state.links.review(caller, change, relationship)?;
@@ -2504,6 +2514,12 @@ impl Plant {
         let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let key = *reviewed.digest.0.as_bytes();
         let at_ms = self.settings.at_ms;
+        if let Some(progress) = state.languages.apply(caller, reviewed, at_ms)? {
+            let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+            state.next_job += 1;
+            state.jobs.insert(id.clone(), (caller.clone(), progress));
+            return Ok(JobHandle { id });
+        }
         if reviewed.approvals.is_empty()
             && let Some(progress) = state.links.apply(caller, &key, at_ms)
         {

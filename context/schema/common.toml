@@ -74,6 +74,15 @@ endpoints = ["upstream", "downstream"]
 shape = "flow"
 forward = "feeds"
 back = "fed by"
+[shape.equipment_attachment]
+attributes = {item="short_text", host="short_text"}
+references = {item="asset", host="asset"}
+endpoints = ["item", "host"]
+[links.attached_to]
+document_findings = { dexpi = ["on"] }
+shape = "equipment_attachment"
+forward = "attached to"
+back = "has attachment"
 [shape.drive]
 attributes = {driver="short_text", driven="short_text"}
 references = {driver="asset", driven="asset"}

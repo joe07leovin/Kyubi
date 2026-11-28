@@ -167,6 +167,7 @@ fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
         },
         edit: Some(edit),
         relationship: None,
+        language: None,
         register: None,
     }
 }
@@ -2198,6 +2199,30 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
     {
         let ports = ports(&config);
         let view = documents_kept(&ports, 2);
+        // The drawing's own class words are shown as the dictionary's concepts, by number;
+        // a word the dictionary did not take from that publication stays as written.
+        let said = |subject: &str| {
+            view.documents
+                .iter()
+                .flat_map(|d| &d.findings)
+                .find(|f| f.kind == "machine" && f.subject == subject)
+                .unwrap_or_else(|| panic!("no machine finding for {subject}"))
+                .clone()
+        };
+        let tank = said("T-100");
+        assert_eq!(tank.value, "Tank");
+        let meaning = tank.meaning.expect("the dictionary names a tank");
+        assert_eq!(meaning.label, "tank");
+        assert_eq!(
+            Some(meaning.id),
+            ports
+                .prepared()
+                .unwrap()
+                .dictionary
+                .as_ref()
+                .and_then(|d| d.concept_named_by("dexpi", "Tank"))
+                .map(|found| found.0.get())
+        );
         assert_eq!(view.documents.len(), 2, "{:?}", view.documents);
         let sheet = view
             .documents
@@ -2236,6 +2261,7 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
             },
             edit: None,
             relationship: None,
+            language: None,
             register: None,
         };
         run(async {
@@ -2648,6 +2674,7 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
         },
         edit: None,
         relationship: None,
+        language: None,
         register: None,
     };
     run(async {
@@ -3771,6 +3798,20 @@ fn a_confirmed_machine_shows_where_it_sits_what_it_is_and_which_rules_its_signal
     );
 }
 
+#[test]
+fn a_site_without_its_own_vocabulary_has_no_proposals_waiting_rather_than_a_refusal() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    assert_eq!(
+        ports.look_now(api::LookQuery::KindProposals {}, budget()),
+        Ok(api::LookReply::KindProposals(api::KindProposalsView {
+            total: 0,
+            items: Vec::new(),
+        }))
+    );
+}
+
 fn link_proposals(ports: &Ports) -> api::LinkProposalsView {
     match ports
         .look_now(api::LookQuery::LinkProposals {}, budget())
@@ -3805,17 +3846,14 @@ fn link_change(digest: api::Digest, change: api::RelationshipChange) -> api::Con
         },
         edit: None,
         relationship: Some(change),
+        language: None,
         register: None,
     }
 }
 
-#[test]
-fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_the_context() {
-    let dir = TempDir::new().unwrap();
-    let config = stored_prefill(dir.path());
-    let ports = ports(&config);
+fn confirm_two_machines(ports: &Ports) {
     // Two machines in the confirmed model: confirm clean tags until two machines hold one.
-    let view = unsure(&ports);
+    let view = unsure(ports);
     let clean: Vec<api::TagRef> = view
         .page
         .items
@@ -3827,7 +3865,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
         if ports.prepared().unwrap().machines.len() >= 2 {
             break;
         }
-        let now = unsure(&ports);
+        let now = unsure(ports);
         // Its place confirmed as shown (a guessed place is not in the sealed context).
         let p = ports.prepared().unwrap();
         let row = p
@@ -3849,7 +3887,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
         cells.insert("equipment_class".to_owned(), "tank".to_owned());
         run(async {
             if let Ok(digest) = review(
-                &ports,
+                ports,
                 &person("operator"),
                 change(
                     now.view,
@@ -3862,10 +3900,201 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
             )
             .await
             {
-                apply(&ports, &person("operator"), digest).await.unwrap();
+                apply(ports, &person("operator"), digest).await.unwrap();
             }
         });
     }
+}
+
+#[test]
+fn filed_connections_wait_for_individual_relationship_decisions() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
+    let machines = ports.prepared().unwrap().machines.clone();
+    let (a, b) = (&machines[0].node, &machines[1].node);
+    let xml = format!(
+        "<PlantModel><Equipment ID='a' TagName='{}'/><Equipment ID='b' TagName='{}'/><Connection ID='out' FromID='a' ToID='b'/><Connection ID='return' FromID='b' ToID='a'/></PlantModel>",
+        a.label, b.label
+    );
+    let version = run(ports.upload(
+        &person("engineer"),
+        api::DocumentUpload {
+            name: "example.dexpi.xml".into(),
+            kind: Some("dexpi".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(xml.as_bytes()),
+        },
+    ))
+    .unwrap()
+    .version;
+    let doc = shown(&ports, &version);
+    assert_eq!(
+        doc.proposed
+            .iter()
+            .filter(|k| k.starts_with("item-machine:"))
+            .count(),
+        2
+    );
+    assert!(link_proposals(&ports).items.is_empty());
+    ports
+        .documents
+        .decide(
+            &version,
+            true,
+            "engineer",
+            doc.digest,
+            1234,
+            &ports.filing_targets(),
+        )
+        .unwrap();
+    let mut waiting = link_proposals(&ports);
+    for _ in 0..1200 {
+        if waiting.total == 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        waiting = link_proposals(&ports);
+    }
+    assert_eq!(waiting.total, 2);
+    assert!(ports.confirmed_links().unwrap().is_empty());
+    for approve in [false, true] {
+        let item = waiting
+            .items
+            .iter()
+            .find(|item| {
+                if approve {
+                    item.from.id == a.id
+                } else {
+                    item.from.id == b.id
+                }
+            })
+            .unwrap();
+        assert!(item.why.contains(&version));
+        assert!(item.why.contains(if approve {
+            "Connection out"
+        } else {
+            "Connection return"
+        }));
+        assert_eq!(item.relation, "feeds");
+        let change = link_change(
+            waiting.digest,
+            api::RelationshipChange::DecideRelationship {
+                proposal: item.id.clone(),
+                approve,
+            },
+        );
+        run(async {
+            let digest = review(&ports, &person("engineer"), change).await.unwrap();
+            apply(&ports, &person("engineer"), digest).await.unwrap();
+        });
+        waiting = link_proposals(&ports);
+    }
+    assert_eq!(waiting.total, 0);
+    assert_eq!(ports.confirmed_links().unwrap().len(), 1);
+    assert_eq!(relationships_of(&ports, &a.id).links_out[0].node.id, b.id);
+    stop(ports);
+    let reopened = self::ports(&config);
+    shown(&reopened, &version);
+    assert_eq!(link_proposals(&reopened).total, 0);
+}
+
+#[test]
+fn a_tie_proposes_the_link_its_own_word_names_and_an_unknown_word_proposes_nothing() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
+    let machines = ports.prepared().unwrap().machines.clone();
+    let (a, b) = (&machines[0].node, &machines[1].node);
+    // Two associations in the exchange schema's own words: one the dictionary's sources name
+    // as a link kind, one that says only that two items have to do with each other.
+    let xml = format!(
+        "<PlantModel><Equipment ID='a' TagName='{}'><Association Type='is upstream of' ItemID='b'/></Equipment>\
+         <Equipment ID='b' TagName='{}'><Association Type='is associated with' ItemID='a'/></Equipment></PlantModel>",
+        a.label, b.label
+    );
+    let version = run(ports.upload(
+        &person("engineer"),
+        api::DocumentUpload {
+            name: "ties.dexpi.xml".into(),
+            kind: Some("dexpi".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(xml.as_bytes()),
+        },
+    ))
+    .unwrap()
+    .version;
+    let doc = shown(&ports, &version);
+    // Both are kept as written; the screen is told what each means, by number, or nothing.
+    let view = documents(&ports, None);
+    let tie = |word: &str| {
+        view.documents
+            .iter()
+            .flat_map(|d| &d.findings)
+            .find(|f| f.relation.as_deref() == Some(word))
+            .unwrap_or_else(|| panic!("no tie written {word:?}"))
+            .clone()
+    };
+    let feeds = ports
+        .prepared()
+        .unwrap()
+        .dictionary
+        .as_ref()
+        .and_then(|d| {
+            d.concept_ids.id(
+                kyubi_context::dictionary_pack::ConceptGroup::LinkKind,
+                "feeds",
+            )
+        })
+        .unwrap();
+    let upstream = tie("is upstream of");
+    assert_eq!(
+        upstream.meaning.map(|m| (m.id, m.label)),
+        Some((feeds.get(), "feeds".to_owned()))
+    );
+    assert_eq!(tie("is associated with").meaning, None);
+    ports
+        .documents
+        .decide(
+            &version,
+            true,
+            "engineer",
+            doc.digest,
+            1234,
+            &ports.filing_targets(),
+        )
+        .unwrap();
+    let mut waiting = link_proposals(&ports);
+    for _ in 0..1200 {
+        if waiting.total > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        waiting = link_proposals(&ports);
+    }
+    // One proposal, for the word the dictionary names; the other word proposes no link.
+    assert_eq!(waiting.total, 1);
+    let item = &waiting.items[0];
+    assert_eq!(item.relation, "feeds");
+    assert_eq!((&item.from.id, &item.to.id), (&a.id, &b.id));
+    assert!(item.why.contains("Association b"), "{}", item.why);
+    stop(ports);
+}
+
+#[test]
+fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_the_context() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
     let machines = ports.prepared().unwrap().machines.clone();
     assert!(machines.len() >= 2, "two machines confirmed");
     let (a, b) = (machines[0].node.clone(), machines[1].node.clone());
@@ -4244,6 +4473,7 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
         },
         edit: None,
         relationship: None,
+        language: None,
         register,
     };
     run(async {
@@ -4346,10 +4576,38 @@ fn language_review_page_matches_the_shared_contract() {
     let api::LookReply::LanguageTerms(page) = ports.look_now(query, budget()).unwrap() else {
         panic!("expected language review page")
     };
-    assert_eq!(
-        serde_json::to_value(page).unwrap(),
-        contract["language_terms"]
-    );
+    let sample: api::LanguageTermsPage =
+        serde_json::from_value(contract["language_terms"].clone()).unwrap();
+    assert_eq!(page.items, sample.items);
+    assert_eq!(page.next, sample.next);
+    let row = &page.items[0];
+    let mut change = api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new("languages").unwrap(),
+            digest: page.revision,
+        },
+        language: Some(api::LanguageDecision::LanguageAccept {
+            language: "de".into(),
+            row: api::ReviewedLanguageCandidate {
+                id: row.id,
+                digest: row.candidate_digests[0],
+            },
+        }),
+        edit: None,
+        relationship: None,
+        register: None,
+    };
+    let caller = person("translator");
+    assert!(matches!(
+        ports.review_now(&caller, change.clone()),
+        Ok(api::ReviewResult::Ready(_))
+    ));
+    change.candidate.digest = sample.revision;
+    assert!(matches!(
+        ports.review_now(&caller, change),
+        Err(api::Error::Conflict)
+    ));
 }
 
 #[test]
@@ -5661,6 +5919,69 @@ fn document_file(
 }
 
 #[test]
+fn a_document_file_reports_drawing_matches_after_confirming_the_pair() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let door = ports(&config);
+    let upload = |name: &str, xml: &str, from| {
+        run(door.upload(
+            &person("engineer"),
+            api::DocumentUpload {
+                name: name.into(),
+                kind: Some("dexpi".into()),
+                from,
+                content: base64::engine::general_purpose::STANDARD.encode(xml),
+            },
+        ))
+        .unwrap()
+        .version
+    };
+    let model = upload(
+        "model.xml",
+        "<PlantModel><Equipment ID='A' TagName='T'/></PlantModel>",
+        None,
+    );
+    shown(&door, &model);
+    let pair = format!("document:{model}");
+    let drawing = upload(
+        "positions.xml",
+        "<PlantModel><Equipment ID='A' TagName='same'><Position><Location X='1' Y='2'/></Position></Equipment><Equipment ID='B' TagName='same'><Position><Location X='3' Y='4'/></Position></Equipment></PlantModel>",
+        Some(pair.clone()),
+    );
+    let kept = shown(&door, &drawing);
+    assert!(kept.proposed.contains(&pair));
+    assert!(
+        document_file(&door, &model, None, 0, 10)
+            .drawing_matches
+            .is_empty()
+    );
+    door.documents
+        .decide(
+            &drawing,
+            true,
+            "engineer",
+            kept.digest,
+            1234,
+            &door.filing_targets(),
+        )
+        .unwrap();
+    for _ in 0..1200 {
+        let matches = document_file(&door, &model, None, 0, 10).drawing_matches;
+        if let Some(pair) = matches.first() {
+            assert_eq!(pair.version, drawing);
+            assert_eq!((pair.resolved, pair.total), (1, 2));
+            assert_eq!(pair.unresolved, vec![Some("B".to_owned())]);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("confirmed pair did not reach the document view");
+}
+
+#[test]
 fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searched_and_paged() {
     let dir = tempfile::tempdir().unwrap();
     let config = stored_prefill(dir.path());
@@ -5823,6 +6144,7 @@ fn decline_kind(door: &Ports, digest: api::Digest, machine: &api::Name) -> Resul
                 },
                 edit: None,
                 relationship: None,
+                language: None,
                 register: None,
             },
         )
@@ -5933,6 +6255,7 @@ fn decide_kind_rule(
                 },
                 edit: None,
                 relationship: None,
+                language: None,
                 register: None,
             },
         )
