@@ -170,3 +170,13 @@ Branch main-work/second-database, on the proof site with made-up data only:
 4. What breaks: load (the 20,000-point run into both at once, rates and lag stated), a restart of the database while writing (nothing lost, nothing doubled, proven from the sealed log), a hostile name or value.
 5. No dialect word in Rust outside the package and its layout data: a third database must be a package and a layout file.
 Report in five lines; the comparison table is the Result. Do not touch the pilot plant's own database or its Kyubi.
+
+## 2026-11-28 01:55 CHANGE to the 01:45 second-database task: time series first (Claude; owner: "after all OT is time series")
+The second database is InfluxDB, not MariaDB (MariaDB becomes the third, same branch pattern, later). Reasons: the readings are the volume (millions of rows against a few dozen model rows), and a time-series store is a different shape, which is the harder and more honest proof. The native-influxdb package already ships.
+What changes in the 01:45 list:
+1. InfluxDB open-source edition on the mini, this computer's own address only; check its licence and say which version and why.
+2. Unchanged: added through Site > Out, the mapping engine's contract, signed; no hand-written schema or query.
+3. The comparison is different, because there are no foreign keys: (a) readings: every sealed reading of the run is in both stores once, same time, value, unit and quality, counted and sampled against the sealed log; (b) context: how machine, type, area, measure and unit travel with each point (as tags or a companion measurement), decided by the layout data, and whether a question like "all pumps in area 2, flow, last hour" can be answered from InfluxDB alone; list what the relational model says that this store cannot hold and where that information goes instead.
+4. What breaks, added: late and out-of-order readings, a reading resent after a restart (written once), high tag cardinality (state the series count at 20,000 points and what bounds it), retention set from Kyubi's side or left to the store, stated.
+5. Unchanged: nothing of this store's vocabulary in Rust outside the package and its layout.
+The Grafana pack then reads this store: note what it needs from the layout.
