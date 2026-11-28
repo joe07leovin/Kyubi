@@ -639,3 +639,8 @@ Merged English dictionary data and compatibility fixtures as 3b28a411c3012753694
 Exact train 20261127-235045 passed, 130 crates. Verified cancellation during audit acknowledgement, reviewed the RAII handoff, drawing identity and geometry, the site profile and manifest changes. Drawing dependencies match the previously licence-checked checkpoint.
 ## COMPLETE review
 Merged N06 as b6cb69a7 and the drawing reader as cc523382. Both branches removed from the queues.
+
+## START review language-packs 381dfcad, network-door bfcebe7f, N18 and UX ground proof
+Verified train 20261128-001425 passed across 72 crates, including base-language synonyms and the shared byte budget. No new dependencies in the dictionary change. The separate proof/main-after-a6 receipt covers the selector with zero affected crates.
+## COMPLETE review
+Merged language-packs as 6c830269. Network-door was already merged at 3e343481. Returned N18 00bcdaa6 and UX ground proof 3366405f for their confirmed merge conflicts. Both remain queued.

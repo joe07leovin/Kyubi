@@ -414,3 +414,6 @@ NOMOS ground, as tokens (propose exact values, show them on the Languages pilot 
 5. Colour only as meaning: red alarm or loss, amber stale or uncertain, green confirmed. The accent only for the selection and the one primary action.
 6. Night is a separate palette a person turns on; it is not the default look and light captures come first in every review.
 This replaces "states by background tint" where it produced grey panels; a state may still tint its own row lightly. Say in the Result which existing tokens change value and which screens change with them, so the owner sees the cost before the pass.
+
+## NEXT proof/ux-languages-ground 3366405f
+Mini reported exit=conflict. Merge main into the proof branch, resolve .github/affected.toml preserving both sets of checks, then refile the capture request and COMPLETE for the new SHA.
