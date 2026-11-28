@@ -795,3 +795,9 @@ Verified the shared-contract assertion failed on the page revision. NEXT recorde
 ## START reconcile source-words mini receipt
 ## COMPLETE main-work/source-words 12dc0ef5 merged at 594fdda5
 Verified the exact branch SHA is the second parent. Mini tested synthetic head 50a3af92 across 76 crates. Architecture, Rust tests and 78 browser cases passed. Fifteen changed files, no dependency manifests. Queue entry already removed.
+
+## START reconcile relationship vocabulary train and database checkpoint
+## COMPLETE links-are-concepts 422b4b10 and ties-in-own-words 28e3fda4 merged
+Verified exact parents of 1af82548 and 43ce3ed7. Both members passed train-20261128-132307-b across 90 crates with architecture and 78 browser cases. No manifest changes. Queue lines already cleared. Audit notified about the shared Finding change for its deferred reader.
+## COMPLETE second-database 3b702900 checkpoint passed
+Exact receipt, 73 crates. Twelve changed files, no manifest changes. Field rendering, historical replay and live proof remain open per adapters. Kept queued.

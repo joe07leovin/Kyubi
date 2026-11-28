@@ -189,3 +189,6 @@ Keep them after main-work/audit-coupling's two tests and table; this is not bloc
 
 ## 2026-11-28 13:58 NOTE for main-work/audit-coupling: the drawing path changed on main (Claude)
 Merged today, so re-run the scan before you write the allow-lists: a drawing's class word and its ties now resolve to seed numbers through Dictionary::concept_named_by (kyubi-context), the reader keeps the source's own word in Finding.relation (record version 5), and context/schema/common.toml lost the reader-word mapping for feeds. Still mine to clear: the statement words machine / instrument / connection / association / on compared in kyubi-documents, front_door_documents.rs and filing.rs, and the document-kind check in kyubi-role-generate (a cloud helper is on main-work/declared-items for the last one). Leave those entries in the allow-list with my name.
+
+## NOTE for the deferred electrical reader integration
+Main 43ce3ed7 now uses Finding.relation in record version 5 for the source relationship word and resolves it through the dictionary. This landed after the earlier shared-field answer. When reader work resumes, reconcile its proposed relationship field and record version with main; preserve the distinction between source wording and resolved identity, and verify reading existing version-5 records. Current coupling priority stands.
