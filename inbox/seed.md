@@ -436,3 +436,6 @@ Exact mini receipt main-work_first-live-rule@cedf0c30.txt: exit 0 in 5.6 min. Al
 
 ## START main-work/projection-precedence
 Branched from main after the first-live-rule merge. The milestone fixture now configures its rules WAL to acknowledge every sealed batch and reads the screen directly after the fresh tick. The wall-clock polling loop is gone. Pack-defined field precedence and the alternate-order regression are next. The Grafana outputs-view decision is acknowledged and queued after this follow-up.
+
+## PUSHED main-work/projection-precedence 19f84f83
+Ask and the evaluator now read name and kind precedence from the schema projection. Packs may override the shipped order, and a regression loads a pack that prefers level over kind on a row containing both. The live-screen regression sets its writer to acknowledge every batch and reads the screen immediately after the tick. Rust formatting and diff checks passed. Mirrored and queued the branch for its mini check; receipt pending.
