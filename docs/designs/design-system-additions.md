@@ -31,3 +31,5 @@ Languages and the normal Transfer station demonstrate this proposal. Night stays
 | signal, gilt, sage | #a33028, #855609, #2f6a55 | Alarm or loss, uncertain or stale, and confirmed. Contrast is 6.74:1, 6.09:1 and 6.12:1. |
 
 Applying these values globally would change the app bar and rail across all screens, plus grouped surfaces on Site, Model, Settings and Home. Those screens would each need a light-mode review of group boundaries, focus, selected rows and meaningful states. This proposal changes the two demonstration screens only.
+
+The [desktop light capture](generated-screen-samples/transfer.review-1366x768-light.png) and [phone light capture](generated-screen-samples/transfer.review-390x844-light.png) show the proposed ground. Desktop and phone night captures accompany them. Mini proof 03e3b7ad passed all 93 browser tests.
