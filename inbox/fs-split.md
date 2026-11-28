@@ -560,3 +560,7 @@ Queued on the mini after merging cadf0baf. Client.languagePacks returns installe
 
 ## START / COMPLETE main-work/languages-operations 8f2b4fb9 (coverage contract conflict)
 Merged ec71a186, preserving both separately constructed Rust sample groups and all 93 JSON sample keys. Verified the language and kind sample values against both parents. The Rust web_contract_samples_match test and all 14 web decoder tests passed on 8f2b4fb9. Pushed to GitHub and the mini mirror; queued for the mini. The superseded 0e50ca26 was refused at merge before tests.
+
+## COMPLETE main-work/languages-operations 8f2b4fb9 (coverage exact mini receipt)
+AFFECTED RUN PASSED: base origin/main, 76 crates, head 8f2b4fb9
+The mini recorded exit 0 in 19.6 minutes. This is the exact branch head with both the language-pack and kind-proposal samples. Ready for reviewer merge.
