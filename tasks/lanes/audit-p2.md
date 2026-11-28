@@ -605,3 +605,17 @@ Integration:main09d37c34 merged before COMPLETE;single audit-history conflict re
 Local checks:requested14process controls PASS3.424s and diff --check PASS;receipt target/port-errno-controls.log. No repeated54test preflight,widegate,ignoredtest or laptopRustbuild.
 Tutorial:existing shared-network-checks.md command and behavior unchanged;no new operator step. No data/WAL/credential/cache deletion.
 Handoff:requeue repaired port head first andcarry exactcorrection into coupling;samelease andboth-live-worker adoption requirement remains. Native/webhook/Linux/macOSacceptance not claimed until receipts.
+
+## Result — coupling CLI callers and canonical workspace paths (2026-11-28)
+Status: BRIEF; repair candidate, native mini qualification pending, not BUILT.
+Cause: existing generate/score integration callers omitted the newly required --root; scanner compared alias-rooted source paths with a resolved workspace. Exact mini diagnostics recorded on coord53d9a420.
+Fix: both existing benchmark invocations pass their fixture root and run from a disposable working directory; every byte/profile assertion remains unchanged. No implicit checkout fallback restored.
+Fix: canonicalize the scan root and re-anchor manifest-relative source paths to that same workspace before module discovery. Both lexical and resolved containment guards remain; external module paths still refuse.
+Regression: synthetic directory-alias control failed on the old scanner with the exact workspace-escape error, then passed; new resolved-symlink escape control refuses. No OS privileges or skipped test required.
+Local: all32 checker controls PASS3.839s; actual vocabulary PASS57places/72occurrences and kinds PASS76places/85occurrences; benchmark fmt --check and git diff --check PASS. Exception policy and move receipt unchanged.
+Native: no laptop compilation/test/Clippy. Existing generate-twice/profile-byte test, explicit-root refusal and Rust architecture suite remain required through the queued mini run; Mac/Linux runtime not claimed locally.
+Selection: affected --list PASS14paths/3roots/15affected; external affected+coupling, no web gate. Preview only, not a native gate pass.
+Integration: current main31329b49 merged at3cbaa7b2 without manual frozen/web edits; only the three scoped repair files plus this Result changed manually.
+Network: reviewer confirms both live workers contain44a8ae0c and share ~/.kyubi-network-tests.lock; workerA train192724-a waited while workerB testPID69535 held inode19681120. Adoption dependency cleared; workload recurrence remains observed.
+Tutorial: existing coupling-ratchets.md applies unchanged. No new operator behavior, data/WAL format, credential, dependency, admission deadline or test retry.
+Handoff: refile only repaired coupling in its released audit slot after private-origin push; await exact native receipt, then continue smallest-crate reductions outside frozen files.

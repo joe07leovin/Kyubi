@@ -8,6 +8,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from unittest import mock
 SPEC = importlib.util.spec_from_file_location('coupling', Path(__file__).parents[1] / 'coupling.py')
 check = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = check
@@ -110,6 +111,48 @@ class Coupling(unittest.TestCase):
     def test_declared_module_cannot_read_outside_the_workspace(self):
         with self.assertRaisesRegex(ValueError, 'escapes the workspace'):
             self.scan('#[path="../../../../outside.rs"] mod outside;')
+
+    def test_workspace_parent_alias_keeps_modules_inside_the_canonical_root(self):
+        self.write('crates/core/src/lib.rs', 'mod selected;')
+        self.write('crates/core/src/selected.rs', 'fn f(){if kind=="word"{}}')
+        # Model a platform temporary-directory alias without requiring symlink privileges.
+        with tempfile.TemporaryDirectory() as name:
+            alias = Path(name)
+            for relative in ('crates/core/Cargo.toml', 'crates/core/src/lib.rs', 'crates/core/src/selected.rs'):
+                file = alias / relative
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes((self.root / relative).read_bytes())
+            resolve = Path.resolve
+
+            def through_alias(path, *args, **kwargs):
+                if path.is_relative_to(alias):
+                    path = self.root / path.relative_to(alias)
+                return resolve(path, *args, **kwargs)
+
+            with mock.patch.object(Path, 'resolve', through_alias):
+                files = check.production_files(alias / 'crates/core/Cargo.toml')
+                hits = check.scan(alias, self.policy, 'kinds')
+            self.assertEqual([path for path, _ in files], [
+                (self.root / 'crates/core/src/lib.rs').resolve(),
+                (self.root / 'crates/core/src/selected.rs').resolve(),
+            ])
+            self.assertIn('word', [token.value for _, tokens in files for token in tokens])
+            self.assertEqual([(hit['path'], hit['value']) for hit in hits], [('crates/core/src/selected.rs', 'word')])
+
+    def test_declared_module_symlink_cannot_read_outside_the_workspace(self):
+        self.write('crates/core/src/lib.rs', 'mod selected;')
+        self.write('crates/core/src/selected.rs', 'fn f(){}')
+        selected = (self.root / 'crates/core/src/selected.rs').resolve()
+        outside = self.root.resolve().parent / 'outside.rs'
+        resolve = Path.resolve
+
+        def escaped(path, *args, **kwargs):
+            result = resolve(path, *args, **kwargs)
+            return outside if result == selected else result
+
+        with mock.patch.object(Path, 'resolve', escaped):
+            with self.assertRaisesRegex(ValueError, 'symlink escapes the workspace'):
+                check.production_files(self.root / 'crates/core/Cargo.toml')
 
     def test_package_names_are_not_restricted_to_english_characters(self):
         self.write('connectors/unicode/card.toml', 'title="新品牌"\n')

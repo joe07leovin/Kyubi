@@ -342,6 +342,9 @@ fn cli_generate_twice_and_score_each_profile_reproduce_committed_bytes() {
     let temp = tempfile::tempdir().unwrap();
     for name in ["first", "second"] {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_kyubi-context-bench"))
+            .current_dir(temp.path())
+            .arg("--root")
+            .arg(&root)
             .args(["generate", "--seed", "1", "--out"])
             .arg(temp.path().join(name))
             .output()
@@ -367,7 +370,12 @@ fn cli_generate_twice_and_score_each_profile_reproduce_committed_bytes() {
     let config = Config::load(&root).unwrap();
     for (profile, definition) in &config.profiles {
         let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_kyubi-context-bench"));
-        command.args(["score", "--json", "--set"]).args(&dirs);
+        command
+            .current_dir(temp.path())
+            .arg("--root")
+            .arg(&root)
+            .args(["score", "--json", "--set"])
+            .args(&dirs);
         if definition.empty {
             command.arg("--empty");
         } else {

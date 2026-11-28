@@ -214,6 +214,11 @@ def owners(ts):
 
 def production_files(manifest):
     """Follow declared modules so test-support descendants are not production by filename."""
+    # Anchor source paths and containment checks to the same canonical workspace.
+    # Temporary roots may have platform aliases (for example /var -> /private/var).
+    workspace_path = manifest.parents[2]
+    workspace = workspace_path.resolve()
+    manifest = workspace / manifest.relative_to(workspace_path)
     data = tomllib.loads(manifest.read_text(encoding='utf-8'))
     base = manifest.parent
     roots = {base / 'src/lib.rs', base / 'src/main.rs'}
@@ -225,7 +230,6 @@ def production_files(manifest):
         if 'test-support' not in target.get('required-features', []) and target.get('path'):
             roots.add(base / target['path'])
     found = {}
-    workspace = manifest.parents[2].resolve()
 
     def safe(path):
         lexical = Path(os.path.abspath(path))
@@ -468,6 +472,7 @@ def kind_hits(ts, fields, methods):
 
 def scan(root, policy, rule):
     """Scan the declared production modules of each workspace crate without compiling."""
+    root = root.resolve()
     names = catalogue(root, policy) if rule == 'vocabulary' else {}
     max_name = max(map(len, names), default=0)
     counts = collections.Counter()
