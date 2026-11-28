@@ -860,7 +860,7 @@ export const languagePacksView = object<LanguagePacksView>({
   })),
 });
 const languageWording = object<NonNullable<LanguageTermView['wording']>>({
-  group: languageGroup, label: text, synonyms: list(text), base: flag,
+  group: languageGroup, label: text, synonyms: list(text), base: flag, back: absent<string | undefined>(text, undefined),
   provenance: list(object<NonNullable<LanguageTermView['wording']>['provenance'][number]>({
     source: text, source_id: text, version: nullable(text), licence: text,
   })),

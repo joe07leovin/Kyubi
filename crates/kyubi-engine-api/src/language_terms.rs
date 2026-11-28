@@ -309,6 +309,9 @@ pub enum LanguageDecision {
         id: NonZeroU32,
         /// Wording to review and sign.
         label: String,
+        /// Reverse wording for a link kind.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        back: Option<String>,
         /// Additional forms included in the same signed change.
         synonyms: Vec<String>,
     },
@@ -367,16 +370,21 @@ impl LanguageDecision {
             Self::LanguageSetWording {
                 id,
                 label,
+                back,
                 synonyms,
                 ..
             } => {
                 let row = lookup(*id)
                     .filter(|r| r.id == *id)
                     .ok_or(crate::Error::Conflict)?;
+                if (row.group == LanguageTermGroup::LinkKind) != back.is_some() {
+                    return Err(crate::Error::InvalidRequest);
+                }
                 Ok(vec![ResolvedWording {
                     id: *id,
                     wording: LanguageWording {
                         group: row.group,
+                        back: back.clone(),
                         base: false,
                         label: label.clone(),
                         synonyms: synonyms.clone(),
@@ -421,12 +429,26 @@ impl LanguageDecision {
                 Ok(())
             }
             Self::LanguageSetWording {
-                label, synonyms, ..
+                label,
+                synonyms,
+                back,
+                ..
             } => {
                 if synonyms.len() >= budget.items.get() {
                     return Err(crate::Error::Budget);
                 }
                 let mut remaining = budget.bytes.get() - tag.len();
+                if let Some(reverse) = back {
+                    remaining = remaining
+                        .checked_sub(reverse.len())
+                        .ok_or(crate::Error::Budget)?;
+                    if reverse.is_empty()
+                        || reverse.trim() != reverse
+                        || reverse.chars().any(char::is_control)
+                    {
+                        return Err(crate::Error::InvalidRequest);
+                    }
+                }
                 let mut distinct = std::collections::BTreeSet::new();
                 for form in std::iter::once(label).chain(synonyms) {
                     remaining = remaining
@@ -508,11 +530,45 @@ mod decision_tests {
     use kyubi_core::Hash32;
 
     #[test]
+    fn typed_link_preserves_both_directions_and_other_groups_refuse_a_reverse() {
+        let id = NonZeroU32::MIN;
+        let decision = LanguageDecision::LanguageSetWording {
+            id,
+            language: "en".into(),
+            label: "feeds".into(),
+            synonyms: vec![],
+            back: Some("fed by".into()),
+        };
+        let budget = ReadBudget {
+            items: NonZeroUsize::MIN,
+            bytes: NonZeroUsize::new(80).unwrap(),
+            calls: NonZeroUsize::MIN,
+        };
+        let resolve = |group| {
+            decision.resolve(budget, |id| {
+                Some(LanguageReviewRow::from_pack(
+                    id,
+                    group,
+                    "feeds".into(),
+                    None,
+                ))
+            })
+        };
+        let links = resolve(LanguageTermGroup::LinkKind).unwrap();
+        assert_eq!(links[0].wording.back.as_deref(), Some("fed by"));
+        assert!(matches!(
+            resolve(LanguageTermGroup::Unit),
+            Err(Error::InvalidRequest)
+        ));
+    }
+
+    #[test]
     fn reviewed_candidate_binds_the_wording_evidence_tag_and_concept() {
         let mut wording = LanguageWording {
             group: LanguageTermGroup::EquipmentClass,
             label: "Behälter".into(),
             synonyms: vec![],
+            back: None,
             base: false,
             provenance: vec![crate::LanguageEvidence {
                 source: "Site glossary".into(),
@@ -596,6 +652,7 @@ mod decision_tests {
         let id = NonZeroU32::MIN;
         let proposal = LanguageWording {
             group: LanguageTermGroup::Unit,
+            back: None,
             base: false,
             label: "Stunde".into(),
             synonyms: vec![],
@@ -639,6 +696,7 @@ mod decision_tests {
         };
         let wording = LanguageWording {
             group: LanguageTermGroup::Unit,
+            back: None,
             base: false,
             label: "Stunde".into(),
             synonyms: vec![],

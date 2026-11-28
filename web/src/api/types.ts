@@ -1057,13 +1057,14 @@ export interface ReviewedLanguageCandidate {
 export type LanguageDecision =
   | { readonly operation: 'language_accept' | 'language_refuse'; readonly language: string; readonly row: ReviewedLanguageCandidate }
   | { readonly operation: 'language_accept_group'; readonly language: string; readonly rows: readonly ReviewedLanguageCandidate[] }
-  | { readonly operation: 'language_set_wording'; readonly language: string; readonly id: number; readonly label: string; readonly synonyms: readonly string[] };
+  | { readonly operation: 'language_set_wording'; readonly back?: string; readonly language: string; readonly id: number; readonly label: string; readonly synonyms: readonly string[] };
 
 export interface LanguageTermView {
   readonly language: string;
   readonly id: number;
   readonly wording: {
     readonly group: 'equipment_class' | 'signal_property' | 'unit' | 'link_kind';
+    readonly back?: string;
     readonly label: string;
     readonly synonyms: readonly string[];
     readonly base: boolean;

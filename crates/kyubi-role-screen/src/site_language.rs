@@ -123,6 +123,7 @@ mod tests {
                     group: api::LanguageTermGroup::Unit,
                     label: "Stunde".into(),
                     synonyms: vec![],
+                    back: None,
                     base: false,
                     provenance: vec![],
                 },
