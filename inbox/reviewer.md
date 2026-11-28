@@ -695,3 +695,7 @@ Mini exit=0. Six screen files changed, no dependency manifests. Claude requested
 Seven files changed, no manifest changes. Mini pass covers the capture producer. UX filed six images at 62c5c3bc. Await the exact final head.
 ## QUESTION main-work/advisories e7db772b
 Owner decision requested: approve exceptions through 2027-02-15 for the external Chrono dependency of Arrow/Parquet and async-opcua (RUSTSEC-2026-0543), rustls-pemfile via rumqttc (RUSTSEC-2025-0134), and unsafe-libyaml via serde_yaml in async-opcua-core (RUSTSEC-2024-0449)? Audit reports 306 passing local tests and passing licence, ban and source checks. The advisory check is red and the mini result is pending. Exceptions remain unapplied.
+
+## START review of final Languages screen 62c5c3bc
+## COMPLETE main-work/languages-screen merged at cadf0baf
+Exact mini receipt exit=0, 75 browser cases passed including 20 compact-header cases. The type selector and validation use the same strings table. Six filled, synonym-filtered and empty captures for desktop and phone are indexed beside the accepted pilot. Reviewed 14 changed files, no new dependency or manifest change. Cleared the queue entry.
