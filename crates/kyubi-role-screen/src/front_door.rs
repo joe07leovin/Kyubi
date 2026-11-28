@@ -1207,6 +1207,12 @@ impl Ports {
                         tracing::warn!("the points to name were not added: {e:#}");
                     }
                     let _ = ports.prepared();
+                    // A decision sealed before a stop whose declarations were not yet sealed is
+                    // completed now. Each declaration is dated and signed by its own
+                    // document's decision, so this start adds no claim of its own.
+                    if let Err(e) = ports.declare_items(ENGINE, (ports.now)().get()) {
+                        tracing::warn!("the documents' items were not brought in line: {e:?}");
+                    }
                 }
             })
             .context("cannot start the screens' mapping preparation")?;

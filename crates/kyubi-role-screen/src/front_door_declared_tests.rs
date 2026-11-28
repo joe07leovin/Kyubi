@@ -109,6 +109,45 @@ fn decide_link(ports: &Ports, digest: api::Digest, proposal: &api::Name, approve
 }
 
 #[test]
+fn a_decision_sealed_before_a_stop_has_its_items_declared_at_the_next_start() {
+    let dir = TempDir::new().unwrap();
+    let (ports, before, version) = plant_and_drawing(dir.path());
+    let doc = shown(&ports, &version);
+    // The decision alone, as when the program stops before its declarations are sealed.
+    ports
+        .documents
+        .decide(
+            &version,
+            true,
+            "engineer",
+            doc.digest,
+            AT,
+            &ports.filing_targets(),
+        )
+        .unwrap();
+    assert_eq!(machines(&ports).len(), before.len());
+    let config = ports.config.clone();
+    stop(ports);
+    let reopened = self::ports(&config);
+    let mut now = machines(&reopened);
+    for _ in 0..1200 {
+        if now.len() == before.len() + ITEMS {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        now = machines(&reopened);
+    }
+    assert_eq!(now.len(), before.len() + ITEMS, "every item is in the tree");
+    // A second start finds nothing more to do: no machine is added or lost.
+    let config = reopened.config.clone();
+    stop(reopened);
+    let again = self::ports(&config);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(machines(&again).len(), before.len() + ITEMS);
+    stop(again);
+}
+
+#[test]
 fn every_item_of_a_confirmed_drawing_is_in_the_tree_and_two_declared_items_can_be_related() {
     let dir = TempDir::new().unwrap();
     let (ports, before, version) = plant_and_drawing(dir.path());
