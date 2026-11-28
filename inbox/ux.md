@@ -483,3 +483,6 @@ The assigned queue slot is active. Awaiting the mini verdict and the two Cypress
 
 ## BLOCKED capture proof for main-work/decision-answer-control 47b86282 in the shared run
 Both DecisionAnswer tests passed on the mini. The six-branch train (3a1a871b) stopped before Cypress because kyubi-context-contract/src/model_edition.rs had seven undocumented fields. Awaiting the branch-specific result and visual inspection.
+
+## PUSHED main-work/decision-answer-control 40aad9c8 — capture spec load repair
+The mini's TypeScript loader left JSX in the JavaScript passed to Webpack. Enabled react-jsx in the Cypress compiler settings and verified the emitted component imports the JSX runtime. Main merged. App and targeted spec typechecks, lint and both focused tests passed. A separate full Cypress typecheck reports an unrelated overload in cloud-walk.walk.cy.ts:99. Queued desktop and phone captures; visual inspection is pending.
