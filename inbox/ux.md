@@ -489,3 +489,6 @@ The mini's TypeScript loader left JSX in the JavaScript passed to Webpack. Enabl
 
 ## COMPLETE main-work/decision-answer-control 171eda0d — shared answer control
 Individual mini check for 40aad9c8 passed all 80 browser cases, including both correction captures (AFFECTED RUN PASSED, combined head f3cd3bcc). Inspected docs/designs/v27/decision-answer.built-instead-1366x768-light.png and decision-answer.built-instead-390x844-light.png. All four choices share one line at both widths; the correction, reason, optional note and submit button are visible without clipping. The caller supplies supported choices and reason IDs; words come from the language strings. No engine wiring. Latest main merged, both component inventory entries retained, app typecheck, changed-file lint and two focused tests passed. The final proof commit is queued for verification.
+
+## RECHECK main-work/decision-answer-control 171eda0d
+Exact-head mini verdict is still pending. The branch has one UX queue entry; the mini is processing projection-precedence 19f84f83. The latest NEXT is covered by the filed COMPLETE and the two inspected captures.
