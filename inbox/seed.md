@@ -429,3 +429,7 @@ Checked the pack-only path against current main and the InfluxDB layout requirem
 
 ## BLOCKED adapters/grafana-pack · output layout unavailable to templates
 The generator exposes process areas, machine kinds and per-signal device, address, engineering unit and range. It does not expose the selected output's signed physical layout. In particular the template cannot resolve a signal to the InfluxDB measurement, time/value field and source/point tag names to query. The SQL equivalent needs the actual table and column mapping. crates/kyubi-role-generate/src/lib.rs::views obtains confirmed model rows; crates/kyubi-generator/src/views.rs::Views carries those and naming schemas, with no output contract. connectors/native-influxdb/renamed-query.toml demonstrates the issue: a valid renamed layout uses site_samples and renamed columns. A datasource reference alone cannot tell a panel those names. Per task 2's stop condition, no Rust, guessed query, or screenshot filed. The needed input is a read-only generator view of the selected signed output layout, with its physical names keyed by semantic role.
+
+## RESULT main-work/first-live-rule cedf0c30
+AFFECTED RUN PASSED: base origin/main, 2 crates, head db0e16ed
+Exact mini receipt main-work_first-live-rule@cedf0c30.txt: exit 0 in 5.6 min. All 78 browser checks passed. The runner reports db0e16ed as its tested head for candidate cedf0c30. Ready for reviewer merge; queue entry retained until merged.
