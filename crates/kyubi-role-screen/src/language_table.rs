@@ -96,10 +96,14 @@ pub(crate) fn page(
     api::LanguageTermsPage::filtered(query, revision, rows)
 }
 
-pub(crate) fn packs(dictionary: Option<&Dictionary>) -> api::LanguagePacksView {
+pub(crate) fn packs(
+    dictionary: Option<&Dictionary>,
+    catalog: &crate::site_language::SiteLanguage,
+    fallback: api::LabelFallback,
+) -> api::LanguagePacksView {
     let packs = dictionary
         .into_iter()
-        .flat_map(|d| d.language_coverage())
+        .flat_map(|d| d.coverage_with_site_languages(catalog.registered()))
         .map(|(tag, groups)| api::LanguagePackSummary {
             language: tag.into(),
             coverage: groups
@@ -114,7 +118,12 @@ pub(crate) fn packs(dictionary: Option<&Dictionary>) -> api::LanguagePacksView {
             outputs: Vec::new(),
         })
         .collect();
-    api::LanguagePacksView { packs }
+    api::LanguagePacksView {
+        fallback,
+        base_language: dictionary.and_then(|d| d.base_language.clone()),
+        packs,
+        revision: catalog.revision,
+    }
 }
 
 /// Adjust the pack's precomputed counts only for concepts changed at this site.
