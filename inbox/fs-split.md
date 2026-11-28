@@ -601,3 +601,6 @@ Merged main eacdedbb. Signed typed wording now carries both directions for link 
 ## RESULT main-work/languages-operations c6b6b84b (exact mini receipt)
 AFFECTED RUN PASSED: base origin/main, 130 crates, head c6b6b84b
 The mini exited 0 in 26.7 minutes, including all 78 browser checks. Resuming the existing START for exact-language registration.
+
+## HANDOFF main-work/languages-operations (add-language request for UX)
+The language_packs response will supply revision for the displayed catalog. Use Client.reviewLanguage(revision, {operation: 'language_add', language: exactTag}), then apply the returned Context review. The new tag starts with zero accepted and zero proposed rows, including regional variants of installed languages. Coverage totals still include all registered concepts. This is the request contract for the in-progress operation; the mutation is not yet available on main.
