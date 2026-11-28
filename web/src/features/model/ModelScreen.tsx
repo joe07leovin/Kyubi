@@ -22,7 +22,7 @@ export function ModelScreen() {
   const tabs = Object.entries(m.tabs).filter(([id]) => BUILT.has(id)).map(([id, label]) => ({ id, label }));
   tabs.push({ id: 'languages', label: en.languages.title });
   return <>
-    <ScreenHeader title={m.title} actions={(tab !== 'drawings' || openedDocument === '') && waiting !== undefined && waiting > 0 ? <a href="#/site?tab=tags">{en.tags.waiting(waiting)}</a> : undefined} />
+    <ScreenHeader title={m.title} actions={tab !== 'languages' && (tab !== 'drawings' || openedDocument === '') && waiting !== undefined && waiting > 0 ? <a href="#/site?tab=tags">{en.tags.waiting(waiting)}</a> : undefined} />
     <TabPanel placement="page" label={m.sections} tabs={tabs} selected={tab} onSelect={setTab}>
       {tab === 'languages' ? <Languages /> : tab === 'schemas' ? <Schemas /> : tab === 'drawings' ? <Drawings /> : <Plant />}
     </TabPanel>

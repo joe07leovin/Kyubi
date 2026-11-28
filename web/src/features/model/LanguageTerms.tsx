@@ -41,25 +41,21 @@ export function LanguageTerms({ language, rows, busy, onReviewGroup }: {
   const t = en.languages;
   const [open, setOpen] = useState<{ language: string; id: number } | null>(null);
   const expanded = (id: number) => open?.language === language && open.id === id;
-  return <Table density="compact" caption={<span className="sr-only">{t.terms}</span>}
+  // Each confidence is a column value, never a row inside the table; accepting a whole group is one
+  // button above it (owner 2026-11-28).
+  const groups = (['sure', 'likely'] as const).map((group) => ({ group, ids: rows.filter((row) => row.group === group).map((row) => row.id) }))
+    .filter(({ ids }) => ids.length > 0);
+  return <>{onReviewGroup === undefined || groups.length === 0 ? null : <div className="language-group-actions">
+    {groups.map(({ group, ids }) => <Button key={group} className={group === 'sure' ? 'btn' : 'btn-2'} data-primary={group === 'sure' || undefined} busy={busy}
+      onClick={() => { onReviewGroup(ids); }}>{t.reviewGroup(ids.length, group)}</Button>)}
+  </div>}<Table density="compact" caption={<span className="sr-only">{t.terms}</span>}
     rows={rows} rowKey={(row) => String(row.id)}
     details={(row) => expanded(row.id) ? <TermDetail key={language + String(row.id)} language={language} id={row.id} /> : null}
-    group={{
-      of: (row) => t.groups[row.group],
-      title: (label, items) => <strong>{label} {en.count(items.length)}</strong>,
-      actions: (_label, items) => {
-        const group = items[0]?.group;
-        if (onReviewGroup === undefined || (group !== 'sure' && group !== 'likely')) { return null; }
-        return <Button className={group === 'sure' ? 'btn' : 'btn-2'} data-primary={group === 'sure' || undefined} busy={busy}
-          onClick={() => { onReviewGroup(items.map((row) => row.id)); }}>
-          {t.reviewGroup(items.length, group)}
-        </Button>;
-      },
-    }}
     columns={[
       { key: 'term', header: t.columns.term, cell: (row) => <><button type="button" className="linkish" aria-expanded={expanded(row.id)} onClick={() => { setOpen(expanded(row.id) ? null : { language, id: row.id }); }}>{row.term}</button><small className="language-term-id">{t.termId(row.kind, row.id)}</small></> },
       { key: 'wording', header: t.columns.wording, cell: (row) => row.wording },
+      { key: 'confidence', header: t.columns.confidence, cell: (row) => t.groups[row.group] },
       { key: 'evidence', header: t.columns.evidence, cell: (row) => row.evidence },
       ...(rows.some((row) => row.actions != null) ? [{ key: 'actions', header: t.columns.actions, align: 'end' as const, cell: (row: TermRow) => row.actions }] : []),
-    ]} />;
+    ]} /></>;
 }

@@ -1030,7 +1030,7 @@ export const en = {
     types: { equipment_class: 'Kind', signal_property: 'Meaning', unit: 'Unit' },
     synonyms: 'Synonyms', missingWording: (language: string) => `No wording in ${language} for this term.`,
     terms: 'Language terms', groups: { sure: 'Sure', likely: 'Likely', unknown: 'Unknown', accepted: 'Accepted', refused: 'Refused' },
-    columns: { term: 'Term', wording: 'Wording', evidence: 'Evidence', actions: 'Actions' },
+    columns: { term: 'Term', wording: 'Wording', confidence: 'Confidence', evidence: 'Evidence', actions: 'Actions' },
     reviewGroup: (count: number, group: 'sure' | 'likely') => `Accept all ${String(count)} ${group}`,
   },
   model: {
