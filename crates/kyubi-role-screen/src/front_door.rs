@@ -2376,11 +2376,9 @@ impl Ports {
             Q::Flows {} => self.flows().map(R::Flows),
             Q::Writes {} => Ok(R::Writes(self.writes(None))),
             Q::Documents { search, limit } => {
-                let mut view = self.documents.look(
-                    search.as_deref(),
-                    limit.get(),
-                    &self.filing_targets(),
-                )?;
+                let mut view =
+                    self.documents
+                        .look(search.as_deref(), limit.get(), &self.filing_targets())?;
                 meanings::name(
                     self.prepared()?.dictionary.as_ref(),
                     view.documents.iter_mut().flat_map(|d| &mut d.findings),
