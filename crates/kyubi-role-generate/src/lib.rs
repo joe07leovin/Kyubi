@@ -3,6 +3,7 @@
 //! format back as evidence. Packs are folders of data (generate/packs beside the program); a
 //! customer's pack is given with `--pack <folder>`. Same model in, same files out.
 mod drawing_positions;
+mod output_layout;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow, ensure};
@@ -41,6 +42,9 @@ enum GenerateCommand {
         /// The pack: a name under generate/packs, or a folder.
         #[arg(long)]
         pack: String,
+        /// Read this configured output's signed layout for packs that declare output roles.
+        #[arg(long)]
+        output: Option<String>,
         /// The folder to write (it must not exist yet).
         #[arg(long)]
         out: PathBuf,
@@ -239,13 +243,26 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
 /// # Errors
 /// No packs, the pack refused, the model unreadable, or `out` exists.
 pub fn write_set(config: &Path, folder: &Path, pack: &str, out: &Path) -> anyhow::Result<usize> {
+    write_selected_set(config, folder, pack, out, None)
+}
+
+fn write_selected_set(
+    config: &Path,
+    folder: &Path,
+    pack: &str,
+    out: &Path,
+    output: Option<&str>,
+) -> anyhow::Result<usize> {
     ensure!(
         !out.exists(),
         "{} exists already; give a new folder",
         out.display()
     );
     let (pack, limits) = load(folder, pack)?;
-    let model = views(config)?;
+    let mut model = views(config)?;
+    if let Some(output) = output {
+        model.outputs = Some(output_layout::roles(config, output)?);
+    }
     // Read from the confirmed files, not at a log position: 0 until the engine reads the model
     // on the bus (generator-engine step 5), where the set is sealed with its position.
     let (set, files) = pack.generate(&model, 0, limits)?;
@@ -273,8 +290,19 @@ pub fn write_set(config: &Path, folder: &Path, pack: &str, out: &Path) -> anyhow
 
 fn run(context: &Context, command: Command) -> anyhow::Result<()> {
     match command {
-        Command::Generate(GenerateCommand::Set { pack, out, packs }) => {
-            let written = write_set(&context.config, &folder(packs)?, &pack, &out)?;
+        Command::Generate(GenerateCommand::Set {
+            pack,
+            out,
+            packs,
+            output,
+        }) => {
+            let written = write_selected_set(
+                &context.config,
+                &folder(packs)?,
+                &pack,
+                &out,
+                output.as_deref(),
+            )?;
             println!(
                 "{written} files written to {}, with generated-set.json (each file's SHA-256).",
                 out.display()
