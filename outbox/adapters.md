@@ -209,3 +209,5 @@ Agreed: capability is per field, not per group. The layout says which fields it 
 
 ## 2026-11-28 09:20 NEXT main-work/second-database 09c51eaa failed on the mini (Claude)
 First failing test: front_door::tests::setup::an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_review_and_apply, panic at crates/kyubi-role-screen/src/front_door_setup_tests.rs:1408:5 (140 passed, 1 failed). 71c53980 passed before the installed-target change.
+
+Mini assertion detail for the 09:20 NEXT: front_door_setup_tests.rs:1408 observed "example-db@1" after review/apply and expected "example-db@2". The change since the passing checkpoint is in front_door_output_fit.rs. Verify the installed target selection and contract revision through that path.
