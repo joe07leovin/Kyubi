@@ -94,8 +94,16 @@ class ImportTests(unittest.TestCase):
             self.assertIn("Kyubi core vocabulary", {p["source"] for p in row["provenance"]}, name)
             self.assertEqual(
                 [p["licence"] for p in row["provenance"] if p["source"] == "Kyubi core vocabulary"], ["none"])
-            for rule in ("parent", "parts", "must_have", "can_have", "cannot_have", "draft_rules"):
-                self.assertNotIn(rule, row, name)
+            # The addition itself brings no rule: any rule on the word is a draft that names the
+            # standard it came from (a standard may have the same word, as with transmitter).
+            drafts = {(r["field"], r["target"]) for r in row.get("draft_rules", [])}
+            for rule in row.get("draft_rules", []):
+                self.assertNotEqual(rule["provenance"]["source"], "Kyubi core vocabulary", name)
+            for field in ("parent", "parts", "must_have", "can_have", "cannot_have"):
+                held = [row[field]] if field == "parent" and field in row else row.get(field, [])
+                self.assertTrue(all((field, target) in drafts for target in held), name)
+        self.assertEqual(rows["transmitter"]["description"],
+                         "An instrument that measures one quantity and sends it as a signal.")
         # A generic word says what sort of signal, not what it measures.
         self.assertTrue(rows["value"].get("generic"))
         self.assertNotIn("generic", rows["load"])
@@ -106,6 +114,29 @@ class ImportTests(unittest.TestCase):
         # current is the existing electric-current, not a second word.
         self.assertNotIn("current", rows)
         self.assertIn("electric-current", rows)
+
+    def test_a_standard_in_several_modules_is_read_from_its_own_declarations(self):
+        # A made-up standard: nothing about it is known to the importer but the policy's words
+        # for "package", "class" and "part". Its paths come from the aliases it declares.
+        config = {"packages": ["BOX", "WHOLE"], "package_name": "label", "classes": ["KIND"],
+                  "parents": "above", "parts": ["HOLDS"], "part_type": "of"}
+        files = {
+            "one": "\n".join(["R = WHOLE(label='Works')", "B = R.Base = BOX()", "B.Thing = KIND(above=[])",
+                              "B.Part = KIND(above=[B.Thing])"]).encode(),
+            "two": "\n".join(["R = WHOLE(label='Works')", "B = R.Base", "L = R.Lines = BOX()",
+                              "L.Run = KIND(above=[B.Thing, Other.Thing])", "L.Run.Ends = HOLDS(of=B.Part)",
+                              "L.Run.Size = HOLDS(of=Sizes.Length)"]).encode(),
+            "bad": "\n".join(["import os", "os.system('x')", "B = R.Base = BOX()"]).encode(),
+        }
+        with patch.object(imp, "fetch", lambda entry: files[entry]), patch.dict(imp.SOURCES, {k: k for k in files}):
+            one, _ = imp.syntax_model("one", config)
+            two, parts = imp.syntax_model("two", config)
+            # The upstream text is never executed.
+            self.assertEqual(imp.syntax_model("bad", config), ({}, []))
+        self.assertEqual(one, {"Works.Base.Thing": [], "Works.Base.Part": ["Works.Base.Thing"]})
+        # A parent in another module is named by that module's path; an unknown one is left out.
+        self.assertEqual(two, {"Works.Lines.Run": ["Works.Base.Thing"]})
+        self.assertEqual(parts, [("Works.Lines.Run", "Works.Base.Part", "Works.Lines.Run.Ends")])
 
     def test_changed_or_excessive_download_refused(self):
         data = b"verified release"

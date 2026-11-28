@@ -163,6 +163,7 @@ id = 113
 name = "chamber"
 description = "Chamber"
 id = 22
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "chamber-owner"
@@ -220,6 +221,7 @@ advisory.parts = ["gear-box"]
 name = "gear-box"
 description = "GearBox"
 id = 65
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "process-equipment"
@@ -231,11 +233,13 @@ advisory.parts = ["drying-chamber", "motor-as-component", "mount", "spray-nozzle
 name = "agitator-rotor"
 description = "AgitatorRotor"
 id = 4
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "column-internals-arrangement"
 description = "ColumnInternalsArrangement"
 id = 25
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "column-packings-arrangement"
@@ -247,6 +251,7 @@ advisory.parent = "column-internals-arrangement"
 name = "column-section"
 description = "ColumnSection"
 id = 27
+advisory.parent = "conceptual-object"
 advisory.parts = ["column-internals-arrangement"]
 
 [[equipment_classes]]
@@ -270,26 +275,31 @@ advisory.parent = "column-section"
 name = "displacer"
 description = "Displacer"
 id = 44
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "filter-unit"
 description = "FilterUnit"
 id = 57
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "heat-exchanger-rotor"
 description = "HeatExchangerRotor"
 id = 70
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "impeller"
 description = "Impeller"
 id = 73
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "mixing-element-assembly"
 description = "MixingElementAssembly"
 id = 83
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "mount"
@@ -300,6 +310,7 @@ id = 87
 name = "tube-bundle"
 description = "TubeBundle"
 id = 141
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "pressure-vessel"
@@ -573,6 +584,7 @@ advisory.parent = "process-equipment"
 name = "spray-nozzle"
 description = "SprayNozzle"
 id = 124
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "blower"
@@ -614,6 +626,7 @@ advisory.parent = "fan"
 name = "screw"
 description = "Screw"
 id = 112
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "extruder"
@@ -644,6 +657,7 @@ advisory.parent = "process-equipment"
 name = "briquetting-roller"
 description = "BriquettingRoller"
 id = 16
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "rotating-pressure-agglomerator"
@@ -662,6 +676,7 @@ advisory.parent = "agglomerator"
 name = "pelletizer-disc"
 description = "PelletizerDisc"
 id = 91
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "rotating-growth-agglomerator"
@@ -687,6 +702,7 @@ advisory.parts = ["crusher-element"]
 name = "crusher-element"
 description = "CrusherElement"
 id = 39
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "grinder"
@@ -699,11 +715,13 @@ advisory.parts = ["grinding-element"]
 name = "grinding-element"
 description = "GrindingElement"
 id = 68
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "filtering-centrifuge-drum"
 description = "FilteringCentrifugeDrum"
 id = 59
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "filtering-centrifuge"
@@ -723,11 +741,13 @@ advisory.parts = ["sedimental-centrifuge-drum"]
 name = "sedimental-centrifuge-drum"
 description = "SedimentalCentrifugeDrum"
 id = 116
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "drying-chamber"
 description = "DryingChamber"
 id = 47
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "dryer"
@@ -787,6 +807,7 @@ advisory.parent = "process-equipment"
 name = "cooling-tower-rotor"
 description = "CoolingTowerRotor"
 id = 37
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "dry-cooling-tower"
@@ -810,6 +831,7 @@ advisory.parent = "cooling-tower"
 name = "sieve-element"
 description = "SieveElement"
 id = 120
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "sieve"
@@ -942,6 +964,7 @@ advisory.parent = "turbine"
 name = "vent"
 description = "Vent"
 id = 145
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "equipment-vent"
@@ -950,15 +973,774 @@ id = 52
 advisory.parent = "vent"
 
 [[equipment_classes]]
-name = "machinery-equipment"
-description = "IMachineryEquipmentType"
-id = 79
-advisory.can_have = ["equipment-life"]
+name = "piping-component"
+description = "PipingComponent"
+id = 356
+
+[[equipment_classes]]
+name = "operated-valve"
+description = "OperatedValve"
+id = 341
+advisory.parent = "piping-component"
+
+[[equipment_classes]]
+name = "angle-ball-valve"
+description = "AngleBallValve"
+id = 291
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "angle-globe-valve"
+description = "AngleGlobeValve"
+id = 292
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "angle-plug-valve"
+description = "AnglePlugValve"
+id = 293
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "angle-valve"
+description = "AngleValve"
+id = 294
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "ball-valve"
+description = "BallValve"
+id = 295
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "butterfly-valve"
+description = "ButterflyValve"
+id = 298
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "gate-valve"
+description = "GateValve"
+id = 322
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "globe-valve"
+description = "GlobeValve"
+id = 324
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "needle-valve"
+description = "NeedleValve"
+id = 338
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "plug-valve"
+description = "PlugValve"
+id = 375
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "straightway-valve"
+description = "StraightwayValve"
+id = 407
+advisory.parent = "operated-valve"
+
+[[equipment_classes]]
+name = "check-valve"
+description = "CheckValve"
+id = 299
+advisory.parent = "piping-component"
+
+[[equipment_classes]]
+name = "globe-check-valve"
+description = "GlobeCheckValve"
+id = 323
+advisory.parent = "check-valve"
+
+[[equipment_classes]]
+name = "swing-check-valve"
+description = "SwingCheckValve"
+id = 409
+advisory.parent = "check-valve"
+
+[[equipment_classes]]
+name = "safety-valve-or-fitting"
+description = "SafetyValveOrFitting"
+id = 389
+advisory.parent = "piping-component"
+
+[[equipment_classes]]
+name = "breather-valve"
+description = "BreatherValve"
+id = 297
+advisory.parent = "safety-valve-or-fitting"
+
+[[equipment_classes]]
+name = "flame-arrestor"
+description = "FlameArrestor"
+id = 311
+advisory.parent = "safety-valve-or-fitting"
+
+[[equipment_classes]]
+name = "rupture-disc"
+description = "RuptureDisc"
+id = 388
+advisory.parent = "safety-valve-or-fitting"
+
+[[equipment_classes]]
+name = "spring-loaded-angle-globe-safety-valve"
+description = "SpringLoadedAngleGlobeSafetyValve"
+id = 404
+advisory.parent = "safety-valve-or-fitting"
+
+[[equipment_classes]]
+name = "spring-loaded-globe-safety-valve"
+description = "SpringLoadedGlobeSafetyValve"
+id = 405
+advisory.parent = "safety-valve-or-fitting"
+
+[[equipment_classes]]
+name = "pipe-fitting"
+description = "PipeFitting"
+id = 347
+advisory.parent = "piping-component"
+
+[[equipment_classes]]
+name = "blind-flange"
+description = "BlindFlange"
+id = 296
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "clamped-flange-coupling"
+description = "ClampedFlangeCoupling"
+id = 300
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "compensator"
+description = "Compensator"
+id = 301
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "conical-strainer"
+description = "ConicalStrainer"
+id = 304
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "flange"
+description = "Flange"
+id = 312
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "flanged-connection"
+description = "FlangedConnection"
+id = 313
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "funnel"
+description = "Funnel"
+id = 321
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "hose"
+description = "Hose"
+id = 325
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "illuminated-sight-glass"
+description = "IlluminatedSightGlass"
+id = 326
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "in-line-mixer"
+description = "InLineMixer"
+id = 327
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "line-blind"
+description = "LineBlind"
+id = 333
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "penetration"
+description = "Penetration"
+id = 343
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "pipe-coupling"
+description = "PipeCoupling"
+id = 346
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "pipe-flange-spacer"
+description = "PipeFlangeSpacer"
+id = 348
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "pipe-flange-spade"
+description = "PipeFlangeSpade"
+id = 349
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "pipe-reducer"
+description = "PipeReducer"
+id = 354
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "pipe-tee"
+description = "PipeTee"
+id = 355
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "restriction-orifice"
+description = "RestrictionOrifice"
+id = 386
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "sensorwell"
+description = "Sensorwell"
+id = 391
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "sight-glass"
+description = "SightGlass"
+id = 393
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "silencer"
+description = "Silencer"
+id = 402
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "steam-trap"
+description = "SteamTrap"
+id = 406
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "strainer"
+description = "Strainer"
+id = 408
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "vent-line"
+description = "VentLine"
+id = 414
+advisory.parent = "pipe-fitting"
+
+[[equipment_classes]]
+name = "inline-measuring-element"
+description = "InlineMeasuringElement"
+id = 330
+advisory.parent = "piping-component"
+
+[[equipment_classes]]
+name = "electromagnetic-flow-meter"
+description = "ElectromagneticFlowMeter"
+id = 307
+advisory.parent = "inline-measuring-element"
+
+[[equipment_classes]]
+name = "flow-measuring-element"
+description = "FlowMeasuringElement"
+id = 317
+advisory.parent = "inline-measuring-element"
+
+[[equipment_classes]]
+name = "flow-nozzle"
+description = "FlowNozzle"
+id = 318
+advisory.parent = "inline-measuring-element"
+
+[[equipment_classes]]
+name = "mass-flow-measuring-element"
+description = "MassFlowMeasuringElement"
+id = 334
+advisory.parent = "inline-measuring-element"
+
+[[equipment_classes]]
+name = "positive-displacement-flow-meter"
+description = "PositiveDisplacementFlowMeter"
+id = 377
+advisory.parent = "inline-measuring-element"
+
+[[equipment_classes]]
+name = "turbine-flow-meter"
+description = "TurbineFlowMeter"
+id = 412
+advisory.parent = "inline-measuring-element"
+
+[[equipment_classes]]
+name = "variable-area-flow-meter"
+description = "VariableAreaFlowMeter"
+id = 413
+advisory.parent = "inline-measuring-element"
+
+[[equipment_classes]]
+name = "venturi-tube"
+description = "VenturiTube"
+id = 415
+advisory.parent = "inline-measuring-element"
+
+[[equipment_classes]]
+name = "volume-flow-measuring-element"
+description = "VolumeFlowMeasuringElement"
+id = 416
+advisory.parent = "inline-measuring-element"
+
+[[equipment_classes]]
+name = "pipe-off-page-connector"
+description = "PipeOffPageConnector"
+id = 350
+advisory.parts = ["pipe-off-page-connector-reference"]
+
+[[equipment_classes]]
+name = "pipe-off-page-connector-reference"
+description = "PipeOffPageConnectorReference"
+id = 352
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "pipe-off-page-connector-reference-by-number"
+description = "PipeOffPageConnectorReferenceByNumber"
+id = 353
+advisory.parent = "pipe-off-page-connector-reference"
+
+[[equipment_classes]]
+name = "pipe-off-page-connector-object-reference"
+description = "PipeOffPageConnectorObjectReference"
+id = 351
+advisory.parent = "pipe-off-page-connector-reference"
+
+[[equipment_classes]]
+name = "flow-in-pipe-off-page-connector"
+description = "FlowInPipeOffPageConnector"
+id = 315
+
+[[equipment_classes]]
+name = "flow-out-pipe-off-page-connector"
+description = "FlowOutPipeOffPageConnector"
+id = 319
+
+[[equipment_classes]]
+name = "property-break"
+description = "PropertyBreak"
+id = 384
+
+[[equipment_classes]]
+name = "piping-node"
+description = "PipingNode"
+id = 361
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "piping-node-owner"
+description = "PipingNodeOwner"
+id = 362
+advisory.parts = ["piping-node"]
+
+[[equipment_classes]]
+name = "piping-source-item"
+description = "PipingSourceItem"
+id = 363
+
+[[equipment_classes]]
+name = "piping-target-item"
+description = "PipingTargetItem"
+id = 364
+
+[[equipment_classes]]
+name = "piping-connection"
+description = "PipingConnection"
+id = 357
+
+[[equipment_classes]]
+name = "direct-piping-connection"
+description = "DirectPipingConnection"
+id = 306
+advisory.parent = "piping-connection"
+
+[[equipment_classes]]
+name = "pipe"
+description = "Pipe"
+id = 345
+advisory.parent = "piping-connection"
+
+[[equipment_classes]]
+name = "piping-network-segment-item"
+description = "PipingNetworkSegmentItem"
+id = 359
+
+[[equipment_classes]]
+name = "piping-network-segment"
+description = "PipingNetworkSegment"
+id = 358
+advisory.parts = ["piping-network-segment-item", "piping-connection"]
+
+[[equipment_classes]]
+name = "piping-network-system"
+description = "PipingNetworkSystem"
+id = 360
+advisory.parts = ["piping-network-segment"]
+
+[[equipment_classes]]
+name = "measuring-element"
+description = "MeasuringElement"
+id = 335
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "inline-measuring-element-reference"
+description = "InlineMeasuringElementReference"
+id = 331
+advisory.parent = "measuring-element"
+
+[[equipment_classes]]
+name = "offline-measuring-element"
+description = "OfflineMeasuringElement"
+id = 340
+advisory.parent = "measuring-element"
+
+[[equipment_classes]]
+name = "sensorwell-reference"
+description = "SensorwellReference"
+id = 392
+advisory.parent = "conceptual-object"
 
 [[equipment_classes]]
 name = "transmitter"
 description = "An instrument that measures one quantity and sends it as a signal."
 id = 138
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "measuring-system"
+description = "MeasuringSystem"
+id = 337
+advisory.parts = ["measuring-element", "transmitter", "sensorwell-reference"]
+
+[[equipment_classes]]
+name = "flow-detector"
+description = "FlowDetector"
+id = 314
+advisory.parent = "measuring-system"
+
+[[equipment_classes]]
+name = "controlled-actuator"
+description = "ControlledActuator"
+id = 305
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "operated-valve-reference"
+description = "OperatedValveReference"
+id = 342
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "positioner"
+description = "Positioner"
+id = 376
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "actuating-electrical-system"
+description = "ActuatingElectricalSystem"
+id = 288
+advisory.parts = ["electronic-frequency-converter"]
+
+[[equipment_classes]]
+name = "electronic-frequency-converter"
+description = "ElectronicFrequencyConverter"
+id = 308
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "actuating-system"
+description = "ActuatingSystem"
+id = 290
+advisory.parts = ["controlled-actuator", "operated-valve-reference", "positioner"]
+
+[[equipment_classes]]
+name = "process-signal-generating-function"
+description = "ProcessSignalGeneratingFunction"
+id = 383
+advisory.parent = "signal-conveying-function-source"
+
+[[equipment_classes]]
+name = "sensing-location"
+description = "SensingLocation"
+id = 390
+
+[[equipment_classes]]
+name = "actuating-electrical-function"
+description = "ActuatingElectricalFunction"
+id = 286
+advisory.parent = "signal-conveying-function-target"
+
+[[equipment_classes]]
+name = "actuating-electrical-location"
+description = "ActuatingElectricalLocation"
+id = 287
+
+[[equipment_classes]]
+name = "actuating-function"
+description = "ActuatingFunction"
+id = 289
+
+[[equipment_classes]]
+name = "signal-conveying-function"
+description = "SignalConveyingFunction"
+id = 394
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "signal-line-function"
+description = "SignalLineFunction"
+id = 397
+advisory.parent = "signal-conveying-function"
+
+[[equipment_classes]]
+name = "measuring-line-function"
+description = "MeasuringLineFunction"
+id = 336
+advisory.parent = "signal-conveying-function"
+
+[[equipment_classes]]
+name = "process-instrumentation-function"
+description = "ProcessInstrumentationFunction"
+id = 379
+advisory.parts = ["actuating-function", "actuating-electrical-function", "process-signal-generating-function", "signal-conveying-function", "signal-off-page-connector"]
+
+[[equipment_classes]]
+name = "signal-conveying-function-source"
+description = "SignalConveyingFunctionSource"
+id = 395
+
+[[equipment_classes]]
+name = "signal-conveying-function-target"
+description = "SignalConveyingFunctionTarget"
+id = 396
+
+[[equipment_classes]]
+name = "signal-off-page-connector"
+description = "SignalOffPageConnector"
+id = 398
+advisory.parent = "conceptual-object"
+advisory.parts = ["signal-off-page-connector-reference"]
+
+[[equipment_classes]]
+name = "signal-off-page-connector-reference"
+description = "SignalOffPageConnectorReference"
+id = 400
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "signal-off-page-connector-reference-by-number"
+description = "SignalOffPageConnectorReferenceByNumber"
+id = 401
+advisory.parent = "signal-off-page-connector-reference"
+
+[[equipment_classes]]
+name = "signal-off-page-connector-object-reference"
+description = "SignalOffPageConnectorObjectReference"
+id = 399
+advisory.parent = "signal-off-page-connector-reference"
+
+[[equipment_classes]]
+name = "flow-out-signal-off-page-connector"
+description = "FlowOutSignalOffPageConnector"
+id = 320
+
+[[equipment_classes]]
+name = "flow-in-signal-off-page-connector"
+description = "FlowInSignalOffPageConnector"
+id = 316
+
+[[equipment_classes]]
+name = "process-control-function"
+description = "ProcessControlFunction"
+id = 378
+advisory.parent = "process-instrumentation-function"
+
+[[equipment_classes]]
+name = "process-safety-function"
+description = "ProcessSafetyFunction"
+id = 382
+advisory.parent = "process-instrumentation-function"
+
+[[equipment_classes]]
+name = "instrumentation-loop-function"
+description = "InstrumentationLoopFunction"
+id = 332
+
+[[equipment_classes]]
+name = "plant-structure-item"
+description = "PlantStructureItem"
+id = 370
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "plant-area"
+description = "PlantArea"
+id = 365
+advisory.parent = "plant-structure-item"
+
+[[equipment_classes]]
+name = "plant-area-located-structure"
+description = "PlantAreaLocatedStructure"
+id = 366
+
+[[equipment_classes]]
+name = "plant-system"
+description = "PlantSystem"
+id = 371
+advisory.parent = "plant-structure-item"
+
+[[equipment_classes]]
+name = "plant-system-located-structure"
+description = "PlantSystemLocatedStructure"
+id = 372
+
+[[equipment_classes]]
+name = "plant-train"
+description = "PlantTrain"
+id = 373
+advisory.parent = "plant-structure-item"
+
+[[equipment_classes]]
+name = "plant-train-located-structure"
+description = "PlantTrainLocatedStructure"
+id = 374
+
+[[equipment_classes]]
+name = "enterprise"
+description = "Enterprise"
+id = 310
+
+[[equipment_classes]]
+name = "site"
+description = "Site"
+id = 403
+
+[[equipment_classes]]
+name = "industrial-complex"
+description = "IndustrialComplex"
+id = 328
+
+[[equipment_classes]]
+name = "industrial-complex-parent-structure"
+description = "IndustrialComplexParentStructure"
+id = 329
+
+[[equipment_classes]]
+name = "process-plant"
+description = "ProcessPlant"
+id = 380
+
+[[equipment_classes]]
+name = "process-plant-parent-structure"
+description = "ProcessPlantParentStructure"
+id = 381
+
+[[equipment_classes]]
+name = "plant-section"
+description = "PlantSection"
+id = 368
+
+[[equipment_classes]]
+name = "plant-section-parent-structure"
+description = "PlantSectionParentStructure"
+id = 369
+
+[[equipment_classes]]
+name = "technical-item"
+description = "TechnicalItem"
+id = 410
+
+[[equipment_classes]]
+name = "technical-item-parent-structure"
+description = "TechnicalItemParentStructure"
+id = 411
+
+[[equipment_classes]]
+name = "plant-model"
+description = "PlantModel"
+id = 367
+advisory.parent = "conceptual-model"
+advisory.parts = ["actuating-electrical-system", "actuating-system", "instrumentation-loop-function", "measuring-system", "piping-network-system", "plant-structure-item", "process-instrumentation-function", "tagged-plant-item"]
+
+[[equipment_classes]]
+name = "engineering-model"
+description = "EngineeringModel"
+id = 309
+advisory.parts = ["conceptual-model"]
+
+[[equipment_classes]]
+name = "conceptual-model"
+description = "ConceptualModel"
+id = 302
+advisory.parent = "conceptual-object"
+advisory.parts = ["note", "role"]
+
+[[equipment_classes]]
+name = "conceptual-object"
+description = "ConceptualObject"
+id = 303
+advisory.parts = ["persistent-identifier"]
+
+[[equipment_classes]]
+name = "note"
+description = "Note"
+id = 339
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "persistent-identifier"
+description = "PersistentIdentifier"
+id = 344
+
+[[equipment_classes]]
+name = "qualified-value"
+description = "QualifiedValue"
+id = 385
+advisory.parent = "conceptual-object"
+
+[[equipment_classes]]
+name = "role"
+description = "Role"
+id = 387
+
+[[equipment_classes]]
+name = "machinery-equipment"
+description = "IMachineryEquipmentType"
+id = 79
+advisory.can_have = ["equipment-life"]
 
 [[equipment_classes]]
 name = "controller"

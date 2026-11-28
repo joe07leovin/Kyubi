@@ -146,40 +146,94 @@ class Seed:
         return self.doc
 
 
-def member(node):
-    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "PROCESS_EQUIPMENT":
-        return node.attr
-    return None
+def dotted(node):
+    """`Plant.Piping` as written in the model, or None for anything else."""
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    return ".".join(reversed([*parts, node.id]))
 
 
-def dexpi(seed):
-    # Read the model as syntax. No upstream statement is executed.
-    model = ast.parse(fetch(SOURCES["dexpi"]).decode("utf-8-sig"))
+def syntax_model(key, config):
+    """One module of a standard published as declarations in program syntax. It is read as
+    syntax only: no upstream statement is executed. Which names are packages, classes and
+    part properties is the policy's data; the dotted path of every class is the standard's
+    own, taken from the aliases the module itself declares (`PIPING = Plant.Piping`)."""
+    model = ast.parse(fetch(SOURCES[key]).decode("utf-8-sig"))
     require(len(model.body) <= LIMIT["entries"], "model exceeds declaration limit")
-    links = []
+    aliases = {}
+    classes = {}
+    parts = []
+
+    def path(node):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in aliases:
+            return aliases[node.value.id] + "." + node.attr
+        return None
+
     for stmt in model.body:
-        if not isinstance(stmt, ast.Assign) or not isinstance(stmt.value, ast.Call):
+        if not isinstance(stmt, ast.Assign):
+            continue
+        call = stmt.value if isinstance(stmt.value, ast.Call) else None
+        kind = getattr(call.func, "id", None) if call else None
+        names = [t.id for t in stmt.targets if isinstance(t, ast.Name)]
+        if names and (kind in config["packages"] or isinstance(stmt.value, ast.Attribute)):
+            # `ALIAS = Root.Package`, `ALIAS = Root.Package = PACKAGE()` or `Root = MODEL(...)`.
+            written = [dotted(t) for t in stmt.targets if isinstance(t, ast.Attribute)]
+            if isinstance(stmt.value, ast.Attribute):
+                written.append(dotted(stmt.value))
+            # A path starts at a root the module named earlier (`R = MODEL(name='Plant')`).
+            written = [".".join([aliases.get(w.split(".")[0], w.split(".")[0]), *w.split(".")[1:]]) for w in written if w]
+            given = next((k.value.value for k in call.keywords if k.arg == config["package_name"]
+                          and isinstance(k.value, ast.Constant) and isinstance(k.value.value, str)), None) if call else None
+            for name in names:
+                aliases[name] = next((w for w in written if w), given or name)
             continue
         target = stmt.targets[0]
-        call = stmt.value
-        kind = getattr(call.func, "id", None)
-        args = {k.arg: k.value for k in call.keywords}
-        name = member(target)
-        if name and kind in ("ABSTRACT_CLASS", "CONCRETE_CLASS"):
-            origin = identity("dexpi", "Plant.ProcessEquipment." + name)
-            seed.term("equipment_classes", slug(name), name, origin)
-            parents = [member(p) for p in getattr(args.get("superTypes"), "elts", []) if member(p)]
-            if len(parents) == 1:
-                links.append((slug(name), "parent", slug(parents[0]), origin))
-            elif len(parents) > 1:
-                seed.conflicts.append(f"{name}: omitted multiple local parents {', '.join(parents)}")
-        elif kind == "COMPOSITION_PROPERTY" and isinstance(target, ast.Attribute):
-            owner, part = member(target.value), member(args.get("type"))
+        args = {k.arg: k.value for k in call.keywords} if call else {}
+        if kind in config["classes"] and path(target):
+            supers = [path(p) for p in getattr(args.get(config["parents"]), "elts", [])]
+            classes[path(target)] = [p for p in supers if p]
+        elif kind in config["parts"] and isinstance(target, ast.Attribute):
+            owner, part = path(target.value), path(args.get(config["part_type"]))
             if owner and part:
-                links.append((slug(owner), "parts", slug(part), identity("dexpi", f"Plant.ProcessEquipment.{owner}.{target.attr}")))
-    for owner, field, target, origin in links:
-        require(target in seed.groups["equipment_classes"], "unknown local class " + target)
-        seed.rule(owner, field, target, origin)
+                parts.append((owner, part, owner + "." + target.attr))
+    return classes, parts
+
+
+def syntax_models(seed):
+    """Every standard the policy lists as a syntax model, each from as many pinned modules as
+    its publisher split it into. A class's parent is its one parent inside its own module, or,
+    when it has none there, its one parent in the standard's other modules; more than one is
+    left for a person and listed."""
+    for config in POLICY["syntax_models"]:
+        classes, parts, source = {}, [], {}
+        for key in config["sources"]:
+            found, links = syntax_model(key, config)
+            for name in found:
+                require(name not in classes, "class declared twice: " + name)
+                source[name] = key
+            classes.update(found)
+            parts.extend((key, *link) for link in links)
+        local = lambda name: name.rsplit(".", 1)[-1]
+        package = lambda name: name.rsplit(".", 1)[0]
+        slugs = {}
+        for name in classes:
+            require(slugs.setdefault(slug(local(name)), name) == name, "two classes share a name: " + local(name))
+            seed.term(config["group"], slug(local(name)), local(name), identity(source[name], name))
+        for name, supers in classes.items():
+            known = [p for p in supers if p in classes]
+            near = [p for p in known if package(p) == package(name)]
+            chosen = near if near else known
+            if len(chosen) == 1:
+                seed.rule(slug(local(name)), "parent", slug(local(chosen[0])), identity(source[name], name))
+            elif len(chosen) > 1:
+                seed.conflicts.append(f"{local(name)}: omitted multiple local parents {', '.join(local(p) for p in chosen)}")
+        for key, owner, part, where in parts:
+            if owner in classes and part in classes:
+                seed.rule(slug(local(owner)), "parts", slug(local(part)), identity(key, where))
 
 
 def nodeset(seed, key):
@@ -301,6 +355,8 @@ def additions(seed):
             origin = dict(source=word(hand["source"]), source_id=group + "/" + name,
                           version=word(hand["version"]), licence=word(hand["licence"]))
             term = seed.term(group, name, row["description"], origin)
+            # Kyubi's own sentence describes its word, also where a standard has the same word.
+            term["description"] = word(row["description"])
             if row.get("generic"):
                 require(group == "signal_properties", "only a measure can be generic")
                 term["generic"] = True
@@ -318,7 +374,7 @@ def additions(seed):
 
 def collect():
     seed = Seed()
-    dexpi(seed)
+    syntax_models(seed)
     for key in POLICY["models"]:
         nodeset(seed, key)
     qudt(seed)
@@ -493,10 +549,50 @@ def outputs():
     return files
 
 
+def allocate():
+    """Give every new entry the next free permanent number of its dictionary's block and write
+    it into the registry beside the others. A number already given is never touched."""
+    seed = collect()
+    seed.finish()
+    path = ROOT / "ontology/id-ranges.toml"
+    text = path.read_text(encoding="utf8")
+    registry = tomllib.loads(text)
+    pack = next(p for p in registry["packs"] if p["dictionary"] == seed.doc["id"])
+    taken = {n for names in pack["entries"].values() for n in names.values()}
+    taken |= {r["id"] for r in pack.get("retired", [])}
+    lines = text.split("\n")
+    start = next(i for i, line in enumerate(lines) if line.strip() == "dictionary = " + json.dumps(pack["dictionary"]))
+    added = 0
+    for group, rows in seed.groups.items():
+        missing = sorted(set(rows) - set(pack["entries"].get(group, {})))
+        if not missing:
+            continue
+        head = next(i for i in range(start, len(lines)) if lines[i].strip() == f"[packs.entries.{group}]")
+        end = next((i for i in range(head + 1, len(lines)) if lines[i].startswith("[")), len(lines))
+        while end > head + 1 and not lines[end - 1].strip():
+            end -= 1
+        fresh = []
+        number = pack["first"]
+        for name in missing:
+            while number in taken:
+                number += 1
+            require(number <= pack["last"], "the dictionary's ID block is full")
+            taken.add(number)
+            fresh.append(f"{json.dumps(name)} = {number}")
+        lines[end:end] = fresh
+        added += len(fresh)
+    atomic(path, "\n".join(lines).encode("utf8"))
+    print("allocated", added)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare both generated files without writing")
+    parser.add_argument("--allocate", action="store_true", help="give new entries their permanent numbers in ontology/id-ranges.toml, then stop")
     args = parser.parse_args()
+    if args.allocate:
+        allocate()
+        raise SystemExit(0)
     for filename, content in outputs().items():
         path = ROOT / filename
         data = content.encode()
