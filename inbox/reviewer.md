@@ -721,3 +721,7 @@ Exact mini pass on ec71a186, 76 crates and 78 browser cases. Verified dictionary
 ## START review Languages pack list 8ae6f4c4
 ## COMPLETE main-work/languages-screen merged at f5b3cb76
 Merge tree matches exact passing mini head 8ae6f4c4. Reviewed six changed files, no manifest changes. Pack list and coverage use engine data. Verified both selection and missing-region tests ran, plus 78 browser cases. Cleared branch from the queue.
+
+## START verify advisory policy closure at 6da5eef0
+## COMPLETE advisory changes reviewed; current-main recheck pending
+Verified exact passing receipt, 130-crate checks and check-accounting execution. Reviewed the three dated upstream exceptions and graph guard. Manifests unchanged from e7db772b review. Mini tested against ae96882a, and merging onto current main f5b3cb76 produces a different tree. NEXT in outbox/audit.md; queue retained.
