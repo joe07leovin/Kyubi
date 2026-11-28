@@ -496,3 +496,10 @@ Evidence: web/src/api/client.ts (tagPattern, sourceContracts, outputContracts), 
 
 ## COMPLETE coordination — Model Languages contract inventory
 Answered the UX question above. Shared operation implementation remains with fs-split.
+
+## COMPLETE main-work/language-packs 739c86f9 (English file mini receipt)
+AFFECTED RUN PASSED: base origin/main, 73 crates, head dc5a9afb
+The mini recorded exit 0 for 739c86f9 with two other branches in train-20261127-233052. Merged at 3b28a411.
+
+## COMPLETE main-work/language-packs 381dfcad (base-language loader)
+Queued on the mini after merging origin/main. The shipped core dictionary reads all English synonyms from the declared language file. Standalone older dictionaries and projected site dictionaries still resolve inline aliases. Windows formatting, Clippy, kyubi-context library and integration tests, CLI and generator fixtures, and architecture tests passed before the final main merge. Eleven importer checks and four sector-pack checks passed. Language selection, proposal review and glossary workflows remain open.
