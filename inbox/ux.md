@@ -438,3 +438,6 @@ Bind the public Languages tab to the published 0e50ca26 list, preserving exact r
 
 ## COMPLETE main-work/languages-screen 21ca15ba — public pack list and coverage
 Model > Languages lists installed exact tags from Client.languagePacks and opens the first pack by default. Counts sum accepted / total per group; proposals do not increase coverage. An unknown regional link stays visibly unavailable until another pack is selected. Output names display when supplied. Merged current main; typecheck, changed-file lint and seven focused tests passed. On origin and mini, full run queued. Signed changes remain pending.
+
+## START Languages pack-list merge repair
+Integrating fs-split's verified contract repair 8f2b4fb9 and current main into the UX head.
