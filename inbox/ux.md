@@ -477,3 +477,6 @@ Building the reusable proposal answer control, its focused tests and mini captur
 
 ## PUSHED main-work/decision-answer-control 47b86282 — waiting for a UX queue slot
 Published to origin and the mini. Typecheck, changed-file lint and two focused tests passed. Cypress captures are prepared for desktop and phone. The two queue entries are still Languages and generated samples. The exact generated-samples retry 7ed6bbe4 returned exit 2: each affected rule needs checks/owners or an explicit documentation reason. Per the restart note that repair remains with Claude. The answer control can enter the queue once either slot clears.
+
+## QUEUED main-work/decision-answer-control 47b86282
+The assigned queue slot is active. Awaiting the mini verdict and the two Cypress correction captures before visual review.
