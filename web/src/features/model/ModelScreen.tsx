@@ -5,6 +5,7 @@ import { TabPanel } from '../../components/TabPanel';
 import { useWaitingTagCount } from '../../app/decisions';
 import { en } from '../../strings/en';
 import { Drawings } from './Drawings';
+import { Languages } from './Languages';
 import { Plant } from './Plant';
 import { Schemas } from './Schemas';
 
@@ -19,10 +20,11 @@ export function ModelScreen() {
     if (tab === 'naming') { window.location.replace('#/site?tab=tags'); }
   }, [tab]);
   const tabs = Object.entries(m.tabs).filter(([id]) => BUILT.has(id)).map(([id, label]) => ({ id, label }));
+  tabs.push({ id: 'languages', label: en.languages.title });
   return <>
-    <ScreenHeader title={m.title} actions={(tab !== 'drawings' || openedDocument === '') && waiting !== undefined && waiting > 0 ? <a href="#/site?tab=tags">{en.tags.waiting(waiting)}</a> : undefined} />
+    <ScreenHeader title={m.title} actions={tab !== 'languages' && (tab !== 'drawings' || openedDocument === '') && waiting !== undefined && waiting > 0 ? <a href="#/site?tab=tags">{en.tags.waiting(waiting)}</a> : undefined} />
     <TabPanel placement="page" label={m.sections} tabs={tabs} selected={tab} onSelect={setTab}>
-      {tab === 'schemas' ? <Schemas /> : tab === 'drawings' ? <Drawings /> : <Plant />}
+      {tab === 'languages' ? <Languages /> : tab === 'schemas' ? <Schemas /> : tab === 'drawings' ? <Drawings /> : <Plant />}
     </TabPanel>
   </>;
 }

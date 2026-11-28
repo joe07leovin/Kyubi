@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
+import type { LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -47,7 +47,7 @@ import type { LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelC
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  FlowsView, DocumentsView, DocumentFileView, FoldedFindingView, ProgramMachineView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DrawingMatchView, DocumentFileView, FoldedFindingView, ProgramMachineView, MachineKindProposalsView, KindProposalView, KindScoreView, KindRuleProposalView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -498,7 +498,20 @@ const documentView = object<DocumentView>({
   digest: text,
 });
 
+const drawingMatches = list(object<DrawingMatchView>({ version: text, resolved: count, total: count, unresolved: list(nullable(text)) }));
+const kindScoreView = object<KindScoreView>({ kind: text, percent: count, reasons: list(text) });
+export const machineKindProposalsView = object<MachineKindProposalsView>({
+  items: list(object<KindProposalView>({ machine: plantNode, now: nullable(text), best: nullable(kindScoreView), runner_up: nullable(kindScoreView), won_by: nullable(text), overruled: list(text), would_decide: nullable(text) })),
+  total: count,
+  undecided: count,
+  rules: (value, path) => (value === undefined ? [] : list(object<KindRuleProposalView>({ contains: text, kind: text, from: list(text) }))(value, path)),
+  view: text,
+  digest: text,
+});
+
 export const documentFileView = object<DocumentFileView>({
+  drawing_matches: (value, path) => value === undefined ? [] : drawingMatches(value, path),
+  more_drawings: (value, path) => value === undefined ? 0 : count(value, path),
   document: documentView,
   reader: text,
   machines: list(object<ProgramMachineView>({ instance: text, fb_type: text, place: text, line: count, machine: nullable(plantNode), tags: list(text), explained: count, tags_total: count })),
@@ -839,6 +852,13 @@ export const sourceContractsView = object<SourceContractsView>({
   })),
 });
 const languageGroup = oneOf<LanguageReviewRow['group']>(['equipment_class', 'signal_property', 'unit']);
+export const languagePacksView = object<LanguagePacksView>({
+  packs: list(object<LanguagePackSummary>({
+    language: text, outputs: list(text), coverage: list(object<LanguagePackSummary['coverage'][number]>({
+      group: languageGroup, total: count, accepted: count, proposed: count,
+    })),
+  })),
+});
 const languageWording = object<NonNullable<LanguageTermView['wording']>>({
   group: languageGroup, label: text, synonyms: list(text), base: flag,
   provenance: list(object<NonNullable<LanguageTermView['wording']>['provenance'][number]>({

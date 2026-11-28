@@ -945,6 +945,7 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 /* One line per decision as in v27: the name, then its address quiet and small beside it. */
 .decision-what + .mono { margin-left: var(--space-2); font: var(--type-caption); font-family: var(--font-data); }
 .decisions td .mono { display: block; font: var(--type-caption); font-family: var(--font-data); }
+.decisions td .line { display: block; font: var(--type-caption); }
 
 /* Rules (v27 rules.html): the list at the left, the picked rule at the right. */
 .rules-split { display: grid; grid-template-columns: minmax(0, var(--site-detail)) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
@@ -1625,3 +1626,31 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .learning-index { min-width: 0; }
 .learning-index .detail-head { padding: var(--space-2); }
 .learning-detail :is(.num, th, td:last-child) { white-space: nowrap; }
+
+/* From drawings: on the page's own ground, the add button beside the title; a document's
+   details are a quiet two-column list under their row; long names break, never run off. */
+.documents-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-block-end: var(--space-3); }
+.documents-top h2 { margin: 0; margin-inline-end: auto; }
+.documents-top .documents-search { margin: 0; flex: 0 1 calc(var(--control) * 14); flex-wrap: nowrap; }
+.documents-top .upload { margin: 0; flex-wrap: nowrap; }
+.documents .help, .documents td { overflow-wrap: anywhere; }
+.document-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; padding-block: var(--space-1) var(--space-2); }
+.document-details > div { display: contents; }
+.document-details dt { color: var(--text-secondary); }
+.document-details dd { margin: 0; }
+.document-place { display: block; }
+/* Phone: in a review list a row is one block (its cells under each other); nothing runs off the
+   side and no column is squeezed to a few letters. One rule for every such list. */
+@media (max-width: 44.9375em) {
+  :is(.languages, .documents) .table-wrap { overflow-x: visible; }
+  :is(.languages, .documents) :is(table, tbody, tbody tr, tbody td, tbody th) { display: block; width: auto; }
+  :is(.languages, .documents) thead { position: absolute; clip-path: inset(100%); }
+  :is(.languages, .documents) tbody :is(td, th) { height: auto; padding: var(--space-1) 0; border: 0; overflow-wrap: anywhere; }
+  :is(.languages, .documents) tbody tr { padding-block: var(--space-2); border-bottom: var(--rule) solid var(--border-subtle); }
+  :is(.languages, .documents) tbody td:empty { display: none; }
+}
+.documents-top .documents-search input { min-width: 0; flex: 1 1 0; }
+@media (max-width: 44.9375em) {
+  .documents-top h2 { flex: 1 1 100%; }
+  .documents-top .documents-search { flex: 1 1 100%; }
+}

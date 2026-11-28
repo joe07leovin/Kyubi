@@ -3,6 +3,7 @@
 //! read only where the product allows, every read runs in a transaction that is rolled back,
 //! and every statement is parsed and checked before it runs.
 pub mod catalogue;
+mod dates;
 pub mod db;
 pub mod pool;
 pub mod position;
@@ -228,21 +229,7 @@ fn payload(kind: Kind, text: &str, number: bool) -> Vec<u8> {
 
 /// A time cell as Unix milliseconds; a time without a zone is UTC.
 pub fn millis(text: &str) -> Option<i64> {
-    let text = text.trim();
-    for format in ["%Y-%m-%d %H:%M:%S%.f%#z", "%Y-%m-%dT%H:%M:%S%.f%#z"] {
-        if let Ok(t) = chrono::DateTime::parse_from_str(text, format) {
-            return Some(t.timestamp_millis());
-        }
-    }
-    for format in ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S%.f"] {
-        if let Ok(t) = chrono::NaiveDateTime::parse_from_str(text, format) {
-            return Some(t.and_utc().timestamp_millis());
-        }
-    }
-    chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d")
-        .ok()
-        .and_then(|d| d.and_hms_opt(0, 0, 0))
-        .map(|t| t.and_utc().timestamp_millis())
+    dates::millis(text)
 }
 
 impl Peer {

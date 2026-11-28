@@ -186,3 +186,28 @@ describe('Shared compact header', () => {
     capture('model-plc');
   });
 });
+
+describe('Languages table review captures', () => {
+  for (const [width, height] of [[1366, 768], [390, 844]] as const) {
+    it(`captures filled, filtered and empty German terms at ${String(width)}px`, () => {
+      cy.viewport(width, height);
+      reviewClock();
+      login('/#/model?tab=languages&language=de');
+      const snapshot = (state: string) => {
+        cy.document().then((doc) => doc.fonts.ready);
+        cy.screenshot(`model-languages.built-${state}-${String(width)}x${String(height)}-light`, { capture: 'fullPage', overwrite: true });
+      };
+      cy.contains('.languages table', 'Kreiselpumpe').should('be.visible');
+      cy.contains('.languages table', 'Zentrifuge').should('exist');
+      snapshot('filled');
+      cy.get('#language-search').type('Zentrifugalpumpe');
+      cy.contains('.languages table', 'Kreiselpumpe').should('be.visible');
+      cy.get('.languages table').should('not.contain.text', 'Zentrifuge');
+      snapshot('filtered');
+      cy.get('#language-search').clear().type('no-matching-site-term');
+      cy.contains('.languages', en.languages.emptyTerms).should('be.visible');
+      cy.get('.languages table').should('not.exist');
+      snapshot('empty');
+    });
+  }
+});

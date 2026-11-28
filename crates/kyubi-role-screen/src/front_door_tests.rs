@@ -1285,7 +1285,10 @@ fn hostile_calls_through_the_real_door_are_refused_audited_and_change_nothing() 
             ),
             (post("/v1/look", Some(token), "{not json"), "400"),
             (
-                post("/v1/context/review", Some(token), &"x".repeat(70_000)),
+                // A client using 100-continue waits for permission to send its oversized body.
+                format!(
+                    "POST /v1/context/review HTTP/1.1\r\nHost: local\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: 70000\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n"
+                ),
                 "413",
             ),
             (post("/v1/context/review", Some(token), &missing), "404"),
@@ -3768,6 +3771,20 @@ fn a_confirmed_machine_shows_where_it_sits_what_it_is_and_which_rules_its_signal
     );
 }
 
+#[test]
+fn a_site_without_its_own_vocabulary_has_no_proposals_waiting_rather_than_a_refusal() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    assert_eq!(
+        ports.look_now(api::LookQuery::KindProposals {}, budget()),
+        Ok(api::LookReply::KindProposals(api::KindProposalsView {
+            total: 0,
+            items: Vec::new(),
+        }))
+    );
+}
+
 fn link_proposals(ports: &Ports) -> api::LinkProposalsView {
     match ports
         .look_now(api::LookQuery::LinkProposals {}, budget())
@@ -3806,13 +3823,9 @@ fn link_change(digest: api::Digest, change: api::RelationshipChange) -> api::Con
     }
 }
 
-#[test]
-fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_the_context() {
-    let dir = TempDir::new().unwrap();
-    let config = stored_prefill(dir.path());
-    let ports = ports(&config);
+fn confirm_two_machines(ports: &Ports) {
     // Two machines in the confirmed model: confirm clean tags until two machines hold one.
-    let view = unsure(&ports);
+    let view = unsure(ports);
     let clean: Vec<api::TagRef> = view
         .page
         .items
@@ -3824,7 +3837,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
         if ports.prepared().unwrap().machines.len() >= 2 {
             break;
         }
-        let now = unsure(&ports);
+        let now = unsure(ports);
         // Its place confirmed as shown (a guessed place is not in the sealed context).
         let p = ports.prepared().unwrap();
         let row = p
@@ -3846,7 +3859,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
         cells.insert("equipment_class".to_owned(), "tank".to_owned());
         run(async {
             if let Ok(digest) = review(
-                &ports,
+                ports,
                 &person("operator"),
                 change(
                     now.view,
@@ -3859,10 +3872,115 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
             )
             .await
             {
-                apply(&ports, &person("operator"), digest).await.unwrap();
+                apply(ports, &person("operator"), digest).await.unwrap();
             }
         });
     }
+}
+
+#[test]
+fn filed_connections_wait_for_individual_relationship_decisions() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
+    let machines = ports.prepared().unwrap().machines.clone();
+    let (a, b) = (&machines[0].node, &machines[1].node);
+    let xml = format!(
+        "<PlantModel><Equipment ID='a' TagName='{}'/><Equipment ID='b' TagName='{}'/><Connection ID='out' FromID='a' ToID='b'/><Connection ID='return' FromID='b' ToID='a'/></PlantModel>",
+        a.label, b.label
+    );
+    let version = run(ports.upload(
+        &person("engineer"),
+        api::DocumentUpload {
+            name: "example.dexpi.xml".into(),
+            kind: Some("dexpi".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(xml.as_bytes()),
+        },
+    ))
+    .unwrap()
+    .version;
+    let doc = shown(&ports, &version);
+    assert_eq!(
+        doc.proposed
+            .iter()
+            .filter(|k| k.starts_with("item-machine:"))
+            .count(),
+        2
+    );
+    assert!(link_proposals(&ports).items.is_empty());
+    ports
+        .documents
+        .decide(
+            &version,
+            true,
+            "engineer",
+            doc.digest,
+            1234,
+            &ports.filing_targets(),
+        )
+        .unwrap();
+    let mut waiting = link_proposals(&ports);
+    for _ in 0..1200 {
+        if waiting.total == 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        waiting = link_proposals(&ports);
+    }
+    assert_eq!(waiting.total, 2);
+    assert!(ports.confirmed_links().unwrap().is_empty());
+    for approve in [false, true] {
+        let item = waiting
+            .items
+            .iter()
+            .find(|item| {
+                if approve {
+                    item.from.id == a.id
+                } else {
+                    item.from.id == b.id
+                }
+            })
+            .unwrap();
+        assert!(item.why.contains(&version));
+        assert!(item.why.contains(if approve {
+            "Connection out"
+        } else {
+            "Connection return"
+        }));
+        assert_eq!(item.relation, "feeds");
+        let change = link_change(
+            waiting.digest,
+            api::RelationshipChange::DecideRelationship {
+                proposal: item.id.clone(),
+                approve,
+            },
+        );
+        run(async {
+            let digest = review(&ports, &person("engineer"), change).await.unwrap();
+            apply(&ports, &person("engineer"), digest).await.unwrap();
+        });
+        waiting = link_proposals(&ports);
+    }
+    assert_eq!(waiting.total, 0);
+    assert_eq!(ports.confirmed_links().unwrap().len(), 1);
+    assert_eq!(relationships_of(&ports, &a.id).links_out[0].node.id, b.id);
+    stop(ports);
+    let reopened = self::ports(&config);
+    shown(&reopened, &version);
+    assert_eq!(link_proposals(&reopened).total, 0);
+}
+
+#[test]
+fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_the_context() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
     let machines = ports.prepared().unwrap().machines.clone();
     assert!(machines.len() >= 2, "two machines confirmed");
     let (a, b) = (machines[0].node.clone(), machines[1].node.clone());
@@ -5658,6 +5776,69 @@ fn document_file(
 }
 
 #[test]
+fn a_document_file_reports_drawing_matches_after_confirming_the_pair() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let door = ports(&config);
+    let upload = |name: &str, xml: &str, from| {
+        run(door.upload(
+            &person("engineer"),
+            api::DocumentUpload {
+                name: name.into(),
+                kind: Some("dexpi".into()),
+                from,
+                content: base64::engine::general_purpose::STANDARD.encode(xml),
+            },
+        ))
+        .unwrap()
+        .version
+    };
+    let model = upload(
+        "model.xml",
+        "<PlantModel><Equipment ID='A' TagName='T'/></PlantModel>",
+        None,
+    );
+    shown(&door, &model);
+    let pair = format!("document:{model}");
+    let drawing = upload(
+        "positions.xml",
+        "<PlantModel><Equipment ID='A' TagName='same'><Position><Location X='1' Y='2'/></Position></Equipment><Equipment ID='B' TagName='same'><Position><Location X='3' Y='4'/></Position></Equipment></PlantModel>",
+        Some(pair.clone()),
+    );
+    let kept = shown(&door, &drawing);
+    assert!(kept.proposed.contains(&pair));
+    assert!(
+        document_file(&door, &model, None, 0, 10)
+            .drawing_matches
+            .is_empty()
+    );
+    door.documents
+        .decide(
+            &drawing,
+            true,
+            "engineer",
+            kept.digest,
+            1234,
+            &door.filing_targets(),
+        )
+        .unwrap();
+    for _ in 0..1200 {
+        let matches = document_file(&door, &model, None, 0, 10).drawing_matches;
+        if let Some(pair) = matches.first() {
+            assert_eq!(pair.version, drawing);
+            assert_eq!((pair.resolved, pair.total), (1, 2));
+            assert_eq!(pair.unresolved, vec![Some("B".to_owned())]);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("confirmed pair did not reach the document view");
+}
+
+#[test]
 fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searched_and_paged() {
     let dir = tempfile::tempdir().unwrap();
     let config = stored_prefill(dir.path());
@@ -5748,6 +5929,287 @@ fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searc
         ),
         Err(api::Error::NotFound)
     ));
+}
+
+fn kind_proposals(door: &Ports) -> api::MachineKindProposalsView {
+    match door
+        .look_now(
+            api::LookQuery::MachineKindProposals {
+                limit: NonZeroUsize::new(100).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::MachineKindProposals(view) => view,
+        _ => panic!("not a kind proposals reply"),
+    }
+}
+
+/// Every clean name confirmed, so the model has machines.
+fn confirm_clean(door: &Ports) {
+    for _ in 0..50 {
+        let now = unsure(door);
+        let Some(tag) = now
+            .page
+            .items
+            .iter()
+            .find(|item| item.problems.is_empty())
+            .map(|item| item.tag.clone())
+        else {
+            return;
+        };
+        run(async {
+            let reviewed = review(door, &person("operator"), change(now.view, confirm(tag)))
+                .await
+                .unwrap();
+            apply(door, &person("operator"), reviewed).await.unwrap();
+        });
+    }
+}
+
+fn set_kind(door: &Ports, machine: &api::Name, kind: &str) -> Result<(), api::Error> {
+    let now = unsure(door);
+    run(async {
+        let reviewed = review(
+            door,
+            &person("engineer"),
+            change(
+                now.view,
+                api::MappingEdit::SetKind {
+                    machine: machine.clone(),
+                    kind: kind.into(),
+                    evidence: String::new(),
+                },
+            ),
+        )
+        .await?;
+        apply(door, &person("engineer"), reviewed).await.map(|_| ())
+    })
+}
+
+fn decline_kind(door: &Ports, digest: api::Digest, machine: &api::Name) -> Result<(), api::Error> {
+    run(async {
+        let reviewed = review(
+            door,
+            &person("engineer"),
+            api::ContextChange {
+                resource: api::ContextResource::Model,
+                candidate: api::Artifact {
+                    id: api::Name::new(format!("kinds.decline.{}", machine.as_str())).unwrap(),
+                    digest,
+                },
+                edit: None,
+                relationship: None,
+                register: None,
+            },
+        )
+        .await?;
+        apply(door, &person("engineer"), reviewed).await.map(|_| ())
+    })
+}
+
+#[test]
+fn a_kind_is_proposed_from_evidence_set_by_a_person_declined_and_proposed_again_on_new_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let door = ports(&config);
+    confirm_clean(&door);
+    // Every machine has the kind its evidence says: nothing waits.
+    assert_eq!(kind_proposals(&door).total, 0);
+    let pump = door
+        .prepared()
+        .unwrap()
+        .machines
+        .iter()
+        .find(|m| m.node.label == "p-205")
+        .unwrap()
+        .node
+        .clone();
+    // Only a kind the packs define, on a machine of the model.
+    assert_eq!(
+        set_kind(&door, &pump.id, "spaceship"),
+        Err(api::Reason::KindUnknown.into())
+    );
+    assert_eq!(
+        set_kind(&door, &api::Name::new("no-such-machine").unwrap(), "tank"),
+        Err(api::Error::NotFound)
+    );
+    // A person sets the wrong kind: every tag of the machine gets it, confirmed.
+    set_kind(&door, &pump.id, "tank").unwrap();
+    let p = door.prepared().unwrap();
+    let machine = p.machines.iter().find(|m| m.node.id == pump.id).unwrap();
+    assert_eq!(machine.kind.as_deref(), Some("tank"));
+    assert!(
+        p.bindings[&pump.id]
+            .iter()
+            .all(|&i| p.rows[i].equipment_class == "tank")
+    );
+    // Its evidence says pump: proposed again, with the runner-up and why.
+    let waiting = kind_proposals(&door);
+    let proposal = waiting
+        .items
+        .iter()
+        .find(|v| v.machine.id == pump.id)
+        .unwrap_or_else(|| panic!("{waiting:#?}"))
+        .clone();
+    let best = proposal.best.clone().unwrap();
+    assert_eq!(
+        (best.kind.as_str(), proposal.now.as_deref()),
+        ("pump", Some("tank"))
+    );
+    assert!(!best.reasons.is_empty());
+    assert_eq!(waiting.total, 1);
+    // Declined on this evidence: no longer waiting; a stale view is refused.
+    assert_eq!(
+        decline_kind(
+            &door,
+            api::Digest(kyubi_core::Hash32::from_bytes([7; 32])),
+            &pump.id
+        ),
+        Err(api::Error::Conflict)
+    );
+    decline_kind(&door, waiting.digest, &pump.id).unwrap();
+    assert_eq!(kind_proposals(&door).total, 0);
+    // New evidence (the PLC program types it a pump): proposed again, won by the document.
+    let export = program_with_twins("P_205", 1);
+    let export = String::from_utf8(export)
+        .unwrap()
+        .replace("FB_ExampleCtrl", "FB_PumpCtrl");
+    let version = upload_plc(&door, "example-pumps.plcopen.xml", export.as_bytes());
+    shown(&door, &version);
+    let again = kind_proposals(&door);
+    let back = again
+        .items
+        .iter()
+        .find(|v| v.machine.id == pump.id)
+        .unwrap_or_else(|| panic!("{again:#?}"));
+    assert_eq!(back.won_by.as_deref(), Some("documents"));
+    assert!(back.best.as_ref().unwrap().reasons[0].contains("example-pumps.plcopen.xml"));
+    // The person sets the proposed kind: nothing waits.
+    set_kind(&door, &pump.id, "pump").unwrap();
+    assert_eq!(kind_proposals(&door).total, 0);
+}
+
+fn decide_kind_rule(
+    door: &Ports,
+    digest: api::Digest,
+    code: &str,
+    confirm: bool,
+) -> Result<(), api::Error> {
+    let verb = if confirm { "confirm" } else { "decline" };
+    run(async {
+        let reviewed = review(
+            door,
+            &person("engineer"),
+            api::ContextChange {
+                resource: api::ContextResource::Model,
+                candidate: api::Artifact {
+                    id: api::Name::new(format!("kinds.rule.{verb}.{code}")).unwrap(),
+                    digest,
+                },
+                edit: None,
+                relationship: None,
+                register: None,
+            },
+        )
+        .await?;
+        apply(door, &person("engineer"), reviewed).await.map(|_| ())
+    })
+}
+
+#[test]
+fn a_site_exception_becomes_a_site_rule_with_its_origin_and_the_standard_never_silently_wins() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    let door = ports(&config);
+    confirm_clean(&door);
+    let tanks: Vec<api::PlantNode> = door
+        .prepared()
+        .unwrap()
+        .machines
+        .iter()
+        .filter(|m| m.node.label.starts_with("tk-"))
+        .map(|m| m.node.clone())
+        .collect();
+    assert_eq!(tanks.len(), 2);
+    // The standard reads TK as a tank: confirming them tanks proposes no rule.
+    assert!(kind_proposals(&door).rules.is_empty());
+    // Here they are vessels: both set, and "TK is a vessel here" is proposed, from both.
+    for t in &tanks {
+        set_kind(&door, &t.id, "vessel").unwrap();
+    }
+    let waiting = kind_proposals(&door);
+    assert_eq!(waiting.rules.len(), 1, "{waiting:#?}");
+    let rule = &waiting.rules[0];
+    assert_eq!(
+        (rule.contains.as_str(), rule.kind.as_str()),
+        ("TK", "vessel")
+    );
+    assert_eq!(rule.from.len(), 2);
+    // Only a rule that waits, on the view it was shown on.
+    assert_eq!(
+        decide_kind_rule(&door, waiting.digest, "ZZ", true),
+        Err(api::Error::NotFound)
+    );
+    assert_eq!(
+        decide_kind_rule(
+            &door,
+            api::Digest(kyubi_core::Hash32::from_bytes([3; 32])),
+            "TK",
+            true
+        ),
+        Err(api::Error::Conflict)
+    );
+    decide_kind_rule(&door, waiting.digest, "TK", true).unwrap();
+    // Score fresh names with the rule produced by the actual confirmation above.
+    let prepared = door.prepared().unwrap();
+    let rules = door.kind_rules(&prepared);
+    let policy = kyubi_context::kind_proposals::Policy::shipped().unwrap();
+    for (label, matches) in [("tk3", true), ("STKATION1", false), ("TKA1", false)] {
+        use kyubi_context::kind_proposals::{MachineEvidence, Source, propose};
+        let machine = MachineEvidence {
+            label: label.into(),
+            ..Default::default()
+        };
+        let result = propose(
+            &prepared.ontology,
+            &prepared.weights,
+            &rules,
+            &policy,
+            &machine,
+        );
+        assert_eq!(result.won_by == Some(Source::SiteRules), matches, "{label}");
+    }
+    assert!(
+        kind_proposals(&door).rules.is_empty(),
+        "decided: not proposed again"
+    );
+    // One set back to tank by the standard's reading: the site rule wins, with its origin, and
+    // the proposal says it goes against the name's standard reading.
+    set_kind(&door, &tanks[0].id, "tank").unwrap();
+    let again = kind_proposals(&door);
+    let back = again
+        .items
+        .iter()
+        .find(|v| v.machine.id == tanks[0].id)
+        .unwrap_or_else(|| panic!("{again:#?}"));
+    let best = back.best.as_ref().unwrap();
+    assert_eq!(
+        (best.kind.as_str(), back.won_by.as_deref()),
+        ("vessel", Some("site_rules"))
+    );
+    assert!(
+        best.reasons[0].contains("confirmed by engineer"),
+        "{:?}",
+        best.reasons
+    );
+    assert!(
+        back.overruled.iter().any(|o| o.contains("reads as a tank")),
+        "{:?}",
+        back.overruled
+    );
 }
 
 #[path = "front_door_document_search_tests.rs"]
