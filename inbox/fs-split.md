@@ -557,3 +557,6 @@ Client.languagePacks() sends {operation:"language_packs"}. The reply is {packs:[
 
 ## COMPLETE main-work/languages-operations 0e50ca26 (language pack coverage)
 Queued on the mini after merging cadf0baf. Client.languagePacks returns installed tags with accepted, proposed and total concept counts by type. All 424 changed-crate tests, 59 architecture tests, 13 web decoder tests, Clippy, formatting, typecheck and lint passed before the final main merge. Output usage is still empty until signed output language selection is implemented.
+
+## START / COMPLETE main-work/languages-operations 8f2b4fb9 (coverage contract conflict)
+Merged ec71a186, preserving both separately constructed Rust sample groups and all 93 JSON sample keys. Verified the language and kind sample values against both parents. The Rust web_contract_samples_match test and all 14 web decoder tests passed on 8f2b4fb9. Pushed to GitHub and the mini mirror; queued for the mini. The superseded 0e50ca26 was refused at merge before tests.
