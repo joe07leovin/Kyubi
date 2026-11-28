@@ -798,3 +798,8 @@
 - Read-path table remains in inbox at4d7ee7ce:11 fixture-only,1 existing debug-only fallback,1 real offline CLI default. The real default is removed:measurement command requires --root before IO; library fixture helper preserved; parser and real-command regressions added. Tutorial:docs/tutorials/coupling-ratchets.md; actual rebuilt CLI/tutorial walk still needs mini qualification.
 - Current origin/main e7053b8c integrated (already ancestor). Pushed private origin3b32a4e5. Exchange the existing third reader slot for this explicitly higher-priority coupling stage; preserve both identity slots. Reader6611c144 and its exact two mini failures are retained, not fixed or hidden.
 - Next per newest12:45 NEXT:after this first guard/table handoff, repair identity header handling and merge main on both identity branches, refile those existing slots. Coupling exception reductions remain outstanding (smallest crate first); document/model areas frozen for reviewer. Reader faults then PI remain backlog; no full laptop gate or cleanup deletion.
+
+## 2026-11-28 START identity verifier/header and code-flow refresh
+- Taking newest12:45 NEXT after filing coupling guards and13-row table at30f09d5a. Existing identity branches/queue slots retained; no new branch, checkout, target or fourth entry.
+- Scope:remove rejection of harmless unknown ID-token headers; explicitly refuse processing/key-source headers; synthetic provider-shaped positive/negative controls; merge current main preserving both sides on each branch.
+- Local Python/fmt checks only; Rust qualification stays on mini under09:20 no-cold-build exception. Coupling3b32a4e5 queued and not BUILT; reader6611c144 red explicitly deferred.
