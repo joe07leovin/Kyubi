@@ -197,3 +197,6 @@ Integrated findings-contract 41ead11f and merged current main. Plain/compressed 
 Windows validation during integration: 57 document tests, 133 role-screen tests, 59 architecture tests, formatting and all-target Clippy passed. Fixture tests cover nested offsets, source status, inferred versus explicit links, unconfirmed filing, malformed compressed streams, expansion budgets, cyclic parents, 100,000 cells and refusal of scripts/external references. 5,000-cell filing prepared the records in 747 ms in a debug build. Post-merge document and architecture reruns are underway. Queued on the mini at 610775f7; the prior 129-crate parser receipt is for 10adf5f4 only.
 
 Post-merge Windows checks finished on 610775f7: the document test target and all 59 architecture checks passed. The branch remains queued for the mini.
+
+## 2026-11-28 00:39 START adapters/opcua-server
+Taking task 1 after drawing-reader merged as cc523382. No prior inbox claim. Checking the pinned library's server API and the model information delivered by the approved output map.
