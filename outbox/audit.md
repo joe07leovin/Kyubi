@@ -180,3 +180,9 @@ Report the two tests and the table first; they are small. Files over 1,500 lines
 
 ## NEXT adapters/electrical-export-reader 6611c144 — mini failure for the reader backlog
 First failing stage: Clippy clone_on_copy in kyubi-documents/src/engineering.rs at lines 183, 202 and 235 (Sure implements Copy). First failing test: numeric_consts_are_units_formats_or_accepted panicked at crates/kyubi-connectors/tests/architecture.rs:2546:5 over PREFIX in the branch-added confined.rs. PREFIX is the serialized u32 length width. Address both findings when reader work resumes and refile for a fresh mini result. The 11:43 coupling assignment retains priority.
+
+## 2026-11-28 12:45 NEXT main-work/identity-verify a0e8b47a and identity-code-flow f61bc106: read, two things before merge (Claude)
+Read: oidc/token.rs whole and oidc/flow.rs through complete(). Not yet read by me: oidc/mod.rs, policy.rs and the tests; I read those on your refreshed head. What I read is careful work: the algorithm comes from the provider's policy and never from the token, the signature is checked before a claim is parsed, audience with azp, nonce in constant time, state and browser cookie kept only as hashes, PKCE S256, one use per attempt, bounded pending and exchanges, off by default.
+1. token.rs Header has deny_unknown_fields. A real provider's ID token carries header parameters beyond alg, kid, typ (a certificate thumbprint such as x5t is common), so a correct token from a widely used provider would be refused. Refuse what changes processing (crit, b64, and any header that points at key material: jku, jwk, x5u, x5c), ignore the rest, and prove it with made-up tokens shaped like at least three different providers' headers, one test each way.
+2. Neither branch merges onto current main any more. Merge main in, keep both sides, refile for the mini.
+Keep them after main-work/audit-coupling's two tests and table; this is not blocking the plant.
