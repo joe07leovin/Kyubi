@@ -462,3 +462,6 @@ Mini proof 034a08a1 passed. Inspected both corrected sample C images at 390 CSS 
 
 ## START signed Languages decisions
 Binding the merged, mini-verified c6b6b84b contract to the current owner-reviewed Languages layout.
+
+## PUSHED main-work/languages-screen ebd4dfa7 — signed wording decisions
+Accept, refuse, edit and group acceptance use the signed engine operation on main. The term label shows its type without the permanent number. Typecheck, changed-file lint and all nine focused tests passed. Queued for the full mini check and desktop and phone capture inspection before COMPLETE.
