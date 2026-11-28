@@ -4000,6 +4000,92 @@ fn filed_connections_wait_for_individual_relationship_decisions() {
 }
 
 #[test]
+fn a_tie_proposes_the_link_its_own_word_names_and_an_unknown_word_proposes_nothing() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
+    let machines = ports.prepared().unwrap().machines.clone();
+    let (a, b) = (&machines[0].node, &machines[1].node);
+    // Two associations in the exchange schema's own words: one the dictionary's sources name
+    // as a link kind, one that says only that two items have to do with each other.
+    let xml = format!(
+        "<PlantModel><Equipment ID='a' TagName='{}'><Association Type='is upstream of' ItemID='b'/></Equipment>\
+         <Equipment ID='b' TagName='{}'><Association Type='is associated with' ItemID='a'/></Equipment></PlantModel>",
+        a.label, b.label
+    );
+    let version = run(ports.upload(
+        &person("engineer"),
+        api::DocumentUpload {
+            name: "ties.dexpi.xml".into(),
+            kind: Some("dexpi".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(xml.as_bytes()),
+        },
+    ))
+    .unwrap()
+    .version;
+    let doc = shown(&ports, &version);
+    // Both are kept as written; the screen is told what each means, by number, or nothing.
+    let view = documents(&ports, None);
+    let tie = |word: &str| {
+        view.documents
+            .iter()
+            .flat_map(|d| &d.findings)
+            .find(|f| f.relation.as_deref() == Some(word))
+            .unwrap_or_else(|| panic!("no tie written {word:?}"))
+            .clone()
+    };
+    let feeds = ports
+        .prepared()
+        .unwrap()
+        .dictionary
+        .as_ref()
+        .and_then(|d| {
+            d.concept_ids.id(
+                kyubi_context::dictionary_pack::ConceptGroup::LinkKind,
+                "feeds",
+            )
+        })
+        .unwrap();
+    let upstream = tie("is upstream of");
+    assert_eq!(
+        upstream.meaning.map(|m| (m.id, m.label)),
+        Some((feeds.get(), "feeds".to_owned()))
+    );
+    assert_eq!(tie("is associated with").meaning, None);
+    ports
+        .documents
+        .decide(
+            &version,
+            true,
+            "engineer",
+            doc.digest,
+            1234,
+            &ports.filing_targets(),
+        )
+        .unwrap();
+    let mut waiting = link_proposals(&ports);
+    for _ in 0..1200 {
+        if waiting.total > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        waiting = link_proposals(&ports);
+    }
+    // One proposal, for the word the dictionary names; the other word proposes no link.
+    assert_eq!(waiting.total, 1);
+    let item = &waiting.items[0];
+    assert_eq!(item.relation, "feeds");
+    assert_eq!((&item.from.id, &item.to.id), (&a.id, &b.id));
+    assert!(item.why.contains("Association b"), "{}", item.why);
+    stop(ports);
+}
+
+#[test]
 fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_the_context() {
     let dir = TempDir::new().unwrap();
     let config = stored_prefill(dir.path());

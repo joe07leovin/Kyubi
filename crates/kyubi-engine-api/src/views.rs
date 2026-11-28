@@ -3354,8 +3354,12 @@ pub struct DocumentFindingView {
     pub sure: String,
     /// `dexpi`, `rules`, `ask`, `logbook` or `pid`.
     pub how: String,
-    /// The dictionary concept `value` names, when the reader's publication is one of the
-    /// dictionary's sources and the word is that publication's own.
+    /// For a statement that ties two items: the tie in the source's own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relation: Option<String>,
+    /// The dictionary concept the statement's own word names (`relation` for a tie, else
+    /// `value`), when the reader's publication is one of the dictionary's sources and the
+    /// word is that publication's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meaning: Option<FindingMeaning>,
 }

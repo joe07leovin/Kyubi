@@ -489,7 +489,7 @@ const chainCheck: Decoder<ChainCheck> = (value, path) => {
 
 export const documentUploaded = object<DocumentUploaded>({ version: text, name: text, kind: text, known: flag });
 
-const documentFindingView = object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text, meaning: nullable(object<FindingMeaning>({ id: count, label: text })) });
+const documentFindingView = object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text, relation: nullable(text), meaning: nullable(object<FindingMeaning>({ id: count, label: text })) });
 const documentView = object<DocumentView>({
   name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text), proposed: list(text),
   findings: list(documentFindingView),

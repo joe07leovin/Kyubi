@@ -41,6 +41,11 @@
     "url": "https://gitlab.com/api/v4/projects/dexpi%2FSpecification/repository/files/src%2Fmodel%2FCore%2FCore.py/raw?ref=eef0f0c6e8edfe84582e7a45d109c396bdc544f8",
     "sha256": "905bcf8006deccec4b98d4c915dddfd32bfe99551587495ffc6815ca542cc3a9"
   },
+  "dexpi-exchange": {
+    "source": "DEXPI",
+    "version": "Proteus schema 4.2",
+    "licence": "reference only"
+  },
   "Pumps": {
     "source": "Pumps",
     "version": "1.0.0",

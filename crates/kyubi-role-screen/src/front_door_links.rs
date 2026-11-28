@@ -98,7 +98,8 @@ fn document_proposals(
         }
     }
     let mut meanings = BTreeMap::new();
-    for (kind, spec) in p.context.links() {
+    let link_kinds = p.context.links();
+    for (kind, spec) in link_kinds.clone() {
         for (reader, findings) in spec.document_findings {
             for finding in findings {
                 meanings
@@ -132,7 +133,22 @@ fn document_proposals(
             let (Some(item), Some(other)) = (&f.item, &f.other_item) else {
                 continue;
             };
-            let Some(kinds) = meanings.get(&(f.how.clone(), f.kind.clone())) else {
+            // The tie's own word names its link kind through the dictionary's sources; a
+            // statement with no word of its own (one item written inside another) is read by
+            // the schema pack's entry for that reader.
+            let named = f.relation.as_deref().and_then(|word| {
+                let dictionary = p.dictionary.as_ref()?;
+                let (id, group) = dictionary.concept_named_by(&f.how, word)?;
+                let (_, alias) = dictionary.concept_ids.name(id)?;
+                (group == kyubi_context::dictionary_pack::ConceptGroup::LinkKind
+                    && link_kinds.contains_key(alias))
+                .then(|| vec![alias.to_owned()])
+            });
+            let Some(kinds) = named
+                .as_ref()
+                .or_else(|| meanings.get(&(f.how.clone(), f.kind.clone())))
+                .filter(|_| named.is_some() || f.relation.is_none())
+            else {
                 continue;
             };
             let endpoint = |id: &str| {

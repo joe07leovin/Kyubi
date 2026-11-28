@@ -12,8 +12,8 @@ const view: DocumentsView = {
   documents: [{
     name: 'p101-datasheet.pdf', kind: 'datasheet', version: VERSION, versions: 2, pages: 2, bytes: 2048, at_ms: 1, links: ['machine:P-101'], proposed: ['kind:datasheet', 'area:Pumping station'],
     findings: [
-      { kind: 'alarm', subject: 'P-101', value: 'high temperature 80 °C', page: 2, place: 'line 5', sure: 'medium', how: 'rules', meaning: null },
-      { kind: 'type', subject: 'P-101', value: 'CentrifugalPump', page: 1, place: 'line 3', sure: 'medium', how: 'rules', meaning: { id: 20, label: 'centrifugal-pump' } },
+      { kind: 'alarm', subject: 'P-101', value: 'high temperature 80 °C', page: 2, place: 'line 5', sure: 'medium', how: 'rules', relation: null, meaning: null },
+      { kind: 'type', subject: 'P-101', value: 'CentrifugalPump', page: 1, place: 'line 3', sure: 'medium', how: 'rules', relation: null, meaning: { id: 20, label: 'centrifugal-pump' } },
     ],
     not_shown: 0, decision: null, digest: 'view-1',
   }],
