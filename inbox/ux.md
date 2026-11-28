@@ -498,3 +498,6 @@ Exact revision passed the mini in the three-branch run at 36b35ddb (132 crates a
 
 ## START row #22 — Name and template
 Preparing step 1 captures for owner review. Per the revised assignment Claude owns #16 and #24.
+
+## OWNER REVIEW row #22 — step 1, Name and template
+Inspected the four Cypress captures from the 21:18 mini run, setup-1-templates.built-{1280x720,1366x768}-{light,dark}.png (design-system.cy.ts). The current screen shows Cork packaging with Water and wastewater selected. Cards expose protocol and schema terms including BACnet, MTConnect and isa95; Next is below the first viewport at 1280×720 and partly visible at 1366×768. Current-state captures sent for the requested first-screen review. Row #22 remains open pending the owner's feedback before proceeding.
