@@ -444,3 +444,6 @@ Integrating fs-split's verified contract repair 8f2b4fb9 and current main into t
 
 ## COMPLETE main-work/languages-screen 8ae6f4c4 — pack-list merge repair
 Integrated fs-split 8f2b4fb9 and current main. Both contract sample files match the verified fs-split revision byte for byte. Web typecheck, changed-file lint and 21 decoder and Languages tests passed. Published to GitHub and the mini; queue/ux.txt requests the fresh full run.
+
+## COMPLETE main-work/languages-screen 8ae6f4c4 — pack-list mini receipt
+AFFECTED RUN PASSED: base origin/main, 76 crates, head 8ae6f4c4. Mini exit 0 in 18.9 minutes. Verified that origin/main contains the exact UX head. Signed wording operations are in development with fs-split.
