@@ -5343,6 +5343,131 @@ fn with_jobs(config: &Path, jobs: usize) {
     std::fs::write(config.with_file_name("screens.toml"), screens).unwrap();
 }
 
+/// Keep the normal submission path, but let this fixture decide when audit sealing answers.
+fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, mpsc::Receiver<AccessEntry>) {
+    let mut door = Arc::try_unwrap(ports(config))
+        .unwrap_or_else(|_| panic!("the disposable ports must have one strong owner"));
+    let (queue, entries) = mpsc::sync_channel(door.screens.jobs.get());
+    let previous = std::mem::replace(
+        &mut door.access,
+        AccessLog {
+            queue: Some(queue),
+            thread: None,
+            closed: Mutex::new(None),
+        },
+    );
+    drop(previous);
+    let door = Arc::new_cyclic(move |me| {
+        door.me = me.clone();
+        door
+    });
+    (door, entries)
+}
+
+async fn poll_submission_to_pending<T>(
+    submission: &mut std::pin::Pin<Box<impl std::future::Future<Output = T>>>,
+) {
+    std::future::poll_fn(|cx| {
+        assert!(std::future::Future::poll(submission.as_mut(), cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+}
+
+#[test]
+fn cancelling_while_the_audit_seal_is_pending_releases_the_job_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    with_jobs(&config, 1);
+    let (door, audits) = ports_with_held_audit(&config);
+    assert_eq!(
+        door.screens.jobs.get(),
+        1,
+        "this fixture must hold exactly one job place"
+    );
+    let who = person("engineer");
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    run(async {
+        let flag = calls.clone();
+        let mut first = Box::pin(door.submit(&who, api::Group::Context, move |_| {
+            flag.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }));
+        poll_submission_to_pending(&mut first).await;
+        let (_, late_ack) = audits.try_recv().unwrap();
+        assert_eq!(door.jobs.lock().unwrap().running(), 1);
+        assert_eq!(
+            door.submit(&who, api::Group::Context, |_| Ok(()))
+                .await
+                .unwrap_err(),
+            api::Error::TryLater
+        );
+        assert!(matches!(audits.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        drop(first);
+        assert_eq!(
+            door.jobs.lock().unwrap().running(),
+            0,
+            "a cancelled audit wait must return its untransferred place"
+        );
+        assert!(
+            late_ack.unwrap().send(true).is_err(),
+            "the queued audit intent may finish after its caller goes"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        let flag = calls.clone();
+        let mut next = Box::pin(door.submit(&who, api::Group::Context, move |_| {
+            flag.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }));
+        poll_submission_to_pending(&mut next).await;
+        audits.try_recv().unwrap().1.unwrap().send(true).unwrap();
+        let handle = next.await.unwrap();
+        assert!(matches!(
+            ended(&door, &who, &handle).await,
+            api::Progress::Complete { .. }
+        ));
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            1,
+            "only the later approved work runs"
+        );
+    });
+}
+
+#[test]
+fn refused_or_closed_audit_seals_release_the_job_without_running_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    with_jobs(&config, 1);
+    let (door, audits) = ports_with_held_audit(&config);
+    assert_eq!(
+        door.screens.jobs.get(),
+        1,
+        "this fixture must hold exactly one job place"
+    );
+    let who = person("engineer");
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    run(async {
+        for answer in [Some(false), None] {
+            let flag = calls.clone();
+            let mut submission = Box::pin(door.submit(&who, api::Group::Context, move |_| {
+                flag.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }));
+            poll_submission_to_pending(&mut submission).await;
+            let ack = audits.try_recv().unwrap().1.unwrap();
+            if let Some(answer) = answer {
+                ack.send(answer).unwrap();
+            } else {
+                drop(ack);
+            }
+            assert_eq!(submission.await.unwrap_err(), api::Error::AuditUnavailable);
+            assert_eq!(door.jobs.lock().unwrap().running(), 0);
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+        }
+    });
+}
+
 #[test]
 fn a_change_past_the_running_limit_is_refused_and_the_running_one_stays_known() {
     // Audit N06: one place (jobs = 1), and a change whose work is held (a blocked store).
