@@ -1,0 +1,12 @@
+{
+  "site": "synthetic-rule-proof",
+  "rule_id": "counter-high",
+  "rule_version": 1,
+  "definition_hash": "ed3d849d453eb145b9799ba2f11dde0b19f67c79228776e0acc94cf2aafb5fef",
+  "log_id": "5cf74f8d9fb46888ecb4f3421a325d871937ad25ca97d2cecdb88dc33824de45",
+  "position": "24720",
+  "instance": "be4362b73bffdab47d2c9b11a7b7f8a02512371e849fa4ca9d6a09f925b246d1",
+  "event_time_ms": 1795887419871,
+  "truth": "true",
+  "envelope_sha256": "1fdbe15617d1a1e4819d109a7cdba8f34fd5bb345454d46004be5d9675d7b989"
+}
