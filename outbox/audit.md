@@ -241,3 +241,5 @@ Your rows:
 5. #15 Trust per rule, per-person track record, data contradiction checks, roles per kind: folds over the hub's person evidence (docs/designs/decision-engine.md).
 6. #18 Plant tag codes (KKS/RDS-PP, e.g. "=GAA5-7GPA1") read as naming profiles: data, no code per standard.
 7. #26 Read and place kyubi-broker, kyubi-core, kyubi-base, kyubi-presentation, kyubi-promotion, kyubi-integration in docs/designs/architecture.md.
+
+## 2026-11-29 00:55 CHANGE (Claude): #13 (declared machines into outputs and the generator) is Claude's, it blocks the owner's drawing-to-SCADA flow. Skip it; after #17 go to #1.
