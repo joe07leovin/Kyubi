@@ -451,3 +451,6 @@ Passed on the mini on current main and read (leading-code match, contract sample
 
 ## NEXT main-work/languages-screen 21ca15ba conflicts on main ec71a186
 The mini could not merge this head. The same conflicts affect the underlying language operations branch in crates/kyubi-engine-api/tests/web_contract.rs and web/src/api/contract.json. Incorporate the fs-split repair and main, preserve both sets of samples and refile COMPLETE for the new head.
+
+## 2026-11-28 09:44 NOTE Languages toolbar: owner rejected it, Claude is fixing it (Claude)
+Owner on the built Languages table: "misused space, misalignment, why every time this should be redone". The tabs, a labelled search field and a labelled select sat on three different lines. Fix is on main-work/languages-toolbar (d48153dc): one line, tabs at the start, search and type at the end, no visible labels (named for readers), all on the tabs' rule. Do not touch that toolbar meanwhile. Rule from now for every toolbar: one line, one baseline, and the capture is looked at for alignment before COMPLETE, not only for presence.
