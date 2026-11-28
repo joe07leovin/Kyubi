@@ -130,8 +130,10 @@ pub(crate) fn layout(
                 .and_then(|w| w.parse().ok())
                 .filter(|w| *w > 0)
                 .ok_or_else(|| fail!("invalid line width"))?;
-            let detour = end <= start || end.abs_diff(start) > grid.column as u64;
-            segments.push(json!({"from":from,"to":to,"kind":kind,"width":width,"style":style,"x1":start,"x2":end,"y":start_y,"y1":start_y,"y2":end_y,"detour":detour,"lane":grid.row/2}));
+            let detour =
+                frame.is_none() && (end <= start || end.abs_diff(start) > grid.column as u64);
+            let elbow = frame.is_some() && start != end && start_y != end_y;
+            segments.push(json!({"from":from,"to":to,"kind":kind,"width":width,"style":style,"x1":start,"x2":end,"y":start_y,"y1":start_y,"y2":end_y,"detour":detour,"elbow":elbow,"lane":grid.row/2}));
         }
         areas.push(json!({"id":area,"machines":nodes,"edges":segments,"automatic":frame.is_none(),"frame":frame,"unplaced":unplaced}));
     }
@@ -169,6 +171,8 @@ mod tests {
         let limits = Limits::parse(include_str!("../../../generate/limits.toml")).unwrap();
         let render = |p: &BTreeMap<String, DrawingPoint>| layout(context, p, grid, limits).unwrap();
         let before = render(&points);
+        assert_eq!(before[0]["edges"][0]["elbow"], true);
+        assert_eq!(before[0]["edges"][0]["detour"], false);
         assert_eq!(before, render(&points));
         assert_eq!(before[0]["automatic"], false);
         assert_eq!(before[0]["unplaced"], json!(["area/c"]));

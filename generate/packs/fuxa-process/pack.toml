@@ -26,6 +26,8 @@ field = "value"
 timestamp = "sourceTime"
 [values.connections.drives]
 width = "2"
+[values.connections.attached_to]
+width = "1"
 [values.connections.feeds]
 width = "6"
 [[map]]
@@ -61,4 +63,4 @@ out = "freshness.js"
 
 [integers]
 stale_seconds = 15
-drawing_span = 640
+drawing_span = 1600

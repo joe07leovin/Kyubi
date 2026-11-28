@@ -123,7 +123,11 @@ pub(super) fn read(config: &Path, model: &mut Views) -> Result<()> {
     let Some(head) = reader.durable_head()? else {
         return Ok(());
     };
-    let page = kyubi_core::Limit::new(u32::try_from(settings.findings).unwrap_or(u32::MAX))?;
+    let page = kyubi_core::Limit::new(
+        u32::try_from(settings.findings)
+            .unwrap_or(u32::MAX)
+            .min(kyubi_core::Limit::MAX),
+    )?;
     let mut documents = Documents::new(&settings);
     let mut after = None;
     while after != Some(head.id()) {

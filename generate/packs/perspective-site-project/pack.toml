@@ -51,7 +51,7 @@ template = "view-resource.json"
 out = "com.inductiveautomation.perspective/views/processCanvas/resource.json"
 
 [integers]
-drawing_span = 640
+drawing_span = 1600
 narrow_width = 820
 stale_seconds = 15
 age_size = 14
@@ -74,6 +74,10 @@ background = "#f1f5f4"
 ink = "#19333d"
 liquid = "#528c9c"
 
+[values.connections.attached_to]
+appearance = "simple"
+width = "1"
+color = "#50616a"
 [values.connections.feeds]
 appearance = "simple"
 width = "7"

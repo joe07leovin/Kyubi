@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="PAGE_WIDTH" height="PAGE_HEIGHT" viewBox="0 0 PAGE_WIDTH PAGE_HEIGHT" font-family="sans-serif" fill="#17333c" class="kyubi-process-drawing">
 <style>
   .view-container:has(> .kyubi-process-drawing) { transform: none !important; }
-  .kyubi-process-drawing { width: min(100vw, 100%); height: auto; }
+  .kyubi-process-drawing { width: min(100vw, 100%); height: auto; max-height: calc(100dvh - 48px); }
   @media (max-width: 639px) {
     .work-home:has(.kyubi-process-drawing) { min-width: 0 !important; }
   }

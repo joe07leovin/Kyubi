@@ -83,7 +83,10 @@ pub fn proposed(
         let mut candidates = std::collections::BTreeMap::<_, Vec<_>>::new();
         for (key, label) in targets {
             if let Some(owner) = key.strip_prefix("drawing-owner:") {
-                candidates.entry(label.as_str()).or_default().push(owner);
+                candidates
+                    .entry(label.to_ascii_lowercase())
+                    .or_default()
+                    .push(owner);
             }
         }
         let mut items = std::collections::BTreeMap::<_, Vec<_>>::new();
@@ -92,14 +95,14 @@ pub fn proposed(
                 && let Some(item) = finding.item.as_deref()
             {
                 items
-                    .entry(finding.subject.as_str())
+                    .entry(finding.subject.to_ascii_lowercase())
                     .or_default()
                     .push(item);
             }
         }
         for (label, ids) in items {
             if let [id] = ids.as_slice()
-                && let Some([owner]) = candidates.get(label).map(Vec::as_slice)
+                && let Some([owner]) = candidates.get(&label).map(Vec::as_slice)
             {
                 links.insert(format!("item-machine:{}", serde_json::json!([id, owner])));
             }
@@ -240,6 +243,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn case_normalized_filing_proposals_require_one_subject_and_one_owner() {
+        let mut drawing = kept("loop.xml", Kind::Dexpi, &["T-10"]);
+        drawing.findings[0].item = Some("feed".into());
+        let owner = ("drawing-owner:area/t-10".into(), "t-10".into());
+        let proposed_ids = |doc: &Kept, targets: &[_]| {
+            proposed(doc, targets, None, 20)
+                .into_iter()
+                .filter(|s| s.starts_with("item-machine:"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            proposed_ids(&drawing, std::slice::from_ref(&owner)),
+            [r#"item-machine:["feed","area/t-10"]"#]
+        );
+        let duplicate = ("drawing-owner:other/t-10".into(), "T-10".into());
+        assert!(proposed_ids(&drawing, &[owner.clone(), duplicate]).is_empty());
+        let mut other = drawing.findings[0].clone();
+        other.subject = "t-10".into();
+        other.item = Some("other".into());
+        drawing.findings.push(other);
+        assert!(proposed_ids(&drawing, &[owner]).is_empty());
+    }
     #[test]
     fn drawing_ids_require_the_specific_confirmed_pair() {
         let mut model = kept("model.xml", Kind::Dexpi, &["same tag", "same tag"]);

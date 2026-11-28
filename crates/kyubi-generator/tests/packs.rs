@@ -1061,11 +1061,11 @@ fn filed_points_reach_both_viewers_without_moving_an_unchanged_machine() {
             .find(|(path, _)| path.ends_with("/area.svg"))
             .unwrap();
         let svg = std::str::from_utf8(&svg.1).unwrap();
-        assert!(svg.contains("translate(99 163)"));
+        assert!(svg.contains("translate(195 355)"));
         assert!(svg.contains(if move_b {
-            "translate(227 355)"
+            "translate(515 835)"
         } else {
-            "translate(227 291)"
+            "translate(515 675)"
         }));
         assert!(!svg.contains("Automatic layout"));
         let (_, perspective) = pack("perspective-site-project")
@@ -1086,9 +1086,9 @@ fn filed_points_reach_both_viewers_without_moving_an_unchanged_machine() {
                 .unwrap()["position"]
                 .clone()
         };
-        assert_eq!(position(a)["x"], 106);
-        assert_eq!(position(a)["y"], 170);
-        assert_eq!(position(b)["y"], if move_b { 362 } else { 298 });
+        assert_eq!(position(a)["x"], 202);
+        assert_eq!(position(a)["y"], 362);
+        assert_eq!(position(b)["y"], if move_b { 842 } else { 682 });
     }
 }
 

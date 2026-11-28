@@ -59,7 +59,7 @@
 "pipes":[{{#each region.edges as edge}}{
 "name":{{ edge.kind }},"visible":true,"lineVariant":"solid","flanges":false,"start":"none","end":"none",
 "appearance":{{ edge.style.appearance }},"fill":{{ edge.style.color }},"stroke":{{ edge.style.color }},"width":{{ num edge.width }},
-"origin":{"x":{{ num edge.x1 }},"y":{{ num edge.y1 }},"connections":[{{#if edge.detour}}{"x":{{ num edge.x1 }},"y":{{ num edge.lane }},"connections":[{"x":{{ num edge.x2 }},"y":{{ num edge.lane }},"connections":[{{/if}}{"x":{{ num edge.x2 }},"y":{{ num edge.y2 }},"connections":[]}{{#if edge.detour}}]}]}{{/if}}]}} {{#if edge_more}},{{/if}}{{/each}}]},
+"origin":{"x":{{ num edge.x1 }},"y":{{ num edge.y1 }},"connections":[{{#if edge.detour}}{"x":{{ num edge.x1 }},"y":{{ num edge.lane }},"connections":[{"x":{{ num edge.x2 }},"y":{{ num edge.lane }},"connections":[{{/if}}{{#if edge.elbow}}{"x":{{ num edge.x2 }},"y":{{ num edge.y1 }},"connections":[{{/if}}{"x":{{ num edge.x2 }},"y":{{ num edge.y2 }},"connections":[]}{{#if edge.elbow}}]}{{/if}}{{#if edge.detour}}]}]}{{/if}}]}} {{#if edge_more}},{{/if}}{{/each}}]},
 "children": [
       {
         "type": "ia.display.label",
