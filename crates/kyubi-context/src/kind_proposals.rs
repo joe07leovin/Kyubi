@@ -125,9 +125,20 @@ pub struct DocumentSays {
     pub place: String,
 }
 
-/// A site rule a person confirmed: a name holding `contains` is `kind` here.
+/// The two sources of site rules match machine names differently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameMatch {
+    /// A workbook rule looks anywhere in the machine name.
+    Substring,
+    /// A generated rule matches the complete code that grouped its confirming machines.
+    LeadingCode,
+}
+
+/// A site rule a person confirmed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SiteKindRule {
+    /// How to match the stored text.
+    pub name_match: NameMatch,
     /// What the name holds (`TA`, `FPR`).
     pub contains: String,
     /// The kind it means here.
@@ -178,14 +189,17 @@ pub struct KindProposal {
 /// What one kind of evidence says about each kind: its support in `[0, 1]` and the words why.
 type Says = BTreeMap<String, (f64, Vec<String>)>;
 
-/// Whether a site rule applies to a name: a part of the name (split at anything but letters and
-/// digits) starts with the rule's code, case ignored (`TA` applies to `TAC1`, not to `STATION`).
-pub fn applies(rule: &SiteKindRule, name: &str) -> bool {
-    let code = rule.contains.to_lowercase();
-    !code.is_empty()
-        && name
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .any(|part| part.to_lowercase().starts_with(&code))
+/// Whether this rule supplies site evidence for the machine name.
+pub fn applies(rule: &SiteKindRule, policy: &Policy, name: &str) -> bool {
+    if rule.contains.is_empty() {
+        return false;
+    }
+    match rule.name_match {
+        NameMatch::LeadingCode => {
+            letter_code(policy, name).is_some_and(|code| code.eq_ignore_ascii_case(&rule.contains))
+        }
+        NameMatch::Substring => name.to_lowercase().contains(&rule.contains.to_lowercase()),
+    }
 }
 
 /// A machine name's letter code: its leading letters, upper case, when as long as the policy says.
@@ -273,12 +287,8 @@ pub fn propose(
         }
     }
     // Site rules a person confirmed, on its name.
-    let name = machine.label.to_lowercase();
     for r in rules {
-        if !r.contains.is_empty()
-            && name.contains(&r.contains.to_lowercase())
-            && ontology.has_class(&r.kind)
-        {
+        if applies(r, policy, &machine.label) && ontology.has_class(&r.kind) {
             let says = by
                 .entry(Source::SiteRules)
                 .or_default()

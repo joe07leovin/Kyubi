@@ -4,8 +4,8 @@
 #![allow(clippy::unwrap_used)]
 use kyubi_context::dictionary_pack::Dictionary;
 use kyubi_context::kind_proposals::{
-    DocumentSays, MachineEvidence, Policy, SiteKindRule, Source, applies, letter_code, propose,
-    rule_proposals,
+    DocumentSays, MachineEvidence, NameMatch, Policy, SiteKindRule, Source, applies, letter_code,
+    propose, rule_proposals,
 };
 use kyubi_context::mapping_evidence::EvidenceWeights;
 use std::collections::BTreeSet;
@@ -221,6 +221,7 @@ fn a_confirmed_site_rule_beats_the_naming_standard_and_never_silently() {
     let (d, w, p) = setup();
     // FPR reads as a filter press by its synonym; here a site rule says FPR is a pump.
     let rules = [SiteKindRule {
+        name_match: NameMatch::Substring,
         contains: "FPR".into(),
         kind: "pump".into(),
         origin: "confirmed by engineer, 2026-11-03".into(),
@@ -243,6 +244,7 @@ fn a_confirmed_site_rule_beats_the_naming_standard_and_never_silently() {
     );
     // A rule naming a kind the packs do not define is no evidence.
     let unknown = [SiteKindRule {
+        name_match: NameMatch::Substring,
         contains: "FPR".into(),
         kind: "spaceship".into(),
         origin: "x".into(),
@@ -283,7 +285,7 @@ fn ten_thousand_signals_and_conflicting_evidence_stay_bounded() {
 
 #[test]
 fn a_confirmed_kind_proposes_a_site_rule_for_its_letter_code_only_where_the_standard_differs() {
-    let (d, _, p) = setup();
+    let (d, w, p) = setup();
     let confirmed = |items: &[(&str, &str)]| -> Vec<(String, String)> {
         items
             .iter()
@@ -343,13 +345,23 @@ fn a_confirmed_kind_proposes_a_site_rule_for_its_letter_code_only_where_the_stan
     // Once decided (confirmed or declined), not proposed again.
     let decided: BTreeSet<String> = ["TAC".to_owned()].into();
     assert!(rule_proposals(&d.ontology, &p, &confirmed(&[("TAC1", "drive")]), &decided).is_empty());
-    // A rule applies to a part of a name that starts with its code, never inside a word.
+    // Generated rules use exactly the code that grouped the confirmed examples.
     let rule = SiteKindRule {
+        name_match: NameMatch::LeadingCode,
         contains: "TA".into(),
         kind: "drive".into(),
         origin: String::new(),
     };
-    assert!(applies(&rule, "TAC1"));
-    assert!(applies(&rule, "Line 2.TAC1"));
-    assert!(!applies(&rule, "STATION"));
+    assert!(applies(&rule, &p, "ta3"));
+    for name in ["TAC1", "Line 2.TA1", "STATION1"] {
+        assert!(!applies(&rule, &p, name));
+    }
+    let workbook = SiteKindRule {
+        name_match: NameMatch::Substring,
+        ..rule
+    };
+    assert_eq!(
+        propose(&d.ontology, &w, &[workbook], &p, &machine("STATION1", &[])).won_by,
+        Some(Source::SiteRules)
+    );
 }

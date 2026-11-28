@@ -85,7 +85,7 @@ impl Ports {
 
     /// The site rules a person confirmed that name a kind: the workbook's, then those confirmed
     /// here from a proposal, each with where it comes from.
-    fn kind_rules(&self, p: &Prepared) -> Vec<SiteKindRule> {
+    pub(super) fn kind_rules(&self, p: &Prepared) -> Vec<SiteKindRule> {
         let mut rules = self.workbook_kind_rules(p);
         for (code, d) in self.rule_decisions().unwrap_or_default() {
             if d.confirmed {
@@ -94,6 +94,7 @@ impl Ports {
                         + std::time::Duration::from_millis(u64::try_from(d.at_ms).unwrap_or(0)),
                 );
                 rules.push(SiteKindRule {
+                    name_match: kinds::NameMatch::LeadingCode,
                     contains: code,
                     kind: d.kind,
                     origin: format!(
@@ -198,6 +199,7 @@ impl Ports {
             .filter(|line| line.status == MappingStatus::Confirmed)
             .filter(|line| line.rule.means.field.eq_ignore_ascii_case(&p.naming.class))
             .map(|line| SiteKindRule {
+                name_match: kinds::NameMatch::Substring,
                 contains: line.rule.contains.clone(),
                 kind: line.rule.means.text.clone(),
                 origin: if line.note.is_empty() {

@@ -5985,6 +5985,25 @@ fn a_site_exception_becomes_a_site_rule_with_its_origin_and_the_standard_never_s
         Err(api::Error::Conflict)
     );
     decide_kind_rule(&door, waiting.digest, "TK", true).unwrap();
+    // Score fresh names with the rule produced by the actual confirmation above.
+    let prepared = door.prepared().unwrap();
+    let rules = door.kind_rules(&prepared);
+    let policy = kyubi_context::kind_proposals::Policy::shipped().unwrap();
+    for (label, matches) in [("tk3", true), ("STKATION1", false), ("TKA1", false)] {
+        use kyubi_context::kind_proposals::{MachineEvidence, Source, propose};
+        let machine = MachineEvidence {
+            label: label.into(),
+            ..Default::default()
+        };
+        let result = propose(
+            &prepared.ontology,
+            &prepared.weights,
+            &rules,
+            &policy,
+            &machine,
+        );
+        assert_eq!(result.won_by == Some(Source::SiteRules), matches, "{label}");
+    }
     assert!(
         kind_proposals(&door).rules.is_empty(),
         "decided: not proposed again"
