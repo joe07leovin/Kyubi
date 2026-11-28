@@ -16,6 +16,7 @@ import { Upload } from '../../components/Upload';
 import { useUrlState } from '../../app/url';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
+import { DocumentDiagram } from './DocumentDiagram';
 import { DocumentItems } from './DocumentItems';
 import { ProgramFile } from './ProgramFile';
 
@@ -140,6 +141,7 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
         {d.decision !== null || places(d.proposed).length === 0 ? null : <span className="documents-filing">{t.filesTo(places(d.proposed))}</span>}
       </header>
       <p className="help">{t.items.summary(d.findings.length + d.not_shown, [...new Set(d.findings.map((f) => t.readers[f.how] ?? f.how))])}</p>
+      <DocumentDiagram version={d.version} name={d.name} />
       <DocumentItems findings={d.findings} caption={t.adds(d.findings.length + d.not_shown)} />
       {d.not_shown > 0 ? <p className="help">{t.more(d.not_shown)}</p> : null}
       <div className="said">

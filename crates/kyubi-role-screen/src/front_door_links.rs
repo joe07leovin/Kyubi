@@ -31,9 +31,53 @@ struct Proposal {
     remove: bool,
 }
 
-/// The hub's value for a relation a person confirmed, and for one a person removed.
+/// The hub's value for a relation a person confirmed, for one a person removed, and for a
+/// proposal a person turned down.
 const CONFIRMED: &str = "confirmed";
 const REMOVED: &str = "removed";
+const REFUSED: &str = "refused";
+/// The decision data's name for an answer about a relationship.
+const LINK_ANSWER: &str = "link";
+
+/// What a person may answer to each kind of proposal (the shipped decision data).
+fn reasons() -> Result<kyubi_decisions::Reasons, api::Error> {
+    kyubi_decisions::Reasons::parse(include_str!("../../../context/decisions/reasons.toml"))
+        .map_err(|e| {
+            tracing::warn!("the decision data cannot be read: {e}");
+            api::Error::Unavailable
+        })
+}
+
+/// A turned-down relationship as the decision engine checks it: the reason must be one a link
+/// takes, and one that asks for the right value cannot be a plain no.
+fn refusal(
+    proposal: &Proposal,
+    because: &api::Because,
+    by: &str,
+    at_ms: i64,
+) -> Result<kyubi_decisions::Decision, api::Error> {
+    reasons()?
+        .decide(
+            kyubi_decisions::Proposal {
+                kind: LINK_ANSWER.to_owned(),
+                // The proposal's own id: the hub's subject joins its parts with tabs, which an
+                // answer's plain text does not carry.
+                subject: proposal.id.clone(),
+                proposed: proposal.relation.clone(),
+                rule: proposal.by.clone(),
+            },
+            kyubi_decisions::Answer::No {
+                reason: because.reason.clone(),
+                note: because.note.clone(),
+            },
+            by,
+            at_ms,
+        )
+        .map_err(|e| {
+            tracing::debug!("a relationship answer is refused: {e}");
+            api::Error::InvalidRequest
+        })
+}
 
 /// A machine's path as the hub names it: `level=segment` joined with `/`.
 pub(super) fn key(path: &[(String, String)]) -> String {
@@ -514,9 +558,21 @@ impl Ports {
                     return Err(api::Error::Budget);
                 }
             }
-            api::RelationshipChange::DecideRelationship { proposal, .. } => {
-                if !held.iter().any(|x| x.id == proposal.as_str()) {
-                    return Err(api::Error::NotFound);
+            api::RelationshipChange::DecideRelationship {
+                proposal,
+                approve,
+                because,
+            } => {
+                let found = held
+                    .iter()
+                    .find(|x| x.id == proposal.as_str())
+                    .ok_or(api::Error::NotFound)?;
+                match (approve, because) {
+                    (false, Some(because)) => {
+                        refusal(found, because, person.as_str(), (self.now)().get())?;
+                    }
+                    (true, Some(_)) => return Err(api::Error::InvalidRequest),
+                    _ => {}
                 }
             }
         }
@@ -592,12 +648,34 @@ impl Ports {
                     remove,
                 });
             }
-            api::RelationshipChange::DecideRelationship { proposal, approve } => {
+            api::RelationshipChange::DecideRelationship {
+                proposal,
+                approve,
+                because,
+            } => {
                 let at = held
                     .iter()
                     .position(|x| x.id == proposal.as_str())
                     .ok_or(api::Error::NotFound)?;
                 let decided = held.remove(at);
+                if let (false, Some(because)) = (approve, because) {
+                    // Turned down with a reason: sealed as the person's evidence, like an
+                    // approval, so the refusal is signed and a later answer can replace it.
+                    let answer = refusal(&decided, because, by, now)?;
+                    let mut reasons = vec![format!("reason {}", because.reason)];
+                    reasons.extend(because.note.clone());
+                    reasons.push(format!("proposed by {}", decided.by));
+                    self.hub_submit_all(vec![Evidence {
+                        subject: subject(&decided.relation, &decided.from, &decided.to),
+                        claim: ClaimKind::Relation,
+                        value: REFUSED.to_owned(),
+                        source: Source::Person,
+                        weight: 1.0,
+                        reasons,
+                        at_ms: answer.at_ms,
+                        by: Some(answer.by),
+                    }])?;
+                }
                 if decided.id.starts_with('d') {
                     reviewed.insert(decided.id.clone());
                 }

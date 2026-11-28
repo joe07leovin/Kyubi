@@ -303,6 +303,7 @@ export const en = {
     kinds: DOCUMENT_KINDS,
     found: 'Found', why: 'Why', sure: 'Sure',
     findingKinds: FINDING_KINDS,
+    diagram: { label: (name: string) => `${name} as a diagram`, leftOut: (n: number) => `${count(n)} more not drawn` },
     items: { item: 'Item', says: 'What it is', links: 'Linked to', details: 'Details', unknown: 'not in the dictionary yet', writtenType: 'Type as written', writtenLink: (link: string, to: string) => `${link} ${to}, as written`, match: (item: string, machine: string) => `Kyubi proposes: ${item} is ${machine}`, count: (n: number) => `${count(n)} ${n === 1 ? 'detail' : 'details'}`, summary: (n: number, readers: readonly string[]) => `${count(n)} statements · ${readers.join(', ')}` },
     readers: DOCUMENT_READERS,
     where: (page: number, place: string) => (page === 0 ? place : `page ${count(page)}, ${place}`),

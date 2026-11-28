@@ -167,6 +167,10 @@ pub struct Finding {
     /// Source item location.
     #[serde(default)]
     pub position: Option<Box<DrawingPosition>>,
+    /// The name the source gives the item beside its tag ("Water clarifier"), when it gives
+    /// one that is not the tag itself. Only on the statement that says what the item is.
+    #[serde(default)]
+    pub name: Option<String>,
     /// For a statement that ties two items: the tie in the source's own words, exactly as
     /// written (an element name, an association type). Which kind of link that is comes from
     /// the dictionary's sources, never from this crate. None for every other statement.
@@ -325,8 +329,8 @@ fn bounds(dec: &mut Decoder<'_>) -> Result<[i64; 4], DecodeError> {
 }
 
 impl kyubi_core::RecordKind for DocumentRecord {
-    /// Version 2 adds the evidence count. Version 3 adds optional source IDs and evidence status. Version 4 adds drawing geometry. Version 5 adds the source's word for a tie.
-    const VERSION: u32 = 5;
+    /// Version 2 adds the evidence count. Version 3 adds optional source IDs and evidence status. Version 4 adds drawing geometry. Version 5 adds the source's word for a tie. Version 6 adds an item's own name.
+    const VERSION: u32 = 6;
     const NAMES: &'static [&'static str] = &[
         "DocumentKept",
         "DocumentEvidence",
@@ -405,6 +409,10 @@ impl kyubi_core::RecordKind for DocumentRecord {
                 enc.u8(u8::from(finding.relation.is_some()));
                 if let Some(relation) = &finding.relation {
                     enc.text(relation);
+                }
+                enc.u8(u8::from(finding.name.is_some()));
+                if let Some(name) = &finding.name {
+                    enc.text(name);
                 }
             }
             Self::DocumentDecision {
@@ -516,6 +524,11 @@ impl kyubi_core::RecordKind for DocumentRecord {
                         None
                     },
                     relation: if kind_version >= 5 && present(dec)? {
+                        Some(dec.text()?.to_owned())
+                    } else {
+                        None
+                    },
+                    name: if kind_version >= 6 && present(dec)? {
                         Some(dec.text()?.to_owned())
                     } else {
                         None

@@ -178,7 +178,7 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 33] = [
+const NEW: [&str; 34] = [
     "kyubi-register-map",
     "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
@@ -193,6 +193,8 @@ const NEW: [&str; 33] = [
     "kyubi-data-sql",
     "kyubi-templates",
     "kyubi-generator",
+    // Where things sit and how ties run, for every renderer (docs/designs/drawing-engine.md).
+    "kyubi-drawing",
     // One answer to anything Kyubi proposes (docs/designs/decision-engine.md).
     "kyubi-decisions",
     "kyubi-health",
@@ -1025,6 +1027,12 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     // The template language stands alone: no Kyubi crate, no file or network access.
     assert_eq!(
         normal_workspace_deps(ws["kyubi-templates"], &ws),
+        BTreeSet::new()
+    );
+    // The drawing engine stands alone: no Kyubi crate, so it can name no SCADA, document kind
+    // or standard, and every renderer draws the same decision.
+    assert_eq!(
+        normal_workspace_deps(ws["kyubi-drawing"], &ws),
         BTreeSet::new()
     );
     // The decision engine stands alone: it names no feature, opens no log, and every feature
