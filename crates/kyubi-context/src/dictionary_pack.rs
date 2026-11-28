@@ -2,6 +2,7 @@
 mod base_language;
 pub use crate::dictionary_ids::{ConceptGroup, ConceptIds};
 use crate::mapping_ontology::{Ontology, Term, Unit};
+pub use base_language::{Wording, WordingSource};
 use kyubi_context_contract::context::{
     ContextResolver, Expectation, ExpectationEffect, ExpectedSignal, Knowledge, PointMeaning,
 };
@@ -115,6 +116,9 @@ struct Pack {
 pub struct Dictionary {
     /// Permanent numeric identities declared by the selected packs.
     pub concept_ids: ConceptIds,
+    wordings: base_language::Wordings,
+    /// Selected wording directories contributing to the captured dictionary.
+    pub language_folders: BTreeSet<std::path::PathBuf>,
     /// Representation data from the last selected layer that declares a folder.
     pub representation_folder: Option<std::path::PathBuf>,
     /// Selected identifiers in layer order.
@@ -132,6 +136,8 @@ impl Default for Dictionary {
     fn default() -> Self {
         Self {
             concept_ids: ConceptIds::default(),
+            wordings: BTreeMap::new(),
+            language_folders: BTreeSet::new(),
             representation_folder: None,
             id: String::new(),
             version: String::new(),
@@ -147,7 +153,54 @@ fn valid(value: &str) -> bool {
 fn fail(source: &str, sentence: &str, reason: &str) -> String {
     format!("{source}: \"{sentence}\": {reason}")
 }
+/// Wording coverage for one concept namespace in a selected language.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WordingCoverage {
+    /// Concepts registered in this namespace, including those without a wording.
+    pub total: usize,
+    /// Concepts with active wording in the exact language.
+    pub accepted: usize,
+    /// Concepts with a proposed wording awaiting a decision.
+    pub proposed: usize,
+}
+
 impl Dictionary {
+    /// Coverage for each exact tag, without rendering fallbacks or counting synonyms as terms.
+    pub fn language_coverage(&self) -> BTreeMap<&str, BTreeMap<ConceptGroup, WordingCoverage>> {
+        let mut totals = BTreeMap::<ConceptGroup, WordingCoverage>::new();
+        for (_, group, _) in self.concept_ids.after(None) {
+            totals.entry(group).or_default().total += 1;
+        }
+        self.wordings
+            .iter()
+            .map(|(tag, rows)| {
+                let mut groups = totals.clone();
+                for row in rows.values() {
+                    let coverage = groups.entry(row.group).or_default();
+                    if row.base {
+                        coverage.accepted += 1;
+                    } else {
+                        coverage.proposed += 1;
+                    }
+                }
+                (tag.as_str(), groups)
+            })
+            .collect()
+    }
+
+    /// Base wording of a concept in the selected layers, when one was declared.
+    pub fn base_wording(&self, id: NonZeroU32) -> Option<&Wording> {
+        self.wordings
+            .values()
+            .filter_map(|rows| rows.get(&id))
+            .find(|row| row.base)
+    }
+
+    /// Read the exact tagged wording; an untranslated concept has no row.
+    pub fn wording(&self, language: &str, id: NonZeroU32) -> Option<&Wording> {
+        self.wordings.get(language)?.get(&id)
+    }
+
     /// Reuse regular-file discovery and the shared total byte budget. Empty selects nothing.
     pub fn load(directory: &Path, ids: &[String], budget: NonZeroUsize) -> Result<Self, String> {
         if ids.is_empty() {
@@ -199,8 +252,11 @@ impl Dictionary {
                 }
                 result.representation_folder = Some(directory.join(folder));
             }
-            base_language::apply(directory, pack, &mut remaining)
+            base_language::apply(directory, pack, &mut remaining, &mut result.wordings)
                 .map_err(|e| format!("{source}: {e}"))?;
+            if let Some(folder) = &pack.language_folder {
+                result.language_folders.insert(directory.join(folder));
+            }
             result.apply(pack, source)?;
         }
         // Apply hints only after every selected layer has validated its signed-off sentences.

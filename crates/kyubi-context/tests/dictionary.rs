@@ -37,6 +37,23 @@ fn sample() -> Dictionary {
     .unwrap()
 }
 #[test]
+fn language_coverage_counts_missing_concepts_and_separates_candidates() {
+    let dictionary = sample();
+    let coverage = dictionary.language_coverage();
+    let core: serde_json::Value =
+        serde_json::from_str(include_str!("../../../ontology/ont-001.json")).unwrap();
+    let classes = core["equipment_classes"].as_array().unwrap().len();
+    let english = coverage["en"][&ConceptGroup::EquipmentClass];
+    let german = coverage["de"][&ConceptGroup::EquipmentClass];
+    assert_eq!(
+        (english.total, english.accepted, english.proposed),
+        (classes, classes, 0)
+    );
+    assert_eq!((german.total, german.accepted), (classes, 0));
+    assert!(german.proposed > 0 && german.proposed < classes);
+}
+
+#[test]
 fn every_core_number_resolves_to_its_existing_name_and_back() {
     let canonical: serde_json::Value =
         serde_json::from_str(include_str!("../../../ontology/ont-001.json")).unwrap();

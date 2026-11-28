@@ -181,6 +181,54 @@ def check_licence_exceptions(policy, plan):
             raise RuntimeError('licence exception differs from its dated decision: ' + str(name))
 
 
+def check_advisory_paths(plan, metadata):
+    """Dated external exceptions never cover workspace edges or unreviewed upstream paths."""
+    scoped = [e for e in plan.get('exceptions', [])
+              if e.get('scope') == 'advisory' and 'dependency_paths' in e]
+    if not scoped:
+        return
+    try:
+        packages = {p['id']: p for p in metadata['packages']}
+        members = set(metadata['workspace_members'])
+        nodes = metadata['resolve']['nodes']
+        if (not members or not members <= packages.keys()
+                or not members <= {node['id'] for node in nodes}):
+            raise ValueError('missing resolved workspace members')
+    except (KeyError, TypeError, ValueError) as error:
+        raise RuntimeError('advisory path check requires the full resolved workspace graph') from error
+    allowed = set()
+    protected = set()
+    for exception in scoped:
+        paths = exception['dependency_paths']
+        crates = set(exception.get('crates', []))
+        if not paths or not crates:
+            raise RuntimeError('advisory path decision needs crates and dependency_paths')
+        for path in paths:
+            if (not isinstance(path, list) or len(path) < 2
+                    or any(not isinstance(p, str) or not all(p.rpartition('@')) for p in path)
+                    or path[-1].rpartition('@')[0] not in crates):
+                raise RuntimeError('invalid advisory dependency path: ' + exception['name'])
+            allowed.update(zip(path, path[1:]))
+            protected.update(p.rpartition('@')[0] for p in path[1:])
+        if crates != {path[-1].rpartition('@')[0] for path in paths}:
+            raise RuntimeError('advisory dependency paths omit a covered crate')
+    for node in nodes:
+        try:
+            parent = packages[node['id']]
+            for edge in node['deps']:
+                child = packages[edge['pkg']]
+                if child['name'] not in protected:
+                    continue
+                pair = (parent['name'] + '@' + parent['version'],
+                        child['name'] + '@' + child['version'])
+                if parent['id'] in members:
+                    raise RuntimeError('direct workspace advisory path: ' + ' -> '.join(pair))
+                if pair not in allowed:
+                    raise RuntimeError('unapproved advisory path: ' + ' -> '.join(pair))
+        except (KeyError, TypeError) as error:
+            raise RuntimeError('advisory path check requires complete resolved dependency edges') from error
+
+
 def secret_scan(args, scope, exceptions):
     import tempfile
     with tempfile.TemporaryDirectory(prefix='kyubi-scan-report-') as temp:
@@ -236,6 +284,9 @@ def security(plan):
         if not any(e['name'] == name and e.get('scope') == 'advisory' for e in plan.get('exceptions', [])):
             raise RuntimeError('undated advisory exception: ' + str(name))
     check_licence_exceptions(policy, plan)
+    metadata = json.loads(run(['cargo', 'metadata', '--locked', '--all-features',
+                               '--format-version=1'], cwd=ROOT, capture_output=True).stdout)
+    check_advisory_paths(plan, metadata)
     if policy['licenses'].get('private', {}).get('ignore') and not any(
             entry.get('scope') == 'workspace-licensing' for entry in plan.get('exceptions', [])):
         raise RuntimeError('unpublished-workspace licence scope requires a dated policy entry')

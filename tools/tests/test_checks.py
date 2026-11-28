@@ -80,5 +80,68 @@ class Accounting(unittest.TestCase):
             checks.check_licence_exceptions(allowed, {'exceptions': []})
 
 
+class AdvisoryPaths(unittest.TestCase):
+    def graph(self):
+        return {
+            'workspace_members': ['ours'],
+            'packages': [dict(id=i, name=n, version=v) for i, n, v in [
+                ('ours', 'fixture-app', '1.0.0'), ('parent', 'external-parent', '2.0.0'),
+                ('middle', 'external-middle', '3.0.0'), ('leaf', 'external-leaf', '4.0.0')]],
+            'resolve': {'nodes': [
+                dict(id='ours', deps=[dict(name='renamed', pkg='parent', dep_kinds=[])]),
+                dict(id='parent', deps=[dict(name='middle', pkg='middle', dep_kinds=[])]),
+                dict(id='middle', deps=[dict(name='leaf', pkg='leaf', dep_kinds=[])]),
+                dict(id='leaf', deps=[])]}}
+
+    def plan(self):
+        return {'exceptions': [dict(name='RUSTSEC-fixture', scope='advisory',
+            crates=['external-leaf'], dependency_paths=[[
+                'external-parent@2.0.0', 'external-middle@3.0.0', 'external-leaf@4.0.0']])]}
+
+    def test_only_reviewed_versioned_external_paths_pass(self):
+        checks.check_advisory_paths(self.plan(), self.graph())
+        for index in [1, 2, 3]:
+            graph = self.graph()
+            graph['packages'][index]['version'] = '9.0.0'
+            with self.assertRaisesRegex(RuntimeError, 'unapproved advisory path'):
+                checks.check_advisory_paths(self.plan(), graph)
+        graph = self.graph()
+        graph['resolve']['nodes'][1]['deps'].append(dict(name='shortcut', pkg='leaf'))
+        with self.assertRaisesRegex(RuntimeError, 'unapproved advisory path'):
+            checks.check_advisory_paths(self.plan(), graph)
+
+    def test_workspace_alias_normal_build_and_dev_edges_cannot_use_an_exception(self):
+        for package in ['leaf', 'middle']:
+            for kind in [None, 'build', 'dev']:
+                graph = self.graph()
+                graph['resolve']['nodes'][0]['deps'].append(dict(name='harmless-alias', pkg=package,
+                    dep_kinds=[dict(kind=kind, target='cfg(target_os = "fixture")')]))
+                with self.assertRaisesRegex(RuntimeError, 'direct workspace advisory path'):
+                    checks.check_advisory_paths(self.plan(), graph)
+        graph = self.graph()
+        graph['workspace_members'].append('parent')
+        with self.assertRaisesRegex(RuntimeError, 'direct workspace advisory path'):
+            checks.check_advisory_paths(self.plan(), graph)
+
+    def test_missing_graph_or_invalid_path_scope_fails_closed(self):
+        for metadata in [{}, dict(self.graph(), resolve=None),
+                         dict(self.graph(), workspace_members=[]),
+                         dict(self.graph(), resolve={'nodes': []})]:
+            with self.assertRaises(RuntimeError):
+                checks.check_advisory_paths(self.plan(), metadata)
+        for paths in [[], [['external-leaf@4.0.0']], [['external-parent', 'external-leaf@4.0.0']],
+                      [['external-parent@2.0.0', 'another-leaf@4.0.0']]]:
+            plan = self.plan()
+            plan['exceptions'][0]['dependency_paths'] = paths
+            with self.assertRaises(RuntimeError):
+                checks.check_advisory_paths(plan, self.graph())
+
+    def test_removing_the_dependency_needs_no_exception(self):
+        graph = self.graph()
+        graph['resolve']['nodes'][2]['deps'] = []
+        checks.check_advisory_paths(self.plan(), graph)
+        checks.check_advisory_paths({}, {})
+
+
 if __name__ == '__main__':
     unittest.main()

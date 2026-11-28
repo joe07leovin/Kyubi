@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use kyubi_adapter_contract::connection_setup::SetupDraft;
 use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
-use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
+use kyubi_sql_sink::{Connect, Driver, Param, Parameters, credential, failure};
 use mysql_async::prelude::Queryable;
 /// Package-owned contract documents.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
@@ -99,21 +99,24 @@ fn values(params: &[Param]) -> mysql_async::Params {
     )
 }
 #[async_trait]
-impl Database for Mysql {
-    fn binds(&self) -> bool {
-        true
-    }
-    async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
+impl Parameters for Mysql {
+    async fn execute_bound(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
         self.connection
             .exec_drop(sql, values(params))
             .await
             .map_err(answer)
     }
-    async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+    async fn query_bound(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
         self.connection
             .exec_first(sql, values(params))
             .await
             .map_err(answer)
+    }
+}
+#[async_trait]
+impl Driver for Mysql {
+    fn parameters(&mut self) -> Option<&mut dyn Parameters> {
+        Some(self)
     }
     async fn statement(&mut self, sql: &str) -> Result<(), Error> {
         self.connection.query_drop(sql).await.map_err(answer)

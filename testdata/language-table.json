@@ -1,0 +1,127 @@
+[
+  {
+    "id": 20,
+    "language": "en",
+    "wording": {
+      "group": "equipment_class",
+      "label": "centrifugal-pump",
+      "synonyms": [
+        "centrifugal pump"
+      ],
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.CentrifugalPump"
+        },
+        {
+          "source": "Wikidata",
+          "version": "2545005845",
+          "licence": "CC0-1.0",
+          "source_id": "Q627111"
+        }
+      ],
+      "base": true
+    }
+  },
+  {
+    "id": 21,
+    "language": "en",
+    "wording": {
+      "group": "equipment_class",
+      "label": "centrifuge",
+      "synonyms": [
+        "cf",
+        "centrifugal device",
+        "centrifuges"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/centrifuge",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Centrifuge"
+        },
+        {
+          "source": "Wikidata",
+          "version": "2561099766",
+          "licence": "CC0-1.0",
+          "source_id": "Q191134"
+        }
+      ],
+      "base": true
+    }
+  },
+  {
+    "id": 134,
+    "language": "en",
+    "wording": {
+      "group": "equipment_class",
+      "label": "tank",
+      "synonyms": [
+        "tk",
+        "tnk"
+      ],
+      "provenance": [
+        {
+          "source": "Kyubi",
+          "source_id": "equipment_classes/tank",
+          "version": "0.1",
+          "licence": "project-owned"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.Tank"
+        }
+      ],
+      "base": true
+    }
+  },
+  {
+    "id": 20,
+    "language": "de",
+    "wording": {
+      "group": "equipment_class",
+      "label": "Kreiselpumpe",
+      "synonyms": [
+        "Zentrifugalpumpe"
+      ],
+      "provenance": [
+        {
+          "source": "Wikidata",
+          "version": "2545005845",
+          "licence": "CC0-1.0",
+          "source_id": "Q627111"
+        }
+      ],
+      "base": false
+    }
+  },
+  {
+    "id": 21,
+    "language": "de",
+    "wording": {
+      "group": "equipment_class",
+      "label": "Zentrifuge",
+      "synonyms": [],
+      "provenance": [
+        {
+          "source": "Wikidata",
+          "version": "2561099766",
+          "licence": "CC0-1.0",
+          "source_id": "Q191134"
+        }
+      ],
+      "base": false
+    }
+  }
+]

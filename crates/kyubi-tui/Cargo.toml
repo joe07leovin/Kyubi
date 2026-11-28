@@ -21,7 +21,6 @@ kyubi-core.workspace = true
 kyubi-fs.workspace = true
 ratatui.workspace = true
 crossterm.workspace = true
-tui-textarea.workspace = true
 thiserror.workspace = true
 unicode-width.workspace = true
 serde.workspace = true

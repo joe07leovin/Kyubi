@@ -2,6 +2,8 @@
 //! runtime ownership. A review is a proposal, never a signature or permission.
 mod types;
 pub use types::*;
+mod language_terms;
+pub use language_terms::*;
 mod views;
 pub use views::*;
 mod schemas;

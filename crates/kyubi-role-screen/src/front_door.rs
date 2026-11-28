@@ -375,6 +375,7 @@ struct Prepared {
     folders: Vec<std::path::PathBuf>,
     /// The site's dictionary, for what Site › Tags reads in a value.
     ontology: kyubi_context::mapping_ontology::Ontology,
+    dictionary: Option<kyubi_context::dictionary_pack::Dictionary>,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -564,6 +565,7 @@ fn prepare(
     Ok(Prepared {
         identity,
         folders: channels.pack_folders(config),
+        dictionary: channels.ontology,
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
@@ -937,6 +939,19 @@ enum Work {
         confirmed: bool,
         view: api::Digest,
     },
+    /// A person confirms or declines a site rule proposed from confirmed kinds.
+    KindRule {
+        code: String,
+        kind: String,
+        from: Vec<String>,
+        confirmed: bool,
+    },
+    /// A person declines a machine's proposed kind (by its model path) on this evidence.
+    KindDecline {
+        path: String,
+        kind: String,
+        fingerprint: String,
+    },
     /// A rule change, checked on the view it names.
     Rule {
         change: api::RuleChangeRequest,
@@ -1058,6 +1073,16 @@ impl Ports {
         now: Clock,
         demo: bool,
     ) -> anyhow::Result<Arc<Self>> {
+        Self::start_with_access(context, now, demo, AccessLog::start)
+    }
+
+    /// Construct the access port before workers can borrow the completed front door.
+    fn start_with_access(
+        context: &kyubi_base::role::Context,
+        now: Clock,
+        demo: bool,
+        access: impl FnOnce(PathBuf, kyubi_core::EdgeId, usize) -> anyhow::Result<AccessLog>,
+    ) -> anyhow::Result<Arc<Self>> {
         let (config, owners) = (context.config.as_path(), &context.owners);
         let screens = Screens::load(config)?;
         let channels = kyubi_collector::workspace::load(config)?;
@@ -1072,7 +1097,7 @@ impl Ports {
             )?,
             now,
         )?;
-        let access = AccessLog::start(
+        let access = access(
             kyubi_collector::state::dir(config).join("access-log"),
             edge,
             screens.audit_queue.get(),
@@ -2343,6 +2368,9 @@ impl Ports {
                 .documents
                 .look(search.as_deref(), limit.get(), &self.filing_targets())
                 .map(R::Documents),
+            Q::MachineKindProposals { limit } => self
+                .kind_proposals(limit.get())
+                .map(R::MachineKindProposals),
             Q::DocumentFile {
                 version,
                 search,
@@ -2388,6 +2416,32 @@ impl Ports {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),
             })),
+            Q::LanguagePacks {} => {
+                let prepared = self.prepared()?;
+                Ok(R::LanguagePacks(crate::language_table::packs(
+                    prepared.dictionary.as_ref(),
+                )))
+            }
+            Q::LanguageTerms(query) => {
+                let prepared = self.prepared()?;
+                Ok(R::LanguageTerms(crate::language_table::page(
+                    &query,
+                    prepared.dictionary.as_ref(),
+                )))
+            }
+            Q::LanguageTerm { language, id } => {
+                let prepared = self.prepared()?;
+                let wording = prepared
+                    .dictionary
+                    .as_ref()
+                    .and_then(|d| d.wording(&language, id))
+                    .map(crate::language_table::wording);
+                Ok(R::LanguageTerm(api::LanguageTermView {
+                    language,
+                    id,
+                    wording,
+                }))
+            }
             Q::OutputContracts {} => self.contracts_view().map(R::OutputContracts),
             Q::SourceContracts {} => self.source_contracts_view().map(R::SourceContracts),
             Q::SourceCameIn { source } => self.came_in_view(&source).map(R::SourceCameIn),
@@ -2612,6 +2666,31 @@ impl Ports {
                     )?;
                 }
             }
+            api::MappingEdit::SetKind {
+                machine,
+                kind,
+                evidence,
+            } => {
+                // A kind the packs define, on every tag of a machine of the model.
+                if !p.ontology.has_class(kind) {
+                    return Err(api::Reason::KindUnknown.into());
+                }
+                let bound = p.bindings.get(machine).ok_or(api::Error::NotFound)?;
+                if bound.is_empty() {
+                    return Err(api::Error::NotFound);
+                }
+                for (&at, answer) in bound.iter().zip(&tagged(bound)) {
+                    rows[at].set_cell(&p.naming.class, kind.clone());
+                    self.behaviour.confirm(
+                        &mut rows[at],
+                        answer,
+                        false,
+                        evidence,
+                        None,
+                        &p.naming,
+                    )?;
+                }
+            }
             api::MappingEdit::ConfirmSure { machine, evidence } => {
                 if machine.is_empty() || !plain(machine) {
                     return Err(api::Reason::ValueNotPlain.into());
@@ -2777,6 +2856,35 @@ impl Ports {
                     edit: change.register,
                 },
             );
+        }
+        if let Some((code, confirmed)) = change.kind_rule_decision() {
+            if change.edit.is_some() || change.relationship.is_some() {
+                // shape: a rule decision sent with an edit.
+                return Err(api::Error::InvalidRequest);
+            }
+            let work = self.review_kind_rule(&change.candidate.digest, &code, confirmed)?;
+            let mut hasher = Sha256::new();
+            hasher.update(change.candidate.digest.0.as_bytes());
+            hasher.update(code.as_bytes());
+            hasher.update([u8::from(confirmed)]);
+            hasher.update(person.as_str().as_bytes());
+            hasher.update((self.now)().get().to_be_bytes());
+            let key: [u8; 32] = hasher.finalize().into();
+            return self.pend(key, caller, api::Group::Context, work);
+        }
+        if let Some(machine) = change.kind_decline() {
+            if change.edit.is_some() || change.relationship.is_some() {
+                // shape: a decline sent with an edit.
+                return Err(api::Error::InvalidRequest);
+            }
+            let work = self.review_kind_decline(&change.candidate.digest, &machine)?;
+            let mut hasher = Sha256::new();
+            hasher.update(change.candidate.digest.0.as_bytes());
+            hasher.update(machine.as_str().as_bytes());
+            hasher.update(person.as_str().as_bytes());
+            hasher.update((self.now)().get().to_be_bytes());
+            let key: [u8; 32] = hasher.finalize().into();
+            return self.pend(key, caller, api::Group::Context, work);
         }
         if let Some((version, confirmed)) = change.document_decision() {
             if change.edit.is_some() {
@@ -3385,6 +3493,43 @@ impl api::Context for Ports {
                 })
                 .await;
         }
+        if let Work::KindRule {
+            code,
+            kind,
+            from,
+            confirmed,
+        } = pending.work
+        {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.apply_kind_rule(&code, &kind, &from, confirmed, &by)
+                })
+                .await;
+        }
+        if let Work::KindDecline {
+            path,
+            kind,
+            fingerprint,
+        } = pending.work
+        {
+            let by = caller
+                .person
+                .as_ref()
+                .ok_or(api::Error::Unauthorized)?
+                .as_str()
+                .to_owned();
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    me.apply_kind_decline(&path, &kind, &fingerprint, &by)
+                })
+                .await;
+        }
         if let Work::Link { change, digest } = pending.work {
             let by = caller
                 .person
@@ -3511,6 +3656,8 @@ mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
 pub(crate) use syntax::RuleNames;
+#[path = "front_door_kinds.rs"]
+mod kinds;
 #[path = "front_door_links.rs"]
 mod links;
 #[path = "front_door_relationships.rs"]
