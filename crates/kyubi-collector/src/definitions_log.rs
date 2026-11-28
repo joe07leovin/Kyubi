@@ -88,6 +88,39 @@ pub fn read(config: &Path, page: Limit) -> Result<Vec<Envelope>> {
     read_at(config, dir(config), LogKind::Definitions, page)
 }
 
+/// Last durable record of the selected kind and its exact definitions-log position.
+///
+/// # Errors
+/// Opening or reading the log failed, or the record could not be decoded.
+pub fn latest<T: kyubi_core::RecordKind>(
+    config: &Path,
+    page: Limit,
+) -> Result<Option<(kyubi_core::SeqId, T)>> {
+    if !dir(config).try_exists()? {
+        return Ok(None);
+    }
+    let reader = WalReader::open_detached(wal(config)?)?;
+    let Some(head) = reader.durable_head()? else {
+        return Ok(None);
+    };
+    let mut end = head.id().get();
+    while end > 0 {
+        let before = end.saturating_sub(u64::from(page.get()));
+        let since = (before > 0)
+            .then(|| kyubi_core::SeqId::new(before))
+            .transpose()?;
+        for row in reader.rows_since_blocking(since, page)?.into_iter().rev() {
+            if row.id().get() <= end
+                && let Some(value) = row.open::<T>()
+            {
+                return Ok(Some((row.id(), value?)));
+            }
+        }
+        end = before;
+    }
+    Ok(None)
+}
+
 /// A sealing log of `kind` in `folder`, for this box's edge.
 pub(crate) fn wal_at(config: &Path, folder: PathBuf, kind: LogKind) -> Result<WalConfig> {
     let edge = crate::channels::Channels::load(config)?.edge_id(None)?;

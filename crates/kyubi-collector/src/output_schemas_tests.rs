@@ -189,3 +189,28 @@ fn a_change_is_sealed_with_the_next_version_on_its_view_and_a_stale_one_is_refus
         Err(ChangeRefused::Unknown("nope".into()))
     );
 }
+#[test]
+fn latest_edition_retains_its_position_across_other_definition_records() {
+    use crate::definitions_log::{Writing, latest};
+    use kyubi_context_contract::model_edition::ModelEdition;
+    use kyubi_core::{Hash32, Limit, Record, TimestampMs};
+    let (_dir, config) = site_with("");
+    let one = Limit::new(1).unwrap();
+    assert!(latest::<ModelEdition>(&config, one).unwrap().is_none());
+    let edition = ModelEdition {
+        at: TimestampMs::new(1001),
+        before: Hash32::from_bytes([1; 32]),
+        after: Hash32::from_bytes([2; 32]),
+        changes: Default::default(),
+    };
+    let writer = Writing::definitions(&config);
+    writer.seal(vec![Record::of(&edition).unwrap()]).unwrap();
+    let expected = latest::<ModelEdition>(&config, one).unwrap().unwrap();
+    assert_eq!(expected.1, edition);
+    let (_, other) = latest::<SchemaDefinition>(&config, one).unwrap().unwrap();
+    writer.seal(vec![Record::of(&other).unwrap()]).unwrap();
+    assert_eq!(
+        latest::<ModelEdition>(&config, one).unwrap(),
+        Some(expected)
+    );
+}
