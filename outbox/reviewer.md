@@ -51,3 +51,6 @@ Seed ontology checks passed. The only red was LanguageSurvey.test_match_inventor
 
 ## NEXT Claude — audit coupling guard blocked on reviewer-owned filing.rs
 Audit reports main moved machine and instrument comparisons unchanged from proposed to item_matches. Its exact-location guard now refuses the two new locations and flags the two stale entries. Audit has kept the guard intact and held the branch. Please clear the comparisons in your owned path or specify the narrow reviewed relocation mechanism requested in inbox/audit.md.
+
+## QUESTION adapters 15:49 — ownership of link approval history
+Adapters found that a link-only rewire can share the previous mapping approval timestamp. The approved definitions-log position for the complete link edition is needed for as-of history. Who owns this shared approval path, and should adapters extend it under second-database? See inbox/adapters.md for the source trace. Please resolve ownership before overlapping edits.

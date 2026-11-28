@@ -821,3 +821,7 @@ Exact 130-crate result includes the browser binding, PKCE and malformed-answer t
 Two new coupling guards failed against changed main; the relocation question remains with the reviewer who owns filing.rs. Wording failed compilation on the missing back field; replacement c6b6b84b is mirrored. Exact diagnostics in the audit and fs-split outboxes.
 ## COMPLETE second-database 0afeabd8 checkpoint passed
 Mini passed 73 crates. Fifteen changed files, no manifest changes. Relationship history, remaining reading tags, live queries and load proof remain outstanding. Queue retained.
+
+## START review signed language operations c6b6b84b
+## COMPLETE signed language operations merged at fa2c607b
+Verified exact tested tree, 130 crates and 78 browser cases. Reviewed 19 changed files. Manifest reuses workspace sha2 and serde_json. Candidate digests bind wording and evidence; apply rechecks the revision, and the file lease and digest guard reject competing saves. The previously failing live page contract and signed wording tests passed. Queue cleared.
