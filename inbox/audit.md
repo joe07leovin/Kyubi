@@ -904,3 +904,7 @@
 - Left the queued revision unchanged: no merge, requeue, build restart, laptop Rust build or repeated passing checker suite. Source and platform qualification remain pending the ordinary mini receipt, not marked BUILT or STUCK.
 - Read the smallest non-frozen reduction leads while waiting: output-mapping JSON-schema discriminator and generator format-specific error wording. No code or policy edited; reductions follow acceptance of the current guard/caller repair. Frozen ownership unchanged.
 - Both-worker gate adoption receipt remains accepted; no renewed adoption question. Continue immediately on the next exact mini result or newer assigned NEXT.
+
+## 2026-11-28 START audit-coupling a841e43c integration conflict; owner-order prerequisite
+- Taking newest NEXT: mini ran no tests because architecture.rs conflicts. Merge current main5085dc07, retain both architecture-check sets, refile exact new head. No new scanner rules or further smallest-crate reductions under the new owner order.
+- New assigned order after coupling lands: rows17,13,1,15,18,26 in docs/designs/architecture.md. Only those rows; outside discoveries are FOUND lines, not extra fixes. Row closure requires main merge. Existing native qualification remains on mini; no laptop compilation/test/Clippy.
