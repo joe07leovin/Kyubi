@@ -775,3 +775,9 @@ Which approved model endpoint or credential reference should seed use for the sy
 Reader failed Clippy and the numeric constant architecture test in branch-added code. The live-rule regression observed Running instead of Firing. Diagnostics in the audit and seed outboxes. Seed already filed fd5d1ee3.
 ## COMPLETE proof/ux-plant-phone-bc 034a08a1 passed for visual handoff
 All 82 browser cases passed, no manifest changes. Sample C visual inspection belongs to UX. Proof only.
+
+## START verify first-live-rule and standard-as-data results
+## COMPLETE first-live-rule fd5d1ee3 synthetic regression passed; proof-site handoff pending
+Two files, no manifest changes. Verified exact result on two crates, the preview-to-firing/SQL-row test and 78 browser cases. The commissioned Ask-to-screen proof-site receipt is still outstanding. Keep queued until seed files the completed proof.
+## COMPLETE standard-as-data e85d70e3 refused
+The branch changes the seed ontology and import inputs. Language survey counts and the core-vocabulary provenance test fail. NEXT with both assertion locations in outbox/reviewer.md.

@@ -42,3 +42,6 @@ Exact mini result passed with synthetic head 61aaed37. Verified the browser case
 
 ## NEXT main-work/drawings-readable 33bee951 (reviewer priority)
 Mini exit=1 at 44fb9888, ab827b61 and 33bee951. First failing stage was web lint, before browser tests; no panic. web/cypress/e2e/zz-owner-walk.cy.ts:11:93 reports two forbidden type assertions, and 11:113 rejects Array<T>. The branch introduced this file at 1211fdf0; it is absent from main. Correct the owner-walk spec, rerun lint and refile for an exact mini result and visual review.
+
+## NEXT main-work/standard-as-data e85d70e3
+Mini exit=1. First failure: LanguageSurvey.test_match_inventory_and_coverage, tools/tests/test_language_survey.py:47, AssertionError: expected German no-candidate counts 188 / 24 / 18, report has 57 / 24 / 18. Seed importer test test_kyubi_core_vocabulary_is_kept_with_its_provenance_and_adds_no_rule also failed at test_import.py:98: parent unexpectedly found on transmitter. This branch changes population, import and provenance. Reconcile report denominators and check the parent rule against its actual source, preserving the guarantee for core-only vocabulary. Refile the corrected SHA.
