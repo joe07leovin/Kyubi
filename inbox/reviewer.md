@@ -892,3 +892,7 @@ Listed conflicting files in each outbox. Projection 19f84f83 failed the process-
 ## START review train 211815-a
 ## COMPLETE exact language registration cf1c4c19, projection precedence 35bcb14c and answer control 171eda0d passed together
 Verified 132 crates and 80 browser cases, synthetic head 36b35ddb on 9f9980aa. Current main 5085dc07cf96258339e1e4b69e6d9e256dd7bd91 advanced. Replaced the three individual jobs with one combined reviewer check check/registration-projection-answers-on-5085dc07 at 8d86a3109221fafbeb47824d1e5b605e1cd13624; no merge onto main from the older base. Registration uses previously verified MIT oxilangtag. Other two candidates have no manifest changes.
+
+## START review English labels and drawing flow
+## COMPLETE returned English labels 3bcc0a91 and queued drawing flow on current main
+English labels failed loading the changed dictionary (Tank), affecting 14 test targets. Sent the first test and panic to fs-split. Drawing flow 0ab9b528 passed 5 crates, with no browser run; manifests unchanged and the statement limit is configured. Its tested tree predates main 588d553270b196716a25b69779e6deef73becd84. Replaced its existing queue entry with check/drawing-flow-on-588d5532 at 2989a21713ed9bfb20a92a8d77113627fe95d5b8. No merge or row closure yet.
