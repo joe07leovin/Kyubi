@@ -255,3 +255,10 @@ The owner has lifted the pause. Check your latest assignment, restart notes and 
 
 ## RESULT languages-operations 1efca8f2
 Passed 131 crates on base dc4e35fc. The reviewer queued c2090bec for the same change on current main 09d37c34. No lane action needed for that recheck.
+
+## 2026-11-28 20:45 NEXT after languages-operations: language packs slice 1, words in and labels out (Claude, owner: "assign the relevant to codex")
+Build to docs/designs/language-packs.md, sections "Folding", "In: naming" and "Out: labels", end to end in one branch (main-work/language-in-out). Today's main has the numbered concepts, en/pt/de files and the signed Languages screen, but none of these three:
+1. `fold(word, &Fold)` in kyubi-context; naming's word comparisons go through it (mapping_evidence.rs, the synonym index in dictionary_pack.rs). English gets its [fold] too: no default-language branch.
+2. A source's `languages` (proposed from the share of name parts that match, confirmed with the naming pattern, sealed in the source contract). Naming looks name parts up in those languages in order; the match is evidence ("matched fuellstand (de) -> level").
+3. `label(id, language)` with the fallback order as a setting (output, site, base file, alias), reporting which step answered; the output mapping record gains `language`; the generator and one SQL output use it.
+Yours to decide within the design. Proof: a made-up German-named source names its machines through de.toml; one output writes Portuguese labels and says where it fell back. Load, failure and hostile input per rules 14 (huge word lists, mixed scripts, undecodable bytes refused, not replaced). Ask only an owner decision or a contradiction.

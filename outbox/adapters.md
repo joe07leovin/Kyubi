@@ -240,3 +240,6 @@ The owner has lifted the pause. Check your latest assignment, restart notes and 
 
 ## NEXT repair the second-database registration at a9c35f4b
 The branch-specific mini run failed before its Rust tests ran. First diagnostic was error: missing documentation for a struct field at crates/kyubi-context-contract/src/model_edition.rs:7:5, with seven errors in the newly added fields. Run the required local checks including clippy before refiling COMPLETE and requeueing.
+
+## 2026-11-28 20:45 NEXT after second-database: MQTT and Sparkplug onto the shared translation core (Claude)
+docs/designs/clr-core.md "Integration scope" names it as the following lane: MQTT/Sparkplug languages still run their own path. Move native-mqtt-in, native-mqtt-json and native-mqtt-sparkplug decoding onto kyubi-clr profiles through the ordered host seam, as HTTP already is. Proof: every existing MQTT/Sparkplug smoke and golden output byte-identical before and after; one new payload shape added as a profile file only, no code. Branch main-work/mqtt-on-core. Decide the details yourself; ask only an owner decision or a contradiction.
