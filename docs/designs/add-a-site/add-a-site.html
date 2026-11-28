@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Add a site</title>
+<!-- OWNER APPROVED 2026-11-28 (whole walkthrough). Mock for the owner (2026-11-28), from the real screens on the plant. #entry: Home › Add a site.
+     #name: step 1 of setting up a site. Made-up names. Tokens and fonts are the app's. -->
+<style>
+@font-face { font-family: Jost; src: url('../../../web/src/fonts/jost/Jost[wght].ttf') format('truetype'); font-weight: 300 600; }
+@font-face { font-family: 'Atkinson Hyperlegible Mono'; src: url('../../../web/src/fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf') format('truetype'); font-weight: 300 600; }
+:root { --bg-1:#f7f7f5; --bg-2:#e7e9e8; --bg-3:#d8dbdd; --edge-2:#d0d3d3; --edge-3:#bcc1c4; --fg-1:#111213; --fg-2:#46494c; --fg-3:#8a8e92; --sel-bg:#c8d2dd; --sel-fg:#14243d; --blued:#1f3c88; --on-blued:#f7f7f5; --sage:#2f6a55; --outline:#747a7f; }
+* { box-sizing: border-box; margin: 0; }
+body { font: 400 14px/1.5 Jost, sans-serif; color: var(--fg-1); background: var(--bg-1); }
+.app { display: grid; grid-template-columns: 64px 1fr; grid-template-rows: 48px 1fr; min-height: 100vh; }
+.bar { grid-column: 1/3; display: flex; align-items: center; gap: 24px; padding-right: 24px; background: var(--bg-2); }
+.bar .logo { width: 64px; text-align: center; font-weight: 600; }
+.bar .end { margin-left: auto; display: flex; gap: 20px; color: var(--fg-2); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sage); display: inline-block; margin-right: 6px; }
+.rail { background: var(--bg-2); }
+main { padding: 32px 40px; max-width: 1120px; }
+h1 { font-size: 22px; font-weight: 500; }
+.quiet { color: var(--fg-3); } .soft { color: var(--fg-2); }
+.mono { font-family: 'Atkinson Hyperlegible Mono', monospace; }
+.view { display: none; } .view.show { display: block; }
+/* entry */
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
+.choice { background: var(--bg-2); border-radius: 6px; padding: 24px; min-height: 260px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
+.choice:hover { background: var(--bg-3); }
+.choice svg { width: 36px; height: 36px; stroke: var(--fg-2); }
+.choice h2 { font-size: 18px; font-weight: 500; margin-top: 6px; }
+.choice ol { padding-left: 18px; color: var(--fg-2); }
+.choice .go { margin-top: auto; }
+.btn { height: 40px; padding: 0 20px; border-radius: 4px; font: 500 14px Jost, sans-serif; border: 1px solid var(--outline); background: transparent; color: var(--fg-1); }
+.btn.primary { background: var(--blued); color: var(--on-blued); border-color: var(--blued); }
+/* name step */
+.steps { display: flex; gap: 26px; color: var(--fg-3); margin-bottom: 24px; }
+.steps .on { color: var(--fg-1); font-weight: 500; }
+.row { display: flex; gap: 40px; align-items: end; margin: 16px 0 28px; }
+.field label { display: block; font-weight: 500; margin-bottom: 4px; }
+.input { width: 420px; height: 40px; border: 1px solid var(--outline); border-radius: 4px; padding: 0 12px; display: flex; align-items: center; }
+.glabel { font-size: 12px; color: var(--fg-3); letter-spacing: .04em; text-transform: uppercase; margin-bottom: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.tile { position: relative; background: var(--bg-2); border-radius: 6px; padding: 18px 16px; height: 128px; display: flex; flex-direction: column; cursor: pointer; }
+.tile svg { width: 30px; height: 30px; stroke: var(--fg-2); }
+.tile .n { margin-top: auto; font-weight: 500; }
+.tile .l { color: var(--fg-2); }
+.tile.sel { background: var(--sel-bg); color: var(--sel-fg); }
+.tile.sel svg { stroke: var(--sel-fg); } .tile.sel .l { color: var(--sel-fg); }
+.tile.sel::after { content: ''; position: absolute; top: 14px; right: 14px; width: 18px; height: 18px; border-radius: 50%; background: var(--blued) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f7f7f5' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/12px no-repeat; }
+.details { margin-top: 14px; color: var(--fg-2); }
+.foot { display: flex; justify-content: flex-end; margin-top: 28px; gap: 12px; }
+
+.top { display: flex; align-items: center; gap: 24px; margin-bottom: 18px; } .top h1 { margin-right: auto; }
+.search { width: 340px; height: 40px; border: 1px solid var(--outline); border-radius: 4px; padding: 0 12px; display: flex; align-items: center; color: var(--fg-3); }
+.tiles.six { grid-template-columns: repeat(6, 1fr); } .tiles.six .tile { height: 112px; padding: 14px 12px; }
+.tile .p { font-size: 12px; color: var(--fg-3); }
+.tile.on { background: transparent; box-shadow: inset 0 0 0 1px var(--edge-3); } .tile.on .p { color: var(--sage); }
+.group { margin-bottom: 22px; }
+.tray { position: fixed; left: 64px; right: 0; bottom: 0; height: 64px; background: var(--bg-2); display: flex; align-items: center; gap: 16px; padding: 0 40px; }
+.tray .big { font-size: 22px; font-weight: 500; } .tray .names { color: var(--fg-2); margin-right: auto; }
+.levels { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.chip { background: var(--bg-2); border-radius: 4px; padding: 6px 12px; } .arrow { color: var(--fg-3); }
+.add { color: var(--blued); padding: 6px 4px; }
+.example { color: var(--fg-2); margin-top: 6px; } .example b { font-weight: 500; color: var(--fg-1); }
+.section { margin-top: 28px; } .section h2 { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+.tag { display: flex; gap: 2px; margin: 18px 0 4px; font-family: 'Atkinson Hyperlegible Mono', monospace; font-size: 22px; }
+.seg { padding: 6px 10px; border-radius: 4px; } .sep { color: var(--fg-3); padding: 6px 2px; }
+.s1 { background: #dfe7f0; } .s2 { background: #e3ece6; } .s3 { background: #efe8da; }
+.under { display: flex; gap: 2px; color: var(--fg-2); font-size: 12px; }
+.under span { padding: 0 10px; }
+.big3 { display: flex; gap: 48px; margin: 22px 0; } .big3 .v { font-size: 22px; font-weight: 500; } .big3 .k { color: var(--fg-2); }
+.btns { display: flex; gap: 12px; }
+.summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0; }
+.card { background: var(--bg-2); border-radius: 6px; padding: 16px 18px; }
+.card .k { color: var(--fg-3); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.card .v { font-size: 18px; font-weight: 500; margin: 4px 0; } .card .d { color: var(--fg-2); }
+.edit { color: var(--blued); float: right; }
+.askpanel { position: fixed; top: 48px; right: 0; bottom: 0; width: 380px; background: var(--bg-2); padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.askpanel h3 { font-size: 14px; font-weight: 500; }
+.textarea { background: var(--bg-1); border: 1px solid var(--outline); border-radius: 4px; padding: 12px; min-height: 120px; }
+.filled { color: var(--fg-2); } .filled li { margin: 4px 0 4px 18px; }
+.from { font-size: 12px; color: var(--blued); margin-left: 8px; }
+.withask main { margin-right: 380px; }
+</style></head>
+<body><div class="app">
+<header class="bar"><div class="logo">K</div><div><span class="soft">All sites</span> <span class="quiet">/</span> <b style="font-weight:500">Add a site</b></div><div class="end"><span><span class="dot"></span>Live</span><span>Ask</span></div></header>
+<nav class="rail"></nav>
+<main>
+<div class="view" id="v-entry">
+  <h1>Add a site</h1>
+  <div class="two">
+    <div class="choice">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V9l5 3V9l5 3V5h4v16"/></svg>
+      <h2>Another plant</h2>
+      <ol><li>Install Kyubi on a box at that plant</li><li>It shows a join code</li><li>Enter the code here and sign</li></ol>
+      <div class="go"><button class="btn primary">I have a join code</button></div>
+    </div>
+    <div class="choice">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+      <h2>Change North Plant</h2>
+      <p class="soft">This box's own site: its name, sources and outputs.</p>
+      <div class="go"><button class="btn">Edit set-up</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="view" id="v-name">
+  <div class="steps"><span class="on">1 · Name</span><span>2 · How it is organised</span><span>3 · Sources</span><span>4 · Tag names</span><span>5 · Outputs</span><span>6 · Sign</span></div>
+  <h1>Name this site</h1>
+  <div class="row"><div class="field"><label>Site name</label><div class="input">East Plant</div></div><span class="quiet">on box east-01</span></div>
+  <div class="glabel">Start from</div>
+  <div class="tiles" id="tiles"></div>
+  <p class="details">▸ Details: each start sets how the plant is organised and which machine types it begins with</p>
+  <div class="foot"><button class="btn">Close</button><button class="btn primary">Next</button></div>
+</div>
+
+<div class="view" id="v-organised"><div class="steps"><span class="">1 ✓ · Name</span><span class="on">2 · How it is organised</span><span class="">3 · Sources</span><span class="">4 · Tag names</span><span class="">5 · Outputs</span><span class="">6 · Sign</span></div>
+  <h1>How is this plant organised?</h1>
+  <div class="tiles" style="margin-top:20px">
+    <div class="tile sel"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="3" y="17" width="6" height="5" rx="1"/><rect x="15" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M6 17v-5h12v5"/></svg><span class="n">Site, area, line, machine</span><span class="l">Most plants (ISA-95)</span></div>
+    <div class="tile"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></svg><span class="n">Units making batches</span><span class="l">Batch plants (ISA-88)</span></div>
+    <div class="tile"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M12 7v4M7 21l3-7h4l3 7"/></svg><span class="n">Both</span><span class="l">Plant areas down to batch units</span></div>
+  </div>
+  <p class="details">▸ Use your company's own structure (a file)</p>
+  <div class="section"><h2>Levels, top to bottom</h2>
+    <div class="levels"><span class="chip">Site</span><span class="arrow">›</span><span class="chip">Area</span><span class="arrow">›</span><span class="chip">Line</span><span class="arrow">›</span><span class="chip">Machine</span><span class="arrow">›</span><span class="chip">Measurement</span><span class="add">+ Add a level</span></div>
+    <p class="example">For example: <b>East Plant › Pumping › Line 1 › Pump 101 › speed</b></p>
+  </div>
+  <div class="foot"><button class="btn">Back</button><button class="btn primary">Next</button></div>
+</div>
+
+<div class="view" id="v-sources"><div class="steps"><span class="">1 ✓ · Name</span><span class="">2 ✓ · How it is organised</span><span class="on">3 · Sources</span><span class="">4 · Tag names</span><span class="">5 · Outputs</span><span class="">6 · Sign</span></div>
+  <div class="top"><h1>What should Kyubi read?</h1><div class="search">Search: Siemens, S7, Ignition…</div></div>
+  <div class="group"><div class="glabel">Machines</div><div class="tiles six" id="g1"></div></div>
+  <div class="group"><div class="glabel">Plant systems</div><div class="tiles six" id="g2"></div></div>
+  <div class="group"><div class="glabel">Business · drawings and documents</div><div class="tiles six" id="g3"></div></div>
+  <div class="tray"><span class="big">2</span><span class="names">Siemens · Drawings</span><button class="btn">Clear</button><button class="btn primary">Connect</button></div>
+</div>
+
+<div class="view" id="v-tags"><div class="steps"><span class="">1 ✓ · Name</span><span class="">2 ✓ · How it is organised</span><span class="">3 ✓ · Sources</span><span class="on">4 · Tag names</span><span class="">5 · Outputs</span><span class="">6 · Sign</span></div>
+  <h1>Kyubi read your tag names like this</h1>
+  <div class="tag"><span class="seg s1">GAA3</span><span class="sep">/</span><span class="seg s2">MAA1</span><span class="sep">/</span><span class="seg s3">waterPressurePV</span></div>
+  <div class="under"><span style="width:86px">Area</span><span style="width:84px">Machine</span><span>Measurement: water pressure</span></div>
+  <div class="big3"><div><div class="v">8</div><div class="k">tags follow it</div></div><div><div class="v">0</div><div class="k">don't</div></div><div><div class="v">3</div><div class="k">machines found</div></div></div>
+  <div class="btns"><button class="btn primary">Yes, that's right</button><button class="btn">Change</button></div>
+  <p class="details">▸ See all 8 tags · ▸ Past readings keep their old names</p>
+  <div class="foot"><button class="btn">Back</button><button class="btn primary">Next</button></div>
+</div>
+
+<div class="view" id="v-outputs"><div class="steps"><span class="">1 ✓ · Name</span><span class="">2 ✓ · How it is organised</span><span class="">3 ✓ · Sources</span><span class="">4 ✓ · Tag names</span><span class="on">5 · Outputs</span><span class="">6 · Sign</span></div>
+  <h1>Where should Kyubi send it?</h1>
+  <div class="group" style="margin-top:20px"><div class="glabel">Databases and streams</div><div class="tiles six" id="o1"></div></div>
+  <div class="group"><div class="glabel">Screens</div><div class="tiles six" id="o2"></div></div>
+  <div class="tray"><span class="big">2</span><span class="names">PostgreSQL · FUXA screens</span><button class="btn">Clear</button><button class="btn primary">Connect</button></div>
+</div>
+
+<div class="view" id="v-sign"><div class="steps"><span class="">1 ✓ · Name</span><span class="">2 ✓ · How it is organised</span><span class="">3 ✓ · Sources</span><span class="">4 ✓ · Tag names</span><span class="">5 ✓ · Outputs</span><span class="on">6 · Sign</span></div>
+  <h1>East Plant is ready to start</h1>
+  <div class="summary">
+    <div class="card"><a class="edit">Edit</a><div class="k">Organised as</div><div class="v">Site › Area › Line › Machine</div><div class="d">Water and wastewater start</div></div>
+    <div class="card"><a class="edit">Edit</a><div class="k">Reads</div><div class="v">2 sources · 38 values</div><div class="d">Siemens controller · drawings (1)</div></div>
+    <div class="card"><a class="edit">Edit</a><div class="k">Names</div><div class="v">3 machines</div><div class="d">Area / Machine / Measurement</div></div>
+    <div class="card"><a class="edit">Edit</a><div class="k">Sends to</div><div class="v">2 outputs</div><div class="d">PostgreSQL · FUXA screens</div></div>
+  </div>
+  <p class="soft">Kyubi only reads. Nothing is sent to the plant. Nothing starts until you sign.</p>
+  <p class="details">▸ Details: settings, secrets kept, what is checked</p>
+  <div class="foot"><button class="btn">Back</button><button class="btn primary">Sign and start</button></div>
+</div>
+</main></div><aside class="askpanel" id="askpanel" style="display:none"><h3>Describe the plant</h3>
+<div class="textarea">A water plant with three pumping stations. Siemens S7-1500 PLCs on 192.168.10.x, our drawings are DEXPI files. Send everything to our PostgreSQL and make FUXA screens.</div>
+<button class="btn primary" style="align-self:flex-start">Fill in the set-up</button>
+<div class="filled">Kyubi filled in, for you to check:<ul><li>Start: Water and wastewater</li><li>Organised as: Site › Area › Line › Machine</li><li>Reads: Siemens controllers, Drawings</li><li>Sends to: PostgreSQL, FUXA screens</li></ul></div>
+<p class="quiet">Each filled step shows "from Ask" until you check it.</p></aside>
+<script>
+const I = {
+ water:'<path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.4 0z"/>',
+ power:'<path d="M13 2L3 14h9l-1 8 10-12h-9z"/>',
+ bldg:'<rect x="4" y="2" width="16" height="20" rx="1"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M8 10h.01M16 10h.01M12 10h.01"/>',
+ tool:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+ pack:'<path d="M3 21h18M5 21V11h4v10M10 21V7h4v14M15 21V14h4v7"/>',
+ blank:'<rect x="4" y="4" width="16" height="16" rx="2"/>'
+};
+const T = [['water','Water and wastewater','Pumping stations, tanks, drives',1],['power','Utilities and energy','Air, boilers, chillers, meters'],['bldg','Buildings','Air handlers, chillers, zones'],['tool','Machining','CNC machines, spindles, part counts'],['pack','Packaging line','Fillers, cappers, OEE'],['blank','Empty','Choose everything yourself']];
+document.getElementById('tiles').innerHTML = T.map(([k,n,l,s]) => '<div class="tile'+(s?' sel':'')+'"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+I[k]+'</svg><span class="n">'+n+'</span><span class="l">'+l+'</span></div>').join('');
+document.querySelectorAll('.tile').forEach(t => t.onclick = () => { document.querySelectorAll('.tile').forEach(x => x.classList.remove('sel')); t.classList.add('sel'); });
+const show = () => { const v = (location.hash || '#entry').slice(1); document.querySelectorAll('.view').forEach(e => e.classList.toggle('show', e.id === 'v-' + v)); };
+addEventListener('hashchange', show); show();
+
+const J = {
+ plc:'<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
+ net:'<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
+ screen:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+ orders:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+ drawing:'<path d="M3 3h18v18H3z"/><path d="M7 15h4v-4h6"/><circle cx="7" cy="15" r="1.5"/><circle cx="17" cy="11" r="1.5"/>',
+ doc:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
+ db:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+ stream:'<path d="M3 6h13M3 12h18M3 18h10"/>',
+ file:'<path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/>',
+ hook:'<path d="M18 16a3 3 0 1 1-2.8 4M6 16a3 3 0 1 0 2.8 4M12 4a3 3 0 1 1 0 6l-6 10M12 10l6 10"/>'
+};
+const tile = (k, n, p, st) => '<div class="tile' + (st === 1 ? ' sel' : st === 2 ? ' on' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + J[k] + '</svg><span class="n">' + n + '</span><span class="p">' + (st === 2 ? '● reading' : p) + '</span></div>';
+const fill = (id, xs) => { const e = document.getElementById(id); if (e) e.innerHTML = xs.map(x => tile(...x)).join(''); };
+fill('g1', [['plc','Siemens','S7',1],['plc','Rockwell','EtherNet/IP'],['plc','Mitsubishi','MELSEC'],['plc','Omron','FINS'],['plc','Modbus','Modbus'],['net','OPC UA','OPC UA']]);
+fill('g2', [['net','MQTT broker','MQTT'],['net','Plant broker','Sparkplug'],['screen','Older SCADA','OPC DA'],['net','Machine tools','MTConnect'],['net','Buildings','BACnet'],['net','Water & power','DNP3 · IEC 104']]);
+fill('g3', [['orders','Tulip','web'],['orders','SAP','web'],['orders','Maintenance','Maximo · eMaint'],['drawing','Drawings','DEXPI · PDF',1],['doc','Documents','manuals · PLC files'],['db','Database table','SQL']]);
+fill('o1', [['db','PostgreSQL','also Timescale',1],['db','SQL Server','SQL'],['db','MySQL','also MariaDB'],['db','InfluxDB','time series'],['stream','Kafka','stream'],['file','Files','Parquet']]);
+fill('o2', [['screen','FUXA screens','generated',1],['screen','Ignition','generated'],['screen','Grafana','dashboards'],['hook','Webhook','web']]);
+document.querySelectorAll('.tile:not(.on)').forEach(t => t.onclick = () => t.classList.toggle('sel'));
+const showAsk = () => { const ask = location.hash === '#ask'; document.getElementById('askpanel').style.display = ask ? 'flex' : 'none'; document.body.classList.toggle('withask', ask); if (ask) document.querySelectorAll('.view').forEach(e => e.classList.toggle('show', e.id === 'v-name')); };
+addEventListener('hashchange', showAsk); showAsk();
+</script></body></html>
