@@ -124,8 +124,12 @@ impl Languages {
             return Err(Error::Conflict);
         }
         let tag = decision.language();
-        let installed =
-            self.registrations.contains_key(tag) || fixture.iter().any(|r| r.language == tag);
+        let installed = self
+            .registrations
+            .keys()
+            .map(String::as_str)
+            .chain(fixture.iter().map(|r| r.language.as_str()))
+            .any(|known| decision.matches_registered_tag(known));
         let rows = self.rows(&fixture, tag);
         let signed = decision.resolve_site(
             installed,
@@ -271,9 +275,19 @@ mod tests {
         );
         assert_ne!(after.revision, before.revision);
         change.candidate.digest = after.revision;
+        change.language = Some(LanguageDecision::LanguageAdd {
+            language: "DE-ch".into(),
+        });
+        assert!(matches!(
+            Context::review(engine.as_ref(), &caller, change.clone()).await,
+            Err(Error::Conflict)
+        ));
+        change.language = Some(LanguageDecision::LanguageAdd {
+            language: "12345".into(),
+        });
         assert!(matches!(
             Context::review(engine.as_ref(), &caller, change).await,
-            Err(Error::Conflict)
+            Err(Error::InvalidRequest)
         ));
     }
 

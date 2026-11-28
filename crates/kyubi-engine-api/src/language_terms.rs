@@ -402,6 +402,15 @@ pub enum SiteLanguageChange {
 }
 
 impl LanguageDecision {
+    /// BCP 47 considers casing equivalent on registration. Wording edits address a stored spelling exactly.
+    pub fn matches_registered_tag(&self, tag: &str) -> bool {
+        if matches!(self, Self::LanguageAdd { .. }) {
+            self.language().eq_ignore_ascii_case(tag)
+        } else {
+            self.language() == tag
+        }
+    }
+
     /// Resolve the catalog preconditions and capture the reviewed change before applying it.
     pub fn resolve_site(
         &self,
@@ -412,6 +421,8 @@ impl LanguageDecision {
     ) -> Result<SiteLanguageChange, crate::Error> {
         if let Self::LanguageAdd { language } = self {
             self.validate(budget)?;
+            oxilangtag::LanguageTag::parse(language.as_str())
+                .map_err(|_| crate::Error::InvalidRequest)?;
             if installed {
                 return Err(crate::Error::Conflict);
             }

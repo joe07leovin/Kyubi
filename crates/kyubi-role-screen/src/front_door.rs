@@ -2903,8 +2903,10 @@ impl Ports {
         let dictionary = prepared.dictionary.as_ref().ok_or(api::Error::NotFound)?;
         let language = decision.language();
         let catalog = self.site_language(&prepared, "")?;
-        let installed =
-            dictionary.has_language(language) || catalog.registered().any(|tag| tag == language);
+        let installed = dictionary
+            .language_tags()
+            .chain(catalog.registered())
+            .any(|tag| decision.matches_registered_tag(tag));
         let site = if matches!(decision, api::LanguageDecision::LanguageAdd { .. }) {
             catalog
         } else {

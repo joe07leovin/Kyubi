@@ -263,9 +263,9 @@ impl Dictionary {
         self.wordings.get(language)?.get(&id)
     }
 
-    /// Whether the selected packs contain this exact tag, even if its table is empty.
-    pub fn has_language(&self, language: &str) -> bool {
-        self.wordings.contains_key(language)
+    /// Tags as declared, including installed tables that have no words yet.
+    pub fn language_tags(&self) -> impl Iterator<Item = &str> {
+        self.wordings.keys().map(String::as_str)
     }
 
     /// Reuse regular-file discovery and the shared total byte budget. Empty selects nothing.

@@ -40,8 +40,8 @@ fn sample() -> Dictionary {
 fn language_coverage_counts_missing_concepts_and_separates_candidates() {
     let dictionary = sample();
     assert_eq!(dictionary.base_language.as_deref(), Some("en"));
-    assert!(dictionary.has_language("de"));
-    assert!(!dictionary.has_language("de-CH"));
+    assert!(dictionary.language_tags().any(|tag| tag == "de"));
+    assert!(!dictionary.language_tags().any(|tag| tag == "de-CH"));
     let registered = dictionary.coverage_with_site_languages(["de", "de-CH"].into_iter());
     for (group, count) in &registered["de-CH"] {
         assert_eq!(count.total, registered["de"][group].total);
