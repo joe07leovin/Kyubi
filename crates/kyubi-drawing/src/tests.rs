@@ -8,6 +8,7 @@ const SETTINGS: Settings = Settings {
     margin: 35,
     label: 0,
     label_width: 0,
+    sweeps: 3,
     span: Some(640),
 };
 

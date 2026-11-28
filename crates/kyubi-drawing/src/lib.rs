@@ -73,6 +73,10 @@ pub struct Settings {
     /// routed tie keeps clear of it.
     #[serde(default)]
     pub label_width: i64,
+    /// How many times a layered arrangement reorders each column by where its neighbours sit
+    /// (down, up, down, ...): more crosses fewer ties and costs more time. 0 keeps the order given.
+    #[serde(default)]
+    pub sweeps: usize,
     /// The longer side of a source's sheet, in these units; needed only where a source placed
     /// something.
     pub span: Option<i64>,

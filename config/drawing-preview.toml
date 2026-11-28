@@ -13,6 +13,9 @@ margin = 40
 label = 40
 # How wide a name may be, centred under its thing; ties keep clear of it.
 label_width = 132
+# How many times a column is reordered by where its neighbours sit (down, up, down): more
+# crosses fewer pipes and takes longer on a large drawing.
+sweeps = 3
 
 [drawing]
 # How a document that gives no positions is arranged: "layered" (columns along the ties,

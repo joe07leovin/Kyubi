@@ -97,6 +97,7 @@ pub(crate) fn layout(
             margin: grid.margin,
             label: 0,
             label_width: 0,
+            sweeps: 0,
             span: context["values"]["drawing_span"].as_i64(),
         };
         let drawn = kyubi_drawing::arrange(&things, &ties, settings).map_err(|why| match why {

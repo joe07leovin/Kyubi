@@ -15,9 +15,6 @@
 use crate::{Arranged, Error, Node, Path, Settings, Thing, Tie, refused};
 use std::collections::BTreeMap;
 
-/// How many times the rows are reordered: down, up, down.
-const SWEEPS: usize = 3;
-
 pub(crate) fn arrange<'a>(
     things: &[Thing<'a>],
     ties: &[Tie<'_>],
@@ -146,7 +143,7 @@ pub(crate) fn arrange<'a>(
             after[from].push(to);
         }
     }
-    for sweep in 0..SWEEPS {
+    for sweep in 0..settings.sweeps {
         let down = sweep % 2 == 0;
         let order: Vec<usize> = if down {
             (1..columns).collect()
