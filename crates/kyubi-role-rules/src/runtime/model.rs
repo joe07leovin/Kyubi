@@ -22,20 +22,24 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Default)]
 pub(crate) struct SiteModel {
     /// Thing entities: their name field and kind field.
-    things: BTreeMap<String, (Option<String>, Option<String>)>,
+    things: BTreeMap<String, (Vec<String>, Vec<String>)>,
     /// Point entities: measure, sort and unit fields.
     points: BTreeMap<String, (String, String, String)>,
 }
 
-fn source(rule: &ProjectionRule, sources: &[&str]) -> Option<String> {
-    sources.iter().find_map(|wanted| {
-        rule.fields
-            .iter()
-            .find(|(_, input)| input.as_str() == *wanted)
-            .map(|(field, _)| field.clone())
-    })
+fn source(rule: &ProjectionRule, wanted: &str) -> Option<String> {
+    rule.fields
+        .iter()
+        .find(|(_, input)| input.as_str() == wanted)
+        .map(|(field, _)| field.clone())
 }
 
+fn alternatives(rule: &ProjectionRule, sources: &[&str]) -> Vec<String> {
+    sources
+        .iter()
+        .filter_map(|wanted| source(rule, wanted))
+        .collect()
+}
 fn field<'a>(thing: &'a Thing, name: &str) -> Option<&'a str> {
     thing.fields.get(name)?.as_deref()
 }
@@ -49,16 +53,16 @@ impl SiteModel {
                     model.things.insert(
                         entity.clone(),
                         (
-                            source(rule, &["$segment", "$label"]),
-                            source(rule, &["$kind", "$level"]),
+                            alternatives(rule, &["$segment", "$label"]),
+                            alternatives(rule, &["$kind", "$level"]),
                         ),
                     );
                 }
                 Scope::Member => {
                     if let (Some(measure), Some(sort), Some(unit)) = (
-                        source(rule, &["$measure"]),
-                        source(rule, &["$sort"]),
-                        source(rule, &["$unit"]),
+                        source(rule, "$measure"),
+                        source(rule, "$sort"),
+                        source(rule, "$unit"),
                     ) {
                         model.points.insert(entity.clone(), (measure, sort, unit));
                     }
@@ -78,12 +82,12 @@ impl SiteModel {
 
     fn name<'a>(&self, thing: &'a Thing) -> Option<&'a str> {
         let (name, _) = self.things.get(&thing.entity)?;
-        field(thing, name.as_deref()?)
+        name.iter().find_map(|key| field(thing, key))
     }
 
     fn kind<'a>(&self, thing: &'a Thing) -> Option<&'a str> {
         let (_, kind) = self.things.get(&thing.entity)?;
-        field(thing, kind.as_deref()?)
+        kind.iter().find_map(|key| field(thing, key))
     }
 
     /// The one target of `relation` from `from` named `name`.
@@ -302,6 +306,29 @@ mod tests {
         s
     }
 
+    #[test]
+    fn a_row_without_a_kind_binds_by_its_projected_level() {
+        let model = SiteModel::new(&projection());
+        let mut s = snapshot();
+        let owner = s.things.iter_mut().find(|t| t.id == "a-tk1").unwrap();
+        owner.fields.insert("kind".into(), None);
+        owner
+            .fields
+            .insert("level".into(), Some("equipment".into()));
+        assert!(
+            model
+                .instances(&s, "equipment")
+                .iter()
+                .any(|id| id == "a-tk1")
+        );
+        assert_eq!(
+            model
+                .point(&s, "a-tk1", "temperature", "reading")
+                .unwrap()
+                .kind,
+            "equipment"
+        );
+    }
     #[test]
     fn kinds_names_parts_and_points_come_from_the_packs_projection() {
         let model = SiteModel::new(&projection());
