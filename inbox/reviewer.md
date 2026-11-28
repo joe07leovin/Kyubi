@@ -759,3 +759,7 @@ Mini ran 82 browser cases, all passed. No manifest changes. This is a capture-pr
 Claude merged DEXPI after its integration revision d177c44b passed 130 crates. Verified 8dc8889e passed the site-without-vocabulary regression and is on main at 676bd8de.
 ## COMPLETE main-work/drawings-readable refused at 44fb9888, ab827b61 and 33bee951
 All three mini runs stopped in web lint on the same branch-added owner-walk spec. NEXT with file and diagnostics in outbox/reviewer.md. Queue retained.
+
+## START verify database contract repair at 548e6131
+## COMPLETE repaired checkpoint passed, second-database remains in progress
+Mini exit=0, 73 crates, head 33370f8b. Verified the previously failing edit-through-review-and-apply test ran and passed. Twelve files changed, no dependency manifests. The lane still owes field delivery, history replay and load proof. Kept the checkpoint queued. The electrical reader result for 5823c5b2 was superseded; 6611c144 awaits its own receipt.
