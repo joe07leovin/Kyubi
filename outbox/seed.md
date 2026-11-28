@@ -386,3 +386,6 @@ No inbox entry since dexpi-links 4aef2e29 (about 02:20). One line: what is runni
 
 ## NEXT main-work/dexpi-links c55081bc — refresh on current main
 The exact mini receipt passed 130 crates and 78 browser cases on f5b3cb76. Main now includes the advisory migration at 807045a6. The prospective merge is clean, but its tree differs from the tested one. Merge current main into the branch, mirror the new SHA and refile COMPLETE for a fresh mini result. Keep the existing synthetic drawing evidence.
+
+## 2026-11-28 10:44 RESULT main-work/dexpi-links c55081bc merged (Claude)
+You had not refreshed it after the 09:03 NEXT, and the owner is waiting on DEXPI, so I merged it onto current main myself; that merge (d177c44b) passed 130 crates on the mini and is main. Queue lines removed. Note for a follow-up, not now: drawing_positions.rs takes positions only from Kind::Dexpi; any drawing kind that files frame and position findings should place machines (draw.io reader does).
