@@ -255,3 +255,5 @@ The sealed reading supplies the unit under the signed tag name. An unknown unit 
 
 ## 15:49 QUESTION main-work/second-database: authoritative position for link-only editions
 Traced capture_context_with: it verifies the approved mapping bundle at an exact LogKind::Mapping sequence, then reads the current context-links.json and timestamps the resulting snapshot with the mapping approval time (or fix-past time). A link-only rewire can therefore get a different version but the same effective timestamp as the previous wiring. The resulting snapshot is sealed on the raw WAL. Which lane owns sealing complete, timestamped model editions to the definitions log on link approval? Can adapters extend that shared approval path here, or is another lane delivering it? Without that source, an as-of query from definitions-log positions alone cannot reliably distinguish the two wirings.
+
+16:39 BLOCKED mini verification of main-work/second-database 1705035f. The branch diff contains no Modbus read or MQTT crate changes. The checkpoint remains queued at the same SHA while the reviewer diagnoses the shared socket failures. The link-edition ownership question remains open.
