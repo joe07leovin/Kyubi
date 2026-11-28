@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { LanguageTermView, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
+import type { LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -848,13 +848,23 @@ export const sourceContractsView = object<SourceContractsView>({
     broken_total: count,
   })),
 });
+const languageGroup = oneOf<LanguageReviewRow['group']>(['equipment_class', 'signal_property', 'unit']);
+const languageWording = object<NonNullable<LanguageTermView['wording']>>({
+  group: languageGroup, label: text, synonyms: list(text), base: flag,
+  provenance: list(object<NonNullable<LanguageTermView['wording']>['provenance'][number]>({
+    source: text, source_id: text, version: nullable(text), licence: text,
+  })),
+});
+
 export const languageTermView = object<LanguageTermView>({
-  language: text, id: count,
-  wording: nullable(object<NonNullable<LanguageTermView['wording']>>({
-    group: oneOf(['equipment_class', 'signal_property', 'unit']), label: text,
-    synonyms: list(text), base: flag, provenance: list(object<NonNullable<LanguageTermView['wording']>['provenance'][number]>({
-      source: text, source_id: text, version: nullable(text), licence: text,
-    })),
+  language: text, id: count, wording: nullable(languageWording),
+});
+
+export const languageTermsPage = object<LanguageTermsPage>({
+  next: nullable(count), items: list(object<LanguageReviewRow>({
+    id: count, group: languageGroup, base_label: text, candidates: list(languageWording),
+    confidence: oneOf(['sure', 'likely', 'unknown']), accepted: nullable(languageWording),
+    acceptance: nullable(object<NonNullable<LanguageReviewRow['acceptance']>>({ by: text, at_ms: count })),
   })),
 });
 

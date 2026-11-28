@@ -15,10 +15,24 @@ const SAMPLE: &str = include_str!("../../../context/dictionary/ont-001.toml");
 
 fn dictionary() -> Dictionary {
     let dir = tempfile::tempdir().unwrap();
+    let languages = dir.path().join("languages");
+    std::fs::create_dir(&languages).unwrap();
+    std::fs::write(
+        languages.join("en.toml"),
+        include_str!("../../../context/dictionary/languages/en.toml"),
+    )
+    .unwrap();
     std::fs::write(dir.path().join("ont-001.toml"), SAMPLE).unwrap();
     let mut value: toml::Value = toml::from_str(SAMPLE).unwrap();
     let table = value.as_table_mut().unwrap();
-    for key in ["equipment_classes", "signal_properties", "units", "sorts"] {
+    for key in [
+        "equipment_classes",
+        "signal_properties",
+        "units",
+        "sorts",
+        "language_folder",
+        "base_language",
+    ] {
         table.remove(key);
     }
     table.insert("id".into(), "company".into());

@@ -4336,6 +4336,23 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
 }
 
 #[test]
+fn language_review_page_matches_the_shared_contract() {
+    let dir = TempDir::new().unwrap();
+    let ports = ports(&stored_prefill(dir.path()));
+    let contract: serde_json::Value =
+        serde_json::from_str(include_str!("../../../web/src/api/contract.json")).unwrap();
+    let query: api::LookQuery =
+        serde_json::from_value(contract["language_terms_query"].clone()).unwrap();
+    let api::LookReply::LanguageTerms(page) = ports.look_now(query, budget()).unwrap() else {
+        panic!("expected language review page")
+    };
+    assert_eq!(
+        serde_json::to_value(page).unwrap(),
+        contract["language_terms"]
+    );
+}
+
+#[test]
 fn language_term_returns_the_exact_candidate_and_its_evidence() {
     let dir = TempDir::new().unwrap();
     let ports = ports(&stored_prefill(dir.path()));

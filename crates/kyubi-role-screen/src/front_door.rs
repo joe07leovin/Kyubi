@@ -2416,33 +2416,20 @@ impl Ports {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),
             })),
+            Q::LanguageTerms(query) => {
+                let prepared = self.prepared()?;
+                Ok(R::LanguageTerms(crate::language_table::page(
+                    &query,
+                    prepared.dictionary.as_ref(),
+                )))
+            }
             Q::LanguageTerm { language, id } => {
-                use kyubi_context::dictionary_pack::ConceptGroup;
                 let prepared = self.prepared()?;
                 let wording = prepared
                     .dictionary
                     .as_ref()
                     .and_then(|d| d.wording(&language, id))
-                    .map(|w| api::LanguageWording {
-                        group: match w.group {
-                            ConceptGroup::EquipmentClass => api::LanguageTermGroup::EquipmentClass,
-                            ConceptGroup::SignalProperty => api::LanguageTermGroup::SignalProperty,
-                            ConceptGroup::Unit => api::LanguageTermGroup::Unit,
-                        },
-                        label: w.label.clone(),
-                        synonyms: w.synonyms.clone(),
-                        base: w.base,
-                        provenance: w
-                            .provenance
-                            .iter()
-                            .map(|s| api::LanguageEvidence {
-                                source: s.source.clone(),
-                                source_id: s.source_id.clone(),
-                                version: s.version.clone(),
-                                licence: s.licence.clone(),
-                            })
-                            .collect(),
-                    });
+                    .map(crate::language_table::wording);
                 Ok(R::LanguageTerm(api::LanguageTermView {
                     language,
                     id,

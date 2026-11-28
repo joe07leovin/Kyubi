@@ -325,6 +325,7 @@ export type LookQuery =
   | { readonly operation: 'signal_names'; readonly signal: SignalRef }
   | { readonly operation: 'ask_setup' }
   | { readonly operation: 'packages' }
+  | ({ readonly operation: 'language_terms' } & LanguageTermsQuery)
   | { readonly operation: 'language_term'; readonly language: string; readonly id: number }
   | { readonly operation: 'output_contracts' }
   | { readonly operation: 'source_contracts' }
@@ -1006,6 +1007,30 @@ export interface OutputContractView {
   /** A topic or path template whose {part}s it always carries. */
   readonly template: string | null;
 }
+export interface LanguageTermsQuery {
+  readonly language: string;
+  readonly state: 'to_review' | 'accepted' | 'all';
+  readonly group: NonNullable<LanguageTermView['wording']>['group'] | null;
+  readonly search: string | null;
+  readonly after: number | null;
+  readonly limit: number;
+}
+
+export interface LanguageReviewRow {
+  readonly id: number;
+  readonly group: NonNullable<LanguageTermView['wording']>['group'];
+  readonly base_label: string;
+  readonly candidates: readonly NonNullable<LanguageTermView['wording']>[];
+  readonly confidence: 'sure' | 'likely' | 'unknown';
+  readonly accepted: LanguageTermView['wording'];
+  readonly acceptance: { readonly by: string; readonly at_ms: number } | null;
+}
+
+export interface LanguageTermsPage {
+  readonly items: readonly LanguageReviewRow[];
+  readonly next: number | null;
+}
+
 export interface LanguageTermView {
   readonly language: string;
   readonly id: number;

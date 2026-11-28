@@ -527,6 +527,46 @@
     "language": "de",
     "operation": "language_term"
   },
+  "language_terms": {
+    "items": [
+      {
+        "acceptance": null,
+        "accepted": null,
+        "base_label": "centrifugal-pump",
+        "candidates": [
+          {
+            "base": false,
+            "group": "equipment_class",
+            "label": "Kreiselpumpe",
+            "provenance": [
+              {
+                "licence": "CC0-1.0",
+                "source": "Wikidata",
+                "source_id": "Q627111",
+                "version": "2545005845"
+              }
+            ],
+            "synonyms": [
+              "Zentrifugalpumpe"
+            ]
+          }
+        ],
+        "confidence": "sure",
+        "group": "equipment_class",
+        "id": 20
+      }
+    ],
+    "next": null
+  },
+  "language_terms_query": {
+    "after": null,
+    "group": "equipment_class",
+    "language": "de",
+    "limit": 1,
+    "operation": "language_terms",
+    "search": "zentrifugalpumpe",
+    "state": "to_review"
+  },
   "learning": {
     "packs": [
       {
