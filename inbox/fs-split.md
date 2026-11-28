@@ -647,3 +647,6 @@ The running mini check of 3bcc0a91 exposed the loader inserting the English disp
 ## RESULT row 6 — main-work/english-labels 3bcc0a91
 AFFECTED RUN FAILED: base origin/main, 72 crates, head ff5c4d05
 The mini completed in 15.0 minutes with exit 1. The first dictionary failure and its repair are recorded above. The repair now includes current main at branch head 6388b619. The shared Windows Cargo check is still occupied; an exact mini recheck is pending.
+
+## PUSHED row 6 — main-work/english-labels f05afa6b
+Merged main 59175b43 and pushed the label collision repair. Windows formatting and all-target Clippy passed for kyubi-context and kyubi-role-screen. The mini recheck will exercise the production dictionary loader on the regenerated English pack, including the original failing collector test and the legacy synonym comparison. Holding COMPLETE until the loader check passes.
