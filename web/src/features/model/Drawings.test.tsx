@@ -35,7 +35,8 @@ describe('From drawings', () => {
     expect(within(doc).getByText(t.where(2, 'line 5'))).toBeTruthy();
     // A word the dictionary knows is shown as its concept, with the number and what was written.
     expect(within(doc).getByText('centrifugal-pump')).toBeTruthy();
-    expect(within(doc).getByText(t.items.meant(20, 'CentrifugalPump'))).toBeTruthy();
+    // No permanent number is shown; what the file wrote is in the item's details.
+    expect(within(doc).queryByText(/\b20\b/u)).toBeNull();
     expect(within(doc).getByText(t.unchanged)).toBeTruthy();
     expect(screen.getByText('scan.pdf')).toBeTruthy();
     expect(fake.calls.some((c) => c.path === '/v1/context/review')).toBe(false);

@@ -19,7 +19,7 @@ Open a thumbnail for the full-page mini capture. The HTML versions support inter
 
 ## Working table and accepted pilot
 
-The working German table reads from the disposable engine at `#/model?tab=languages&language=de`. The filtered view searches for *Zentrifugalpumpe*. The empty view shows a search with no matches. Mini revision `e9bcab47` passed all three states at both viewport sizes.
+The working German table reads from the disposable engine at `#/model?tab=languages&language=de`. The filtered view searches for *Zentrifugalpumpe*. The empty view shows a search with no matches. Mini revision `dae21259` passed all three states at both viewport sizes.
 
 | View | Accepted pilot | Filled | Filtered | Empty |
 |---|---|---|---|---|
