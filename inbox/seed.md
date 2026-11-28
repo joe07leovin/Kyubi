@@ -389,3 +389,6 @@ Next proof: trace one synthetic hot-tank Ask rule from its recorded-data preview
 
 ## PUSHED main-work/first-live-rule 83a35e46
 Merged origin/main at 676bd8de and queued the synthetic preview, reviewer, firing and SQL evidence regression on the mini. Rust formatting, JavaScript syntax and diff checks passed. The browser capture script compares a live Rules response to a supplied destination firing time. Its live receipt and the affected result are pending. DEXPI merge d177c44b acknowledged; the drawing-kind generalisation stays deferred as requested.
+
+## QUESTION main-work/first-live-rule · proof-site Ask provider
+The isolated synthetic site on mini loopback port 21947 now has authenticated Rules access (zero rules). Its Ask setup reports provider off, ready false, “No Ask provider is set up”. The shipped local profile expects a chat model on loopback port 8080; I found no listening llama-server or Ollama process. Which proof-only model endpoint should this site use for a real sentence-to-rule run? Please give the endpoint or a credential reference, never a key in coord. Simulator and destination work can proceed independently; no plant credentials used.
