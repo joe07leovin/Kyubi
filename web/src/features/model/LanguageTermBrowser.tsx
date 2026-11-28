@@ -4,6 +4,7 @@ import { useEngine, usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { CursorControls } from '../../components/CursorControls';
 import { EmptyState } from '../../components/EmptyState';
+import { Select } from '../../components/Select';
 import { TextField } from '../../components/TextField';
 import { ViewTabs } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
@@ -49,9 +50,9 @@ export function LanguageTermBrowser({ language }: { readonly language: string })
     <div className="language-toolbar">
       <ViewTabs tabs={states} selected={state} onSelect={setState} label={t.terms} />
       <TextField id="language-search" type="search" label={t.searchTerms} value={search} onChange={setSearch} />
-      <label>{t.typeFilter}<select value={group ?? ''} onChange={(event) => {
+      <label>{t.typeFilter}<Select value={group ?? ''} onChange={(event) => {
         setGroup((['equipment_class', 'signal_property', 'unit'] as const).find((id) => id === event.target.value) ?? null);
-      }}><option value="">{t.allTypes}</option>{Object.entries(t.types).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+      }}><option value="">{t.allTypes}</option>{Object.entries(t.types).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</Select></label>
     </div><TermPage key={JSON.stringify(filters)} filters={filters} />
   </section>;
 }
