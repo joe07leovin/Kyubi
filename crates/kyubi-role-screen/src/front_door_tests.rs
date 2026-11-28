@@ -3985,8 +3985,8 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
     // bare tag.
     let t10 = by_tag("T-10");
     assert_eq!(t10.tag.as_deref(), Some("T-10"));
-    assert_ne!(t10.name, "T-10");
-    assert_eq!(Some(&t10.name), t10.kind.as_ref());
+    assert_eq!(t10.name, "Tank");
+    assert_eq!(by_tag("LT-12").name, "Instrument");
     // Four pipes and the instrument on its tank, each as the dictionary names the link.
     let links: Vec<_> = drawing.ties.iter().map(|t| t.link.as_str()).collect();
     assert_eq!(
@@ -4017,7 +4017,7 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
     let symbol = |wanted: &str| by_tag(wanted).symbol.clone();
     assert_eq!(symbol("T-10"), symbol("T-12"));
     assert_ne!(symbol("T-10"), symbol("P-10"));
-    assert_eq!(by_tag("T-10").kind.as_deref(), Some("tank"));
+    assert_eq!(t10.kind.as_deref(), Some("Tank"));
     assert_eq!(drawing.left_out, 0);
     // A version nobody kept is not found.
     assert_eq!(
