@@ -212,7 +212,10 @@ impl WalReader {
         let mut refused = None;
         let mut opening = |envelope: Envelope| match &config.cipher {
             None => visit(envelope),
-            Some(cipher) => match cipher.decrypt(&config.log, envelope.record()) {
+            Some(cipher) => match cipher
+                .decrypt(&config.log, envelope.record())
+                .and_then(|record| crate::compression::opened_record(&record))
+            {
                 Ok(record) => visit(envelope.opened(record)),
                 Err(reason) => {
                     refused = Some(reason);

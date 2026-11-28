@@ -43,6 +43,10 @@ help = "JSON array of measurement, tags and field objects; unselected fields are
 required = true
 max_bytes = 8192
 default = "[{\"measurement\":\"cpu\",\"tags\":{\"host\":\"fixture\"},\"field\":\"temperature\"}]"
+[fields.kind]
+type = "list"
+element = "object"
+unique = false
 
 [[fields]]
 id = "expected_interval_ms"

@@ -1,7 +1,7 @@
 import contract from '../../src/api/contract.json';
 import { machines, ruleDetail, ruleList } from '../../src/test/samples';
 import { en } from '../../src/strings/en';
-import { login, reviewClock } from '../support/disposable';
+import { login, reviewClock, toSources } from '../support/disposable';
 
 const cases = [
   ['home', '/', '[data-flow-node]'],
@@ -9,7 +9,7 @@ const cases = [
   ['model-plant', '/model?tab=plant', '.machine-select'],
   ['model-schemas', '/model?tab=schemas', '.machine-select'],
   ['model-drawings', '/model?tab=drawings', '.documents-search'],
-  ['model-naming', '/model?tab=naming', '.tab-body'],
+  ['site-tags', '/site?tab=tags', '.tags-placement table'],
   ['rules', '/rules', '.rule-list'],
   ['decisions', '/decisions', '.tab-body'],
   ['learning', '/learning', '.tab-body'],
@@ -54,7 +54,128 @@ describe('Shared compact header', () => {
       }
       login('/#' + route);
       cy.get(ready).first().should('be.visible');
+
+      if (name === 'learning') {
+        cy.contains('.learning-detail table caption', en.learning.ranges).closest('table').find('tbody tr').each(($row) => {
+          const cells = $row.find('td');
+          expect(cells.eq(1).text()).to.match(/^(Stopped|Running)$/);
+          for (const index of [2, 3]) { expect(cells.eq(index).text()).to.match(/ (Hz|A)$/); }
+          expect(cells.eq(4).text()).to.match(/ readings?$/);
+        });
+      }
       capture(name);
+      if (name === 'learning') {
+        cy.get(`section[aria-label="${en.learning.outsideTitle}"] tbody tr`).should('have.length', 3);
+        capture('learning-outside');
+      }
+    });
+  }
+  for (const theme of ['light', 'dark']) {
+    it(`opens outside-normal readings in the ${theme} Learning screen`, () => {
+      cy.viewport(1366, 768);
+      login('/#/settings');
+      cy.contains('button', theme === 'dark' ? en.settings.dark : en.settings.light).click();
+      cy.get('nav a[href="#/learning"]').click();
+      cy.get('html').should('have.attr', 'data-theme', theme);
+      cy.contains('button', en.learning.fault).should('be.visible');
+      cy.contains('button', en.learning.noFault).should('be.visible');
+      cy.document().then((doc) => doc.fonts.ready);
+      cy.get('.learning-detail').closest('main').scrollTo('top', { ensureScrollable: false });
+      cy.scrollTo('top', { ensureScrollable: false });
+      cy.get('.learning-detail h2').first().should((heading) => {
+        const bar = heading[0].ownerDocument.querySelector('.top-bar');
+        expect(heading[0].getBoundingClientRect().top).to.be.at.least(bar?.getBoundingClientRect().bottom ?? 0);
+      });
+      cy.screenshot(`learning-screen.built-1366x768-${theme}`, { capture: 'viewport', overwrite: true });
+      cy.get('nav a[href="#/decisions"]').click();
+      cy.contains('.view-tabs button', en.decisions.kinds.learning).click();
+      cy.contains('button', en.learning.noFault).should('be.visible');
+      if (theme === 'dark') {
+        cy.contains('tbody tr', 'VSD-1').within(() => {
+          cy.contains('button', en.learning.noFault).click();
+        });
+        cy.contains('[role="status"]', en.learning.answerSaved).should('be.visible');
+        cy.get('nav a[href="#/learning"]').click();
+        cy.contains('tbody tr', 'VSD-1').within(() => {
+          cy.contains('span', en.learning.noFault).should('be.visible');
+          cy.contains('button', en.learning.trend).click();
+
+        });
+        cy.get('.detail-row iframe').should('be.visible');
+      }
+    });
+  }
+  it('shows one installed MQTT reader among thirty catalogue packages after reopening Sources', () => {
+    const mqtt = { ...contract.setup_choices.adapters[0], direction: 'in', id: 'native-mqtt-in', version: '0.1.0',
+      setup: { ...contract.setup_choices.adapters[0].setup, label: 'MQTT and Sparkplug B subscribe' } };
+    const bundled = Array.from({ length: 30 }, (_, n) => ({
+      ...contract.packages.bundled[0], group: 'plant', id: n === 0 ? mqtt.id : `reader-${String(n)}`,
+      title: n === 0 ? mqtt.setup.label : `Reader ${String(n)}`, version: mqtt.version,
+      suggested: false, installed: n === 0,
+    }));
+    cy.intercept('POST', '/v1/look', (request) => {
+      const body: unknown = request.body;
+      if (typeof body !== 'object' || body === null || !('operation' in body)) { return; }
+      if (body.operation === 'packages') { request.reply({ body: { ...contract.packages, bundled } }); }
+      if (body.operation === 'setup_choices') {
+        request.reply({ body: { ...contract.setup_choices, adapters: Array.from({ length: 6 }, () => mqtt) } });
+      }
+    });
+    toSources();
+    const check = () => {
+      cy.contains('h4', en.setup.adapters('in', bundled.length)).should('be.visible');
+      cy.get('button[aria-label="Add MQTT and Sparkplug B subscribe"]').should('have.length', 1);
+      cy.get('#adapters-in-search').clear().type('Reader 29');
+      cy.contains('button', en.setup.howToInstall).should('be.visible');
+      cy.get('#adapters-in-search').clear();
+    };
+    check();
+    cy.reload();
+    check();
+  });
+  for (const state of ['found', 'refused'] as const) {
+    it(`shows a source connection that is ${state}`, () => {
+      toSources();
+      cy.get('.adapter-grid .pkg-act button').first().click();
+      const form = `[role="group"][aria-label="${en.setup.newSource}"]`;
+      if (state === 'refused') {
+        cy.contains(form + ' label', /^Address/u).then(($label) => {
+          const details = $label.closest('details:not([open])');
+          if (details.length) { cy.wrap(details).children('summary').click(); }
+          cy.get('#' + String($label.attr('for'))).clear().type('192.0.2.1');
+        });
+      }
+      cy.contains(form + ' button', /^Connect$/u).click();
+      if (state === 'found') {
+        cy.get('.points tbody input[type=checkbox]').first().check();
+        cy.contains(en.setup.sourceSelection(1, 1)).should('be.visible');
+        cy.get('.points table').scrollIntoView({ offset: { top: -80, left: 0 } });
+        cy.get('.points table').within(() => {
+          cy.get('th[scope=col]').each(($header, index) => {
+            if ([en.setup.pointColumns.name, en.setup.pointColumns.place].some((name) => name === $header.text().trim())) {
+              cy.get('tbody tr').find(`td:nth-child(${String(index + 1)})`).should(($cells) => {
+                expect($cells.toArray().some((cell) => cell.textContent.trim())).to.equal(true);
+              });
+            }
+          });
+        });
+      } else {
+        cy.contains('.field-problem', en.setup.sourceUnchanged).scrollIntoView().should('contain.text', 'refused. Nothing');
+      }
+      cy.screenshot(`source-connect.built-${state}-1366x768-light`, { capture: 'viewport', overwrite: true });
+    });
+  }
+  for (const theme of ['light', 'dark']) {
+    it(`captures Site Tags for owner comparison in ${theme}`, () => {
+      login('/#/site?tab=tags');
+      cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+      cy.reload();
+      cy.get('html').should('have.attr', 'data-theme', theme);
+      cy.get('.tags-placement table').should('be.visible');
+      cy.get('.tags-pattern').should('not.have.attr', 'open');
+      cy.get('.tags-subject [data-primary]').should('have.length', 1);
+      cy.document().then((doc) => doc.fonts.ready);
+      cy.screenshot(`site-tags.built-1366x768-${theme}`, { capture: 'viewport', overwrite: true });
     });
   }
   it('puts the opened PLC file directly below the Model tabs', () => {

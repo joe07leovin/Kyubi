@@ -279,6 +279,10 @@ pub struct KokonoePublisher<T, E> {
 }
 
 impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
+    /// The encoder, to respell its payloads from a signed contract's lines.
+    pub fn encoder_mut(&mut self) -> &mut E {
+        &mut self.encoder
+    }
     /// A publisher for `log`, resuming from `file` (a missing or untrusted
     /// file resumes from the first record and says so). Fails if `config`
     /// is out of range.

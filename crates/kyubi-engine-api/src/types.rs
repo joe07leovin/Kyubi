@@ -344,6 +344,8 @@ pub struct ReadBudget {
     pub items: NonZeroUsize,
     /// Maximum encoded response bytes.
     pub bytes: NonZeroUsize,
+    /// Calls this caller may have in flight at once at the door that asks.
+    pub calls: NonZeroUsize,
 }
 /// Group-one queries are observational only, including job progress.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -376,6 +378,40 @@ pub enum LookQuery {
     },
     /// Screen numbers from the engine's settings.
     Screens {},
+    /// Bounded wording review table for one exact language.
+    LanguageTerms(crate::LanguageTermsQuery),
+    /// Wording and evidence for one permanent concept in an exact language.
+    LanguageTerm {
+        /// Language tag, as stored.
+        language: String,
+        /// Permanent concept ID.
+        id: std::num::NonZeroU32,
+    },
+    /// Every output's mapping contract, fit, map and pause.
+    OutputContracts {},
+    /// Every source's inbound contract, map, proposal and the tags it does not read.
+    SourceContracts {},
+    /// What came in from one source: its newest records as received, before any mapping.
+    SourceCameIn {
+        /// The source.
+        source: String,
+    },
+    /// What actually landed at one output's target, newest first, bounded and paged.
+    OutputArrived {
+        /// The output.
+        output: String,
+        /// The page token a previous answer gave; absent for the newest page.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+    },
+    /// "Will send": what one output's delivering code renders for the newest readings under
+    /// `lines` (the map as shown, signed or not), nothing sent; and the fit of those lines.
+    OutputPreview {
+        /// The output.
+        output: String,
+        /// The lines, bounded by the output-mapping settings.
+        lines: Vec<crate::PreviewLine>,
+    },
     /// Sources and whether each is reading.
     Sources {},
     /// Latest reading or declared gap per point.
@@ -612,6 +648,7 @@ impl LookQuery {
             | Self::Documents { limit, .. }
             | Self::DocumentFile { limit, .. }
             | Self::RegisterMap { limit } => Some(*limit),
+            Self::LanguageTerms(query) => Some(query.limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
             Self::Trend { .. }
@@ -625,6 +662,12 @@ impl LookQuery {
             | Self::Health {}
             | Self::Lag {}
             | Self::Screens {}
+            | Self::LanguageTerm { .. }
+            | Self::OutputContracts {}
+            | Self::SourceContracts {}
+            | Self::SourceCameIn { .. }
+            | Self::OutputArrived { .. }
+            | Self::OutputPreview { .. }
             | Self::Sources {}
             | Self::SetupDraft {}
             | Self::Viewer {}
@@ -716,6 +759,20 @@ pub enum LookReply {
     Log(Page<LogEntry>),
     /// Screen numbers.
     Screens(ScreenSettings),
+    /// Every output's mapping contract.
+    OutputContracts(crate::OutputContractsView),
+    /// Wording and evidence for one exact language and concept.
+    LanguageTerm(crate::LanguageTermView),
+    /// Filtered wording review rows.
+    LanguageTerms(crate::LanguageTermsPage),
+    /// Every source's inbound contract.
+    SourceContracts(crate::SourceContractsView),
+    /// What came in from one source.
+    SourceCameIn(crate::SourceCameInView),
+    /// What landed at one output.
+    OutputArrived(crate::OutputArrivedView),
+    /// What one output will send.
+    OutputPreview(crate::OutputPreviewView),
     /// Sources.
     Sources(SourcesView),
     /// Latest readings.
@@ -805,6 +862,13 @@ impl LookReply {
                 | (LookQuery::Alarms { .. }, Self::Alarms(_))
                 | (LookQuery::ReadLog { .. }, Self::Log(_))
                 | (LookQuery::Screens {}, Self::Screens(_))
+                | (LookQuery::LanguageTerms(_), Self::LanguageTerms(_))
+                | (LookQuery::LanguageTerm { .. }, Self::LanguageTerm(_))
+                | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
+                | (LookQuery::SourceContracts {}, Self::SourceContracts(_))
+                | (LookQuery::SourceCameIn { .. }, Self::SourceCameIn(_))
+                | (LookQuery::OutputArrived { .. }, Self::OutputArrived(_))
+                | (LookQuery::OutputPreview { .. }, Self::OutputPreview(_))
                 | (LookQuery::Sources {}, Self::Sources(_))
                 | (LookQuery::Readings { .. }, Self::Readings(_))
                 | (LookQuery::Plant { .. }, Self::Plant(_))
@@ -892,6 +956,16 @@ impl LookReply {
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::DocumentFile(v) => v.findings.len().max(v.machines.len()),
+            Self::LanguageTerms(v) => v.items.len(),
+            Self::LanguageTerm(v) => v
+                .wording
+                .as_ref()
+                .map_or(1, |w| 1 + w.synonyms.len() + w.provenance.len()),
+            Self::OutputContracts(v) => v.outputs.len(),
+            Self::SourceContracts(v) => v.sources.len(),
+            Self::SourceCameIn(v) => v.items.len(),
+            Self::OutputArrived(v) => v.items.len(),
+            Self::OutputPreview(v) => v.items.len(),
             Self::RegisterMap(v) => v.proposals.len(),
             Self::Health(_) | Self::Screens(_) | Self::SetupDraft(_) => 0,
         }

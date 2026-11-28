@@ -8,6 +8,29 @@ import contract from './contract.json';
 import * as d from './decode';
 
 describe('the engine contract', () => {
+  it('decodes declared list shapes and refuses incomplete or unrecognized declarations', () => {
+    const choices = (kind: unknown) => ({ schemas: [], templates: [], collector: null, adapters: [{
+      direction: 'in', id: 'reader', version: '1', presentation: null,
+      setup: { label: 'Reader', description: '', fields: [{ id: 'x', label: 'Values', help: 'Werte', required: true, max_bytes: 128, default: '[]', draft: null, essential: true, kind }] },
+    }] });
+    for (const element of ['string', 'object']) {
+      for (const unique of [true, false]) {
+        const kind = { type: 'list', element, unique };
+        expect(d.decode(d.setupChoices, choices(kind)).adapters[0]?.setup.fields[0]?.kind).toEqual(kind);
+      }
+    }
+    for (const kind of [
+      { type: 'list', element: 'integer', unique: true },
+      { type: 'list', element: null, unique: true },
+      { type: 'list', unique: true },
+      { type: 'list', element: 'string' },
+      { type: 'list', element: 'string', unique: 'true' },
+      { type: 'list', element: 'string', unique: null },
+    ]) {
+      expect(() => d.decode(d.setupChoices, choices(kind))).toThrow(d.ShapeError);
+    }
+  });
+
   it('has exactly the error codes the engine has', () => {
     expect([...d.errorCodes].sort()).toEqual([...contract.errors, 'refused'].sort());
   });
@@ -57,11 +80,44 @@ describe('the engine contract', () => {
     expect(documents.documents[0]?.findings[0]?.page).toBe(2);
     expect(documents.passages[0]?.page).toBe(2);
     expect(documents.documents[0]?.decision?.confirmed).toBe(true);
+    const page = d.decode(d.languageTermsPage, contract.language_terms);
+    expect(page.next).toBeNull();
+    expect(page.items[0]?.accepted).toBeNull();
+    expect(page.items[0]?.candidates[0]?.synonyms).toContain('Zentrifugalpumpe');
+    const term = d.decode(d.languageTermView, contract.language_term);
+    expect(contract.language_term_query).toEqual({ operation: 'language_term', language: term.language, id: term.id });
+    expect(term.wording?.provenance[0]?.source_id).toBe('Q627111');
+    expect(term.wording?.base).toBe(false);
+    const contracts = d.decode(d.outputContractsView, contract.output_contracts);
+    expect(contracts.outputs.map((o) => o.fit.state)).toEqual(['loses', 'unknown', 'cant_take', 'takes_everything']);
+    expect(contracts.outputs[0]?.contract?.cite).toBe('example-db@2');
+    expect(contract.output_contracts_query).toEqual({ operation: 'output_contracts' });
+    const sources = d.decode(d.sourceContractsView, contract.source_contracts);
+    expect(sources.sources.map((s) => s.verdict.state)).toEqual(['some_wait', 'not_signed']);
+    expect(sources.sources[0]?.rows.map((r) => [r.group, r.part, r.field, r.example, r.decided])).toEqual([['tree', 'machine', 'device', 'P-101', true], ['reading', 'unit', null, null, false]]);
+    expect(sources.sources[0]?.broken[0]?.why).toMatch(/^contract broken:/);
+    expect(contract.source_contracts_query).toEqual({ operation: 'source_contracts' });
+    const arrived = d.decode(d.outputArrivedView, contract.output_arrived);
+    expect([arrived.items.length, arrived.next, arrived.unavailable]).toEqual([1, '100', null]);
+    expect(d.decode(d.outputArrivedView, contract.output_arrived_unavailable).unavailable).toMatch(/no history/);
+    expect(contract.output_arrived_query).toEqual({ operation: 'output_arrived', output: 'example-db', after: '50' });
+    expect(contracts.outputs[0]?.fields[1]?.guess).toMatch(/meaning/);
+    expect(contracts.outputs[0]?.objects.map((o) => o.title)).toEqual(['Readings', 'Areas', 'Work orders']);
+    expect(contracts.outputs[1]?.template).toBe('{site}/{area}/{machine}/{signal}');
+    const preview = d.decode(d.outputPreviewView, contract.output_preview);
+    expect(preview.items[0]?.pieces.map((p) => p.field)).toEqual([null, 'reading.value']);
+    expect([preview.more, preview.fit.state]).toEqual([2, 'loses']);
+    expect(d.decode(d.outputPreviewView, contract.output_preview_unavailable).unavailable).toMatch(/without sending/);
+    expect(contract.output_preview_query).toEqual({ operation: 'output_preview', output: 'example-db', lines: [{ part: 'value', field: 'reading.value' }] });
+    const came = d.decode(d.sourceCameInView, contract.source_came_in);
+    expect(came.items[0]?.name.map((p) => p.field)).toEqual(['group', null, 'device']);
+    expect([came.total, came.items[0]?.value]).toEqual([41, '1482']);
+    expect(contract.source_came_in_query).toEqual({ operation: 'source_came_in', source: 'example-plc' });
     const learning = d.decode(d.learningView, contract.learning);
     expect(learning.packs.map((p) => p.kind)).toEqual(['normal-range', 'relation-curve', 'linear']);
     expect(learning.packs[1]?.curve?.bins[0]).toEqual([10, 22, 40]);
     expect(learning.packs[2]?.versions[1]?.decision?.by).toBe('engineer');
-    expect(contract.learning_changes.map((c) => c.change.change)).toEqual(['train', 'approve', 'refuse']);
+    expect(contract.learning_changes.map((c) => c.change.change)).toEqual(['train', 'approve', 'refuse', 'answer']);
     expect(contract.learning_query).toEqual({ operation: 'learning' });
     const tags = d.decode(d.tagPatternView, contract.tag_pattern);
     expect(tags.positions[1]?.typed).toBe(true);

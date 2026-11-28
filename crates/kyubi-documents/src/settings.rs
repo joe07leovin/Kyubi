@@ -6,6 +6,17 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// Optional site drawing profile. Older sites use the shipped profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawing: Option<crate::drawing::Profile>,
+    /// Concurrent passage searches, admitted before queuing CPU work; service restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub searches: Option<std::num::NonZeroUsize>,
+    /// Maximum UTF-8 bytes in a search question; service restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_bytes: Option<std::num::NonZeroUsize>,
+    /// Document seal requests waiting at once; document-service restart.
+    pub seal_queue: std::num::NonZeroUsize,
     /// Largest document read.
     pub document_bytes: usize,
     /// Most pages read from one PDF.
@@ -28,6 +39,12 @@ pub struct Settings {
     pub tag_pattern: String,
     /// Documents kept at most by the read side (older versions of a name stay sealed).
     pub documents: usize,
+    /// Maximum watched directory entries visited per refresh, including skipped entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_entries: Option<std::num::NonZeroUsize>,
+    /// Total encrypted version bytes on disk. Older site settings use the shipped quota.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store_bytes: Option<std::num::NonZeroU64>,
     /// The embedding model of the passage index (a pack name).
     pub embedding: String,
     /// Dimensions of a passage vector.
@@ -63,6 +80,27 @@ impl Settings {
             return Err("the shipped settings name the seal retry waits".into());
         }
         Ok(shipped)
+    }
+
+    /// Captured query concurrency and UTF-8 byte budgets, with shipped data for older files.
+    ///
+    /// # Errors
+    /// The shipped policy omits a query budget.
+    pub fn search_budget(
+        &self,
+    ) -> Result<(std::num::NonZeroUsize, std::num::NonZeroUsize), String> {
+        let shipped = match (self.searches, self.search_bytes) {
+            (Some(_), Some(_)) => None,
+            _ => Some(Self::shipped()?),
+        };
+        Ok((
+            self.searches
+                .or_else(|| shipped.as_ref().and_then(|s| s.searches))
+                .ok_or("missing shipped document searches budget")?,
+            self.search_bytes
+                .or_else(|| shipped.as_ref().and_then(|s| s.search_bytes))
+                .ok_or("missing shipped document search_bytes budget")?,
+        ))
     }
 
     /// The first and the longest wait between tries to seal a document: this copy's, else the
@@ -127,5 +165,20 @@ impl Settings {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::shipped(),
             Err(e) => Err(format!("{}: {e}", path.display())),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod queue_settings_tests {
+    use super::*;
+    #[test]
+    fn seal_queue_is_required_positive_and_selected_from_settings() {
+        let shipped = include_str!("../../../config/documents.toml");
+        let selected =
+            Settings::parse(&shipped.replace("seal_queue = 16", "seal_queue = 3")).unwrap();
+        assert_eq!(selected.seal_queue.get(), 3);
+        assert!(Settings::parse(&shipped.replace("seal_queue = 16", "seal_queue = 0")).is_err());
+        assert!(Settings::parse(&shipped.replace("seal_queue = 16", "")).is_err());
     }
 }

@@ -3,6 +3,7 @@ import argparse
 import ast
 import hashlib
 import json
+import tomllib
 import os
 import re
 import subprocess
@@ -101,11 +102,18 @@ class Seed:
         self.doc.update(version=POLICY["version"], comment="Imported relationships are draft hints. See ontology/NOTICE and draft_rules on each class.")
         self.groups = {}
         self.conflicts = []
+        self.languages = json.loads((ROOT / "ontology/sources.json").read_bytes())["languages"]
+        self.localized = {tag: {} for tag in self.languages}
         for group in ("equipment_classes", "signal_properties", "units"):
             key = "code" if group == "units" else "name"
             self.groups[group] = {r[key]: r for r in self.doc[group]}
             for row in self.doc[group]:
                 add_origin(row, dict(source="Kyubi", source_id=group + "/" + row[key], version="0.1", licence="project-owned"))
+
+    def localize(self, tag, group, key, label, synonyms, origin):
+        forms = list(dict.fromkeys(word(value) for value in synonyms if value != label))
+        if label:
+            self.localized[tag][group, key] = (word(label), forms, [origin])
 
     def term(self, group, name, label, origin):
         terms = self.groups[group]
@@ -210,6 +218,14 @@ def qudt(seed):
     kinds = Namespace("http://qudt.org/vocab/quantitykind/")
     units = Namespace("http://qudt.org/vocab/unit/")
     graphs = {k: Graph().parse(data=fetch(SOURCES[k]), format="turtle") for k in ("kinds", "units")}
+    def localized(graph, uri, group, key, source):
+        for tag in seed.languages:
+            labels = sorted({str(v) for v in graph.objects(uri, RDFS.label) if v.language == tag})
+            if labels:
+                from rdflib.namespace import SKOS
+                aliases = sorted({str(v) for v in graph.objects(uri, SKOS.altLabel) if v.language == tag})
+                seed.localize(tag, group, key, labels[0], labels[1:] + aliases, identity(source, str(uri)))
+
     names = {}
     for key in POLICY["quantity_kinds"]:
         uri = kinds[key]
@@ -217,6 +233,7 @@ def qudt(seed):
         label = sorted(str(v) for v in graphs["kinds"].objects(uri, RDFS.label) if v.language == "en")
         name = POLICY["quantity_names"].get(key, slug(key))
         seed.term("signal_properties", name, label[0] if label else key, identity("kinds", str(uri)))
+        localized(graphs["kinds"], uri, "signal_properties", name, "kinds")
         names[uri] = name
     rows = seed.groups["units"]
     forms = {v.casefold(): r["code"] for r in rows.values() for v in (r["code"], r["display"])}
@@ -245,6 +262,7 @@ def qudt(seed):
         elif targets and rows[code].get("measures") not in targets:
             seed.conflicts.append(f"{key}: retained original measure for {code} over {', '.join(sorted(targets))}")
         add_origin(rows[code], identity("units", str(uri)))
+        localized(g, uri, "units", code, "units")
 
 
 def wikidata(seed):
@@ -258,6 +276,11 @@ def wikidata(seed):
         require(item["id"] == key and str(rev["revid"]) == src["version"], "wrong Wikidata item or revision")
         row = classes[src["term"]]
         add_origin(row, identity(key, key))
+        for tag in seed.languages:
+            label = item["labels"].get(tag)
+            if label:
+                seed.localize(tag, "equipment_classes", row["name"], label["value"],
+                              [a["value"] for a in item["aliases"].get(tag, [])], identity(key, key))
         for term in [item["labels"]["en"], *item["aliases"].get("en", [])]:
             label = word(term["value"])
             owner = owners.get(label.casefold())
@@ -293,7 +316,7 @@ def additions(seed):
                                 version=word(hand["version"]), licence=word(hand["licence"])))
 
 
-def assemble():
+def collect():
     seed = Seed()
     dexpi(seed)
     for key in POLICY["models"]:
@@ -301,6 +324,11 @@ def assemble():
     qudt(seed)
     wikidata(seed)
     additions(seed)
+    return seed
+
+
+def assemble():
+    seed = collect()
     return seed.finish(), seed.conflicts
 
 
@@ -311,7 +339,8 @@ def project(doc):
     dump = lambda x: json.dumps(x, ensure_ascii=False)
     out = ["# Generated from ontology/ont-001.json. Attribution travels with this pack.",
            *[("# " + line).rstrip() for line in (ROOT / "ontology/NOTICE").read_text(encoding="utf-8").splitlines()],
-           'id = ' + dump(doc["id"]), 'version = ' + dump(doc["version"]),
+           'id = ' + dump(doc["id"]), 'representation_folder = "representations/ont-001"', 'language_folder = "languages"',
+           'base_language = ' + dump(POLICY["base_language"]), 'version = ' + dump(doc["version"]),
            next(line for line in old.splitlines() if line.startswith("sorts =")), "sentences = ["]
     verbs = {"parent": "is a", "must_have": "must have", "can_have": "can have",
              "cannot_have": "must not have", "parts": "has part"}
@@ -323,12 +352,15 @@ def project(doc):
                     if (field, target) not in draft:
                         out.append("  " + dump(f"{row['name']} {verb} {target}") + ",")
     out.extend(["]", "", grammar])
+    roles = json.loads((ROOT / "context/dictionary/representations/ont-001/pack.json").read_bytes())["meanings"]
     for group in ("equipment_classes", "signal_properties", "units"):
         for row in doc[group]:
             out.extend(["", "[[" + group + "]]"])
-            for field in ("name", "description", "synonyms", "isa_letter", "generic", "code", "display", "measures"):
+            for field in ("name", "description", "isa_letter", "generic", "code", "display", "measures", "id"):
                 if field in row:
                     out.append(field + " = " + dump(row[field]))
+                    if group == "signal_properties" and field == "name" and row[field] in roles:
+                        out.append("semantic_role = " + dump(roles[row[field]]))
             rules = row.get("draft_rules", [])
             for field in ("parent", "parts", "can_have"):
                 targets = list(dict.fromkeys(r["target"] for r in rules if r["field"] == field))
@@ -337,8 +369,96 @@ def project(doc):
     return "\n".join(out) + "\n"
 
 
+def check_registry_history(previous, current):
+    """A sealed number keeps its meaning even after its alias leaves the live dictionary."""
+    owners = {pack["dictionary"]: pack for pack in current}
+    for old in previous:
+        owner = old["dictionary"]
+        require(owner in owners, f"lost published dictionary: {owner}")
+        pack = owners[owner]
+        retired = {record["id"]: record["replaced_by"] for record in pack.get("retired", [])}
+        for record in old.get("retired", []):
+            require(retired.get(record["id"]) == record["replaced_by"],
+                    f"changed retirement: {owner} {record['id']}")
+        for group, aliases in old["entries"].items():
+            for alias, number in aliases.items():
+                require(number in retired or pack["entries"].get(group, {}).get(alias) == number,
+                        f"lost or reassigned ID: {owner} {number} ({alias})")
+
+
+def dictionary_allocations(packs, dictionary, vocabulary):
+    """Check global ownership before resolving this dictionary's legacy names."""
+    blocks = []
+    owners = set()
+    live = {}
+    retired = {}
+    promotions = {}
+    selected = None
+    for pack in packs:
+        owner = pack["dictionary"]
+        first, last = pack["first"], pack["last"]
+        require(owner not in owners, f"duplicate dictionary block: {owner}")
+        owners.add(owner)
+        require(type(first) is int and type(last) is int and 0 < first <= last < 2**32,
+                f"invalid ID range: {owner}")
+        require(all(last < low or first > high for low, high in blocks),
+                f"overlapping ID range: {owner}")
+        blocks.append((first, last))
+        for names in pack["entries"].values():
+            for alias, number in names.items():
+                require(type(number) is int and first <= number <= last,
+                        f"ID outside {owner}: {alias}")
+                require(number not in live, f"duplicate concept ID: {number}")
+                live[number] = owner
+        for record in pack.get("retired", []):
+            number, target = record["id"], record["replaced_by"]
+            require(type(number) is int and first <= number <= last, f"retired ID outside {owner}")
+            require(type(target) is int and target > 0, f"invalid replacement for {number}")
+            require(number not in retired, f"duplicate retired ID: {number}")
+            retired[number] = (owner, target)
+        for record in pack.get("promotions", []):
+            number, source = record["id"], record["promoted_from"]
+            require(type(number) is int and first <= number <= last, f"promoted ID outside {owner}")
+            require(type(source) is int and source > 0, f"invalid promotion source for {number}")
+            require(source not in promotions, f"duplicate promotion source: {source}")
+            promotions[source] = number
+        if owner == dictionary:
+            selected = pack["entries"]
+    for number, (owner, target) in retired.items():
+        require(number not in live, f"retired ID still live: {number}")
+        require(target in live, f"replacement must be live: {target}")
+        if live[target] != owner:
+            require(promotions.get(number) == target, f"missing promotion from {number} to {target}")
+    for source, target in promotions.items():
+        require(source in retired and target in live and retired[source][1] == target
+                and retired[source][0] != live[target], f"invalid promotion from {source} to {target}")
+    require(selected is not None, f"missing ID block: {dictionary}")
+    for axis, names in vocabulary.items():
+        require(set(selected.get(axis, {})) == set(names),
+                f"ID registry disagrees with {dictionary} {axis}")
+    return selected
+
+
+def language_pack(tag, rows, settings, dictionary, entries):
+    dump = lambda x: json.dumps(x, ensure_ascii=False)
+    lines = ["# Generated from pinned ontology sources.", "language = " + dump(tag),
+             "name = " + dump(settings["name"]), "dictionary = " + dump(dictionary), "", "[fold]"]
+    lines.extend(f"{key} = {dump(value)}" for key, value in settings["fold"].items())
+    for (group, key), (label, synonyms, origins) in sorted(rows.items()):
+        lines.extend(["", "[[" + group + "]]",
+                      "id = " + str(entries[group][key]),
+                      ("display" if group == "units" else "label") + " = " + dump(label)])
+        if synonyms:
+            lines.append("synonyms = " + dump(synonyms))
+        sources = ["{ " + ", ".join(f"{k} = {dump(v)}" for k, v in origin.items()) + " }"
+                   for origin in origins]
+        lines.append("provenance = [" + ", ".join(sources) + "]")
+    return "\n".join(lines) + "\n"
+
+
 def outputs():
-    doc, conflicts = assemble()
+    seed = collect()
+    doc, conflicts = seed.finish(), seed.conflicts
     counts = {}
     for group in ("equipment_classes", "signal_properties", "units"):
         for row in doc[group]:
@@ -351,7 +471,26 @@ def outputs():
     print("Final:", {g: len(doc[g]) for g in ("equipment_classes", "signal_properties", "units")})
     for c in conflicts:
         print(c)
-    return {SEED: json.dumps(doc, ensure_ascii=False, indent=2) + "\n", PACK: project(doc)}
+    registry = tomllib.loads((ROOT / "ontology/id-ranges.toml").read_text(encoding="utf8"))
+    allocations = dictionary_allocations(registry["packs"], doc["id"], seed.groups)
+    for group, aliases in allocations.items():
+        key = "code" if group == "units" else "name"
+        for row in doc[group]:
+            row["id"] = aliases[row[key]]
+    files = {SEED: json.dumps(doc, ensure_ascii=False, indent=2) + "\n", PACK: project(doc)}
+    base_language = POLICY["base_language"]
+    require(base_language not in seed.localized, "base language also listed as a translation")
+    base_rows = {}
+    for group, terms in seed.groups.items():
+        for key, row in terms.items():
+            label = row["display"] if group == "units" else row["name"]
+            base_rows[group, key] = (label, row.get("synonyms", []), row["provenance"])
+    for tag, rows in {base_language: base_rows, **seed.localized}.items():
+        require(re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", tag), "unsafe language filename")
+        settings = POLICY["language_profiles"][tag]
+        files[f"context/dictionary/languages/{tag}.toml"] = language_pack(tag, rows, settings, doc["id"], allocations)
+        print(tag, {g: (sum(group == g for group, _ in rows), len(doc[g])) for g in seed.groups})
+    return files
 
 
 if __name__ == "__main__":
@@ -364,4 +503,5 @@ if __name__ == "__main__":
         if args.check:
             require(data == path.read_bytes(), "regenerate " + filename)
         else:
+            path.parent.mkdir(parents=True, exist_ok=True)
             atomic(path, data)

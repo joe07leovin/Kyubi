@@ -67,6 +67,22 @@ impl Backend for Native {
         }
         Err(Error::Protocol)
     }
+    async fn preview(
+        &mut self,
+        _: Vec<Envelope>,
+        _: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        let item = |n: usize| kyubi_adapter_contract::adapter_sink::PreviewItem {
+            place: format!("INSERT INTO table_{n}"),
+            pieces: vec![kyubi_adapter_contract::adapter_sink::PreviewPiece {
+                text: "x".repeat(500),
+                field: None,
+                value: None,
+            }],
+        };
+        Ok(((0..limit.get()).map(item).collect(), 5))
+    }
     async fn maintain(&mut self) -> Result<(), Error> {
         self.maintained = true;
         Ok(())
@@ -251,4 +267,47 @@ async fn the_hosts_window_reaches_the_package_and_the_one_it_used_comes_back() {
             window: None
         }
     );
+}
+
+#[tokio::test]
+async fn a_preview_longer_than_the_answer_budget_keeps_what_fits_and_counts_the_rest() {
+    let mut policy: DeliveryPolicy =
+        toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
+    policy.response_bytes = std::num::NonZeroUsize::new(4096).unwrap();
+    let log = kyubi_core::testing::sample_log();
+    let envelopes: Vec<Vec<u8>> = kyubi_core::testing::sealed_chain(&log, 1)
+        .iter()
+        .map(Envelope::to_bytes)
+        .collect();
+    let settings = serde_json::json!({"adapter":"fixture", "values":{"token":"fixture:token"}});
+    let input: String = [
+        serde_json::json!({"op":"open", "log":log.to_string(), "settings":settings, "mappings":[], "credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}}),
+        serde_json::json!({"op":"preview", "envelopes":envelopes, "lines":[], "limit":40}),
+        serde_json::json!({"op":"close"}),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, operation)| {
+        format!(
+            "{}\n",
+            serde_json::json!({"version":1, "request_id":index + 1, "operation":operation})
+        )
+    })
+    .collect();
+    let mut native = Native::default();
+    let mut output = vec![];
+    server::serve(input.as_bytes(), &mut output, &mut native, policy)
+        .await
+        .unwrap();
+    let replies: Vec<Reply> = output
+        .split(|b| *b == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice(line).unwrap())
+        .collect();
+    let Outcome::Previewed { items, more } = &replies[1].outcome else {
+        panic!("preview expected, got {:?}", replies[1].outcome)
+    };
+    assert!(!items.is_empty() && items.len() < 40, "{}", items.len());
+    assert_eq!(items.len() as u64 + *more, 45);
+    assert_eq!(items[0].place, "INSERT INTO table_0");
 }

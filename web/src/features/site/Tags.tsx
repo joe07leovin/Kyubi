@@ -1,8 +1,4 @@
-// Site › Tags (owner-approved docs/designs/site-tags.html): the naming pattern Kyubi read from the
-// tag names, one card per position (what it is, each value with its meaning, count or unit,
-// editable), how many waiting tags fit it ("Place all N") and how many need a look ("Review"),
-// and the tags with where each goes. Placing is one mapping change, reviewed and applied by the
-// engine, undone as a group. Set-up step 4 opens this page with its step band.
+// Site Tags places a reviewed selection in one mapping change and keeps the batch for undo.
 import { MappingRefusal } from '../../app/ConfirmationEvidence';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -12,7 +8,6 @@ import { operation, useEngineChange, type Outcome } from '../../app/change';
 import { useEngine, usePages, usePoll, type Pages } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { useUrlState } from '../../app/url';
-import { Chip } from '../../components/Chip';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { tone } from '../../components/State';
@@ -29,6 +24,7 @@ import { en } from '../../strings/en';
 const t = en.tags;
 /** Typing a meaning settles this long before the engine reads the pattern again. */
 const SETTLE_MS = 300;
+const PREVIEW_ROWS = 3;
 const SHOWS: readonly TagShow[] = ['all', 'placed', 'waiting', 'fit', 'misfit'];
 const SETUP_STEP = 4;
 const SETUP_STEPS = 6;
@@ -91,7 +87,7 @@ interface Placing {
   /** The tags of the last placing, for Undo. */
   readonly last: readonly TagRef[];
   readonly undone: number;
-  readonly place: (view: TagPatternView, pattern: NamePattern, tags: readonly TagRef[] | null, cells: Readonly<Record<string, string>>, done?: () => void) => void;
+  readonly place: (view: TagPatternView, pattern: NamePattern, tags: readonly TagRef[] | null, cells: Readonly<Record<string, string>>, evidence: string, fixPastFrom: number | undefined, except: ReadonlySet<string>, includeFits: boolean, done?: () => void) => void;
   readonly undo: (view: TagPatternView) => void;
 }
 
@@ -109,7 +105,7 @@ function usePlacing(): Placing {
     // how many from the first moment (it used to say "0 tags placed" until the refresh ended).
     setBusy(false);
     setSaid(outcome);
-    setLast(outcome.kind === 'done' ? placed : []);
+    if (outcome.kind === 'done') { setLast(placed); }
     await cache.invalidateQueries({ queryKey: queryKeys.engine });
   };
   /** Every waiting tag that fits, page by page, so a placing of all of them can be undone. */
@@ -125,18 +121,21 @@ function usePlacing(): Placing {
   };
   return {
     busy, said, last, undone,
-    place: (view, pattern, tags, cells, done) => {
+    place: (view, pattern, tags, cells, evidence, fixPastFrom, except, includeFits, done) => {
       setBusy(true);
       setSaid(null);
       setUndone(0);
       let chosen: readonly TagRef[] = [];
       void operation(async () => {
-        chosen = tags ?? await fitting(pattern);
-        const digest = tags === null ? view.fit_digest : await tagDigest(chosen);
-        const evidence = view.evidence.find((e) => !e.needs_shift)?.id;
+        const allFits = includeFits;
+        const fits = allFits ? await fitting(pattern) : [];
+        const members = new Map(fits.filter((tag) => !except.has(key(tag))).map((tag) => [key(tag), tag]));
+        for (const tag of tags ?? []) { members.set(key(tag), tag); }
+        chosen = [...members.values()];
+        const digest = tags === null && !except.size ? view.fit_digest : await tagDigest(chosen);
         return engineChange(() => client.review(view.view, {
-          edit: 'place', pattern, tags: tags ?? [], count: tags === null ? view.fit : chosen.length, digest, cells,
-          ...(evidence === undefined ? {} : { evidence }),
+          edit: 'place', pattern, tags: tags === null && !except.size ? [] : chosen, count: tags === null && !except.size ? view.fit : chosen.length, digest, cells,
+          ...(evidence ? { evidence } : {}), ...(fixPastFrom === undefined ? {} : { fix_past_from: fixPastFrom }),
         }).then((review) => client.apply(review)));
       }).then(async (outcome) => {
         await finish(outcome, chosen);
@@ -171,45 +170,63 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
   const placing = usePlacing();
   const [changing, setChanging] = useState(false);
   const [cells, setCells] = useState<Readonly<Record<string, string>>>({});
-  const rows = view.rows.items.filter((r) => !skipped.has(key(r.tag)));
-  const selected = new Set(selectedRows.keys());
-  const chosen = [...selectedRows.values()].map((row) => row.tag);
-  const visibleCount = rows.filter((row) => selected.has(key(row.tag))).length;
-  const clear = () => { setSelectedRows(new Map()); };
+  const groupOf = (row: PatternRow) => row.placed ? t.placedGroup : row.fits && row.place.length > 0 && view.missing.length === 0 ? t.fitsGroup : row.place.length && !view.missing.length ? t.suggestsGroup : t.needsGroup;
+  const order = [t.fitsGroup, t.suggestsGroup, t.needsGroup, t.placedGroup];
+  const rows = [...view.rows.items].sort((a, b) => order.indexOf(groupOf(a)) - order.indexOf(groupOf(b)));
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const groupKey: Readonly<Record<string, string>> = { [t.fitsGroup]: 'fit', [t.suggestsGroup]: 'suggested', [t.needsGroup]: 'needs', [t.placedGroup]: 'placed' };
+  const groupSize = (label: string) => view.group_counts?.[groupKey[label] ?? ''] ?? rows.filter((row) => groupOf(row) === label).length;
+  const displayed = order.flatMap((label) => {
+    const items = rows.filter((row) => groupOf(row) === label);
+    return expanded.has(label) ? items : items.slice(0, PREVIEW_ROWS);
+  });
+  const picked = new Map(selectedRows);
+  for (const row of rows) {
+    if (groupOf(row) === t.fitsGroup && !skipped.has(key(row.tag))) { picked.set(key(row.tag), row); }
+  }
+  const selected = new Set(picked.keys());
+  const chosen = [...picked.values()].map((row) => row.tag);
+  const allFits = show === 'waiting' && search === '' && view.missing.length === 0 && pattern.positions.some((position) => position.role !== '') && (view.group_counts?.fit ?? view.fit) === view.fit;
+  const extras = [...picked.values()].filter((row) => !row.fits).map((row) => row.tag);
+  const totalPicked = allFits ? Math.max(0, view.fit - skipped.size) + extras.length : chosen.length;
+  const clear = () => { setSelectedRows(new Map()); setSkipped(new Set()); };
   const setSelected = (keys: ReadonlySet<string>) => {
-    const next = new Map([...selectedRows].filter(([id]) => keys.has(id)));
+    const next = new Map([...picked].filter(([id]) => keys.has(id)));
+    const omitted = new Set(skipped);
     for (const row of rows) {
       const id = key(row.tag);
-      if (!row.placed && keys.has(id)) { next.set(id, row); }
+      if (keys.has(id)) { next.set(id, row); omitted.delete(id); }
+      else if (groupOf(row) === t.fitsGroup) { omitted.add(id); }
     }
+    setSkipped(omitted);
     setSelectedRows(next);
   };
-  const named = pattern.positions.some((p) => p.role !== '');
+  const [editing, setEditing] = useState<PatternRow | null>(null);
+  const [evidence, setEvidence] = useState('');
+  const [fixing, setFixing] = useState(false);
+  const [from, setFrom] = useState('');
+  const fromMs = new Date(from).getTime();
+  const { now } = useEngine();
+  const invalidTime = fixing && (!Number.isFinite(fromMs) || fromMs > now());
+  const openPlace = (row: PatternRow | null) => { setEditing(row); setCells({}); setEvidence(''); setChanging(true); };
   const sources = view.sources.join(', ');
   const setPosition = (at: number, change: Partial<NamePattern['positions'][number]>) => {
     onPattern({ ...pattern, positions: pattern.positions.map((p, i) => (i === at ? { ...p, ...change } : p)) });
   };
   return <>
-    <div className="tags-filters">
-      <label htmlFor="tags-search" className="sr-only">{t.search}</label>
-      <input id="tags-search" className="input" type="search" placeholder={t.search} value={search} onChange={(e) => { onSearch(e.target.value); }} />
-      <ViewTabs
-        label={t.show}
-        selected={show === 'fit' || show === 'misfit' ? 'waiting' : show}
-        onSelect={onShow}
-        tabs={[
-          { id: 'all', label: t.shows.all(view.total) },
-          { id: 'placed', label: t.shows.placed(view.placed) },
-          { id: 'waiting', label: t.shows.waiting(view.waiting) },
-        ]}
-      />
+    <div className="tags-subject">
+      <h2>{en.site.tabs.tags}</h2>
+      <ViewTabs label={t.show} selected={show === 'fit' || show === 'misfit' ? 'waiting' : show} onSelect={onShow}
+        tabs={[{ id: 'waiting', label: t.shows.waiting(view.waiting) }, { id: 'placed', label: t.shows.placed(view.placed) }, { id: 'all', label: t.shows.all(view.total) }]} />
+      <div className="acts"><span>{t.ticked(totalPicked)}</span>
+        <button type="button" className="linkish" disabled={placing.busy || !placing.last.length} onClick={() => { placing.undo(view); }}>{t.undo}</button>
+        <button type="button" className="btn" data-primary disabled={placing.busy || !totalPicked || invalidTime} onClick={() => { openPlace(null); }}>{t.placeTags(totalPicked)}</button>
+      </div>
     </div>
-    <section className="tags-panel" aria-labelledby="tags-pattern">
-      <h2 id="tags-pattern">{t.pattern}</h2>
-      {/* The machine kinds found in the names (the typed position's values), once a source is
-          connected; the schema's dictionary only gives each its meaning. */}
+    <details className="tags-pattern"><summary><strong>{t.pattern}</strong> <span className="mono">{view.example}</span> {pattern.positions.map((p) => view.levels.find((level) => level.column === p.role)?.header ?? t.ignore).join(' · ')}</summary>
+      <p className="help">{t.positionsOf(view.positions.length, view.patterned, view.total)}</p>
       {view.sources.length === 0 ? null : <KindsFound column={view.positions.find((c) => c.typed) ?? null} />}
-      <p className="lead">{t.readFrom(sources)}<span className="mono">{view.example}</span>{t.positionsOf(view.positions.length, view.patterned, view.total)}</p>
+      <p className="help">{t.readFrom(sources)}{view.example}</p>
       <div className="positions">
         {view.positions.map((column, at) => (
           <PositionCard key={column.values.map((v) => v.value).join(' ')} at={at} column={column} view={view} role={pattern.positions[at]?.role ?? ''} meanings={pattern.positions[at]?.meanings ?? {}}
@@ -217,71 +234,71 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
             onMeaning={(value, meaning) => { setPosition(at, { meanings: { ...pattern.positions[at]?.meanings, [value]: meaning } }); }} />
         ))}
       </div>
-    </section>
-    <section className="tags-panel" aria-labelledby="tags-waiting">
-      <h2 id="tags-waiting">{t.waiting(view.waiting)}</h2>
-      <div className="fit-split">
-        <div className="fit-half" {...tone(view.fit > 0 ? 'ok' : null)}>
-          <p className="fit-line"><span><strong className="figure">{t.fit(view.fit)}</strong></span><Chip>{t.ready}</Chip></p>
-          <p className="help">{named ? t.fitLead : t.noLevel}</p>
-          {/* The levels a tag cannot be placed without that nothing fills yet: said before placing. */}
-          {view.missing.length === 0 ? null : <p className="help" role="note">{t.missingLevels(view.missing.map((l) => l.header))}</p>}
-          <button type="button" className="btn" disabled={placing.busy || view.fit === 0 || !named || view.missing.length > 0} onClick={() => { placing.place(view, pattern, null, {}); }}>{t.placeAll(view.fit)}</button>
-        </div>
-        <div className="fit-half" {...tone(view.misfit > 0 ? 'warn' : null)}>
-          <p className="fit-line"><span><strong className="figure">{t.misfit(view.misfit)}</strong></span><Chip>{t.needLook}</Chip></p>
-          <p className="help">{t.misfitLead}</p>
-          <button type="button" className="btn-2" disabled={view.misfit === 0} onClick={() => { onShow('misfit'); }}>{t.review(view.misfit)}</button>
-        </div>
-      </div>
+    </details>
+    <section className="tags-placement" aria-label={t.waiting(view.waiting)}>
+      {view.missing.length > 0 && !changing ? <p className="help">{t.missingLevels(view.missing.map((level) => level.header))}</p> : null}
+      {search !== '' ? <TextField id="tags-search" type="search" label={t.search} value={search} onChange={onSearch} /> : null}
       <div className="said" role="status">
         {placing.said === null ? null : placing.said.kind === 'done' ? (
-          <p className="undo-line">{t.placed(placing.last.length)}{' '}<button type="button" className="linkish" disabled={placing.busy || placing.last.length === 0} onClick={() => { placing.undo(view); }}>{t.undo}</button></p>
-        ) : <p role="alert">{placing.said.kind === 'refused' ? <MappingRefusal outcome={placing.said} /> : en.unreachable.title}</p>}
+          <p>{t.placed(placing.last.length)}</p>
+        ) : changing ? null : <p role="alert">{placing.said.kind === 'refused' ? <MappingRefusal outcome={placing.said} /> : en.unreachable.title}</p>}
         {placing.undone > 0 ? <p className="undo-line">{t.undone(placing.undone)}</p> : null}
       </div>
       {rows.length === 0 ? <EmptyState text={t.noRows} /> : (
         <Table<PatternRow>
           density="compact"
-          caption={t.waiting(view.waiting)}
-          rows={rows}
+          caption={<span className="sr-only">{t.waiting(view.waiting)}</span>}
+          rows={displayed}
           rowKey={(r) => key(r.tag)}
-          select={{ selected, onChange: setSelected, label: (r) => t.select(r.name), allowed: (r) => !r.placed, allLabel: t.selectAll }}
+          group={{ of: groupOf, title: (label) => <strong>{label} {en.count(groupSize(label))}</strong>, actions: (label) => {
+            const items = rows.filter((row) => groupOf(row) === label);
+            return label === t.suggestsGroup ? <button type="button" className="linkish" onClick={() => { setSelected(new Set([...selected, ...items.map((row) => key(row.tag))])); }}>{t.tickShown(items.length)}</button> : null;
+          }, footer: (label) => {
+            const count = rows.filter((row) => groupOf(row) === label).length;
+            return count <= PREVIEW_ROWS ? null : <button type="button" className="linkish" aria-expanded={expanded.has(label)} onClick={() => {
+              const next = new Set(expanded);
+              if (next.has(label)) { next.delete(label); } else { next.add(label); }
+              setExpanded(next);
+            }}>{expanded.has(label) ? t.showLess : t.showMoreRows(count - PREVIEW_ROWS)}</button>;
+          } }}
+          select={{ selected, onChange: setSelected, label: (r) => t.select(r.name), allowed: (r) => !r.placed && groupOf(r) !== t.needsGroup, allLabel: t.selectAll }}
           columns={[
             { key: 'name', header: t.columns.name, cell: (r) => <Truncate text={r.name} mono /> },
             { key: 'place', header: show === 'placed' ? t.columns.placed : t.columns.place, cell: (r) => (r.place.length === 0 ? <span className="help">{t.nowhere}</span> : <Truncate text={r.place.join(' › ')} />) },
-            { key: 'why', header: t.columns.why, cell: (r) => <span {...tone(!r.placed && !r.fits ? 'warn' : null)} className="chip"><Truncate text={r.why} /></span> },
-            { key: 'last', header: t.columns.last, align: 'end', cell: (r) => (r.last === null ? null : <span className="figure">{r.last}</span>) },
+            { key: 'last', header: t.columns.last, cell: (r) => r.last === null ? null : <span className="figure">{r.last}</span> },
+            { key: 'why', header: t.columns.why, cell: (r) => <span className="help">{groupOf(r) === t.suggestsGroup && r.confidence != null ? <span className="tag-confidence"><meter min={0} max={100} value={r.confidence} aria-label={en.model.columns.confidence} /> {t.confidencePercent(r.confidence)} </span> : null}{r.why}</span> },
+            { key: 'change', header: '', cell: (r) => r.placed ? null : <button type="button" className="linkish" disabled={placing.busy} onClick={() => { openPlace(r); }}>{groupOf(r) === t.needsGroup ? t.choosePlace : t.changePlace}</button> },
           ]}
         />
       )}
       <CursorControls label={t.waiting(view.waiting)}
         previous={pages.index === 0 ? null : pages.previous}
         next={view.rows.next === null ? null : () => { if (view.rows.next !== null) { pages.next(view.rows.next); } }} />
-      {selected.size === 0 ? null : (
-        <div className="bulk-bar" {...tone('selected')}>
-          <span><strong className="figure">{t.selectionScope(visibleCount, selected.size - visibleCount)}</strong></span>
-          <button type="button" className="btn-2 btn-blued" disabled={placing.busy || chosen.length === 0 || (!named && [...selectedRows.values()].every((row) => row.place.length === 0))} onClick={() => { placing.place(view, pattern, chosen, {}, () => { clear(); }); }}>{t.accept}</button>
-          <button type="button" className="btn-2" disabled={placing.busy || chosen.length === 0} onClick={() => { setCells({}); setChanging(true); }}>{t.changePlace}</button>
-          <button type="button" className="linkish" onClick={() => { setSkipped(new Set([...skipped, ...selected])); clear(); }}>{t.skip}</button>
-        </div>
-      )}
     </section>
+    <details className="tags-history"><summary>{t.history} <span className="help">{t.historyDefault}</span></summary>
+      <label><input type="checkbox" checked={fixing} onChange={(e) => { setFixing(e.target.checked); }} />{en.model.groups.fixPast}</label>
+      <input className="input" type="datetime-local" disabled={!fixing} aria-label={en.model.groups.fixPastFrom} value={from} onChange={(e) => { setFrom(e.target.value); }} />
+      {invalidTime ? <p role="alert">{en.model.groups.fixPastFuture}</p> : null}
+    </details>
     {changing ? (
       <ConfirmDialog
-        title={t.changeTitle}
-        body={t.changeBody(chosen.length)}
-        confirmLabel={t.changeApply}
+        title={editing ? t.changeTitle : t.placeTitle(totalPicked)}
+        body={editing ? t.changeBody(1) : t.placeBody}
+        confirmLabel={t.placeTags(editing ? 1 : totalPicked)}
         cancelLabel={t.cancel}
         busy={placing.busy}
+        disabled={invalidTime || (view.evidence.length > 0 && !evidence) || (editing !== null && !Object.values(cells).some((value) => value.trim()))}
         onCancel={() => { setChanging(false); }}
         onConfirm={() => {
           const filled: Record<string, string> = {};
           for (const [level, value] of Object.entries(cells)) { if (value.trim() !== '') { filled[level] = value.trim(); } }
-          placing.place(view, pattern, chosen, filled, () => { setChanging(false); clear(); });
+          const targets = editing ? [editing.tag] : allFits && !extras.length ? null : allFits ? extras : chosen;
+          placing.place(view, pattern, targets, filled, evidence, fixing ? fromMs : undefined, !editing && allFits ? skipped : new Set(), !editing && allFits, () => { setChanging(false); clear(); });
         }}
       >
-        {view.levels.map((level) => (
+        {placing.said?.kind === 'refused' ? <p role="alert"><MappingRefusal outcome={placing.said} /></p> : null}
+        {view.evidence.length > 0 ? <label>{t.checking}<Select value={evidence} onChange={(e) => { setEvidence(e.target.value); }}><option value="">{t.chooseCheck}</option>{view.evidence.filter((e) => !e.needs_shift).map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</Select></label> : null}
+        {editing && view.levels.map((level) => (
           <TextField key={level.column} id={`place-${level.column}`} label={level.header} value={cells[level.column] ?? ''} onChange={(v) => { setCells({ ...cells, [level.column]: v }); }} />
         ))}
       </ConfirmDialog>

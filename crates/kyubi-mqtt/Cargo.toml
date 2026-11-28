@@ -15,6 +15,7 @@ name = "kyubi-mqtt-adapter"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-observation-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-retry.workspace = true
@@ -48,6 +49,7 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time",
 tracing.workspace = true
 
 [dev-dependencies]
+kyubi-observation-contract = { workspace = true, features = ["test-support"] }
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 prost.workspace = true
 # Test only: our own Sparkplug output read back through the source package.

@@ -368,6 +368,26 @@ def projection(db):
             encoding="utf8"
         )
     )
+    # A projected site dictionary is standalone. Preserve the base spelling index in it.
+    if "base_language" in config:
+        folder = config.pop("language_folder")
+        tag = config.pop("base_language")
+        path = ROOT.parent / "context" / "dictionary" / folder / (tag + ".toml")
+        language = tomllib.loads(path.read_text(encoding="utf8"))
+        if (language["language"], language["dictionary"]) != (tag, config["id"]):
+            raise ValueError(f"language file {path} does not match the selected dictionary")
+        for axis in ("equipment_classes", "signal_properties", "units"):
+            terms = {row["id"]: row for row in config[axis]}
+            for entry in language[axis]:
+                term = terms[entry["id"]]
+                if axis == "units":
+                    term["display"] = entry["display"]
+                    continue
+                aliases = list(entry.get("synonyms", []))
+                if entry["label"] != term["name"]:
+                    aliases.append(entry["label"])
+                if aliases:
+                    term["synonyms"] = aliases
     core = {
         axis: {item.get("name", item.get("code")) for item in config.get(axis, [])}
         for axis in AXES

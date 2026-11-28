@@ -437,11 +437,11 @@ impl Ports {
 
     fn packages(&self) -> Result<Vec<api::AdapterChoice>, api::Error> {
         use kyubi_adapter_contract::adapter::ResourceKind as R;
-        let installed =
-            kyubi_collector::adapter_settings::all_installed(&self.config).map_err(|e| {
-                tracing::warn!("the installed packages cannot be read: {e:#}");
-                api::Error::Unavailable
-            })?;
+        // Chosen packages only: a replaced version's pin is the same package, not another choice.
+        let installed = kyubi_collector::adapter_settings::chosen(&self.config).map_err(|e| {
+            tracing::warn!("the installed packages cannot be read: {e:#}");
+            api::Error::Unavailable
+        })?;
         let shown = kyubi_collector::settings::effective(&self.config)
             .map(|policy| self.presentations(policy.packages))
             .unwrap_or_default();
@@ -840,6 +840,7 @@ impl Ports {
         ) {
             let offered = self
                 .setup_choices(api::ReadBudget {
+                    calls: std::num::NonZeroUsize::MAX,
                     items: std::num::NonZeroUsize::MAX,
                     bytes: std::num::NonZeroUsize::MAX,
                 })?
@@ -862,6 +863,7 @@ impl Ports {
         if let api::SetupEdit::SiteLevel { level, .. } = &edit
             && !self
                 .setup_choices(api::ReadBudget {
+                    calls: std::num::NonZeroUsize::MAX,
                     items: std::num::NonZeroUsize::MAX,
                     bytes: std::num::NonZeroUsize::MAX,
                 })?
@@ -876,6 +878,7 @@ impl Ports {
             && upload.is_none()
             && !self
                 .setup_choices(api::ReadBudget {
+                    calls: std::num::NonZeroUsize::MAX,
                     items: std::num::NonZeroUsize::MAX,
                     bytes: std::num::NonZeroUsize::MAX,
                 })?
@@ -889,6 +892,37 @@ impl Ports {
         // The same checks the store makes; a refused edit is refused here, before any review.
         if let api::SetupEdit::Open { id } = &edit {
             self.opened(&draft, id, person, now)?;
+        } else if matches!(
+            edit,
+            api::SetupEdit::SourceContractLine { .. }
+                | api::SetupEdit::SourceContractLines { .. }
+                | api::SetupEdit::SourceContractProposal { .. }
+        ) {
+            self.prepare_source_contract(&edit, person.as_str())?;
+        } else if matches!(
+            edit,
+            api::SetupEdit::ContractLine { .. }
+                | api::SetupEdit::ContractLines { .. }
+                | api::SetupEdit::ContractProposal { .. }
+                | api::SetupEdit::ContractTable { .. }
+        ) {
+            // A contract change is checked against the contract in force when it is applied
+            // (a stale one refused); here only that the output has one.
+            let output = match &edit {
+                api::SetupEdit::ContractLine { output, .. }
+                | api::SetupEdit::ContractLines { output, .. }
+                | api::SetupEdit::ContractProposal { output }
+                | api::SetupEdit::ContractTable { output, .. } => output,
+                _ => unreachable!("matched above"),
+            };
+            if !self
+                .contracts_view()?
+                .outputs
+                .iter()
+                .any(|o| &o.output == output && o.contract.is_some())
+            {
+                return Err(api::Error::NotFound);
+            }
         } else {
             draft.edited(
                 &edit,
@@ -949,6 +983,23 @@ impl Ports {
         report: &(dyn Fn(u64) + Sync),
     ) -> Result<(), api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        if matches!(
+            edit,
+            api::SetupEdit::ContractLine { .. }
+                | api::SetupEdit::ContractLines { .. }
+                | api::SetupEdit::ContractProposal { .. }
+                | api::SetupEdit::ContractTable { .. }
+        ) {
+            return self.change_contract(edit, person.as_str());
+        }
+        if matches!(
+            edit,
+            api::SetupEdit::SourceContractLine { .. }
+                | api::SetupEdit::SourceContractLines { .. }
+                | api::SetupEdit::SourceContractProposal { .. }
+        ) {
+            return self.change_source_contract(edit, person.as_str());
+        }
         if matches!(edit, api::SetupEdit::Sign {}) {
             let (view, draft) = self.setup_draft()?;
             if view != base {
@@ -961,8 +1012,24 @@ impl Ports {
                 self.screens.cell_bytes,
                 &[],
             )?;
-            let applied = self.apply_signed(&draft, person.as_str());
-            // The signed sources' points go to Site › Tags to be named (never silently skipped).
+            // The fit check: an output that can't take the model refuses the sign; one that
+            // loses parts signs with the loss recorded in its contract.
+            let fits = self.output_fits(&draft);
+            let applied = match &fits {
+                Err(why) => Err(format!("the outputs' fit cannot be checked: {why}")),
+                Ok(fits) => match fits
+                    .iter()
+                    .find(|f| matches!(f.fit, kyubi_output_mapping::Fit::CantTake(_)))
+                {
+                    Some(refused) => Err(refused.line()),
+                    None => self.apply_signed(&draft, person.as_str()),
+                },
+            };
+            let applied = match (applied, &fits) {
+                (Ok(()), Ok(fits)) => self.keep_contracts(fits, person.as_str()),
+                (other, _) => other,
+            };
+            // The signed sources' points go to Site > Tags to be named (never silently skipped).
             if applied.is_ok()
                 && let Err(e) = self.name_candidates(person.as_str())
             {

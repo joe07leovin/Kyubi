@@ -630,7 +630,7 @@ reason = "OPC UA asymmetric chunk floor (protocol fact)"
 
 [[accepted]]
 name = "SHA256_BYTES"
-file = "kyubi-parquet/src/lib.rs"
+file = "kyubi-presentation/src/arrow.rs"
 reason = "digest size (crypto fact)"
 
 [[accepted]]
@@ -867,6 +867,11 @@ reason = "Sparkplug datatype code or status bit of the package language"
 name = "NONCE"
 file = "kyubi-documents/src/store.rs"
 reason = "file format: the AES-GCM nonce length in the kept file layout"
+
+[[accepted]]
+name = "PERCENT_SCALE"
+file = "kyubi-collector/src/reporting/compare.rs"
+reason = "Immutable unit definition: one whole is 100 percentage points. The operator's thresholds remain reporting-pack data; this is neither a capacity nor an operating limit."
 
 [[accepted]]
 name = "ALARMS"

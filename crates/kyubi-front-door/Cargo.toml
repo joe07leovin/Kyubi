@@ -6,7 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 [features]
-test-support = ["kyubi-core/test-support", "dep:async-trait", "dep:kyubi-schema-choices", "dep:kyubi-data-sql"]
+test-support = ["kyubi-core/test-support", "dep:async-trait", "dep:kyubi-schema-choices", "dep:kyubi-data-sql", "dep:kyubi-output-mapping"]
 [dependencies]
 # Already locked through rustls / HTTP auth; ID-token signature verification and JOSE encoding.
 ring = "0.17"
@@ -23,6 +23,7 @@ kyubi-engine-api.workspace = true
 kyubi-syntax.workspace = true
 # The simulator answers Ask the data with the same checker and runner as a real box.
 kyubi-data-sql = { workspace = true, optional = true }
+kyubi-output-mapping = { workspace = true, optional = true }
 kyubi-core.workspace = true
 kyubi-security.workspace = true
 kyubi-process.workspace = true
@@ -46,6 +47,7 @@ thiserror.workspace = true
 [dev-dependencies]
 # Disposable fixture public-key extraction; signing/verification still uses ring.
 rsa.workspace = true
+kyubi-output-mapping.workspace = true
 kyubi-data-sql.workspace = true
 kyubi-schema-choices.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }

@@ -8,6 +8,9 @@ pub mod derive;
 /// Validation of destination-owned tables through reviewed catalog queries.
 pub mod existing;
 pub mod layout;
+pub mod mapped;
+/// A signed contract's table names: checked, applied, and renamed to (rows kept).
+pub mod names;
 pub mod readable;
 use async_trait::async_trait;
 use kyubi_core::{Envelope, LogId, SeqId};
@@ -21,6 +24,8 @@ pub use values::Param;
 
 /// Exact evidence under a stable log/position key. A conflicting value must fail.
 pub struct Row {
+    /// This row accounts input, and must not become a history sample.
+    pub folded: bool,
     /// Immutable site identity, sealed or the original box for older evidence.
     pub site: String,
     /// The site's name as its signed set-up gave it ("Porto Plant"), for readable rows; None
@@ -46,7 +51,11 @@ impl Row {
     /// The record's site is unknown to this reader, or its context does not open; the row is
     /// refused, never guessed.
     pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Result<Self, RowRefused> {
+        kyubi_observation_contract::validate(envelope.record())?;
         Ok(Self {
+            folded: envelope
+                .open::<kyubi_observation_contract::FoldedReadings>()
+                .is_some(),
             site: envelope.site(log)?.to_string(),
             site_name: None,
             log_name: log.to_string(),
@@ -85,66 +94,140 @@ pub fn table(value: &str) -> Result<&str, Error> {
     }
     Ok(value)
 }
-/// Small transaction port: implementations must compare replayed evidence exactly.
+/// Transaction port consumed by the shared delivery coordinator.
+/// Implementations compare replayed evidence exactly. Raw SQL drivers implement [`Driver`]
+/// instead; only a reviewed [`profile::Planned`] session supplies these operations.
+///
+/// An incomplete transaction cannot compile (this compiled before the split):
+/// ```compile_fail
+/// use kyubi_sql_sink::Database;
+/// struct Incomplete;
+/// #[async_trait::async_trait]
+/// impl Database for Incomplete {}
+/// ```
+/// Rollback is required too; it cannot silently inherit a no-op:
+/// ```compile_fail
+/// use kyubi_sql_sink::{Database, Row};
+/// use kyubi_sink_process::Error;
+/// struct MissingRollback;
+/// #[async_trait::async_trait]
+/// impl Database for MissingRollback {
+///     async fn prepare(&mut self) -> Result<(), Error> { Ok(()) }
+///     async fn begin(&mut self) -> Result<(), Error> { Ok(()) }
+///     async fn put(&mut self, _: &Row) -> Result<(), Error> { Ok(()) }
+///     async fn commit(&mut self) -> Result<(), Error> { Ok(()) }
+/// }
+/// ```
 #[async_trait]
 pub trait Database: Send {
     /// Prepare row-dependent schema before the batch transaction (DDL may commit implicitly).
     async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
         Ok(())
     }
-    /// Execute a profile-owned statement over this existing session.
-    async fn statement(&mut self, _sql: &str) -> Result<(), Error> {
-        Err(Error::Protocol)
+    /// Create the reviewed table if absent, preserving all existing rows.
+    async fn prepare(&mut self) -> Result<(), Error>;
+    /// Optional catalog inspection through the reviewed row session; no raw SQL escapes here.
+    async fn describe(
+        &mut self,
+        _only: &[String],
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        Err(Error::Detail(
+            "this output cannot describe its target".into(),
+        ))
     }
-    /// Read one scalar from a profile-owned query over this existing session.
-    async fn scalar(&mut self, _sql: &str) -> Result<Option<String>, Error> {
-        Err(Error::Protocol)
+    /// What landed in the readings table, newest first, at most `limit`.
+    async fn arrived(
+        &mut self,
+        _limit: std::num::NonZeroUsize,
+        _after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        Err(Error::Detail(
+            "this output cannot read back what arrived".into(),
+        ))
     }
-    /// Whether this driver sends values as bound parameters.
-    fn binds(&self) -> bool {
+    /// What `row` would be written as under `lines`, rendered by the code that writes it: a
+    /// reading's row (its table and each column with its value), or for a context snapshot a
+    /// statement per table it writes. Nothing is written or changed.
+    fn preview(
+        &self,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        _row: &Row,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, Error> {
+        Err(Error::Detail(
+            "this output cannot show what it will send without sending it".into(),
+        ))
+    }
+    /// Write from a signed contract's lines from now on (the layout is only the proposal);
+    /// empty lines restore the layout. A transport without a layout ignores them.
+    async fn map(
+        &mut self,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+    /// Begin one transaction.
+    async fn begin(&mut self) -> Result<(), Error>;
+    /// Insert or verify an identical existing row, never overwrite conflicting evidence.
+    async fn put(&mut self, row: &Row) -> Result<(), Error>;
+    /// Return only after the database confirms commit.
+    async fn commit(&mut self) -> Result<(), Error>;
+    /// Abort failed work; a disconnected session must be discarded by its owner.
+    async fn rollback(&mut self);
+    /// Whether this error means the far side will never accept the row (profile data).
+    fn refused(&self, _error: &Error) -> bool {
         false
     }
-    /// A statement whose values travel as parameters, never inside its text.
+}
+/// Optional parameter transport. Both operations are required before it can be advertised.
+#[async_trait]
+pub trait Parameters: Send {
+    /// Execute with values carried separately from statement text.
+    async fn execute_bound(&mut self, sql: &str, params: &[Param]) -> Result<(), Error>;
+    /// Query with values carried separately from statement text.
+    async fn query_bound(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error>;
+}
+/// Raw SQL session, independent of row storage and transaction coordination.
+#[async_trait]
+pub trait Driver: Send {
+    /// Execute a profile-owned statement over this existing session.
+    async fn statement(&mut self, sql: &str) -> Result<(), Error>;
+    /// Read one scalar from a profile-owned query over this existing session.
+    async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error>;
+    /// Explicit optional capability; returning a port requires implementing its operations.
+    fn parameters(&mut self) -> Option<&mut dyn Parameters> {
+        None
+    }
+    /// Dispatch bound values only through the declared parameter port.
     async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
         if params.is_empty() {
             self.statement(sql).await
         } else {
-            Err(Error::Protocol)
+            self.parameters()
+                .ok_or(Error::Protocol)?
+                .execute_bound(sql, params)
+                .await
         }
     }
-    /// One scalar from a query whose values travel as parameters.
+    /// Dispatch a scalar query through its declared transport.
     async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
         if params.is_empty() {
             self.scalar(sql).await
         } else {
-            Err(Error::Protocol)
+            self.parameters()
+                .ok_or(Error::Protocol)?
+                .query_bound(sql, params)
+                .await
         }
     }
     /// A row-bearing statement; HTTP transports can send the row separately.
     async fn statement_row(&mut self, sql: &str, _row: &Row) -> Result<(), Error> {
         self.statement(sql).await
-    }
-    /// Create the reviewed table if absent, preserving all existing rows.
-    async fn prepare(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    /// Begin one transaction.
-    async fn begin(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    /// Insert or verify an identical existing row, never overwrite conflicting evidence.
-    async fn put(&mut self, _row: &Row) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    /// Return only after the database confirms commit.
-    async fn commit(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    /// Abort failed work; a disconnected session must be discarded by its owner.
-    async fn rollback(&mut self) {}
-    /// Whether this error means the far side will never accept the row (profile data).
-    fn refused(&self, _error: &Error) -> bool {
-        false
     }
 }
 /// A far-side answer with its own code; the driver reports it, profile data classifies it.
@@ -243,6 +326,8 @@ pub struct Documents<'a> {
     pub sql: Option<&'a str>,
     /// Form declaration.
     pub setup: &'a str,
+    /// Explicit Reference-field purposes and resolved value bounds.
+    pub credentials: &'a str,
     /// Delivery budgets.
     pub delivery: &'a str,
     /// Compatibility labels.
@@ -255,6 +340,11 @@ pub struct Documents<'a> {
 /// Read a concrete package's runtime policy through the standard data port.
 pub fn policy(default: &str) -> Result<toml::Value, String> {
     kyubi_sink_process::data::toml("policy.toml", default)
+}
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct CredentialFile {
+    credentials: Vec<kyubi_credentials::CredentialDeclaration>,
 }
 impl profile::SqlPlan {
     fn declare_records(
@@ -300,6 +390,23 @@ impl profile::SqlPlan {
 }
 
 impl Documents<'_> {
+    /// Validated package-owned requirements; field names never choose credential purpose.
+    ///
+    /// # Errors
+    /// The data is malformed or does not cover the exact declared Reference fields.
+    pub fn credential_requirements(
+        &self,
+    ) -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String> {
+        let data: CredentialFile =
+            kyubi_sink_process::data::toml("credentials.toml", self.credentials)
+                .map_err(|_| "Invalid credential declaration data")?;
+        kyubi_adapter_contract::adapter::validate_credential_fields(
+            &self.declaration()?,
+            &data.credentials,
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(data.credentials)
+    }
     /// Read the generic SQL lifecycle document, if supplied.
     pub fn sql_plan(&self) -> Result<Option<profile::SqlPlan>, String> {
         self.sql
@@ -330,6 +437,7 @@ impl Documents<'_> {
         &self,
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
     ) -> Result<(), Error> {
+        self.credential_requirements().map_err(Error::Detail)?;
         self.declaration()
             .map_err(Error::Detail)?
             .validate_draft_details(settings)
@@ -346,23 +454,9 @@ impl Documents<'_> {
         sha256: String,
         bytes: u64,
     ) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
-        use kyubi_adapter_contract::{adapter::PackageFile, connection_setup::SetupValueKind};
-        use kyubi_credentials::{CredentialDeclaration, CredentialPurpose};
+        use kyubi_adapter_contract::adapter::PackageFile;
         let declaration = self.declaration()?;
-        let credentials = declaration
-            .fields
-            .iter()
-            .filter(|f| matches!(f.kind, SetupValueKind::Reference))
-            .map(|f| CredentialDeclaration {
-                field: f.id.clone(),
-                purpose: match f.id.as_str() {
-                    "username" => CredentialPurpose::Username,
-                    "token" => CredentialPurpose::Token,
-                    _ => CredentialPurpose::Password,
-                },
-                value_max_bytes: f.max_bytes,
-            })
-            .collect();
+        let credentials = self.credential_requirements()?;
         let mut manifest = kyubi_sink_process::package::manifest(
             kyubi_sink_process::package::NativeArtifact {
                 file: PackageFile {
@@ -380,6 +474,9 @@ impl Documents<'_> {
             vec![self.namespace.into()],
             self.compatibility()?,
         )?;
+        manifest
+            .validate_credentials()
+            .map_err(|error| error.to_string())?;
         if let Some(plan) = self.sql_plan()? {
             plan.declare_records(&mut manifest)?;
         }
@@ -399,16 +496,14 @@ pub fn credential<'a>(
 }
 /// Database transport opening and peer evidence belong to the driver.
 #[async_trait]
-pub trait Connect: Database + Sized + 'static {
+pub trait Connect: Driver + Sized + 'static {
     /// Establish the same transport with profile-owned session/version choices.
     async fn connect_profile(
-        _settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
-        _credentials: &kyubi_credentials::CredentialValues,
-        _plan: &profile::SqlPlan,
-    ) -> Result<(Self, String), Error> {
-        Err(Error::Protocol)
-    }
-    /// Establish authenticated session and return actual peer version evidence.
+        settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+        credentials: &kyubi_credentials::CredentialValues,
+        plan: &profile::SqlPlan,
+    ) -> Result<(Self, String), Error>;
+    /// Open a transport without a profile (not a row transaction).
     async fn connect(
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
         credentials: &kyubi_credentials::CredentialValues,
@@ -424,6 +519,8 @@ pub struct Sql<'a, D> {
     log: Option<LogId>,
     site_name: Option<String>,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
+    /// The signed contract's lines the next delivery is written from.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
 }
 impl<'a, D> Sql<'a, D> {
     /// Attach a reviewed data plan, without selecting a vendor in shared code.
@@ -441,6 +538,7 @@ impl<'a, D> Sql<'a, D> {
             log: None,
             site_name: None,
             peers: Vec::new(),
+            lines: Vec::new(),
         }
     }
 }
@@ -475,21 +573,20 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         let plan = self
             .profile
             .clone()
-            .or(self.documents.sql_plan().map_err(failure)?);
-        if let Some(plan) = plan {
-            layout.definitions(&plan.types)?;
-            crate::context_layout::prepare(
-                &layout,
-                settings.values.get("table").ok_or(Error::Protocol)?,
-                &plan,
-            )?;
-            if let Some(field) = plan.http.as_ref().and_then(|h| h.evidence_field.as_ref())
-                && layout.column.iter().any(|c| &c.name == field)
-            {
-                return Err(Error::Detail(
-                    "Layout: column shadows sealed evidence".into(),
-                ));
-            }
+            .or(self.documents.sql_plan().map_err(failure)?)
+            .ok_or_else(|| Error::Detail("SQL destination requires a reviewed SQL plan".into()))?;
+        layout.definitions(&plan.types)?;
+        crate::context_layout::prepare(
+            &layout,
+            settings.values.get("table").ok_or(Error::Protocol)?,
+            &plan,
+        )?;
+        if let Some(field) = plan.http.as_ref().and_then(|h| h.evidence_field.as_ref())
+            && layout.column.iter().any(|c| &c.name == field)
+        {
+            return Err(Error::Detail(
+                "Layout: column shadows sealed evidence".into(),
+            ));
         }
         Ok(())
     }
@@ -506,23 +603,16 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         if self.profile.is_none() {
             self.profile = self.documents.sql_plan().map_err(failure)?;
         }
-        let (database, version) = if let Some(plan) = &self.profile {
-            D::connect_profile(&settings, &credentials, plan)
-                .await
-                .map_err(|error| Error::Detail(format!("Destination connection: {error}")))?
-        } else {
-            D::connect(&settings, &credentials).await?
-        };
-        let version = if let Some(plan) = &self.profile {
-            plan.version(&version)?
-        } else {
-            version
-        };
-        let mut database: Box<dyn Database> = if let Some(plan) = &self.profile {
-            Box::new(profile::Planned::new(database, plan.clone(), &settings)?)
-        } else {
-            Box::new(database)
-        };
+        let plan = self
+            .profile
+            .as_ref()
+            .ok_or_else(|| Error::Detail("SQL destination requires a reviewed SQL plan".into()))?;
+        let (driver, version) = D::connect_profile(&settings, &credentials, plan)
+            .await
+            .map_err(|error| Error::Detail(format!("Destination connection: {error}")))?;
+        let version = plan.version(&version)?;
+        let mut database: Box<dyn Database> =
+            Box::new(profile::Planned::new(driver, plan.clone(), &settings)?);
         let compatibility = self.documents.compatibility().map_err(Error::Detail)?;
         self.peers = compatibility
             .speaks
@@ -546,7 +636,57 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         self.site_name = site_name();
         Ok(())
     }
+    async fn describe(
+        &mut self,
+        only: Vec<String>,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        self.database
+            .as_mut()
+            .ok_or(Error::Io)?
+            .describe(&only)
+            .await
+    }
+    async fn arrived(
+        &mut self,
+        limit: std::num::NonZeroUsize,
+        after: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_adapter_contract::adapter_sink::ArrivedItem>,
+            Option<String>,
+        ),
+        Error,
+    > {
+        self.database
+            .as_mut()
+            .ok_or(Error::Io)?
+            .arrived(limit, after)
+            .await
+    }
+    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
+        self.lines = lines;
+    }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        let database = self.database.as_ref().ok_or(Error::Io)?;
+        mapped::preview::all(
+            self.log.as_ref().ok_or(Error::Protocol)?,
+            self.site_name.as_deref(),
+            &envelopes,
+            limit,
+            |row| database.preview(&lines, row),
+        )
+    }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        self.database
+            .as_mut()
+            .ok_or(Error::Io)?
+            .map(&self.lines)
+            .await?;
         let result = deliver_named(
             self.database.as_mut().ok_or(Error::Io)?.as_mut(),
             self.log.as_ref().ok_or(Error::Protocol)?,
@@ -567,6 +707,9 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     }
 }
 
+/// The readable-names and history-foreign-key walk every SQL package runs on a real server.
+#[cfg(feature = "test-support")]
+pub mod names_walk;
 /// Shared installed-process fixture lifecycle; transport simulators are package-owned.
 #[cfg(feature = "test-support")]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

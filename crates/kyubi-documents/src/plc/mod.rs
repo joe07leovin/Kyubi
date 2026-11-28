@@ -309,7 +309,7 @@ pub fn is_program(name: &str, bytes: &[u8]) -> bool {
 }
 
 /// The local name of an XML document's root element, when the text is XML.
-fn root_name(text: &str) -> Option<String> {
+pub(crate) fn root_name(text: &str) -> Option<String> {
     let mut rest = text.trim_start();
     loop {
         if let Some(after) = rest.strip_prefix("<?") {
@@ -362,6 +362,11 @@ impl Out<'_> {
             ));
         }
         self.findings.push(Finding {
+            item: None,
+            other_item: None,
+            status: None,
+            frame: None,
+            position: None,
             kind: kind.into(),
             subject: subject.trim().into(),
             value: value.trim().into(),
@@ -647,6 +652,11 @@ pub fn confined_findings(answer: &[u8]) -> Result<Vec<Finding>, Refused> {
     Ok(rows
         .into_iter()
         .map(|(kind, subject, value, page, place, sure, how)| Finding {
+            item: None,
+            other_item: None,
+            status: None,
+            frame: None,
+            position: None,
             kind,
             subject,
             value,

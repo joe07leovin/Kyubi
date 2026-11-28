@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { SiteLevelChoice, DraftCertificate,
+import type { LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -46,7 +46,7 @@ import type { SiteLevelChoice, DraftCertificate,
   ScreenSettings,
   AdapterChoice,
   TemplateChoice,
-  LearningView, LearningPackView, LearningKind, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
+  LearningView, LearningPackView, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
   FlowsView, DocumentsView, DocumentFileView, FoldedFindingView, ProgramMachineView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
@@ -139,6 +139,11 @@ const flag: Decoder<boolean> = (value, path) => {
   return value;
 };
 
+/** A field an older engine leaves out: `fallback` when absent, else `inner`. */
+function absent<T>(inner: Decoder<T>, fallback: T): Decoder<T> {
+  return (value, path) => (value === undefined ? fallback : inner(value, path));
+}
+
 function nullable<T>(inner: Decoder<T>): Decoder<T | null> {
   return (value, path) => (value === null || value === undefined ? null : inner(value, path));
 }
@@ -207,6 +212,7 @@ export const screenSettings = object<ScreenSettings>({
   stale_after_ms: count,
   change_wait_ms: count,
   card_values: count,
+  calls_at_once: count,
 });
 
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
@@ -350,8 +356,9 @@ const measureProposal = object<MeasureProposal>({ measure: text, unit: nullable(
 const positionProposal = object<PositionProposal>({ role: text, reason: text, confidence: text });
 const patternValue = object<PatternValue>({ value: text, meaning: text, count, unit: nullable(text), measure: nullable(measureProposal) });
 const patternColumn = object<PatternColumn>({ role: text, typed: flag, distinct: count, values: list(patternValue), not_shown: count, proposal: nullable(positionProposal) });
-const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
+const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, confidence: (value, path) => value == null ? null : count(value, path), place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
 export const tagPatternView = object<TagPatternView>({
+  group_counts: (value, path) => value === undefined ? undefined : record(count)(value, path),
   view: text,
   example: text,
   patterned: count,
@@ -381,7 +388,7 @@ export const nameGroupsView = object<NameGroupsView>({
   sure: nameGroup,
   likely: list(nameGroup),
   likely_not_shown: count,
-  unknown: list(object<UnknownName>({ tag: tagRef, name: text, machine: text, machine_tags: count, reason: text })),
+  unknown: list(object<UnknownName>({ missing: (value, path) => value === undefined ? [] : list(text)(value, path), tag: tagRef, name: text, machine: text, machine_tags: count, reason: text })),
   unknown_total: count,
 });
 
@@ -448,6 +455,8 @@ const fieldKind: Decoder<FieldKind> = (value, path) => {
       return { type: value.type, min: count(value.min, `${path}.min`), max: count(value.max, `${path}.max`), unit: text(value.unit, `${path}.unit`) };
     case 'choice':
       return { type: 'choice', options: list(object({ value: text, label: text }))(value.options, `${path}.options`) };
+    case 'list':
+      return { type: 'list', element: oneOf<'string' | 'object'>(['string', 'object'])(value.element, `${path}.element`), unique: flag(value.unique, `${path}.unique`) };
     default:
       throw new ShapeError(`${path}.type`);
   }
@@ -538,15 +547,16 @@ const curveBin: Decoder<CurveBin> = (value, path) => {
   return [x ?? 0, y ?? 0, n ?? 0];
 };
 
-const learningKinds: readonly LearningKind[] = ['normal-range', 'relation-curve', 'linear', 'logistic', 'tiny-net'];
-
 export const learningView = object<LearningView>({
   view: text,
   packs: list(object<LearningPackView>({
-    id: text, label: text, description: text, kind: oneOf(learningKinds), inputs: list(text), state: nullable(text), target: nullable(text),
-    ranges: list(object<LearnedRange>({ input: text, state: count, count, mean: count, spread: count, low: count, high: count })),
+    id: text, label: text, description: text, kind: text, inputs: list(text), state: nullable(text), target: nullable(text),
+    ranges: list(object<LearnedRange>({ display: nullable(object<NonNullable<LearnedRange['display']>>({
+      unit: nullable(text), state_label: nullable(text),
+      outside: list(object({ seq: count, at_ms: count, value: count, machine: nullable(text), source: nullable(text), address: nullable(text), prior: nullable(list(count)), fault: nullable(flag), agrees: nullable(flag) })),
+    })), input: text, state: count, count, mean: count, spread: count, low: count, high: count })),
     outside: count,
-    curve: nullable(object<LearnedCurve>({ a: count, b: count, c: count, r2: count, samples: count, bins: list(curveBin) })),
+    curve: nullable(object<LearnedCurve>({ units: nullable(list(text)), a: count, b: count, c: count, r2: count, samples: count, bins: list(curveBin) })),
     samples: count,
     versions: list(object<ModelVersionView>({ id: text, version: count, parameters: count, held_out_fit: count, held_out_loss: count, held_out: count, from_ms: count, to_ms: count, decision: nullable(object<ModelDecisionView>({ approved: flag, by: text, at_ms: count })) })),
     last_run: nullable(object<TrainingRunView>({ started_ms: count, finished_ms: count, samples: count, epochs: count, first_loss: count, last_loss: count })),
@@ -568,9 +578,20 @@ export const schemaPreview = object<SchemaPreview>({
   sample: object({ topic: text, payload: text, lead: (value, path) => (value === undefined ? [] : list(text)(value, path)) }),
 });
 
+const adapterChoices = list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) }));
+
 export const setupChoices = object<SetupChoices>({
   schemas: list(object({ id: text, title: text, line: text, icon: list(text), recommended: flag, machine_types: list(text), measures: (value, path) => (value === undefined ? {} : record(list(text))(value, path)), levels: list(text), site_levels: (value, path) => (value === undefined ? [] : list(object<SiteLevelChoice>({ field: text, label: text, required: flag }))(value, path)), example: text, category: text, in_use: flag })),
-  adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
+  adapters: (value, path) => {
+    const seen = new Set<string>();
+    return adapterChoices(value, path).filter((adapter) => {
+      // Historical package pins share the same user-selectable release.
+      const key = JSON.stringify([adapter.direction, adapter.id, adapter.version]);
+      if (seen.has(key)) { return false; }
+      seen.add(key);
+      return true;
+    });
+  },
   collector: nullable(text),
   templates: list(object<TemplateChoice>({
     id: text, label: text, description: text, card: nullable(presentation), schema: nullable(text),
@@ -746,3 +767,109 @@ export const packagesView = object<PackagesView>({
   last: list(object<InstallResultView>({ id: text, result: oneOf(installOutcomes), reason: nullable(text) })),
 });
 export const uploadView = object<UploadView>({ digest: text, name: text, media_type: text, bytes: count, by: text, at_ms: count });
+
+const contractView = object<ContractView>({
+  cite: text, base: text, digest: text, losses: list(text),
+  lines: list(object<ContractLine>({ part: text, field: text, by: text })),
+  // Absent from an engine older than table names: none named.
+  tables: (value, path) => (value === undefined ? [] : list(object<ContractTable>({ role: text, name: text, by: text, why: nullable(text) }))(value, path)),
+});
+/** A fit is one of four states; each carries only its own fields. */
+const fitView: Decoder<FitView> = (value, path) => {
+  if (!isRecord(value)) {
+    throw new ShapeError(path);
+  }
+  switch (value.state) {
+    case 'takes_everything':
+      return { state: 'takes_everything' };
+    case 'loses':
+      return { state: 'loses', parts: list(text)(value.parts, `${path}.parts`) };
+    case 'cant_take':
+      return { state: 'cant_take', why: text(value.why, `${path}.why`) };
+    case 'unknown':
+      return { state: 'unknown' };
+    default:
+      throw new ShapeError(`${path}.state`);
+  }
+};
+export const outputArrivedView = object<OutputArrivedView>({
+  output: text,
+  items: list(object<ArrivedRow>({ place: text, text })),
+  next: nullable(text),
+  unavailable: nullable(text),
+});
+/** A source's verdict is one of three states; each carries only its own fields. */
+const sourceVerdict: Decoder<SourceVerdict> = (value, path) => {
+  if (!isRecord(value)) {
+    throw new ShapeError(path);
+  }
+  switch (value.state) {
+    case 'not_signed':
+      return { state: 'not_signed' };
+    case 'places_everything':
+      return { state: 'places_everything' };
+    case 'some_wait':
+      return { state: 'some_wait', waiting: count(value.waiting, `${path}.waiting`) };
+    default:
+      throw new ShapeError(`${path}.state`);
+  }
+};
+// A map's two sides, the same on an output and a source. Fields an older engine leaves out read as
+// absent (the engine's own defaults).
+const mapPart = object<MapPart>({ name: text, group: text, kind: absent(text, '') });
+const mapField = object<MapField>({ name: text, kind: text, required: flag, object: absent(nullable(text), null), guess: absent(nullable(text), null) });
+export const sourceCameInView = object<SourceCameInView>({
+  source: text,
+  items: list(object<CameInRow>({
+    name: list(object<CameInPiece>({ text, field: nullable(text) })),
+    value: nullable(text), unit: nullable(text), quality: nullable(text), at_ms: nullable(count),
+  })),
+  total: count, unavailable: nullable(text),
+});
+export const sourceContractsView = object<SourceContractsView>({
+  sources: list(object<SourceContractView>({
+    source: text, verdict: sourceVerdict,
+    rows: list(object<SourceMapRow>({ group: text, part: text, field: nullable(text), example: nullable(text), names: count, decided: flag })),
+    contract: nullable(contractView), proposal: nullable(contractView),
+    fields: list(mapField),
+    parts: list(mapPart),
+    placed: count, kept: count,
+    broken: list(object<BrokenTag>({ name: text, why: text })),
+    broken_total: count,
+  })),
+});
+const languageGroup = oneOf<LanguageReviewRow['group']>(['equipment_class', 'signal_property', 'unit']);
+const languageWording = object<NonNullable<LanguageTermView['wording']>>({
+  group: languageGroup, label: text, synonyms: list(text), base: flag,
+  provenance: list(object<NonNullable<LanguageTermView['wording']>['provenance'][number]>({
+    source: text, source_id: text, version: nullable(text), licence: text,
+  })),
+});
+
+export const languageTermView = object<LanguageTermView>({
+  language: text, id: count, wording: nullable(languageWording),
+});
+
+export const languageTermsPage = object<LanguageTermsPage>({
+  next: nullable(count), items: list(object<LanguageReviewRow>({
+    id: count, group: languageGroup, base_label: text, candidates: list(languageWording),
+    confidence: oneOf(['sure', 'likely', 'unknown']), accepted: nullable(languageWording),
+    acceptance: nullable(object<NonNullable<LanguageReviewRow['acceptance']>>({ by: text, at_ms: count })),
+  })),
+});
+
+export const outputContractsView = object<OutputContractsView>({
+  outputs: list(object<OutputContractView>({
+    output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text),
+    parts: list(mapPart),
+    fields: list(mapField),
+    objects: absent(list(object<MapObject>({ name: text, title: text, each: nullable(text), note: nullable(text) })), []),
+    schema: absent(nullable(text), null),
+    template: absent(nullable(text), null),
+  })),
+});
+export const outputPreviewView = object<OutputPreviewView>({
+  output: text, fit: fitView,
+  items: list(object<PreviewItem>({ place: text, pieces: list(object<PreviewPiece>({ text, field: nullable(text), value: nullable(text) })) })),
+  more: count, at_ms: nullable(count), unavailable: nullable(text),
+});

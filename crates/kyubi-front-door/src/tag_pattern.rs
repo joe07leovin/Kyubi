@@ -20,10 +20,18 @@ pub struct Item {
     pub placed: bool,
     /// Kyubi's guess of its place, level by level (empty when none).
     pub place: Vec<String>,
+    /// Why its source's signed inbound contract keeps it waiting ("contract broken: ..."),
+    /// when it does: it never fits, so it is never placed by the pattern.
+    pub held: Option<String>,
+    /// The same guess with each value's level (schema column), when Kyubi knows it: what an
+    /// inbound contract proposal pins a messy name by.
+    pub guessed: Vec<(String, String)>,
     /// Its confirmed place, by level (schema column), when placed.
     pub cells: Vec<(String, String)>,
     /// Why Kyubi guessed that place, in words (empty when no guess).
     pub why: String,
+    /// Evidence weight of a placement suggestion.
+    pub confidence: Option<u8>,
     /// Its newest value as text with its unit.
     pub last: Option<String>,
     /// When it was read.
@@ -254,7 +262,7 @@ fn to_api(pattern: &Pattern) -> api::NamePattern {
 pub fn fitting<'a>(items: &'a [Item], pattern: &Pattern) -> Vec<&'a Item> {
     items
         .iter()
-        .filter(|i| !i.placed && pattern.place(&i.name).is_ok())
+        .filter(|i| !i.placed && i.held.is_none() && pattern.place(&i.name).is_ok())
         .collect()
 }
 
@@ -328,7 +336,7 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         .collect();
     let fits: Vec<bool> = items
         .iter()
-        .map(|i| pattern.place(&i.name).is_ok())
+        .map(|i| i.held.is_none() && pattern.place(&i.name).is_ok())
         .collect();
     let fit: Vec<&Item> = items
         .iter()
@@ -353,6 +361,9 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         })
         .map(|(i, f)| {
             let (place, why) = match (i.placed, pattern.place(&i.name)) {
+                (false, _) if i.held.is_some() => {
+                    (i.place.clone(), i.held.clone().unwrap_or_default())
+                }
                 // Placed: as stored, in the pattern's order of levels (the others when it names none).
                 (true, _) => {
                     let ordered: Vec<String> = pattern
@@ -386,6 +397,7 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
                 fits: *f,
                 place,
                 why,
+                confidence: i.confidence,
                 last: i.last.clone(),
                 at_ms: i.at_ms,
             }
@@ -398,7 +410,29 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         })
         .collect();
     rows.sort_by(|a, b| (!a.fits, &a.name).cmp(&(!b.fits, &b.name)));
-    let listed = rows.len();
+    let missing = missing(&pattern, ask.needed, ask.levels);
+    let mut group_counts = std::collections::BTreeMap::new();
+    // Interleave placement groups before paging, preserving the name order in each.
+    let mut ranked: Vec<_> = rows
+        .into_iter()
+        .map(|row| {
+            let group = if row.placed {
+                "placed"
+            } else if !missing.is_empty() || row.place.is_empty() {
+                "needs"
+            } else if row.fits {
+                "fit"
+            } else {
+                "suggested"
+            };
+            let count = group_counts.entry(group.to_owned()).or_insert(0u64);
+            let rank = *count;
+            *count += 1;
+            (rank, row)
+        })
+        .collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    let listed = ranked.len();
     let start = match ask.after {
         None => 0,
         Some(name) => name
@@ -416,12 +450,13 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
     sources.sort();
     sources.dedup();
     Ok(api::TagPatternView {
+        group_counts,
         view: ask.view,
         example: reading.example,
         patterned: reading.patterned,
         sources,
         levels: ask.levels.to_vec(),
-        missing: missing(&pattern, ask.needed, ask.levels),
+        missing,
         pattern: to_api(&pattern),
         positions,
         total: items.len() as u64,
@@ -432,7 +467,7 @@ pub fn view(items: &[Item], ask: &Ask<'_>) -> Result<api::TagPatternView, api::E
         misfit: items.len() as u64 - placed - fit.len() as u64,
         evidence: ask.evidence.to_vec(),
         rows: api::Page {
-            items: rows.drain(start..end).collect(),
+            items: ranked.drain(start..end).map(|(_, row)| row).collect(),
             next,
         },
         listed: listed as u64,

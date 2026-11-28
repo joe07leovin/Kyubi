@@ -1,0 +1,15 @@
+schema: kyubi.rule/v1
+id: delivery-deficit
+version: 1
+about: Supply compared with demand
+owner: operator
+tests: rules/delivery-deficit.test.yaml
+cross_site:
+  id: delivery-deficit
+  relation: supplies
+  supply: {site: west, collector: a, channel: "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a", unit: m3/h}
+  demand: {site: east, collector: b, channel: "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a", unit: m3/h}
+  hold_ms: 60000
+  delay_ms: 86400000
+  max_observations: 200000
+  ticket: {action: ticket, target: maintenance, entity: work-order, policy: "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a", valid_for_ms: 3600000}

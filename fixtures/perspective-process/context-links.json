@@ -1,0 +1,71 @@
+[
+  {
+    "relation": "drives",
+    "from": [
+      [
+        "unit",
+        "proof"
+      ],
+      [
+        "equipment",
+        "motor01"
+      ]
+    ],
+    "to": [
+      [
+        "unit",
+        "proof"
+      ],
+      [
+        "equipment",
+        "pump01"
+      ]
+    ]
+  },
+  {
+    "relation": "feeds",
+    "from": [
+      [
+        "unit",
+        "proof"
+      ],
+      [
+        "equipment",
+        "pump01"
+      ]
+    ],
+    "to": [
+      [
+        "unit",
+        "proof"
+      ],
+      [
+        "equipment",
+        "valve01"
+      ]
+    ]
+  },
+  {
+    "relation": "feeds",
+    "from": [
+      [
+        "unit",
+        "proof"
+      ],
+      [
+        "equipment",
+        "valve01"
+      ]
+    ],
+    "to": [
+      [
+        "unit",
+        "proof"
+      ],
+      [
+        "equipment",
+        "tank01"
+      ]
+    ]
+  }
+]

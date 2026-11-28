@@ -7,6 +7,14 @@ tags = ["Output", "Kafka"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi publishes readings to Kafka."
 
+# The edge schema this output maps to by default (context/edge/); the owner can swap it.
+edge_schema = "kafka-json"
+
+# What it can carry: the central groups it accepts (docs/designs/output-mapping.md).
+[target]
+accepts = ["tree", "reading", "kind", "has_part"]
+style = "topic"
+
 # How the release packages it (tools/package_adapters.py): one package per entry.
 
 [[packages]]

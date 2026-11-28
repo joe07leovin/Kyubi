@@ -25,6 +25,14 @@ use kyubi_engine_api as api;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
 
+#[path = "front_door_revision.rs"]
+mod revision;
+
+fn unavailable_mapping(error: anyhow::Error) -> api::Error {
+    tracing::warn!("screens cannot read the mapping: {error:#}");
+    api::Error::Unavailable
+}
+
 /// The engine's clock, injected so tests can pin it.
 pub(crate) type Clock = fn() -> TimestampMs;
 
@@ -210,10 +218,13 @@ impl Screens {
 }
 
 /// The door's settings when `kyubi run` should open it: `front-door.toml` beside the
-/// configuration with `enabled = true`; only this computer's own address, login required.
+/// configuration with `enabled = true`; login always required. On this computer's own address
+/// it is plain; on any other address it is encrypted (`[tls]`) and someone must be able to
+/// sign in: a token identity, or the admin the first run made on this computer.
 ///
 /// # Errors
-/// The file is not valid, or it is enabled for another address or without login.
+/// The file is not valid, it is enabled without login, or for another address without
+/// encryption or before anyone can sign in.
 pub(crate) fn door_settings(
     config: &Path,
 ) -> anyhow::Result<Option<kyubi_front_door::settings::Settings>> {
@@ -228,11 +239,42 @@ pub(crate) fn door_settings(
     if !settings.enabled {
         return Ok(None);
     }
-    if !settings.bind.ip().is_loopback() || !settings.login_required {
+    if !settings.login_required {
         return Err(anyhow!(
-            "{}: the web front door opens only on this computer's own address (127.0.0.1) and with login_required = true",
+            "{}: the web front door needs login_required = true",
             path.display()
         ));
+    }
+    if !settings.bind.ip().is_loopback() {
+        if settings.tls.is_none() {
+            return Err(anyhow!(
+                "{}: an address other than this computer's own (127.0.0.1) needs encryption: add [tls] with certificate and private_key_reference, or bind 127.0.0.1",
+                path.display()
+            ));
+        }
+        if settings.identities.is_empty() && settings.admin_role.is_none() {
+            return Err(anyhow!(
+                "{}: nobody could sign in from another computer: name an identity, or set admin_role and make the first admin on this computer",
+                path.display()
+            ));
+        }
+        settings
+            .validate()
+            .map_err(|e| anyhow!("{}: {e}", path.display()))?;
+        // The browser set-up (a one-time code, no login yet) is never offered to other
+        // computers: the first admin is made on this one.
+        let admin_made = || {
+            matches!(
+                crate::first_run::first_run(config).step(),
+                Ok(kyubi_security::first_run::Step::Done)
+            )
+        };
+        if settings.identities.is_empty() && !admin_made() {
+            return Err(anyhow!(
+                "{}: make the first admin on this computer first (bind 127.0.0.1, `kyubi first-run start`), then open the door to other computers",
+                path.display()
+            ));
+        }
     }
     Ok(Some(settings))
 }
@@ -328,18 +370,19 @@ fn guessed_columns(row: &RawMappingRow) -> Vec<String> {
 
 /// The stored mapping prepared for the screens; rebuilt when its bytes change.
 struct Prepared {
-    /// What this was built from (see `Ports::identity`); `None` builds it again at the next look.
-    identity: Option<api::Digest>,
+    identity: api::Digest,
     /// The pack folders its configuration reads (part of its identity).
     folders: Vec<std::path::PathBuf>,
     /// The site's dictionary, for what Site › Tags reads in a value.
     ontology: kyubi_context::mapping_ontology::Ontology,
+    dictionary: Option<kyubi_context::dictionary_pack::Dictionary>,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
     unsure: Vec<usize>,
     look_alikes: HashMap<(String, Vec<String>), Vec<usize>>,
     problems: HashMap<usize, Vec<String>>,
+    missing: HashMap<usize, Vec<String>>,
     columns: Vec<api::ColumnView>,
     tree: HashMap<Option<api::Name>, Vec<api::PlantNode>>,
     unmapped: api::Unmapped,
@@ -417,21 +460,20 @@ fn flatten(
     Ok(())
 }
 
-fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
-    let channels = kyubi_collector::workspace::load(config)?;
+fn prepare(
+    config: &Path,
+    demo: bool,
+    channels: kyubi_collector::channels::Channels,
+    bytes: &[u8],
+    base: String,
+    identity: api::Digest,
+    view: api::Digest,
+) -> anyhow::Result<Prepared> {
     let schema = channels.context.mapping_schema()?;
-    let store = kyubi_collector::state::store(config);
-    let held = kyubi_collector::mapping_bundle::current(&store)?;
-    let bytes = match std::fs::read(&held.mapping) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => return Err(e).context("cannot read the stored mapping"),
-    };
-    let base = kyubi_collector::mapping_commit::head_digest(&store)?;
     let rows = if bytes.is_empty() {
         Vec::new()
     } else {
-        kyubi_mapping_csv::read_mapping_with(&schema, &bytes)?
+        kyubi_mapping_csv::read_mapping_with(&schema, bytes)?
     };
     let mut unsure: Vec<usize> = (0..rows.len()).filter(|i| is_unsure(&rows[*i])).collect();
     unsure.sort_by(|a, b| {
@@ -456,12 +498,29 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
     let configured = kyubi_base::mapping_import::configured_channels(&channels, demo)?;
     // Each unsure row as if answered Yes alone: what would the import's check still refuse?
     let mut problems = HashMap::new();
+    let mut missing = HashMap::new();
     for &i in &unsure {
         let mut row = rows[i].clone();
         row.status = MappingStatus::Confirmed.as_str().to_owned();
         if let Err(found) =
             kyubi_context::context_mapping::check(&channels.context, &configured, &[row])
         {
+            missing.insert(
+                i,
+                found
+                    .iter()
+                    .filter_map(|problem| {
+                        use kyubi_context::MappingProblemKind as K;
+                        match &problem.kind {
+                            K::Empty { field } => Some(schema.label(field).to_owned()),
+                            K::Context { field, reason } if reason.contains("required") => {
+                                Some(schema.label(field).to_owned())
+                            }
+                            _ => None,
+                        }
+                    })
+                    .collect(),
+            );
             problems.insert(
                 i,
                 found
@@ -504,19 +563,21 @@ fn prepare(config: &Path, demo: bool) -> anyhow::Result<Prepared> {
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
     Ok(Prepared {
-        identity: None,
+        identity,
         folders: channels.pack_folders(config),
+        dictionary: channels.ontology,
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
         weights,
         naming,
-        view: sha(&bytes),
+        view,
         base,
         rows,
         unsure,
         look_alikes,
         problems,
+        missing,
         columns,
         tree,
         unmapped: api::Unmapped {
@@ -782,6 +843,16 @@ impl Tracker {
                                 .unwrap_or_else(|e| e.into_inner().clone());
                             if let Ok(mut points) = worker.points.write() {
                                 for envelope in rows {
+                                    // Only the current-value cache is projected. The feed above
+                                    // still receives original evidence and its input counts.
+                                    let envelope=match kyubi_observation_contract::into_reading_view(envelope) {
+                                        Ok(value)=>value,
+                                        Err(error)=>{
+                                            worker.replay.current.store(false,Ordering::Release);
+                                            tracing::error!(%error,"current observation could not be opened; replay stopped");
+                                            return;
+                                        }
+                                    };
                                     after = Some(Some(envelope.id()));
                                     let is_point = matches!(
                                         envelope.record(),
@@ -836,7 +907,7 @@ struct Pending {
 enum Work {
     /// A mapping draft file, stored by `mapping import`; for a group confirmation, what to seal
     /// before it.
-    Mapping(PathBuf, Option<Confirmed>),
+    Mapping(PathBuf, Option<Confirmed>, api::Digest),
     /// A set-up draft edit, made on the draft with this digest.
     Setup {
         base: api::Digest,
@@ -892,7 +963,7 @@ enum Work {
 impl Work {
     /// Remove what the review left on disk.
     fn discard(&self) {
-        if let Self::Mapping(draft, _) = self {
+        if let Self::Mapping(draft, ..) = self {
             let _ = std::fs::remove_dir_all(draft.parent().unwrap_or(draft));
         }
     }
@@ -989,6 +1060,16 @@ impl Ports {
         now: Clock,
         demo: bool,
     ) -> anyhow::Result<Arc<Self>> {
+        Self::start_with_access(context, now, demo, AccessLog::start)
+    }
+
+    /// Construct the access port before workers can borrow the completed front door.
+    fn start_with_access(
+        context: &kyubi_base::role::Context,
+        now: Clock,
+        demo: bool,
+        access: impl FnOnce(PathBuf, kyubi_core::EdgeId, usize) -> anyhow::Result<AccessLog>,
+    ) -> anyhow::Result<Arc<Self>> {
         let (config, owners) = (context.config.as_path(), &context.owners);
         let screens = Screens::load(config)?;
         let channels = kyubi_collector::workspace::load(config)?;
@@ -1003,7 +1084,7 @@ impl Ports {
             )?,
             now,
         )?;
-        let access = AccessLog::start(
+        let access = access(
             kyubi_collector::state::dir(config).join("access-log"),
             edge,
             screens.audit_queue.get(),
@@ -1213,28 +1294,17 @@ impl Ports {
 
     fn prepared(&self) -> Result<Arc<Prepared>, api::Error> {
         let mut cached = self.prepared.lock().map_err(|_| api::Error::Unavailable)?;
-        let folders = cached
-            .as_ref()
-            .map(|p| p.folders.clone())
-            .unwrap_or_default();
-        // Taken before the build: a change while building is seen at the next look.
-        let identity = self.identity(&folders).map_err(|e| {
-            tracing::warn!("screens cannot tell whether the mapping changed: {e:#}");
-            api::Error::Unavailable
-        })?;
-        if let Some(found) = cached
-            .as_ref()
-            .filter(|p| p.identity.as_ref() == Some(&identity))
-        {
+        let capture = revision::Capture::open(&self.config).map_err(unavailable_mapping)?;
+        let folders = cached.as_ref().map_or(&[][..], |p| p.folders.as_slice());
+        let view = capture.identity(folders).map_err(unavailable_mapping)?;
+        if let Some(found) = cached.as_ref().filter(|p| p.identity == view) {
             return Ok(found.clone());
         }
-        let mut fresh = prepare(&self.config, self.demo).map_err(|e| {
-            tracing::warn!("screens cannot read the mapping: {e:#}");
-            api::Error::Unavailable
-        })?;
-        // Pack folders that changed with the configuration were not in the identity taken.
-        fresh.identity = (fresh.folders == folders).then_some(identity);
-        let fresh = Arc::new(fresh);
+        let fresh = Arc::new(
+            capture
+                .build(&self.config, self.demo, folders, view)
+                .map_err(unavailable_mapping)?,
+        );
         self.visit(fresh.rows.len());
         // The learning engine reads signals by the words of the mapping just read; it starts
         // again only when those change, not for every rebuild (a settings revision).
@@ -1247,57 +1317,6 @@ impl Ports {
             self.reads.bind(bindings);
         }
         Ok(fresh)
-    }
-
-    /// What the screens' prepared mapping is built from, without reading the mapping itself:
-    /// the current mapping bundle (bundles are never changed once stored; one holds the mapping,
-    /// its rules and the settings revision with the schema, naming and dictionary choice), the
-    /// configuration's text, and each file in the pack folders it reads (name, size and time).
-    /// Before the first bundle, the mapping file's size and time stand for it.
-    fn identity(&self, folders: &[std::path::PathBuf]) -> anyhow::Result<api::Digest> {
-        let mut hash = Sha256::new();
-        let mut part = |bytes: &[u8]| {
-            hash.update((bytes.len() as u64).to_be_bytes());
-            hash.update(bytes);
-        };
-        let stamp = |path: &std::path::Path| -> anyhow::Result<Vec<u8>> {
-            Ok(match std::fs::metadata(path) {
-                Ok(m) => {
-                    let at = m
-                        .modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map_or(0, |d| d.as_nanos());
-                    [m.len().to_be_bytes().as_slice(), &at.to_be_bytes()].concat()
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-                Err(e) => return Err(e.into()),
-            })
-        };
-        let store = kyubi_collector::state::store(&self.config);
-        match kyubi_collector::mapping_bundle::current_name(&store)? {
-            Some(name) => part(name.as_bytes()),
-            None => part(&stamp(
-                &kyubi_collector::mapping_bundle::current(&store)?.mapping,
-            )?),
-        }
-        part(kyubi_collector::workspace::config_text(&self.config)?.as_bytes());
-        for folder in folders {
-            part(folder.as_os_str().as_encoded_bytes());
-            let mut files: Vec<_> = match std::fs::read_dir(folder) {
-                Ok(entries) => entries.filter_map(Result::ok).map(|e| e.path()).collect(),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-                Err(e) => return Err(e.into()),
-            };
-            files.sort();
-            for file in files {
-                part(file.as_os_str().as_encoded_bytes());
-                part(&stamp(&file)?);
-            }
-        }
-        Ok(api::Digest(kyubi_core::Hash32::from_bytes(
-            hash.finalize().into(),
-        )))
     }
 
     /// Count `items` visited by a look.
@@ -2129,6 +2148,7 @@ impl Ports {
                 .iter()
                 .take(limit.get())
                 .map(|&(i, size)| api::UnknownName {
+                    missing: p.missing.get(&i).cloned().unwrap_or_default(),
                     tag: api::TagRef {
                         device: p.rows[i].device.clone(),
                         address: p.rows[i].address.clone(),
@@ -2380,12 +2400,42 @@ impl Ports {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),
             })),
+            Q::LanguageTerms(query) => {
+                let prepared = self.prepared()?;
+                Ok(R::LanguageTerms(crate::language_table::page(
+                    &query,
+                    prepared.dictionary.as_ref(),
+                )))
+            }
+            Q::LanguageTerm { language, id } => {
+                let prepared = self.prepared()?;
+                let wording = prepared
+                    .dictionary
+                    .as_ref()
+                    .and_then(|d| d.wording(&language, id))
+                    .map(crate::language_table::wording);
+                Ok(R::LanguageTerm(api::LanguageTermView {
+                    language,
+                    id,
+                    wording,
+                }))
+            }
+            Q::OutputContracts {} => self.contracts_view().map(R::OutputContracts),
+            Q::SourceContracts {} => self.source_contracts_view().map(R::SourceContracts),
+            Q::SourceCameIn { source } => self.came_in_view(&source).map(R::SourceCameIn),
+            Q::OutputArrived { output, after } => self
+                .arrived_view(output.as_str(), after.clone())
+                .map(R::OutputArrived),
+            Q::OutputPreview { output, lines } => self
+                .preview_view(output.as_str(), &lines)
+                .map(R::OutputPreview),
             Q::Screens {} => Ok(R::Screens(api::ScreenSettings {
                 refresh_ms: self.screens.refresh_ms,
                 page_items: self.screens.page_items.min(budget.items),
                 stale_after_ms: self.screens.stale_after_ms,
                 change_wait_ms: self.screens.change_wait_ms,
                 card_values: self.screens.card_values,
+                calls_at_once: budget.calls,
             })),
             Q::Status {} => {
                 let policy = kyubi_collector::settings::effective(&self.config)
@@ -2521,6 +2571,12 @@ impl Ports {
         };
         let mut rows = p.rows.clone();
         match edit {
+            api::MappingEdit::Place {
+                fix_past_from: Some(from),
+                ..
+            } if *from > now => {
+                return Err(api::Reason::ValueInvalid.into());
+            }
             api::MappingEdit::Place { .. } | api::MappingEdit::Unplace { .. } => {
                 self.placed_rows(p, edit, &mut rows)?;
             }
@@ -2702,8 +2758,7 @@ impl Ports {
         rows: &[RawMappingRow],
         key: &[u8; 32],
     ) -> anyhow::Result<PathBuf> {
-        let channels = kyubi_collector::workspace::load(&self.config)?;
-        let schema = channels.context.mapping_schema()?;
+        let schema = p.context.mapping_schema()?;
         let metadata = kyubi_context::mapping_revision::ExportMetadata {
             base_digest: p.base.clone(),
             captured_at: kyubi_collector::log_view::utc_text(
@@ -2893,7 +2948,11 @@ impl Ports {
                 Some(confirmed)
             }
             // A placing is sealed as one confirmed group, named by its pattern's levels.
-            api::MappingEdit::Place { pattern, .. } => {
+            api::MappingEdit::Place {
+                pattern,
+                fix_past_from,
+                ..
+            } => {
                 let members = self.placed_rows(&p, edit, &mut p.rows.clone())?;
                 let confirmed = Confirmed {
                     group: pattern
@@ -2912,7 +2971,7 @@ impl Ports {
                         .iter()
                         .map(|&i| (p.rows[i].device.clone(), p.rows[i].address.clone()))
                         .collect(),
-                    fix_past_from: None,
+                    fix_past_from: *fix_past_from,
                 };
                 if !self
                     .behaviour
@@ -2929,7 +2988,7 @@ impl Ports {
             key,
             caller,
             api::Group::Context,
-            Work::Mapping(draft, confirmed),
+            Work::Mapping(draft, confirmed, p.view),
         )
     }
 
@@ -3075,17 +3134,15 @@ impl Ports {
             id: api::Name::new(id.clone())?,
         };
         self.admit(caller, &id)?;
+        let pending = PendingJob {
+            ports: self,
+            id: Some(handle.id.as_str()),
+        };
         let started = async {
             self.seal(caller, group).await?;
             self.me.upgrade().ok_or(api::Error::Unavailable)
         };
-        let me = match started.await {
-            Ok(me) => me,
-            Err(error) => {
-                self.withdraw(&id);
-                return Err(error);
-            }
-        };
+        let me = started.await?;
         let owner = caller.clone();
         tokio::task::spawn_blocking(move || {
             let report = |completed: u64| {
@@ -3104,6 +3161,7 @@ impl Ports {
             };
             me.finish(&owner, &id, progress);
         });
+        pending.transferred();
         Ok(handle)
     }
 
@@ -3263,13 +3321,28 @@ impl api::Look for Ports {
         query: api::LookQuery,
         budget: api::ReadBudget,
     ) -> Result<api::LookReply, api::Error> {
+        if query.limit().is_some_and(|l| l > budget.items) {
+            return Err(api::Error::Budget);
+        }
+        let search = match &query {
+            api::LookQuery::Documents {
+                search: Some(words),
+                ..
+            } => self.documents.reserve_search(words)?,
+            _ => None,
+        };
         // File reads stay off the async workers.
         let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
         // The writes view says what the person looking may do.
         let person = caller.person.as_ref().map(|p| p.as_str().to_owned());
-        tokio::task::spawn_blocking(move || match query {
-            api::LookQuery::Writes {} => Ok(api::LookReply::Writes(me.writes(person.as_deref()))),
-            query => me.look_now(query, budget),
+        tokio::task::spawn_blocking(move || {
+            let _search = search;
+            match query {
+                api::LookQuery::Writes {} => {
+                    Ok(api::LookReply::Writes(me.writes(person.as_deref())))
+                }
+                query => me.look_now(query, budget),
+            }
         })
         .await
         .map_err(|_| api::Error::Unavailable)?
@@ -3357,15 +3430,21 @@ impl api::Context for Ports {
                 })
                 .await;
         }
-        let Work::Mapping(draft, confirmed) = pending.work else {
+        let Work::Mapping(draft, confirmed, reviewed) = pending.work else {
             return Err(api::Error::UnknownReview);
         };
         let owner = caller.clone();
         self.submit(caller, api::Group::Context, move |me| {
+            let before = me.prepared()?;
+            if before.view != reviewed {
+                if let Some(dir) = draft.parent() {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                return Err(api::Error::Conflict);
+            }
             if let Some(confirmed) = &confirmed {
                 me.seal_confirmed(&owner, &draft, confirmed)?;
             }
-            let before = me.prepared()?;
             me.store(&owner, &draft)?;
             // The person's confirmations go to the context hub, which seals them with who.
             if let Some(by) = owner.person.as_ref()
@@ -3392,6 +3471,26 @@ impl api::Jobs for Ports {
             // Not known here (another caller's, or from before a restart): not a sign that the
             // change had no effect; a screen reads its views again.
             _ => Err(api::Error::NotFound),
+        }
+    }
+}
+
+/// Return an admitted place if its caller leaves before the worker owns it.
+struct PendingJob<'a> {
+    ports: &'a Ports,
+    id: Option<&'a str>,
+}
+
+impl PendingJob<'_> {
+    fn transferred(mut self) {
+        self.id = None;
+    }
+}
+
+impl Drop for PendingJob<'_> {
+    fn drop(&mut self) {
+        if let Some(id) = self.id {
+            self.ports.withdraw(id);
         }
     }
 }
@@ -3455,6 +3554,12 @@ mod views;
 
 #[path = "front_door_setup.rs"]
 mod setup;
+
+#[path = "front_door_output_fit.rs"]
+pub(crate) mod output_fit;
+
+#[path = "front_door_source_fit.rs"]
+mod source_fit;
 
 #[path = "front_door_ask_setup.rs"]
 mod ask_setup_port;
@@ -3606,5 +3711,88 @@ mod reading_parts_tests {
             ),
             ["DUB", "PK1", "P101", "SPD"]
         );
+    }
+}
+
+#[cfg(test)]
+mod door_address_tests {
+    use super::door_settings;
+
+    const TLS: &str =
+        "\n[tls]\ncertificate = \"door.pem\"\nprivate_key_reference = \"env:KYUBI_DOOR_KEY\"\n\n";
+
+    /// The shipped door settings with `bind` replaced and `more` put before the first table,
+    /// with or without its token identities, in a folder of its own.
+    fn site(bind: &str, more: &str, identities: bool) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let shipped = include_str!("../../../config/front-door.toml");
+        let mut text = String::new();
+        let mut skipping = false;
+        for line in shipped.lines() {
+            let line_start = line.trim_start();
+            if line_start.starts_with("[[identities]]") {
+                skipping = !identities;
+            } else if line_start.starts_with('[') {
+                skipping = false;
+            }
+            if skipping {
+                continue;
+            }
+            if line.starts_with("bind") {
+                text.push_str(&format!("bind = \"{bind}\"\n"));
+            } else if line.starts_with("enabled") {
+                text.push_str("enabled = true\n");
+            } else {
+                text.push_str(line);
+                text.push('\n');
+            }
+        }
+        let top = text.find("\n[").map_or(text.len(), |at| at + 1);
+        text.insert_str(top, more);
+        if !identities {
+            text.insert_str(top, "identities = []\n");
+        }
+        std::fs::write(dir.path().join("front-door.toml"), text).unwrap_or_else(|e| panic!("{e}"));
+        let config = dir.path().join("kyubi.toml");
+        (dir, config)
+    }
+
+    fn refusal(config: &std::path::Path) -> String {
+        door_settings(config)
+            .err()
+            .map(|e| format!("{e:#}"))
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn another_computer_reaches_the_door_only_encrypted_and_only_once_someone_can_sign_in() {
+        // This computer's own address: as before, plain and signed in.
+        let (_keep, config) = site("127.0.0.1:9470", "", true);
+        assert!(
+            door_settings(&config)
+                .unwrap_or_else(|e| panic!("{e:#}"))
+                .is_some()
+        );
+        // Every address, no encryption: refused, saying what to add.
+        let (_keep, config) = site("0.0.0.0:9470", "", true);
+        let refused = refusal(&config);
+        assert!(refused.contains("needs encryption"), "{refused}");
+        // Encrypted and a token identity: opens.
+        let (_keep, config) = site("0.0.0.0:9470", TLS, true);
+        assert!(
+            door_settings(&config)
+                .unwrap_or_else(|e| panic!("{e:#}"))
+                .is_some()
+        );
+        // Encrypted, but nobody can sign in yet (no identity, no admin made on this box): the
+        // browser set-up is never offered to other computers.
+        let (_keep, config) = site("0.0.0.0:9470", TLS, false);
+        let refused = refusal(&config);
+        assert!(refused.contains("nobody could sign in"), "{refused}");
+        let role = "admin_role = \"operator\"
+";
+        let (_keep, config) = site("0.0.0.0:9470", &format!("{role}{TLS}"), false);
+        let refused = refusal(&config);
+        assert!(refused.contains("first admin"), "{refused}");
     }
 }

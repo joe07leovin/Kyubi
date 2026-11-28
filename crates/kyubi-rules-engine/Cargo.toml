@@ -11,6 +11,7 @@ publish.workspace = true
 engine = true
 
 [dependencies]
+kyubi-observation-contract.workspace = true
 kyubi-retry.workspace = true
 kyubi-engine.workspace = true
 kyubi-context-contract.workspace = true
@@ -25,6 +26,7 @@ sha2.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [dev-dependencies]
+kyubi-observation-contract = {workspace=true, features=["test-support"]}
 async-trait.workspace = true
 kyubi-wal = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }

@@ -104,8 +104,37 @@ pub(crate) fn run(
         .enable_all()
         .build()?;
     runtime.block_on(async {
+        let stop = tokio_util::sync::CancellationToken::new();
+        let signal = tokio::spawn(kyubi_base::launch::stop_on_signal(stop.clone()));
+        let policy = kyubi_process::health::Settings::configured()?;
+        let reserve = policy
+            .as_ref()
+            .map(|policy| policy.storage_reserve_bytes.get());
+        let supervision = match policy {
+            Some(policy) => Some(kyubi_process::health::Supervisor::start(policy).await?),
+            None => None,
+        };
+        if let Some(supervisor) = &supervision {
+            supervisor.storage(settings.engine.directory.clone())?;
+        }
         let service =
-            kyubi_nexo::Service::start(settings.engine, clock, authority, Box::new(copies)).await?;
+            match kyubi_nexo::Service::start(settings.engine, clock, authority, Box::new(copies))
+                .await
+            {
+                Ok(service) => service,
+                Err(error) => {
+                    if let Some(supervisor) = supervision {
+                        supervisor.watch().blocked();
+                        eprintln!(
+                            "Central storage is blocked; restore it before restarting: {error}"
+                        );
+                        stop.cancelled().await;
+                        supervisor.close().await?;
+                    }
+                    signal.abort();
+                    return Err(error.into());
+                }
+            };
         let engine = kyubi_front_door::Engine {
             link: Some(service.clone()),
             link_admin: Some(service.clone()),
@@ -135,9 +164,18 @@ pub(crate) fn run(
             "READY {} (central verified copies; no sources)",
             server.local_addr()?
         );
-        let stop = tokio_util::sync::CancellationToken::new();
-        let signal = tokio::spawn(kyubi_base::launch::stop_on_signal(stop.clone()));
+        if let (Some(supervisor), Some(reserve)) = (&supervision, reserve) {
+            let current = service.clone();
+            supervisor.using(Arc::new(move || {
+                let service = current.clone();
+                Box::pin(async move { service.health(reserve).await })
+            }))?;
+            supervisor.watch().running();
+        }
         let served = server.serve(stop.cancelled()).await;
+        if let Some(supervisor) = supervision {
+            supervisor.close().await?;
+        }
         let closed = service.shutdown().await;
         signal.abort();
         served?;
@@ -236,6 +274,7 @@ pub(crate) fn plant_sites(config: &Path, owners: &kyubi_core::KindOwners) -> Res
                 limit: NonZeroUsize::MIN,
             },
             kyubi_engine_api::ReadBudget {
+                calls: NonZeroUsize::MIN,
                 items: NonZeroUsize::MIN,
                 bytes: kyubi_collector::settings::bootstrap()
                     .runtime
@@ -277,6 +316,7 @@ mod tests {
             revoked: false,
         });
         let budget = kyubi_engine_api::ReadBudget {
+            calls: NonZeroUsize::MIN,
             items: NonZeroUsize::MIN,
             bytes: NonZeroUsize::MAX,
         };

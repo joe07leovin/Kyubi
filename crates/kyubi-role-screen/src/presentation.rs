@@ -47,6 +47,13 @@ struct File {
     /// The generic package a vendor profile ships in; not shown.
     #[serde(default, rename = "profile")]
     _profile: Option<toml::Value>,
+    /// The edge schema the package maps to by default (docs/designs/output-mapping.md); read
+    /// by the output mapping, not shown here.
+    #[serde(default, rename = "edge_schema")]
+    _edge_schema: Option<String>,
+    /// What an output can carry; read by the output mapping, not shown here.
+    #[serde(default, rename = "target")]
+    _target: Option<toml::Value>,
 }
 
 /// Path data only: the SVG path command letters, digits, sign, dot, comma, space and exponent.
@@ -92,6 +99,8 @@ pub(crate) fn checked(
         suggested_for: Vec::new(),
         _packages: None,
         _profile: None,
+        _edge_schema: None,
+        _target: None,
     };
     if file.icon.len() > limits.paths.get() {
         return Err("more icon paths than icon_paths");
@@ -204,6 +213,25 @@ fn root(package: &InstalledAdapter, artifact: &Path) -> PathBuf {
         root.pop();
     }
     root
+}
+
+/// One installed package's card text as installed (pinned by its digest), if it names one;
+/// bounded by `limit` bytes. For the output's mapping contract (its `[target]`).
+pub(crate) fn card_text(
+    package: &InstalledAdapter,
+    artifact: &Path,
+    limit: usize,
+) -> Option<String> {
+    let path = package.manifest.data.get(KEY)?;
+    let file = package.manifest.files.iter().find(|f| &f.path == path)?;
+    let bytes = usize::try_from(file.bytes).ok().filter(|b| *b <= limit)?;
+    kyubi_fs::PinnedText {
+        path: root(package, artifact).join(path),
+        sha256: file.sha256.clone(),
+        bytes: NonZeroUsize::new(bytes)?,
+    }
+    .read()
+    .ok()
 }
 
 /// Read and check one installed package's card, if it names one.

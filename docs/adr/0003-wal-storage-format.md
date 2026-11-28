@@ -2,8 +2,8 @@
 
 > **Current reading (2026-11-08):** Engine implemented; Windows amendment 0021 and
 > RecoveryBudget amendment refine the original Unix/recovery text. Defaults are current owned
-> settings, not permission to hardcode historical numbers. Compression/automatic retention
-> remain future work.
+> settings, not permission to hardcode historical numbers. The as-built amendment below adds
+> bounded compressed blocks and report-by-exception accounting. Automatic retention remains future work.
 > See the [all-ADR reading guide](README.md) for source evidence and current scope.
 
 - **Status:** Accepted (end of M1, 2026-10-29)
@@ -31,7 +31,7 @@ id (u64 BE) | prev_hash (32) | record kind (u8) | record body | hash (32)
 
 This is the ADR 0002 hash input without the domain tag, which is the same for
 every envelope and would cost 27 bytes per record. An auditor verifies a stored
-envelope with `sha256(len-prefixed "\x73elvedge.envelope.v1" ‖ bytes[..n-32]) == bytes[n-32..]`.
+envelope with `sha256(len-prefixed "\x73elvedge.envelope.v1" â€– bytes[..n-32]) == bytes[n-32..]`.
 
 Every read goes through `Envelope::decode`, which rejects truncated input,
 trailing bytes, unknown codes and invalid values, and then rebuilds the
@@ -429,3 +429,51 @@ alarm. Original bytes remain untouched. The operator must review the prior
 writer allowance and explicitly reopen with a sufficient budget. Existing CRC,
 hash, chain and acknowledged-head checks remain mandatory; raising a budget
 never bypasses them. No storage bytes or version codes change.
+
+
+## As built: compressed blocks and accounted reporting (2026-11-25)
+
+Segments retain their existing framing, sparse index and hash chain. Each eligible canonical
+record is compressed into an independent Zstandard block (`StorageCompressed/1`) **before**
+the existing record encryption; the envelope seal covers exactly those stored bytes. This is
+block compression inside segments, not a whole-file compressed stream. Seeking needs only one
+bounded frame. Incompressible/small records stay uncompressed. Compression level belongs to
+`storage.compression_level` in the owned host defaults. Import and deterministic rules logs
+keep their original sealed bytes. Old uncompressed segments still read alongside new blocks.
+
+A block declares its exact expanded length, bounded by the existing frame format. Readers
+verify CRC and envelope seal before expansion, reject malformed/nested/oversized blocks, and
+keep original bytes/hash when opening a logical view. Configured batch limits apply before
+compression as well as to the stored frames; precompressed inputs cannot bypass them. Missing
+keys still fail closed. Independent blocks trade compression ratio for bounded random access
+and existing crash recovery, encryption and replication guarantees.
+
+At the collector's sole sealing boundary, `reporting.toml` beside the site configuration layers
+over the owned reporting pack defaults. Absolute and percent bands combine as the larger
+threshold; zero/zero retains every value change. Absolute bands name their engineering unit;
+conversions come only from an explicitly selected unit pack. The policy, its effective overrides
+and used conversion factors are sealed as `ReportingPolicy/1` and named by digest in receipts.
+Settings activate on a new collector run; no unreviewed live policy replacement is implied.
+
+The first value, value outside the band, quality/status/encoding change, or elapsed heartbeat
+is a full reading. Repeats receive `FoldedReadings/1` evidence: baseline reference, received
+message count, receive span/run, sender identities when supplied, policy digest and exact last
+observation. A receipt is sealed at each affected point's batch boundary **before** the source
+position is acknowledged. Counts never exist only in an acknowledged RAM buffer. Comparison
+state commits only after append succeeds; restart, gaps, backfill and clock regression begin
+new baselines. State/decode/batch limits conservatively retain full inputs and warn once.
+
+History consumers retain actual changes and heartbeat readings, not invented intermediate
+samples. Evidence consumers retain the count receipts. Current-value consumers and independent
+command readback use the receipt's **exact newly received observation**, with the receipt's own
+position/hash; they never confirm a command from the old baseline. Recovery membership and its
+recent cache also recognize this exact last observation after disk reopen; neither invents
+source-time/value keys for discarded intermediate inputs. Later history collection can retain
+full details for values previously represented only by a count. SQL profiles classify their
+history statement positions explicitly, leaving evidence/current/context writes intact.
+
+Folding is a deliberate lossy sampling policy for values inside a nonzero band; counts are
+lossless accounting, not a reconstruction of those values or their individual timestamps.
+One receipt per point per batch, retained sender IDs and independent compression blocks limit
+savings at low batch occupancy. There is no mutable rewrite of earlier sealed evidence.
+See [Store changes while accounting for every input](../tutorials/store-changes.md).

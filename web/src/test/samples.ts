@@ -153,10 +153,10 @@ export const learningSample: import('../api/types').LearningView = {
   view: 'learning-1',
   packs: [
     { id: 'drive-behaviour', label: 'Drive behaviour', description: 'Normal range of the drive per operating state.', kind: 'normal-range', inputs: ['frequency', 'current'], state: 'state', target: null,
-      ranges: [{ input: 'frequency', state: 0, count: 300, mean: 0, spread: 0, low: 0, high: 0 }, { input: 'frequency', state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }],
+      ranges: [{ display: { unit: 'Hz', state_label: 'Stopped', outside: [] }, input: 'frequency', state: 0, count: 300, mean: 0, spread: 0, low: 0, high: 0 }, { display: { unit: 'Hz', state_label: 'Running', outside: [{ seq: 1, at_ms: AT, value: 52, machine: 'Drive 1', source: 'drive', address: 'frequency', prior: [49.1, 50.8], fault: null }] }, input: 'frequency', state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 52 }],
       outside: 3, curve: null, samples: 1_500, versions: [], last_run: null },
     { id: 'pump-curve', label: 'Pump curve', description: 'Flow against speed.', kind: 'relation-curve', inputs: ['speed'], state: null, target: 'flow', ranges: [], outside: 0,
-      curve: { a: 1, b: 2, c: 0.02, r2: 0.98, samples: 800, bins: [[10, 23, 100], [30, 79, 100], [50, 151, 100]] }, samples: 800, versions: [], last_run: null },
+      curve: { units: ['rpm', 'm³/h'], a: 1, b: 2, c: 0.02, r2: 0.98, samples: 800, bins: [[10, 23, 100], [30, 79, 100], [50, 151, 100]] }, samples: 800, versions: [], last_run: null },
     { id: 'energy-per-machine', label: 'Energy per machine', description: 'Power from speed and load.', kind: 'linear', inputs: ['speed', 'load'], state: null, target: 'power', ranges: [], outside: 0, curve: null, samples: 5_000,
       versions: [
         { id: 'energy-per-machine-v2-aa', version: 2, parameters: 3, held_out_fit: 0.97, held_out_loss: 0.03, held_out: 1_000, from_ms: AT - 1_000_000, to_ms: AT, decision: null },

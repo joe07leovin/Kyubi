@@ -14,6 +14,15 @@ pub fn all_installed(
     repository(config)?.installed().map_err(anyhow::Error::msg)
 }
 
+/// The installed packages a person chooses from and sees, each once: without the pins an upgrade
+/// keeps so that connections naming replaced bytes still run.
+///
+/// # Errors
+/// The configuration or the package registry cannot be read.
+pub fn chosen(config: &Path) -> Result<Vec<kyubi_adapter_contract::adapter::InstalledAdapter>> {
+    repository(config)?.chosen().map_err(anyhow::Error::msg)
+}
+
 /// The one store of installed packages for `config`: `adapter-packages` in the state folder the
 /// configuration names (`[edge] state_dir`, the data folder of a service install). The first
 /// run, Settings and the set-up all install into and read from this one.

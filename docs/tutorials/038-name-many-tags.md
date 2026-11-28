@@ -33,14 +33,14 @@ sure_at = 0.9   # a share of the evidence; absent: the pattern pack's high mark
   `VSD*_SPEED → drive speed`;
 - otherwise the rest of one machine.
 
-Each group shows its count and, under **Show**, its first names. **Accept** takes the whole
+Each group shows a source name beside its proposed name. Expand the preview to see how many of the group’s tags are listed. **Accept** takes the whole
 group as shown. If the group changed since you looked (a tag moved, a proposal changed), the
 acceptance is refused and the screen reads the groups again. Nothing is kept.
 
 ## Unknown: one at a time
 
 **Unknown** lists the tags with no name Kyubi can stand behind, the biggest machine first, each
-with the reason. Name them in the table below the groups (Correct, Reject), one at a time.
+with any missing placement fields. Follow **Check name and placement** to the tag in Site.
 
 A proposal that would still leave a tag incomplete (for example, its machine is not known) is
 Unknown too: it needs you.

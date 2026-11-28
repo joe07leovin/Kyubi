@@ -33,6 +33,8 @@ pub(crate) fn run(
         kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<ReadServices>,
 ) -> anyhow::Result<()> {
+    // An installed program starts only as a whole install (its data folders beside it).
+    kyubi_collector::deploy_folder::installed_whole()?;
     let kyubi_collector::engine_ports::Ports {
         credentials,
         owners,
@@ -40,118 +42,162 @@ pub(crate) fn run(
         logs,
     } = ports;
     let credentials = credentials.clone();
-    let options = RunOptions::from(args);
-    let context = crate::role::Context {
-        config: config.to_path_buf(),
-        state: None,
-        credentials: credentials.clone(),
-        owners: owners.clone(),
-        ports: registry.ports(),
-        definitions: Arc::new(kyubi_collector::definitions_log::Writing::definitions(
-            config,
-        )),
-        learning: Arc::new(kyubi_collector::learning_log::writing(config)),
-    };
-    let mut services = Vec::new();
-    for (_role, service) in registry.services() {
-        if let Some(prepared) = service.prepare(&context)? {
-            services.push((service.name().to_owned(), prepared));
-        }
-    }
-    let state = kyubi_collector::state::dir(config);
-    crate::role::clear_health(&state);
-    // An upgrade that replaced the program but not its adapters runs the old adapters: said
-    // at every start, until `adapters bundled --set` replaces them.
-    for warning in crate::adapters::stale_bundled_warnings(config) {
-        tracing::warn!("{warning}");
-        eprintln!("Kyubi: {warning}");
-    }
+    let probe = kyubi_process::health::Settings::configured()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .context("cannot start the async runtime")?;
-    let stop = CancellationToken::new();
-    runtime.spawn(stop_on_signal(stop.clone()));
-    // In this process: no second program to start, and they stop with the run (joined below).
-    let serving = std::cell::RefCell::new(Vec::new());
-    let start_services = |services: Vec<(String, Box<dyn crate::role::Start>)>| {
-        runtime.block_on(async {
-            for (name, service) in services {
-                if let Some(task) =
-                    crate::role::start(name, service, stop.clone(), state.clone()).await
+    let control_stop = CancellationToken::new();
+    runtime.spawn(stop_on_signal(control_stop.clone()));
+    let supervision = probe
+        .map(|settings| runtime.block_on(kyubi_process::health::Supervisor::start(settings)))
+        .transpose()?;
+    // Only supervised operation parks a declared failure for diagnosis. Existing unsupervised
+    // callers retain the original cancellation and nonzero-exit behavior.
+    let stop = if supervision.is_some() {
+        control_stop.child_token()
+    } else {
+        control_stop.clone()
+    };
+    let result = (|| -> anyhow::Result<()> {
+        let options = RunOptions::from(args);
+        let context = crate::role::Context {
+            config: config.to_path_buf(),
+            state: None,
+            credentials: credentials.clone(),
+            owners: owners.clone(),
+            ports: registry.ports(),
+            definitions: Arc::new(kyubi_collector::definitions_log::Writing::definitions(
+                config,
+            )),
+            learning: Arc::new(kyubi_collector::learning_log::writing(config)),
+        };
+        let mut services = Vec::new();
+        for (_role, service) in registry.services() {
+            if let Some(prepared) = service.prepare(&context)? {
+                services.push((service.name().to_owned(), prepared));
+            }
+        }
+        let state = kyubi_collector::state::dir(config);
+        crate::role::clear_health(&state);
+        // Keep the existing startup warning when the program and installed adapters differ.
+        for warning in crate::adapters::stale_bundled_warnings(config) {
+            tracing::warn!("{warning}");
+            eprintln!("Kyubi: {warning}");
+        }
+        // In this process: no second program to start, and they stop with the run (joined below).
+        let serving = std::cell::RefCell::new(Vec::new());
+        let start_services = |services: Vec<(String, Box<dyn crate::role::Start>)>| {
+            runtime.block_on(async {
+                for (name, service) in services {
+                    if let Some(task) =
+                        crate::role::start(name, service, stop.clone(), state.clone()).await
+                    {
+                        serving.borrow_mut().push(task);
+                    }
+                }
+            });
+        };
+        // The services end with the run: stopped, then joined, whichever way the run ends.
+        let join_services = || {
+            stop.cancel();
+            let tasks = std::mem::take(&mut *serving.borrow_mut());
+            runtime.block_on(async {
+                for task in tasks {
+                    let _ = task.await;
+                }
+            });
+        };
+        let mut waiting = Some(services);
+        let mut setup =
+            match prepare_setup(config, &options, credentials.clone(), owners, clock, logs) {
+                Ok(setup) => setup,
+                // Nothing to read yet, but a role serves (the web front door, for the first run and the
+                // set-up form): serve it, and when the set-up gains a source go on into the full run in
+                // this same process, the services still serving. No exit, so no restart to count.
+                Err(e)
+                    if e.is::<NoSources>() && waiting.as_ref().is_some_and(|s| !s.is_empty()) =>
                 {
-                    serving.borrow_mut().push(task);
-                }
-            }
-        });
-    };
-    // The services end with the run: stopped, then joined, whichever way the run ends.
-    let join_services = || {
-        stop.cancel();
-        let tasks = std::mem::take(&mut *serving.borrow_mut());
-        runtime.block_on(async {
-            for task in tasks {
-                let _ = task.await;
-            }
-        });
-    };
-    let mut waiting = Some(services);
-    let setup = match prepare_setup(config, &options, credentials.clone(), owners, clock, logs) {
-        Ok(setup) => setup,
-        // Nothing to read yet, but a role serves (the web front door, for the first run and the
-        // set-up form): serve it, and when the set-up gains a source go on into the full run in
-        // this same process, the services still serving. No exit, so no restart to count.
-        Err(e) if e.is::<NoSources>() && waiting.as_ref().is_some_and(|s| !s.is_empty()) => {
-            println!("No sources yet: serving only the roles' services until one is set up.");
-            start_services(waiting.take().unwrap_or_default());
-            let every = Duration::from_millis(reload_interval(config).get());
-            let store = kyubi_collector::state::store(config);
-            let mut last =
-                kyubi_collector::run_reload::Snapshot::capture(config, &store, owners, logs).ok();
-            let changed = || {
-                let now =
-                    kyubi_collector::run_reload::Snapshot::capture(config, &store, owners, logs)
+                    if let Some(supervisor) = &supervision {
+                        supervisor.watch().blocked();
+                    }
+                    println!(
+                        "No sources yet: serving only the roles' services until one is set up."
+                    );
+                    start_services(waiting.take().unwrap_or_default());
+                    let every = Duration::from_millis(reload_interval(config).get());
+                    let store = kyubi_collector::state::store(config);
+                    let mut last = kyubi_collector::run_reload::Snapshot::capture(
+                        config, &store, owners, logs,
+                    )
+                    .ok();
+                    let changed = || {
+                        let now = kyubi_collector::run_reload::Snapshot::capture(
+                            config, &store, owners, logs,
+                        )
                         .ok();
-                let moved = now.is_some() && now != last;
-                if moved {
-                    last = now;
+                        let moved = now.is_some() && now != last;
+                        if moved {
+                            last = now;
+                        }
+                        moved
+                    };
+                    match until_sources(&stop, every, changed, || {
+                        prepare_setup(config, &options, credentials.clone(), owners, clock, logs)
+                    }) {
+                        Some(setup) => {
+                            println!("A source is set up: starting collection.");
+                            setup
+                        }
+                        None => {
+                            join_services();
+                            return Ok(());
+                        }
+                    }
                 }
-                moved
+                Err(e) => return Err(e),
             };
-            match until_sources(&stop, every, changed, || {
-                prepare_setup(config, &options, credentials.clone(), owners, clock, logs)
-            }) {
-                Some(setup) => {
-                    println!("A source is set up: starting collection.");
-                    setup
-                }
-                None => {
-                    join_services();
-                    return Ok(());
-                }
+        if let Some(supervisor) = &supervision {
+            supervisor.storage(setup.evidence_directory().to_owned())?;
+            setup = setup.supervised(supervisor.watch());
+        }
+        let packages = match build_packages(config, setup.edge(), setup.settings()) {
+            Ok(packages) => packages,
+            Err(e) => {
+                join_services();
+                return Err(e);
             }
+        };
+        let status_every = Duration::from_millis(setup.settings().runtime.status_interval_ms.get());
+        if let Some(services) = waiting.take() {
+            start_services(services);
         }
-        Err(e) => return Err(e),
-    };
-    let packages = match build_packages(config, setup.edge(), setup.settings()) {
-        Ok(packages) => packages,
-        Err(e) => {
-            join_services();
-            return Err(e);
+        if let Some(supervisor) = &supervision {
+            supervisor.watch().recovering();
         }
-    };
-    let status_every = Duration::from_millis(setup.settings().runtime.status_interval_ms.get());
-    if let Some(services) = waiting.take() {
-        start_services(services);
+        let ran = runtime.block_on(async {
+            let report: kyubi_collector::engine_ports::Reporter = Arc::new(style::Terminal);
+            pipeline(setup, stop.clone(), status_every, report, packages)
+                .await
+                .map(drop)
+        });
+        join_services();
+        ran
+    })();
+    if let (Err(error), Some(supervisor)) = (&result, &supervision)
+        && !control_stop.is_cancelled()
+    {
+        supervisor.watch().blocked();
+        eprintln!(
+            "Collection is blocked; restore its storage/configuration before restarting: {error:#}"
+        );
+        runtime.block_on(control_stop.cancelled());
     }
-    let ran = runtime.block_on(async {
-        let report: kyubi_collector::engine_ports::Reporter = Arc::new(style::Terminal);
-        pipeline(setup, stop.clone(), status_every, report, packages)
-            .await
-            .map(drop)
-    });
-    join_services();
-    ran
+    control_stop.cancel();
+    if let Some(supervisor) = supervision {
+        runtime.block_on(supervisor.close())?;
+    }
+    result
 }
 
 /// How often the set-up is looked at for a change: the collector's own reload interval.

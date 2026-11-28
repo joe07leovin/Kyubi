@@ -1,2 +1,4 @@
 # Package-owned metadata probe deadline. The host exchange reserves reply time as well.
 metadata_timeout_ms = 5000
+# Bytes of a sealed (binary) record "Will send" shows in hex; the rest is counted.
+preview_bytes = 32

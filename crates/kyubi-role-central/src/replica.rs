@@ -18,7 +18,7 @@ impl AlarmSink for ImportAlarms {
     }
 }
 
-fn policy(config: &Path) -> anyhow::Result<ConfigurationPolicy> {
+pub(crate) fn policy(config: &Path) -> anyhow::Result<ConfigurationPolicy> {
     if config.try_exists()? {
         kyubi_collector::channels::Channels::load(config)?;
         Ok(kyubi_collector::settings::existing(config)?
@@ -40,7 +40,7 @@ fn resolved(path: &Path) -> anyhow::Result<PathBuf> {
     Ok(resolved(parent)?.join(absolute.file_name().context("path needs a name")?))
 }
 
-fn acknowledged(
+pub(crate) fn open_evidence(
     dir: &Path,
     policy: ConfigurationPolicy,
     replica: bool,
@@ -62,6 +62,16 @@ fn acknowledged(
     } else {
         kyubi_collector::log_view::open_with_policy(dir, policy.storage, owners)?
     };
+    Ok(reader)
+}
+
+fn acknowledged(
+    dir: &Path,
+    policy: ConfigurationPolicy,
+    replica: bool,
+    owners: &kyubi_core::KindOwners,
+) -> anyhow::Result<WalReader> {
+    let reader = open_evidence(dir, policy, replica, owners)?;
     ensure!(
         reader.acked_head()?.is_some(),
         "ACKED is required before importing or publishing evidence"
