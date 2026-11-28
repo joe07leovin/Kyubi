@@ -360,3 +360,6 @@ Passing mini proof 677bb9c5 (exit 0) supplied all four replacement images. PNG i
 
 ## PUSHED main-work/languages-screen f48d83ad — application components
 Schemas list-detail and the shared grouped table now cover exact-tag pack selection, coverage, evidence and group review actions. Applied the approved type tokens only to Languages. Typecheck and changed-file lint passed; both focused Vitest tests passed. The application route and signed writes still await the real/decoder/fake contract named in the fs-split answer; no substitute client was added.
+
+## START proof/ux-languages-ground mini conflict 3366405f
+Resolve overlapping affected-check registrations while preserving both the screenshot inputs and main's storage checks.
