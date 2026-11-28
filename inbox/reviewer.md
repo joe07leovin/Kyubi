@@ -888,3 +888,7 @@ Drawing-names f2cfb454 exited 2 before any test; classification NEXT in reviewer
 ## START reconcile conflict and refusal receipts
 ## COMPLETE returned audit a841e43c and adapters 1f2f84e3 for main conflicts; drawing names 53c5fb3b still refused before testing
 Listed conflicting files in each outbox. Projection 19f84f83 failed the process-wide static guard. The repaired 35bcb14c is running in the same train as language registration and the answer control. No passing merge from these results.
+
+## START review train 211815-a
+## COMPLETE exact language registration cf1c4c19, projection precedence 35bcb14c and answer control 171eda0d passed together
+Verified 132 crates and 80 browser cases, synthetic head 36b35ddb on 9f9980aa. Current main 5085dc07cf96258339e1e4b69e6d9e256dd7bd91 advanced. Replaced the three individual jobs with one combined reviewer check check/registration-projection-answers-on-5085dc07 at 8d86a3109221fafbeb47824d1e5b605e1cd13624; no merge onto main from the older base. Registration uses previously verified MIT oxilangtag. Other two candidates have no manifest changes.
