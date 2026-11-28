@@ -488,3 +488,17 @@ fn a_tag_confirmed_where_kyubi_proposed_it_is_in_the_plant_model() {
     row.status = "suggested".into();
     assert!(build(&row).rows().is_empty());
 }
+
+#[test]
+fn mapping_rows_keep_the_confirmed_measure_identifier() {
+    use kyubi_context::engineering::{MEASURE, row_fields};
+    let engine = catalog().select(&selection("isa95")).unwrap();
+    let raw = row(&engine, "sensor");
+    let mut mappings =
+        kyubi_context::context_mapping::check(&engine, &[channel(&raw.address)], &[raw]).unwrap();
+    let mapping = &mut mappings[0];
+    mapping.measure = None;
+    assert!(!row_fields(&engine, mapping).contains_key(MEASURE));
+    mapping.measure = Some("fixture_measure".into());
+    assert_eq!(row_fields(&engine, mapping)[MEASURE], "fixture_measure");
+}
