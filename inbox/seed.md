@@ -447,3 +447,11 @@ The generator now accepts an outputs v1 view and limits its template context to 
 The mini log for 19f84f83 reports Clippy "used expect() on a Result value" in kyubi-context/src/shape.rs and architecture test process_wide_state_only_shrinks failed with the extra static "kyubi-context/src/shape.rs SHIPPED". Merged main 9f9980aa and resolved the default order when each projection loads. Parse errors propagate through pack deserialization. Ask and runtime use the resolved order. Formatted and checked the diff. Pushed and mirrored 35bcb14c; existing queue entry retained, fresh mini result pending. The running job was left alone.
 
 Grafana checkpoint 43e99c40 is saved locally. The generate set command now accepts a selected output, resolves its installed package pins and signed map, and exposes effective SQL or Influx roles. Dashboard templates, tests and two live captures remain outstanding.
+
+## RESULT row 25 main-work/projection-precedence 35bcb14c
+Exact mini receipt: main-work/projection-precedence 35bcb14c exit=0 minutes=26.5 train=train-20261128-211815-a (passed merged with 2 others).
+AFFECTED RUN PASSED: base origin/main, 132 crates, head 36b35ddb
+This is the combined train head. Candidate 35bcb14c is ready for reviewer merge. Row 25 remains open until merge; retained the existing queue entry.
+
+## PROGRESS row 12 adapters/grafana-pack
+Added the Grafana dashboard pack and a regression against the renamed measurement, point, value and evidence columns. It generates a dashboard per area and machine kind, references an InfluxDB datasource and reads the bucket from the selected connection. Tests and live screenshots are outstanding, including checking source disambiguation and installed-output integration. The latest owner order places ISA rows 3, 4, 5 and 8 after Grafana.
