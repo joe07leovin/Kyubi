@@ -378,3 +378,6 @@ The prescribed dry run refused because Cargo is active. The only target in the U
 
 ## COMPLETE UX cache trim retry — 0 bytes freed
 The guarded dry run and live trim both succeeded in kyubi-ux-compact. Both reported 756,975,888 bytes before and after, with no files selected for eviction. The earlier Cargo blocker has cleared. The screen pass is waiting for owner feedback.
+
+## START individual language term detail
+Binding selected terms to fs-split's checked language_term read at 171e75f5. Pack listing, paging and signed changes remain with the shared operations lane.
