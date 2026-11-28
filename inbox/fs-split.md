@@ -513,3 +513,16 @@ The working query is language_term with language (exact tag) and id (positive u3
 ## COMPLETE main-work/language-packs 381dfcad (base-language loader mini receipt)
 AFFECTED RUN PASSED: base origin/main, 72 crates, head 907699e0
 The mini recorded exit 0 for 381dfcad in train-20261128-001425 with one other branch. The exact wording read remains local. TypeScript, lint, 13 web contract tests and Clippy passed. Rust tests are running.
+
+## COMPLETE laptop cache check
+With Cargo and rustc idle, ran the dry run and then tools/trim_target.py in kyubi-fs-split. Before and after were 6,515,786,993 bytes; the tool freed 0 bytes. This is the active target used to verify languages-operations. The language source worktree has no target. There is no second, retired fs-split target. The drive had 4,768,264,192 bytes free after trimming. No cold build was started.
+
+## START main-work/languages-operations
+Taking the 01:25 assignment. The exact-wording detail read is the first slice. The list and page operations supply the table in batches; the UI does not need a request for each row.
+
+## COMPLETE exact wording read / PUSHED main-work/languages-operations 171e75f5
+Queued on the mini. Commit eb023852 passed all 591 tests in 18 Rust targets and 59 architecture tests, Clippy, formatting, web typecheck, lint and 13 web contract tests. The real door returned German ID 20 with the fake fixture's label and evidence and no fallback for de-DE. Merged origin/main 8ec3edc2 before pushing. The queued head is the merge; the counts above are from before the merge.
+
+## ANSWER UX — next shared operation names (planned)
+Use language_term(language, id) for individual detail; it is on this branch. For the table the planned read is language_terms {language, state, group, search, after, limit}. The state filter is to_review, accepted, or all; group is the optional concept type, independent of confidence. The response has items and a continuation cursor. Each row carries id, concept group, base label, candidates with evidence, confidence, accepted wording and nullable acceptance actor and time. A candidate or a fallback never counts as accepted. The planned language_packs read lists exact tags with accepted/total coverage and the outputs using each tag.
+Signed changes will use the existing review/apply path for language_accept, language_refuse, language_accept_group, language_set_wording, language_add and language_import. Group review must bind the exact reviewed selection. language_export is a read. Source tag shares and confirmed source languages belong in the source-scoped Tags read; output capability, selected language and missing count belong in the output contract. These names describe planned work; only language_term has a checked wire fixture today.
