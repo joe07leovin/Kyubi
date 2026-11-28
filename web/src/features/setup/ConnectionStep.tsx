@@ -84,9 +84,10 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
         const installed = new Map(packages.map((p) => [packageKey(p), p]));
         const available = bundled.kind === 'ready' ? bundled.data.bundled.filter((p) =>
           (direction === 'out' ? p.group === 'out' : p.group !== 'out') && !p.installed && !installed.has(packageKey(p))) : [];
+        const cards = new Map(bundled.kind === 'ready' ? bundled.data.bundled.filter((p) => p.title.trim() !== '').map((p) => [packageKey(p), p.title]) : []);
         const items: CatalogueItem[] = [
           ...packages.map((p) => ({
-            id: packageKey(p), title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
+            id: packageKey(p), title: cards.get(packageKey(p)) ?? p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
             category: p.presentation?.tags[0] ?? t.adapters(direction, packages.length), badge: t.pkgVersion(p.version),
             suggested: typical.has(p.id) ? 0 : byCard.has(p.id) ? 1 : null, words: p.presentation?.tags,
           })),
