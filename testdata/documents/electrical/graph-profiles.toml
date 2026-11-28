@@ -1,0 +1,39 @@
+[[profile]]
+id = "interface-graph"
+root = "Graph"
+namespace = ""
+forbidden = ["External"]
+[profile.objects]
+element = "Object"
+id = {attribute="Id"}
+label = {attribute="Label"}
+class = {attribute="Class"}
+status = {attribute="Status"}
+[profile.interfaces]
+element = "Port"
+name = {attribute="Name"}
+class = {attribute="Role"}
+separator = ":"
+[profile.connections]
+element = "Edge"
+id = {attribute="Id"}
+first = {attribute="A"}
+second = {attribute="B"}
+class = {attribute="Kind"}
+status = {attribute="Status"}
+
+[[profile]]
+id = "object-list"
+root = "Export"
+namespace = "urn:fixture:electrical"
+[profile.objects]
+element = "Device"
+id = {attribute="key"}
+label = {path=["label"]}
+class = {path=["class"]}
+[profile.connections]
+element = "Link"
+id = {attribute="key"}
+first = {attribute="from"}
+second = {attribute="to"}
+class = {attribute="kind"}

@@ -121,10 +121,10 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
         density="compact"
         caption={t.adds(d.findings.length + d.not_shown)}
         rows={d.findings}
-        rowKey={(f) => `${f.kind}:${f.subject}:${f.value}:${String(f.page)}:${f.place}`}
+        rowKey={(f) => `${f.item ?? ''}:${f.other_item ?? ''}:${f.kind}:${f.relationship ?? ''}:${f.subject}:${f.value}:${String(f.page)}:${f.place}`}
         columns={[
-          { key: 'found', header: t.found, cell: (f) => <span><strong>{f.subject}</strong> {t.findingKinds[f.kind] ?? f.kind} <span className="mono">{f.value}</span></span> },
-          { key: 'why', header: t.why, cell: (f) => <span>{t.where(f.page, f.place)} <span className="help">{t.by(t.readers[f.how] ?? f.how)}</span></span> },
+          { key: 'found', header: t.found, cell: (f) => <span><strong>{f.subject}</strong>{f.item === undefined ? null : <small className="help"> {t.sourceItem(f.item)}</small>} {f.relationship ?? t.findingKinds[f.kind] ?? f.kind} <span className="mono">{f.value}</span>{f.other_item === undefined ? null : <small className="help"> {t.sourceItem(f.other_item)}</small>}</span> },
+          { key: 'why', header: t.why, cell: (f) => <span>{t.where(f.page, f.place)} <span className="help">{t.by(t.readers[f.how] ?? f.how)}</span>{f.status === undefined ? null : <small className="help"> {t.sourceStatus(f.status)}</small>}</span> },
           { key: 'sure', header: t.sure, cell: (f) => <StatusBadge tone={SURE[f.sure] ?? 'none'} label={t.sureWords[f.sure] ?? f.sure} /> },
         ]}
       />

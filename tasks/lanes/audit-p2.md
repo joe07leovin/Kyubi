@@ -483,3 +483,19 @@ Resources: C:4.93GiB below configured5GiB warm floor, guarded dry run removed0by
 Mini: retain the same advisory queue line at the new head for the requested fresh combined check; identity branches remain mini-green awaiting daytime security read.
 Scope: approved external exceptions still expire2027-02-15; no broadened path, first-party exemption, new dependency or active risk claim. No new operator action/tutorial.
 Next: fresh mini/reviewer acceptance, then electrical reader and PI profile work from their filed research; no fourth queued branch.
+
+
+## Result — engineering export reader candidate (2026-11-28)
+Status: BRIEF; implemented candidate, Rust qualification and tutorial walk pending, not BUILT.
+Branch: adapters/electrical-export-reader; research/licence report filed first on coord64d752b4.
+Changed: bounded, data-profiled XML graph projection over the existing parser; document reader, site mappings, upload/watch-folder and existing sandbox path; no dependency or engine dependency edge added.
+Evidence: original IDs/status remain distinct from labels/confidence; optional typed connection survives additive record version5 (older records read); arbitrary wire connectivity does not infer drives.
+Identity: source IDs scoped to a document version never assert an Asset by label or fold as backup twins; explicit reviewed model binding remains separate.
+Profiles: CAEX2.15/unqualified or namespaced, CAEX3.0/namespaced, plus a synthetic second XML-list layout in tests. Shipped semantic maps empty; drives mapping is synthetic site data against the existing common schema.
+Tests written:18 graph/reader unit cases plus native sandbox and normal upload/seal/dedup/restart; hostile/dangling/duplicate/namespace/DTD/rule ambiguity/budget cases, explicit reverse direction, 5,000-item bounded load and no partial evidence.
+Local proof: six touched-root fmt --check PASS; TypeScript PASS;20 focused decoder/component tests PASS; ESLint PASS after replacing a test-only non-null assertion. Existing UTF-8 text preserved, git diff --check PASS.
+Selection: tools/affected.py --list selects90 crates, web and affected-policy checks; preview only, not an AFFECTED RUN result. No Rust compilation/tests/Clippy executed on the laptop.
+Resources: C:about34GiB recovered externally. Own cache dry run refuses while another Cargo process is active; zero deleted. No cold build, cleanup override, extra target or data/WAL/credential changes.
+Tutorial: docs/tutorials/engineering-export-evidence.md; disposable-box settings construction verified, actual CLI/browser walk still unverified pending rebuilt executable/mini.
+Limit: made-up fixtures, no commercial producer export verified; native CAD projects and engineering spreadsheet semantics are not covered. No automatic asset binding or PLC write.
+Next: mini Rust/architecture/all-target Clippy, dependent and browser closure; then reviewer contract/normal-flow acceptance. PI source profile remains research-only and follows this reader.

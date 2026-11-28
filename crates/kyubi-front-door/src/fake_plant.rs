@@ -1412,6 +1412,10 @@ impl Plant {
                        sure: &str,
                        how: &str| {
             DocumentFindingView {
+                item: None,
+                other_item: None,
+                status: None,
+                relationship: None,
                 kind: kind.into(),
                 subject: subject.into(),
                 value: value.into(),

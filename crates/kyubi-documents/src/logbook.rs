@@ -31,6 +31,7 @@ pub fn read(bytes: &[u8], settings: &Settings) -> Result<Vec<Finding>, Refused> 
                 continue;
             }
             findings.push(Finding {
+                relationship: None,
                 item: None,
                 other_item: None,
                 status: None,

@@ -126,7 +126,7 @@ pub fn passages(
             .collect(),
         // Programs, register tables and SCADA exports are searched by their lines, as text:
         // nothing here parses them.
-        Kind::Logbook | Kind::Registers | Kind::Scada | Kind::Plc => {
+        Kind::Engineering | Kind::Logbook | Kind::Registers | Kind::Scada | Kind::Plc => {
             let text = std::str::from_utf8(bytes)
                 .map_err(|_| Refused("the logbook is not UTF-8 text".into()))?;
             return Ok(split(

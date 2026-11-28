@@ -20,6 +20,7 @@ fn tag(node: &Node) -> Option<&str> {
 
 fn finding(kind: &str, subject: &str, value: &str, place: &str) -> Finding {
     Finding {
+        relationship: None,
         item: None,
         other_item: None,
         status: None,

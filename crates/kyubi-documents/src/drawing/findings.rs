@@ -152,6 +152,7 @@ fn evidence(kind: &str, subject: &str, value: &str, place: &str, page: u32, how:
         page,
         how: how.into(),
         sure: Sure::High,
+        relationship: None,
         item: None,
         other_item: None,
         status: None,

@@ -52,7 +52,12 @@ pub fn fold<'a>(findings: &'a [Finding], suffixes: &[String]) -> Vec<Folded<'a>>
     let mut waiting: BTreeMap<usize, Vec<&'a Finding>> = BTreeMap::new();
     // Originals first, so a copy listed before its original still folds into it.
     for f in findings {
-        let (name, copy) = base(&f.subject, suffixes);
+        let (name, copy) = if f.item.is_some() {
+            // Source identities outrank apparent backup-name patterns.
+            (f.subject.as_str(), false)
+        } else {
+            base(&f.subject, suffixes)
+        };
         if !copy {
             let k = key(f, name);
             let at = out.len();
@@ -65,7 +70,12 @@ pub fn fold<'a>(findings: &'a [Finding], suffixes: &[String]) -> Vec<Folded<'a>>
     }
     let mut orphans = Vec::new();
     for f in findings {
-        let (name, copy) = base(&f.subject, suffixes);
+        let (name, copy) = if f.item.is_some() {
+            // Source identities outrank apparent backup-name patterns.
+            (f.subject.as_str(), false)
+        } else {
+            base(&f.subject, suffixes)
+        };
         if copy {
             match first.get(&key(f, name)) {
                 Some(&at) => waiting.entry(at).or_default().push(f),
@@ -187,6 +197,7 @@ mod tests {
 
     fn f(kind: &str, subject: &str, value: &str, line: u32) -> Finding {
         Finding {
+            relationship: None,
             item: None,
             other_item: None,
             status: None,

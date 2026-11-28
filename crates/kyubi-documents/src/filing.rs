@@ -12,6 +12,22 @@ use std::collections::BTreeSet;
 /// drawing, a PDF named like a P&ID is a drawing and any other PDF a datasheet, plain
 /// text is a logbook. `None`: the readers have nothing for it.
 pub fn guess_kind(name: &str, bytes: &[u8]) -> Option<Kind> {
+    match crate::Settings::shipped() {
+        Ok(settings) => guess_kind_with(name, bytes, &settings),
+        Err(_) => guess_legacy(name, bytes),
+    }
+}
+
+/// The same content recognition using the site's captured format profiles.
+/// A site's empty profile set is honoured; a source never picks a vendor by filename.
+pub fn guess_kind_with(name: &str, bytes: &[u8], settings: &crate::Settings) -> Option<Kind> {
+    if crate::engineering::recognizes(bytes, settings) {
+        return Some(Kind::Engineering);
+    }
+    guess_legacy(name, bytes)
+}
+
+fn guess_legacy(name: &str, bytes: &[u8]) -> Option<Kind> {
     let lower = name.to_ascii_lowercase();
     let head = &bytes[..bytes.len().min(64)];
     let pdf = head.starts_with(b"%PDF") || lower.ends_with(".pdf");
@@ -133,6 +149,7 @@ mod tests {
             findings: subjects
                 .iter()
                 .map(|s| Finding {
+                    relationship: None,
                     item: None,
                     other_item: None,
                     status: None,

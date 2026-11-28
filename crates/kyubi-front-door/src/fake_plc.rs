@@ -36,6 +36,10 @@ const INSTANCES: [(&str, &str, &str, u32, &[&str]); 4] = [
 
 fn finding(kind: &str, subject: &str, value: &str, pou: &str, line: u32) -> DocumentFindingView {
     DocumentFindingView {
+        item: None,
+        other_item: None,
+        status: None,
+        relationship: None,
         kind: kind.into(),
         subject: subject.into(),
         value: value.into(),

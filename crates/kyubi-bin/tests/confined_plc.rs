@@ -9,14 +9,25 @@ fn confined(
     bytes: &[u8],
     settings: &kyubi_documents::Settings,
 ) -> Result<Vec<kyubi_documents::Finding>, String> {
-    let answer = kyubi_sandbox::run(
-        Path::new(env!("CARGO_BIN_EXE_kyubi")),
+    confined_with(
         kyubi_documents::plc::CONFINED_TASK,
         &kyubi_documents::plc::confined_input(settings, bytes),
+        kyubi_documents::plc::confined_findings,
+    )
+}
+fn confined_with(
+    task: &str,
+    input: &[u8],
+    decode: fn(&[u8]) -> Result<Vec<kyubi_documents::Finding>, kyubi_documents::Refused>,
+) -> Result<Vec<kyubi_documents::Finding>, String> {
+    let answer = kyubi_sandbox::run(
+        Path::new(env!("CARGO_BIN_EXE_kyubi")),
+        task,
+        input,
         kyubi_sandbox::Limits::shipped().unwrap(),
     )
     .map_err(|e| e.to_string())?;
-    kyubi_documents::plc::confined_findings(&answer).map_err(|e| e.0)
+    decode(&answer).map_err(|e| e.0)
 }
 
 #[test]
@@ -78,5 +89,52 @@ fn a_multi_megabyte_export_is_read_in_the_confined_child_within_its_limits() {
     assert_eq!(
         found,
         kyubi_documents::plc::read("", xml.as_bytes(), &settings).unwrap()
+    );
+}
+
+#[test]
+fn engineering_exports_run_in_the_same_confined_child_with_typed_source_identity() {
+    use kyubi_documents::engineering;
+    let mut settings = kyubi_documents::Settings::shipped().unwrap();
+    settings.engineering = Some(
+        toml::from_str(include_str!(
+            "../../../testdata/documents/electrical/site-profiles.toml"
+        ))
+        .unwrap(),
+    );
+    let xml = include_bytes!("../../../testdata/documents/electrical/example-loop.aml");
+    let found = confined_with(
+        engineering::CONFINED_TASK,
+        &engineering::confined_input(&settings, xml),
+        engineering::confined_findings,
+    )
+    .unwrap();
+    assert_eq!(found, engineering::read(xml, &settings).unwrap());
+    let edge = found
+        .iter()
+        .find(|f| f.relationship.as_deref() == Some("drives"))
+        .unwrap();
+    assert_eq!(edge.item.as_deref(), Some("drive-1"));
+    assert_eq!(edge.other_item.as_deref(), Some("motor-1"));
+    let malformed = String::from_utf8(xml.to_vec())
+        .unwrap()
+        .replace("motor-1:in", "missing:in");
+    assert!(
+        confined_with(
+            engineering::CONFINED_TASK,
+            &engineering::confined_input(&settings, malformed.as_bytes()),
+            engineering::confined_findings
+        )
+        .is_err()
+    );
+    settings.findings = 4;
+    assert!(
+        confined_with(
+            engineering::CONFINED_TASK,
+            &engineering::confined_input(&settings, xml),
+            engineering::confined_findings
+        )
+        .unwrap_err()
+        .contains("findings")
     );
 }

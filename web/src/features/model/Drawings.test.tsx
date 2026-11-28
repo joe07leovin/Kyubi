@@ -74,3 +74,28 @@ describe('From drawings', () => {
     await waitFor(() => { expect(fake.calls.some((c) => c.body.search === 'alarms for high temperatures')).toBe(true); });
   });
 });
+
+
+it('shows typed engineering links and distinct source IDs without inventing a model binding', async () => {
+  const first = view.documents[0];
+  if (first === undefined) { throw new Error('The document fixture must exist'); }
+  const electrical: DocumentsView = { ...view, refused: [], documents: [{
+    ...first, name: 'example.aml', kind: 'engineering', proposed: [],
+    findings: [
+      { kind: 'connection', relationship: 'drives', subject: 'Same label', value: 'Same label', item: 'drive-1', other_item: 'motor-1', status: 'source proposed', page: 0, place: '0/1', sure: 'medium', how: 'engineering:example' },
+      { kind: 'connection', subject: '<script>opaque</script>', value: 'unclassified', item: 'other-1', page: 0, place: '0/2', sure: 'low', how: 'engineering:example' },
+    ],
+  }] };
+  const { node, fake } = engineFor({ 'look:documents': ok(electrical) }, <Drawings />, { settings: { ...settings, refresh_ms: 60_000 } });
+  const { container } = render(node);
+  const doc = await screen.findByRole('region', { name: 'example.aml' });
+  expect(within(doc).getByText('drives')).toBeTruthy();
+  expect(within(doc).getByText(t.sourceItem('drive-1'))).toBeTruthy();
+  expect(within(doc).getByText(t.sourceItem('motor-1'))).toBeTruthy();
+  expect(within(doc).getByText(t.sourceStatus('source proposed'))).toBeTruthy();
+  expect(within(doc).getByText('<script>opaque</script>')).toBeTruthy();
+  expect(container.querySelector('script')).toBeNull();
+  expect(within(doc).getByText(t.unchanged)).toBeTruthy();
+  expect(fake.calls.some((c) => c.path === '/v1/context/review')).toBe(false);
+  expectAccessible(container);
+});

@@ -23,6 +23,7 @@ use sha2::{Digest as _, Sha256};
 
 /// The folders a document kind is put in, beside the configuration.
 const FOLDERS: &[(&str, Kind)] = &[
+    ("engineering", Kind::Engineering),
     ("drawings", Kind::Drawing),
     ("dexpi", Kind::Dexpi),
     ("datasheets", Kind::Datasheet),
@@ -139,7 +140,13 @@ struct Confined {
 }
 
 /// The document engine's confined readers: one registry for every untrusted parser.
-const CONFINED: [Confined; 2] = [
+const CONFINED: &[Confined] = &[
+    Confined {
+        task: kyubi_documents::engineering::CONFINED_TASK,
+        input: kyubi_documents::engineering::confined_input,
+        work: kyubi_documents::engineering::confined_read,
+        answer: kyubi_documents::engineering::confined_findings,
+    },
     Confined {
         task: kyubi_documents::workbook::CONFINED_TASK,
         input: kyubi_documents::workbook::confined_input,
@@ -156,11 +163,15 @@ const CONFINED: [Confined; 2] = [
 
 /// The confined reader a document needs: a register workbook, a PLC program; none otherwise.
 fn confined_for(kind: Kind, bytes: &[u8]) -> Option<&'static Confined> {
-    match kind {
-        Kind::Registers if kyubi_documents::workbook::is_workbook(bytes) => Some(&CONFINED[0]),
-        Kind::Plc => Some(&CONFINED[1]),
-        _ => None,
-    }
+    let task = match kind {
+        Kind::Engineering => kyubi_documents::engineering::CONFINED_TASK,
+        Kind::Registers if kyubi_documents::workbook::is_workbook(bytes) => {
+            kyubi_documents::workbook::CONFINED_TASK
+        }
+        Kind::Plc => kyubi_documents::plc::CONFINED_TASK,
+        _ => return None,
+    };
+    CONFINED.iter().find(|reader| reader.task == task)
 }
 
 /// Read one document: a workbook or a PLC program in a confined child of this program (no
@@ -771,10 +782,14 @@ impl DocumentSide {
                     continue;
                 };
                 match store.get_bounded(ring, &digest, settings.document_bytes) {
-                    Ok(bytes) => match kyubi_documents::filing::guess_kind(&name, &bytes) {
-                        Some(kind) => take(name, kind, bytes.to_vec()),
-                        None => refused.push((name, "no reader for this kind of file".to_owned())),
-                    },
+                    Ok(bytes) => {
+                        match kyubi_documents::filing::guess_kind_with(&name, &bytes, settings) {
+                            Some(kind) => take(name, kind, bytes.to_vec()),
+                            None => {
+                                refused.push((name, "no reader for this kind of file".to_owned()))
+                            }
+                        }
+                    }
                     Err(e) => refused.push((name, e.to_string())),
                 }
             }
@@ -805,7 +820,7 @@ impl DocumentSide {
         }
         let kind = match file.kind.as_deref() {
             Some(word) => Kind::parse(word).ok_or(api::Error::InvalidRequest)?,
-            None => kyubi_documents::filing::guess_kind(&file.name, content)
+            None => kyubi_documents::filing::guess_kind_with(&file.name, content, &self.settings)
                 .ok_or(api::Error::InvalidRequest)?,
         };
         let version = kyubi_documents::version(content);
@@ -1446,6 +1461,10 @@ impl DocumentSide {
 
     fn finding_view(f: &kyubi_documents::Finding) -> api::DocumentFindingView {
         api::DocumentFindingView {
+            item: f.item.clone(),
+            other_item: f.other_item.clone(),
+            status: f.status.clone(),
+            relationship: f.relationship.clone(),
             kind: f.kind.clone(),
             subject: f.subject.clone(),
             value: f.value.clone(),

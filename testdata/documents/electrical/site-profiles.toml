@@ -1,0 +1,29 @@
+# Synthetic site mappings for the generated fixture only; no vendor class library.
+[[profile]]
+source = "https://www.automationml.org/about-automationml/specifications/"
+label_confidence = "High"
+class_confidence = "Medium"
+connection_confidence = "High"
+classes = {"Fixture/Drive"="drive", "Fixture/Motor"="motor"}
+relationships = [{relationship="drives", reverse=false, first_interface="Fixture/PowerOut", second_interface="Fixture/PowerIn"}]
+[profile.graph]
+id = "caex-2.15"
+root = "CAEXFile"
+namespace = ""
+forbidden = ["script"]
+[profile.graph.root_attributes]
+SchemaVersion = "2.15"
+[profile.graph.objects]
+element = "InternalElement"
+id = {attribute="ID"}
+label = {attribute="Name"}
+class = {path=["RoleRequirements"], attribute="RefBaseRoleClassPath"}
+[profile.graph.interfaces]
+element = "ExternalInterface"
+name = {attribute="Name"}
+class = {attribute="RefBaseClassPath"}
+separator = ":"
+[profile.graph.connections]
+element = "InternalLink"
+first = {attribute="RefPartnerSideA"}
+second = {attribute="RefPartnerSideB"}

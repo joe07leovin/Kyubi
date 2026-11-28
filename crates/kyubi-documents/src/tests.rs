@@ -391,6 +391,7 @@ fn evidence_record(version: &str, n: u32) -> DocumentRecord {
     DocumentRecord::DocumentEvidence {
         version: version.into(),
         finding: Finding {
+            relationship: None,
             item: None,
             other_item: None,
             status: None,
@@ -487,7 +488,14 @@ fn evidence_source_fields_round_trip_and_older_records_read_without_them() {
     assert_eq!(finding.frame, None);
     assert_eq!(finding.position, None);
     let mut json = serde_json::to_value(&*finding).unwrap();
-    for key in ["frame", "position", "item", "other_item", "status"] {
+    for key in [
+        "frame",
+        "position",
+        "item",
+        "other_item",
+        "status",
+        "relationship",
+    ] {
         json.as_object_mut().unwrap().remove(key);
     }
     assert_eq!(serde_json::from_value::<Finding>(json).unwrap(), *finding);

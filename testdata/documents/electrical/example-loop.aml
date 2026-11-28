@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CAEXFile SchemaVersion="2.15" FileName="EXAMPLE-drive-loop.aml"><InstanceHierarchy Name="EXAMPLE">
+<InternalElement ID="drive-1" Name="D-1"><RoleRequirements RefBaseRoleClassPath="Fixture/Drive"/><ExternalInterface Name="out" RefBaseClassPath="Fixture/PowerOut"/></InternalElement>
+<InternalElement ID="motor-1" Name="M-1"><RoleRequirements RefBaseRoleClassPath="Fixture/Motor"/><ExternalInterface Name="in" RefBaseClassPath="Fixture/PowerIn"/></InternalElement>
+<InternalLink Name="wire-1" RefPartnerSideA="drive-1:out" RefPartnerSideB="motor-1:in"/>
+</InstanceHierarchy></CAEXFile>

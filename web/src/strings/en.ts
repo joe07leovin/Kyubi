@@ -38,7 +38,7 @@ function bytes(value: number): string {
 const plural = (n: number, singular: string, many: string) => `${count(n)} ${n === 1 ? singular : many}`;
 /** "a, b and c". */
 const andList = (items: readonly string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`);
-const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID', plc: 'PLC program' };
+const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID', plc: 'PLC program', engineering: 'Engineering export' };
 const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag', meaning: 'means', constant: 'constant', limit: 'limit', relationship: 'depends on' };
 const DOCUMENT_READERS: Readonly<Record<string, string>> = { dexpi: 'stated by the DEXPI model', rules: 'read from the text', ask: 'read by Ask, quote checked on the page', logbook: 'a dated logbook line', pid: 'a label on the drawing', annotation: 'a note a person added to the page' };
 /** Which evidence decided a proposed kind, by the engine's code. */
@@ -303,6 +303,8 @@ export const en = {
     kinds: DOCUMENT_KINDS,
     found: 'Found', why: 'Why', sure: 'Sure',
     findingKinds: FINDING_KINDS,
+    sourceItem: (id: string) => `Source ID: ${id}`,
+    sourceStatus: (status: string) => `Source status: ${status}`,
     readers: DOCUMENT_READERS,
     where: (page: number, place: string) => (page === 0 ? place : `page ${count(page)}, ${place}`),
     sureWords: SURE_WORDS,

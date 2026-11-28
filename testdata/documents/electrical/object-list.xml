@@ -1,0 +1,1 @@
+<Export xmlns="urn:fixture:electrical"><Device key="drive-1"><label>D-1</label><class>drive</class></Device><Device key="motor-1"><label>M-1</label><class>motor</class></Device><Link key="wire-1" from="drive-1" to="motor-1" kind="power"/></Export>

@@ -95,6 +95,7 @@ impl Out<'_> {
             ));
         }
         self.findings.push(Finding {
+            relationship: None,
             item: None,
             other_item: None,
             status: None,

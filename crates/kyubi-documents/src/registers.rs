@@ -292,6 +292,7 @@ pub fn read(text: &str, page: u32, how: &str, limit: usize) -> Result<Vec<Findin
         }
         let line_no = u32::try_from(i + 1).unwrap_or(u32::MAX);
         out.push(Finding {
+            relationship: None,
             item: None,
             other_item: None,
             status: None,

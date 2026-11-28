@@ -426,6 +426,11 @@ impl Ports {
         {
             for document in &documents.documents {
                 for f in &document.findings {
+                    // A source item is scoped to its document version, not a model asset.
+                    // An explicit binding is required before making a model claim about it.
+                    if f.item.is_some() {
+                        continue;
+                    }
                     let subject = Subject {
                         kind: SubjectKind::Asset,
                         id: f.subject.clone(),

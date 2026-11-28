@@ -3339,6 +3339,18 @@ pub struct AskDraftView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentFindingView {
+    /// Source identity within this document version; a label never identifies an asset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// Source identity at the other end of a connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_item: Option<String>,
+    /// The source's own status, independent of confidence or a person's decision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// Optional schema-pack relationship for a directed connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship: Option<String>,
     /// `machine`, `instrument`, `connection`, `on`, `type`, `range`, `alarm`, `unit`, `event`,
     /// `tag`.
     pub kind: String,

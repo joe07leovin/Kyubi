@@ -60,6 +60,7 @@ pub fn rules(pages: &[Page]) -> Vec<Finding> {
     let subject = subject(pages);
     let mut findings = Vec::new();
     let found = |kind: &str, value: String, page: u32, place: String| Finding {
+        relationship: None,
         item: None,
         other_item: None,
         status: None,
@@ -214,6 +215,7 @@ pub async fn ask(
         let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
         for (kind, value, quote) in asked.value {
             findings.push(Finding {
+                relationship: None,
                 item: None,
                 other_item: None,
                 status: None,

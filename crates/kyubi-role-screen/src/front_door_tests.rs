@@ -4996,6 +4996,9 @@ fn generated_plcopen(variables: usize) -> Vec<u8> {
 
 /// Upload `bytes` as a PLC export and wait until it is shown, or panic with what is said.
 fn upload_plc(door: &Ports, name: &str, bytes: &[u8]) -> String {
+    upload_document(door, name, bytes, Some("plc"))
+}
+fn upload_document(door: &Ports, name: &str, bytes: &[u8], kind: Option<&str>) -> String {
     use api::Uploads as _;
     use base64::Engine as _;
     run(async {
@@ -5003,7 +5006,7 @@ fn upload_plc(door: &Ports, name: &str, bytes: &[u8]) -> String {
             &person("engineer"),
             api::DocumentUpload {
                 name: name.into(),
-                kind: Some("plc".into()),
+                kind: kind.map(str::to_owned),
                 from: None,
                 content: base64::engine::general_purpose::STANDARD.encode(bytes),
             },
@@ -6036,3 +6039,62 @@ fn a_site_exception_becomes_a_site_rule_with_its_origin_and_the_standard_never_s
 
 #[path = "front_door_document_search_tests.rs"]
 mod document_search_tests;
+
+#[test]
+fn engineering_upload_is_auto_detected_sealed_once_and_rebuilt_without_label_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let mut settings = kyubi_documents::Settings::shipped().unwrap();
+    settings.engineering = Some(
+        toml::from_str(include_str!(
+            "../../../testdata/documents/electrical/site-profiles.toml"
+        ))
+        .unwrap(),
+    );
+    std::fs::write(
+        config.with_file_name("documents.toml"),
+        toml::to_string(&settings).unwrap(),
+    )
+    .unwrap();
+    // Identical labels remain two source items. No model binding may use this label.
+    let bytes = include_str!("../../../testdata/documents/electrical/example-loop.aml")
+        .replace("D-1", "EXAMPLE_SHARED_LABEL")
+        .replace("M-1", "EXAMPLE_SHARED_LABEL");
+    let expected = kyubi_documents::engineering::read(bytes.as_bytes(), &settings).unwrap();
+    let door = ports(&config);
+    let version = upload_document(&door, "example.aml", bytes.as_bytes(), None);
+    let kept = shown(&door, &version);
+    assert_eq!(kept.kind, "engineering");
+    assert_eq!(kept.findings.len(), expected.len());
+    let link = kept
+        .findings
+        .iter()
+        .find(|f| f.relationship.as_deref() == Some("drives"))
+        .unwrap();
+    assert_eq!(link.item.as_deref(), Some("drive-1"));
+    assert_eq!(link.other_item.as_deref(), Some("motor-1"));
+    assert!(kept.decision.is_none());
+    assert!(
+        door.why(&api::WhySubject {
+            kind: "asset".into(),
+            id: "EXAMPLE_SHARED_LABEL".into()
+        })
+        .unwrap()
+        .claims
+        .is_empty(),
+        "document labels never assert a model identity"
+    );
+    assert_eq!(
+        upload_document(&door, "example-again.aml", bytes.as_bytes(), None),
+        version
+    );
+    stop(door);
+    assert_eq!(evidence_in_log(&config, &version), expected.len());
+    let again = ports(&config);
+    let restored = shown(&again, &version);
+    assert_eq!(restored.findings, kept.findings);
+    assert!(restored.decision.is_none());
+    stop(again);
+    assert_eq!(evidence_in_log(&config, &version), expected.len());
+}

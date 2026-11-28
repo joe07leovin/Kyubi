@@ -344,3 +344,15 @@ describe('Ask setup and uploads in the engine contract', () => {
     expect(fake.calls[3]?.body).toEqual(contract.upload_request);
   });
 });
+
+
+it('retains optional engineering identities and refuses malformed typed metadata', () => {
+  const finding = { kind: 'connection', subject: 'same', value: 'same', page: 0, place: '0/1', sure: 'medium', how: 'engineering:example' };
+  const documents = (f: unknown) => ({ ...contract.documents, documents: contract.documents.documents.map((document) => ({ ...document, findings: [f] })) });
+  const typed = { ...finding, item: 'drive-1', other_item: 'motor-1', relationship: 'drives', status: 'source proposed' };
+  expect(d.decode(d.documentsView, documents(typed)).documents[0]?.findings[0]).toEqual(typed);
+  expect(d.decode(d.documentsView, documents(finding)).documents[0]?.findings[0]?.relationship).toBeUndefined();
+  for (const key of ['item', 'other_item', 'relationship', 'status']) {
+    expect(() => d.decode(d.documentsView, documents({ ...typed, [key]: 17 }))).toThrow(d.ShapeError);
+  }
+});

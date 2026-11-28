@@ -10,9 +10,11 @@
 
 pub mod annotation;
 pub mod answer;
+mod confined;
 pub mod datasheet;
 pub mod dexpi;
 pub mod drawing;
+pub mod engineering;
 pub mod filing;
 pub mod index;
 pub mod logbook;
@@ -36,6 +38,8 @@ pub use side::{Budget, Documents, Look, RegisterProposal};
 /// What kind of document it is, so the right reader takes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
+    /// A profiled engineering export with explicit identities and connectivity.
+    Engineering,
     /// DEXPI (Proteus) XML: equipment, instruments and connections.
     Dexpi,
     /// A graph drawing or companion SVG.
@@ -58,6 +62,7 @@ impl Kind {
     /// The word a kind is stored and shown as.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Engineering => "engineering",
             Self::Dexpi => "dexpi",
             Self::Drawing => "drawing",
             Self::Datasheet => "datasheet",
@@ -72,6 +77,7 @@ impl Kind {
     /// The kind a word names.
     pub fn parse(word: &str) -> Option<Self> {
         Some(match word {
+            "engineering" => Self::Engineering,
             "dexpi" => Self::Dexpi,
             "drawing" => Self::Drawing,
             "datasheet" => Self::Datasheet,
@@ -152,6 +158,10 @@ pub struct DrawingPosition {
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
 pub struct Finding {
+    /// Optional schema-pack link id for an explicitly directed connection.
+    /// None preserves untyped source connectivity and never implies a drive relation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship: Option<String>,
     /// Source element identifier within the document version.
     #[serde(default)]
     pub item: Option<String>,
@@ -320,8 +330,8 @@ fn bounds(dec: &mut Decoder<'_>) -> Result<[i64; 4], DecodeError> {
 }
 
 impl kyubi_core::RecordKind for DocumentRecord {
-    /// Version 2 adds the evidence count. Version 3 adds optional source IDs and evidence status. Version 4 adds drawing geometry.
-    const VERSION: u32 = 4;
+    /// Version 2 adds evidence count, 3 source identities/status, 4 geometry, 5 a typed link id.
+    const VERSION: u32 = 5;
     const NAMES: &'static [&'static str] = &[
         "DocumentKept",
         "DocumentEvidence",
@@ -396,6 +406,10 @@ impl kyubi_core::RecordKind for DocumentRecord {
                             enc.i64(v);
                         }
                     }
+                }
+                enc.u8(u8::from(finding.relationship.is_some()));
+                if let Some(relationship) = &finding.relationship {
+                    enc.text(relationship);
                 }
             }
             Self::DocumentDecision {
@@ -506,6 +520,11 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     } else {
                         None
                     },
+                    relationship: if kind_version >= 5 {
+                        source_field(dec, kind_version)?
+                    } else {
+                        None
+                    },
                 },
             },
             "RegisterDecision" => Self::RegisterDecision {
@@ -577,6 +596,17 @@ impl kyubi_core::RecordKind for DocumentRecord {
                 if finding.kind.is_empty() || finding.subject.is_empty() {
                     return Err("a finding names what it is and what it is about".into());
                 }
+                if finding.relationship.as_ref().is_some_and(|id| {
+                    finding.kind != "connection"
+                        || id.is_empty()
+                        || id.contains(':')
+                        || id.chars().any(char::is_control)
+                        || finding.item.as_deref().is_none_or(str::is_empty)
+                        || finding.other_item.as_deref().is_none_or(str::is_empty)
+                        || finding.item == finding.other_item
+                }) {
+                    return Err("a typed connection has a nonempty schema link id".into());
+                }
                 version
             }
             Self::DocumentDecision { version, by, .. } => {
@@ -630,6 +660,7 @@ pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refus
         return Err(refused("the document is larger than document_bytes"));
     }
     let (pages, findings) = match kind {
+        Kind::Engineering => (1, engineering::read(bytes, settings)?),
         Kind::Dexpi => (1, dexpi::read(bytes, settings)?),
         Kind::Drawing => drawing::read(bytes, settings)?,
         Kind::Datasheet => {

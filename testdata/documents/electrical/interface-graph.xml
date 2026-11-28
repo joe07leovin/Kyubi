@@ -1,0 +1,1 @@
+<Graph><Object Id="drive-1" Label="D-1" Class="drive" Status="reviewed in source"><Port Name="out" Role="power-out"/></Object><Object Id="motor-1" Label="M-1" Class="motor"><Port Name="in" Role="power-in"/></Object><Edge Id="wire-1" A="drive-1:out" B="motor-1:in" Kind="power" Status="explicit"/></Graph>

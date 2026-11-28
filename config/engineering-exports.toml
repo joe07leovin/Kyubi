@@ -1,0 +1,94 @@
+# AutomationML/CAEX file representations, implemented over the shared bounded XML mechanism.
+# Producer exports require the customer's own licensed application/module; no SDK/library is shipped.
+# Physical connections are not "drives" automatically. A reviewed site profile maps explicit source
+# class/interface evidence to a link id from the selected schema. Empty maps mean no semantic guesses.
+# Source: https://www.eplan.help/en-us/Infoportal/Content/Plattform/2026/Content/htm/plcgui_d_optionsaml.htm
+# Source: https://www.automationml.org/wp-content/uploads/2025/09/AR-Formal-Description-for-AutomationML.pdf
+
+[[profile]]
+source = "https://www.automationml.org/about-automationml/specifications/"
+label_confidence = "High"
+class_confidence = "Medium"
+connection_confidence = "High"
+classes = {}
+relationships = []
+[profile.graph]
+id = "caex-2.15"
+root = "CAEXFile"
+namespace = ""
+forbidden = ["script"]
+[profile.graph.root_attributes]
+SchemaVersion = "2.15"
+[profile.graph.objects]
+element = "InternalElement"
+id = {attribute="ID"}
+label = {attribute="Name"}
+class = {path=["RoleRequirements"], attribute="RefBaseRoleClassPath"}
+[profile.graph.interfaces]
+element = "ExternalInterface"
+name = {attribute="Name"}
+class = {attribute="RefBaseClassPath"}
+separator = ":"
+[profile.graph.connections]
+element = "InternalLink"
+first = {attribute="RefPartnerSideA"}
+second = {attribute="RefPartnerSideB"}
+
+[[profile]]
+source = "https://www.automationml.org/about-automationml/specifications/"
+label_confidence = "High"
+class_confidence = "Medium"
+connection_confidence = "High"
+classes = {}
+relationships = []
+[profile.graph]
+id = "caex-2.15-namespaced"
+root = "CAEXFile"
+namespace = "http://www.dke.de/CAEX"
+forbidden = ["script"]
+[profile.graph.root_attributes]
+SchemaVersion = "2.15"
+[profile.graph.objects]
+element = "InternalElement"
+id = {attribute="ID"}
+label = {attribute="Name"}
+class = {path=["RoleRequirements"], attribute="RefBaseRoleClassPath"}
+[profile.graph.interfaces]
+element = "ExternalInterface"
+name = {attribute="Name"}
+class = {attribute="RefBaseClassPath"}
+separator = ":"
+[profile.graph.connections]
+element = "InternalLink"
+first = {attribute="RefPartnerSideA"}
+second = {attribute="RefPartnerSideB"}
+
+[[profile]]
+source = "https://www.automationml.org/about-automationml/specifications/"
+label_confidence = "High"
+class_confidence = "Medium"
+connection_confidence = "High"
+classes = {}
+relationships = []
+[profile.graph]
+id = "caex-3.0"
+root = "CAEXFile"
+namespace = "http://www.dke.de/CAEX"
+forbidden = ["script"]
+[profile.graph.root_attributes]
+SchemaVersion = "3.0"
+[profile.graph.objects]
+element = "InternalElement"
+id = {attribute="ID"}
+label = {attribute="Name"}
+class = {path=["RoleRequirements"], attribute="RefBaseRoleClassPath"}
+[profile.graph.interfaces]
+element = "ExternalInterface"
+name = {attribute="Name"}
+class = {attribute="RefBaseClassPath"}
+separator = ":"
+id = {attribute="ID"}
+[profile.graph.connections]
+element = "InternalLink"
+first = {attribute="RefPartnerSideA"}
+second = {attribute="RefPartnerSideB"}

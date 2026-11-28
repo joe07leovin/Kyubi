@@ -21,6 +21,7 @@ pub fn read(pages: &[Page], settings: &Settings) -> Result<Vec<Finding>, Refused
                     continue;
                 }
                 findings.push(Finding {
+                    relationship: None,
                     item: None,
                     other_item: None,
                     status: None,

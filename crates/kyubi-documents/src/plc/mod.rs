@@ -362,6 +362,7 @@ impl Out<'_> {
             ));
         }
         self.findings.push(Finding {
+            relationship: None,
             item: None,
             other_item: None,
             status: None,
@@ -598,16 +599,7 @@ pub const CONFINED_TASK: &str = "read-plc-program";
 
 /// What the confined child is handed: the site's bounds, then the program's bytes.
 pub fn confined_input(settings: &Settings, bytes: &[u8]) -> Vec<u8> {
-    let bounds = serde_json::to_vec(settings).unwrap_or_default();
-    let mut out = Vec::with_capacity(4 + bounds.len() + bytes.len());
-    out.extend_from_slice(
-        &u32::try_from(bounds.len())
-            .unwrap_or(u32::MAX)
-            .to_be_bytes(),
-    );
-    out.extend_from_slice(&bounds);
-    out.extend_from_slice(bytes);
-    out
+    crate::confined::input(settings, bytes)
 }
 
 /// The confined child's work: read the program within the bounds it was handed; answer its
@@ -616,14 +608,8 @@ pub fn confined_input(settings: &Settings, bytes: &[u8]) -> Vec<u8> {
 /// # Errors
 /// The input is not [`confined_input`], or the program is refused (the reason).
 pub fn confined_read(input: &[u8]) -> Result<Vec<u8>, String> {
-    let len = input
-        .get(..4)
-        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
-        .ok_or("no bounds")?;
-    let end = 4usize.checked_add(len).ok_or("no bounds")?;
-    let settings: Settings =
-        serde_json::from_slice(input.get(4..end).ok_or("no bounds")?).map_err(|e| e.to_string())?;
-    let found = read("", input.get(end..).unwrap_or(&[]), &settings).map_err(|e| e.0)?;
+    let (settings, bytes) = crate::confined::request(input)?;
+    let found = read("", bytes, &settings).map_err(|e| e.0)?;
     let rows: Vec<(&str, &str, &str, u32, &str, &str, &str)> = found
         .iter()
         .map(|f| {
@@ -652,6 +638,7 @@ pub fn confined_findings(answer: &[u8]) -> Result<Vec<Finding>, Refused> {
     Ok(rows
         .into_iter()
         .map(|(kind, subject, value, page, place, sure, how)| Finding {
+            relationship: None,
             item: None,
             other_item: None,
             status: None,
