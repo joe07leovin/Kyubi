@@ -502,6 +502,25 @@
     },
     "resource": "model"
   },
+  "language_packs": {
+    "packs": [
+      {
+        "coverage": [
+          {
+            "accepted": 0,
+            "group": "equipment_class",
+            "proposed": 2,
+            "total": 3
+          }
+        ],
+        "language": "de",
+        "outputs": []
+      }
+    ]
+  },
+  "language_packs_query": {
+    "operation": "language_packs"
+  },
   "language_term": {
     "id": 20,
     "language": "de",

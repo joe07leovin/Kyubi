@@ -2416,6 +2416,12 @@ impl Ports {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),
             })),
+            Q::LanguagePacks {} => {
+                let prepared = self.prepared()?;
+                Ok(R::LanguagePacks(crate::language_table::packs(
+                    prepared.dictionary.as_ref(),
+                )))
+            }
             Q::LanguageTerms(query) => {
                 let prepared = self.prepared()?;
                 Ok(R::LanguageTerms(crate::language_table::page(

@@ -153,7 +153,41 @@ fn valid(value: &str) -> bool {
 fn fail(source: &str, sentence: &str, reason: &str) -> String {
     format!("{source}: \"{sentence}\": {reason}")
 }
+/// Wording coverage for one concept namespace in a selected language.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WordingCoverage {
+    /// Concepts registered in this namespace, including those without a wording.
+    pub total: usize,
+    /// Concepts with active wording in the exact language.
+    pub accepted: usize,
+    /// Concepts with a proposed wording awaiting a decision.
+    pub proposed: usize,
+}
+
 impl Dictionary {
+    /// Coverage for each exact tag, without rendering fallbacks or counting synonyms as terms.
+    pub fn language_coverage(&self) -> BTreeMap<&str, BTreeMap<ConceptGroup, WordingCoverage>> {
+        let mut totals = BTreeMap::<ConceptGroup, WordingCoverage>::new();
+        for (_, group, _) in self.concept_ids.after(None) {
+            totals.entry(group).or_default().total += 1;
+        }
+        self.wordings
+            .iter()
+            .map(|(tag, rows)| {
+                let mut groups = totals.clone();
+                for row in rows.values() {
+                    let coverage = groups.entry(row.group).or_default();
+                    if row.base {
+                        coverage.accepted += 1;
+                    } else {
+                        coverage.proposed += 1;
+                    }
+                }
+                (tag.as_str(), groups)
+            })
+            .collect()
+    }
+
     /// Base wording of a concept in the selected layers, when one was declared.
     pub fn base_wording(&self, id: NonZeroU32) -> Option<&Wording> {
         self.wordings
