@@ -453,3 +453,6 @@ Using the revised phone symbols and arrow spacing from 18cd6a51, then visually c
 
 ## PUSHED proof/ux-plant-phone-bc 932e0c7a — corrected phone samples B and C
 Queued four fresh 390×844 light/night captures using sample revision 18cd6a51. Typecheck and changed-file lint passed; Vitest found no related files. Visual inspection and final image handoff await the mini.
+
+## PUSHED samples B/C visual review — bfd068f8, mini retry 034a08a1
+Looked at all four phone captures from passing 932e0c7a. B shows complete symbols and clear ID-to-arrow separation in both themes; both images are filed. In C the return pipe crossed TK-1 and the two pump IDs crowded the lower symbol and diagram edge. Moved those three labels at phone width and queued fresh captures. COMPLETE awaits visual inspection of C.
