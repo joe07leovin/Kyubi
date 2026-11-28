@@ -10,6 +10,33 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod layered;
+
+/// How a group no source placed is arranged. A group a source placed always keeps the
+/// source's positions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Arrangement {
+    /// One row in the order given (what the SCADA packs drew first).
+    #[default]
+    Row,
+    /// Columns along the ties, with square-cornered ties that cross no thing.
+    Layered,
+}
+
+/// Arrange one group the way a setting asks.
+pub fn arrange_as<'a>(
+    arrangement: Arrangement,
+    things: &[Thing<'a>],
+    ties: &[Tie<'_>],
+    settings: Settings,
+) -> Result<Arranged<'a>, Error> {
+    if arrangement == Arrangement::Row || things.iter().any(|thing| thing.placed.is_some()) {
+        return arrange(things, ties, settings);
+    }
+    layered::arrange(things, ties, settings)
+}
+
 /// Why a group cannot be drawn.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -85,8 +112,8 @@ pub struct Node<'a> {
     pub y: i64,
 }
 
-/// How one tie runs, between the centres of its two things.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// How one tie runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Path {
     /// Which tie, by its place in the ties given.
     pub tie: usize,
@@ -102,6 +129,9 @@ pub struct Path {
     pub detour: bool,
     /// On a source's sheet: the tie turns a corner.
     pub elbow: bool,
+    /// Where the tie runs, corner by corner, from start to end, when the arrangement routes
+    /// it; empty when a renderer draws it between `x1, y1` and `x2, y2` itself.
+    pub points: Vec<[i64; 2]>,
 }
 
 /// What was decided for one group.
@@ -172,6 +202,7 @@ pub fn arrange<'a>(
             detour: frame.is_none()
                 && (end <= start || end.abs_diff(start) > settings.column.unsigned_abs()),
             elbow: frame.is_some() && start != end && start_y != end_y,
+            points: Vec::new(),
         });
     }
     Ok(Arranged {
