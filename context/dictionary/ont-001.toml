@@ -44,6 +44,8 @@
 # THE SOFTWARE.
 id = "ONT-001"
 representation_folder = "representations/ont-001"
+language_folder = "languages"
+base_language = "en"
 version = "0.2"
 sorts = ["reading", "setpoint", "state", "alarm"]
 sentences = [
@@ -92,7 +94,6 @@ min = 1
 [[equipment_classes]]
 name = "tank"
 description = "An open or closed container that holds a liquid or solid between process steps."
-synonyms = ["tk", "tnk"]
 id = 134
 
 [[equipment_classes]]
@@ -104,7 +105,6 @@ advisory.parent = "process-equipment"
 [[equipment_classes]]
 name = "reactor"
 description = "A vessel in which a chemical reaction takes place."
-synonyms = ["r", "rx", "rct"]
 id = 100
 
 [[equipment_classes]]
@@ -115,14 +115,12 @@ id = 40
 [[equipment_classes]]
 name = "centrifuge"
 description = "A machine that separates solids from liquid by spinning."
-synonyms = ["cf", "centrifugal device", "centrifuges"]
 id = 21
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "pump"
 description = "A machine that moves liquid through pipework."
-synonyms = ["p", "pu", "pmp"]
 id = 97
 advisory.parent = "process-equipment"
 advisory.can_have = ["ambient-humidity", "ambient-temperature", "axial-load-of-pump-rotor", "axial-rotor-position", "back-pressure", "bearing-temperature", "clearance-flow", "coolant-temperature", "density", "differential-pressure", "dynamic-viscosity", "electronic-temperature", "fluid-temperature", "housing-temperature", "hydraulic-efficiency", "inlet-pressure-of-the-installation", "installation-total-head", "kinematic-viscosity", "leakage-rate-of-flow", "level", "lubricating-oil-consumption", "lubricating-oil-pressure", "mass-flow-rate", "mean-velocity-at-throat", "mechanical-efficiency", "net-positive-inlet-pressure", "net-positive-suction-head", "number-of-starts", "outlet-pressure-of-the-installation", "overall-efficiency", "power-loss-due-to-internal-leakage", "process-pressure", "pump-efficiency", "pump-humidity", "pump-power-input", "pump-power-output", "pump-temperature", "pump-total-head", "radial-load-of-pump-rotor", "sound-energy", "sound-energy-level", "sound-power", "sound-power-level", "sound-pressure", "sound-pressure-level", "speed", "throughput", "total-head-at-inlet-area-of-the-installation", "total-head-at-outlet-area-of-the-installation", "volumetric-efficiency"]
@@ -130,7 +128,6 @@ advisory.can_have = ["ambient-humidity", "ambient-temperature", "axial-load-of-p
 [[equipment_classes]]
 name = "agitator"
 description = "A driven stirrer that mixes the contents of a tank or vessel."
-synonyms = ["ag", "agt"]
 id = 3
 advisory.parent = "process-equipment"
 advisory.parts = ["agitator-rotor"]
@@ -138,7 +135,6 @@ advisory.parts = ["agitator-rotor"]
 [[equipment_classes]]
 name = "valve"
 description = "A device that opens, closes or throttles a flow."
-synonyms = ["xv", "fv", "cv", "hv"]
 id = 144
 
 [[equipment_classes]]
@@ -149,21 +145,18 @@ id = 15
 [[equipment_classes]]
 name = "heat-exchanger"
 description = "A device that moves heat from one stream to another without mixing them."
-synonyms = ["hx", "exchanger", "heat exchanger"]
 id = 69
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "compressor"
 description = "A machine that raises the pressure of a gas."
-synonyms = ["k", "cp", "gas compressor"]
 id = 31
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "scrubber"
 description = "A device that removes gas or dust from an air stream with a liquid."
-synonyms = ["sc", "scr"]
 id = 113
 
 [[equipment_classes]]
@@ -311,7 +304,6 @@ id = 141
 [[equipment_classes]]
 name = "pressure-vessel"
 description = "PressureVessel"
-synonyms = ["pressure vessel", "pressurized vessel", "pressurized container", "pressure container"]
 id = 93
 advisory.parent = "vessel"
 
@@ -454,7 +446,6 @@ advisory.parent = "mixer"
 [[equipment_classes]]
 name = "centrifugal-pump"
 description = "CentrifugalPump"
-synonyms = ["centrifugal pump"]
 id = 20
 advisory.parent = "pump"
 
@@ -983,7 +974,6 @@ id = 131
 name = "level"
 semantic_role = "measure"
 description = "How full a tank or vessel is."
-synonyms = ["lvl"]
 isa_letter = "L"
 id = 182
 
@@ -991,7 +981,6 @@ id = 182
 name = "temperature"
 semantic_role = "measure"
 description = "How hot or cold the material or equipment is."
-synonyms = ["temp"]
 isa_letter = "T"
 id = 218
 
@@ -999,7 +988,6 @@ id = 218
 name = "pressure"
 semantic_role = "measure"
 description = "Force per area in a vessel or pipe."
-synonyms = ["press", "pres"]
 isa_letter = "P"
 id = 201
 
@@ -1014,7 +1002,6 @@ id = 172
 name = "speed"
 semantic_role = "measure"
 description = "How fast a machine turns or moves."
-synonyms = ["rpm"]
 isa_letter = "S"
 id = 216
 
@@ -1022,7 +1009,6 @@ id = 216
 name = "position"
 semantic_role = "measure"
 description = "Where a movable part is, such as how far a valve is open."
-synonyms = ["pos"]
 isa_letter = "Z"
 id = 198
 
@@ -1030,7 +1016,6 @@ id = 198
 name = "state"
 semantic_role = "state"
 description = "A discrete condition, such as on, off, open, closed or running."
-synonyms = ["running", "on", "off", "open", "closed", "status"]
 id = 217
 
 [[signal_properties]]
@@ -1050,7 +1035,6 @@ id = 197
 name = "conductivity"
 semantic_role = "measure"
 description = "How well a liquid carries electric current."
-synonyms = ["cond"]
 id = 161
 
 [[signal_properties]]
@@ -1082,21 +1066,18 @@ id = 163
 name = "voltage"
 semantic_role = "measure"
 description = "Electrical potential difference, such as a bus or supply voltage."
-synonyms = ["volt", "volts", "volt-age"]
 id = 225
 
 [[signal_properties]]
 name = "frequency"
 semantic_role = "measure"
 description = "How often something repeats per second, such as a supply or drive frequency."
-synonyms = ["freq"]
 id = 174
 
 [[signal_properties]]
 name = "duration"
 semantic_role = "measure"
 description = "A length of time, such as a run time or operating hours."
-synonyms = ["runtime", "run-time", "hours"]
 id = 166
 
 [[signal_properties]]

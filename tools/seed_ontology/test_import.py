@@ -62,6 +62,10 @@ class ImportTests(unittest.TestCase):
         tag = imp.POLICY["base_language"]
         language = tomllib.loads((imp.ROOT / f"context/dictionary/languages/{tag}.toml").read_text(encoding="utf8"))
         self.assertEqual((language["language"], language["dictionary"]), (tag, seed["id"]))
+        core = tomllib.loads((imp.ROOT / imp.PACK).read_text(encoding="utf8"))
+        self.assertEqual(core["base_language"], tag)
+        for group in ("equipment_classes", "signal_properties"):
+            self.assertFalse(any("synonyms" in row for row in core[group]))
         for group in ("equipment_classes", "signal_properties", "units"):
             entries = {row["id"]: row for row in language[group]}
             self.assertEqual(len(entries), len(language[group]))

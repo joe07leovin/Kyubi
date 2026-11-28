@@ -309,7 +309,7 @@ pub fn is_program(name: &str, bytes: &[u8]) -> bool {
 }
 
 /// The local name of an XML document's root element, when the text is XML.
-fn root_name(text: &str) -> Option<String> {
+pub(crate) fn root_name(text: &str) -> Option<String> {
     let mut rest = text.trim_start();
     loop {
         if let Some(after) = rest.strip_prefix("<?") {

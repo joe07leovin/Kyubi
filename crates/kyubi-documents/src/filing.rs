@@ -18,6 +18,21 @@ pub fn guess_kind(name: &str, bytes: &[u8]) -> Option<Kind> {
     if crate::plc::is_program(name, bytes) {
         return Some(Kind::Plc);
     }
+    if lower.ends_with(".drawio") {
+        return Some(Kind::Drawing);
+    }
+    if lower.ends_with(".svg") || lower.ends_with(".xml") {
+        let text = std::str::from_utf8(bytes)
+            .ok()?
+            .trim_start_matches('\u{feff}');
+        match crate::plc::root_name(text).as_deref() {
+            Some("svg") if text.contains("http://www.w3.org/2000/svg") => {
+                return Some(Kind::Drawing);
+            }
+            Some("mxfile" | "mxGraphModel") => return Some(Kind::Drawing),
+            _ => {}
+        }
+    }
     if lower.ends_with(".xml") || head.windows(5).any(|w| w == b"<?xml") {
         return Some(Kind::Dexpi);
     }

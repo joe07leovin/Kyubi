@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    /// Optional site drawing profile. Older sites use the shipped profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawing: Option<crate::drawing::Profile>,
     /// Concurrent passage searches, admitted before queuing CPU work; service restart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub searches: Option<std::num::NonZeroUsize>,

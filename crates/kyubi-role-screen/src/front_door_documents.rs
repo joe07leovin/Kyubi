@@ -22,7 +22,8 @@ use kyubi_wal::{BatchPolicy, Batcher, LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
 
 /// The folders a document kind is put in, beside the configuration.
-const FOLDERS: [(&str, Kind); 7] = [
+const FOLDERS: &[(&str, Kind)] = &[
+    ("drawings", Kind::Drawing),
     ("dexpi", Kind::Dexpi),
     ("datasheets", Kind::Datasheet),
     ("logbooks", Kind::Logbook),
