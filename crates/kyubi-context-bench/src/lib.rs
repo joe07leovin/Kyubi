@@ -15,7 +15,8 @@ mod source_files;
 pub use generate::{generate, generate_role};
 pub use source_files::files_baseline;
 
-/// Checked-in benchmark inputs, independent of the current working directory.
+/// Checked-in inputs for the development fixture suites, independent of their working directory.
+/// The executable requires an explicit `--root` and never calls this fixture helper.
 pub fn default_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/bench")
 }

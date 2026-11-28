@@ -63,7 +63,7 @@ to the real mapping suggester, with no PLC, broker or network:
 ```powershell
 foreach ($case in 'setpoint', 'reading', 'unsure') {
   Write-Output $case
-  .\target\debug\kyubi-context-bench.exe score --set "testdata/dictionary/$case" |
+  .\target\debug\kyubi-context-bench.exe --root context/bench score --set "testdata/dictionary/$case" |
     Select-String '^field:(quantity|signal_sort)\s'
 }
 ```

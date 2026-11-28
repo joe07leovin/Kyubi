@@ -1,0 +1,1001 @@
+# Coupling ratchets: source data supplies names; exceptions identify exact existing places.
+# New occurrences, new places and exception/count increases fail. Reasons are review evidence.
+[discovery]
+package_cards = ["connectors/*/card.toml"]
+package_prefixes = ["native-", "kyubi-"]
+package_suffixes = ["-read", "-write", "-names", "-scan", "-in", "-out"]
+seed_sources = ["ontology/sources.json"]
+format_packs = ["generate/packs/*/pack.toml"]
+format_profiles = ["config/plc-profiles.toml", "config/scada-profiles.toml"]
+schema_packs = ["context/schema/*.toml"]
+discriminators = ["kind", "how", "sure"]
+comparison_methods = ["eq", "ne", "eq_ignore_ascii_case"]
+
+# Neutral mechanisms and presentation words are not vendor/standard identities. These
+# exclusions cannot grow with an exception edit; the Git-backed ratchet checks them too.
+[mechanisms]
+http = "Shared transport family, not one vendor."
+sql = "Shared query family, not one database product."
+json = "Shared serialization mechanism."
+xml = "Shared parsing mechanism."
+rest = "Shared request family."
+plc = "A class of source, not a PLC brand."
+server = "Presentation role in package titles."
+device = "Presentation role in package titles."
+in = "Package direction."
+out = "Package direction."
+and = "Presentation conjunction."
+to = "Presentation conjunction."
+b = "Version suffix in a package title; the complete protocol name is also discovered."
+opc = "Incomplete title fragment; complete package identities are discovered."
+ua = "Incomplete title fragment; complete package identities are discovered."
+da = "Incomplete title fragment; complete package identities are discovered."
+iec = "Incomplete standard-number prefix; complete package identities are discovered."
+fetch = "Presentation verb, not an adapter identity."
+check = "Presentation verb, not an adapter identity."
+virus = "Presentation capability, not a product name."
+business = "Source family, not one business product."
+system = "Presentation noun, not an adapter identity."
+notifications = "Presentation capability, not a product name."
+write = "Execution capability."
+suggestions = "Presentation capability."
+kyubi = "The host product, not an attached vendor."
+plant = "Generic generator domain."
+data = "Generic generator domain."
+site = "Generic generator domain."
+tag = "Generic generator domain."
+common = "Shared schema scaffolding."
+structured = "Generic language-family adjective."
+text = "Generic language-family noun."
+
+database = "A neutral storage capability in package presentation, not a product."
+notify = "A neutral scheduler primitive and execution capability."
+mapping = "The host's generic mapping representation."
+format = "The host's generic representation-selection type."
+
+# [[vocabulary]] and [[kinds]] below are populated only after reading the reported sites.
+
+[[vocabulary]]
+path = "crates/kyubi-clr/src/influx_line.rs"
+owner = "<module>"
+value = "influx:string:influx-line"
+count = 1
+reason = "Verified existing line-protocol normalization module and immutable emitted format ID, currently exported by the shared conversion library. Separate ownership is pending; preserve callers."
+
+[[vocabulary]]
+path = "crates/kyubi-clr/src/lib.rs"
+owner = "<module>"
+value = "influx:ident:influx_line"
+count = 1
+reason = "Verified existing line-protocol normalization module and immutable emitted format ID, currently exported by the shared conversion library. Separate ownership is pending; preserve callers."
+
+[[vocabulary]]
+path = "crates/kyubi-context/src/mapping_review.rs"
+owner = "matches"
+value = "haystack:ident:haystack"
+count = 2
+reason = "Verified lexical homonym: haystack is a local text-search iterator or byte slice, not the seed standard. Exact existing symbol only; no refactor requested."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/dexpi.rs"
+owner = "finding"
+value = "dexpi:string:dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/dexpi.rs"
+owner = "read"
+value = "dexpi:string:a DEXPI file is UTF-8 XML"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/dexpi.rs"
+owner = "read"
+value = "dexpi:string:a DEXPI file's root is PlantModel"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/dexpi.rs"
+owner = "read"
+value = "dexpi:string:not a readable DEXPI file: {e:?}"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/filing.rs"
+owner = "guess_kind"
+value = "dexpi:ident:Dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/filing.rs"
+owner = "proposed"
+value = "dexpi:ident:Dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/index.rs"
+owner = "passages"
+value = "dexpi:ident:Dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/lib.rs"
+owner = "<module>"
+value = "dexpi:ident:Dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/lib.rs"
+owner = "<module>"
+value = "dexpi:ident:dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/lib.rs"
+owner = "as_str"
+value = "dexpi:ident:Dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/lib.rs"
+owner = "as_str"
+value = "dexpi:string:dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/lib.rs"
+owner = "parse"
+value = "dexpi:ident:Dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/lib.rs"
+owner = "parse"
+value = "dexpi:string:dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/lib.rs"
+owner = "read"
+value = "dexpi:ident:Dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/lib.rs"
+owner = "read"
+value = "dexpi:ident:dexpi"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/pdf.rs"
+owner = "<module>"
+value = "haystack:ident:haystack"
+count = 1
+reason = "Verified lexical homonym: haystack is a local text-search iterator or byte slice, not the seed standard. Exact existing symbol only; no refactor requested."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/pdf.rs"
+owner = "find"
+value = "haystack:ident:haystack"
+count = 1
+reason = "Verified lexical homonym: haystack is a local text-search iterator or byte slice, not the seed standard. Exact existing symbol only; no refactor requested."
+
+[[vocabulary]]
+path = "crates/kyubi-documents/src/plc/mod.rs"
+owner = "confirmed_by_hmi"
+value = "svghmi:string:plc:svghmi"
+count = 2
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[vocabulary]]
+path = "crates/kyubi-generator/src/representation.rs"
+owner = "project"
+value = "perspective:string:invalid Perspective style class"
+count = 1
+reason = "Verified format-specific wording in an otherwise generic style-validation error; no format parsing or dispatch here. Replace with neutral wording in a separate small reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-presentation/src/arrow.rs"
+owner = "default"
+value = "parquet:string:../../../config/parquet-columns.toml"
+count = 1
+reason = "Verified existing export command/adapter wiring or column-layout resource, retained for CLI/data compatibility. This is an exact current composition point, not a permission for new format logic."
+
+[[vocabulary]]
+path = "crates/kyubi-role-exports/src/lib.rs"
+owner = "<module>"
+value = "parquet:ident:ExportParquet"
+count = 1
+reason = "Verified existing export command/adapter wiring or column-layout resource, retained for CLI/data compatibility. This is an exact current composition point, not a permission for new format logic."
+
+[[vocabulary]]
+path = "crates/kyubi-role-exports/src/lib.rs"
+owner = "<module>"
+value = "parquet:ident:parquet_export"
+count = 1
+reason = "Verified existing export command/adapter wiring or column-layout resource, retained for CLI/data compatibility. This is an exact current composition point, not a permission for new format logic."
+
+[[vocabulary]]
+path = "crates/kyubi-role-exports/src/lib.rs"
+owner = "run"
+value = "parquet:ident:ExportParquet"
+count = 1
+reason = "Verified existing export command/adapter wiring or column-layout resource, retained for CLI/data compatibility. This is an exact current composition point, not a permission for new format logic."
+
+[[vocabulary]]
+path = "crates/kyubi-role-exports/src/lib.rs"
+owner = "run"
+value = "parquet:ident:parquet_export"
+count = 1
+reason = "Verified existing export command/adapter wiring or column-layout resource, retained for CLI/data compatibility. This is an exact current composition point, not a permission for new format logic."
+
+[[vocabulary]]
+path = "crates/kyubi-role-exports/src/parquet_export.rs"
+owner = "export"
+value = "parquet:ident:kyubi_parquet"
+count = 2
+reason = "Verified existing export command/adapter wiring or column-layout resource, retained for CLI/data compatibility. This is an exact current composition point, not a permission for new format logic."
+
+[[vocabulary]]
+path = "crates/kyubi-role-exports/src/parquet_export.rs"
+owner = "export"
+value = "parquet:string:Parquet destination already exists: {}"
+count = 1
+reason = "Verified existing export command/adapter wiring or column-layout resource, retained for CLI/data compatibility. This is an exact current composition point, not a permission for new format logic."
+
+[[vocabulary]]
+path = "crates/kyubi-role-exports/src/parquet_export.rs"
+owner = "export"
+value = "parquet:string:With the same site configuration and state directory, run: kyubi keys open-file ENVELOPE NEW.parquet --purpose export"
+count = 1
+reason = "Verified existing export command/adapter wiring or column-layout resource, retained for CLI/data compatibility. This is an exact current composition point, not a permission for new format logic."
+
+[[vocabulary]]
+path = "crates/kyubi-role-exports/src/parquet_export.rs"
+owner = "export"
+value = "parquet:string:Wrote a Kyubi encrypted envelope to {}. Use the site keys to create a readable Parquet copy:"
+count = 1
+reason = "Verified existing export command/adapter wiring or column-layout resource, retained for CLI/data compatibility. This is an exact current composition point, not a permission for new format logic."
+
+[[vocabulary]]
+path = "crates/kyubi-role-exports/src/parquet_export.rs"
+owner = "export"
+value = "parquet:string:parquet-columns.toml"
+count = 1
+reason = "Verified existing export command/adapter wiring or column-layout resource, retained for CLI/data compatibility. This is an exact current composition point, not a permission for new format logic."
+
+[[vocabulary]]
+path = "crates/kyubi-role-generate/src/drawing_positions.rs"
+owner = "project"
+value = "dexpi:ident:Dexpi"
+count = 1
+reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+
+[[vocabulary]]
+path = "crates/kyubi-role-screen/src/front_door_documents.rs"
+owner = "<module>"
+value = "dexpi:ident:Dexpi"
+count = 1
+reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+
+[[vocabulary]]
+path = "crates/kyubi-role-screen/src/front_door_documents.rs"
+owner = "<module>"
+value = "dexpi:string:dexpi"
+count = 1
+reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+
+[[vocabulary]]
+path = "crates/kyubi-role-screen/src/front_door_documents.rs"
+owner = "file"
+value = "dexpi:ident:Dexpi"
+count = 1
+reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+
+[[vocabulary]]
+path = "crates/kyubi-sink-process/src/preview.rs"
+owner = "<module>"
+value = "influx:ident:influx"
+count = 1
+reason = "Verified existing concrete-format preview entry point in the shared delivery host. A neutral capability replaces this entry point in the smallest-crate reduction; no new call site."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/context_layout.rs"
+owner = "<module>"
+value = "influx:ident:influx"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "<module>"
+value = "influx:ident:Influx"
+count = 2
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "<module>"
+value = "influx:ident:influx"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "<module>"
+value = "influx:ident:influx_lines"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "<module>"
+value = "influx:ident:influx_name"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "<module>"
+value = "influx:ident:validate_influx"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "influx_lines"
+value = "influx:ident:influx"
+count = 6
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "influx_lines"
+value = "influx:ident:influx_name"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "influx_lines"
+value = "influx:ident:validate_influx"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "influx_lines"
+value = "influx:string:Influx needs identity tags and at least one field"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "parse"
+value = "influx:ident:influx"
+count = 5
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "parse"
+value = "influx:ident:influx_name"
+count = 2
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "parse"
+value = "influx:ident:influx_names"
+count = 2
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "parse"
+value = "influx:string:Influx timestamp must select recorded clocks"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "parse"
+value = "influx:string:duplicate Influx name"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "parse"
+value = "influx:string:invalid Influx identifier"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "parse"
+value = "influx:string:invalid Influx name"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "validate_influx"
+value = "influx:string:Influx evidence reference must be tags"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "validate_influx"
+value = "influx:string:Influx needs a readable field"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/layout.rs"
+owner = "validate_influx"
+value = "influx:string:Influx needs an unconditional non-null field, including for gap records"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[vocabulary]]
+path = "crates/kyubi-sql-sink/src/mapped.rs"
+owner = "reshape"
+value = "influx:ident:influx_name"
+count = 1
+reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
+
+[[kinds]]
+path = "crates/kyubi-base/src/inspect.rs"
+owner = "page"
+value = "businessobservation"
+count = 1
+reason = "Verified existing record-kind inspection filter for business observation pages. Preserve supported command/filter behavior until shared record-kind dispatch replaces the literal."
+
+[[kinds]]
+path = "crates/kyubi-context/src/context_mapping.rs"
+owner = "check"
+value = "Number"
+count = 2
+reason = "Verified legacy schema column-kind validation/decoding. Replace word dispatch with the declared typed schema contract; existing packs and cells must remain readable."
+
+[[kinds]]
+path = "crates/kyubi-context/src/mapping_schema.rs"
+owner = "try_from"
+value = "Enum"
+count = 1
+reason = "Verified legacy schema column-kind validation/decoding. Replace word dispatch with the declared typed schema contract; existing packs and cells must remain readable."
+
+[[kinds]]
+path = "crates/kyubi-context/src/mapping_schema.rs"
+owner = "try_from"
+value = "Number"
+count = 1
+reason = "Verified legacy schema column-kind validation/decoding. Replace word dispatch with the declared typed schema contract; existing packs and cells must remain readable."
+
+[[kinds]]
+path = "crates/kyubi-context/src/mapping_schema.rs"
+owner = "try_from"
+value = "Text"
+count = 1
+reason = "Verified legacy schema column-kind validation/decoding. Replace word dispatch with the declared typed schema contract; existing packs and cells must remain readable."
+
+[[kinds]]
+path = "crates/kyubi-context/src/schema_pack.rs"
+owner = "new"
+value = "answer"
+count = 1
+reason = "Verified legacy schema column-kind validation/decoding. Replace word dispatch with the declared typed schema contract; existing packs and cells must remain readable."
+
+[[kinds]]
+path = "crates/kyubi-context/src/schema_pack.rs"
+owner = "new"
+value = "cell"
+count = 1
+reason = "Verified legacy schema column-kind validation/decoding. Replace word dispatch with the declared typed schema contract; existing packs and cells must remain readable."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/filing.rs"
+owner = "confirmed_item_owners"
+value = "instrument"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/filing.rs"
+owner = "confirmed_item_owners"
+value = "machine"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/filing.rs"
+owner = "drawing_positions"
+value = "instrument"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/filing.rs"
+owner = "drawing_positions"
+value = "machine"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/filing.rs"
+owner = "positions"
+value = "position"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/filing.rs"
+owner = "proposed"
+value = "instrument"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/filing.rs"
+owner = "proposed"
+value = "machine"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/plc/mod.rs"
+owner = "confined_findings"
+value = "high"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/plc/mod.rs"
+owner = "confined_findings"
+value = "medium"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/plc/mod.rs"
+owner = "confirmed_by_hmi"
+value = "meaning"
+count = 3
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/plc/mod.rs"
+owner = "confirmed_by_hmi"
+value = "plc:svghmi"
+count = 2
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/plc/mod.rs"
+owner = "confirmed_by_hmi"
+value = "tag"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/program_file.rs"
+owner = "machines"
+value = "machine"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/registers.rs"
+owner = "proposed_pack"
+value = "register"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-documents/src/side.rs"
+owner = "register_proposals"
+value = "register"
+count = 1
+reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+
+[[kinds]]
+path = "crates/kyubi-ingest-json/src/lib.rs"
+owner = "decode"
+value = "bytes"
+count = 1
+reason = "Verified existing JSON representation discriminator at the declared ingress/description boundary, not plant vocabulary. Replace with the owner contract while preserving validation and wire data."
+
+[[kinds]]
+path = "crates/kyubi-ingest-json/src/lib.rs"
+owner = "decode"
+value = "json"
+count = 1
+reason = "Verified existing JSON representation discriminator at the declared ingress/description boundary, not plant vocabulary. Replace with the owner contract while preserving validation and wire data."
+
+[[kinds]]
+path = "crates/kyubi-mapping-xlsx/src/lib.rs"
+owner = "write_equipment_summary"
+value = "cell"
+count = 1
+reason = "Verified workbook summary column descriptor dispatch. It belongs to the declared summary/schema contract; retain existing workbook output until typed dispatch replaces literals."
+
+[[kinds]]
+path = "crates/kyubi-mapping-xlsx/src/lib.rs"
+owner = "write_equipment_summary"
+value = "check"
+count = 1
+reason = "Verified workbook summary column descriptor dispatch. It belongs to the declared summary/schema contract; retain existing workbook output until typed dispatch replaces literals."
+
+[[kinds]]
+path = "crates/kyubi-mapping-xlsx/src/lib.rs"
+owner = "write_equipment_summary"
+value = "confidence"
+count = 1
+reason = "Verified workbook summary column descriptor dispatch. It belongs to the declared summary/schema contract; retain existing workbook output until typed dispatch replaces literals."
+
+[[kinds]]
+path = "crates/kyubi-mapping-xlsx/src/lib.rs"
+owner = "write_equipment_summary"
+value = "count"
+count = 1
+reason = "Verified workbook summary column descriptor dispatch. It belongs to the declared summary/schema contract; retain existing workbook output until typed dispatch replaces literals."
+
+[[kinds]]
+path = "crates/kyubi-mapping-xlsx/src/lib.rs"
+owner = "write_equipment_summary"
+value = "device"
+count = 1
+reason = "Verified workbook summary column descriptor dispatch. It belongs to the declared summary/schema contract; retain existing workbook output until typed dispatch replaces literals."
+
+[[kinds]]
+path = "crates/kyubi-opcua-common/src/lib.rs"
+owner = "parse_identifier"
+value = "b"
+count = 2
+reason = "Verified immutable NodeId representation discriminator in its own protocol parser. These letters are format facts, not configurable vocabulary; keep exact compatibility until typed decoding replaces the comparisons."
+
+[[kinds]]
+path = "crates/kyubi-opcua-common/src/lib.rs"
+owner = "parse_identifier"
+value = "g"
+count = 2
+reason = "Verified immutable NodeId representation discriminator in its own protocol parser. These letters are format facts, not configurable vocabulary; keep exact compatibility until typed decoding replaces the comparisons."
+
+[[kinds]]
+path = "crates/kyubi-opcua-common/src/lib.rs"
+owner = "parse_identifier"
+value = "i"
+count = 1
+reason = "Verified immutable NodeId representation discriminator in its own protocol parser. These letters are format facts, not configurable vocabulary; keep exact compatibility until typed decoding replaces the comparisons."
+
+[[kinds]]
+path = "crates/kyubi-opcua-common/src/lib.rs"
+owner = "parse_identifier"
+value = "s"
+count = 1
+reason = "Verified immutable NodeId representation discriminator in its own protocol parser. These letters are format facts, not configurable vocabulary; keep exact compatibility until typed decoding replaces the comparisons."
+
+[[kinds]]
+path = "crates/kyubi-output-mapping/src/describe.rs"
+owner = "from_json_schema"
+value = "object"
+count = 1
+reason = "Verified existing JSON representation discriminator at the declared ingress/description boundary, not plant vocabulary. Replace with the owner contract while preserving validation and wire data."
+
+[[kinds]]
+path = "crates/kyubi-role-generate/src/drawing_positions.rs"
+owner = "points"
+value = "frame"
+count = 1
+reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+
+[[kinds]]
+path = "crates/kyubi-role-screen/src/front_door_documents.rs"
+owner = "kinds_said"
+value = "machine"
+count = 1
+reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+
+[[kinds]]
+path = "crates/kyubi-role-screen/src/front_door_documents.rs"
+owner = "kinds_said"
+value = "type"
+count = 1
+reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+
+[[kinds]]
+path = "crates/kyubi-role-screen/src/front_door_hub.rs"
+owner = "from_finding"
+value = "connection"
+count = 1
+reason = "Verified existing document evidence to typed hub claim conversion in composition. Preserve standing/source semantics while replacing literal kind dispatch through the shared contract."
+
+[[kinds]]
+path = "crates/kyubi-role-screen/src/front_door_hub.rs"
+owner = "from_finding"
+value = "instrument"
+count = 1
+reason = "Verified existing document evidence to typed hub claim conversion in composition. Preserve standing/source semantics while replacing literal kind dispatch through the shared contract."
+
+[[kinds]]
+path = "crates/kyubi-role-screen/src/front_door_hub.rs"
+owner = "from_finding"
+value = "machine"
+count = 1
+reason = "Verified existing document evidence to typed hub claim conversion in composition. Preserve standing/source semantics while replacing literal kind dispatch through the shared contract."
+
+[[kinds]]
+path = "crates/kyubi-role-screen/src/front_door_hub.rs"
+owner = "from_finding"
+value = "on"
+count = 1
+reason = "Verified existing document evidence to typed hub claim conversion in composition. Preserve standing/source semantics while replacing literal kind dispatch through the shared contract."
+
+[[kinds]]
+path = "crates/kyubi-role-screen/src/front_door_hub.rs"
+owner = "from_finding"
+value = "type"
+count = 1
+reason = "Verified existing document evidence to typed hub claim conversion in composition. Preserve standing/source semantics while replacing literal kind dispatch through the shared contract."
+
+[[kinds]]
+path = "crates/kyubi-role-screen/src/front_door_hub.rs"
+owner = "from_finding"
+value = "unit"
+count = 1
+reason = "Verified existing document evidence to typed hub claim conversion in composition. Preserve standing/source semantics while replacing literal kind dispatch through the shared contract."
+
+[[kinds]]
+path = "crates/kyubi-role-screen/src/front_door_hub.rs"
+owner = "why"
+value = "asset"
+count = 1
+reason = "Verified existing document evidence to typed hub claim conversion in composition. Preserve standing/source semantics while replacing literal kind dispatch through the shared contract."
+
+[[kinds]]
+path = "crates/kyubi-role-screen/src/front_door_hub.rs"
+owner = "why"
+value = "tag"
+count = 1
+reason = "Verified existing document evidence to typed hub claim conversion in composition. Preserve standing/source semantics while replacing literal kind dispatch through the shared contract."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "ActionRequest"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "ActionRetraction"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "BindingDefinition"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "BudgetSummary"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "IncidentEvent"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RuleCheckpoint"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RuleDecision"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RuleDefinition"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RuleHealth"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RuleOffer"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RuleProposal"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RuleResult"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RuleRunState"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RuleSkip"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RuleTests"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "RulesPackRevision"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "SettingsRevision"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-contract/src/rules.rs"
+owner = "decode"
+value = "Tick"
+count = 1
+reason = "Verified immutable sealed-record ABI tag dispatch inside its owning decoder, not model vocabulary. Retained format compatibility; new record types must use the declared record-kind mechanism."
+
+[[kinds]]
+path = "crates/kyubi-rules-engine/src/runtime.rs"
+owner = "incident"
+value = "event"
+count = 2
+reason = "Verified result_kind value/event dispatch in existing rule execution. Replace with the result contract type without changing incident timing, retained results or replay."
+
+[[kinds]]
+path = "crates/kyubi-rules-engine/src/runtime.rs"
+owner = "incident"
+value = "value"
+count = 1
+reason = "Verified result_kind value/event dispatch in existing rule execution. Replace with the result contract type without changing incident timing, retained results or replay."
+
+[[kinds]]
+path = "crates/kyubi-rules-engine/src/runtime.rs"
+owner = "incident_due"
+value = "event"
+count = 1
+reason = "Verified result_kind value/event dispatch in existing rule execution. Replace with the result contract type without changing incident timing, retained results or replay."
+
+[[kinds]]
+path = "crates/kyubi-rules-engine/src/runtime.rs"
+owner = "incident_due"
+value = "value"
+count = 1
+reason = "Verified result_kind value/event dispatch in existing rule execution. Replace with the result contract type without changing incident timing, retained results or replay."
+
+[[kinds]]
+path = "crates/kyubi-rules-engine/src/runtime.rs"
+owner = "outcome"
+value = "value"
+count = 1
+reason = "Verified result_kind value/event dispatch in existing rule execution. Replace with the result contract type without changing incident timing, retained results or replay."
+
+[[kinds]]
+path = "crates/kyubi-rules-lang/src/canonical.rs"
+owner = "integers"
+value = "integer"
+count = 1
+reason = "Verified JSON schema type validation, a fixed external schema representation rather than plant naming. A typed schema discriminator can remove this literal without weakening validation."
+
+[[kinds]]
+path = "crates/kyubi-rules-lang/src/canonical.rs"
+owner = "selected"
+value = "object"
+count = 1
+reason = "Verified JSON schema type validation, a fixed external schema representation rather than plant naming. A typed schema discriminator can remove this literal without weakening validation."
+
+[[kinds]]
+path = "crates/kyubi-rules-lang/src/canonical.rs"
+owner = "selected"
+value = "string"
+count = 1
+reason = "Verified JSON schema type validation, a fixed external schema representation rather than plant naming. A typed schema discriminator can remove this literal without weakening validation."
+
+[[kinds]]
+path = "crates/native-graphql/src/lib.rs"
+owner = "receive"
+value = "complete"
+count = 1
+reason = "Verified fixed inbound wire-message discriminator inside the owning installed protocol package. These are protocol facts, not site kinds; retain exact wire compatibility."
+
+[[kinds]]
+path = "crates/native-graphql/src/lib.rs"
+owner = "receive"
+value = "next"
+count = 1
+reason = "Verified fixed inbound wire-message discriminator inside the owning installed protocol package. These are protocol facts, not site kinds; retain exact wire compatibility."
+
+[[kinds]]
+path = "crates/native-mqtt-in/src/recording.rs"
+owner = "shape"
+value = "DBIRTH"
+count = 2
+reason = "Verified fixed inbound wire-message discriminator inside the owning installed protocol package. These are protocol facts, not site kinds; retain exact wire compatibility."
+
+[[kinds]]
+path = "crates/native-mqtt-in/src/recording.rs"
+owner = "shape"
+value = "DDEATH"
+count = 2
+reason = "Verified fixed inbound wire-message discriminator inside the owning installed protocol package. These are protocol facts, not site kinds; retain exact wire compatibility."
+
+[[kinds]]
+path = "crates/native-mqtt-in/src/recording.rs"
+owner = "shape"
+value = "NBIRTH"
+count = 1
+reason = "Verified fixed inbound wire-message discriminator inside the owning installed protocol package. These are protocol facts, not site kinds; retain exact wire compatibility."
+
+[[kinds]]
+path = "crates/native-mqtt-in/src/recording.rs"
+owner = "shape"
+value = "NDATA"
+count = 1
+reason = "Verified fixed inbound wire-message discriminator inside the owning installed protocol package. These are protocol facts, not site kinds; retain exact wire compatibility."

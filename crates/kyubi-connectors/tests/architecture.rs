@@ -3338,3 +3338,29 @@ fn the_generic_http_family_names_no_vendor_profile() {
         "vendor names in generic HTTP code: {found:#?}"
     );
 }
+
+// The source-coupling ratchets share one read-only checker and reasoned data baseline.
+fn check_source_coupling(rule: &str) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let python = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap_or_else(|| "python3".into());
+    let result = std::process::Command::new(python)
+        .arg(root.join("tools/coupling.py"))
+        .arg(rule)
+        .current_dir(&root)
+        .output()
+        .expect("source coupling checks require the configured Python 3.11+ interpreter");
+    assert!(
+        result.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+#[test]
+fn generic_code_names_no_new_package_standard_vendor_or_format() {
+    check_source_coupling("vocabulary");
+}
+#[test]
+fn production_code_compares_no_new_kind_how_or_sure_to_a_word() {
+    check_source_coupling("kinds");
+}

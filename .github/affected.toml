@@ -478,3 +478,12 @@ web = true
 paths = ["docs/designs/model-languages.html", "docs/designs/model-languages-pilot.html", "docs/designs/model-languages-notes.html"]
 reason = "Languages review designs accompany the web screen; its screenshot proof runs on the UX capture branch."
 web = true
+
+
+[checks.coupling]
+command = ["{python}", "-m", "unittest", "tools.tests.test_coupling"]
+[[inputs]]
+paths = ["tools/coupling.py", "tools/tests/test_coupling.py", "connectors/*/card.toml", "ontology/sources.json", "generate/packs/*/pack.toml", "config/plc-profiles.toml", "config/scada-profiles.toml", "context/schema/*.toml"]
+reason = "Source-coupling ratchets and their negative controls are owned by the existing architecture suite."
+crates = ["kyubi-connectors"]
+checks = ["coupling"]

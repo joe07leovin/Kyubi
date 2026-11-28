@@ -483,3 +483,17 @@ Resources: C:4.93GiB below configured5GiB warm floor, guarded dry run removed0by
 Mini: retain the same advisory queue line at the new head for the requested fresh combined check; identity branches remain mini-green awaiting daytime security read.
 Scope: approved external exceptions still expire2027-02-15; no broadened path, first-party exemption, new dependency or active risk claim. No new operator action/tutorial.
 Next: fresh mini/reviewer acceptance, then electrical reader and PI profile work from their filed research; no fourth queued branch.
+
+
+## Result — coupling ratchets and source-read audit (2026-11-28)
+Status: BRIEF; first candidate implemented, Rust/mini qualification pending; not BUILT.
+Authority: newest audit NEXT11:43 prioritizes main-work/audit-coupling over reader/PI and freezes document/model consumer files.
+Changed: two architecture tests share tools/coupling.py, no dependency added; package/seed/profile data supplies names, not a test vendor list. Actual production modules are followed, test-support excluded, all platform branches scanned conservatively.
+Baseline:58 exact vocabulary places/73 occurrences and77 discriminator places/86 occurrences, individually reasoned. Includes immutable wire tags and verified homonyms, not a claim all are design defects; frozen entries stay reviewer-owned.
+Ratchet: new place/count growth fails; stale entries must shrink with removed code; Git history rejects exception growth even after commit. Discovery exclusions cannot silently grow.
+Local proof:27 focused checker tests and25 selector tests PASS, including new package/seed/Unicode names, multiline/reversed/raw/escaped words, result_kind, typed-enum guards, module cfg/path boundaries, committed-policy growth, shallow-history refusal, CRLF and5,000 comparisons. Rust architecture wrappers not run locally.
+Read-path table: all13 leads reported on coord4d7ee7ce,11 fixture-only plus1 existing debug-only fallback plus1 real offline benchmark CLI default. No collector release fallback found among these leads.
+Fix: benchmark command requires explicit --root before reading; fixture helper/callers preserved. Main parser and real-binary missing/selected-root regressions written; no claimed execution yet. Existing dictionary tutorial command corrected.
+Tutorial: docs/tutorials/coupling-ratchets.md. New checks are read-only; syntax/token guard is not a Rust type checker or macro expander. No WAL, data, credential, adapter or engine dependency changed.
+Mini: initial guarded candidate needs the existing reader slot exchanged under explicit priority, never a fourth queue entry. No cold laptop build or full-workspace test.
+Next: exact guard/benchmark Rust gate, then smallest-crate reductions. Reader6611c144 red (Copy clones, serialized-width PREFIX classification) is explicitly deferred by the newest NEXT; not hidden or marked complete.
