@@ -467,6 +467,17 @@
       "parent": "cooling-tower"
     }
   },
+  "reading_format": {
+    "default_digits": 2,
+    "by_meaning": {"speed": 0, "flow": 1, "level": 2},
+    "by_unit": {"rpm": 0, "L/s": 1, "m": 2},
+    "fill_member": {"tank": "level", "vessel": "level"},
+    "states": {
+      "valve": {"state": ["Closed", "Open"]},
+      "pump": {"running": ["Stopped", "Running"]},
+      "sensor": {"state": ["Stopped", "Running"]}
+    }
+  },
   "meanings": {
     "acceleration": "measure",
     "ambient-humidity": "measure",
