@@ -2516,7 +2516,14 @@ impl Ports {
                 .measures(&parent, after.as_ref(), limit)
                 .map(R::Measures),
             Q::KindProposals {} => {
-                let site = self.vocabulary.as_ref().ok_or(api::Error::Unsupported)?;
+                // A site that keeps no vocabulary of its own has nothing waiting: that is an
+                // empty answer, not a missing capability (every screen asks this).
+                let Some(site) = self.vocabulary.as_ref() else {
+                    return Ok(R::KindProposals(api::KindProposalsView {
+                        total: 0,
+                        items: Vec::new(),
+                    }));
+                };
                 let (total, items) = site
                     .proposals(budget.items.get().min(self.screens.page_items.get()))
                     .map_err(|_| api::Error::Unavailable)?;

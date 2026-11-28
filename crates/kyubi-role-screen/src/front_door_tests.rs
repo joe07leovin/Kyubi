@@ -3771,6 +3771,20 @@ fn a_confirmed_machine_shows_where_it_sits_what_it_is_and_which_rules_its_signal
     );
 }
 
+#[test]
+fn a_site_without_its_own_vocabulary_has_no_proposals_waiting_rather_than_a_refusal() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    assert_eq!(
+        ports.look_now(api::LookQuery::KindProposals {}, budget()),
+        Ok(api::LookReply::KindProposals(api::KindProposalsView {
+            total: 0,
+            items: Vec::new(),
+        }))
+    );
+}
+
 fn link_proposals(ports: &Ports) -> api::LinkProposalsView {
     match ports
         .look_now(api::LookQuery::LinkProposals {}, budget())
