@@ -229,14 +229,21 @@ pub(super) fn wal(
     log: LogId,
     owners: &kyubi_core::KindOwners,
 ) -> anyhow::Result<WalConfig> {
-    Ok(kyubi_collector::at_rest::chosen(WalConfig::builder(
+    Ok(wal_builder(dir, log, owners).build()?)
+}
+
+fn wal_builder(
+    dir: &Path,
+    log: LogId,
+    owners: &kyubi_core::KindOwners,
+) -> kyubi_wal::WalConfigBuilder {
+    kyubi_collector::at_rest::chosen(WalConfig::builder(
         dir,
         log,
         LogMode::Sealing,
         Arc::new(kyubi_collector::log_view::NoAlarms),
     ))
     .owners(owners.clone())
-    .build()?)
 }
 
 pub(super) fn fresh_engine(
@@ -265,6 +272,15 @@ impl Running {
         owners: &kyubi_core::KindOwners,
         settings: Settings,
     ) -> anyhow::Result<Self> {
+        Self::open_with_rules_log(config, owners, settings, |builder| builder).await
+    }
+
+    async fn open_with_rules_log(
+        config: &Path,
+        owners: &kyubi_core::KindOwners,
+        settings: Settings,
+        configure: impl FnOnce(kyubi_wal::WalConfigBuilder) -> kyubi_wal::WalConfigBuilder,
+    ) -> anyhow::Result<Self> {
         let channels = kyubi_collector::workspace::load(config)?;
         let edge = channels.edge_id(None)?;
         let site = super::plans::site(edge.as_str()).ok_or_else(|| {
@@ -277,8 +293,10 @@ impl Running {
         };
         let rules_dir = dir(config);
         std::fs::create_dir_all(&rules_dir)?;
-        let writer =
-            WalWriter::<Sealing>::open(wal(&rules_dir, log(LogKind::Rules), owners)?).await?;
+        let writer = WalWriter::<Sealing>::open(
+            configure(wal_builder(&rules_dir, log(LogKind::Rules), owners)).build()?,
+        )
+        .await?;
         let page = settings.reads.page();
         let engine = fresh_engine(site, log(LogKind::Rules), settings)?;
         let interval =

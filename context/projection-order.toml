@@ -1,0 +1,3 @@
+# Default precedence for schema projections that do not specify their own order.
+name = ["$segment", "$label"]
+kind = ["$kind", "$level"]

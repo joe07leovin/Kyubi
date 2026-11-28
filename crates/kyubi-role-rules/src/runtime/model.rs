@@ -34,7 +34,7 @@ fn source(rule: &ProjectionRule, wanted: &str) -> Option<String> {
         .map(|(field, _)| field.clone())
 }
 
-fn alternatives(rule: &ProjectionRule, sources: &[&str]) -> Vec<String> {
+fn alternatives(rule: &ProjectionRule, sources: &[String]) -> Vec<String> {
     sources
         .iter()
         .filter_map(|wanted| source(rule, wanted))
@@ -53,8 +53,8 @@ impl SiteModel {
                     model.things.insert(
                         entity.clone(),
                         (
-                            alternatives(rule, &["$segment", "$label"]),
-                            alternatives(rule, &["$kind", "$level"]),
+                            alternatives(rule, &rule.order.name),
+                            alternatives(rule, &rule.order.kind),
                         ),
                     );
                 }
@@ -306,6 +306,24 @@ mod tests {
         s
     }
 
+    #[test]
+    fn a_pack_can_prefer_level_to_kind_on_the_same_row() {
+        let mut rules = projection();
+        let pack = r#"
+            scope = "hierarchy"
+            identity = ["$node"]
+            fields = { label = "$segment", kind = "$kind", level = "$level" }
+            [order]
+            name = ["$segment"]
+            kind = ["$level", "$kind"]
+        "#;
+        rules.insert("asset".into(), toml::from_str(pack).unwrap());
+        let s = snapshot();
+        let owner = s.things.iter().find(|row| row.id == "a-tk1").unwrap();
+        let level = field(owner, "level").unwrap();
+        assert_ne!(level, field(owner, "kind").unwrap());
+        assert_eq!(SiteModel::new(&rules).kind(owner), Some(level));
+    }
     #[test]
     fn a_row_without_a_kind_binds_by_its_projected_level() {
         let model = SiteModel::new(&projection());
