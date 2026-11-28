@@ -39,6 +39,14 @@ fn sample() -> Dictionary {
 #[test]
 fn language_coverage_counts_missing_concepts_and_separates_candidates() {
     let dictionary = sample();
+    assert_eq!(dictionary.base_language.as_deref(), Some("en"));
+    assert!(dictionary.language_tags().any(|tag| tag == "de"));
+    assert!(!dictionary.language_tags().any(|tag| tag == "de-CH"));
+    let registered = dictionary.coverage_with_site_languages(["de", "de-CH"].into_iter());
+    for (group, count) in &registered["de-CH"] {
+        assert_eq!(count.total, registered["de"][group].total);
+        assert_eq!((count.accepted, count.proposed), (0, 0));
+    }
     let coverage = dictionary.language_coverage();
     let core: serde_json::Value =
         serde_json::from_str(include_str!("../../../ontology/ont-001.json")).unwrap();

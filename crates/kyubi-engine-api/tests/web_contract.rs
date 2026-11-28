@@ -760,7 +760,7 @@ fn samples() -> serde_json::Value {
     };
     let languages = serde_json::json!({
         "language_packs_query": LookQuery::LanguagePacks {},
-        "language_packs": LanguagePacksView { packs: vec![LanguagePackSummary {
+        "language_packs": LanguagePacksView { fallback: LabelFallback::shipped().unwrap(), base_language: Some("en".into()), revision: LanguageTermView::revision(&serde_json::from_str::<Vec<LanguageTermView>>(include_str!("../../../testdata/language-table.json")).unwrap()).unwrap(), packs: vec![LanguagePackSummary {
             language: "de".into(), outputs: vec![], coverage: vec![LanguageGroupCoverage {
                 group: LanguageTermGroup::EquipmentClass, total: 3, accepted: 0, proposed: 2
             }]

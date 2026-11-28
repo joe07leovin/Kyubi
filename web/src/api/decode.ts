@@ -853,6 +853,8 @@ export const sourceContractsView = object<SourceContractsView>({
 });
 const languageGroup = oneOf<LanguageReviewRow['group']>(['equipment_class', 'signal_property', 'unit', 'link_kind']);
 export const languagePacksView = object<LanguagePacksView>({
+  base_language: nullable(text), fallback: object<LanguagePacksView['fallback']>({ order: list(oneOf(['output', 'site', 'dictionary', 'alias'])), site_language: nullable(text) }),
+  revision: text,
   packs: list(object<LanguagePackSummary>({
     language: text, outputs: list(text), coverage: list(object<LanguagePackSummary['coverage'][number]>({
       group: languageGroup, total: count, accepted: count, proposed: count,
