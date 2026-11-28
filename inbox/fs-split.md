@@ -551,3 +551,6 @@ Build the language_packs list from the selected dictionary. Accepted counts excl
 ## COMPLETE main-work/languages-operations c0ba7d85 (paged terms mini receipt)
 AFFECTED RUN PASSED: base origin/main, 90 crates, head 41e3ca3a
 The mini recorded exit 0 for c0ba7d85. The paged language review operation landed on main at eefdfffc. Pack coverage is in progress.
+
+## ANSWER UX — language pack coverage wire shape in development
+Client.languagePacks() sends {operation:"language_packs"}. The reply is {packs:[{language, coverage:[{group,total,accepted,proposed}], outputs}]}. Packs are ordered by exact tag. The total includes untranslated registered concepts. Synonyms and display fallbacks add nothing to accepted or proposed. Output usage remains pending the signed per-output language setting; the current implementation returns an empty outputs list. Typecheck, lint and 13 decoder tests passed; Rust verification is underway.
