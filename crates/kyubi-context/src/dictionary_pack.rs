@@ -201,7 +201,11 @@ impl Dictionary {
     /// identifier there, which is how a file of that publication writes it. None when the
     /// dictionary took nothing by that word from that publication, or took two concepts by it.
     /// The answer is the number; no label in any language takes part.
-    pub fn concept_named_by(&self, source: &str, written: &str) -> Option<(NonZeroU32, ConceptGroup)> {
+    pub fn concept_named_by(
+        &self,
+        source: &str,
+        written: &str,
+    ) -> Option<(NonZeroU32, ConceptGroup)> {
         if written.is_empty() {
             return None;
         }
@@ -212,7 +216,11 @@ impl Dictionary {
                 .provenance
                 .iter()
                 .any(|p| p.source.eq_ignore_ascii_case(source) && last(&p.source_id) == written);
-            if names && found.replace((*id, row.group)).is_some_and(|(other, _)| other != *id) {
+            if names
+                && found
+                    .replace((*id, row.group))
+                    .is_some_and(|(other, _)| other != *id)
+            {
                 return None;
             }
         }

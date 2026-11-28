@@ -79,7 +79,10 @@ fn a_publications_own_word_names_its_concept_by_number_and_never_by_a_label() {
     assert_eq!(d.concept_named_by("qudt", "Tank"), None);
     assert_eq!(d.concept_named_by("dexpi", "CustomSeparator"), None);
     assert_eq!(d.concept_named_by("dexpi", ""), None);
-    assert_eq!(Dictionary::default().concept_named_by("dexpi", "Tank"), None);
+    assert_eq!(
+        Dictionary::default().concept_named_by("dexpi", "Tank"),
+        None
+    );
 }
 
 #[test]
