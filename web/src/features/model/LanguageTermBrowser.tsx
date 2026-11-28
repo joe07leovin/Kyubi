@@ -14,6 +14,9 @@ import './languages.css';
 
 const t = en.languages;
 type Filters = Omit<LanguageTermsQuery, 'after' | 'limit'>;
+function isTermType(value: string): value is keyof typeof t.types {
+  return Object.hasOwn(t.types, value);
+}
 const states = (['to_review', 'accepted', 'all'] as const).map((id) => ({ id, label: t.states[id] }));
 
 function displayRow(row: LanguageReviewRow) {
@@ -51,7 +54,8 @@ export function LanguageTermBrowser({ language }: { readonly language: string })
       <ViewTabs tabs={states} selected={state} onSelect={setState} label={t.terms} />
       <TextField id="language-search" type="search" label={t.searchTerms} value={search} onChange={setSearch} />
       <label>{t.typeFilter}<Select value={group ?? ''} onChange={(event) => {
-        setGroup((['equipment_class', 'signal_property', 'unit'] as const).find((id) => id === event.target.value) ?? null);
+        const value = event.target.value;
+        setGroup(isTermType(value) ? value : null);
       }}><option value="">{t.allTypes}</option>{Object.entries(t.types).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</Select></label>
     </div><TermPage key={JSON.stringify(filters)} filters={filters} />
   </section>;
