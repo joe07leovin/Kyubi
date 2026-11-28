@@ -54,10 +54,8 @@ const item = (name: string) => {
   return found;
 };
 const page = () => screen.getByRole('heading', { level: 2 });
-const NUMBERS = { name: 1, schema: 2, sources: 3 } as const;
 /** The step's place, as the page says it: "2 / 6 · Schema". */
-const at = (step: keyof typeof NUMBERS) => t.position(NUMBERS[step], STEP_COUNT, step === 'sources' ? en.list([t.step.sources, t.sides.in]) : t.step[step]);
-const STEP_COUNT = 6;
+const at = (step: keyof typeof t.stepHeading) => t.stepHeading[step];
 const go = () => screen.getByRole('button', { name: new RegExp(`^${t.nextTo('')}`) });
 
 afterEach(() => {

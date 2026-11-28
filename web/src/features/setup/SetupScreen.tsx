@@ -97,8 +97,7 @@ function Steps({ view, typed, onType, reload }: {
   const back = () => { if (canLeave()) { onType(null); goTo(previous); } };
   const onDone = () => { if (current === 'name' || canLeave()) { goTo(next); } };
   const label = next === null ? t.sign : t.nextTo(t.step[next]);
-  const side = current === 'sources' ? t.sides.in : current === 'outputs' ? t.sides.out : null;
-  const position = t.position(at(current) + 1, STEPS.length, side === null ? t.step[current] : en.list([t.step[current], side]));
+  const heading = current === 'sign' ? (draft.site_name && firstOpen === 'sign' ? t.readyToStart(draft.site_name) : t.reviewSetup) : t.stepHeading[current];
   const body = (() => {
     switch (current) {
       case 'name':
@@ -117,7 +116,7 @@ function Steps({ view, typed, onType, reload }: {
   return (
     <div className="setup">
       <StepList label={t.steps} steps={steps} doneWord={t.done} tick={t.tick} />
-      <StepPage key={current} title={t.step[current]} position={position}>
+      <StepPage key={current} title={t.step[current]} headingText={heading}>
         {body}
       </StepPage>
     </div>

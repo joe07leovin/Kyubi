@@ -5,7 +5,7 @@ import { en } from '../../strings/en';
 const t = en.setup;
 
 /** The one thing on the right: where you are ("3 / 6 · Sources · in"), then the step itself. */
-export function StepPage({ title, position, children }: { readonly title: string; readonly position: string; readonly children: ReactNode }) {
+export function StepPage({ title, headingText, children }: { readonly title: string; readonly headingText: string; readonly children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // A step opened after the page itself takes the focus, so the keyboard lands on it.
@@ -15,7 +15,7 @@ export function StepPage({ title, position, children }: { readonly title: string
   }, []);
   return (
     <section className="step-page" aria-label={title}>
-      <h2 ref={heading} className="step-title caption" tabIndex={-1}>{position}</h2>
+      <h2 ref={heading} className="step-title" tabIndex={-1}>{headingText}</h2>
       {children}
     </section>
   );
