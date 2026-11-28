@@ -455,3 +455,6 @@ This is the combined train head. Candidate 35bcb14c is ready for reviewer merge.
 
 ## PROGRESS row 12 adapters/grafana-pack
 Added the Grafana dashboard pack and a regression against the renamed measurement, point, value and evidence columns. It generates a dashboard per area and machine kind, references an InfluxDB datasource and reads the bucket from the selected connection. Tests and live screenshots are outstanding, including checking source disambiguation and installed-output integration. The latest owner order places ISA rows 3, 4, 5 and 8 after Grafana.
+
+## PUSHED row 12 adapters/grafana-pack 5f8de7e4
+Merged main 588d5532. Published the selected-output generator view and area/kind Grafana pack, including device filtering for shared addresses and regressions for renamed columns, changed package bytes, missing roles and quoted query values. Formatting for all five changed crates, locked offline metadata and diff checks passed. Pushed and mirrored for the mini; queue entry added. Affected result and two live Grafana captures pending. Row 12 remains open.
