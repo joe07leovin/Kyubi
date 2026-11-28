@@ -624,3 +624,6 @@ The draft reads CSV/TSV and workbook sheets and proposes language columns from h
 ## RESULT check/languages-operations-on-44a8ae0c 5cf02de6
 AFFECTED RUN PASSED: base origin/main, 132 crates, head 4655ecc6
 The mini recorded exit 0 in 47.3 minutes. The reviewer owns this integration branch. Glossary transfer continues on languages-operations. The subsequent words-in/labels-out assignment is reserved for main-work/language-in-out after this slice, as directed in the 20:45 NEXT.
+
+## STATUS glossary transfer (column confirmation)
+Implemented the shared operation that binds a reviewed column selection to its sheet. It requires a base language and a translation, checks column indices and registered tags, and preserves each row's original words, position or refusal reason. The new regression covers swapped columns, duplicate assignment, unreadable rows and missing words. Formatting passed. Windows Clippy for these changes is waiting for the shared Cargo slot. The latest mini receipts still cover language registration only. XML glossary formats and signed import/export remain in development.
