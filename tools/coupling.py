@@ -568,6 +568,8 @@ def reviewed_moves(root):
         raise ValueError('reviewed relocation receipt must contain exact moves')
     sources, destinations = set(), set()
     for move in receipt['moves']:
+        if not isinstance(move, dict) or set(move) != {'rule', 'path', 'from_owner', 'to_owner', 'value', 'count', 'reason', 'decision'}:
+            raise ValueError('reviewed relocation has an invalid shape')
         for name in ('rule', 'path', 'from_owner', 'to_owner', 'value', 'reason', 'decision'):
             if not isinstance(move.get(name), str) or not move[name].strip():
                 raise ValueError('every reviewed move needs exact names and a decision')

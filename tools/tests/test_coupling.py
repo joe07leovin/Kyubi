@@ -228,6 +228,16 @@ class Coupling(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'removed'):
             check.reviewed_moves(self.root)
 
+    def test_malformed_or_ambiguous_reviewed_receipts_are_explicitly_refused(self):
+        from unittest.mock import patch
+        path = Path(check.POLICY).with_name('coupling-moves.toml').as_posix()
+        valid = '[[moves]]\nrule="kinds"\npath="a"\nfrom_owner="before"\nto_owner="after"\nvalue="word"\ncount=1\nreason="Reviewed fixture move"\ndecision="Fixture review"\n'
+        for text in ['moves=[true]', 'moves="all"', valid + 'unknown=true\n',
+                     valid.replace('count=1', 'count=true'), valid + valid]:
+            self.write(path, text)
+            with self.subTest(text=text), patch.object(check, 'policy_history', return_value=[]), self.assertRaises(ValueError):
+                check.reviewed_moves(self.root)
+
     def test_malformed_source_fails_closed(self):
         for source in ['fn f(){', 'fn f(){let a="unterminated;}', '/* unterminated']:
             with self.subTest(source=source), self.assertRaises(ValueError):
