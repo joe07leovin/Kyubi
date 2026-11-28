@@ -93,6 +93,7 @@ impl Capture {
         demo: bool,
         previous_folders: &[PathBuf],
         mut identity: Digest,
+        said: &crate::front_door_documents::Said,
     ) -> anyhow::Result<Prepared> {
         let captured;
         let bytes = if self.bundle.mapping == self.store {
@@ -132,7 +133,20 @@ impl Capture {
         if let Some(revision) = revision {
             part(&mut view, revision.as_bytes());
         }
-        prepare(config, demo, channels, bytes, base, identity, finish(view))
+        // A view made on what one set of documents says exists is refused on another. A
+        // plant whose documents say nothing keeps the digest it had before.
+        if !said.declared.is_empty() || !said.matched.is_empty() {
+            part(&mut view, &super::declared::digest(said));
+        }
+        prepare(
+            config,
+            demo,
+            channels,
+            bytes,
+            base,
+            (identity, finish(view)),
+            said,
+        )
     }
 }
 
@@ -191,7 +205,13 @@ mod tests {
         };
         let identity = capture.identity(&[]).unwrap();
         let error = capture
-            .build(&site.path().join("channels.toml"), false, &[], identity)
+            .build(
+                &site.path().join("channels.toml"),
+                false,
+                &[],
+                identity,
+                &crate::front_door_documents::Said::default(),
+            )
             .err()
             .unwrap();
         assert!(
