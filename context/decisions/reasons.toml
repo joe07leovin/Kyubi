@@ -1,0 +1,62 @@
+# What a person can answer to each kind of proposal, and what each reason does
+# (docs/designs/decision-engine.md). Data, never code: a new kind of proposal is a new table,
+# a new reason a new row. The words a person reads are in the language files under the
+# reason's id; nothing here is shown as written.
+#
+# answers: which of yes, no, instead, not_sure the proposal takes.
+# effects of a reason, any of:
+#   never_again  the same proposal for the same subject is not made again
+#   lower_trust  the rule that made the proposal was wrong: it loses trust
+#   ask_value    the person is asked for the right value ("instead")
+#   leave_out    left out of evidence for now; trust is not touched
+
+[limits]
+# Longest free-text note on an answer, in bytes.
+note_bytes = 2000
+# Longest corrected value, in bytes.
+value_bytes = 512
+# Most rows one bulk answer may cover; a person answers what they could see.
+bulk = 1000
+
+[proposals.tag_name]
+answers = ["yes", "no", "instead", "not_sure"]
+reasons = [
+  { id = "wrong_machine", effects = ["lower_trust", "ask_value"] },
+  { id = "wrong_meaning", effects = ["lower_trust", "ask_value"] },
+  { id = "not_a_signal", effects = ["never_again"] },
+  { id = "other", effects = [] },
+]
+
+[proposals.document_item]
+answers = ["yes", "no", "instead", "not_sure"]
+reasons = [
+  { id = "wrong_machine", effects = ["lower_trust", "ask_value"] },
+  { id = "not_in_plant", effects = ["never_again"] },
+  { id = "other", effects = [] },
+]
+
+[proposals.link]
+answers = ["yes", "no", "instead", "not_sure"]
+reasons = [
+  { id = "wrong_direction", effects = ["lower_trust", "ask_value"] },
+  { id = "wrong_kind", effects = ["lower_trust", "ask_value"] },
+  { id = "not_connected", effects = ["lower_trust", "never_again"] },
+  { id = "no_longer", effects = ["never_again"] },
+  { id = "other", effects = [] },
+]
+
+[proposals.kind]
+answers = ["yes", "no", "instead", "not_sure"]
+reasons = [
+  { id = "wrong_kind", effects = ["lower_trust", "ask_value"] },
+  { id = "other", effects = [] },
+]
+
+# The answers a machine's rule warning already takes (mapping_evidence.rs RuleAnswer).
+[proposals.rule_warning]
+answers = ["no", "instead"]
+reasons = [
+  { id = "fix_later", effects = ["leave_out"] },
+  { id = "correct_as_is", effects = ["lower_trust"] },
+  { id = "wrong_machine_type", effects = ["ask_value"] },
+]
