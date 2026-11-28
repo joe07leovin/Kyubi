@@ -329,3 +329,16 @@ Affected preview: four paths select role-screen and bin plus selector checks; no
 Safety/load: unchanged existing running-at-capacity, oldest-terminal reaping, restart, cross-caller opacity and hostile real-door tests passed in the same library run. This changes admission ownership only, not WAL encoding, approvals or adapter execution.
 Tutorial: docs/tutorials/pending-change-cancellation.md; commands exercised within the same full library run, using disposable sites and no live device writes.
 Limits: deterministic engine-future cancellation reproduced on Windows; no manual browser/socket-disconnect or real PLC action exercised. Linux/macOS runtime proof remains unclaimed pending platform checks; reconciliation is still required after an unknown accepted outcome.
+
+
+## Result — N06 held-audit fixture ownership repair (2026-11-28)
+Status: BUILT; exact candidate queued for mini qualification after push, not platform/reviewer DONE.
+Commit: this fixture-repair commit on main-work/n06-job-admission; main6c830269 integrated before edits.
+Cause: screens-prepare upgrades its Weak to a strong Ports owner through prepared(); screens-rule-waits may also borrow it. Startup promises no exclusive owner, so the fixture's immediate Arc::try_unwrap races legitimate workers; recreating the Arc also invalidated their old weak references.
+Changed: inject the access-log constructor before Arc/worker startup. Production still uses AccessLog::start; the fixture uses its original jobs-sized channel. Both regression assertions, normal workers and cancellation guard are unchanged; no sleep/retry, setting or dependency added.
+Old-failure evidence: reviewer reproduced both tests three times in a clean mini checkout at cc523382 and later main. Owner paths above are traced in start_with; the old timing failure was not independently forced on Windows.
+Windows proof: scoped fmt --check PASS; all-target role-screen Clippy -D warnings PASS (3m18s); own library137/137 PASS first execution (398.36s), including both cancellation/refused-or-closed-seal regressions; architecture59/59 PASS (84.86s). Zero ignored; no own integration target exists.
+Gate: target/n06-fixture-resume.log/.exit, exit0,1551.6s, minimum free5.442GiB against configured5GiB. The earlier dependency-build attempt stopped at the disk floor before tests (exit75); its target/n06-fixture-local.log is retained, not relabelled green. No completed stage was repeated after the resume passed it.
+Resources: guarded own-cache reclamation freed1275008377+2274306136bytes; all process/lease/path checks retained. Six unfinished advisory binaries restored byte-identical; no source/WAL/credentials/proofs/other lane output deleted. One-off cleanup settings stay untracked; checked-in budgets unchanged.
+Safety: the full library covers capacity, running ownership, stale/cross-caller requests, audit refusal and hostile inputs. This repair changes fixture construction, not command execution or WAL encoding. Tutorial remains docs/tutorials/pending-change-cancellation.md; no new operator action.
+Limits: Windows native proof only here; macOS/full affected proof queued, Linux and manual browser/socket-disconnect proof unclaimed. Existing optional missing-web-assets build warning remains; no UI assets or screen were changed or tested.

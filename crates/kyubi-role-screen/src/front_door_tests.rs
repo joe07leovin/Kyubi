@@ -5385,23 +5385,19 @@ fn with_jobs(config: &Path, jobs: usize) {
 
 /// Keep the normal submission path, but let this fixture decide when audit sealing answers.
 fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, mpsc::Receiver<AccessEntry>) {
-    let mut door = Arc::try_unwrap(ports(config))
-        .unwrap_or_else(|_| panic!("the disposable ports must have one strong owner"));
-    let (queue, entries) = mpsc::sync_channel(door.screens.jobs.get());
-    let previous = std::mem::replace(
-        &mut door.access,
-        AccessLog {
+    let capacity = Screens::load(config).unwrap().jobs.get();
+    let mut entries = None;
+    let door = Ports::start_with_access(&context(config), pinned, true, |_, _, _| {
+        let (queue, receiver) = mpsc::sync_channel(capacity);
+        entries = Some(receiver);
+        Ok(AccessLog {
             queue: Some(queue),
             thread: None,
             closed: Mutex::new(None),
-        },
-    );
-    drop(previous);
-    let door = Arc::new_cyclic(move |me| {
-        door.me = me.clone();
-        door
-    });
-    (door, entries)
+        })
+    })
+    .unwrap();
+    (door, entries.unwrap())
 }
 
 async fn poll_submission_to_pending<T>(
