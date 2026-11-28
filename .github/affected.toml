@@ -475,6 +475,11 @@ checks = ["build-tools", "check-accounting", "checkout-bytes", "smoke-reporting"
 web = true
 
 [[inputs]]
+paths = ["docs/designs/generated-screen-samples/*"]
+reason = "Hand-made samples of generated plant screens, for the owner's review; static pages and their captures, read by no crate."
+web = false
+
+[[inputs]]
 paths = ["docs/designs/model-languages.html", "docs/designs/model-languages-pilot.html", "docs/designs/model-languages-notes.html"]
 reason = "Languages review designs accompany the web screen; its screenshot proof runs on the UX capture branch."
 web = true
