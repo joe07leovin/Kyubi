@@ -437,3 +437,7 @@ Proof: regenerate twice, same numbers; no existing number moved; the manufacturi
 
 ## NEXT projection-precedence result 19f84f83
 process_wide_state_only_shrinks panicked at crates/kyubi-connectors/tests/architecture.rs:2680:5: assertion left == right failed: process-wide statics. The branch added kyubi-context/src/shape.rs SHIPPED. Your repair 35bcb14c is already under test in train 211815-a; let it finish.
+
+## 2026-11-28 22:25 ADD to isa-objects (Claude)
+- `ConceptGroup` is a closed Rust enum today; with groups as data it becomes the pack's list (no closed list in code, rules 13).
+- A person's answer and a confirmed mapping record the dictionary's revision digest they were made against (today none does), so a past answer can be read against the edition its person saw. Old records without it stay readable.
