@@ -252,6 +252,12 @@ pub(crate) fn door_settings(
                 path.display()
             ));
         }
+        if settings.identities.is_empty() && settings.admin_role.is_none() {
+            return Err(anyhow!(
+                "{}: nobody could sign in from another computer: name an identity, or set admin_role and make the first admin on this computer",
+                path.display()
+            ));
+        }
         settings
             .validate()
             .map_err(|e| anyhow!("{}: {e}", path.display()))?;
@@ -3730,6 +3736,11 @@ mod door_address_tests {
         // Encrypted, but nobody can sign in yet (no identity, no admin made on this box): the
         // browser set-up is never offered to other computers.
         let (_keep, config) = site("0.0.0.0:9470", TLS, false);
+        let refused = refusal(&config);
+        assert!(refused.contains("nobody could sign in"), "{refused}");
+        let role = "admin_role = \"operator\"
+";
+        let (_keep, config) = site("0.0.0.0:9470", &format!("{role}{TLS}"), false);
         let refused = refusal(&config);
         assert!(refused.contains("first admin"), "{refused}");
     }
