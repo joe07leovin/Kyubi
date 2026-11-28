@@ -119,6 +119,15 @@ Ask with a small scoped model; screens drawn from the model and SCADA import fil
 standby hot and hot-hot; data-diode mode; Raspberry Pi; NATS; MCP
 access for AI clients; more adapters by demand.
 
+Reading drawings that are pictures (owner 2026-11-28: after the pilot; a small model that runs
+on a CPU). Today a PDF drawing gives its tag labels only and a scan gives nothing. Three local
+parts, no cloud needed: text from scans (OCR), symbols found by a small detection model, pipes
+traced by plain image geometry (no model). Every result is a proposal answered in the decision
+engine; the answers are the next training data. The owner writes the network himself in Rust (a
+learning path, Claude tutors; not a Codex lane), starting after the pilot. Training data from Kyubi itself: the drawing
+engine and symbol pack draw labelled made-up P&IDs. Licences checked before any choice
+(Apache-2.0 or MIT only; no AGPL model code). Design in docs/designs when it starts.
+
 Language packs (owner 2026-11-27: a killer feature, and the same night: "integral", so it is
 IN SCOPE now, built by the fs-split lane; brief in the coord branch, outbox/fs-split.md). No translator bus: Kyubi's model is the
 language in the middle, so each language is handled once. In: a word list per language as a

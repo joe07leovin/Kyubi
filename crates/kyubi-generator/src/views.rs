@@ -81,7 +81,8 @@ pub struct Device {
     pub signals: Vec<Signal>,
 }
 
-/// A machine: a path with signals under it.
+/// A machine: a path with signals under it, or with none when a source declared it and no
+/// tag is mapped to it yet.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Machine {
     /// Its path.
@@ -270,8 +271,43 @@ impl Views {
         self
     }
 
+    /// Machines the model holds because a source declared them, as (path segments, kind). A
+    /// path that is a machine already keeps its signals and takes the kind when it has none;
+    /// one that is not becomes a machine with no signals: known, not measured. Call it before
+    /// the relations are given, since it numbers the machines again in path order.
+    #[must_use]
+    pub fn with_declared(mut self, declared: Vec<(Vec<String>, Option<String>)>) -> Self {
+        for (levels, kind) in declared {
+            let id = levels.join("/");
+            if id.is_empty() {
+                continue;
+            }
+            match self.machines.iter_mut().find(|machine| machine.id == id) {
+                Some(machine) => {
+                    if machine.kind.is_none() {
+                        machine.kind = kind;
+                    }
+                }
+                None => self.machines.push(Machine {
+                    name: levels.last().cloned().unwrap_or_default(),
+                    flat: levels.join("_"),
+                    xid: String::new(),
+                    kind,
+                    id,
+                    levels,
+                    signals: Vec::new(),
+                }),
+            }
+        }
+        self.machines.sort_by(|a, b| a.id.cmp(&b.id));
+        for (at, machine) in self.machines.iter_mut().enumerate() {
+            machine.xid = format!("M{}", at + 1);
+        }
+        self
+    }
+
     /// Relations between machines, as (from path, to path, kind); one naming a path that is not
-    /// a machine is left out (a relation to a machine with no signals is not drawn).
+    /// a machine is left out. A declared machine with no signals is a machine: give them first.
     #[must_use]
     pub fn with_relations(mut self, relations: Vec<(String, String, String)>) -> Self {
         let xid = |path: &str| {
