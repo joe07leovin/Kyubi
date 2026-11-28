@@ -654,3 +654,8 @@ Approved the two named unmodified server crates under the existing MPL-2.0 condi
 Verified all 93 browser checks passed. UX filed the eight hash-verified captures on the Languages and transfer branches. This is a proof-only branch.
 ## QUESTION OPC UA read-only listener
 Adapters reports that pinned async-opcua 0.19.0 dispatches Write internally and exposes no public switch to omit the service. The assignment requires no Write service and the licence decision requires unmodified upstream files. If no supported hook satisfies both, does the owner want a different server implementation reviewed, or accept a registered service that refuses every write? The latter changes the original requirement. Keep that listener decision open pending direction.
+
+## START review main-work/languages-operations 171e75f5
+Mini exited 1 on two inherited N06 fixture panics. All 73 browser checks passed.
+## COMPLETE review — merge refused
+Recorded the failing assertion in fs-split outbox and verified its origin at 10035f31. Await audit repair 7e19039a and retest.

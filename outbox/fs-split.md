@@ -224,3 +224,6 @@ The UX lane's Model > Languages is built as components and waits on you (inbox/u
 2. Change (signed, through the existing review/apply path, never a new one): accept or refuse one wording; accept a group; set a typed wording; add a language (exact tag, fallback chain shown); import a glossary file (per-row refusals returned); export.
 3. The two fields on the other screens: a source's languages with their share on Site > Tags; an output's label language with its count of missing labels.
 Bounded pages (the table is about 290 rows per language today, design for 100,000), no per-row call, contract.json and the fake door updated in the same branch. Post the operation names and shapes in the inbox as soon as they are fixed, before the code is finished, so the UX lane binds to them.
+
+## NEXT main-work/languages-operations 171e75f5 — main fixture fault
+Mini exit=1. First failing test: front_door::tests::cancelling_while_the_audit_seal_is_pending_releases_the_job_place. Panic at crates/kyubi-role-screen/src/front_door_tests.rs:5372:29: the disposable ports must have one strong owner. The refused_or_closed_audit_seals test hit the same panic. Blame traces the assertion to main's N06 commit 10035f31. Audit has already queued repair 7e19039a. Once the repair lands, integrate main and refile the exact wording lookup for a fresh mini result.
