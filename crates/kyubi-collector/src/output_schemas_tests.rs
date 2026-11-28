@@ -214,3 +214,52 @@ fn latest_edition_retains_its_position_across_other_definition_records() {
         Some(expected)
     );
 }
+
+#[test]
+fn approved_rewires_in_one_second_seal_distinct_positions_and_times() {
+    use crate::context_links::{edition_links, read};
+    use crate::definitions_log::{Writing, latest};
+    use kyubi_context::context_mapping::ConfirmedLink;
+    use kyubi_context_contract::model_edition::ModelEdition;
+    use kyubi_core::{Limit, TimestampMs};
+
+    let (_dir, config) = site_with("");
+    let store = crate::state::store(&config);
+    let writer = Writing::definitions(&config);
+    let links = |tank: &str| {
+        vec![ConfirmedLink {
+            relation: "feeds".into(),
+            from: vec![("asset".into(), "pump".into())],
+            to: vec![("asset".into(), tank.into())],
+        }]
+    };
+    let first = links("first");
+    let second = links("second");
+    let page = Limit::new(1).unwrap();
+    writer
+        .approve_links(&[], &first, TimestampMs::new(1001))
+        .unwrap();
+    let (first_pos, birth) = latest::<ModelEdition>(&config, page).unwrap().unwrap();
+    writer
+        .approve_links(&first, &second, TimestampMs::new(1008))
+        .unwrap();
+    let (second_pos, rewire) = latest::<ModelEdition>(&config, page).unwrap().unwrap();
+    assert!(first_pos < second_pos);
+    assert_eq!((birth.at.get(), rewire.at.get()), (1001, 1008));
+    let mut edition = birth.before;
+    let mut state = Default::default();
+    birth.apply_to(&mut edition, &mut state).unwrap();
+    assert_eq!(state, edition_links(&first).unwrap());
+    rewire.apply_to(&mut edition, &mut state).unwrap();
+    assert_eq!(state, edition_links(&second).unwrap());
+    // Simulate a crash after the edition was sealed but before the projection was saved.
+    crate::context_links::write(&store, &first).unwrap();
+    writer
+        .approve_links(&first, &second, TimestampMs::new(1012))
+        .unwrap();
+    assert_eq!(
+        latest::<ModelEdition>(&config, page).unwrap().unwrap().0,
+        second_pos
+    );
+    assert_eq!(read(&store, 4096).unwrap(), second);
+}

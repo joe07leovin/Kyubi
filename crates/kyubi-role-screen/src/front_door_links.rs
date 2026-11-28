@@ -616,6 +616,7 @@ impl Ports {
             return Err(api::Error::Budget);
         }
         if let Some(decided) = approval {
+            let previous = self.confirmed_links()?;
             self.hub_submit_all(vec![Evidence {
                 subject: subject(&decided.relation, &decided.from, &decided.to),
                 claim: ClaimKind::Relation,
@@ -640,12 +641,12 @@ impl Ports {
                     })
                 })
                 .collect();
-            kyubi_collector::context_links::write(&self.links_store(), &confirmed).map_err(
-                |e| {
+            self.definitions
+                .approve_links(&previous, &confirmed, kyubi_core::TimestampMs::new(now))
+                .map_err(|e| {
                     tracing::warn!("the confirmed relations could not be kept: {e:#}");
                     api::Error::Unavailable
-                },
-            )?;
+                })?;
         }
         kyubi_collector::files::save(&self.proposals_file(), &text).map_err(|e| {
             tracing::warn!("the waiting relations could not be kept: {e:#}");

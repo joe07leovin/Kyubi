@@ -58,6 +58,62 @@ impl Writing {
         Ok(value)
     }
 
+    /// Seal a relationship approval before publishing its confirmed set to the collector.
+    /// A retry after a failed cache write completes the projection of the same edition.
+    ///
+    /// # Errors
+    /// The previous confirmed set changed, the edition cannot be sealed, or publishing failed.
+    pub fn approve_links(
+        &self,
+        previous: &[kyubi_context::context_mapping::ConfirmedLink],
+        next: &[kyubi_context::context_mapping::ConfirmedLink],
+        at: kyubi_core::TimestampMs,
+    ) -> Result<()> {
+        use crate::context_links::{edition_links, read, write};
+        use kyubi_context_contract::model_edition::ModelEdition;
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("definitions writer failed"))?;
+        let policy = crate::settings::effective(&self.config)?.runtime;
+        let store = crate::state::store(&self.config);
+        let from = edition_links(previous)?;
+        let to = edition_links(next)?;
+        let cached = edition_links(&read(&store, policy.runtime_input_max_bytes.get())?)?;
+        if cached == to {
+            return Ok(());
+        }
+        anyhow::ensure!(
+            cached == from,
+            "confirmed relationships changed during approval"
+        );
+        let page = Limit::new(policy.import_history_scan.get())?;
+        let last = latest::<ModelEdition>(&self.config, page)?;
+        let before = last.as_ref().map_or_else(
+            || {
+                let mut seed = kyubi_core::Encoder::new(b"kyubi.model-edition.baseline.v1");
+                for link in &from {
+                    seed.hash(&link.from).u32(link.kind).hash(&link.to);
+                }
+                seed.finish()
+            },
+            |(_, edition)| edition.after,
+        );
+        if let Some(change) = ModelEdition::between(before, at, &from, &to) {
+            // Two consecutive identical effective deltas cannot both apply to a set.
+            // Seeing one already sealed means the last write of the derived file failed.
+            if !last.is_some_and(|(_, edition)| edition.changes == change.changes) {
+                seal_at(
+                    &self.config,
+                    self.folder.clone(),
+                    self.kind,
+                    vec![Record::of(&change)?],
+                )?;
+            }
+        }
+        write(&store, next)
+    }
+
     /// Seal `records` with no check (a log's first records, a test's).
     ///
     /// # Errors
