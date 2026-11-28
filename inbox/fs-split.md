@@ -594,3 +594,6 @@ Merged main f4f5ae84. The empty page now inherits the same contract revision as 
 ## START main-work/languages-operations (link wording compatibility)
 AFFECTED RUN FAILED: base origin/main, 130 crates, head 338302d3
 Confirmed the standalone compiler failure on the merged branch. The typed wording constructor and three test fixtures lacked the new reverse wording field. Including the reverse label in signed typed link changes and preserving it in the browser decoder. Other concept types carry no reverse label.
+
+## COMPLETE main-work/languages-operations c6b6b84b (reverse link wording, queued on the mini)
+Merged main eacdedbb. Signed typed wording now carries both directions for link kinds. The regression checks that the reverse wording survives resolution and that a unit cannot take a reverse label. Windows all-target Clippy passed for kyubi-engine-api, kyubi-front-door and kyubi-role-screen. Their formatting, web typechecking and lint for the changed web files passed. The exact-head mini result is pending.
