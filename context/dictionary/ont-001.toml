@@ -2569,3 +2569,18 @@ code = "m²/s"
 display = "m²/s"
 measures = "kinematic-viscosity"
 id = 275
+
+[[link_kinds]]
+name = "feeds"
+description = "Material flows from the first machine into the second."
+id = 419
+
+[[link_kinds]]
+name = "attached_to"
+description = "An instrument or fitting sits on the machine it senses or serves."
+id = 417
+
+[[link_kinds]]
+name = "drives"
+description = "The first machine turns or moves the second."
+id = 418

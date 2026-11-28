@@ -1051,7 +1051,7 @@ export interface LanguageTermView {
   readonly language: string;
   readonly id: number;
   readonly wording: {
-    readonly group: 'equipment_class' | 'signal_property' | 'unit';
+    readonly group: 'equipment_class' | 'signal_property' | 'unit' | 'link_kind';
     readonly label: string;
     readonly synonyms: readonly string[];
     readonly base: boolean;

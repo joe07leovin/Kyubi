@@ -1028,7 +1028,7 @@ export const en = {
     noPacks: 'No language packs are installed.', missingPack: (tag: string) => `No installed pack for ${tag}.`,
     searchTerms: 'Search terms', typeFilter: 'Term type', allTypes: 'All types', emptyTerms: 'No matching terms.',
     states: { to_review: 'To review', accepted: 'Accepted', all: 'All' },
-    types: { equipment_class: 'Kind', signal_property: 'Meaning', unit: 'Unit' },
+    types: { equipment_class: 'Kind', signal_property: 'Meaning', unit: 'Unit', link_kind: 'Link' },
     synonyms: 'Synonyms', missingWording: (language: string) => `No wording in ${language} for this term.`,
     terms: 'Language terms', groups: { sure: 'Sure', likely: 'Likely', unknown: 'Unknown', accepted: 'Accepted', refused: 'Refused' },
     columns: { term: 'Term', wording: 'Wording', confidence: 'Confidence', evidence: 'Evidence', actions: 'Actions' },

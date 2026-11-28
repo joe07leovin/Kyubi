@@ -1425,6 +1425,24 @@ id = 150
 label = "wet-cooling-tower"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.WetCoolingTower" }]
 
+[[link_kinds]]
+id = 417
+label = "attached to"
+back = "has attachment"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "link_kinds/attached_to", version = "0.2", licence = "none" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ProcessSignalGeneratingFunction.SensingLocation" }]
+
+[[link_kinds]]
+id = 418
+label = "drives"
+back = "driven by"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "link_kinds/drives", version = "0.2", licence = "none" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.TransmissionSystem.Driver" }]
+
+[[link_kinds]]
+id = 419
+label = "feeds"
+back = "fed by"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "link_kinds/feeds", version = "0.2", licence = "none" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingConnection.SourceItem" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingConnection.TargetItem" }]
+
 [[signal_properties]]
 id = 151
 label = "acceleration"

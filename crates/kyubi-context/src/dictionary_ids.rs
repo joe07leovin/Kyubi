@@ -10,6 +10,8 @@ pub enum ConceptGroup {
     SignalProperty,
     /// Unit code.
     Unit,
+    /// Kind of link between two things (the key the schema packs and sealed links use).
+    LinkKind,
 }
 
 /// Bidirectional lookup of permanent IDs and qualified legacy names.

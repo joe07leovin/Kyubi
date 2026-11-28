@@ -20,6 +20,9 @@ POLICY = json.loads((HERE / "policy.json").read_bytes())
 SOURCES = json.loads((HERE / "sources.json").read_bytes())
 LIMIT = POLICY["limits"]
 SEED = "ontology/ont-001.json"
+# The seed's groups and the field that names an entry in each. A link kind's name is the key
+# the schema packs and the sealed relationship records already use.
+GROUPS = {"equipment_classes": "name", "signal_properties": "name", "units": "code", "link_kinds": "name"}
 PACK = "context/dictionary/ont-001.toml"
 
 
@@ -104,9 +107,8 @@ class Seed:
         self.conflicts = []
         self.languages = json.loads((ROOT / "ontology/sources.json").read_bytes())["languages"]
         self.localized = {tag: {} for tag in self.languages}
-        for group in ("equipment_classes", "signal_properties", "units"):
-            key = "code" if group == "units" else "name"
-            self.groups[group] = {r[key]: r for r in self.doc[group]}
+        for group, key in GROUPS.items():
+            self.groups[group] = {r[key]: r for r in self.doc.setdefault(group, [])}
             for row in self.doc[group]:
                 add_origin(row, dict(source="Kyubi", source_id=group + "/" + row[key], version="0.1", licence="project-owned"))
 
@@ -140,7 +142,7 @@ class Seed:
 
     def finish(self):
         for group, rows in self.groups.items():
-            if group != "units":
+            if group in ("equipment_classes", "signal_properties"):
                 hierarchy(rows)
             self.doc[group] = list(rows.values())
         return self.doc
@@ -360,6 +362,19 @@ def additions(seed):
             if row.get("generic"):
                 require(group == "signal_properties", "only a measure can be generic")
                 term["generic"] = True
+    for row in hand.get("link_kinds", []):
+        name = word(row["name"])
+        require(re.fullmatch("[a-z0-9_]+", name), "invalid link kind " + name)
+        origin = dict(source=word(hand["source"]), source_id="link_kinds/" + name,
+                      version=word(hand["version"]), licence=word(hand["licence"]))
+        links = seed.groups["link_kinds"]
+        links.setdefault(name, dict(name=name))
+        links[name].update(description=word(row["description"]), label=word(row["label"]), back=word(row["back"]))
+        add_origin(links[name], origin)
+        # The declarations of a published standard that say the same thing: a file of that
+        # standard is understood through these, never through the English label.
+        for said in row.get("named_by", []):
+            add_origin(links[name], identity(said["source"], word(said["id"])))
     for row in hand.get("synonyms", []):
         group = row["group"]
         require(group in ("equipment_classes", "signal_properties"), "unknown group " + group)
@@ -409,7 +424,7 @@ def project(doc):
                         out.append("  " + dump(f"{row['name']} {verb} {target}") + ",")
     out.extend(["]", "", grammar])
     roles = json.loads((ROOT / "context/dictionary/representations/ont-001/pack.json").read_bytes())["meanings"]
-    for group in ("equipment_classes", "signal_properties", "units"):
+    for group in GROUPS:
         for row in doc[group]:
             out.extend(["", "[[" + group + "]]"])
             for field in ("name", "description", "isa_letter", "generic", "code", "display", "measures", "id"):
@@ -500,10 +515,12 @@ def language_pack(tag, rows, settings, dictionary, entries):
     lines = ["# Generated from pinned ontology sources.", "language = " + dump(tag),
              "name = " + dump(settings["name"]), "dictionary = " + dump(dictionary), "", "[fold]"]
     lines.extend(f"{key} = {dump(value)}" for key, value in settings["fold"].items())
-    for (group, key), (label, synonyms, origins) in sorted(rows.items()):
+    for (group, key), (label, synonyms, origins, *more) in sorted(rows.items()):
         lines.extend(["", "[[" + group + "]]",
                       "id = " + str(entries[group][key]),
                       ("display" if group == "units" else "label") + " = " + dump(label)])
+        if more:
+            lines.append("back = " + dump(more[0]))
         if synonyms:
             lines.append("synonyms = " + dump(synonyms))
         sources = ["{ " + ", ".join(f"{k} = {dump(v)}" for k, v in origin.items()) + " }"
@@ -516,7 +533,7 @@ def outputs():
     seed = collect()
     doc, conflicts = seed.finish(), seed.conflicts
     counts = {}
-    for group in ("equipment_classes", "signal_properties", "units"):
+    for group in GROUPS:
         for row in doc[group]:
             for src in {p["source"] for p in row["provenance"]}:
                 counts.setdefault(src, Counter())[group] += 1
@@ -524,21 +541,23 @@ def outputs():
                 counts[rule["provenance"]["source"]][rule["field"]] += 1
     for src, totals in counts.items():
         print(src, dict(totals))
-    print("Final:", {g: len(doc[g]) for g in ("equipment_classes", "signal_properties", "units")})
+    print("Final:", {g: len(doc[g]) for g in GROUPS})
     for c in conflicts:
         print(c)
     registry = tomllib.loads((ROOT / "ontology/id-ranges.toml").read_text(encoding="utf8"))
     allocations = dictionary_allocations(registry["packs"], doc["id"], seed.groups)
     for group, aliases in allocations.items():
-        key = "code" if group == "units" else "name"
         for row in doc[group]:
-            row["id"] = aliases[row[key]]
+            row["id"] = aliases[row[GROUPS[group]]]
     files = {SEED: json.dumps(doc, ensure_ascii=False, indent=2) + "\n", PACK: project(doc)}
     base_language = POLICY["base_language"]
     require(base_language not in seed.localized, "base language also listed as a translation")
     base_rows = {}
     for group, terms in seed.groups.items():
         for key, row in terms.items():
+            if group == "link_kinds":
+                base_rows[group, key] = (row["label"], [], row["provenance"], row["back"])
+                continue
             label = row["display"] if group == "units" else row["name"]
             base_rows[group, key] = (label, row.get("synonyms", []), row["provenance"])
     for tag, rows in {base_language: base_rows, **seed.localized}.items():
@@ -567,7 +586,13 @@ def allocate():
         missing = sorted(set(rows) - set(pack["entries"].get(group, {})))
         if not missing:
             continue
-        head = next(i for i in range(start, len(lines)) if lines[i].strip() == f"[packs.entries.{group}]")
+        title = f"[packs.entries.{group}]"
+        if not any(lines[i].strip() == title for i in range(start, len(lines))):
+            last = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("[[")), len(lines))
+            while last > start and not lines[last - 1].strip():
+                last -= 1
+            lines[last:last] = ["", title]
+        head = next(i for i in range(start, len(lines)) if lines[i].strip() == title)
         end = next((i for i in range(head + 1, len(lines)) if lines[i].startswith("[")), len(lines))
         while end > head + 1 and not lines[end - 1].strip():
             end -= 1

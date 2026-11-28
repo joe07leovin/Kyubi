@@ -4312,6 +4312,9 @@ pub struct LanguageWording {
     pub label: String,
     /// Additional spellings.
     pub synonyms: Vec<String>,
+    /// How a link kind reads from its other end; absent for every other concept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<String>,
     /// Whether this wording belongs to the declared base language.
     pub base: bool,
     /// Attributions carried by the pack.
@@ -4328,6 +4331,8 @@ pub enum LanguageTermGroup {
     SignalProperty,
     /// Unit of measure.
     Unit,
+    /// Kind of link between two things.
+    LinkKind,
 }
 
 /// Evidence for a wording.
