@@ -1007,6 +1007,20 @@
           "source_id": "Plant.ProcessEquipment.Chamber"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Chamber"
+          }
+        }
+      ],
       "id": 22
     },
     {
@@ -1239,6 +1253,20 @@
           "source_id": "Plant.ProcessEquipment.GearBox"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.GearBox"
+          }
+        }
+      ],
       "id": 65
     },
     {
@@ -1341,6 +1369,20 @@
           "source_id": "Plant.ProcessEquipment.AgitatorRotor"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.AgitatorRotor"
+          }
+        }
+      ],
       "id": 4
     },
     {
@@ -1352,6 +1394,20 @@
           "version": "2.0.1",
           "licence": "CC-BY-4.0",
           "source_id": "Plant.ProcessEquipment.ColumnInternalsArrangement"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ColumnInternalsArrangement"
+          }
         }
       ],
       "id": 25
@@ -1394,10 +1450,19 @@
           "source_id": "Plant.ProcessEquipment.ColumnSection"
         }
       ],
-      "parts": [
-        "column-internals-arrangement"
-      ],
+      "parent": "conceptual-object",
       "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.ColumnSection"
+          }
+        },
         {
           "field": "parts",
           "target": "column-internals-arrangement",
@@ -1409,6 +1474,9 @@
             "source_id": "Plant.ProcessEquipment.ColumnSection.Internals"
           }
         }
+      ],
+      "parts": [
+        "column-internals-arrangement"
       ],
       "id": 27
     },
@@ -1490,6 +1558,20 @@
           "source_id": "Plant.ProcessEquipment.Displacer"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Displacer"
+          }
+        }
+      ],
       "id": 44
     },
     {
@@ -1501,6 +1583,20 @@
           "version": "2.0.1",
           "licence": "CC-BY-4.0",
           "source_id": "Plant.ProcessEquipment.FilterUnit"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.FilterUnit"
+          }
         }
       ],
       "id": 57
@@ -1516,6 +1612,20 @@
           "source_id": "Plant.ProcessEquipment.HeatExchangerRotor"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.HeatExchangerRotor"
+          }
+        }
+      ],
       "id": 70
     },
     {
@@ -1529,6 +1639,20 @@
           "source_id": "Plant.ProcessEquipment.Impeller"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Impeller"
+          }
+        }
+      ],
       "id": 73
     },
     {
@@ -1540,6 +1664,20 @@
           "version": "2.0.1",
           "licence": "CC-BY-4.0",
           "source_id": "Plant.ProcessEquipment.MixingElementAssembly"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.MixingElementAssembly"
+          }
         }
       ],
       "id": 83
@@ -1566,6 +1704,20 @@
           "version": "2.0.1",
           "licence": "CC-BY-4.0",
           "source_id": "Plant.ProcessEquipment.TubeBundle"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.TubeBundle"
+          }
         }
       ],
       "id": 141
@@ -2846,6 +2998,20 @@
           "source_id": "Plant.ProcessEquipment.SprayNozzle"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.SprayNozzle"
+          }
+        }
+      ],
       "id": 124
     },
     {
@@ -3021,6 +3187,20 @@
           "source_id": "Plant.ProcessEquipment.Screw"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Screw"
+          }
+        }
+      ],
       "id": 112
     },
     {
@@ -3156,6 +3336,20 @@
           "source_id": "Plant.ProcessEquipment.BriquettingRoller"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.BriquettingRoller"
+          }
+        }
+      ],
       "id": 16
     },
     {
@@ -3235,6 +3429,20 @@
           "version": "2.0.1",
           "licence": "CC-BY-4.0",
           "source_id": "Plant.ProcessEquipment.PelletizerDisc"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.PelletizerDisc"
+          }
         }
       ],
       "id": 91
@@ -3359,6 +3567,20 @@
           "source_id": "Plant.ProcessEquipment.CrusherElement"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.CrusherElement"
+          }
+        }
+      ],
       "id": 39
     },
     {
@@ -3413,6 +3635,20 @@
           "source_id": "Plant.ProcessEquipment.GrindingElement"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.GrindingElement"
+          }
+        }
+      ],
       "id": 68
     },
     {
@@ -3424,6 +3660,20 @@
           "version": "2.0.1",
           "licence": "CC-BY-4.0",
           "source_id": "Plant.ProcessEquipment.FilteringCentrifugeDrum"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.FilteringCentrifugeDrum"
+          }
         }
       ],
       "id": 59
@@ -3521,6 +3771,20 @@
           "source_id": "Plant.ProcessEquipment.SedimentalCentrifugeDrum"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.SedimentalCentrifugeDrum"
+          }
+        }
+      ],
       "id": 116
     },
     {
@@ -3532,6 +3796,20 @@
           "version": "2.0.1",
           "licence": "CC-BY-4.0",
           "source_id": "Plant.ProcessEquipment.DryingChamber"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.DryingChamber"
+          }
         }
       ],
       "id": 47
@@ -3790,6 +4068,20 @@
           "source_id": "Plant.ProcessEquipment.CoolingTowerRotor"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.CoolingTowerRotor"
+          }
+        }
+      ],
       "id": 37
     },
     {
@@ -3882,6 +4174,20 @@
           "version": "2.0.1",
           "licence": "CC-BY-4.0",
           "source_id": "Plant.ProcessEquipment.SieveElement"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.SieveElement"
+          }
         }
       ],
       "id": 120
@@ -4478,6 +4784,20 @@
           "source_id": "Plant.ProcessEquipment.Vent"
         }
       ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.ProcessEquipment.Vent"
+          }
+        }
+      ],
       "id": 145
     },
     {
@@ -4508,6 +4828,3408 @@
       "id": 52
     },
     {
+      "name": "piping-component",
+      "description": "PipingComponent",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingComponent"
+        }
+      ],
+      "id": 356
+    },
+    {
+      "name": "operated-valve",
+      "description": "OperatedValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.OperatedValve"
+        }
+      ],
+      "parent": "piping-component",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "piping-component",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.OperatedValve"
+          }
+        }
+      ],
+      "id": 341
+    },
+    {
+      "name": "angle-ball-valve",
+      "description": "AngleBallValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.AngleBallValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.AngleBallValve"
+          }
+        }
+      ],
+      "id": 291
+    },
+    {
+      "name": "angle-globe-valve",
+      "description": "AngleGlobeValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.AngleGlobeValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.AngleGlobeValve"
+          }
+        }
+      ],
+      "id": 292
+    },
+    {
+      "name": "angle-plug-valve",
+      "description": "AnglePlugValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.AnglePlugValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.AnglePlugValve"
+          }
+        }
+      ],
+      "id": 293
+    },
+    {
+      "name": "angle-valve",
+      "description": "AngleValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.AngleValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.AngleValve"
+          }
+        }
+      ],
+      "id": 294
+    },
+    {
+      "name": "ball-valve",
+      "description": "BallValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.BallValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.BallValve"
+          }
+        }
+      ],
+      "id": 295
+    },
+    {
+      "name": "butterfly-valve",
+      "description": "ButterflyValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.ButterflyValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.ButterflyValve"
+          }
+        }
+      ],
+      "id": 298
+    },
+    {
+      "name": "gate-valve",
+      "description": "GateValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.GateValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.GateValve"
+          }
+        }
+      ],
+      "id": 322
+    },
+    {
+      "name": "globe-valve",
+      "description": "GlobeValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.GlobeValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.GlobeValve"
+          }
+        }
+      ],
+      "id": 324
+    },
+    {
+      "name": "needle-valve",
+      "description": "NeedleValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.NeedleValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.NeedleValve"
+          }
+        }
+      ],
+      "id": 338
+    },
+    {
+      "name": "plug-valve",
+      "description": "PlugValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PlugValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PlugValve"
+          }
+        }
+      ],
+      "id": 375
+    },
+    {
+      "name": "straightway-valve",
+      "description": "StraightwayValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.StraightwayValve"
+        }
+      ],
+      "parent": "operated-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "operated-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.StraightwayValve"
+          }
+        }
+      ],
+      "id": 407
+    },
+    {
+      "name": "check-valve",
+      "description": "CheckValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.CheckValve"
+        }
+      ],
+      "parent": "piping-component",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "piping-component",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.CheckValve"
+          }
+        }
+      ],
+      "id": 299
+    },
+    {
+      "name": "globe-check-valve",
+      "description": "GlobeCheckValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.GlobeCheckValve"
+        }
+      ],
+      "parent": "check-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "check-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.GlobeCheckValve"
+          }
+        }
+      ],
+      "id": 323
+    },
+    {
+      "name": "swing-check-valve",
+      "description": "SwingCheckValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.SwingCheckValve"
+        }
+      ],
+      "parent": "check-valve",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "check-valve",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.SwingCheckValve"
+          }
+        }
+      ],
+      "id": 409
+    },
+    {
+      "name": "safety-valve-or-fitting",
+      "description": "SafetyValveOrFitting",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.SafetyValveOrFitting"
+        }
+      ],
+      "parent": "piping-component",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "piping-component",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.SafetyValveOrFitting"
+          }
+        }
+      ],
+      "id": 389
+    },
+    {
+      "name": "breather-valve",
+      "description": "BreatherValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.BreatherValve"
+        }
+      ],
+      "parent": "safety-valve-or-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "safety-valve-or-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.BreatherValve"
+          }
+        }
+      ],
+      "id": 297
+    },
+    {
+      "name": "flame-arrestor",
+      "description": "FlameArrestor",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.FlameArrestor"
+        }
+      ],
+      "parent": "safety-valve-or-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "safety-valve-or-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.FlameArrestor"
+          }
+        }
+      ],
+      "id": 311
+    },
+    {
+      "name": "rupture-disc",
+      "description": "RuptureDisc",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.RuptureDisc"
+        }
+      ],
+      "parent": "safety-valve-or-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "safety-valve-or-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.RuptureDisc"
+          }
+        }
+      ],
+      "id": 388
+    },
+    {
+      "name": "spring-loaded-angle-globe-safety-valve",
+      "description": "SpringLoadedAngleGlobeSafetyValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.SpringLoadedAngleGlobeSafetyValve"
+        }
+      ],
+      "parent": "safety-valve-or-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "safety-valve-or-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.SpringLoadedAngleGlobeSafetyValve"
+          }
+        }
+      ],
+      "id": 404
+    },
+    {
+      "name": "spring-loaded-globe-safety-valve",
+      "description": "SpringLoadedGlobeSafetyValve",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.SpringLoadedGlobeSafetyValve"
+        }
+      ],
+      "parent": "safety-valve-or-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "safety-valve-or-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.SpringLoadedGlobeSafetyValve"
+          }
+        }
+      ],
+      "id": 405
+    },
+    {
+      "name": "pipe-fitting",
+      "description": "PipeFitting",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipeFitting"
+        }
+      ],
+      "parent": "piping-component",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "piping-component",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipeFitting"
+          }
+        }
+      ],
+      "id": 347
+    },
+    {
+      "name": "blind-flange",
+      "description": "BlindFlange",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.BlindFlange"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.BlindFlange"
+          }
+        }
+      ],
+      "id": 296
+    },
+    {
+      "name": "clamped-flange-coupling",
+      "description": "ClampedFlangeCoupling",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.ClampedFlangeCoupling"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.ClampedFlangeCoupling"
+          }
+        }
+      ],
+      "id": 300
+    },
+    {
+      "name": "compensator",
+      "description": "Compensator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.Compensator"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.Compensator"
+          }
+        }
+      ],
+      "id": 301
+    },
+    {
+      "name": "conical-strainer",
+      "description": "ConicalStrainer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.ConicalStrainer"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.ConicalStrainer"
+          }
+        }
+      ],
+      "id": 304
+    },
+    {
+      "name": "flange",
+      "description": "Flange",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.Flange"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.Flange"
+          }
+        }
+      ],
+      "id": 312
+    },
+    {
+      "name": "flanged-connection",
+      "description": "FlangedConnection",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.FlangedConnection"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.FlangedConnection"
+          }
+        }
+      ],
+      "id": 313
+    },
+    {
+      "name": "funnel",
+      "description": "Funnel",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.Funnel"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.Funnel"
+          }
+        }
+      ],
+      "id": 321
+    },
+    {
+      "name": "hose",
+      "description": "Hose",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.Hose"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.Hose"
+          }
+        }
+      ],
+      "id": 325
+    },
+    {
+      "name": "illuminated-sight-glass",
+      "description": "IlluminatedSightGlass",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.IlluminatedSightGlass"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.IlluminatedSightGlass"
+          }
+        }
+      ],
+      "id": 326
+    },
+    {
+      "name": "in-line-mixer",
+      "description": "InLineMixer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.InLineMixer"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.InLineMixer"
+          }
+        }
+      ],
+      "id": 327
+    },
+    {
+      "name": "line-blind",
+      "description": "LineBlind",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.LineBlind"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.LineBlind"
+          }
+        }
+      ],
+      "id": 333
+    },
+    {
+      "name": "penetration",
+      "description": "Penetration",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.Penetration"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.Penetration"
+          }
+        }
+      ],
+      "id": 343
+    },
+    {
+      "name": "pipe-coupling",
+      "description": "PipeCoupling",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipeCoupling"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipeCoupling"
+          }
+        }
+      ],
+      "id": 346
+    },
+    {
+      "name": "pipe-flange-spacer",
+      "description": "PipeFlangeSpacer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipeFlangeSpacer"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipeFlangeSpacer"
+          }
+        }
+      ],
+      "id": 348
+    },
+    {
+      "name": "pipe-flange-spade",
+      "description": "PipeFlangeSpade",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipeFlangeSpade"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipeFlangeSpade"
+          }
+        }
+      ],
+      "id": 349
+    },
+    {
+      "name": "pipe-reducer",
+      "description": "PipeReducer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipeReducer"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipeReducer"
+          }
+        }
+      ],
+      "id": 354
+    },
+    {
+      "name": "pipe-tee",
+      "description": "PipeTee",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipeTee"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipeTee"
+          }
+        }
+      ],
+      "id": 355
+    },
+    {
+      "name": "restriction-orifice",
+      "description": "RestrictionOrifice",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.RestrictionOrifice"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.RestrictionOrifice"
+          }
+        }
+      ],
+      "id": 386
+    },
+    {
+      "name": "sensorwell",
+      "description": "Sensorwell",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.Sensorwell"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.Sensorwell"
+          }
+        }
+      ],
+      "id": 391
+    },
+    {
+      "name": "sight-glass",
+      "description": "SightGlass",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.SightGlass"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.SightGlass"
+          }
+        }
+      ],
+      "id": 393
+    },
+    {
+      "name": "silencer",
+      "description": "Silencer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.Silencer"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.Silencer"
+          }
+        }
+      ],
+      "id": 402
+    },
+    {
+      "name": "steam-trap",
+      "description": "SteamTrap",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.SteamTrap"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.SteamTrap"
+          }
+        }
+      ],
+      "id": 406
+    },
+    {
+      "name": "strainer",
+      "description": "Strainer",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.Strainer"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.Strainer"
+          }
+        }
+      ],
+      "id": 408
+    },
+    {
+      "name": "vent-line",
+      "description": "VentLine",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.VentLine"
+        }
+      ],
+      "parent": "pipe-fitting",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-fitting",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.VentLine"
+          }
+        }
+      ],
+      "id": 414
+    },
+    {
+      "name": "inline-measuring-element",
+      "description": "InlineMeasuringElement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.InlineMeasuringElement"
+        }
+      ],
+      "parent": "piping-component",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "piping-component",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.InlineMeasuringElement"
+          }
+        }
+      ],
+      "id": 330
+    },
+    {
+      "name": "electromagnetic-flow-meter",
+      "description": "ElectromagneticFlowMeter",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.ElectromagneticFlowMeter"
+        }
+      ],
+      "parent": "inline-measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "inline-measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.ElectromagneticFlowMeter"
+          }
+        }
+      ],
+      "id": 307
+    },
+    {
+      "name": "flow-measuring-element",
+      "description": "FlowMeasuringElement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.FlowMeasuringElement"
+        }
+      ],
+      "parent": "inline-measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "inline-measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.FlowMeasuringElement"
+          }
+        }
+      ],
+      "id": 317
+    },
+    {
+      "name": "flow-nozzle",
+      "description": "FlowNozzle",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.FlowNozzle"
+        }
+      ],
+      "parent": "inline-measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "inline-measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.FlowNozzle"
+          }
+        }
+      ],
+      "id": 318
+    },
+    {
+      "name": "mass-flow-measuring-element",
+      "description": "MassFlowMeasuringElement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.MassFlowMeasuringElement"
+        }
+      ],
+      "parent": "inline-measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "inline-measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.MassFlowMeasuringElement"
+          }
+        }
+      ],
+      "id": 334
+    },
+    {
+      "name": "positive-displacement-flow-meter",
+      "description": "PositiveDisplacementFlowMeter",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PositiveDisplacementFlowMeter"
+        }
+      ],
+      "parent": "inline-measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "inline-measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PositiveDisplacementFlowMeter"
+          }
+        }
+      ],
+      "id": 377
+    },
+    {
+      "name": "turbine-flow-meter",
+      "description": "TurbineFlowMeter",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.TurbineFlowMeter"
+        }
+      ],
+      "parent": "inline-measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "inline-measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.TurbineFlowMeter"
+          }
+        }
+      ],
+      "id": 412
+    },
+    {
+      "name": "variable-area-flow-meter",
+      "description": "VariableAreaFlowMeter",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.VariableAreaFlowMeter"
+        }
+      ],
+      "parent": "inline-measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "inline-measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.VariableAreaFlowMeter"
+          }
+        }
+      ],
+      "id": 413
+    },
+    {
+      "name": "venturi-tube",
+      "description": "VenturiTube",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.VenturiTube"
+        }
+      ],
+      "parent": "inline-measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "inline-measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.VenturiTube"
+          }
+        }
+      ],
+      "id": 415
+    },
+    {
+      "name": "volume-flow-measuring-element",
+      "description": "VolumeFlowMeasuringElement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.VolumeFlowMeasuringElement"
+        }
+      ],
+      "parent": "inline-measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "inline-measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.VolumeFlowMeasuringElement"
+          }
+        }
+      ],
+      "id": 416
+    },
+    {
+      "name": "pipe-off-page-connector",
+      "description": "PipeOffPageConnector",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipeOffPageConnector"
+        }
+      ],
+      "parts": [
+        "pipe-off-page-connector-reference"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "pipe-off-page-connector-reference",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipeOffPageConnector.ConnectorReference"
+          }
+        }
+      ],
+      "id": 350
+    },
+    {
+      "name": "pipe-off-page-connector-reference",
+      "description": "PipeOffPageConnectorReference",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipeOffPageConnectorReference"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipeOffPageConnectorReference"
+          }
+        }
+      ],
+      "id": 352
+    },
+    {
+      "name": "pipe-off-page-connector-reference-by-number",
+      "description": "PipeOffPageConnectorReferenceByNumber",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipeOffPageConnectorReferenceByNumber"
+        }
+      ],
+      "parent": "pipe-off-page-connector-reference",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-off-page-connector-reference",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipeOffPageConnectorReferenceByNumber"
+          }
+        }
+      ],
+      "id": 353
+    },
+    {
+      "name": "pipe-off-page-connector-object-reference",
+      "description": "PipeOffPageConnectorObjectReference",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipeOffPageConnectorObjectReference"
+        }
+      ],
+      "parent": "pipe-off-page-connector-reference",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "pipe-off-page-connector-reference",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipeOffPageConnectorObjectReference"
+          }
+        }
+      ],
+      "id": 351
+    },
+    {
+      "name": "flow-in-pipe-off-page-connector",
+      "description": "FlowInPipeOffPageConnector",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.FlowInPipeOffPageConnector"
+        }
+      ],
+      "id": 315
+    },
+    {
+      "name": "flow-out-pipe-off-page-connector",
+      "description": "FlowOutPipeOffPageConnector",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.FlowOutPipeOffPageConnector"
+        }
+      ],
+      "id": 319
+    },
+    {
+      "name": "property-break",
+      "description": "PropertyBreak",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PropertyBreak"
+        }
+      ],
+      "id": 384
+    },
+    {
+      "name": "piping-node",
+      "description": "PipingNode",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingNode"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipingNode"
+          }
+        }
+      ],
+      "id": 361
+    },
+    {
+      "name": "piping-node-owner",
+      "description": "PipingNodeOwner",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingNodeOwner"
+        }
+      ],
+      "parts": [
+        "piping-node"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "piping-node",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipingNodeOwner.Nodes"
+          }
+        }
+      ],
+      "id": 362
+    },
+    {
+      "name": "piping-source-item",
+      "description": "PipingSourceItem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingSourceItem"
+        }
+      ],
+      "id": 363
+    },
+    {
+      "name": "piping-target-item",
+      "description": "PipingTargetItem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingTargetItem"
+        }
+      ],
+      "id": 364
+    },
+    {
+      "name": "piping-connection",
+      "description": "PipingConnection",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingConnection"
+        }
+      ],
+      "id": 357
+    },
+    {
+      "name": "direct-piping-connection",
+      "description": "DirectPipingConnection",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.DirectPipingConnection"
+        }
+      ],
+      "parent": "piping-connection",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "piping-connection",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.DirectPipingConnection"
+          }
+        }
+      ],
+      "id": 306
+    },
+    {
+      "name": "pipe",
+      "description": "Pipe",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.Pipe"
+        }
+      ],
+      "parent": "piping-connection",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "piping-connection",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.Pipe"
+          }
+        }
+      ],
+      "id": 345
+    },
+    {
+      "name": "piping-network-segment-item",
+      "description": "PipingNetworkSegmentItem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingNetworkSegmentItem"
+        }
+      ],
+      "id": 359
+    },
+    {
+      "name": "piping-network-segment",
+      "description": "PipingNetworkSegment",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingNetworkSegment"
+        }
+      ],
+      "parts": [
+        "piping-network-segment-item",
+        "piping-connection"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "piping-network-segment-item",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipingNetworkSegment.Items"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "piping-connection",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipingNetworkSegment.Connections"
+          }
+        }
+      ],
+      "id": 358
+    },
+    {
+      "name": "piping-network-system",
+      "description": "PipingNetworkSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingNetworkSystem"
+        }
+      ],
+      "parts": [
+        "piping-network-segment"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "piping-network-segment",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Piping.PipingNetworkSystem.Segments"
+          }
+        }
+      ],
+      "id": 360
+    },
+    {
+      "name": "measuring-element",
+      "description": "MeasuringElement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.MeasuringElement"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.MeasuringElement"
+          }
+        }
+      ],
+      "id": 335
+    },
+    {
+      "name": "inline-measuring-element-reference",
+      "description": "InlineMeasuringElementReference",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.InlineMeasuringElementReference"
+        }
+      ],
+      "parent": "measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.InlineMeasuringElementReference"
+          }
+        }
+      ],
+      "id": 331
+    },
+    {
+      "name": "offline-measuring-element",
+      "description": "OfflineMeasuringElement",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.OfflineMeasuringElement"
+        }
+      ],
+      "parent": "measuring-element",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.OfflineMeasuringElement"
+          }
+        }
+      ],
+      "id": 340
+    },
+    {
+      "name": "sensorwell-reference",
+      "description": "SensorwellReference",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.SensorwellReference"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.SensorwellReference"
+          }
+        }
+      ],
+      "id": 392
+    },
+    {
+      "name": "transmitter",
+      "description": "Transmitter",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.Transmitter"
+        },
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "equipment_classes/transmitter",
+          "version": "0.2",
+          "licence": "none"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.Transmitter"
+          }
+        }
+      ],
+      "id": 138
+    },
+    {
+      "name": "measuring-system",
+      "description": "MeasuringSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.MeasuringSystem"
+        }
+      ],
+      "parts": [
+        "measuring-element",
+        "transmitter",
+        "sensorwell-reference"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "measuring-element",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.MeasuringSystem.MeasuringElement"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "transmitter",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.MeasuringSystem.Transmitter"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "sensorwell-reference",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.MeasuringSystem.SensorwellReference"
+          }
+        }
+      ],
+      "id": 337
+    },
+    {
+      "name": "flow-detector",
+      "description": "FlowDetector",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.FlowDetector"
+        }
+      ],
+      "parent": "measuring-system",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "measuring-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.FlowDetector"
+          }
+        }
+      ],
+      "id": 314
+    },
+    {
+      "name": "controlled-actuator",
+      "description": "ControlledActuator",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ControlledActuator"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ControlledActuator"
+          }
+        }
+      ],
+      "id": 305
+    },
+    {
+      "name": "operated-valve-reference",
+      "description": "OperatedValveReference",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.OperatedValveReference"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.OperatedValveReference"
+          }
+        }
+      ],
+      "id": 342
+    },
+    {
+      "name": "positioner",
+      "description": "Positioner",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.Positioner"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.Positioner"
+          }
+        }
+      ],
+      "id": 376
+    },
+    {
+      "name": "actuating-electrical-system",
+      "description": "ActuatingElectricalSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ActuatingElectricalSystem"
+        }
+      ],
+      "parts": [
+        "electronic-frequency-converter"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "electronic-frequency-converter",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ActuatingElectricalSystem.ElectronicFrequencyConverter"
+          }
+        }
+      ],
+      "id": 288
+    },
+    {
+      "name": "electronic-frequency-converter",
+      "description": "ElectronicFrequencyConverter",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ElectronicFrequencyConverter"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ElectronicFrequencyConverter"
+          }
+        }
+      ],
+      "id": 308
+    },
+    {
+      "name": "actuating-system",
+      "description": "ActuatingSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ActuatingSystem"
+        }
+      ],
+      "parts": [
+        "controlled-actuator",
+        "operated-valve-reference",
+        "positioner"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "controlled-actuator",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ActuatingSystem.ControlledActuator"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "operated-valve-reference",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ActuatingSystem.OperatedValveReference"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "positioner",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ActuatingSystem.Positioner"
+          }
+        }
+      ],
+      "id": 290
+    },
+    {
+      "name": "process-signal-generating-function",
+      "description": "ProcessSignalGeneratingFunction",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ProcessSignalGeneratingFunction"
+        }
+      ],
+      "parent": "signal-conveying-function-source",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "signal-conveying-function-source",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ProcessSignalGeneratingFunction"
+          }
+        }
+      ],
+      "id": 383
+    },
+    {
+      "name": "sensing-location",
+      "description": "SensingLocation",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.SensingLocation"
+        }
+      ],
+      "id": 390
+    },
+    {
+      "name": "actuating-electrical-function",
+      "description": "ActuatingElectricalFunction",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ActuatingElectricalFunction"
+        }
+      ],
+      "parent": "signal-conveying-function-target",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "signal-conveying-function-target",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ActuatingElectricalFunction"
+          }
+        }
+      ],
+      "id": 286
+    },
+    {
+      "name": "actuating-electrical-location",
+      "description": "ActuatingElectricalLocation",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ActuatingElectricalLocation"
+        }
+      ],
+      "id": 287
+    },
+    {
+      "name": "actuating-function",
+      "description": "ActuatingFunction",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ActuatingFunction"
+        }
+      ],
+      "id": 289
+    },
+    {
+      "name": "signal-conveying-function",
+      "description": "SignalConveyingFunction",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.SignalConveyingFunction"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.SignalConveyingFunction"
+          }
+        }
+      ],
+      "id": 394
+    },
+    {
+      "name": "signal-line-function",
+      "description": "SignalLineFunction",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.SignalLineFunction"
+        }
+      ],
+      "parent": "signal-conveying-function",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "signal-conveying-function",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.SignalLineFunction"
+          }
+        }
+      ],
+      "id": 397
+    },
+    {
+      "name": "measuring-line-function",
+      "description": "MeasuringLineFunction",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.MeasuringLineFunction"
+        }
+      ],
+      "parent": "signal-conveying-function",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "signal-conveying-function",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.MeasuringLineFunction"
+          }
+        }
+      ],
+      "id": 336
+    },
+    {
+      "name": "process-instrumentation-function",
+      "description": "ProcessInstrumentationFunction",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ProcessInstrumentationFunction"
+        }
+      ],
+      "parts": [
+        "actuating-function",
+        "actuating-electrical-function",
+        "process-signal-generating-function",
+        "signal-conveying-function",
+        "signal-off-page-connector"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "actuating-function",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ProcessInstrumentationFunction.ActuatingFunctions"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "actuating-electrical-function",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ProcessInstrumentationFunction.ActuatingElectricalFunctions"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "process-signal-generating-function",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ProcessInstrumentationFunction.ProcessSignalGeneratingFunctions"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "signal-conveying-function",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ProcessInstrumentationFunction.SignalConveyingFunctions"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "signal-off-page-connector",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ProcessInstrumentationFunction.SignalConnectors"
+          }
+        }
+      ],
+      "id": 379
+    },
+    {
+      "name": "signal-conveying-function-source",
+      "description": "SignalConveyingFunctionSource",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.SignalConveyingFunctionSource"
+        }
+      ],
+      "id": 395
+    },
+    {
+      "name": "signal-conveying-function-target",
+      "description": "SignalConveyingFunctionTarget",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.SignalConveyingFunctionTarget"
+        }
+      ],
+      "id": 396
+    },
+    {
+      "name": "signal-off-page-connector",
+      "description": "SignalOffPageConnector",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.SignalOffPageConnector"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.SignalOffPageConnector"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "signal-off-page-connector-reference",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.SignalOffPageConnector.ConnectorReference"
+          }
+        }
+      ],
+      "parts": [
+        "signal-off-page-connector-reference"
+      ],
+      "id": 398
+    },
+    {
+      "name": "signal-off-page-connector-reference",
+      "description": "SignalOffPageConnectorReference",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.SignalOffPageConnectorReference"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.SignalOffPageConnectorReference"
+          }
+        }
+      ],
+      "id": 400
+    },
+    {
+      "name": "signal-off-page-connector-reference-by-number",
+      "description": "SignalOffPageConnectorReferenceByNumber",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.SignalOffPageConnectorReferenceByNumber"
+        }
+      ],
+      "parent": "signal-off-page-connector-reference",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "signal-off-page-connector-reference",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.SignalOffPageConnectorReferenceByNumber"
+          }
+        }
+      ],
+      "id": 401
+    },
+    {
+      "name": "signal-off-page-connector-object-reference",
+      "description": "SignalOffPageConnectorObjectReference",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.SignalOffPageConnectorObjectReference"
+        }
+      ],
+      "parent": "signal-off-page-connector-reference",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "signal-off-page-connector-reference",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.SignalOffPageConnectorObjectReference"
+          }
+        }
+      ],
+      "id": 399
+    },
+    {
+      "name": "flow-out-signal-off-page-connector",
+      "description": "FlowOutSignalOffPageConnector",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.FlowOutSignalOffPageConnector"
+        }
+      ],
+      "id": 320
+    },
+    {
+      "name": "flow-in-signal-off-page-connector",
+      "description": "FlowInSignalOffPageConnector",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.FlowInSignalOffPageConnector"
+        }
+      ],
+      "id": 316
+    },
+    {
+      "name": "process-control-function",
+      "description": "ProcessControlFunction",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ProcessControlFunction"
+        }
+      ],
+      "parent": "process-instrumentation-function",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-instrumentation-function",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ProcessControlFunction"
+          }
+        }
+      ],
+      "id": 378
+    },
+    {
+      "name": "process-safety-function",
+      "description": "ProcessSafetyFunction",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ProcessSafetyFunction"
+        }
+      ],
+      "parent": "process-instrumentation-function",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "process-instrumentation-function",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.Instrumentation.ProcessSafetyFunction"
+          }
+        }
+      ],
+      "id": 382
+    },
+    {
+      "name": "instrumentation-loop-function",
+      "description": "InstrumentationLoopFunction",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.InstrumentationLoopFunction"
+        }
+      ],
+      "id": 332
+    },
+    {
+      "name": "plant-structure-item",
+      "description": "PlantStructureItem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.PlantStructureItem"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantStructure.PlantStructureItem"
+          }
+        }
+      ],
+      "id": 370
+    },
+    {
+      "name": "plant-area",
+      "description": "PlantArea",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.PlantArea"
+        }
+      ],
+      "parent": "plant-structure-item",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "plant-structure-item",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantStructure.PlantArea"
+          }
+        }
+      ],
+      "id": 365
+    },
+    {
+      "name": "plant-area-located-structure",
+      "description": "PlantAreaLocatedStructure",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.PlantAreaLocatedStructure"
+        }
+      ],
+      "id": 366
+    },
+    {
+      "name": "plant-system",
+      "description": "PlantSystem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.PlantSystem"
+        }
+      ],
+      "parent": "plant-structure-item",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "plant-structure-item",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantStructure.PlantSystem"
+          }
+        }
+      ],
+      "id": 371
+    },
+    {
+      "name": "plant-system-located-structure",
+      "description": "PlantSystemLocatedStructure",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.PlantSystemLocatedStructure"
+        }
+      ],
+      "id": 372
+    },
+    {
+      "name": "plant-train",
+      "description": "PlantTrain",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.PlantTrain"
+        }
+      ],
+      "parent": "plant-structure-item",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "plant-structure-item",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantStructure.PlantTrain"
+          }
+        }
+      ],
+      "id": 373
+    },
+    {
+      "name": "plant-train-located-structure",
+      "description": "PlantTrainLocatedStructure",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.PlantTrainLocatedStructure"
+        }
+      ],
+      "id": 374
+    },
+    {
+      "name": "enterprise",
+      "description": "Enterprise",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.Enterprise"
+        }
+      ],
+      "id": 310
+    },
+    {
+      "name": "site",
+      "description": "Site",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.Site"
+        }
+      ],
+      "id": 403
+    },
+    {
+      "name": "industrial-complex",
+      "description": "IndustrialComplex",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.IndustrialComplex"
+        }
+      ],
+      "id": 328
+    },
+    {
+      "name": "industrial-complex-parent-structure",
+      "description": "IndustrialComplexParentStructure",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.IndustrialComplexParentStructure"
+        }
+      ],
+      "id": 329
+    },
+    {
+      "name": "process-plant",
+      "description": "ProcessPlant",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.ProcessPlant"
+        }
+      ],
+      "id": 380
+    },
+    {
+      "name": "process-plant-parent-structure",
+      "description": "ProcessPlantParentStructure",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.ProcessPlantParentStructure"
+        }
+      ],
+      "id": 381
+    },
+    {
+      "name": "plant-section",
+      "description": "PlantSection",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.PlantSection"
+        }
+      ],
+      "id": 368
+    },
+    {
+      "name": "plant-section-parent-structure",
+      "description": "PlantSectionParentStructure",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.PlantSectionParentStructure"
+        }
+      ],
+      "id": 369
+    },
+    {
+      "name": "technical-item",
+      "description": "TechnicalItem",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.TechnicalItem"
+        }
+      ],
+      "id": 410
+    },
+    {
+      "name": "technical-item-parent-structure",
+      "description": "TechnicalItemParentStructure",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantStructure.TechnicalItemParentStructure"
+        }
+      ],
+      "id": 411
+    },
+    {
+      "name": "plant-model",
+      "description": "PlantModel",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.PlantModel"
+        }
+      ],
+      "parent": "conceptual-model",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-model",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantModel"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "actuating-electrical-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantModel.ActuatingElectricalSystems"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "actuating-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantModel.ActuatingSystems"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "instrumentation-loop-function",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantModel.InstrumentationLoopFunctions"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "measuring-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantModel.MeasuringSystems"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "piping-network-system",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantModel.PipingNetworkSystems"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "plant-structure-item",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantModel.PlantStructureItems"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "process-instrumentation-function",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantModel.ProcessInstrumentationFunctions"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "tagged-plant-item",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Plant.PlantModel.TaggedPlantItems"
+          }
+        }
+      ],
+      "parts": [
+        "actuating-electrical-system",
+        "actuating-system",
+        "instrumentation-loop-function",
+        "measuring-system",
+        "piping-network-system",
+        "plant-structure-item",
+        "process-instrumentation-function",
+        "tagged-plant-item"
+      ],
+      "id": 367
+    },
+    {
+      "name": "engineering-model",
+      "description": "EngineeringModel",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Core.EngineeringModel"
+        }
+      ],
+      "parts": [
+        "conceptual-model"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "conceptual-model",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Core.EngineeringModel.ConceptualModel"
+          }
+        }
+      ],
+      "id": 309
+    },
+    {
+      "name": "conceptual-model",
+      "description": "ConceptualModel",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Core.ConceptualModel"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Core.ConceptualModel"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "note",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Core.ConceptualModel.Notes"
+          }
+        },
+        {
+          "field": "parts",
+          "target": "role",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Core.ConceptualModel.Roles"
+          }
+        }
+      ],
+      "parts": [
+        "note",
+        "role"
+      ],
+      "id": 302
+    },
+    {
+      "name": "conceptual-object",
+      "description": "ConceptualObject",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Core.ConceptualObject"
+        }
+      ],
+      "parts": [
+        "persistent-identifier"
+      ],
+      "draft_rules": [
+        {
+          "field": "parts",
+          "target": "persistent-identifier",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Core.ConceptualObject.PersistentIdentifiers"
+          }
+        }
+      ],
+      "id": 303
+    },
+    {
+      "name": "note",
+      "description": "Note",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Core.Note"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Core.Note"
+          }
+        }
+      ],
+      "id": 339
+    },
+    {
+      "name": "persistent-identifier",
+      "description": "PersistentIdentifier",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Core.PersistentIdentifier"
+        }
+      ],
+      "id": 344
+    },
+    {
+      "name": "qualified-value",
+      "description": "QualifiedValue",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Core.QualifiedValue"
+        }
+      ],
+      "parent": "conceptual-object",
+      "draft_rules": [
+        {
+          "field": "parent",
+          "target": "conceptual-object",
+          "status": "draft",
+          "provenance": {
+            "source": "DEXPI",
+            "version": "2.0.1",
+            "licence": "CC-BY-4.0",
+            "source_id": "Core.QualifiedValue"
+          }
+        }
+      ],
+      "id": 385
+    },
+    {
+      "name": "role",
+      "description": "Role",
+      "provenance": [
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Core.Role"
+        }
+      ],
+      "id": 387
+    },
+    {
       "name": "machinery-equipment",
       "description": "IMachineryEquipmentType",
       "provenance": [
@@ -4535,19 +8257,6 @@
         }
       ],
       "id": 79
-    },
-    {
-      "name": "transmitter",
-      "description": "An instrument that measures one quantity and sends it as a signal.",
-      "provenance": [
-        {
-          "source": "Kyubi core vocabulary",
-          "source_id": "equipment_classes/transmitter",
-          "version": "0.2",
-          "licence": "none"
-        }
-      ],
-      "id": 138
     },
     {
       "name": "controller",
