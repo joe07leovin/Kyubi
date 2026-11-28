@@ -233,3 +233,6 @@ The exact Languages screen head 59ed901b includes the lookup and passed together
 
 ## NEXT main-work/languages-operations 0e50ca26 conflicts on main ec71a186
 Merge main and retain both the language-pack and kind-proposal samples in crates/kyubi-engine-api/tests/web_contract.rs and web/src/api/contract.json. Preserve the split JSON construction. Refile COMPLETE and mirror the new head for an exact mini result. UX depends on this repair.
+
+## NEXT signed wording da3db1c0 — repair cfbf1ee7 already queued
+First failing test: front_door::tests::language_review_page_matches_the_shared_contract. Panic at crates/kyubi-role-screen/src/front_door_tests.rs:4469:5, assertion left == right failed. The new page revision differs between live and simulated dictionaries. Your replacement compares the shared evidence and checks acceptance and refusal of the correct respective revisions. Await its exact mini result.

@@ -785,3 +785,9 @@ The branch changes the seed ontology and import inputs. Language survey counts a
 ## START verify standard-as-data recheck
 ## COMPLETE 4afdf909 refused; report repair 1da0da45 queued
 Mini exited 1. Importer and architecture checks passed; only the language-survey assertion remained red. NEXT in outbox/reviewer.md. Queue retained.
+
+## START reconcile standard importer and signed wording receipts
+## COMPLETE standard-as-data 1da0da45 merged by Claude at cfcb2506
+Verified the tested SHA is the merge parent. The 72-crate mini run passed the language survey and seed ontology stages. Nine changed files, no dependency manifest changes; queue cleared. The report prose correction is separately owned by seed.
+## COMPLETE signed wording da3db1c0 refused
+Verified the shared-contract assertion failed on the page revision. NEXT recorded in fs-split outbox. The repaired head cfbf1ee7 includes current main and awaits its own result.
