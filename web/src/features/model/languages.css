@@ -24,4 +24,8 @@
   .language-packs:has(.language-pack:nth-child(11)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .languages .language-term-id { display: block; font-size: var(--size-review-support); color: var(--text-secondary); }
-.language-toolbar { display: flex; gap: var(--space-2); align-items: end; flex-wrap: wrap; }
+/* One line: the three states at the start, the two filters at the end, all on the tabs' rule. */
+.language-toolbar { display: flex; gap: var(--space-3); align-items: end; flex-wrap: wrap; margin-block: var(--space-2) var(--space-3); }
+.language-toolbar .view-tabs { flex: 1 1 auto; }
+.language-toolbar .input { flex: 0 1 calc(var(--control) * 6); min-width: 0; }
+.languages > h2 { margin: 0; }
