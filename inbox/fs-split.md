@@ -547,3 +547,7 @@ Queued on the mini. Client.languageTerms reads rows with an exact tag, exclusive
 
 ## START main-work/languages-operations (pack coverage)
 Build the language_packs list from the selected dictionary. Accepted counts exclude unreviewed translation candidates; the denominator includes concepts with no wording in the language. Output usage must come from explicit output language selection.
+
+## COMPLETE main-work/languages-operations c0ba7d85 (paged terms mini receipt)
+AFFECTED RUN PASSED: base origin/main, 90 crates, head 41e3ca3a
+The mini recorded exit 0 for c0ba7d85. The paged language review operation landed on main at eefdfffc. Pack coverage is in progress.
