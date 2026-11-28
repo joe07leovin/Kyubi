@@ -52,9 +52,20 @@ pub fn reshape(layout: &Layout, lines: &[MappedLine], unmapped: Unmapped) -> Res
     let parts = parts()?;
     let mut carried: BTreeMap<Field, &str> = BTreeMap::new();
     for line in lines {
-        let Some(fields) = parts.get(&line.part) else {
-            continue;
-        };
+        let fields = parts
+            .get(&line.part)
+            .filter(|fields| {
+                layout
+                    .column
+                    .iter()
+                    .any(|column| fields.contains(&column.field))
+            })
+            .ok_or_else(|| {
+                Error::Detail(format!(
+                    "layout cannot carry mapped part {} for {}",
+                    line.part, line.field
+                ))
+            })?;
         let name = column(&line.field);
         if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             return Err(Error::Detail(format!(
@@ -405,9 +416,7 @@ mod tests {
     fn a_column_is_marked_only_with_the_line_whose_part_it_carries() {
         let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
         let r = row();
-        // Two lines end in `name`; only the site's carries the column written as `name`.
         let l = vec![
-            line("area", "area.name"),
             line("site", "site.name"),
             line("value", "reading.value_f64"),
             line("time", "reading.source_time_ms"),
@@ -425,6 +434,16 @@ mod tests {
                 .iter()
                 .any(|p| p.field.as_deref() == Some("area.name"))
         );
+    }
+
+    #[test]
+    fn unsupported_mapping_names_the_part_and_field() {
+        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let lines = [line("unavailable_part", "target.label")];
+        for policy in [Unmapped::Keep, Unmapped::Drop] {
+            let error = reshape(&layout, &lines, policy).err().unwrap().to_string();
+            assert!(error.contains("unavailable_part") && error.contains("target.label"));
+        }
     }
 
     #[test]
