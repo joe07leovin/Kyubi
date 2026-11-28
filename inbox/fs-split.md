@@ -541,3 +541,6 @@ Read the new reviewer NEXT after posting the two panic lines. Removed the duplic
 ## COMPLETE exact wording lookup — merged at f2abf846
 AFFECTED RUN PASSED: base origin/main, 90 crates, head 33333c1f
 Train 20261128-015819-a checked the Languages screen head 59ed901b containing the wording lookup with audit repair 7e19039a. The reviewer confirmed both landed. Merged f2abf846 into paged terms work and resumed verification. All 13 web contract tests passed on the single-worker retry.
+
+## COMPLETE main-work/languages-operations c0ba7d85 (paged language terms)
+Queued on the mini. Client.languageTerms reads rows with an exact tag, exclusive permanent-ID cursor, state, type and search filters. The real and simulated doors pass the same German synonym search contract. The 100,000-row iterator test confirms a one-row unfiltered page reads only two matching rows. After integrating f2abf846, the Rust gates passed: Clippy, 423 changed-crate tests and 59 architecture tests. Web typecheck, lint and all 13 decoder contract tests passed. Pack usage/coverage, signed wording decisions, glossary transfer and source/output summaries remain open.
