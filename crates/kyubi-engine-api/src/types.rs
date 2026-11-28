@@ -618,6 +618,11 @@ pub enum LookQuery {
         /// Maximum machines and findings.
         limit: NonZeroUsize,
     },
+    /// One kept document drawn as a diagram by the drawing engine.
+    DocumentDrawing {
+        /// The document version (SHA-256 of its bytes).
+        version: String,
+    },
     /// The register map: register proposals with their evidence and state, and kept packs.
     RegisterMap {
         /// Maximum proposals.
@@ -664,6 +669,7 @@ impl LookQuery {
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
             Self::Trend { .. }
+            | Self::DocumentDrawing { .. }
             | Self::Flows {}
             | Self::Kept {}
             | Self::Guard {}
@@ -864,6 +870,8 @@ pub enum LookReply {
     Documents(crate::views::DocumentsView),
     /// One document as a file a person reads.
     DocumentFile(crate::views::DocumentFileView),
+    /// One document drawn as a diagram.
+    DocumentDrawing(crate::views::DocumentDrawingView),
     /// The register map.
     RegisterMap(crate::views::RegisterMapView),
 }
@@ -931,6 +939,7 @@ impl LookReply {
                 | (LookQuery::Writes {}, Self::Writes(_))
                 | (LookQuery::Documents { .. }, Self::Documents(_))
                 | (LookQuery::DocumentFile { .. }, Self::DocumentFile(_))
+                | (LookQuery::DocumentDrawing { .. }, Self::DocumentDrawing(_))
                 | (LookQuery::RegisterMap { .. }, Self::RegisterMap(_))
         )
     }
@@ -979,6 +988,7 @@ impl LookReply {
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::DocumentFile(v) => v.findings.len().max(v.machines.len()),
+            Self::DocumentDrawing(v) => v.nodes.len().max(v.ties.len()),
             Self::LanguagePacks(v) => v.packs.len(),
             Self::LanguageTerms(v) => v.items.len(),
             Self::LanguageTerm(v) => v

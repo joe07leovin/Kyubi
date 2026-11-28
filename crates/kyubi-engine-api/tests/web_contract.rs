@@ -165,6 +165,9 @@ fn samples() -> serde_json::Value {
             after: 50,
             limit: NonZeroUsize::MIN,
         },
+        LookQuery::DocumentDrawing {
+            version: "ab".repeat(32),
+        },
         LookQuery::MachineKindProposals {
             limit: NonZeroUsize::MIN,
         },
@@ -581,6 +584,18 @@ fn samples() -> serde_json::Value {
             model: "hashed-ngram".into(),
             indexed: 14,
             index_bytes: 26_880,
+        },
+        "document_drawing": DocumentDrawingView {
+            width: 600,
+            height: 200,
+            node_width: 56,
+            node_height: 48,
+            nodes: vec![
+                DrawingNodeView { item: "EQ-T100".into(), name: "T-100".into(), x: 40, y: 40, kind: Some("tank".into()), symbol: None },
+                DrawingNodeView { item: "EQ-P101".into(), name: "P-101".into(), x: 240, y: 40, kind: None, symbol: None },
+            ],
+            ties: vec![DrawingTieView { from: "EQ-T100".into(), to: "EQ-P101".into(), link: "feeds".into(), points: vec![[96, 64], [240, 64]] }],
+            left_out: 0,
         },
         "document_file": DocumentFileView {
         drawing_matches: Vec::new(),

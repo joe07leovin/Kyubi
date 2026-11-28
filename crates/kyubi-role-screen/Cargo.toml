@@ -31,6 +31,8 @@ kyubi-trend.workspace = true
 # Ask the data: the views, the checker and the runner.
 kyubi-data-sql.workspace = true
 kyubi-documents.workspace = true
+# A document drawn as a diagram: the drawing engine decides where things sit.
+kyubi-drawing.workspace = true
 kyubi-register-map.workspace = true
 kyubi-sandbox.workspace = true
 kyubi-screen-reads.workspace = true

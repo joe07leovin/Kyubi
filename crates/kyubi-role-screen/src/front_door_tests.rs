@@ -3907,6 +3907,110 @@ fn confirm_two_machines(ports: &Ports) {
 }
 
 #[test]
+fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirms_it() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let ports = ports(&config);
+    let fixture = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/documents/branched-return.dexpi.xml"),
+    )
+    .unwrap();
+    let version = run(ports.upload(
+        &person("engineer"),
+        api::DocumentUpload {
+            name: "branched.dexpi.xml".into(),
+            kind: Some("dexpi".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(&fixture),
+        },
+    ))
+    .unwrap()
+    .version;
+    shown(&ports, &version);
+    let drawing = match ports
+        .look_now(
+            api::LookQuery::DocumentDrawing {
+                version: version.clone(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::DocumentDrawing(view) => view,
+        _ => panic!("a drawing answers a drawing"),
+    };
+    let names: std::collections::BTreeSet<_> =
+        drawing.nodes.iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(names, ["LT-12", "P-10", "T-10", "T-12", "V-11"].into());
+    // Four pipes and the instrument on its tank, each as the dictionary names the link.
+    let links: Vec<_> = drawing.ties.iter().map(|t| t.link.as_str()).collect();
+    assert_eq!(
+        links.iter().filter(|l| **l == "feeds").count(),
+        4,
+        "{links:?}"
+    );
+    assert_eq!(
+        links.iter().filter(|l| **l == "attached to").count(),
+        1,
+        "{links:?}"
+    );
+    // Every tie runs in square corners; every item has a cleared symbol (its own or the pack's
+    // fallback); a tank is drawn as a tank.
+    for tie in &drawing.ties {
+        assert!(tie.points.len() >= 2);
+        assert!(
+            tie.points
+                .windows(2)
+                .all(|p| p[0][0] == p[1][0] || p[0][1] == p[1][1])
+        );
+    }
+    assert!(drawing.nodes.iter().all(|n| {
+        n.symbol
+            .as_deref()
+            .is_some_and(|s| s.starts_with("data:image/svg+xml;base64,"))
+    }));
+    let symbol = |name: &str| {
+        drawing
+            .nodes
+            .iter()
+            .find(|n| n.name == name)
+            .unwrap()
+            .symbol
+            .clone()
+    };
+    assert_eq!(symbol("T-10"), symbol("T-12"));
+    assert_ne!(symbol("T-10"), symbol("P-10"));
+    assert_eq!(
+        drawing
+            .nodes
+            .iter()
+            .find(|n| n.name == "T-10")
+            .unwrap()
+            .kind
+            .as_deref(),
+        Some("tank")
+    );
+    assert_eq!(drawing.left_out, 0);
+    // A version nobody kept is not found.
+    assert_eq!(
+        ports
+            .look_now(
+                api::LookQuery::DocumentDrawing {
+                    version: "ab".repeat(32)
+                },
+                budget()
+            )
+            .err(),
+        Some(api::Error::NotFound)
+    );
+    stop(ports);
+}
+
+#[test]
 fn filed_connections_wait_for_individual_relationship_decisions() {
     use api::Uploads as _;
     use base64::Engine as _;
