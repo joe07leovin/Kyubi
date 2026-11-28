@@ -1332,6 +1332,66 @@ fn a_schema_chosen_without_a_template_gets_the_packs_its_templates_agree_on() {
     );
 }
 
+fn install_example_output(config: &Path, dir: &Path) {
+    use kyubi_adapter_contract::{
+        adapter::{AdapterManifest, PackageFile, ResourceKind},
+        adapter_sink::{CONTRACT, Capability, Declaration},
+        connection_setup::SetupAdapter,
+    };
+    let artifact = dir.join("fixture-output.bin");
+    std::fs::write(&artifact, b"metadata fixture").unwrap();
+    let candidate = dir.join("output-candidate");
+    kyubi_config::packages::qualification::native_candidate_with_data(
+        &candidate,
+        &artifact,
+        |path, sha256, bytes| {
+            let mut setup: SetupAdapter = toml::from_str(include_str!(
+                "../../../connectors/native-postgres/setup.toml"
+            ))
+            .unwrap();
+            setup.id = "example-postgres".into();
+            setup.fields.retain(|field| field.id == "host");
+            let mut manifest = AdapterManifest::native(
+                setup,
+                PackageFile {
+                    path,
+                    sha256,
+                    bytes,
+                },
+                "1.0.0",
+                CONTRACT,
+                ResourceKind::Sink,
+            )
+            .unwrap();
+            manifest.protocols = vec!["fixture".into()];
+            manifest.sink = Some(Declaration {
+                capabilities: [Capability::Validate, Capability::Deliver].into(),
+                policy: toml::from_str(include_str!(
+                    "../../../connectors/native-postgres/delivery.toml"
+                ))
+                .unwrap(),
+            });
+            manifest.performance = Some(
+                toml::from_str(include_str!(
+                    "../../../connectors/native-postgres/rating.toml"
+                ))
+                .unwrap(),
+            );
+            Ok(manifest)
+        },
+        &[(
+            crate::presentation::KEY,
+            include_str!("../../../connectors/native-postgres/card.toml"),
+        )],
+    )
+    .unwrap();
+    kyubi_config::packages::qualification::install_candidate(
+        &kyubi_collector::state::dir(config),
+        &candidate,
+    )
+    .unwrap();
+}
+
 #[test]
 fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_review_and_apply() {
     let dir = TempDir::new().unwrap();
@@ -1442,20 +1502,22 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
         .find(|l| l.field == field)
         .unwrap()
         .clone();
+    let restore = || api::SetupEdit::ContractLines {
+        output: "example-db".into(),
+        lines: vec![api::LineChange {
+            field: back.field.clone(),
+            part: Some(back.part.clone()),
+        }],
+    };
+    let offline = run(async { step(&ports, &alice, restore()).await });
+    assert!(matches!(offline, Err(_) | Ok(api::Progress::Failed { .. })));
+    assert_eq!(
+        view(&ports).outputs[0].contract.as_ref().unwrap().cite,
+        "example-db@2"
+    );
+    install_example_output(&config, dir.path());
     run(async {
-        step(
-            &ports,
-            &alice,
-            api::SetupEdit::ContractLines {
-                output: "example-db".into(),
-                lines: vec![api::LineChange {
-                    field: back.field.clone(),
-                    part: Some(back.part.clone()),
-                }],
-            },
-        )
-        .await
-        .unwrap();
+        step(&ports, &alice, restore()).await.unwrap();
     });
     let signed = view(&ports).outputs[0].contract.clone().unwrap();
     assert_eq!(signed.cite, "example-db@3");
@@ -1466,7 +1528,7 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
             .any(|l| l.field == back.field && l.by == "alice")
     );
     // Will send under lines not signed: their fit, and in plain words why nothing is rendered
-    // here (no reading and no installed package); hostile lines are refused, never run.
+    // here (no configured live destination); hostile lines are refused, never run.
     let lines: Vec<api::PreviewLine> = signed
         .lines
         .iter()
