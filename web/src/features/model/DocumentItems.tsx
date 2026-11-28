@@ -64,14 +64,20 @@ export function DocumentItems({ findings, caption }: { readonly findings: readon
     if (!next.delete(subject)) { next.add(subject); }
     setOpen(next);
   };
+  // What the file itself wrote where the screen shows the dictionary's word for it.
+  const written = (item: DocumentItem) => [
+    ...item.says.filter((finding) => finding.meaning !== null).map((finding) => ({ key: keyOf(finding), name: t.items.writtenType, value: finding.value })),
+    ...item.links.filter((finding) => finding.meaning !== null && finding.relation !== null).map((finding) => ({ key: keyOf(finding), name: t.items.writtenLink(finding.meaning?.label ?? '', finding.value), value: finding.relation ?? '' })),
+  ];
   const sureOf = (item: DocumentItem) => [...new Set([...item.says, ...item.links, ...item.details].map((finding) => finding.sure))];
   return <Table<DocumentItem>
     density="compact"
     caption={caption}
     rows={items}
     rowKey={(item) => item.subject}
-    details={(item) => open.has(item.subject) && item.details.length > 0 ? (
+    details={(item) => open.has(item.subject) && item.details.length + written(item).length > 0 ? (
       <dl className="document-details">
+        {written(item).map((line) => <div key={`written:${line.key}`}><dt>{line.name}</dt><dd>{line.value}</dd></div>)}
         {item.details.map((finding) => {
           const [name, value] = detailText(finding);
           return <div key={keyOf(finding)}><dt>{name}</dt><dd>{value}{finding.page > 0 ? <span className="help"> {t.where(finding.page, finding.place)}</span> : null}</dd></div>;
@@ -80,9 +86,9 @@ export function DocumentItems({ findings, caption }: { readonly findings: readon
     ) : null}
     columns={[
       { key: 'item', header: t.items.item, cell: (item) => <><strong>{item.subject}</strong>{[...new Set(item.says.map((finding) => t.where(finding.page, finding.place)))].map((place) => <span key={place} className="help document-place">{place}</span>)}</> },
-      { key: 'says', header: t.items.says, cell: (item) => item.says.length === 0 ? null : <ul className="plain">{item.says.map((finding) => <li key={keyOf(finding)}>{kindWord(finding)} {finding.meaning === null ? <span>{finding.value}</span> : <><strong>{finding.meaning.label}</strong> <span className="help">{t.items.meant(finding.meaning.id, finding.value)}</span></>}</li>)}</ul> },
-      { key: 'links', header: t.items.links, cell: (item) => item.links.length === 0 ? null : <ul className="plain">{item.links.map((finding) => <li key={keyOf(finding)}>{finding.meaning === null ? (finding.relation ?? kindWord(finding)) : finding.meaning.label} <strong>{finding.value}</strong>{finding.meaning === null || finding.relation === null ? null : <span className="help"> {t.items.meant(finding.meaning.id, finding.relation)}</span>}</li>)}</ul> },
-      { key: 'details', header: t.items.details, cell: (item) => item.details.length === 0 ? null : <button type="button" className="linkish" aria-expanded={open.has(item.subject)} onClick={() => { toggle(item.subject); }}>{t.items.count(item.details.length)}</button> },
+      { key: 'says', header: t.items.says, cell: (item) => item.says.length === 0 ? null : <ul className="plain">{item.says.map((finding) => <li key={keyOf(finding)}>{kindWord(finding)} {finding.meaning === null ? <><span>{finding.value}</span> <span className="help">{t.items.unknown}</span></> : <strong>{finding.meaning.label}</strong>}</li>)}</ul> },
+      { key: 'links', header: t.items.links, cell: (item) => item.links.length === 0 ? null : <ul className="plain">{item.links.map((finding) => <li key={keyOf(finding)}>{finding.meaning === null ? (finding.relation ?? kindWord(finding)) : finding.meaning.label} <strong>{finding.value}</strong></li>)}</ul> },
+      { key: 'details', header: t.items.details, cell: (item) => item.details.length + written(item).length === 0 ? null : <button type="button" className="linkish" aria-expanded={open.has(item.subject)} onClick={() => { toggle(item.subject); }}>{t.items.count(item.details.length + written(item).length)}</button> },
       { key: 'sure', header: t.sure, cell: (item) => <>{sureOf(item).map((sure) => <StatusBadge key={sure} tone={SURE[sure] ?? 'none'} label={t.sureWords[sure] ?? sure} />)}</> },
     ]}
   />;
