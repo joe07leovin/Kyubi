@@ -630,3 +630,6 @@ Implemented the shared operation that binds a reviewed column selection to its s
 
 ## START main-work/english-labels
 Taking the priority request for readable English drawing labels in a separate checkout. The glossary draft is preserved. This change is limited to English labels and their importer, with a comparison of all permanent IDs, aliases and synonyms.
+
+## COMPLETE main-work/english-labels 3bcc0a91
+Regenerated 281 equipment and 79 signal labels from the pinned publications and Kyubi vocabulary. CentrifugalPump reads “Centrifugal pump” and ProcessInstrumentationFunction reads “Instrument”. Four plant-wording overrides live in policy data. Compared all 419 English concept records with origin/main and verified that every ID, synonym, provenance and field outside the affected labels matched. All other generated files reproduced byte for byte. The importer regression checks readable labels and stable IDs, and the drawing regression expects “Tank”. Includes current main. Windows formatting and all-target Clippy passed. Tests queued on the mini.
