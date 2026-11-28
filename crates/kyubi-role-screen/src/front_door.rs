@@ -1250,6 +1250,17 @@ impl Ports {
                             .map(|level| (format!("{level}:{}", node.label), node.label.clone()))
                     })
                     .collect();
+                for machine in &p.machines {
+                    if let Some(path) = p.paths.get(&machine.node.id) {
+                        let owner = path
+                            .iter()
+                            .map(|(_, segment)| segment.as_str())
+                            .collect::<Vec<_>>()
+                            .join("/");
+                        targets
+                            .push((format!("drawing-owner:{owner}"), machine.node.label.clone()));
+                    }
+                }
                 targets.sort();
                 targets.dedup();
                 targets
@@ -2505,7 +2516,14 @@ impl Ports {
                 .measures(&parent, after.as_ref(), limit)
                 .map(R::Measures),
             Q::KindProposals {} => {
-                let site = self.vocabulary.as_ref().ok_or(api::Error::Unsupported)?;
+                // A site that keeps no vocabulary of its own has nothing waiting: that is an
+                // empty answer, not a missing capability (every screen asks this).
+                let Some(site) = self.vocabulary.as_ref() else {
+                    return Ok(R::KindProposals(api::KindProposalsView {
+                        total: 0,
+                        items: Vec::new(),
+                    }));
+                };
                 let (total, items) = site
                     .proposals(budget.items.get().min(self.screens.page_items.get()))
                     .map_err(|_| api::Error::Unavailable)?;

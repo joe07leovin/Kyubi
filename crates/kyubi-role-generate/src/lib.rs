@@ -2,6 +2,7 @@
 //! from this site's confirmed model, and `kyubi generate import` reads an export in a pack's
 //! format back as evidence. Packs are folders of data (generate/packs beside the program); a
 //! customer's pack is given with `--pack <folder>`. Same model in, same files out.
+mod drawing_positions;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow, ensure};
@@ -229,6 +230,7 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
         .flat_map(|d| d.ontology.properties())
         .filter_map(|p| Some((p.name.clone(), p.semantic_role.clone()?)))
         .collect();
+    drawing_positions::read(config, &mut views)?;
     Ok(views)
 }
 

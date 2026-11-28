@@ -3792,8 +3792,11 @@ dependencies = [
  "kyubi-base",
  "kyubi-collector",
  "kyubi-core",
+ "kyubi-documents",
  "kyubi-fs",
  "kyubi-generator",
+ "kyubi-wal",
+ "serde",
  "serde_json",
  "tempfile",
 ]

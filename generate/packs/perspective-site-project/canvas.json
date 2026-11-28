@@ -6,6 +6,7 @@
   },
   "custom": {
     "settings": {{ json values }},
+    "readingFormat": {{ json reading_format }},
     "names": {{ json display_names }},
     "kinds": {{ json machine_kinds }},
     "order": [{{#each process_machines as machine}}{{ machine.id }}{{#if machine_more}},{{/if}}{{/each}}],
@@ -58,7 +59,7 @@
 "pipes":[{{#each region.edges as edge}}{
 "name":{{ edge.kind }},"visible":true,"lineVariant":"solid","flanges":false,"start":"none","end":"none",
 "appearance":{{ edge.style.appearance }},"fill":{{ edge.style.color }},"stroke":{{ edge.style.color }},"width":{{ num edge.width }},
-"origin":{"x":{{ num edge.x1 }},"y":{{ num edge.y }},"connections":[{{#if edge.detour}}{"x":{{ num edge.x1 }},"y":{{ num edge.lane }},"connections":[{"x":{{ num edge.x2 }},"y":{{ num edge.lane }},"connections":[{{/if}}{"x":{{ num edge.x2 }},"y":{{ num edge.y }},"connections":[]}{{#if edge.detour}}]}]}{{/if}}]}} {{#if edge_more}},{{/if}}{{/each}}]},
+"origin":{"x":{{ num edge.x1 }},"y":{{ num edge.y1 }},"connections":[{{#if edge.detour}}{"x":{{ num edge.x1 }},"y":{{ num edge.lane }},"connections":[{"x":{{ num edge.x2 }},"y":{{ num edge.lane }},"connections":[{{/if}}{{#if edge.elbow}}{"x":{{ num edge.x2 }},"y":{{ num edge.y1 }},"connections":[{{/if}}{"x":{{ num edge.x2 }},"y":{{ num edge.y2 }},"connections":[]}{{#if edge.elbow}}]}{{/if}}{{#if edge.detour}}]}]}{{/if}}]}} {{#if edge_more}},{{/if}}{{/each}}]},
 "children": [
       {
         "type": "ia.display.label",
@@ -71,7 +72,7 @@
             "fontWeight": 600
           }
         },
-        "custom":{"area":{{ region.id }}}, "position": {
+        "custom":{"area":{{ region.id }},"automatic":{{ json region.automatic }}}, "position": {
           "x": {{ num values.left_margin }},
           "y": {{ num values.line_height }},
           "width": 550,
@@ -83,7 +84,7 @@
               "type": "property",
               "config": {
                 "path": "view.custom.names"
-              },"transforms":[{"type":"script","code":"\treturn value.get(self.custom.area, self.custom.area.rsplit('/',1)[-1] or 'Process overview')"}]
+              },"transforms":[{"type":"script","code":"\treturn value.get(self.custom.area, self.custom.area.rsplit('/',1)[-1] or 'Process overview') + (' - Automatic layout' if self.custom.automatic else '')"}]
             }
           }
         }
@@ -110,7 +111,7 @@
     "liquidOpacity": 1.0
   },
   "custom": {
-    "owner": {{ machine.id }},
+    "originY": {{ num machine.y }}, "owner": {{ machine.id }},
     "kind": {{ json machine.kind }},
     "signals": {{ json machine.signals }},
     "member": "",
@@ -124,7 +125,7 @@
   },
   "position": {
     "x": {{ num machine.x }},
-    "y": {{ num values.symbol_y }},
+    "y": {{ num machine.y }},
     "width": {{ num values.symbol_width }},
     "height": {{ num values.symbol_height }}
   },
@@ -246,7 +247,7 @@
     }
   },
   "custom": {
-    "owner": {{ machine.id }}
+    "originY": {{ num machine.y }}, "owner": {{ machine.id }}
   },
   "position": {
     "x": {{ num machine.x }}, "width": {{ num values.label_width }},
@@ -257,7 +258,7 @@
       "binding": {
         "type": "expr",
         "config": {
-          "expression": "{view.custom.settings.symbol_y} + {view.custom.settings.symbol_height} + 8"
+          "expression": "{this.custom.originY} + {view.custom.settings.symbol_height} + 8"
         }
       }
     },
@@ -286,7 +287,7 @@
     "direction": "column"
   },
   "custom": {
-    "owner": {{ machine.id }},
+    "originY": {{ num machine.y }}, "owner": {{ machine.id }},
     "member": {{ signal.leaf }},
     "measure": {{ json signal.measure }},
     "unit": {{ json signal.unit }},
@@ -310,7 +311,7 @@
       "binding": {
         "type": "expr",
         "config": {
-          "expression": "{view.custom.settings.symbol_y} + {view.custom.settings.symbol_height} + {view.custom.settings.line_height} + {view.custom.settings.readout_height} * {this.custom.row} + 8"
+          "expression": "{this.custom.originY} + {view.custom.settings.symbol_height} + {view.custom.settings.line_height} + {view.custom.settings.readout_height} * {this.custom.row} + 8"
         }
       }
     },
@@ -379,7 +380,7 @@
         "transforms": [
           {
             "type": "script",
-            "code": "\tself.custom.good = value is not None and quality.isGood()\n\tif self.custom.good: self.custom.stamp = timestamp\n\tif not self.custom.good: return self.custom.formatted or 'No reading'\n\tsettings = self.view.custom.settings\n\trule = settings.animation.get(self.view.custom.index[self.custom.owner]['kind'], {})\n\tmeaning = self.custom.measure or self.custom.member\n\tif rule.get('mode') == 'binary' and meaning == rule['member']: return rule['on'].capitalize() if value else rule['off'].capitalize()\n\tunit = self.custom.unit or ''\n\tif self.custom.encoding == 'bool': return unicode(value)\n\tdigits = int(settings.precision_by_meaning.get(meaning,settings.precision_by_unit.get(unit,settings.precision_default)))\n\treturn (('%.*f' % (max(0,min(8,digits)),float(value)))+' '+unit).strip()"
+            "code": "\tself.custom.good = value is not None and quality.isGood()\n\tif self.custom.good: self.custom.stamp = timestamp\n\tif not self.custom.good: return self.custom.formatted or 'No reading'\n\tmeaning = self.custom.measure or self.custom.member\n\tlabels = self.view.custom.readingFormat.states.get(self.view.custom.index[self.custom.owner]['kind'], {}).get(meaning)\n\tif labels: return labels[1 if value else 0]\n\tunit = self.custom.unit or ''\n\tif self.custom.encoding == 'bool': return unicode(value)\n\tdigits = int(self.view.custom.readingFormat.by_meaning.get(meaning,self.view.custom.readingFormat.by_unit.get(unit,self.view.custom.readingFormat.default_digits)))\n\treturn (('%.*f' % (max(0,min(8,digits)),float(value)))+' '+unit).strip()"
           }
         ]
       }
