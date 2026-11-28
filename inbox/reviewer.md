@@ -634,3 +634,8 @@ Merged as 4aa47eb8 and faaff08f respectively. Removed both branches from the que
 Verified passing exact receipts for English pack 739c86f9, Languages capture proof 677bb9c5 and installed-whole 76d58aaa. Train passed 73 crates, seed-ontology and 93 browser tests. English pack introduced no package dependencies.
 ## COMPLETE train review
 Merged English dictionary data and compatibility fixtures as 3b28a411c30127536942f7066aeb5e038bbb3619. Runtime loader transition remains separate. Installed-whole already merged as ce27bb64. UX proof stays out of main.
+
+## START review drawing-reader 610775f7 and n06-job-admission 10035f31
+Exact train 20261127-235045 passed, 130 crates. Verified cancellation during audit acknowledgement, reviewed the RAII handoff, drawing identity and geometry, the site profile and manifest changes. Drawing dependencies match the previously licence-checked checkpoint.
+## COMPLETE review
+Merged N06 as b6cb69a7 and the drawing reader as cc523382. Both branches removed from the queues.
