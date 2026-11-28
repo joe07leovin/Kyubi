@@ -149,17 +149,17 @@ impl Backend for Native {
         let layout =
             kyubi_sql_sink::mapped::apply(self.layout.as_ref().ok_or(Error::Protocol)?, &lines)?;
 
-        kyubi_sql_sink::mapped::preview::each(
+        kyubi_sql_sink::mapped::preview::all(
             log,
             self.site_name.as_deref(),
             &envelopes,
             limit,
             |row| {
                 let body = layout.influx_lines(row)?;
-                Ok(kyubi_sink_process::preview::item(
+                Ok(vec![kyubi_sink_process::preview::item(
                     format!("bucket {}", self.bucket),
                     kyubi_sink_process::preview::influx(&body, &lines),
-                ))
+                )])
             },
         )
     }
