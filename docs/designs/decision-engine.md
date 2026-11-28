@@ -75,6 +75,23 @@ version, signer and time. Three layers, and an answer reaches only two of them:
   it weighs their answers in trust and is shown beside a disputed one. It never hides an answer.
 - Who may answer which kind of proposal is a role setting per kind.
 
+## Where an answer is sealed (decided 2026-11-28, before wiring)
+The context hub already keeps a person's claims: signed, per subject and kind, a later claim
+replacing an earlier one, a person always winning over a machine source. An answer goes there as
+the person's evidence, so no second store and no new log kind:
+- Yes: the proposed claim, confirmed by the person (as a link approval does today).
+- Instead: the corrected claim (the right machine, type or link), with the reason.
+- No: a refusal claim on the same subject and kind, with the reason; a proposer reads it and does
+  not propose that value again while it stands.
+- Not sure: no claim; the proposal waits, handed to someone.
+The reason id, the note and the proposing rule travel in the evidence's reasons. Trust per rule
+and each person's track record are folds over the hub's person evidence by `Decided::fold`.
+Today's link refusals live only in a reviewed-set file (front_door_links.rs `SavedProposals`):
+they move to the hub with the first slice, so a refusal is signed like an approval.
+
+First slice: a drawing's item matches and links answered one at a time on Model › From drawings,
+with UX's answer control. Then tag naming, then the rest.
+
 ## How features change
 A feature stops owning its yes/no. It registers as a proposer (its subject kind, its answers,
 its reason list, how to apply Yes and Instead) and keeps only applying. Existing sealed records
