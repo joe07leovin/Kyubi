@@ -54,7 +54,15 @@ pub(super) fn roles(config: &Path, output: &str) -> Result<BTreeMap<String, Stri
     let layout = Layout::selected_from_launch(setup, &launch.data_environment)?;
     let lines = output_contracts::mapped_lines(&contract);
     match schema.style.as_str() {
-        "series" => Ok(mapped::apply(&layout, &lines)?.influx_roles()?),
+        "series" => {
+            let mut roles = mapped::apply(&layout, &lines)?.influx_roles()?;
+            let bucket = setup
+                .values
+                .get("bucket")
+                .context("selected output has no readings bucket")?;
+            roles.insert("bucket".into(), bucket.clone());
+            Ok(roles)
+        }
         "tables" => {
             let table = setup
                 .values

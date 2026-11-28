@@ -1309,6 +1309,7 @@ fn a_declared_machine_with_no_signals_is_in_the_views_and_every_shipped_pack_wri
         ),
         ("M2", "M3")
     );
+    views.outputs = Some(renamed_readings_roles());
     let mut packs: Vec<_> = std::fs::read_dir(root().join("generate/packs"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -1377,4 +1378,50 @@ each = "kind_signals"
         .collect();
     assert_eq!(groups["area_signals/press-shop/line-1"], 3);
     assert_eq!(groups["kind_signals/press-shop/line-1"], 1);
+}
+
+fn renamed_readings_roles() -> std::collections::BTreeMap<String, String> {
+    [
+        ("bucket", "evidence"),
+        ("measurement", "site_samples"),
+        ("time", "_time"),
+        ("field_point", "sensor"),
+        ("field_value", "reading"),
+        ("tag_evidence_log", "journal"),
+        ("tag_evidence_position", "ordinal"),
+    ]
+    .into_iter()
+    .map(|(role, name)| (role.to_owned(), name.to_owned()))
+    .collect()
+}
+
+#[test]
+fn grafana_dashboards_use_the_selected_names_and_model_ranges() {
+    let mut views = demo();
+    views.outputs = Some(renamed_readings_roles());
+    let (_, files) = pack("grafana-readings")
+        .generate(&views, 1, limits())
+        .unwrap();
+    assert_eq!(files.len(), 3);
+    for (_, bytes) in files {
+        let dashboard: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let panel = &dashboard["panels"][0];
+        for target in panel["targets"].as_array().unwrap() {
+            let query = target["query"].as_str().unwrap();
+            for name in ["site_samples", "sensor", "reading", "journal", "ordinal"] {
+                assert!(query.contains(&format!("\"{name}\"")), "{query}");
+            }
+        }
+        if dashboard["title"] == "vessel" {
+            let props = panel["fieldConfig"]["overrides"][0]["properties"]
+                .as_array()
+                .unwrap();
+            assert!(props.iter().any(|p| p["id"] == "min" && p["value"] == 0.0));
+            assert!(
+                props
+                    .iter()
+                    .any(|p| p["id"] == "max" && p["value"] == 300.0)
+            );
+        }
+    }
 }
