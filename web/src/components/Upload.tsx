@@ -20,7 +20,9 @@ function said(name: string, outcome: Uploaded | null): string {
 }
 
 /** The upload button with its status line; `from` names the place it is on. */
-export function Upload({ client, from = null, label = t.upload }: { readonly client: Client; readonly from?: string | null; readonly label?: string }) {
+export function Upload({ client, from = null, label = t.upload, help = true }: { readonly client: Client; readonly from?: string | null; readonly label?: string;
+  /** False where the button sits in a tool line: only what happened to an upload is said. */
+  readonly help?: boolean }) {
   const cache = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [line, setLine] = useState<string | null>(null);
@@ -34,7 +36,7 @@ export function Upload({ client, from = null, label = t.upload }: { readonly cli
     <div className="upload">
       <button type="button" className="btn-2" onClick={() => { input.current?.click(); }}>{label}</button>
       <input ref={input} type="file" multiple className="sr-only" aria-label={label} onChange={(e) => { take(e.target.files); e.target.value = ''; }} />
-      {line === null ? <span className="help">{t.uploadHelp}</span> : <span className="help" role="status">{line}</span>}
+      {line === null ? (help ? <span className="help">{t.uploadHelp}</span> : null) : <span className="help" role="status">{line}</span>}
     </div>
   );
 }
