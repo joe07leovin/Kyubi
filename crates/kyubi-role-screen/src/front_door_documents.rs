@@ -433,6 +433,15 @@ pub(crate) fn ring(config: &Path) -> Option<KeyRing> {
 }
 
 impl DocumentSide {
+    /// Inspect a consistent snapshot of the replayed document records while building a review.
+    pub(super) fn with_filed_documents<T>(
+        &self,
+        read: impl FnOnce(&Documents) -> T,
+    ) -> Result<T, api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        Ok(read(&shared.documents))
+    }
+
     /// Rebuild from the documents log and start the thread; it ends when the side is dropped.
     ///
     /// # Errors
@@ -887,7 +896,7 @@ impl DocumentSide {
         if let Some(from) = &file.from
             && let Ok(mut shared) = self.shared.write()
         {
-            shared.hints.insert(file.name.clone(), from.clone());
+            shared.hints.insert(version.clone(), from.clone());
         }
         Ok(api::DocumentUploaded {
             version,
@@ -1111,8 +1120,19 @@ impl DocumentSide {
     /// Where a kept version is proposed to be filed, among the model's `targets`.
     fn proposal(shared: &Shared, version: &str, targets: &[(String, String)]) -> Vec<String> {
         shared.documents.get(version).map_or_else(Vec::new, |kept| {
-            let from = shared.hints.get(&kept.name).map(String::as_str);
-            kyubi_documents::filing::proposed(kept, targets, from, shared.proposed)
+            let from = shared.hints.get(version).map(String::as_str);
+            let mut links = kyubi_documents::filing::proposed(kept, targets, from, shared.proposed);
+            if let Some((target, key)) =
+                from.and_then(|key| key.strip_prefix("document:").map(|target| (target, key)))
+                && target != version
+                && shared.documents.get(target).is_some()
+                && !kept.links.iter().any(|link| link == key)
+                && shared.proposed > 0
+            {
+                links.truncate(shared.proposed - 1);
+                links.insert(0, key.to_owned());
+            }
+            links
         })
     }
 
@@ -1436,7 +1456,35 @@ impl DocumentSide {
             .collect();
         let mut document = Self::document_view(&shared, k, 0, targets);
         document.not_shown = k.findings.len() as u64;
+        let mut drawing_matches = Vec::new();
+        let mut more_drawings = 0;
+        let mut remaining_ids = limit;
+        if k.kind == kyubi_documents::Kind::Dexpi {
+            for drawing in shared.documents.paired_drawings(k) {
+                if drawing_matches.len() == limit {
+                    more_drawings += 1;
+                    continue;
+                }
+                if let Some(matches) = kyubi_documents::filing::drawing_positions(k, drawing) {
+                    let unresolved = matches
+                        .unresolved
+                        .iter()
+                        .take(remaining_ids)
+                        .map(|f| f.item.clone())
+                        .collect::<Vec<_>>();
+                    remaining_ids -= unresolved.len();
+                    drawing_matches.push(api::DrawingMatchView {
+                        version: drawing.version.clone(),
+                        resolved: matches.resolved.len() as u64,
+                        total: (matches.resolved.len() + matches.unresolved.len()) as u64,
+                        unresolved,
+                    });
+                }
+            }
+        }
         Ok(api::DocumentFileView {
+            drawing_matches,
+            more_drawings: (more_drawings != 0).then_some(more_drawings),
             document,
             reader: k
                 .findings

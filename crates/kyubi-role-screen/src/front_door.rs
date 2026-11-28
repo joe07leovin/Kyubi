@@ -1250,6 +1250,17 @@ impl Ports {
                             .map(|level| (format!("{level}:{}", node.label), node.label.clone()))
                     })
                     .collect();
+                for machine in &p.machines {
+                    if let Some(path) = p.paths.get(&machine.node.id) {
+                        let owner = path
+                            .iter()
+                            .map(|(_, segment)| segment.as_str())
+                            .collect::<Vec<_>>()
+                            .join("/");
+                        targets
+                            .push((format!("drawing-owner:{owner}"), machine.node.label.clone()));
+                    }
+                }
                 targets.sort();
                 targets.dedup();
                 targets

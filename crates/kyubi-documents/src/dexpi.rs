@@ -2,7 +2,7 @@
 //! with what they sit on, and pipe connections from one item to another (through nozzles) become
 //! findings with the element they come from. Read with the shared bounded XML reader of the
 //! names readers (kyubi-names), never a second one.
-use crate::{Finding, Refused, Settings, Sure, refused};
+use crate::{DrawingFrame, DrawingPosition, Finding, Refused, Settings, Sure, refused};
 use kyubi_names::xml::Node;
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
@@ -55,21 +55,123 @@ pub fn read(bytes: &[u8], settings: &Settings) -> Result<Vec<Finding>, Refused> 
         return Err(refused("a DEXPI file's root is PlantModel"));
     }
     // Every item with an ID, and the tagged item each ID belongs to (a nozzle is its equipment).
-    let mut owner: BTreeMap<String, String> = BTreeMap::new();
+    let mut owners = Owners::default();
     let mut findings = Vec::new();
-    walk(&root, None, &mut owner, &mut findings);
-    connections(&root, &owner, &mut findings);
+    let source_unit = root
+        .child("PlantInformation")
+        .and_then(|info| info.attr("Units"));
+    for drawing in root
+        .children
+        .iter()
+        .filter(|child| child.local() == "Drawing" && child.namespace == root.namespace)
+    {
+        if let (Some(id), Some(extent)) = (drawing.attr("ID"), bounds(drawing)) {
+            let frame = DrawingFrame {
+                unit: drawing.attr("Units").or(source_unit).map(str::to_owned),
+                y_grows: "up".into(),
+                bounds: extent,
+            };
+            let mut found = finding(
+                "frame",
+                id,
+                &serde_json::json!(&frame).to_string(),
+                &format!("Drawing {id}"),
+            );
+            found.frame = Some(Box::new(frame));
+            findings.push(found);
+        }
+    }
+    walk(&root, None, &mut owners, &mut findings);
+    connections(&root, &owners, &mut findings, settings.findings)?;
     Ok(findings)
 }
 
-fn walk(
+/// Convert source coordinates to integer thousandths. Refuse out-of-range values before casting.
+fn coordinates(node: &Node) -> Option<[i64; 2]> {
+    let axis = |key| {
+        let scaled = (node.attr(key)?.parse::<f64>().ok()? * 1000.0).round();
+        (scaled >= i64::MIN as f64 && scaled < -(i64::MIN as f64)).then_some(scaled as i64)
+    };
+    Some([axis("X")?, axis("Y")?])
+}
+
+fn bounds(node: &Node) -> Option<[i64; 4]> {
+    let extent = node.child("Extent")?;
+    let [left, bottom] = coordinates(extent.child("Min")?)?;
+    let [right, top] = coordinates(extent.child("Max")?)?;
+    (left <= right && bottom <= top).then_some([left, bottom, right, top])
+}
+
+fn geometry(node: &Node, tag: &str, id: &str, findings: &mut Vec<Finding>) {
+    if let Some(point) = node
+        .child("Position")
+        .and_then(|position| position.child("Location"))
+        .and_then(coordinates)
+    {
+        let position = DrawingPosition {
+            point,
+            extent: bounds(node),
+        };
+        let mut found = finding(
+            "position",
+            tag,
+            &serde_json::json!(&position).to_string(),
+            &format!("Position {id}"),
+        );
+        found.position = Some(Box::new(position));
+        findings.push(found);
+    }
+}
+
+/// Preserve the document author's attribute names and values at the owning element.
+fn attributes(
     node: &Node,
-    tagged: Option<&str>,
-    owner: &mut BTreeMap<String, String>,
+    subject: &str,
+    place: &str,
+    findings: &mut Vec<Finding>,
+) -> Option<String> {
+    let mut status = None;
+    for group in node
+        .children
+        .iter()
+        .filter(|n| n.local() == "GenericAttributes" && n.namespace == node.namespace)
+    {
+        for child in &group.children {
+            if child.local() == "GenericAttribute"
+                && child.namespace == node.namespace
+                && let (Some(name), Some(value)) = (child.attr("Name"), child.attr("Value"))
+            {
+                if matches!(name, "TagStatus" | "Status") && status.is_none() {
+                    status = Some(value.to_owned());
+                }
+                let pair = serde_json::json!([name, value]).to_string();
+                findings.push(finding("attribute", subject, &pair, place));
+            }
+        }
+    }
+    status
+}
+
+#[derive(Clone, Copy)]
+struct SourceItem<'a> {
+    tag: &'a str,
+    id: Option<&'a str>,
+}
+
+#[derive(Default)]
+struct Owners<'a> {
+    by_endpoint: BTreeMap<&'a str, SourceItem<'a>>,
+    associations: Vec<(SourceItem<'a>, &'a str)>,
+}
+
+fn walk<'a>(
+    node: &'a Node,
+    tagged: Option<SourceItem<'a>>,
+    owners: &mut Owners<'a>,
     findings: &mut Vec<Finding>,
 ) {
     let local = node.local();
-    let mut here = tagged.map(str::to_owned);
+    let mut here = tagged;
     let is_item = matches!(
         local,
         "Equipment" | "ProcessInstrumentationFunction" | "PipingComponent"
@@ -82,14 +184,25 @@ fn walk(
         } else {
             "machine"
         };
-        findings.push(finding(kind, tag, &class, &format!("{local} {id}")));
+        let place = format!("{local} {id}");
+        let first = findings.len();
+        findings.push(finding(kind, tag, &class, &place));
+        let status = attributes(node, tag, &place, findings);
+        geometry(node, tag, id, findings);
         if let Some(on) = tagged.filter(|_| local != "Equipment") {
-            findings.push(finding("on", tag, on, &format!("{local} {id}")));
+            let mut link = finding("on", tag, on.tag, &place);
+            link.other_item = on.id.map(str::to_owned);
+            findings.push(link);
         }
-        here = Some(tag.to_owned());
+        let id = node.attr("ID").filter(|s| !s.is_empty());
+        for finding in &mut findings[first..] {
+            finding.item = id.map(str::to_owned);
+            finding.status.clone_from(&status);
+        }
+        here = Some(SourceItem { tag, id });
     }
-    if let (Some(id), Some(tag)) = (node.attr("ID"), here.as_deref()) {
-        owner.insert(id.to_owned(), tag.to_owned());
+    if let (Some(id), Some(item)) = (node.attr("ID"), here) {
+        owners.by_endpoint.insert(id, item);
     }
     // An instrument names what it sits on through an Association to that item's ID.
     if local == "Association"
@@ -98,56 +211,79 @@ fn walk(
             .is_some_and(|t| t.contains("located") || t.contains("measures"))
         && let (Some(item), Some(tag)) = (node.attr("ItemID"), tagged)
     {
-        owner
-            .entry(format!("assoc:{tag}"))
-            .or_insert_with(|| item.to_owned());
+        owners.associations.push((tag, item));
     }
     for child in &node.children {
-        walk(child, here.as_deref(), owner, findings);
+        walk(child, here, owners, findings);
     }
 }
 
-fn connections(root: &Node, owner: &BTreeMap<String, String>, findings: &mut Vec<Finding>) {
-    fn each<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
-        if node.local() == "Connection" {
-            out.push(node);
+fn connections(
+    root: &Node,
+    owners: &Owners<'_>,
+    findings: &mut Vec<Finding>,
+    limit: usize,
+) -> Result<(), Refused> {
+    let mut remaining = limit;
+    // Walk the bounded XML tree, never the graph described by its references.
+    let mut pending = vec![root];
+    while let Some(connection) = pending.pop() {
+        pending.extend(connection.children.iter().rev());
+        if connection.local() != "Connection" {
+            continue;
         }
-        for child in &node.children {
-            each(child, out);
-        }
-    }
-    let mut found = Vec::new();
-    each(root, &mut found);
-    for connection in found {
+        remaining = remaining
+            .checked_sub(1)
+            .ok_or_else(|| refused("the document holds more connections than findings allows"))?;
         let (Some(from), Some(to)) = (
-            connection.attr("FromID").and_then(|id| owner.get(id)),
-            connection.attr("ToID").and_then(|id| owner.get(id)),
+            connection
+                .attr("FromID")
+                .and_then(|id| owners.by_endpoint.get(id)),
+            connection
+                .attr("ToID")
+                .and_then(|id| owners.by_endpoint.get(id)),
         ) else {
             continue;
         };
-        if from != to {
-            let place = format!(
-                "Connection {} -> {}",
+        if from.id != to.id {
+            let endpoints = format!(
+                "{} -> {}",
                 connection.attr("FromID").unwrap_or(""),
                 connection.attr("ToID").unwrap_or("")
             );
-            findings.push(finding("connection", from, to, &place));
+            let place = match connection.attr("ID") {
+                Some(id) => format!("Connection {id} ({endpoints})"),
+                None => format!("Connection {endpoints}"),
+            };
+            let mut link = finding("connection", from.tag, to.tag, &place);
+            link.item = from.id.map(str::to_owned);
+            link.other_item = to.id.map(str::to_owned);
+            let first = findings.len();
+            let status = attributes(connection, from.tag, &place, findings);
+            for attribute in &mut findings[first..] {
+                attribute.item.clone_from(&link.item);
+                attribute.other_item.clone_from(&link.other_item);
+                attribute.status.clone_from(&status);
+            }
+            link.status = status;
+            findings.push(link);
         }
     }
     // Instruments associated with an item elsewhere in the file.
-    for (key, item) in owner.range("assoc:".to_owned()..) {
-        let Some(instrument) = key.strip_prefix("assoc:") else {
-            break;
-        };
-        if let Some(on) = owner.get(item)
-            && on != instrument
+    for (instrument, endpoint) in &owners.associations {
+        if let Some(on) = owners.by_endpoint.get(endpoint)
+            && instrument.id != on.id
         {
-            findings.push(finding(
+            let mut link = finding(
                 "on",
-                instrument,
-                on,
-                &format!("Association {item}"),
-            ));
+                instrument.tag,
+                on.tag,
+                &format!("Association {endpoint}"),
+            );
+            link.item = instrument.id.map(str::to_owned);
+            link.other_item = on.id.map(str::to_owned);
+            findings.push(link);
         }
     }
+    Ok(())
 }

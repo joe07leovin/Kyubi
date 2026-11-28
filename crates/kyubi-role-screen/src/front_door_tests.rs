@@ -3809,13 +3809,9 @@ fn link_change(digest: api::Digest, change: api::RelationshipChange) -> api::Con
     }
 }
 
-#[test]
-fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_the_context() {
-    let dir = TempDir::new().unwrap();
-    let config = stored_prefill(dir.path());
-    let ports = ports(&config);
+fn confirm_two_machines(ports: &Ports) {
     // Two machines in the confirmed model: confirm clean tags until two machines hold one.
-    let view = unsure(&ports);
+    let view = unsure(ports);
     let clean: Vec<api::TagRef> = view
         .page
         .items
@@ -3827,7 +3823,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
         if ports.prepared().unwrap().machines.len() >= 2 {
             break;
         }
-        let now = unsure(&ports);
+        let now = unsure(ports);
         // Its place confirmed as shown (a guessed place is not in the sealed context).
         let p = ports.prepared().unwrap();
         let row = p
@@ -3849,7 +3845,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
         cells.insert("equipment_class".to_owned(), "tank".to_owned());
         run(async {
             if let Ok(digest) = review(
-                &ports,
+                ports,
                 &person("operator"),
                 change(
                     now.view,
@@ -3862,10 +3858,115 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
             )
             .await
             {
-                apply(&ports, &person("operator"), digest).await.unwrap();
+                apply(ports, &person("operator"), digest).await.unwrap();
             }
         });
     }
+}
+
+#[test]
+fn filed_connections_wait_for_individual_relationship_decisions() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
+    let machines = ports.prepared().unwrap().machines.clone();
+    let (a, b) = (&machines[0].node, &machines[1].node);
+    let xml = format!(
+        "<PlantModel><Equipment ID='a' TagName='{}'/><Equipment ID='b' TagName='{}'/><Connection ID='out' FromID='a' ToID='b'/><Connection ID='return' FromID='b' ToID='a'/></PlantModel>",
+        a.label, b.label
+    );
+    let version = run(ports.upload(
+        &person("engineer"),
+        api::DocumentUpload {
+            name: "example.dexpi.xml".into(),
+            kind: Some("dexpi".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(xml.as_bytes()),
+        },
+    ))
+    .unwrap()
+    .version;
+    let doc = shown(&ports, &version);
+    assert_eq!(
+        doc.proposed
+            .iter()
+            .filter(|k| k.starts_with("item-machine:"))
+            .count(),
+        2
+    );
+    assert!(link_proposals(&ports).items.is_empty());
+    ports
+        .documents
+        .decide(
+            &version,
+            true,
+            "engineer",
+            doc.digest,
+            1234,
+            &ports.filing_targets(),
+        )
+        .unwrap();
+    let mut waiting = link_proposals(&ports);
+    for _ in 0..1200 {
+        if waiting.total == 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        waiting = link_proposals(&ports);
+    }
+    assert_eq!(waiting.total, 2);
+    assert!(ports.confirmed_links().unwrap().is_empty());
+    for approve in [false, true] {
+        let item = waiting
+            .items
+            .iter()
+            .find(|item| {
+                if approve {
+                    item.from.id == a.id
+                } else {
+                    item.from.id == b.id
+                }
+            })
+            .unwrap();
+        assert!(item.why.contains(&version));
+        assert!(item.why.contains(if approve {
+            "Connection out"
+        } else {
+            "Connection return"
+        }));
+        assert_eq!(item.relation, "feeds");
+        let change = link_change(
+            waiting.digest,
+            api::RelationshipChange::DecideRelationship {
+                proposal: item.id.clone(),
+                approve,
+            },
+        );
+        run(async {
+            let digest = review(&ports, &person("engineer"), change).await.unwrap();
+            apply(&ports, &person("engineer"), digest).await.unwrap();
+        });
+        waiting = link_proposals(&ports);
+    }
+    assert_eq!(waiting.total, 0);
+    assert_eq!(ports.confirmed_links().unwrap().len(), 1);
+    assert_eq!(relationships_of(&ports, &a.id).links_out[0].node.id, b.id);
+    stop(ports);
+    let reopened = self::ports(&config);
+    shown(&reopened, &version);
+    assert_eq!(link_proposals(&reopened).total, 0);
+}
+
+#[test]
+fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_the_context() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
     let machines = ports.prepared().unwrap().machines.clone();
     assert!(machines.len() >= 2, "two machines confirmed");
     let (a, b) = (machines[0].node.clone(), machines[1].node.clone());
@@ -5661,6 +5762,69 @@ fn document_file(
         api::LookReply::DocumentFile(view) => view,
         _ => panic!("not a document file reply"),
     }
+}
+
+#[test]
+fn a_document_file_reports_drawing_matches_after_confirming_the_pair() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let door = ports(&config);
+    let upload = |name: &str, xml: &str, from| {
+        run(door.upload(
+            &person("engineer"),
+            api::DocumentUpload {
+                name: name.into(),
+                kind: Some("dexpi".into()),
+                from,
+                content: base64::engine::general_purpose::STANDARD.encode(xml),
+            },
+        ))
+        .unwrap()
+        .version
+    };
+    let model = upload(
+        "model.xml",
+        "<PlantModel><Equipment ID='A' TagName='T'/></PlantModel>",
+        None,
+    );
+    shown(&door, &model);
+    let pair = format!("document:{model}");
+    let drawing = upload(
+        "positions.xml",
+        "<PlantModel><Equipment ID='A' TagName='same'><Position><Location X='1' Y='2'/></Position></Equipment><Equipment ID='B' TagName='same'><Position><Location X='3' Y='4'/></Position></Equipment></PlantModel>",
+        Some(pair.clone()),
+    );
+    let kept = shown(&door, &drawing);
+    assert!(kept.proposed.contains(&pair));
+    assert!(
+        document_file(&door, &model, None, 0, 10)
+            .drawing_matches
+            .is_empty()
+    );
+    door.documents
+        .decide(
+            &drawing,
+            true,
+            "engineer",
+            kept.digest,
+            1234,
+            &door.filing_targets(),
+        )
+        .unwrap();
+    for _ in 0..1200 {
+        let matches = document_file(&door, &model, None, 0, 10).drawing_matches;
+        if let Some(pair) = matches.first() {
+            assert_eq!(pair.version, drawing);
+            assert_eq!((pair.resolved, pair.total), (1, 2));
+            assert_eq!(pair.unresolved, vec![Some("B".to_owned())]);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("confirmed pair did not reach the document view");
 }
 
 #[test]

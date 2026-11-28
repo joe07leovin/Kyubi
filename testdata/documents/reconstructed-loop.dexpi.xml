@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented example with inline and external drawing geometry. -->
+<PlantModel>
+  <PlantInformation Units="Metre" OriginatingSystem="Synthetic example"/>
+  <Drawing ID="DRAW-A" Name="Recirculation area">
+    <Extent><Min X="0" Y="0"/><Max X="200" Y="100"/></Extent>
+  </Drawing>
+  <Equipment ID="vessel-a" ComponentClass="Tank" TagName="T-21">
+    <Position><Location X="12" Y="34"/></Position>
+    <Extent><Min X="8" Y="30"/><Max X="16" Y="38"/></Extent>
+    <Nozzle ID="out-a"/>
+  </Equipment>
+  <Equipment ID="pump-b" ComponentClass="CentrifugalPump" TagName="P-22">
+    <Nozzle ID="in-b"/><Nozzle ID="out-b"/>
+  </Equipment>
+  <Equipment ID="valve-c" ComponentClass="Valve" TagName="REVIEW-3">
+    <GenericAttributes>
+      <GenericAttribute Name="TagStatus" Value="generated review identifier"/>
+      <GenericAttribute Name="Evidence" Value="No tag text is legible on the source drawing"/>
+    </GenericAttributes>
+    <Nozzle ID="in-c"/>
+  </Equipment>
+  <PipingNetworkSystem ID="loop">
+    <PipingNetworkSegment ID="line-a">
+      <Connection ID="edge-ab" FromID="out-a" ToID="in-b">
+        <GenericAttributes><GenericAttribute Name="Status" Value="explicit"/></GenericAttributes>
+      </Connection>
+      <Connection ID="edge-bc" FromID="out-b" ToID="in-c">
+        <GenericAttributes>
+          <GenericAttribute Name="Status" Value="inferred"/>
+          <GenericAttribute Name="Evidence" Value="Segment crosses the drawing boundary"/>
+        </GenericAttributes>
+      </Connection>
+    </PipingNetworkSegment>
+  </PipingNetworkSystem>
+</PlantModel>

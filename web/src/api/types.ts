@@ -671,7 +671,8 @@ export interface FoldedFindingView { readonly finding: DocumentFindingView; read
 /** A machine a PLC program describes, and the plant machine of that name with the live tags the file names. */
 export interface ProgramMachineView { readonly instance: string; readonly fb_type: string; readonly place: string; readonly line: number; readonly machine: PlantNode | null; readonly tags: readonly string[]; readonly explained: number; readonly tags_total: number }
 /** One kept document as a file a person reads (Model › From drawings › a PLC file). */
-export interface DocumentFileView { readonly document: DocumentView; readonly reader: string; readonly machines: readonly ProgramMachineView[]; readonly machines_not_shown: number; readonly findings: readonly FoldedFindingView[]; readonly total: number; readonly folded: number; readonly matching: number; readonly next: number | null }
+export interface DrawingMatchView { readonly version: string; readonly resolved: number; readonly total: number; readonly unresolved: readonly (string | null)[] }
+export interface DocumentFileView { readonly drawing_matches?: readonly DrawingMatchView[]; readonly more_drawings?: number; readonly document: DocumentView; readonly reader: string; readonly machines: readonly ProgramMachineView[]; readonly machines_not_shown: number; readonly findings: readonly FoldedFindingView[]; readonly total: number; readonly folded: number; readonly matching: number; readonly next: number | null }
 export interface DocumentsView { readonly documents: readonly DocumentView[]; readonly not_shown: number; readonly passages: readonly DocumentPassageView[]; readonly refused: readonly RefusedDocument[]; readonly model: string; readonly indexed: number; readonly index_bytes: number }
 /** What the learning engine learned (crates/kyubi-learning): packs, ranges, curves, model versions. */
 export interface RangeDisplay {
