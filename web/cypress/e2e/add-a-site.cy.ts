@@ -17,7 +17,7 @@ it('opens the Add a site choices from Home and edits the local site', () => {
 });
 
 it('keeps the setup steps in the walkthrough for a named site with tested connections', () => {
-  // Start from the engine contract sample. Only the draft is staged for these read-only views.
+  // Start from the engine contract sample. The draft and discovered tag names are staged for these read-only views.
   const sample = contract.setup_drafts.find((view) => view.draft.sources.length && view.draft.outputs.length);
   if (!sample) { throw new Error('Expected a populated setup contract sample'); }
   const tested = { ok: true, at_ms: 1, cause: null, field: null, preview: [] };
@@ -29,6 +29,8 @@ it('keeps the setup steps in the walkthrough for a named site with tested connec
     const body: unknown = request.body;
     if (typeof body === 'object' && body !== null && 'operation' in body && body.operation === 'setup_draft') {
       request.reply({ ...sample, draft });
+    } else if (typeof body === 'object' && body !== null && 'operation' in body && body.operation === 'tag_pattern') {
+      request.reply(contract.tag_pattern);
     }
   });
   cy.viewport(1366, 768);

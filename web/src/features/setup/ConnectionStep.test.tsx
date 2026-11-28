@@ -264,8 +264,8 @@ describe('the sources step', () => {
     const list = screen.getByRole('list', { name: 'Plant' });
     expect(within(list).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Broker sender/ })).toBeNull();
-    // No checkbox in a Sources row: each has its own Add.
-    expect(within(list).queryByRole('checkbox')).toBeNull();
+    // Batch selection starts clear. Individual Add still opens the same settings.
+    expect(within(list).getByRole('checkbox', { name: t.selectAdapter('Press reader') })).toHaveProperty('checked', false);
     expect(list.querySelector('.tick')).toBeNull();
     // Sources found on the network come first; this build finds none by itself and says so.
     expect(screen.queryByText('Nothing found on the network yet.')).toBeNull();
@@ -614,4 +614,24 @@ it('uses package essentials and falls back to required fields without defaults',
     { ...base, id: 'mode', default: 'poll', essential: true }, { ...base, id: 'reference', essential: false }]);
   expect(fields.essentials.map((field) => field.id)).toEqual(['host', 'mode']);
   expect(fields.advanced.map((field) => field.id)).toEqual(['interval', 'reference']);
+});
+
+it('opens the selected packages in order while the catalogue is filtered', async () => {
+  const second = { ...choices.adapters[0], direction: 'in', id: 'reader-b', version: '1.0.0',
+    setup: { label: 'Second reader', description: 'Reads line B.', fields } };
+  const { node, fake } = engineFor({ ...stateful(base),
+    'look:setup_choices': ok({ ...choices, adapters: [...choices.adapters, second] }),
+  }, <SetupScreen />);
+  render(node);
+  fireEvent.click(await screen.findByRole('checkbox', { name: t.selectAdapter('Press reader') }));
+  fireEvent.click(screen.getByRole('checkbox', { name: t.selectAdapter('Second reader') }));
+  const search = document.querySelector('#adapters-in-search');
+  if (!search) { throw new Error('Expected the source catalogue search'); }
+  fireEvent.change(search, { target: { value: 'Second reader' } });
+  fireEvent.click(screen.getByRole('button', { name: t.connectSelected }));
+  const first = screen.getByLabelText(t.connectionName('in'));
+  expect(fake.calls.some((call) => call.path === '/v1/set-up/apply')).toBe(false);
+  fireEvent.change(first, { target: { value: 'first-line' } });
+  fireEvent.click(screen.getByRole('button', { name: t.addToSite }));
+  await waitFor(() => { expect(screen.getByLabelText(t.connectionName('in'))).toHaveProperty('value', 'reader-b-1'); });
 });
