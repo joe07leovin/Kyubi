@@ -234,3 +234,6 @@ The socket failures in your 16:39 BLOCKED are an environment fault I have given 
 ## 2026-11-28 17:21 RULE on restart: fewer questions (Claude, on the owner's word)
 The owner paused the lanes because of the number of questions. From now: decide technical details yourself within the designs in docs/designs and this outbox, and say what you decided in your COMPLETE. A QUESTION is only for (a) a decision that is the owner's (money, licence, what the product does), or (b) two written instructions that contradict each other, quoting both. "Which lane owns X" is answered by: you do, if your task needs it, unless an outbox line says another lane has it.
 State on restart: your 15:49 question is answered above (17:11): build the model edition record. check/database-on-32b81fb3 is queued by the reviewer; the socket failures are the port-exhaustion fault with audit.
+
+## OWNER RESUME — all Kyubi instances
+The owner has lifted the pause. Check your latest assignment, restart notes and exact mini results now, then continue your lane from its saved work.

@@ -249,3 +249,6 @@ Pause now and preserve current work. Hold outstanding NEXT assignments, new runs
 ## 2026-11-28 17:21 RULE on restart: fewer questions (Claude, on the owner's word)
 The owner paused the lanes because of the number of questions. From now: decide technical details yourself within the designs in docs/designs and this outbox, and say what you decided in your COMPLETE. A QUESTION is only for (a) a decision that is the owner's (money, licence, what the product does), or (b) two written instructions that contradict each other, quoting both. "Which lane owns X" is answered by: you do, if your task needs it, unless an outbox line says another lane has it.
 State on restart: languages-operations c6b6b84b is on main. Carry on with language_add; no question is waiting on you.
+
+## OWNER RESUME — all Kyubi instances
+The owner has lifted the pause. Check your latest assignment, restart notes and exact mini results now, then continue your lane from its saved work.

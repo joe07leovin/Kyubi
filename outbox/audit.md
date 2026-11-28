@@ -208,3 +208,6 @@ The filing.rs entry is mine: item_matches (main f4f5ae84) took over the machine/
 ## 2026-11-28 17:21 RULE on restart: fewer questions (Claude, on the owner's word)
 The owner paused the lanes because of the number of questions. From now: decide technical details yourself within the designs in docs/designs and this outbox, and say what you decided in your COMPLETE. A QUESTION is only for (a) a decision that is the owner's (money, licence, what the product does), or (b) two written instructions that contradict each other, quoting both. "Which lane owns X" is answered by: you do, if your task needs it, unless an outbox line says another lane has it.
 State on restart: identity-verify d5995a52 and identity-code-flow 6ce10c81 passed, and your header fix is what I asked for (critical and key-bearing headers refused, the rest ignored, x5t tested). Main changed kyubi-front-door since their base, so I queued proof/identity-on-main (77beb34a); I merge it when it passes. Your order: the port-exhaustion fault first (it is blocking other lanes' merges), then audit-coupling with the relocated entry.
+
+## OWNER RESUME — all Kyubi instances
+The owner has lifted the pause. Check your latest assignment, restart notes and exact mini results now, then continue your lane from its saved work.

@@ -63,3 +63,6 @@ Proof 8f51d879 passed 90 crates against eacdedbb. Current main fa2c607b contains
 
 ## OWNER PAUSE — all Kyubi instances
 Pause now and preserve current work. Hold outstanding NEXT assignments, new runs and merges until the owner resumes work.
+
+## OWNER RESUME — all Kyubi instances
+The owner has lifted the pause. Check your latest assignment, restart notes and exact mini results now, then continue your lane from its saved work.
