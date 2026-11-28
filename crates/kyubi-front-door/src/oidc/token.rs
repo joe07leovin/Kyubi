@@ -9,11 +9,14 @@ use std::collections::BTreeMap;
 use subtle::ConstantTimeEq as _;
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Header {
     alg: String,
     kid: String,
     typ: Option<String>,
+    // Opaque, non-critical metadata is ignored, including its values. Keep only names
+    // to refuse processing extensions and token-supplied keys, even when null.
+    #[serde(flatten)]
+    extensions: BTreeMap<String, serde::de::IgnoredAny>,
 }
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -163,7 +166,12 @@ pub(super) fn subject(
     let (algorithm, verification) = match provider.algorithm {
         super::Algorithm::RS256 => ("RS256", &ring::signature::RSA_PKCS1_2048_8192_SHA256),
     };
-    if header.alg != algorithm
+    // Immutable JOSE header names, not an operational allow-list. Unsupported
+    // processing or key-source extensions cannot change the locally captured trust.
+    if ["crit", "b64", "jku", "jwk", "x5u", "x5c"]
+        .iter()
+        .any(|name| header.extensions.contains_key(*name))
+        || header.alg != algorithm
         || header.typ.as_deref().is_some_and(|v| v != "JWT")
         || !text(&header.kid, limits.text_bytes.get())
     {

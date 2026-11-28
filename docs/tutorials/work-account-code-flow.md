@@ -22,9 +22,16 @@ proof, and signs a real ID token using the existing disposable RSA fixture. Expe
 all code-flow tests to pass with zero failures. Wrong browser/state/provider,
 hostile/oversized codes, an expired attempt, malformed/oversized/late token answers,
 a hung peer and cancellation are refusal cases. A one-use code is never retried.
-No live identity provider, account, production key or plant is used. The builder
-runs the changed crate's own tests and architecture checks locally; the full
-affected and platform checks run through the mini coordination queue.
+No live identity provider, account, production key or plant is used. Run Rust
+qualification on the configured build host; affected and platform checks run
+through the mini coordination queue, without a laptop cold build.
+
+The same verifier accepts harmless, non-critical header metadata and refuses
+processing or token-supplied key extensions. Its signed header controls also run
+in this branch: see [checking a work account](work-account-verification.md).
+Ignoring metadata cannot bypass the signature, local role map or one-use browser
+attempt. Real identity-provider compatibility still requires the later transport
+and browser integration.
 
 Endpoint and scope data are in `config/identity-flow.toml`; its shipped provider
 list is empty. All endpoints and the registered callback must be canonical HTTPS

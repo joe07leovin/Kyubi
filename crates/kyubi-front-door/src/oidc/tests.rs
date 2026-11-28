@@ -45,9 +45,12 @@ impl Fixture {
         Self { signer, keys }
     }
     fn signed(&self, header: &Value, claims: &str) -> String {
+        self.signed_header(&header.to_string(), claims)
+    }
+    fn signed_header(&self, header: &str, claims: &str) -> String {
         let signed = format!(
             "{}.{}",
-            URL_SAFE_NO_PAD.encode(serde_json::to_vec(header).unwrap()),
+            URL_SAFE_NO_PAD.encode(header),
             URL_SAFE_NO_PAD.encode(claims)
         );
         let mut signature = vec![0; self.signer.public().modulus_len()];
@@ -564,4 +567,149 @@ fn concurrent_check_admission_holds_the_budget_until_guards_drop() {
     assert!(matches!(Check::acquire(&checks, 1), Err(Refused::Busy)));
     drop(guard);
     assert!(Check::acquire(&checks, 1).is_ok());
+}
+
+// Provider-shaped headers use only a disposable key and issuer. The private
+// deployment_hint fields below are invented extension controls, not provider claims.
+fn entra_header() -> Value {
+    json!({"alg":"RS256","typ":"JWT","kid":"fixture","x5t":"unused-thumbprint"})
+}
+fn google_header() -> Value {
+    json!({"alg":"RS256","kid":"fixture","typ":"JWT","deployment_hint":{"region":"example"}})
+}
+fn okta_header() -> Value {
+    json!({"typ":"JWT","kid":"fixture","alg":"RS256","deployment_hint":["example"]})
+}
+fn signed_header_token(f: &Fixture, header: &Value, nonce: &str) -> String {
+    f.signed(
+        header,
+        &json!({"iss":ISSUER,"sub":SUBJECT,"aud":CLIENT,"exp":1010,"iat":990,"nonce":nonce})
+            .to_string(),
+    )
+}
+fn accepts_opaque_header(header: Value) {
+    let f = Fixture::new();
+    let v = f.verifier(|_| {});
+    let c = v.begin(&name("work"), 1).unwrap();
+    let token = signed_header_token(&f, &header, c.nonce());
+    let caller = v.verify(&name("work"), c.nonce(), &token, time()).unwrap();
+    assert_eq!(caller.person.unwrap().as_str(), "alice");
+    assert_eq!(caller.role.unwrap().as_str(), "shift-reviewer");
+}
+fn refuses_header_trust_changes(header: Value) {
+    let f = Fixture::new();
+    let v = f.verifier(|_| {});
+    for (field, value) in [
+        ("crit", json!([])),
+        ("b64", json!(true)),
+        ("b64", json!(false)),
+        ("jku", json!("https://attacker.invalid/keys")),
+        ("jwk", json!({"kty":"RSA","kid":"fixture"})),
+        ("x5u", json!("https://attacker.invalid/cert")),
+        ("x5c", json!(["attacker-certificate"])),
+    ] {
+        for value in [value, Value::Null] {
+            let c = v.begin(&name("work"), 1).unwrap();
+            let mut altered = header.clone();
+            altered[field] = value;
+            let token = signed_header_token(&f, &altered, c.nonce());
+            assert_eq!(
+                v.verify(&name("work"), c.nonce(), &token, time()),
+                Err(Refused::Token),
+                "{field}"
+            );
+            // A failed callback cannot be repaired and replayed on the consumed attempt.
+            let corrected = signed_header_token(&f, &header, c.nonce());
+            assert_eq!(
+                v.verify(&name("work"), c.nonce(), &corrected, time()),
+                Err(Refused::Challenge)
+            );
+        }
+    }
+}
+#[test]
+fn entra_shaped_id_token_accepts_a_noncritical_thumbprint() {
+    accepts_opaque_header(entra_header());
+}
+#[test]
+fn entra_shaped_id_token_refuses_processing_and_key_source_headers() {
+    refuses_header_trust_changes(entra_header());
+}
+#[test]
+fn google_shaped_id_token_accepts_opaque_extension_metadata() {
+    accepts_opaque_header(google_header());
+}
+#[test]
+fn google_shaped_id_token_refuses_processing_and_key_source_headers() {
+    refuses_header_trust_changes(google_header());
+}
+#[test]
+fn okta_shaped_id_token_accepts_opaque_extension_metadata() {
+    accepts_opaque_header(okta_header());
+}
+#[test]
+fn okta_shaped_id_token_refuses_processing_and_key_source_headers() {
+    refuses_header_trust_changes(okta_header());
+}
+#[test]
+fn ignored_header_metadata_cannot_replace_security_fields_or_claims() {
+    let f = Fixture::new();
+    let v = f.verifier(|_| {});
+    for duplicate in [
+        r#""alg":"none","alg":"RS256","kid":"fixture""#,
+        r#""alg":"RS256","kid":"other","kid":"fixture""#,
+        r#""alg":"RS256","kid":"fixture","typ":"at+jwt","typ":"JWT""#,
+    ] {
+        let c = v.begin(&name("work"), 1).unwrap();
+        let header = format!("{{{duplicate}}}");
+        let claims =
+            json!({"iss":ISSUER,"sub":SUBJECT,"aud":CLIENT,"exp":1010,"iat":990,"nonce":c.nonce()});
+        let token = f.signed_header(&header, &claims.to_string());
+        assert_eq!(
+            v.verify(&name("work"), c.nonce(), &token, time()),
+            Err(Refused::Token)
+        );
+    }
+    let c = v.begin(&name("work"), 1).unwrap();
+    let original = signed_header_token(&f, &entra_header(), c.nonce());
+    let (_, tail) = original.split_once('.').unwrap();
+    let mut altered = entra_header();
+    altered["x5t"] = json!("changed-without-signing");
+    let tampered = format!("{}.{tail}", URL_SAFE_NO_PAD.encode(altered.to_string()));
+    assert_eq!(
+        v.verify(&name("work"), c.nonce(), &tampered, time()),
+        Err(Refused::Token)
+    );
+    let c = v.begin(&name("work"), 1).unwrap();
+    let mut header = entra_header();
+    header["sub"] = json!(SUBJECT);
+    header["roles"] = json!(["owner"]);
+    let token = f.signed(
+        &header,
+        &json!({"iss":ISSUER,"sub":"unmapped","aud":CLIENT,"exp":1010,"iat":990,"nonce":c.nonce()})
+            .to_string(),
+    );
+    assert_eq!(
+        v.verify(&name("work"), c.nonce(), &token, time()),
+        Err(Refused::Unmapped)
+    );
+}
+#[test]
+fn ignored_header_extensions_still_obey_byte_and_depth_limits() {
+    let f = Fixture::new();
+    let v = f.verifier(|_| {});
+    let mut nested = Value::Null;
+    for _ in 0..v.limits.json_depth.get() + 1 {
+        nested = json!([nested]);
+    }
+    for extra in [nested, json!("x".repeat(v.limits.token_bytes.get()))] {
+        let c = v.begin(&name("work"), 1).unwrap();
+        let mut header = google_header();
+        header["extra"] = extra;
+        let token = signed_header_token(&f, &header, c.nonce());
+        assert_eq!(
+            v.verify(&name("work"), c.nonce(), &token, time()),
+            Err(Refused::Token)
+        );
+    }
 }

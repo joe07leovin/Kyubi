@@ -523,3 +523,25 @@ Resources: C:4.93GiB below configured5GiB warm floor, guarded dry run removed0by
 Mini: retain the same advisory queue line at the new head for the requested fresh combined check; identity branches remain mini-green awaiting daytime security read.
 Scope: approved external exceptions still expire2027-02-15; no broadened path, first-party exemption, new dependency or active risk claim. No new operator action/tutorial.
 Next: fresh mini/reviewer acceptance, then electrical reader and PI profile work from their filed research; no fourth queued branch.
+
+
+## Result — identity header compatibility refresh (2026-11-28)
+Status: implemented review correction; mini qualification pending, not a new green or browser-login completion.
+Authority: audit NEXT12:45; main e7053b8c merged at00cfcc4b, only report-file conflict retained both complete histories.
+Cause: Header deny_unknown_fields rejected harmless non-critical metadata such as legacy certificate thumbprints before signature verification.
+Fix: retain typed alg/kid/typ and ignore opaque extension values; reject presence of crit/b64/jku/jwk/x5u/x5c, including null. Keys and algorithm still come only from captured trust, not token metadata.
+Tests added: six separately named signed provider-shaped accept/refuse controls; refusal covers all six forbidden names and b64 true/false/null. Existing fixture signer reused, no account/key/network dependency.
+Further controls: duplicate known headers still refuse, altered ignored metadata without a new signature refuses, header subjects/roles cannot grant identity, ignored metadata byte/depth limits still refuse, and a refused attempt remains consumed.
+Local checks: touched-root fmt --check and diff --check PASS. Rust tests/Clippy/architecture and affected/platform proof NOT RUN locally under09:20 no-cold-build exception; queued on mini in existing slot.
+Tutorial: docs/tutorials/work-account-verification.md updated; primary protocol/provider references, synthetic shape labels and no live-provider claim. No new engine dependency, operational literal, permission or default activation.
+Next: merge current main and this correction into identity-code-flow, refile both exact heads. Coupling3b32a4e5 first guard/table stage remains queued; reader red remains reviewer-deferred.
+
+
+## Result — identity code-flow review refresh (2026-11-28)
+Status: integration correction implemented; fresh mini qualification pending, previous green is not reused for this changed tree.
+Authority: audit NEXT12:45 after coupling first guard/table handoff; existing branch/queue slot retained.
+Main: origin/main e7053b8c merged at445fcf58. Cargo.toml conflict retains main time and patched URL; lane conflict retains both histories. Index proof:all131 changed paths belong to incoming main,127 parent-identical plus2 exact reproducible automatic combinations and2 named conflicts, no unrelated web edit.
+Verifier: merge d5995a52 reuses the one shared header correction and all eight signed-fixture controls. Flow's fixture visibility, PKCE/browser binding, one-use admission, cancellation and deadline paths preserved; only report conflict retained both histories.
+Local: touched-root fmt --check and diff --check PASS; affected selector preview recorded, no heavy gate or laptop cold build. New Rust tests/Clippy/architecture/platform acceptance queued on mini, not claimed executed.
+Tutorial: work-account-code-flow.md points to shared header acceptance/refusal controls; no provider HTTP transport, login route, real account or browser-session claim.
+Next:fresh mini/reviewer receipts for both identity heads and coupling3b32a4e5; coupling reductions continue smallest crate first, frozen document/model consumers remain reviewer-owned. Reader red retained backlog.
