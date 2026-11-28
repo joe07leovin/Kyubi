@@ -456,3 +456,6 @@ Queued four fresh 390×844 light/night captures using sample revision 18cd6a51. 
 
 ## PUSHED samples B/C visual review — bfd068f8, mini retry 034a08a1
 Looked at all four phone captures from passing 932e0c7a. B shows complete symbols and clear ID-to-arrow separation in both themes; both images are filed. In C the return pipe crossed TK-1 and the two pump IDs crowded the lower symbol and diagram edge. Moved those three labels at phone width and queued fresh captures. COMPLETE awaits visual inspection of C.
+
+## COMPLETE main-work/generated-screen-samples 1be4592e — B and C phone review
+Mini proof 034a08a1 passed. Inspected both corrected sample C images at 390 CSS pixels: TK-1 is clear of its return arrow, P-2 and P-3 sit clear of their symbols and pipes, and the diagram edges leave all three IDs visible. Sample B was checked in both themes at bfd068f8. All four phone images are available in docs/designs/generated-screen-samples/README.md. Main merged before final capture handoff. The witnessed operator trial still awaits a participant.
