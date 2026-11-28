@@ -1501,6 +1501,7 @@ impl DocumentSide {
             place: f.place.clone(),
             sure: f.sure.as_str().to_owned(),
             how: f.how.clone(),
+            relation: f.relation.clone(),
             meaning: None,
         }
     }

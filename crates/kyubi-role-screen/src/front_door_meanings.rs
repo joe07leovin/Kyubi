@@ -15,7 +15,10 @@ pub(super) fn name<'a>(
     };
     for finding in findings {
         finding.meaning = dictionary
-            .concept_named_by(&finding.how, &finding.value)
+            .concept_named_by(
+                &finding.how,
+                finding.relation.as_deref().unwrap_or(&finding.value),
+            )
             .and_then(|(id, _)| {
                 Some(api::FindingMeaning {
                     id: id.get(),

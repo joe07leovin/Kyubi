@@ -64,6 +64,14 @@
         {
           "source": "dexpi-piping",
           "id": "Plant.Piping.PipingConnection.TargetItem"
+        },
+        {
+          "source": "dexpi-exchange",
+          "id": "Proteus.Connection"
+        },
+        {
+          "source": "dexpi-exchange",
+          "id": "Proteus.Association.is upstream of"
         }
       ]
     },
@@ -76,6 +84,10 @@
         {
           "source": "dexpi-instrumentation",
           "id": "Plant.Instrumentation.ProcessSignalGeneratingFunction.SensingLocation"
+        },
+        {
+          "source": "dexpi-exchange",
+          "id": "Proteus.Association.is located in"
         }
       ]
     },

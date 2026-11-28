@@ -10384,6 +10384,18 @@
           "version": "2.0.1",
           "licence": "CC-BY-4.0",
           "source_id": "Plant.Piping.PipingConnection.TargetItem"
+        },
+        {
+          "source": "DEXPI",
+          "version": "Proteus schema 4.2",
+          "licence": "reference only",
+          "source_id": "Proteus.Connection"
+        },
+        {
+          "source": "DEXPI",
+          "version": "Proteus schema 4.2",
+          "licence": "reference only",
+          "source_id": "Proteus.Association.is upstream of"
         }
       ],
       "id": 419
@@ -10405,6 +10417,12 @@
           "version": "2.0.1",
           "licence": "CC-BY-4.0",
           "source_id": "Plant.Instrumentation.ProcessSignalGeneratingFunction.SensingLocation"
+        },
+        {
+          "source": "DEXPI",
+          "version": "Proteus schema 4.2",
+          "licence": "reference only",
+          "source_id": "Proteus.Association.is located in"
         }
       ],
       "id": 417
