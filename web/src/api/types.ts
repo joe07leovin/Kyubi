@@ -244,6 +244,8 @@ export type MappingEdit =
   | { readonly edit: 'correct'; readonly tag: TagRef; readonly cells: Readonly<Record<string, string>>; readonly evidence?: string }
   | { readonly edit: 'confirm_look_alikes'; readonly tag: TagRef; readonly evidence?: string }
   | { readonly edit: 'confirm_sure'; readonly machine: string; readonly evidence?: string }
+  /** Set one machine's kind: every tag of it gets it, confirmed; it reaches every output. */
+  | { readonly edit: 'set_kind'; readonly machine: string; readonly kind: string; readonly evidence?: string }
   | { readonly edit: 'reject'; readonly tag: TagRef; readonly reason: string }
   | { readonly edit: 'maintenance'; readonly machine: string }
   /** Every tag of one group exactly as the view showed it; with fix_past_from, outputs are corrected from then. */
@@ -313,6 +315,7 @@ export type LookQuery =
   | { readonly operation: 'kept' }
   | { readonly operation: 'writes' }
   | { readonly operation: 'documents'; readonly search: string | null; readonly limit: number }
+  | { readonly operation: 'machine_kind_proposals'; readonly limit: number }
   | { readonly operation: 'document_file'; readonly version: string; readonly search: string | null; readonly after: number; readonly limit: number }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
@@ -654,6 +657,14 @@ export interface DocumentUpload { readonly name: string; readonly kind: string |
 export interface DocumentUploaded { readonly version: string; readonly name: string; readonly kind: string; readonly known: boolean }
 export interface DocumentPassageView { readonly name: string; readonly version: string; readonly page: number; readonly text: string; readonly score: number }
 export interface RefusedDocument { readonly name: string; readonly reason: string }
+/** A kind with how sure and why, strongest evidence first. */
+export interface KindScoreView { readonly kind: string; readonly percent: number; readonly reasons: readonly string[] }
+/** One machine's proposed kind, or what would decide it. */
+export interface KindProposalView { readonly machine: PlantNode; readonly now: string | null; readonly best: KindScoreView | null; readonly runner_up: KindScoreView | null; readonly won_by: string | null; readonly overruled: readonly string[]; readonly would_decide: string | null }
+/** Decisions › Kinds: proposals (counted), then machines nothing decides yet. */
+/** A site rule Kyubi proposes from confirmed kinds: names starting `contains` are `kind` here. */
+export interface KindRuleProposalView { readonly contains: string; readonly kind: string; readonly from: readonly string[] }
+export interface MachineKindProposalsView { readonly items: readonly KindProposalView[]; readonly total: number; readonly undecided: number; readonly rules: readonly KindRuleProposalView[]; readonly view: string; readonly digest: string }
 /** A finding shown once, with the names of its copies (backup twins). */
 export interface FoldedFindingView { readonly finding: DocumentFindingView; readonly copies: readonly string[] }
 /** A machine a PLC program describes, and the plant machine of that name with the live tags the file names. */

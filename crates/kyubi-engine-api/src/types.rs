@@ -180,6 +180,9 @@ pub enum Reason {
         "This site has no data keys yet, and files are kept only encrypted: turn on encryption first."
     )]
     NoDataKeys,
+    /// A machine kind the site's packs do not define.
+    #[error("That kind is not one the site's packs define: choose one of the kinds they list.")]
+    KindUnknown,
 }
 impl Reason {
     /// Every reason, for reply budgets and tests.
@@ -215,6 +218,7 @@ impl Reason {
         Self::RuleNamesUnknown,
         Self::SpanInvalid,
         Self::NoDataKeys,
+        Self::KindUnknown,
     ];
 }
 impl From<Reason> for Error {
@@ -530,6 +534,11 @@ pub enum LookQuery {
     },
     /// The relations waiting for a person.
     LinkProposals {},
+    /// The kinds Kyubi proposes for machines from their evidence.
+    MachineKindProposals {
+        /// Maximum proposals.
+        limit: NonZeroUsize,
+    },
     /// Unmatched vocabulary evidence waiting for site review.
     KindProposals {},
     /// A sentence read as a relation between two machines, with the packs' words.
@@ -647,6 +656,7 @@ impl LookQuery {
             | Self::Schema { limit, .. }
             | Self::Documents { limit, .. }
             | Self::DocumentFile { limit, .. }
+            | Self::MachineKindProposals { limit }
             | Self::RegisterMap { limit } => Some(*limit),
             Self::LanguageTerms(query) => Some(query.limit),
             Self::ReadLog { query } => Some(query.limit),
@@ -817,6 +827,8 @@ pub enum LookReply {
     KindProposals(crate::views::KindProposalsView),
     /// The relations waiting for a person.
     LinkProposals(crate::views::LinkProposalsView),
+    /// The kinds proposed for machines.
+    MachineKindProposals(crate::views::MachineKindProposalsView),
     /// A sentence read as a relation.
     LinkDraft(Box<crate::views::LinkDraftView>),
     /// Downsampled history.
@@ -892,6 +904,10 @@ impl LookReply {
                 | (LookQuery::Relationships { .. }, Self::Relationships(_))
                 | (LookQuery::KindProposals {}, Self::KindProposals(_))
                 | (LookQuery::LinkProposals {}, Self::LinkProposals(_))
+                | (
+                    LookQuery::MachineKindProposals { .. },
+                    Self::MachineKindProposals(_)
+                )
                 | (LookQuery::LinkDraft { .. }, Self::LinkDraft(_))
                 | (LookQuery::Trend { .. }, Self::Trend(_))
                 | (LookQuery::Flows {}, Self::Flows(_))
@@ -939,6 +955,7 @@ impl LookReply {
             Self::Relationships(v) => v.has_part.len().max(v.rules.len()),
             Self::KindProposals(v) => v.items.len(),
             Self::LinkProposals(v) => v.items.len(),
+            Self::MachineKindProposals(v) => v.items.len(),
             Self::LinkDraft(_) => 1,
             Self::Trend(v) => v.series.len(),
             Self::Flows(v) => v.sources.len().max(v.outputs.len()),
@@ -1205,6 +1222,31 @@ impl ContextChange {
         };
         (version.len() == 64 && version.bytes().all(|b| b.is_ascii_hexdigit()))
             .then(|| (version.to_owned(), confirmed))
+    }
+
+    /// A site rule proposed from confirmed kinds, confirmed or declined
+    /// (`kinds.rule.confirm.<code>` / `kinds.rule.decline.<code>`, resource Model).
+    pub fn kind_rule_decision(&self) -> Option<(String, bool)> {
+        if self.resource != ContextResource::Model {
+            return None;
+        }
+        let id = self.candidate.id.as_str();
+        let (confirmed, code) = if let Some(c) = id.strip_prefix("kinds.rule.confirm.") {
+            (true, c)
+        } else {
+            (false, id.strip_prefix("kinds.rule.decline.")?)
+        };
+        (!code.is_empty() && code.chars().all(|c| c.is_ascii_alphabetic()))
+            .then(|| (code.to_ascii_uppercase(), confirmed))
+    }
+
+    /// The machine whose proposed kind a person declines (`kinds.decline.<machine>`, resource
+    /// Model, on the proposals' digest).
+    pub fn kind_decline(&self) -> Option<Name> {
+        if self.resource != ContextResource::Model {
+            return None;
+        }
+        Name::new(self.candidate.id.as_str().strip_prefix("kinds.decline.")?).ok()
     }
 }
 /// Data movement uses reviewed engine-owned artifacts and existing log identities.
