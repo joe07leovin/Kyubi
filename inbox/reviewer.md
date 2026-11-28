@@ -896,3 +896,7 @@ Verified 132 crates and 80 browser cases, synthetic head 36b35ddb on 9f9980aa. C
 ## START review English labels and drawing flow
 ## COMPLETE returned English labels 3bcc0a91 and queued drawing flow on current main
 English labels failed loading the changed dictionary (Tank), affecting 14 test targets. Sent the first test and panic to fs-split. Drawing flow 0ab9b528 passed 5 crates, with no browser run; manifests unchanged and the statement limit is configured. Its tested tree predates main 588d553270b196716a25b69779e6deef73becd84. Replaced its existing queue entry with check/drawing-flow-on-588d5532 at 2989a21713ed9bfb20a92a8d77113627fe95d5b8. No merge or row closure yet.
+
+## START verify drawing flow and combined registration receipts
+## COMPLETE drawing flow on main 59175b43 matches tested tree; cleared its queue slot
+2989a217 passed five crates with no browser run. Its full tree equals main 59175b43. The combined candidate 8d86a310 passed 132 crates and 80 browser cases on 5085dc07. Current main now includes the drawing changes. Replaced its queue slot with check/registration-projection-answers-on-59175b43 at 304ed048e06f1809a911e6fb2e1ade2ebae97526 for verification of the actual combined tree.
