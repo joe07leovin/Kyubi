@@ -252,3 +252,6 @@ The signed map now carries sealed point identity into reading tags for delivery 
 
 ## 15:24 PUSHED main-work/second-database 1705035f
 The sealed reading supplies the unit under the signed tag name. An unknown unit is omitted. The regression checks presence, absence, and the evidence record. Reviewer confirmed 0afeabd8 passed 73 crates. Queued the new head under the existing entry. Historical delivery and live store proof remain open.
+
+## 15:49 QUESTION main-work/second-database: authoritative position for link-only editions
+Traced capture_context_with: it verifies the approved mapping bundle at an exact LogKind::Mapping sequence, then reads the current context-links.json and timestamps the resulting snapshot with the mapping approval time (or fix-past time). A link-only rewire can therefore get a different version but the same effective timestamp as the previous wiring. The resulting snapshot is sealed on the raw WAL. Which lane owns sealing complete, timestamped model editions to the definitions log on link approval? Can adapters extend that shared approval path here, or is another lane delivering it? Without that source, an as-of query from definitions-log positions alone cannot reliably distinguish the two wirings.
