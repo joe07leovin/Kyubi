@@ -181,3 +181,12 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 - Page state in the URL (site, tab, selected node or row, opaque paging cursors) so a view can be reloaded
   and shared; one small context for what does not belong in the URL (theme, Ask open, current fault dismissal). Ask starts closed; those viewer preferences are remembered locally, isolated by browser profile and front-door origin.
   No other global store.
+
+## DocumentDiagram (owner 2026-11-28: "use a proper graph", "it should look familiar")
+A kept document drawn as a process diagram: each item as its symbol from the dictionary's
+representation pack (the pack's fallback where it has none), its name under it, each tie as a
+square-cornered pipe with an arrow. `web/src/features/model/DocumentDiagram.tsx`. Where things sit
+and how pipes run come from the engine's drawing engine (`document_drawing`); the screen decides
+nothing about them, so the picture is the one a SCADA screen generated from the same model shows.
+Above a document's items on Model › From drawings. Draws nothing when the engine cannot draw.
+

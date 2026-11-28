@@ -33,6 +33,7 @@ import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTe
   AskState,
   Page,
   PlantNode,
+  Presence,
   PlantView,
   Progress,
   ReadingView,
@@ -47,7 +48,7 @@ import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTe
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  FlowsView, DocumentsView, DrawingMatchView, DocumentFileView, FoldedFindingView, ProgramMachineView, MachineKindProposalsView, KindProposalView, KindScoreView, KindRuleProposalView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DrawingMatchView, DocumentFileView, DocumentDrawingView, DrawingNodeView, DrawingTieView, FoldedFindingView, ProgramMachineView, MachineKindProposalsView, KindProposalView, KindScoreView, KindRuleProposalView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -509,6 +510,21 @@ export const machineKindProposalsView = object<MachineKindProposalsView>({
   digest: text,
 });
 
+const coordinate: Decoder<number> = (value, path) => {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) { throw new ShapeError(path); }
+  return value;
+};
+const point: Decoder<readonly [number, number]> = (value, path) => {
+  const pair = list(coordinate)(value, path);
+  const [x, y, ...more] = pair;
+  if (x === undefined || y === undefined || more.length > 0) { throw new ShapeError(path); }
+  return [x, y];
+};
+export const documentDrawingView = object<DocumentDrawingView>({
+  width: count, height: count, node_width: count, node_height: count, left_out: count,
+  nodes: list(object<DrawingNodeView>({ item: text, name: text, tag: nullable(text), x: coordinate, y: coordinate, kind: nullable(text), symbol: nullable(text) })),
+  ties: list(object<DrawingTieView>({ from: text, to: text, link: text, points: list(point) })),
+});
 export const documentFileView = object<DocumentFileView>({
   drawing_matches: (value, path) => value === undefined ? [] : drawingMatches(value, path),
   more_drawings: (value, path) => value === undefined ? 0 : count(value, path),
@@ -680,7 +696,7 @@ export const runtimeView = object<RuntimeView>({
 });
 
 const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: nullable(text), unit: nullable(text), reading: nullable(readingView) });
-const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text), sources: list(text), last: nullable(readingView) });
+const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text), sources: list(text), last: nullable(readingView), presence: oneOf<Presence>(['measured', 'declared_only', 'undeclared']) });
 export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
 /** A pair's length. */
 const PAIR = 2;

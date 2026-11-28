@@ -1217,6 +1217,18 @@ pub struct MeasuresView {
     pub page: Page<MeasureView>,
 }
 
+/// How a machine is known. A code, never a word shown: the screens label it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Presence {
+    /// A source declared it and tags are mapped to it.
+    Measured,
+    /// A source declared it and no tag is mapped to it: known, not measured.
+    DeclaredOnly,
+    /// Tags are mapped to it and no source declared it.
+    Undeclared,
+}
+
 /// A schema-declared owning machine, with dictionary evidence, never a guessed tree level.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1237,6 +1249,8 @@ pub struct MachineView {
     /// Its newest reading among its signals, if any is tracked.
     #[serde(default)]
     pub last: Option<ReadingView>,
+    /// How it is known: declared by a source, measured by tags, or both.
+    pub presence: Presence,
 }
 /// Bounded owner inventory, grouped by its supplied place labels in the UI.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4351,4 +4365,59 @@ pub struct LanguageEvidence {
     pub version: Option<String>,
     /// Licence of the source.
     pub licence: String,
+}
+
+/// A kept document drawn as a diagram by the drawing engine: where each of its items sits and
+/// how each tie Kyubi understood runs. What a renderer needs and nothing it must decide.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentDrawingView {
+    /// The drawing's size.
+    pub width: i64,
+    /// The drawing's height.
+    pub height: i64,
+    /// Every item's box size.
+    pub node_width: i64,
+    /// Every item's box height.
+    pub node_height: i64,
+    /// The items, each where the engine put it.
+    pub nodes: Vec<DrawingNodeView>,
+    /// The ties, each with the corners it turns at.
+    pub ties: Vec<DrawingTieView>,
+    /// Items or ties of the document the drawing does not show (beyond the drawing's limit).
+    pub left_out: u64,
+}
+
+/// One item in a drawing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrawingNodeView {
+    /// The source's identifier for the item.
+    pub item: String,
+    /// What a person reads first: the source's own name for it, else its tag.
+    pub name: String,
+    /// Its tag, when the name shown is not the tag.
+    pub tag: Option<String>,
+    /// Left.
+    pub x: i64,
+    /// Top.
+    pub y: i64,
+    /// What it is, in the dictionary's base wording, when the source's word resolved.
+    pub kind: Option<String>,
+    /// Its cleared symbol (an SVG data URI) from the dictionary's representation pack.
+    pub symbol: Option<String>,
+}
+
+/// One tie in a drawing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrawingTieView {
+    /// The item it leaves.
+    pub from: String,
+    /// The item it enters.
+    pub to: String,
+    /// The kind of link, in the dictionary's base wording.
+    pub link: String,
+    /// Where it runs, corner by corner.
+    pub points: Vec<[i64; 2]>,
 }

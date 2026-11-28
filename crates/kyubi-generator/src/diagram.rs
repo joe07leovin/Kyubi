@@ -21,6 +21,19 @@ pub struct Grid {
     pub node_height: i64,
     /// Space around the drawing.
     pub margin: i64,
+    /// How an area no source placed is arranged (the drawing engine's choice; one row when
+    /// the pack does not say).
+    #[serde(default)]
+    pub arrangement: kyubi_drawing::Arrangement,
+    /// Room under a machine for its name, kept clear of routed pipes.
+    #[serde(default)]
+    pub label: i64,
+    /// How wide a name may be, centred under its machine.
+    #[serde(default)]
+    pub label_width: i64,
+    /// How many times a layered area reorders its columns.
+    #[serde(default)]
+    pub sweeps: usize,
 }
 
 /// One box: the site, a level of a path, or a machine.

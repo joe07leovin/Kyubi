@@ -471,6 +471,7 @@ pub(super) fn machine_inventory(
     channels: &kyubi_collector::channels::Channels,
     bindings: &HashMap<api::Name, Vec<usize>>,
     rows: &[RawMappingRow],
+    presence: &HashMap<api::Name, api::Presence>,
 ) -> Vec<api::MachineView> {
     let Some(owner) = channels.context.pack.owner_level.as_deref() else {
         return Vec::new();
@@ -516,6 +517,11 @@ pub(super) fn machine_inventory(
                     })
                     .unwrap_or_default(),
                 last: None,
+                // A node the tree does not speak for is one only tags say exists.
+                presence: presence
+                    .get(&node.id)
+                    .copied()
+                    .unwrap_or(api::Presence::Undeclared),
             }
         })
         .collect();

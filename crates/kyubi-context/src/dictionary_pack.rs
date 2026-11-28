@@ -242,6 +242,13 @@ impl Dictionary {
         found
     }
 
+    /// The machine type a concept number is in this dictionary, by the name the mapping and
+    /// the packs use for it; None when the number is not one of its machine types.
+    pub fn equipment_class(&self, concept: u32) -> Option<&str> {
+        let (group, name) = self.concept_ids.name(NonZeroU32::new(concept)?)?;
+        (group == ConceptGroup::EquipmentClass).then_some(name)
+    }
+
     /// Read the exact tagged wording; an untranslated concept has no row.
     pub fn wording(&self, language: &str, id: NonZeroU32) -> Option<&Wording> {
         self.wordings.get(language)?.get(&id)

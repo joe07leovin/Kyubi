@@ -48,6 +48,7 @@ import type {
   WritesView,
   DocumentsView,
   DocumentFileView,
+  DocumentDrawingView,
   MachineKindProposalsView,
   DocumentUpload,
   DocumentUploaded,
@@ -251,6 +252,11 @@ export class Client {
   /** One kept document as a file a person reads: its machines and a page of its findings, copies folded. */
   documentFile(version: string, search: string | null, after: number, limit: number, signal: AbortSignal | null = null): Promise<DocumentFileView> {
     return this.look({ operation: 'document_file', version, search, after, limit }, d.documentFileView, signal);
+  }
+
+  /** One kept document drawn as a diagram by the engine. */
+  documentDrawing(version: string, signal: AbortSignal | null = null): Promise<DocumentDrawingView> {
+    return this.look({ operation: 'document_drawing', version }, d.documentDrawingView, signal);
   }
 
   documents(search: string | null, limit: number, signal: AbortSignal | null = null): Promise<DocumentsView> {

@@ -26,3 +26,12 @@ keep_gb = 6
 scan_entries = 250000
 # Maximum duration of one process-enumeration probe, in seconds; unknown state refuses.
 probe_timeout_seconds = 10
+
+# All checkouts on a build host share one network-capable validation phase.
+# Keep this file stable (never unlink it). The lease is released by the OS on exit;
+# compilation can overlap, but tests/web/external checks cannot exhaust ports together.
+[test_resources]
+lock_file = "~/.kyubi-network-tests.lock"
+wait_seconds = 1800
+poll_seconds = 0.25
+parallel_steps = ["fmt", "clippy"]

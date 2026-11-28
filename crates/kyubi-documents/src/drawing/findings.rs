@@ -157,6 +157,7 @@ fn evidence(kind: &str, subject: &str, value: &str, place: &str, page: u32, how:
         status: None,
         position: None,
         relation: None,
+        name: None,
         frame: None,
     }
 }

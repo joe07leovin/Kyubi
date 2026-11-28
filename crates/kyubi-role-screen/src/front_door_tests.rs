@@ -851,7 +851,7 @@ fn machines_follow_the_selected_owner_level_and_parent_without_measure_leaves() 
         row("press-b", "D:3"),
     ];
     let bindings = HashMap::from([(owner.id.clone(), vec![0, 1, 2])]);
-    let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows);
+    let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows, &HashMap::new());
     assert_eq!(machines.len(), 1);
     assert_eq!(
         machines[0].sources,
@@ -862,7 +862,9 @@ fn machines_follow_the_selected_owner_level_and_parent_without_measure_leaves() 
     assert_eq!(machines[0].kind.as_deref(), Some("press"));
     assert_eq!(machines[0].schema, channels.context.pack.id);
     channels.context.pack.owner_level = None;
-    assert!(views::machine_inventory(&nodes, &channels, &bindings, &rows).is_empty());
+    assert!(
+        views::machine_inventory(&nodes, &channels, &bindings, &rows, &HashMap::new()).is_empty()
+    );
 }
 
 #[test]
@@ -2110,6 +2112,8 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
 
 #[path = "front_door_ask_setup_tests.rs"]
 mod ask_setup_tests;
+#[path = "front_door_declared_tests.rs"]
+mod declared_tests;
 #[path = "front_door_packages_tests.rs"]
 mod packages_tests;
 #[path = "front_door_rules_tests.rs"]
@@ -3907,6 +3911,102 @@ fn confirm_two_machines(ports: &Ports) {
 }
 
 #[test]
+fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirms_it() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let ports = ports(&config);
+    let fixture = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/documents/branched-return.dexpi.xml"),
+    )
+    .unwrap();
+    let version = run(ports.upload(
+        &person("engineer"),
+        api::DocumentUpload {
+            name: "branched.dexpi.xml".into(),
+            kind: Some("dexpi".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(&fixture),
+        },
+    ))
+    .unwrap()
+    .version;
+    shown(&ports, &version);
+    let drawing = match ports
+        .look_now(
+            api::LookQuery::DocumentDrawing {
+                version: version.clone(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::DocumentDrawing(view) => view,
+        _ => panic!("a drawing answers a drawing"),
+    };
+    // The tag is shown as the name where the drawing gives no name of its own.
+    let tag = |n: &api::DrawingNodeView| n.tag.clone().unwrap_or_else(|| n.name.clone());
+    let tags: std::collections::BTreeSet<_> = drawing.nodes.iter().map(tag).collect();
+    assert_eq!(
+        tags,
+        ["LT-12", "P-10", "T-10", "T-12", "V-11"]
+            .map(String::from)
+            .into()
+    );
+    let by_tag = |wanted: &str| drawing.nodes.iter().find(|n| tag(n) == wanted).unwrap();
+    assert_eq!(by_tag("T-12").name, "Receiver tank");
+    assert_eq!(by_tag("T-10").tag, None);
+    // Four pipes and the instrument on its tank, each as the dictionary names the link.
+    let links: Vec<_> = drawing.ties.iter().map(|t| t.link.as_str()).collect();
+    assert_eq!(
+        links.iter().filter(|l| **l == "feeds").count(),
+        4,
+        "{links:?}"
+    );
+    assert_eq!(
+        links.iter().filter(|l| **l == "attached to").count(),
+        1,
+        "{links:?}"
+    );
+    // Every tie runs in square corners; every item has a cleared symbol (its own or the pack's
+    // fallback); a tank is drawn as a tank.
+    for tie in &drawing.ties {
+        assert!(tie.points.len() >= 2);
+        assert!(
+            tie.points
+                .windows(2)
+                .all(|p| p[0][0] == p[1][0] || p[0][1] == p[1][1])
+        );
+    }
+    assert!(drawing.nodes.iter().all(|n| {
+        n.symbol
+            .as_deref()
+            .is_some_and(|s| s.starts_with("data:image/svg+xml;base64,"))
+    }));
+    let symbol = |wanted: &str| by_tag(wanted).symbol.clone();
+    assert_eq!(symbol("T-10"), symbol("T-12"));
+    assert_ne!(symbol("T-10"), symbol("P-10"));
+    assert_eq!(by_tag("T-10").kind.as_deref(), Some("tank"));
+    assert_eq!(drawing.left_out, 0);
+    // A version nobody kept is not found.
+    assert_eq!(
+        ports
+            .look_now(
+                api::LookQuery::DocumentDrawing {
+                    version: "ab".repeat(32)
+                },
+                budget()
+            )
+            .err(),
+        Some(api::Error::NotFound)
+    );
+    stop(ports);
+}
+
+#[test]
 fn filed_connections_wait_for_individual_relationship_decisions() {
     use api::Uploads as _;
     use base64::Engine as _;
@@ -3981,13 +4081,36 @@ fn filed_connections_wait_for_individual_relationship_decisions() {
             "Connection return"
         }));
         assert_eq!(item.relation, "feeds");
-        let change = link_change(
-            waiting.digest,
-            api::RelationshipChange::DecideRelationship {
-                proposal: item.id.clone(),
-                approve,
-            },
-        );
+        // A no says why: a reason a link takes, else it is refused before anything waits.
+        let because = |reason: &str| api::Because {
+            reason: reason.into(),
+            note: Some("drawn twice on the sheet".into()),
+        };
+        let asked = |approve: bool, because: Option<api::Because>| {
+            link_change(
+                waiting.digest,
+                api::RelationshipChange::DecideRelationship {
+                    proposal: item.id.clone(),
+                    approve,
+                    because,
+                },
+            )
+        };
+        if !approve {
+            for wrong in [
+                asked(false, Some(because("because"))),
+                // A reason that asks for the right value is not a plain no.
+                asked(false, Some(because("wrong_kind"))),
+                // A yes takes no reason.
+                asked(true, Some(because("not_connected"))),
+            ] {
+                assert_eq!(
+                    run(review(&ports, &person("engineer"), wrong)).err(),
+                    Some(api::Error::InvalidRequest)
+                );
+            }
+        }
+        let change = asked(approve, (!approve).then(|| because("not_connected")));
         run(async {
             let digest = review(&ports, &person("engineer"), change).await.unwrap();
             apply(&ports, &person("engineer"), digest).await.unwrap();
@@ -3996,6 +4119,15 @@ fn filed_connections_wait_for_individual_relationship_decisions() {
     }
     assert_eq!(waiting.total, 0);
     assert_eq!(ports.confirmed_links().unwrap().len(), 1);
+    // The no is sealed as the engineer's own claim, beside the yes.
+    let claims: Vec<String> = ports
+        .hub_links()
+        .unwrap()
+        .into_iter()
+        .map(|(_, value)| value)
+        .collect();
+    assert!(claims.iter().any(|v| v == "refused"), "{claims:?}");
+    assert!(claims.iter().any(|v| v == "confirmed"), "{claims:?}");
     assert_eq!(relationships_of(&ports, &a.id).links_out[0].node.id, b.id);
     stop(ports);
     let reopened = self::ports(&config);
@@ -4184,6 +4316,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
                     api::RelationshipChange::DecideRelationship {
                         proposal: proposal.id.clone(),
                         approve: true,
+                        because: None,
                     },
                 ),
             )
@@ -4199,6 +4332,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
                 api::RelationshipChange::DecideRelationship {
                     proposal: proposal.id.clone(),
                     approve: true,
+                    because: None,
                 },
             ),
         )
@@ -4292,6 +4426,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
                 api::RelationshipChange::DecideRelationship {
                     proposal: waiting.items[0].id.clone(),
                     approve: true,
+                    because: None,
                 },
             ),
         )

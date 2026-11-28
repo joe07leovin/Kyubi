@@ -482,6 +482,10 @@ fn the_plant_graph_is_laid_out_the_same_every_time_with_each_machine_once() {
         node_width: 180,
         node_height: 30,
         margin: 16,
+        arrangement: kyubi_drawing::Arrangement::Row,
+        label: 0,
+        label_width: 0,
+        sweeps: 0,
     };
     let one = kyubi_generator::diagram::layout(&views, grid);
     assert_eq!(one, kyubi_generator::diagram::layout(&demo(), grid));
@@ -1201,4 +1205,79 @@ fn fuxa_freshness_follows_each_generated_signal_timestamp() {
         .status()
         .unwrap();
     assert!(status.success());
+}
+
+/// A machine the model holds because a source declared it has no signal yet. It is a machine
+/// of the views all the same: with its kind, in path order with the rest, an end of a relation,
+/// and every shipped pack still writes its set with it there.
+#[test]
+fn a_declared_machine_with_no_signals_is_in_the_views_and_every_shipped_pack_writes_its_set() {
+    let mut views = Views::new(
+        Site {
+            id: "works".into(),
+            name: "Works".into(),
+        },
+        vec![signal("hall/p-1", "speed", "a1", "f32be", "rpm", None)],
+        Vec::new(),
+    )
+    .with_declared(vec![
+        // Declared and measured: the same machine, its signals kept, the kind taken.
+        (vec!["hall".into(), "p-1".into()], Some("pump".into())),
+        // Declared only.
+        (
+            vec!["filter-hall".into(), "t-302".into()],
+            Some("tank".into()),
+        ),
+        (vec!["filter-hall".into(), "f-321".into()], None),
+        // A declaration with no place is no machine.
+        (Vec::new(), None),
+    ])
+    .with_relations(vec![(
+        "filter-hall/t-302".into(),
+        "hall/p-1".into(),
+        "feeds".into(),
+    )]);
+    // The site's dictionary, as a site has it: some packs draw a machine by its kind.
+    views.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
+    let seen: Vec<_> = views
+        .machines
+        .iter()
+        .map(|m| {
+            (
+                m.id.as_str(),
+                m.xid.as_str(),
+                m.kind.as_deref(),
+                m.signals.len(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("filter-hall/f-321", "M1", None, 0),
+            ("filter-hall/t-302", "M2", Some("tank"), 0),
+            ("hall/p-1", "M3", Some("pump"), 1),
+        ]
+    );
+    assert_eq!(views.relations.len(), 1);
+    assert_eq!(
+        (
+            views.relations[0].from_xid.as_str(),
+            views.relations[0].to_xid.as_str()
+        ),
+        ("M2", "M3")
+    );
+    let mut packs: Vec<_> = std::fs::read_dir(root().join("generate/packs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    packs.sort();
+    assert!(packs.len() >= 2);
+    for name in packs {
+        let (set, files) = pack(&name)
+            .generate(&views, 1, limits())
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(set.files.len(), files.len(), "{name}");
+        assert!(!files.is_empty(), "{name}");
+    }
 }
