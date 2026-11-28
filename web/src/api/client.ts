@@ -48,6 +48,7 @@ import type {
   WritesView,
   DocumentsView,
   DocumentFileView,
+  MachineKindProposalsView,
   DocumentUpload,
   DocumentUploaded,
   LearningView,
@@ -260,6 +261,29 @@ export class Client {
   /** The one upload flow: the file goes into the document store; filing is proposed on it. */
   uploadDocument(upload: DocumentUpload): Promise<DocumentUploaded> {
     return this.call('/v1/documents/upload', upload, (v) => d.decode(d.documentUploaded, v));
+  }
+
+  /** The kinds Kyubi proposes for machines from their evidence. */
+  machineKindProposals(limit: number, signal: AbortSignal | null = null): Promise<MachineKindProposalsView> {
+    return this.look({ operation: 'machine_kind_proposals', limit }, d.machineKindProposalsView, signal);
+  }
+
+  /** Decline a machine's proposed kind, on the proposals it was shown on. */
+  reviewKindDecline(view: string, machine: string): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: `kinds.decline.${machine}`, digest: view } },
+      (v) => d.decode(d.reviewResult, v),
+    );
+  }
+
+  /** Confirm or decline a site rule proposed from confirmed kinds, on the proposals it was shown on. */
+  reviewKindRule(view: string, code: string, confirm: boolean): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: `kinds.rule.${confirm ? 'confirm' : 'decline'}.${code}`, digest: view } },
+      (v) => d.decode(d.reviewResult, v),
+    );
   }
 
   /** The relations between machines waiting for a person. */

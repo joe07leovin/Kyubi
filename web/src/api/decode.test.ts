@@ -138,6 +138,7 @@ describe('the engine contract', () => {
       'look:sources': ok(contract.sources),
       'look:documents': ok(contract.documents),
       'look:document_file': ok(contract.document_file),
+      'look:machine_kind_proposals': ok(contract.machine_kind_proposals),
       'look:readings': ok(contract.readings),
       'look:plant': ok(contract.plant), 'look:machines': ok(contract.machines),
       'look:unsure': ok(contract.unsure), 'look:measures': ok(contract.measures),
@@ -166,6 +167,9 @@ describe('the engine contract', () => {
     expect(program.findings[0]?.copies).toEqual(['alarmFQ1Bkp']);
     expect(program.machines[0]?.machine?.label).toBe('DRV-A1');
     expect([program.total, program.folded, program.next]).toEqual([5_012, 2_506, 50]);
+    const kinds = await client.machineKindProposals(1);
+    expect(kinds.items[0]?.best?.kind).toBe('pump');
+    expect(kinds.items[1]?.would_decide).toBe(contract.machine_kind_proposals.items[1]?.would_decide);
     await client.sources();
     await client.readings({ after: '10', limit: 1 });
     await client.plant('n1', { after: null, limit: 1 });
@@ -215,6 +219,15 @@ describe('the engine contract', () => {
     const changes: RuleChange[] = [{ change: 'pause' }, { change: 'resume' }, { change: 'send', version: 2 }, { change: 'discard', version: 2 }, { change: 'restore', version: 1 }, { change: 'offer', sites: ['Dublin bottling'] }, { change: 'tests', version: 2, tests: d.decode(d.ruleView, contract.rule).tests.slice(0, 1).map((t) => t.case) }];
     expect(changes).toEqual(contract.rule_changes);
   });
+  it('declines a proposed kind exactly as the engine reads it', async () => {
+    const fake = fakeEngine({ '/v1/context/review': ok(contract.review) });
+    const client = new Client('t', fake.fetcher);
+    await client.reviewKindDecline(contract.kind_decline.candidate.digest, 'n1');
+    expect(fake.calls[0]?.body).toEqual(contract.kind_decline);
+    await client.reviewKindRule(contract.kind_rule_confirm.candidate.digest, 'TAC', true);
+    expect(fake.calls[1]?.body).toEqual(contract.kind_rule_confirm);
+    expect(d.decode(d.machineKindProposalsView, contract.machine_kind_proposals).rules[0]?.from).toEqual(['TAC1', 'TAC2']);
+  });
   it('sends every mapping edit exactly as the engine reads it', async () => {
     const fake = fakeEngine({ '/v1/context/review': ok(contract.review) });
     const client = new Client('t', fake.fetcher);
@@ -227,6 +240,7 @@ describe('the engine contract', () => {
       { edit: 'confirm_sure', machine: 'Press 1', evidence: 'drawing' },
       { edit: 'reject', tag, reason: 'not on this machine' },
       { edit: 'maintenance', machine: 'Press 1' },
+      { edit: 'set_kind', machine: 'n1', kind: 'pump', evidence: 'drawing' },
       { edit: 'place', pattern: d.decode(d.namePattern, contract.tag_pattern.pattern), tags: [], count: 1198, digest: 'ab'.repeat(32), cells: {} },
       { edit: 'place', pattern: d.decode(d.namePattern, contract.tag_pattern.pattern), tags: [tag], count: 1, digest: 'ab'.repeat(32), cells: { area: 'Utilities' }, evidence: 'drawing' },
       { edit: 'unplace', tags: [tag] },
