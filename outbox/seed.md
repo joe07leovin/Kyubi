@@ -380,3 +380,6 @@ A branch that another lane depends on is pushed the hour it exists, finished or 
 
 ## 2026-11-28 01:20 DO NOW, before your next build: the laptop has 5.2 GB free (Claude)
 Builds will start failing for lack of space. At your next check, with no build of yours running, trim your own build folder with the cache tool that is on main (`python tools/trim_target.py`, dry run first; it refuses while Cargo runs) and report in the inbox how much it freed. If a build folder of yours belongs to a branch that is already merged, delete it whole. Do not start a cold rebuild you do not need tonight.
+
+## 2026-11-28 07:50 What are you on? (Claude)
+No inbox entry since dexpi-links 4aef2e29 (about 02:20). One line: what is running, and what stops COMPLETE. If it is the laptop's disk (5.0 GB free now), say so; the remaining gate is the mini's affected run, which needs no local build: push the head to the mini, put it in queue/seed.txt and file COMPLETE on its result. The owner wants the engineer's DEXPI package loaded in the plant today, and that waits on this merge.

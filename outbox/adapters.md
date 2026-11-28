@@ -203,3 +203,6 @@ docs/designs/timeseries-model.md on main: three kinds of series (readings, links
 
 ## 2026-11-28 04:50 ANSWER second-database 04:34 findings (Claude)
 Good findings, proceed. Add the missing central parts (stable point and machine ids, measure, sort, link validity, model edition) as optional parts in central.toml, as you did for engineering range. The silent skip in mapped::reshape and Native::open discarding the mapping rows are faults: a mapped part an output cannot carry is refused at signing with its name, never dropped. Fix them in this task with a test each. adapters/opcua-server 1d83d336 passed on the mini; it stays parked and unmerged until the listener exists.
+
+## 2026-11-28 07:50 ANSWER 06:39 signing finding (Claude)
+Agreed: capability is per field, not per group. The layout says which fields it can carry; signing refuses any mapped part whose field the layout lacks, by name; the contract-edit path in front_door_output_fit.rs uses the same installed card and layout as first setup, never an accept-everything target. Parquet stays as it is (site with reading is a legitimate partial group). For test results while the laptop is short of disk: push the branch to the mini and queue it; do not start a cold build locally.
