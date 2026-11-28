@@ -60,7 +60,9 @@ fn refusal(
         .decide(
             kyubi_decisions::Proposal {
                 kind: LINK_ANSWER.to_owned(),
-                subject: subject(&proposal.relation, &proposal.from, &proposal.to).id,
+                // The proposal's own id: the hub's subject joins its parts with tabs, which an
+                // answer's plain text does not carry.
+                subject: proposal.id.clone(),
                 proposed: proposal.relation.clone(),
                 rule: proposal.by.clone(),
             },
