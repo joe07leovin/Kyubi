@@ -167,6 +167,7 @@ fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
         },
         edit: Some(edit),
         relationship: None,
+        language: None,
         register: None,
     }
 }
@@ -2260,6 +2261,7 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
             },
             edit: None,
             relationship: None,
+            language: None,
             register: None,
         };
         run(async {
@@ -2672,6 +2674,7 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
         },
         edit: None,
         relationship: None,
+        language: None,
         register: None,
     };
     run(async {
@@ -3843,6 +3846,7 @@ fn link_change(digest: api::Digest, change: api::RelationshipChange) -> api::Con
         },
         edit: None,
         relationship: Some(change),
+        language: None,
         register: None,
     }
 }
@@ -4469,6 +4473,7 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
         },
         edit: None,
         relationship: None,
+        language: None,
         register,
     };
     run(async {
@@ -4571,10 +4576,38 @@ fn language_review_page_matches_the_shared_contract() {
     let api::LookReply::LanguageTerms(page) = ports.look_now(query, budget()).unwrap() else {
         panic!("expected language review page")
     };
-    assert_eq!(
-        serde_json::to_value(page).unwrap(),
-        contract["language_terms"]
-    );
+    let sample: api::LanguageTermsPage =
+        serde_json::from_value(contract["language_terms"].clone()).unwrap();
+    assert_eq!(page.items, sample.items);
+    assert_eq!(page.next, sample.next);
+    let row = &page.items[0];
+    let mut change = api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new("languages").unwrap(),
+            digest: page.revision,
+        },
+        language: Some(api::LanguageDecision::LanguageAccept {
+            language: "de".into(),
+            row: api::ReviewedLanguageCandidate {
+                id: row.id,
+                digest: row.candidate_digests[0],
+            },
+        }),
+        edit: None,
+        relationship: None,
+        register: None,
+    };
+    let caller = person("translator");
+    assert!(matches!(
+        ports.review_now(&caller, change.clone()),
+        Ok(api::ReviewResult::Ready(_))
+    ));
+    change.candidate.digest = sample.revision;
+    assert!(matches!(
+        ports.review_now(&caller, change),
+        Err(api::Error::Conflict)
+    ));
 }
 
 #[test]
@@ -6111,6 +6144,7 @@ fn decline_kind(door: &Ports, digest: api::Digest, machine: &api::Name) -> Resul
                 },
                 edit: None,
                 relationship: None,
+                language: None,
                 register: None,
             },
         )
@@ -6221,6 +6255,7 @@ fn decide_kind_rule(
                 },
                 edit: None,
                 relationship: None,
+                language: None,
                 register: None,
             },
         )

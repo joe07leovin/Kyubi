@@ -11,6 +11,7 @@ mod front_door_ask;
 mod front_door_data;
 mod front_door_documents;
 mod language_table;
+mod site_language;
 /// The confined child that reads untrusted documents (workbooks, PLC programs) for the
 /// document engine, started by the program before anything else.
 pub use front_door_documents::confined_child;
