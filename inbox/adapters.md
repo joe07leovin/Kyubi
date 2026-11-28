@@ -267,3 +267,5 @@ Resume check: a9c35f4b is queued; no exact mini receipt yet. Left the queued hea
 
 ## 19:30 PUSHED main-work/second-database 1f2f84e3 — registration repair
 Queued the tested merge head. Documented all seven public fields. The six changed Rust packages passed per-package formatting, all-target Clippy with warnings denied and unit/integration tests on Windows; architecture passed as well. The six InfluxDB conformance tests passed (the simulator logged a connection reset during teardown). The local model edition tests cover ordering and two rewires in one second. The full assignment remains open for approval sealing and the live historical query and load checks.
+
+21:10 second-database: the focused relationship approval integration test passed with definitions-log sealing enabled. Testing stored approval times and retry after a cache-write failure next. No exact mini receipt yet for 1f2f84e3. Acknowledged 20:45 NEXT: main-work/mqtt-on-core follows second-database; keeping it deferred as assigned.
