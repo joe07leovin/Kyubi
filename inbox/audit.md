@@ -590,3 +590,9 @@
 - Change: access-log constructor supplied before Arc/workers start; normal production factory, workers, both regression assertions and original jobs-sized channel retained. Main6c830269 integrated; three files only, no dependency/setting/execution/WAL change.
 - Tests: fmt PASS; all-target Clippy -D warnings PASS3m18s; library137/137 first-run PASS398.36s, both N06 regressions PASS; architecture59/59 PASS84.86s, zero ignored. Completed gate1551.6s/min5.442GiB; first dependency-build disk75 log retained, no passing stage repeated. Guarded cleanup reclaimed3549314513bytes total, exact advisory binaries/source/data/proofs preserved.
 - Mini/next: pushed7e19039a and queued on the mini for full affected/macOS proof; Linux/manual browser proof unclaimed, no UI changes. Next N18's real task-file merge conflict, then saved advisories; advisory exceptions remain unapplied.
+
+## 2026-11-28 START N18 reported mini merge conflict
+- Finding: newest outstanding N18 NEXT says candidate00bcdaa6 conflicts in tasks/lanes/audit-p2.md. Original capability boundary is already implemented and locally qualified; preserve its176-test, compile-fail and architecture evidence while inspecting the actual integration delta.
+- Change planned: merge current origin/mainf8cbeaa9 into the existing main-work/audit-n18 branch, retain both task histories and fix any real code conflict/consumer fault without restoring default Protocol/no-op operations or widening assertions.
+- Tests: identify the actual changed closure before any new Cargo work; no automatic replay of passed suites and no full local gate. N06 fixture7e19039a has been pushed/queued with137+59 PASS; its qualified proof and advisory stash remain intact.
+- Mini/next: N18 and N06 are the two current queue entries. Refile the repaired N18 candidate after required integration checks; advisory migrations follow. Use the same audit checkout/target and resource/cleanup guards, never another lane output.
