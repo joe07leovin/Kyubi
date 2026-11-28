@@ -1,5 +1,6 @@
 [package]
 name = "native-sql-in"
+description = "Read-only SQL source built on tokio-postgres, mysql_async, tiberius and time."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +11,8 @@ package = true
 name = "native-sql-in"
 path = "src/main.rs"
 [dependencies]
+time.workspace = true
+kyubi-fs = { workspace = true, features = ["calendar-time"] }
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-plant-source = { path = "../kyubi-plant-source" }
@@ -21,7 +24,6 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 thiserror.workspace = true
-chrono = { version = "0.4", default-features = false, features = ["std"] }
 sqlparser = { version = "0.59", default-features = false, features = ["std", "visitor"] }
 tokio = { workspace = true, features = ["net", "io-std", "macros", "rt-multi-thread"] }
 tokio-util = { workspace = true, features = ["compat"] }
@@ -29,8 +31,8 @@ futures-util.workspace = true
 tokio-postgres = "0.7"
 postgres-native-tls = "0.5"
 native-tls = "0.2"
-mysql_async = { version = "0.36", default-features = false, features = ["minimal-rust", "rustls-tls", "ring"] }
-tiberius = { version = "0.13", default-features = false, features = ["tds73", "rustls", "chrono"] }
+mysql_async = { version = "0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "ring"] }
+tiberius = { version = "0.13", default-features = false, features = ["tds73", "rustls", "time"] }
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-source-process = { workspace = true, features = ["test-support"] }

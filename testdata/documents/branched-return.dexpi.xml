@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented process drawing. Two branches leave the pump; one returns to the feed vessel. -->
+<PlantModel>
+  <PlantInformation Units="Millimetre"/>
+  <Drawing ID="area-drawing" Name="Recirculation">
+    <Extent><Min X="0" Y="0"/><Max X="200" Y="120"/></Extent>
+  </Drawing>
+  <Equipment ID="feed" TagName="T-10" ComponentClass="Tank">
+    <Position><Location X="22" Y="74"/></Position>
+    <Nozzle ID="feed-out"/><Nozzle ID="return-in"/>
+  </Equipment>
+  <Equipment ID="pump" TagName="P-10" ComponentClass="CentrifugalPump">
+    <Position><Location X="68" Y="74"/></Position>
+    <Nozzle ID="pump-in"/><Nozzle ID="pump-out"/>
+  </Equipment>
+  <PipingComponent ID="recycle" TagName="V-11" ComponentClass="Valve">
+    <Position><Location X="68" Y="23"/></Position>
+    <Nozzle ID="recycle-in"/><Nozzle ID="recycle-out"/>
+  </PipingComponent>
+  <Equipment ID="receiver" TagName="T-12" ComponentClass="Tank">
+    <Position><Location X="159" Y="74"/></Position>
+    <Nozzle ID="receiver-in"/>
+  </Equipment>
+  <ProcessInstrumentationFunction ID="level" TagName="LT-12" ComponentClass="ProcessInstrumentationFunction">
+    <Position><Location X="171" Y="99"/></Position>
+    <Association Type="measures" ItemID="receiver"/>
+  </ProcessInstrumentationFunction>
+  <PipingNetworkSystem ID="network">
+    <PipingNetworkSegment ID="feed-line"><Connection FromID="feed-out" ToID="pump-in"/></PipingNetworkSegment>
+    <PipingNetworkSegment ID="delivery"><Connection FromID="pump-out" ToID="receiver-in"/></PipingNetworkSegment>
+    <PipingNetworkSegment ID="branch"><Connection FromID="pump-out" ToID="recycle-in"/></PipingNetworkSegment>
+    <PipingNetworkSegment ID="return"><Connection FromID="recycle-out" ToID="return-in"/></PipingNetworkSegment>
+  </PipingNetworkSystem>
+</PlantModel>

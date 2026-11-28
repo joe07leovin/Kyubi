@@ -194,6 +194,9 @@ pub struct PackCard {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkKind {
+    /// Document readers and their finding kinds that can suggest this relation for review.
+    #[serde(default)]
+    pub document_findings: BTreeMap<String, Vec<String>>,
     /// The declared relation shape (two endpoints, both machines).
     pub shape: String,
     /// The words from the first machine: "feeds".

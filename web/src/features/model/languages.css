@@ -18,9 +18,18 @@
 .languages .language-pack small { color: var(--text-secondary); font-size: var(--size-review-support); }
 .languages .language-coverage { font: var(--weight-review-value) var(--size-review-value)/1 var(--font-heading); }
 .languages .language-coverage, .languages meter { justify-self: end; }
-.languages meter { width: 42px; }
+.languages meter { grid-column: 2; width: 42px; }
 @media (min-width: 1000px) {
   .languages:has(.language-pack:nth-child(11)) .list-detail { display: grid; grid-template-columns: minmax(350px, 34%) minmax(0, 1fr); }
   .language-packs:has(.language-pack:nth-child(11)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .languages .language-term-id { display: block; font-size: var(--size-review-support); color: var(--text-secondary); }
+/* One line: the three states at the start, the two filters at the end, all ending on the tabs' rule. */
+.language-toolbar { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; margin-block: var(--space-2) var(--space-3); }
+.language-toolbar .view-tabs { flex: 1 1 auto; align-self: flex-end; }
+.language-toolbar .input { flex: 0 1 calc(var(--control) * 6); min-width: 0; }
+.languages > h2 { margin: 0; }
+@media (max-width: 44.9375em) {
+  .language-toolbar .input { flex: 1 1 auto; }
+}
+.language-group-actions { display: flex; gap: var(--space-2); justify-content: flex-end; margin-block-end: var(--space-2); }

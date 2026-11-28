@@ -384,23 +384,23 @@ mod tds {
             ColumnData::String(v) => (Kind::Text, v.as_ref().map(|s| s.to_string())),
             ColumnData::Guid(v) => (Kind::Text, v.map(|g| g.to_string())),
             ColumnData::DateTimeOffset(_) => time(
-                chrono::DateTime::<chrono::FixedOffset>::from_sql_owned(data)
+                time::OffsetDateTime::from_sql_owned(data)
                     .ok()
                     .flatten()
-                    .map(|d| d.format("%Y-%m-%d %H:%M:%S%.f%:z").to_string()),
+                    .and_then(crate::dates::offset_text),
             ),
             ColumnData::Date(_) => time(
-                chrono::NaiveDate::from_sql_owned(data)
+                time::Date::from_sql_owned(data)
                     .ok()
                     .flatten()
-                    .map(|d| d.format("%Y-%m-%d").to_string()),
+                    .and_then(crate::dates::date_text),
             ),
             ColumnData::DateTime(_) | ColumnData::SmallDateTime(_) | ColumnData::DateTime2(_) => {
                 time(
-                    chrono::NaiveDateTime::from_sql_owned(data)
+                    time::PrimitiveDateTime::from_sql_owned(data)
                         .ok()
                         .flatten()
-                        .map(|d| d.format("%Y-%m-%d %H:%M:%S%.f").to_string()),
+                        .and_then(crate::dates::datetime_text),
                 )
             }
             _ => (Kind::Text, None),
@@ -449,6 +449,86 @@ mod tds {
                 table.rows.push(cells);
             }
             Ok(table)
+        }
+    }
+    #[cfg(test)]
+    #[allow(clippy::unwrap_used)]
+    mod time_tests {
+        use super::*;
+        use tiberius::time as wire;
+        #[test]
+        fn decoded_cells_keep_fraction_groups_offsets_nulls_and_refusals() {
+            let cases = [
+                (ColumnData::Date(None), None),
+                (
+                    ColumnData::Date(Some(wire::Date::new(0))),
+                    Some("0001-01-01"),
+                ),
+                (ColumnData::DateTime(None), None),
+                (
+                    ColumnData::DateTime(Some(wire::DateTime::new(0, 0))),
+                    Some("1900-01-01 00:00:00"),
+                ),
+                (
+                    ColumnData::DateTime(Some(wire::DateTime::new(0, 1))),
+                    Some("1900-01-01 00:00:00.003333333"),
+                ),
+                (
+                    ColumnData::SmallDateTime(Some(wire::SmallDateTime::new(0, 1439))),
+                    Some("1900-01-01 23:59:00"),
+                ),
+                (
+                    ColumnData::SmallDateTime(Some(wire::SmallDateTime::new(0, 1440))),
+                    None,
+                ),
+                (
+                    ColumnData::DateTime2(Some(wire::DateTime2::new(
+                        wire::Date::new(0),
+                        wire::Time::new(1, 3),
+                    ))),
+                    Some("0001-01-01 00:00:00.001"),
+                ),
+                (
+                    ColumnData::DateTime2(Some(wire::DateTime2::new(
+                        wire::Date::new(0),
+                        wire::Time::new(1, 6),
+                    ))),
+                    Some("0001-01-01 00:00:00.000001"),
+                ),
+                (
+                    ColumnData::DateTime2(Some(wire::DateTime2::new(
+                        wire::Date::new(0),
+                        wire::Time::new(1, 7),
+                    ))),
+                    Some("0001-01-01 00:00:00.000000100"),
+                ),
+                (
+                    ColumnData::DateTimeOffset(Some(wire::DateTimeOffset::new(
+                        wire::DateTime2::new(wire::Date::new(0), wire::Time::new(1_234_567, 7)),
+                        330,
+                    ))),
+                    Some("0001-01-01 05:30:00.123456700+05:30"),
+                ),
+                (
+                    ColumnData::DateTimeOffset(Some(wire::DateTimeOffset::new(
+                        wire::DateTime2::new(wire::Date::new(0), wire::Time::new(1_234_567, 7)),
+                        -30,
+                    ))),
+                    Some("0000-12-31 23:30:00.123456700-00:30"),
+                ),
+                (
+                    ColumnData::DateTimeOffset(Some(wire::DateTimeOffset::new(
+                        wire::DateTime2::new(wire::Date::new(0), wire::Time::new(0, 7)),
+                        5000,
+                    ))),
+                    None,
+                ),
+            ];
+            for (data, expected) in cases {
+                let (kind, text) = cell(data);
+                assert!(matches!(kind, Kind::Time));
+                assert_eq!(text.as_deref(), expected);
+            }
         }
     }
 }

@@ -41,6 +41,46 @@ pub(crate) fn page(query: &LanguageTermsQuery) -> Result<LanguageTermsPage, Erro
     Ok(LanguageTermsPage::filtered(query, rows.into_iter()))
 }
 
+pub(crate) fn packs() -> Result<LanguagePacksView, Error> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let rows = fixture()?;
+    let mut ids = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut counts = BTreeMap::<_, BTreeMap<_, (usize, usize)>>::new();
+    for row in &rows {
+        let language = counts.entry(&row.language).or_default();
+        if let Some(wording) = &row.wording {
+            ids.entry(wording.group).or_default().insert(row.id);
+            let (accepted, proposed) = language.entry(wording.group).or_default();
+            if wording.base {
+                *accepted += 1;
+            } else {
+                *proposed += 1;
+            }
+        }
+    }
+    Ok(LanguagePacksView {
+        packs: counts
+            .into_iter()
+            .map(|(tag, counts)| LanguagePackSummary {
+                language: tag.clone(),
+                outputs: Vec::new(),
+                coverage: ids
+                    .iter()
+                    .map(|(&group, ids)| {
+                        let (accepted, proposed) = counts.get(&group).copied().unwrap_or_default();
+                        LanguageGroupCoverage {
+                            group,
+                            total: ids.len(),
+                            accepted,
+                            proposed,
+                        }
+                    })
+                    .collect(),
+            })
+            .collect(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]

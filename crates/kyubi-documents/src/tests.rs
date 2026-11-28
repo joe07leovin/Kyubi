@@ -23,6 +23,157 @@ fn has(findings: &[Finding], kind: &str, subject: &str, value: &str) -> bool {
 }
 
 #[test]
+fn duplicate_tags_keep_their_distinct_connection_endpoints() {
+    let xml = br#"<PlantModel>
+        <Equipment ID="a" TagName="P"><Nozzle ID="out"/></Equipment>
+        <Equipment ID="b" TagName="P"><Nozzle ID="in"/></Equipment>
+        <Connection FromID="out" ToID="in"/>
+    </PlantModel>"#;
+    let findings = dexpi::read(xml, &settings()).unwrap();
+    let link = findings.iter().find(|f| f.kind == "connection").unwrap();
+    assert_eq!((link.subject.as_str(), link.value.as_str()), ("P", "P"));
+    assert_eq!(
+        (link.item.as_deref(), link.other_item.as_deref()),
+        (Some("a"), Some("b"))
+    );
+}
+
+#[test]
+fn repeated_unresolved_connections_count_toward_the_import_budget() {
+    let mut limits = settings();
+    limits.findings = 32;
+    limits.xml_nodes = 20_000;
+    let xml = format!(
+        "<PlantModel>{}</PlantModel>",
+        "<Connection FromID='unknown' ToID='unknown'/>".repeat(10_000)
+    );
+    limits.document_bytes = xml.len();
+    assert!(
+        dexpi::read(xml.as_bytes(), &limits)
+            .unwrap_err()
+            .to_string()
+            .contains("more connections")
+    );
+}
+
+#[test]
+fn reconstructed_evidence_is_attached_to_its_own_item_or_connection() {
+    let read = read(
+        Kind::Dexpi,
+        &fixture("reconstructed-loop.dexpi.xml"),
+        &settings(),
+    )
+    .unwrap();
+    let pairs = |place: &str| {
+        read.findings
+            .iter()
+            .filter(|f| f.place == place && f.kind == "attribute")
+            .map(|f| serde_json::from_str::<[String; 2]>(&f.value).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let inferred = read
+        .findings
+        .iter()
+        .find(|f| f.kind == "connection" && f.value == "REVIEW-3")
+        .unwrap();
+    assert!(inferred.place.contains("edge-bc"));
+    assert_eq!(inferred.status.as_deref(), Some("inferred"));
+    assert_eq!(inferred.item.as_deref(), Some("pump-b"));
+    assert_eq!(inferred.other_item.as_deref(), Some("valve-c"));
+    assert_eq!(inferred.sure, Sure::High);
+    assert!(read.findings.iter().any(|f| f.kind == "machine"
+        && f.item.as_deref() == Some("valve-c")
+        && f.status.as_deref() == Some("generated review identifier")));
+    assert_eq!(
+        pairs(&inferred.place),
+        [
+            ["Evidence", "Segment crosses the drawing boundary"],
+            ["Status", "inferred"]
+        ]
+    );
+    assert!(
+        pairs("Equipment valve-c")
+            .iter()
+            .any(|pair| pair == &["TagStatus", "generated review identifier"])
+    );
+}
+
+#[test]
+fn branched_drawing_retains_the_return_and_instrument_attachment() {
+    let findings = dexpi::read(&fixture("branched-return.dexpi.xml"), &settings()).unwrap();
+    let endpoints = |kind| {
+        findings
+            .iter()
+            .filter(|f| f.kind == kind)
+            .map(|f| (f.item.as_deref().unwrap(), f.other_item.as_deref().unwrap()))
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(
+        endpoints("connection"),
+        [
+            ("feed", "pump"),
+            ("pump", "receiver"),
+            ("pump", "recycle"),
+            ("recycle", "feed"),
+        ]
+        .into_iter()
+        .collect()
+    );
+    assert_eq!(
+        endpoints("on"),
+        [("level", "receiver")].into_iter().collect()
+    );
+    assert_eq!(
+        findings
+            .iter()
+            .filter(|f| f.kind == "position" && f.item.is_some())
+            .count(),
+        5
+    );
+}
+
+#[test]
+fn inline_geometry_stays_with_the_identified_item() {
+    let read = read(
+        Kind::Dexpi,
+        &fixture("reconstructed-loop.dexpi.xml"),
+        &settings(),
+    )
+    .unwrap();
+    let frame = read
+        .findings
+        .iter()
+        .find(|f| f.kind == "frame" && f.subject == "DRAW-A")
+        .unwrap();
+    assert_eq!(
+        serde_json::json!(frame.frame.as_deref().unwrap()),
+        serde_json::json!({
+            "unit":"Metre","y_grows":"up","bounds":[0,0,200000,100000]
+        })
+    );
+    let position = read
+        .findings
+        .iter()
+        .find(|f| f.kind == "position" && f.subject == "T-21")
+        .unwrap();
+    assert_eq!(
+        serde_json::json!(position.position.as_deref().unwrap()),
+        serde_json::json!({"point":[12000,34000],"extent":[8000,30000,16000,38000]})
+    );
+    assert!(
+        read.findings
+            .iter()
+            .any(|f| f.kind == "position" && f.place == "Position vessel-a")
+    );
+    assert!(
+        !read
+            .findings
+            .iter()
+            .any(|f| f.subject == "P-22" && f.kind == "position")
+    );
+}
+
+#[test]
 fn dexpi_equipment_instruments_and_connections_become_strong_proposals() {
     let read = read(Kind::Dexpi, &fixture("pumping-a1.dexpi.xml"), &settings()).unwrap();
     let f = &read.findings;
