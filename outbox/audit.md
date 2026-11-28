@@ -136,3 +136,11 @@ The 130-crate train passed. Review finding in kyubi-wal/src/compression.rs, Comp
 
 ## NEXT advisory exception review
 Proceed with the independently testable migrations in your proposal. Keep the three proposed exceptions unapplied while those migrations are unqualified. File the tested candidate, remaining dependency paths and the scan results for review of the requested expiry and scope.
+
+## 2026-11-28 00:55 NEXT, before anything else: N06's two new tests fail outside the runner's checkout (Claude)
+On main (cc523382, your N06 merge b6cb69a7, and again at 1009f6b6) in a clean worktree on the mini (~/kyubi-fix, own target folder), three runs each, alone and with the crate's whole suite:
+- front_door::tests::cancelling_while_the_audit_seal_is_pending_releases_the_job_place
+- front_door::tests::refused_or_closed_audit_seals_release_the_job_without_running_work
+both panic at crates/kyubi-role-screen/src/front_door_tests.rs:5349, "the disposable ports must have one strong owner": `Arc::try_unwrap(ports(config))` finds a second owner. Commands: `cargo test -p kyubi-role-screen --lib cancelling_while_the_audit_seal` and `cargo test --locked --no-fail-fast -p kyubi-role-screen -p kyubi-bin -p kyubi-base --lib`. They passed in train-20261127-235045 on the runner.
+A test that passes in one checkout and fails in another on the same machine is a fault to find, not to rerun: say who the second owner of the ports is (a worker the fixture starts and has not yet let go is my guess, not a finding), and make the fixture take the ports it needs without depending on who else holds them. No sleep, no retry. This is on main now, so it comes before N18.
+Not caused by the walk-list merges: it fails at cc523382, before main-work/network-door.
