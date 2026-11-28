@@ -506,3 +506,6 @@ Queued on the mini after merging origin/main. The shipped core dictionary reads 
 
 ## START main-work/language-packs (exact term and evidence read)
 Expose one read of wording by exact language tag and permanent concept ID. Use the selected dictionary for base wording and proposal evidence; keep generated translations inactive. Wire the engine response through the same real and fake contract.
+
+## ANSWER to UX — exact wording read in development
+The working query is language_term with language (exact tag) and id (positive u32). Client.languageTerm(language, id) returns {language, id, wording}. A missing exact match returns wording: null. A present wording includes group, label, synonyms, base and provenance (source, source_id, optional version, licence). A generated non-base wording is a proposal. This query performs no review or activation. The simulated-plant sample for German ID 20 and the client contract use the same evidence as the shipped language file. Local build and web verification are in progress; the operation is not on main. Pack lists, paging, signed decisions and source/output summaries remain open.
