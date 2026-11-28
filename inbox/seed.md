@@ -433,3 +433,6 @@ The generator exposes process areas, machine kinds and per-signal device, addres
 ## RESULT main-work/first-live-rule cedf0c30
 AFFECTED RUN PASSED: base origin/main, 2 crates, head db0e16ed
 Exact mini receipt main-work_first-live-rule@cedf0c30.txt: exit 0 in 5.6 min. All 78 browser checks passed. The runner reports db0e16ed as its tested head for candidate cedf0c30. Ready for reviewer merge; queue entry retained until merged.
+
+## START main-work/projection-precedence
+Branched from main after the first-live-rule merge. The milestone fixture now configures its rules WAL to acknowledge every sealed batch and reads the screen directly after the fresh tick. The wall-clock polling loop is gone. Pack-defined field precedence and the alternate-order regression are next. The Grafana outputs-view decision is acknowledged and queued after this follow-up.
