@@ -2,6 +2,7 @@
 mod base_language;
 pub use crate::dictionary_ids::{ConceptGroup, ConceptIds};
 use crate::mapping_ontology::{Ontology, Term, Unit};
+pub use base_language::{Wording, WordingSource};
 use kyubi_context_contract::context::{
     ContextResolver, Expectation, ExpectationEffect, ExpectedSignal, Knowledge, PointMeaning,
 };
@@ -115,6 +116,9 @@ struct Pack {
 pub struct Dictionary {
     /// Permanent numeric identities declared by the selected packs.
     pub concept_ids: ConceptIds,
+    wordings: base_language::Wordings,
+    /// Selected wording directories contributing to the captured dictionary.
+    pub language_folders: BTreeSet<std::path::PathBuf>,
     /// Representation data from the last selected layer that declares a folder.
     pub representation_folder: Option<std::path::PathBuf>,
     /// Selected identifiers in layer order.
@@ -132,6 +136,8 @@ impl Default for Dictionary {
     fn default() -> Self {
         Self {
             concept_ids: ConceptIds::default(),
+            wordings: BTreeMap::new(),
+            language_folders: BTreeSet::new(),
             representation_folder: None,
             id: String::new(),
             version: String::new(),
@@ -148,6 +154,11 @@ fn fail(source: &str, sentence: &str, reason: &str) -> String {
     format!("{source}: \"{sentence}\": {reason}")
 }
 impl Dictionary {
+    /// Read the exact tagged wording; an untranslated concept has no row.
+    pub fn wording(&self, language: &str, id: NonZeroU32) -> Option<&Wording> {
+        self.wordings.get(language)?.get(&id)
+    }
+
     /// Reuse regular-file discovery and the shared total byte budget. Empty selects nothing.
     pub fn load(directory: &Path, ids: &[String], budget: NonZeroUsize) -> Result<Self, String> {
         if ids.is_empty() {
@@ -199,8 +210,11 @@ impl Dictionary {
                 }
                 result.representation_folder = Some(directory.join(folder));
             }
-            base_language::apply(directory, pack, &mut remaining)
+            base_language::apply(directory, pack, &mut remaining, &mut result.wordings)
                 .map_err(|e| format!("{source}: {e}"))?;
+            if let Some(folder) = &pack.language_folder {
+                result.language_folders.insert(directory.join(folder));
+            }
             result.apply(pack, source)?;
         }
         // Apply hints only after every selected layer has validated its signed-off sentences.

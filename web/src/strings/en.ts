@@ -996,6 +996,13 @@ export const en = {
     template: (t: string) => `Template ${t}`,
     newText: 'id = "new-schema"\ntitle = "New schema"\ntemplate = "{site}/{equipment}/{signal}"\ncase = "as_is"\nmax_bytes = 256\n',
   },
+  languages: { title: 'Languages', coverage: (filled: number, total: number) => `${String(filled)} of ${String(total)}`, acceptedTerms: 'Accepted terms',
+    termId: (kind: string, id: number) => `${kind} · ${String(id)}`,
+    synonyms: 'Synonyms', missingWording: (language: string) => `No wording in ${language} for this term.`,
+    terms: 'Language terms', groups: { sure: 'Sure', likely: 'Likely', unknown: 'Unknown', accepted: 'Accepted', refused: 'Refused' },
+    columns: { term: 'Term', wording: 'Wording', evidence: 'Evidence', actions: 'Actions' },
+    reviewGroup: (count: number, group: 'sure' | 'likely') => `Accept all ${String(count)} ${group}`,
+  },
   model: {
     title: 'Model',
     sub: 'The plant described by confirmed names.',

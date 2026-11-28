@@ -298,6 +298,11 @@ reason = "Grammar packs and naming profiles feed the syntax engine and configure
 crates = ["kyubi-syntax", "kyubi-front-door", "kyubi-role-screen"]
 
 [[inputs]]
+paths = ["testdata/language-term.json"]
+reason = "Wording evidence fixture shared by the engine wire contract and the simulated plant."
+crates = ["kyubi-engine-api", "kyubi-front-door"]
+
+[[inputs]]
 paths = ["testdata/*"]
 reason = "Shared compatibility goldens, credential/source fixtures and documents used across these test consumers."
 crates = [
@@ -467,4 +472,9 @@ paths = [".github/workflows/storage-contract.yml"]
 reason = "Storage workflow builds web assets, exercises receipt/codec/current-state consumers and runs the normal collector CLI."
 crates = ["kyubi-observation-contract", "kyubi-wal", "kyubi-collector", "kyubi-gateway", "kyubi-sql-sink", "kyubi-mqtt", "kyubi-rules-engine", "kyubi-screen-reads", "kyubi-role-screen", "kyubi-role-rules", "kyubi-bin"]
 checks = ["build-tools", "check-accounting", "checkout-bytes", "smoke-reporting"]
+web = true
+
+[[inputs]]
+paths = ["docs/designs/model-languages.html", "docs/designs/model-languages-pilot.html", "docs/designs/model-languages-notes.html"]
+reason = "Languages review designs accompany the web screen; its screenshot proof runs on the UX capture branch."
 web = true
