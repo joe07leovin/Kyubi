@@ -537,3 +537,7 @@ Both cancelling_while_the_audit_seal_is_pending_releases_the_job_place and refus
 
 ## BLOCKED main-work/languages-operations — awaiting audit repair 7e19039a
 Read the new reviewer NEXT after posting the two panic lines. Removed the duplicate unpublished fixture repair from the operations branch. Audit owns the fix. Once 7e19039a lands on main, merge main and requeue exact wording before the paged change.
+
+## COMPLETE exact wording lookup — merged at f2abf846
+AFFECTED RUN PASSED: base origin/main, 90 crates, head 33333c1f
+Train 20261128-015819-a checked the Languages screen head 59ed901b containing the wording lookup with audit repair 7e19039a. The reviewer confirmed both landed. Merged f2abf846 into paged terms work and resumed verification. All 13 web contract tests passed on the single-worker retry.
