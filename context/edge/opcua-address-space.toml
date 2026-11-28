@@ -1,0 +1,76 @@
+id = "opcua-address-space"
+version = 1
+title = "OPC UA server address space"
+directions = ["out"]
+style = "path"
+template = "{site}/{area}/{machine}/{signal}"
+
+[[field]]
+name = "site.browse_name"
+type = "text"
+from = "site"
+
+[[field]]
+name = "area.browse_name"
+type = "text"
+from = "area"
+
+[[field]]
+name = "type.browse_name"
+type = "text"
+from = "kind"
+
+[[field]]
+name = "object.browse_name"
+type = "text"
+from = "machine"
+
+[[field]]
+name = "object.parent"
+type = "ref"
+from = "parent"
+
+[[field]]
+name = "variable.browse_name"
+type = "text"
+from = "signal"
+
+[[field]]
+name = "variable.value"
+type = "number"
+from = "value"
+
+[[field]]
+name = "variable.engineering_units"
+type = "text"
+from = "unit"
+
+[[field]]
+name = "variable.status_code"
+type = "text"
+from = "quality"
+
+[[field]]
+name = "variable.source_timestamp"
+type = "time"
+from = "time"
+
+[[field]]
+name = "current.value"
+type = "number"
+from = "latest_value"
+
+[[field]]
+name = "current.source_timestamp"
+type = "time"
+from = "latest_time"
+
+[[field]]
+name = "reference.type"
+type = "text"
+from = "relation"
+
+[[field]]
+name = "reference.target"
+type = "ref"
+from = "related"
