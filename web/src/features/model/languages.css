@@ -24,4 +24,19 @@
   .language-packs:has(.language-pack:nth-child(11)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .languages .language-term-id { display: block; font-size: var(--size-review-support); color: var(--text-secondary); }
-.language-toolbar { display: flex; gap: var(--space-2); align-items: end; flex-wrap: wrap; }
+/* One line: the three states at the start, the two filters at the end, all ending on the tabs' rule. */
+.language-toolbar { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; margin-block: var(--space-2) var(--space-3); }
+.language-toolbar .view-tabs { flex: 1 1 auto; align-self: flex-end; }
+.language-toolbar .input { flex: 0 1 calc(var(--control) * 6); min-width: 0; }
+.languages > h2 { margin: 0; }
+/* Phone: a term is one block (term, wording, evidence under each other); nothing runs off the side. */
+@media (max-width: 44.9375em) {
+  .languages .table-wrap { overflow-x: visible; }
+  .languages table, .languages tbody, .languages tbody tr, .languages tbody td, .languages tbody th { display: block; width: auto; }
+  .languages thead { position: absolute; clip-path: inset(100%); }
+  .languages tbody td, .languages tbody th { height: auto; padding: var(--space-1) 0; border: 0; overflow-wrap: anywhere; }
+  .languages tbody tr { padding-block: var(--space-2); border-bottom: var(--rule) solid var(--border-subtle); }
+  .languages tbody td:empty { display: none; }
+  .language-toolbar .input { flex: 1 1 auto; }
+}
+.language-group-actions { display: flex; gap: var(--space-2); justify-content: flex-end; margin-block-end: var(--space-2); }
