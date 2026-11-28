@@ -363,8 +363,16 @@ fn project(snapshot: &Snapshot, rules: &BTreeMap<String, ProjectionRule>) -> Vec
             continue;
         }
         let get = |source: &str| projected(row, rule, source);
-        let name = get("$segment").or_else(|| get("$label"));
-        let kind = get("$kind").or_else(|| get("$level"));
+        let name = rule
+            .field_order()
+            .name
+            .iter()
+            .find_map(|source| get(source));
+        let kind = rule
+            .field_order()
+            .kind
+            .iter()
+            .find_map(|source| get(source));
         let (Some(name), Some(kind)) = (name, kind) else {
             continue;
         };
