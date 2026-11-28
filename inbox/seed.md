@@ -396,3 +396,7 @@ The isolated synthetic site on mini loopback port 21947 now has authenticated Ru
 ## PUSHED main-work/first-live-rule fd5d1ee3
 Previous queue entry 83a35e46: AFFECTED RUN FAILED: base origin/main, 2 crates, head 9faf1aa7
 runtime::host::tests::milestone::previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_row — assertion left == right failed; left: Running, right: Firing. 60 passed, 1 failed; web 78/78 passed. The screen reads the WAL's acknowledged head. The test now polls that screen across actual writer acknowledgement intervals with the host running, retaining the fresh firing, time and SQL assertions. Merged main, mirrored fd5d1ee3 and retained the existing queue entry. Fresh result pending.
+
+## RESULT main-work/first-live-rule fd5d1ee3
+AFFECTED RUN PASSED: base origin/main, 2 crates, head fd5d1ee3
+The mini returned exit 0 in 5.2 minutes and 78/78 browser cases passed. The repaired regression correlates the reviewed synthetic firing's screen-model time to its SQLite evidence. The live Ask session and its screenshot remain pending the proof-provider answer above; this is not COMPLETE.
