@@ -473,3 +473,8 @@ reason = "Storage workflow builds web assets, exercises receipt/codec/current-st
 crates = ["kyubi-observation-contract", "kyubi-wal", "kyubi-collector", "kyubi-gateway", "kyubi-sql-sink", "kyubi-mqtt", "kyubi-rules-engine", "kyubi-screen-reads", "kyubi-role-screen", "kyubi-role-rules", "kyubi-bin"]
 checks = ["build-tools", "check-accounting", "checkout-bytes", "smoke-reporting"]
 web = true
+
+[[inputs]]
+paths = ["docs/designs/model-languages.html", "docs/designs/model-languages-pilot.html", "docs/designs/model-languages-notes.html"]
+reason = "Languages review designs accompany the web screen; its screenshot proof runs on the UX capture branch."
+web = true
