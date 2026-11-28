@@ -1058,6 +1058,16 @@ impl Ports {
         now: Clock,
         demo: bool,
     ) -> anyhow::Result<Arc<Self>> {
+        Self::start_with_access(context, now, demo, AccessLog::start)
+    }
+
+    /// Construct the access port before workers can borrow the completed front door.
+    fn start_with_access(
+        context: &kyubi_base::role::Context,
+        now: Clock,
+        demo: bool,
+        access: impl FnOnce(PathBuf, kyubi_core::EdgeId, usize) -> anyhow::Result<AccessLog>,
+    ) -> anyhow::Result<Arc<Self>> {
         let (config, owners) = (context.config.as_path(), &context.owners);
         let screens = Screens::load(config)?;
         let channels = kyubi_collector::workspace::load(config)?;
@@ -1072,7 +1082,7 @@ impl Ports {
             )?,
             now,
         )?;
-        let access = AccessLog::start(
+        let access = access(
             kyubi_collector::state::dir(config).join("access-log"),
             edge,
             screens.audit_queue.get(),
