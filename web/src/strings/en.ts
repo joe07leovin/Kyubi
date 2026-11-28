@@ -628,7 +628,7 @@ export const en = {
     reviewSetup: 'Review the site',
     anotherPlant: 'Another plant', changePlant: (name: string) => `Change ${name}`,
     localPlant: "This box's own site: its name, sources and outputs.", editSetup: 'Edit set-up',
-    invitePlant: 'Invite a plant', inviteHelp: 'Install Kyubi on a box at the other plant. Create an invitation here and use its one-time code on that box.',
+    invitePlant: 'Invite a plant', inviteSteps: ['Install Kyubi on a box at the other plant.', 'Create a join code here.', 'Use the code on that box to request approval.'],
     inviteCode: 'Join code', createCode: 'Create join code',
     setupDetails: 'Details',
     title: (site: string) => `Set up ${site}`,
