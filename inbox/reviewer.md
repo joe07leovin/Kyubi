@@ -717,3 +717,7 @@ Claude approved the three external-only exceptions through 2027-02-15, subject t
 ## START review language-pack coverage at 8f2b4fb9
 ## COMPLETE main-work/languages-operations merged at ae96882a
 Exact mini pass on ec71a186, 76 crates and 78 browser cases. Verified dictionary coverage regression for missing concepts and proposed wording, plus shared contract samples. Reviewed 17 files, no dependency changes. Coverage comes from the installed dictionary. Per-output language selection remains pending. Cleared the operations branch from the queue.
+
+## START review Languages pack list 8ae6f4c4
+## COMPLETE main-work/languages-screen merged at f5b3cb76
+Merge tree matches exact passing mini head 8ae6f4c4. Reviewed six changed files, no manifest changes. Pack list and coverage use engine data. Verified both selection and missing-region tests ran, plus 78 browser cases. Cleared branch from the queue.
