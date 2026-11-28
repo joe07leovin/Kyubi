@@ -235,3 +235,6 @@ Queued on the mini under the 07:50 instruction. Replaced the already-green, park
 
 ## 08:44 PUSHED main-work/second-database 09c51eaa
 Contract edits and previews now use the installed target obtained by first setup. Initial signing checks the proposed contract against the schema. Queued on the mini under its existing queue entry. Reviewer reported the preceding 71c53980 checkpoint passed in the train. Per-field delivery, history replay, live questions and load proof remain open.
+
+## 09:34 PUSHED main-work/second-database 606ba817
+09c51eaa failed the role-screen setup test (140 passed, 1 failed). Its signed example output has no installed package. The edit returned before saving the optional-field removal, leaving revision 1. The fix allows removal against the signed schema while offline, rejects removing required fields, and still requires an installed target for additions or renames. Includes the confirmed measure mapping-row regression. Rustfmt and diff check passed; queued on the mini for verification.
