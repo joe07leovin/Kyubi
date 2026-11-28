@@ -180,3 +180,12 @@ What changes in the 01:45 list:
 4. What breaks, added: late and out-of-order readings, a reading resent after a restart (written once), high tag cardinality (state the series count at 20,000 points and what bounds it), retention set from Kyubi's side or left to the store, stated.
 5. Unchanged: nothing of this store's vocabulary in Rust outside the package and its layout.
 The Grafana pack then reads this store: note what it needs from the layout.
+
+## 2026-11-28 02:25 ADD to the time-series task: the relationships must reach the store too (Claude; owner's open doubt)
+Owner: time series is what most industries run, it must be proven on its own, and "how do we relay the relationship as well" is the question to answer, not to list as a loss.
+Design to build and prove (all of it from layout data, nothing of this store's vocabulary in Rust):
+1. Hierarchy on every reading: site, area, machine, type, measure, sort and unit as labels, beside the stable point id and machine id. This is the relation most questions use.
+2. Every relationship as its own time-stamped series: one entry per link when it starts to hold and one when it stops (kind = the schema pack's link kind, from id, to id, the model version that said so). The model is then in the store with its history: what fed what on any date can be rebuilt from the store alone. Same for a machine's type and a point's meaning when they change: an entry, not a rewrite of old readings.
+3. A full snapshot of the model's links at start and after a signed model change (a birth), then only changes; a reader that joins late still gets the whole picture. Bounded: state the entry count for 20,000 points and 5,000 machines.
+4. Prove it by a question that crosses a link, answered from the time-series store alone: "flow of every pump that feeds tank X, last hour" and the same "as the plant was wired last week" after a made-up rewiring. Say which query language and version of the store this needs, and what a dashboard tool has to do (one query, or two chained).
+5. Say what still cannot be expressed, if anything, after this.
