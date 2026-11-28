@@ -215,15 +215,33 @@ impl tokio_postgres::types::ToSql for Bound<'_> {
             Type::NUMERIC => numeric(&self.0.text().unwrap_or_default(), out)?,
             Type::TIMESTAMP => {
                 let text = self.0.text().unwrap_or_default();
-                let at = chrono::NaiveDateTime::parse_from_str(&text, "%Y-%m-%d %H:%M:%S%.f")?;
-                let epoch = chrono::NaiveDate::from_ymd_opt(2000, 1, 1)
-                    .and_then(|d| d.and_hms_opt(0, 0, 0))
-                    .ok_or("epoch")?;
-                out.put_i64(
-                    (at - epoch)
-                        .num_microseconds()
-                        .ok_or("timestamp out of range")?,
+                use time::format_description::BorrowedFormatItem as Item;
+                // PostgreSQL's binary timestamp epoch is part of its immutable wire format.
+                const EPOCH: time::OffsetDateTime = time::macros::datetime!(2000-01-01 00:00 UTC);
+                const DATE: &[Item<'static>] = time::macros::format_description!(
+                    "[year padding:none]-[month padding:none]-[day padding:none]"
                 );
+                const CLOCK: &[Item<'static>] = time::macros::format_description!(
+                    "[hour padding:none]:[minute padding:none]:[second padding:none]"
+                );
+                const SPACE: Item<'static> = Item::StringLiteral(" ");
+                const FRACTION: &[Item<'static>] =
+                    time::macros::format_description!(".[subsecond digits:1+]");
+                const FRACTION_ITEM: Item<'static> = Item::Compound(FRACTION);
+                const TIMESTAMP: &[Item<'static>] = &[
+                    Item::Compound(DATE),
+                    Item::Optional(&SPACE),
+                    Item::Compound(CLOCK),
+                    Item::Optional(&FRACTION_ITEM),
+                ];
+                let text = kyubi_fs::calendar::normalized_whitespace(&text);
+                let mut fields = kyubi_fs::calendar::parse_fields(&text, TIMESTAMP)
+                    .ok_or("invalid timestamp")?;
+                fields
+                    .set_offset_hour(0)
+                    .ok_or("invalid timestamp offset")?;
+                let at = kyubi_fs::calendar::instant(fields).ok_or("timestamp out of range")?;
+                out.put_i64(i64::try_from((at - EPOCH).whole_microseconds())?);
             }
             Type::TEXT | Type::VARCHAR | Type::BPCHAR | Type::NAME | Type::UNKNOWN => {
                 out.put_slice(self.0.text().unwrap_or_default().as_bytes());
@@ -332,5 +350,28 @@ mod tests {
             Bound(&Param::Null).to_sql(&Type::INT8, &mut out).unwrap(),
             tokio_postgres::types::IsNull::Yes
         ));
+    }
+    #[test]
+    fn timestamp_wire_bytes_keep_epoch_precision_leaps_and_negative_times() {
+        for (text, expected) in [
+            ("0001-01-01 00:00:00", Some(-63082281600000000)),
+            ("1899-12-31 23:59:59.999999", Some(-3155673600000001)),
+            ("2000-01-01 00:00:00", Some(0)),
+            ("2000-01-01 00:00:00.000001", Some(1)),
+            ("+10000-01-01 00:00:00", Some(252455616000000000)),
+            ("2016-12-31 23:59:60", Some(536544000000000)),
+            ("bad", None),
+        ] {
+            let param = Param::Text(text.into());
+            let mut out = bytes::BytesMut::new();
+            let result = Bound(&param).to_sql(&Type::TIMESTAMP, &mut out);
+            if let Some(expected) = expected {
+                assert!(matches!(result.unwrap(), tokio_postgres::types::IsNull::No));
+                assert_eq!(&out[..], &i64::to_be_bytes(expected), "{text}");
+            } else {
+                assert!(result.is_err());
+                assert!(out.is_empty());
+            }
+        }
     }
 }

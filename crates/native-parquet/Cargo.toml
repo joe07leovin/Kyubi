@@ -21,7 +21,7 @@ kyubi-credentials.workspace = true
 kyubi-fs.workspace = true
 kyubi-package.workspace = true
 kyubi-presentation = {workspace=true, features=["arrow"]}
-parquet = {version="60.1", default-features=false, features=["arrow"]}
+parquet = {version="60.2", default-features=false, features=["arrow"]}
 kyubi-sink-process.workspace = true
 rusty-s3 = { version = "=0.12.0", default-features = false, features = ["rustcrypto"] }
 reqwest = {workspace=true, features=["stream"]}

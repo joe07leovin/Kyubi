@@ -45,8 +45,11 @@ fn dump(session: ReviewSession) -> std::io::Result<()> {
                 },
                 _ => Screen::List,
             };
-            let mut terminal = Terminal::new(TestBackend::new(width, height))?;
-            terminal.draw(|frame| app.render(frame))?;
+            let mut terminal = Terminal::new(TestBackend::new(width, height))
+                .unwrap_or_else(|never| match never {});
+            terminal
+                .draw(|frame| app.render(frame))
+                .unwrap_or_else(|never| match never {});
             println!("--- {screen} {width}x{height} (generated example tags) ---");
             print!(
                 "{}",
