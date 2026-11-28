@@ -399,6 +399,40 @@ impl Host {
         self.kept = Some(bytes);
         self
     }
+    /// Read physical query names from the selected package without opening its destination.
+    pub async fn query_roles(
+        &self,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        if !self
+            .configuration
+            .package
+            .manifest
+            .sink
+            .as_ref()
+            .is_some_and(|declaration| {
+                declaration
+                    .capabilities
+                    .contains(&kyubi_adapter_contract::adapter_sink::Capability::QueryRoles)
+            })
+        {
+            return Err(Error::Detail(
+                "this installed output does not expose query roles".into(),
+            ));
+        }
+        let mut session = self.spawn(None)?;
+        let operation = Operation::QueryRoles {
+            settings: self.configuration.settings.clone(),
+            lines,
+        };
+        let result = match session.exchange(operation, None).await {
+            Ok(Outcome::QueryRoles { names }) => Ok(names),
+            Ok(_) => Err(Error::Protocol),
+            Err(error) => Err(session.explained(error).await),
+        };
+        session.close().await?;
+        result
+    }
     /// Validate using the same reviewed artifact without delivering or altering progress.
     pub async fn validate(&self) -> Result<(), Error> {
         let mut session = self.spawn(None)?;

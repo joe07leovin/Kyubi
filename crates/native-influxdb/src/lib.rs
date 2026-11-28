@@ -26,6 +26,7 @@ pub fn manifest(
     kyubi_sink_process::package::enable_mapped(&mut manifest)?;
     kyubi_sink_process::package::enable_arrived(&mut manifest)?;
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
+    kyubi_sink_process::package::enable_query_roles(&mut manifest)?;
     kyubi_sink_context::enable(&mut manifest)?;
     Ok(manifest)
 }
@@ -57,6 +58,26 @@ impl Backend for Native {
             .compatibility()
             .map(|c| c.unannounced())
             .unwrap_or_default()
+    }
+    fn query_roles(
+        &self,
+        settings: &SetupDraft,
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        let layout = kyubi_sql_sink::layout::Layout::selected(settings)?;
+        let mut roles = kyubi_sql_sink::mapped::apply(&layout, lines)?.influx_roles()?;
+        // Both tags and fields are columns after a pivot.
+        for (role, tag, field) in [
+            ("point", "tag_point", "field_point"),
+            ("source", "tag_device", "field_device"),
+        ] {
+            if let Some(name) = roles.get(tag).or_else(|| roles.get(field)).cloned() {
+                roles.insert(role.into(), name);
+            }
+        }
+        let bucket = settings.values.get("bucket").ok_or(Error::Protocol)?;
+        roles.insert("bucket".into(), bucket.clone());
+        Ok(roles)
     }
     async fn validate(&mut self, s: SetupDraft) -> Result<(), Error> {
         DOCUMENTS.validate(&s)?;

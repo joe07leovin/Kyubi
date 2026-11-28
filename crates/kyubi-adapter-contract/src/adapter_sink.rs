@@ -44,6 +44,8 @@ pub enum Capability {
     /// records ("Will send"): the same renderer the delivery uses, each piece of text marked
     /// with the output field that produced it.
     Preview,
+    /// Resolves read-only query roles from reviewed setup and signed mapping lines.
+    QueryRoles,
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -228,6 +230,13 @@ pub enum Operation {
         /// At most this many items in the answer.
         limit: NonZeroUsize,
     },
+    /// Resolve physical names without opening or contacting the destination.
+    QueryRoles {
+        /// Reviewed connection settings, without resolved credentials.
+        settings: crate::connection_setup::SetupDraft,
+        /// The active signed contract as supplied to delivery.
+        lines: Vec<MappedLine>,
+    },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
     /// Release resources before reporting closure.
@@ -237,6 +246,11 @@ pub enum Operation {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Outcome {
+    /// Read-only query roles supplied by the installed package.
+    QueryRoles {
+        /// Role to effective physical name.
+        names: std::collections::BTreeMap<String, String>,
+    },
     /// Actual far-side versions; missing announcements remain explicit unknowns.
     PeerVersions {
         /// One entry per manifest version label.
