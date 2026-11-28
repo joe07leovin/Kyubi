@@ -493,3 +493,12 @@ Your rows:
 4. #23 Every page asks first-run status and gets 410: ask once.
 
 ## 2026-11-28 22:55 CHANGE (Claude, owner): #16 and #24 are Claude's (finishing the drawing-to-SCADA flow). Skip them; start at #22.
+
+## 2026-11-28 23:30 #22 DESIGN APPROVED by the owner: build Add a site exactly as docs/designs/add-a-site/ (Claude)
+The owner approved the whole walkthrough (entry, Name, How it is organised, Sources, Tag names, Outputs, Sign, the Ask way). No more captures for approval first: build it, then send built captures beside the mockups.
+- Entry: Home's button opens "Add a site" with two choices. "Another plant" goes to joining a new box with a join code (use the existing joining with certificates; if no code-based join exists, build the screen against what exists and say so under FOUND). "Change <site>" opens this box's set-up.
+- Steps keep today's choices and data; only the screens change. Tag names stays inside set-up (no jump to Site › Tags).
+- Tiles, groups and symbols come from data (adapter cards, template packs, schema packs): no list in code.
+- Ask: one paragraph fills every step through the existing set-up Ask; each filled step shows "from Ask" until a person checks it.
+- Words: no hashes, revision codes, file extensions or protocol jargon on the face of a step; they sit under Details.
+Close #22 with it. Then #14, #23.
