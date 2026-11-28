@@ -241,3 +241,6 @@ Contract edits and previews now use the installed target obtained by first setup
 
 ## 10:24 PUSHED main-work/second-database 548e6131
 The mini confirmed optional removal reaches revision 2 at 606ba817. The restoration test now checks refusal offline and asserts revision 2 is unchanged, installs a pinned metadata-only sink fixture with the real output card, then exercises restoration to revision 3 through ContractLines. Production signing checks are unchanged. Formatted and diff-checked; queued on the mini at 548e6131.
+
+## 12:54 PUSHED main-work/second-database 3b702900
+The InfluxDB session now retains approved mapping fields by canonical channel ID, rejects duplicate channel rows, and clears its index when it closes. Added an open/close regression. The preceding contract-restoration test passed on the mini at combined head 33370f8b (73 crates). Queued on the mini under the existing branch entry. Field rendering, historical replay and live proof remain open.
