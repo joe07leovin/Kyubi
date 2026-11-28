@@ -465,3 +465,6 @@ Binding the merged, mini-verified c6b6b84b contract to the current owner-reviewe
 
 ## PUSHED main-work/languages-screen ebd4dfa7 — signed wording decisions
 Accept, refuse, edit and group acceptance use the signed engine operation on main. The term label shows its type without the permanent number. Typecheck, changed-file lint and all nine focused tests passed. Queued for the full mini check and desktop and phone capture inspection before COMPLETE.
+
+## PUSHED main-work/languages-screen dae21259 — source details after visual review
+All 78 Cypress checks passed at ebd4dfa7. The six desktop and phone captures showed Wikidata record numbers and versions on collapsed rows. Moved those identifiers into expanded term details and kept the source name on the row. Merged current main. Typecheck, lint and nine focused tests passed. Existing queue entry tracks the corrected head; COMPLETE awaits fresh capture inspection.
