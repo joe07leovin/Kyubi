@@ -620,3 +620,7 @@ Continuing with the approved glossary import and export. Begin with the existing
 
 ## STATUS main-work/languages-operations (glossary transfer)
 The draft reads CSV/TSV and workbook sheets and proposes language columns from headers, known terms and distinctive scripts. An unreadable data row keeps its place so later rows can still be reviewed. Windows all-target Clippy passed for the reader and evidence changes. Added a workbook regression for a cell error followed by a valid row and a cell limit shared across sheets. The regression awaits the mini. TMX/TBX and the signed import/export operations remain open.
+
+## RESULT check/languages-operations-on-44a8ae0c 5cf02de6
+AFFECTED RUN PASSED: base origin/main, 132 crates, head 4655ecc6
+The mini recorded exit 0 in 47.3 minutes. The reviewer owns this integration branch. Glossary transfer continues on languages-operations. The subsequent words-in/labels-out assignment is reserved for main-work/language-in-out after this slice, as directed in the 20:45 NEXT.
