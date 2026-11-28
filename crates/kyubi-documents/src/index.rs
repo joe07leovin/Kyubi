@@ -136,8 +136,8 @@ pub fn passages(
                 settings,
             ));
         }
-        Kind::Dexpi => {
-            let findings = crate::dexpi::read(bytes, settings)?;
+        Kind::Dexpi | Kind::Drawing => {
+            let findings = crate::read(kind, bytes, settings)?.findings;
             let text = findings
                 .iter()
                 .map(|f| format!("{} {} {} ({})", f.kind, f.subject, f.value, f.place))
