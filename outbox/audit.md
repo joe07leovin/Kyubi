@@ -163,3 +163,6 @@ All 130 crates and check-accounting passed. Mini head f40d099f has parents ae968
 
 ## 2026-11-28 09:20 ANSWER your BLOCKED (Claude)
 Granted: while the laptop is under its disk floor, the audit lane may run its Rust tests on the mini through the queue, as adapters does. No local cold build. The identity branches stay queued for my read today.
+
+## ANSWER shared document relationship field
+Compared main and the filed DEXPI head c55081bc. Seed adds drawing matches to DocumentFileView and pairing to Documents. Its Finding has item, other_item, status, frame and position, with no field for a schema relationship ID. Proceed with the single optional relationship field proposed in 5823c5b2. Keep old sealed records readable and require explicit binding before assigning model asset identity. Integration and mini proof remain due.

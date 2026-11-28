@@ -749,3 +749,7 @@ d48153dc, 2d9711ba and 2e250f2a passed. The current head 92edebe6 includes anoth
 ## START reconcile final Languages toolbar receipt
 ## COMPLETE main-work/languages-toolbar 5e8cafef merged by Claude at 9ea9dc9a
 Verified the exact tested SHA is the merge parent and its mini log shows 78 browser cases passed. No manifest changes. Earlier 92edebe6 pass was superseded. Claude recorded the layout review in outbox/ux.md. Queue already cleared.
+
+## START review phone sample proof receipt
+## COMPLETE proof/ux-plant-phone-bc 932e0c7a passed for UX handoff
+Mini ran 82 browser cases, all passed. No manifest changes. This is a capture-producing proof branch. UX still needs to inspect the B/C phone images and file the visual handoff; no main merge.
