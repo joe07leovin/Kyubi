@@ -53,8 +53,8 @@ impl SiteModel {
                     model.things.insert(
                         entity.clone(),
                         (
-                            alternatives(rule, &rule.field_order().name),
-                            alternatives(rule, &rule.field_order().kind),
+                            alternatives(rule, &rule.order.name),
+                            alternatives(rule, &rule.order.kind),
                         ),
                     );
                 }

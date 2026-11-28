@@ -30,7 +30,7 @@ pub struct ProjectionOrder {
 
 /// A type's field and identity projection, supplied by a schema pack.
 #[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "ProjectionRuleFile")]
 pub struct ProjectionRule {
     /// Structural iteration scope.
     pub scope: Scope,
@@ -38,19 +38,32 @@ pub struct ProjectionRule {
     pub identity: Vec<String>,
     /// Attribute to confirmed input source. Dollar-prefixed names are structural inputs.
     pub fields: BTreeMap<String, String>,
-    /// Optional precedence override for the name and kind of a projected row.
-    #[serde(default)]
-    pub order: Option<ProjectionOrder>,
+    /// Precedence resolved when loading this pack.
+    pub order: ProjectionOrder,
 }
-impl ProjectionRule {
-    /// Name and kind lookup order, including compatibility for older schema packs.
-    pub fn field_order(&self) -> &ProjectionOrder {
-        static SHIPPED: std::sync::OnceLock<ProjectionOrder> = std::sync::OnceLock::new();
-        self.order.as_ref().unwrap_or_else(|| {
-            SHIPPED.get_or_init(|| {
-                toml::from_str(include_str!("../../../context/projection-order.toml"))
-                    .expect("valid shipped projection order")
-            })
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectionRuleFile {
+    scope: Scope,
+    identity: Vec<String>,
+    fields: BTreeMap<String, String>,
+    order: Option<ProjectionOrder>,
+}
+
+impl TryFrom<ProjectionRuleFile> for ProjectionRule {
+    type Error = toml::de::Error;
+
+    fn try_from(rule: ProjectionRuleFile) -> Result<Self, Self::Error> {
+        let order = match rule.order {
+            Some(order) => order,
+            None => toml::from_str(include_str!("../../../context/projection-order.toml"))?,
+        };
+        Ok(Self {
+            scope: rule.scope,
+            identity: rule.identity,
+            fields: rule.fields,
+            order,
         })
     }
 }
