@@ -644,3 +644,8 @@ Merged N06 as b6cb69a7 and the drawing reader as cc523382. Both branches removed
 Verified train 20261128-001425 passed across 72 crates, including base-language synonyms and the shared byte budget. No new dependencies in the dictionary change. The separate proof/main-after-a6 receipt covers the selector with zero affected crates.
 ## COMPLETE review
 Merged language-packs as 6c830269. Network-door was already merged at 3e343481. Returned N18 00bcdaa6 and UX ground proof 3366405f for their confirmed merge conflicts. Both remain queued.
+
+## START review OPC UA licence question
+Checked the two 0.19.0 registry records, rule 15 and the existing named OPC UA exception.
+## COMPLETE licence decision
+Approved the two named unmodified server crates under the existing MPL-2.0 conditions through the 2027-05-15 review date. Decision sent to adapters. No branch merge or advisory exception granted.
