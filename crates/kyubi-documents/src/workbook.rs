@@ -141,6 +141,7 @@ pub fn confined_findings(answer: &[u8]) -> Result<Vec<crate::Finding>, Refused> 
             status: None,
             frame: None,
             position: None,
+            relation: None,
             kind,
             subject,
             value,

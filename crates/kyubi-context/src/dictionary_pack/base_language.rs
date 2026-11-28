@@ -18,6 +18,16 @@ struct Language {
     signal_properties: Vec<Label>,
     #[serde(default)]
     units: Vec<UnitLabel>,
+    #[serde(default)]
+    link_kinds: Vec<LinkLabel>,
+}
+#[derive(Deserialize)]
+struct LinkLabel {
+    id: NonZeroU32,
+    label: String,
+    back: String,
+    #[serde(default)]
+    provenance: Vec<WordingSource>,
 }
 #[derive(Deserialize)]
 struct Label {
@@ -58,6 +68,8 @@ pub struct Wording {
     pub label: String,
     /// Additional forms from the file.
     pub synonyms: Vec<String>,
+    /// How a link kind reads from its other end ("fed by"); absent for every other concept.
+    pub back: Option<String>,
     /// The dictionary declares this language as its base.
     pub base: bool,
     /// Sources carried with this wording.
@@ -152,26 +164,35 @@ pub(super) fn apply(
         found_base |= base;
         let rows = catalog.entry(language.language).or_default();
         let mut seen = std::collections::BTreeSet::new();
-        let mut record =
-            |group, id, label: &str, synonyms: &[String], provenance: &[WordingSource]| {
-                if !seen.insert(id) || !valid(label) || !synonyms.iter().all(|s| valid(s)) {
-                    return Err(format!(
-                        "{}: repeated ID or invalid wording for {id}",
-                        path.display()
-                    ));
-                }
-                rows.insert(
-                    id,
-                    Wording {
-                        group,
-                        label: label.to_owned(),
-                        synonyms: synonyms.to_vec(),
-                        base,
-                        provenance: provenance.to_vec(),
-                    },
-                );
-                Ok(())
-            };
+        let mut record = |group,
+                          id,
+                          label: &str,
+                          synonyms: &[String],
+                          back: Option<&str>,
+                          provenance: &[WordingSource]| {
+            if !seen.insert(id)
+                || !valid(label)
+                || !synonyms.iter().all(|s| valid(s))
+                || back.is_some_and(|b| !valid(b))
+            {
+                return Err(format!(
+                    "{}: repeated ID or invalid wording for {id}",
+                    path.display()
+                ));
+            }
+            rows.insert(
+                id,
+                Wording {
+                    group,
+                    label: label.to_owned(),
+                    synonyms: synonyms.to_vec(),
+                    back: back.map(str::to_owned),
+                    base,
+                    provenance: provenance.to_vec(),
+                },
+            );
+            Ok(())
+        };
         for (group, words, labels) in [
             (
                 ConceptGroup::EquipmentClass,
@@ -199,6 +220,7 @@ pub(super) fn apply(
                     label.id,
                     &label.label,
                     &label.synonyms,
+                    None,
                     &label.provenance,
                 )?;
             }
@@ -224,11 +246,31 @@ pub(super) fn apply(
                 label.id,
                 &label.display,
                 &[],
+                None,
                 &label.provenance,
             )?;
             if base {
                 unit.display = label.display;
             }
+        }
+        let links: std::collections::BTreeSet<_> =
+            pack.link_kinds.iter().filter_map(|link| link.id).collect();
+        for label in language.link_kinds {
+            if !links.contains(&label.id) {
+                return Err(format!(
+                    "{}: unknown link kind ID {}",
+                    path.display(),
+                    label.id
+                ));
+            }
+            record(
+                ConceptGroup::LinkKind,
+                label.id,
+                &label.label,
+                &[],
+                Some(&label.back),
+                &label.provenance,
+            )?;
         }
     }
     if !found_base {

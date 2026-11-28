@@ -39,7 +39,7 @@ const plural = (n: number, singular: string, many: string) => `${count(n)} ${n =
 /** "a, b and c". */
 const andList = (items: readonly string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`);
 const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID', plc: 'PLC program' };
-const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag', meaning: 'means', constant: 'constant', limit: 'limit', relationship: 'depends on' };
+const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', association: 'is tied to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag', meaning: 'means', constant: 'constant', limit: 'limit', relationship: 'depends on' };
 const DOCUMENT_READERS: Readonly<Record<string, string>> = { dexpi: 'stated by the DEXPI model', rules: 'read from the text', ask: 'read by Ask, quote checked on the page', logbook: 'a dated logbook line', pid: 'a label on the drawing', annotation: 'a note a person added to the page' };
 /** Which evidence decided a proposed kind, by the engine's code. */
 const KIND_WON_BY: Readonly<Record<string, string>> = { documents: 'a document decides it', site_rules: 'a site rule decides it', measures: 'its signals decide it', names: 'its names decide it' };
@@ -303,7 +303,7 @@ export const en = {
     kinds: DOCUMENT_KINDS,
     found: 'Found', why: 'Why', sure: 'Sure',
     findingKinds: FINDING_KINDS,
-    items: { item: 'Item', says: 'What it is', links: 'Linked to', details: 'Details', count: (n: number) => `${count(n)} ${n === 1 ? 'detail' : 'details'}`, summary: (n: number, readers: readonly string[]) => `${count(n)} statements · ${readers.join(', ')}` },
+    items: { item: 'Item', says: 'What it is', links: 'Linked to', details: 'Details', meant: (id: number, written: string) => `${String(id)} · written ${written}`, count: (n: number) => `${count(n)} ${n === 1 ? 'detail' : 'details'}`, summary: (n: number, readers: readonly string[]) => `${count(n)} statements · ${readers.join(', ')}` },
     readers: DOCUMENT_READERS,
     where: (page: number, place: string) => (page === 0 ? place : `page ${count(page)}, ${place}`),
     sureWords: SURE_WORDS,
@@ -1028,7 +1028,7 @@ export const en = {
     noPacks: 'No language packs are installed.', missingPack: (tag: string) => `No installed pack for ${tag}.`,
     searchTerms: 'Search terms', typeFilter: 'Term type', allTypes: 'All types', emptyTerms: 'No matching terms.',
     states: { to_review: 'To review', accepted: 'Accepted', all: 'All' },
-    types: { equipment_class: 'Kind', signal_property: 'Meaning', unit: 'Unit' },
+    types: { equipment_class: 'Kind', signal_property: 'Meaning', unit: 'Unit', link_kind: 'Link' },
     synonyms: 'Synonyms', missingWording: (language: string) => `No wording in ${language} for this term.`,
     terms: 'Language terms', groups: { sure: 'Sure', likely: 'Likely', unknown: 'Unknown', accepted: 'Accepted', refused: 'Refused' },
     columns: { term: 'Term', wording: 'Wording', confidence: 'Confidence', evidence: 'Evidence', actions: 'Actions' },

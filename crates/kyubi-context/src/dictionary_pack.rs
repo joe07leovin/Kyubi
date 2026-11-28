@@ -48,6 +48,14 @@ struct Advisory {
     parts: Vec<String>,
     can_have: Vec<String>,
 }
+/// A kind of link between two things. Its wording, both ways, is in the language files.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LinkWord {
+    id: Option<NonZeroU32>,
+    name: String,
+    description: String,
+}
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Measure {
@@ -104,6 +112,8 @@ struct Pack {
     signal_properties: Vec<Word>,
     #[serde(default)]
     units: Vec<Measure>,
+    #[serde(default)]
+    link_kinds: Vec<LinkWord>,
     #[serde(default)]
     sorts: Vec<String>,
     #[serde(default)]
@@ -194,6 +204,42 @@ impl Dictionary {
             .values()
             .filter_map(|rows| rows.get(&id))
             .find(|row| row.base)
+    }
+
+    /// The concept a publication's own word names: `source` is the publication as the
+    /// dictionary's sources name it (letter case aside) and `written` the end of its identifier
+    /// there, from a part boundary on: the last part (`Tank`), which is how a file of that
+    /// publication writes a class, or more of it where the last part alone is shared
+    /// (`PipingConnection.SourceItem`). None when the dictionary took nothing by that word from
+    /// that publication, or took two concepts by it. The answer is the number; no label in any
+    /// language takes part.
+    pub fn concept_named_by(
+        &self,
+        source: &str,
+        written: &str,
+    ) -> Option<(NonZeroU32, ConceptGroup)> {
+        if written.is_empty() {
+            return None;
+        }
+        let ends = |id: &str| {
+            id.strip_suffix(written)
+                .is_some_and(|head| head.is_empty() || head.ends_with(['.', '/', '#']))
+        };
+        let mut found = None;
+        for (id, row) in self.wordings.values().flatten().filter(|(_, row)| row.base) {
+            let names = row
+                .provenance
+                .iter()
+                .any(|p| p.source.eq_ignore_ascii_case(source) && ends(&p.source_id));
+            if names
+                && found
+                    .replace((*id, row.group))
+                    .is_some_and(|(other, _)| other != *id)
+            {
+                return None;
+            }
+        }
+        found
     }
 
     /// Read the exact tagged wording; an untranslated concept has no row.
@@ -367,6 +413,13 @@ impl Dictionary {
             if !ontology.sorts.contains(value) {
                 ontology.sorts.push(value.clone());
             }
+        }
+        for link in &pack.link_kinds {
+            if !valid(&link.name) || !valid(&link.description) {
+                return Err(format!("{source}: invalid link kind"));
+            }
+            self.concept_ids
+                .register(ConceptGroup::LinkKind, &link.name, link.id, source)?;
         }
         for unit in &pack.units {
             self.concept_ids

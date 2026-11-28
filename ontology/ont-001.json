@@ -10359,5 +10359,94 @@
       ],
       "id": 275
     }
+  ],
+  "link_kinds": [
+    {
+      "name": "feeds",
+      "description": "Material flows from the first machine into the second.",
+      "label": "feeds",
+      "back": "fed by",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "link_kinds/feeds",
+          "version": "0.2",
+          "licence": "none"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingConnection.SourceItem"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Piping.PipingConnection.TargetItem"
+        },
+        {
+          "source": "DEXPI",
+          "version": "Proteus schema 4.2",
+          "licence": "reference only",
+          "source_id": "Proteus.Connection"
+        },
+        {
+          "source": "DEXPI",
+          "version": "Proteus schema 4.2",
+          "licence": "reference only",
+          "source_id": "Proteus.Association.is upstream of"
+        }
+      ],
+      "id": 419
+    },
+    {
+      "name": "attached_to",
+      "description": "An instrument or fitting sits on the machine it senses or serves.",
+      "label": "attached to",
+      "back": "has attachment",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "link_kinds/attached_to",
+          "version": "0.2",
+          "licence": "none"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.Instrumentation.ProcessSignalGeneratingFunction.SensingLocation"
+        },
+        {
+          "source": "DEXPI",
+          "version": "Proteus schema 4.2",
+          "licence": "reference only",
+          "source_id": "Proteus.Association.is located in"
+        }
+      ],
+      "id": 417
+    },
+    {
+      "name": "drives",
+      "description": "The first machine turns or moves the second.",
+      "label": "drives",
+      "back": "driven by",
+      "provenance": [
+        {
+          "source": "Kyubi core vocabulary",
+          "source_id": "link_kinds/drives",
+          "version": "0.2",
+          "licence": "none"
+        },
+        {
+          "source": "DEXPI",
+          "version": "2.0.1",
+          "licence": "CC-BY-4.0",
+          "source_id": "Plant.ProcessEquipment.TransmissionSystem.Driver"
+        }
+      ],
+      "id": 418
+    }
   ]
 }

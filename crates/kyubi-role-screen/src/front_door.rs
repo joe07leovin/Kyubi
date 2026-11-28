@@ -2379,10 +2379,16 @@ impl Ports {
                 .map(R::Trend),
             Q::Flows {} => self.flows().map(R::Flows),
             Q::Writes {} => Ok(R::Writes(self.writes(None))),
-            Q::Documents { search, limit } => self
-                .documents
-                .look(search.as_deref(), limit.get(), &self.filing_targets())
-                .map(R::Documents),
+            Q::Documents { search, limit } => {
+                let mut view =
+                    self.documents
+                        .look(search.as_deref(), limit.get(), &self.filing_targets())?;
+                meanings::name(
+                    self.prepared()?.dictionary.as_ref(),
+                    view.documents.iter_mut().flat_map(|d| &mut d.findings),
+                );
+                Ok(R::Documents(view))
+            }
             Q::MachineKindProposals { limit } => self
                 .kind_proposals(limit.get())
                 .map(R::MachineKindProposals),
@@ -3779,6 +3785,8 @@ pub(crate) use syntax::RuleNames;
 mod kinds;
 #[path = "front_door_links.rs"]
 mod links;
+#[path = "front_door_meanings.rs"]
+mod meanings;
 #[path = "front_door_relationships.rs"]
 mod relationships;
 #[path = "front_door_tags.rs"]

@@ -57,6 +57,10 @@ pub struct Settings {
     pub event_chars: usize,
     /// Most filing places proposed for one document.
     pub proposed: usize,
+    /// How many of a machine's own path names, counted from the machine upward, must be
+    /// written inside a document item's name for the pair to be proposed when the names are
+    /// not the same. 0 proposes by the same name only.
+    pub item_name_parts: usize,
     /// Most sheets read from one workbook.
     pub sheets: usize,
     /// The first wait before a document that could not be sealed is tried again, ms; each
