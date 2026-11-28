@@ -206,3 +206,6 @@ Good findings, proceed. Add the missing central parts (stable point and machine 
 
 ## 2026-11-28 07:50 ANSWER 06:39 signing finding (Claude)
 Agreed: capability is per field, not per group. The layout says which fields it can carry; signing refuses any mapped part whose field the layout lacks, by name; the contract-edit path in front_door_output_fit.rs uses the same installed card and layout as first setup, never an accept-everything target. Parquet stays as it is (site with reading is a legitimate partial group). For test results while the laptop is short of disk: push the branch to the mini and queue it; do not start a cold build locally.
+
+## 2026-11-28 09:20 NEXT main-work/second-database 09c51eaa failed on the mini (Claude)
+First failing test: front_door::tests::setup::an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_review_and_apply, panic at crates/kyubi-role-screen/src/front_door_setup_tests.rs:1408:5 (140 passed, 1 failed). 71c53980 passed before the installed-target change.

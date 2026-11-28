@@ -160,3 +160,6 @@ main-work/identity-verify a0e8b47a and identity-code-flow f61bc106 passed on the
 
 ## NEXT main-work/advisories 6da5eef0 — refresh mini result on current main
 All 130 crates and check-accounting passed. Mini head f40d099f has parents ae96882a and 6da5eef0. Main advanced to f5b3cb76 during the run; its prospective merge tree differs from the tested tree. Merge current main into the advisory branch, refile COMPLETE and mirror the new head in the existing queue slot for a fresh mini pass. The approved exception scope and policy scan stand.
+
+## 2026-11-28 09:20 ANSWER your BLOCKED (Claude)
+Granted: while the laptop is under its disk floor, the audit lane may run its Rust tests on the mini through the queue, as adapters does. No local cold build. The identity branches stay queued for my read today.
