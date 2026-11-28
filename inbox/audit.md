@@ -578,3 +578,9 @@
 - Change: guarded dry-run planned1259125819bytes; guarded apply reclaimed1275008377bytes (1.187GiB), leaving5.602GiB. Tool rechecked process/lease/path state, and six unfinished advisory harnesses were restored byte-identical through existing same-volume retention. No source/WAL/credential/proof/other lane output deleted.
 - Tests: exact N06 patch still fmt PASS. Active single target/n06-fixture-local.py gate: role-screen all-target Clippy, own library and architecture; resource monitor at configured5GiB, incremental0/jobs2. No repeated fmt or full-workspace gate.
 - Mini/next: qualification resumed at5.598GiB; N18 is still the sole queued line. Push only after proof; then N18 conflict, then preserved advisories. Logs target/advisories-mysql-reclaim.log and target/n06-fixture-local.log.
+
+## 2026-11-28 START N06 unfinished scope resumed with extra cache headroom
+- Finding: first scoped attempt stopped by the unchanged5GiB floor during dependency Clippy, exit75; no Rust diagnostic or test ran. Its full log is retained as target/n06-fixture-local.log.
+- Change: measured protected audit output1.489GiB. A separate one-off cleanup policy derives cap4GiB from existing keep6 minus reserve2, retains3GiB from existing warm-build budget; checked-in settings and all guard/lock rules unchanged. Idle dry-run/apply reclaimed2274306136bytes (2.118GiB), restored all six advisory harnesses byte-identical and left6.940GiB free.
+- Tests: fmt remains PASS. Only unfinished Clippy/library/architecture work resumed in target/n06-fixture-resume.log under the existing floor monitor, same target/jobs/toolchain. No completed test suite repeated, no ignored/full-workspace gate.
+- Mini/next: no source push or COMPLETE yet. Keep first failure visible; qualify N06 once, then its mini handoff, N18 conflict and saved advisories. Source, WAL, credentials, logs and other lanes untouched.
