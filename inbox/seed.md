@@ -379,3 +379,10 @@ The mini also reported 78/78 browser checks passed. The filed synthetic DEXPI pr
 
 ## START main-work/first-live-rule
 Beginning the assigned evidence-only M1 audit against origin/main before rule implementation.
+
+## M1 evidence audit · first-live-rule · main 807045a6
+Source inspection only. In `crates/kyubi-role-rules/src/runtime/milestone.rs`, `five_asked_rules_fire_on_the_simulator_after_review` covers all five reviewed TK-201 definitions: change above 80, two-second periodic, rising, falling and hysteresis. `a_week_of_captured_ticks_reproduces_the_database_evidence_after_redelivery` covers both database delivery (temporary `evidence.sqlite`, `evidence` keyed by log and position) and seven-day replay against those stored bytes, including redelivery. These are synthetic proofs. Test showing this at the owner's site: none identified.
+
+Speed remains open. The release benchmark recorded in `tasks/lanes/rules-speed.md` gives the reference laptop 227 ms p50 and 824 ms p99 at 5% change, versus the 250 ms p99 target; the other host recorded 133 ms p99. These are batch timings. Test proving the pilot trigger-to-sealed p99 target: none identified. No benchmark rerun for this audit.
+
+Next proof: trace one synthetic hot-tank Ask rule from its recorded-data preview through approval, a fresh live firing, its destination row and the firing shown in the actual Rules screen. Existing `an_approved_rule_runs_on_the_sealed_readings_until_it_is_paused` checks the sealed result and screen model. A single correlated browser-to-destination receipt remains outstanding. Plant acceptance needs authorised site readings, reviewer, destination readback, and retained history for a last-week comparison (`tasks/pilot-walk.md`, steps 10–11).
