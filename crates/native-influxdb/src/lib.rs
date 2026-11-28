@@ -39,6 +39,11 @@ pub struct Native {
     org: String,
     bucket: String,
     layout: Option<kyubi_sql_sink::layout::Layout>,
+    /// Approved fields by canonical channel, replaced when a session opens.
+    mappings: std::collections::BTreeMap<
+        kyubi_core::ChannelId,
+        std::collections::BTreeMap<String, String>,
+    >,
     /// The signed contract's lines the next delivery is written from (the layout is only the
     /// proposal they reshape).
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
@@ -71,10 +76,19 @@ impl Backend for Native {
         &mut self,
         log: LogId,
         s: SetupDraft,
-        _: Vec<MappingRow>,
+        mappings: Vec<MappingRow>,
         credentials: CredentialValues,
     ) -> Result<(), Error> {
         self.validate(s.clone()).await?;
+        let mut by_channel = std::collections::BTreeMap::new();
+        for row in mappings {
+            let channel = row.channel_id().map_err(failure)?;
+            if by_channel.insert(channel, row.fields).is_some() {
+                return Err(Error::Detail(format!(
+                    "repeated channel in approved mappings: {channel}"
+                )));
+            }
+        }
         self.layout = Some(kyubi_sql_sink::layout::Layout::selected(&s)?);
         self.sent = kyubi_sink_process::sent::Sent::from_env()?;
         credential(&credentials, "token")?;
@@ -91,6 +105,7 @@ impl Backend for Native {
         self.credentials = credentials;
         self.org = s.values["org"].clone();
         self.bucket = s.values["bucket"].clone();
+        self.mappings = by_channel;
         Ok(())
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
@@ -182,7 +197,42 @@ impl Backend for Native {
     async fn close(&mut self) -> Result<(), Error> {
         self.client = None;
         self.credentials.clear();
+        self.mappings.clear();
         self.log = None;
         Ok(())
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::num::NonZeroUsize;
+
+    #[tokio::test]
+    #[allow(clippy::unwrap_used)]
+    async fn open_keeps_approved_fields_by_channel_and_close_discards_them() {
+        let settings = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+        let token = "fixture";
+        let credentials = CredentialValues::from([(
+            "token".into(),
+            kyubi_credentials::SecretValue::new(
+                token.into(),
+                NonZeroUsize::new(token.len()).unwrap(),
+            )
+            .unwrap(),
+        )]);
+        let rows = kyubi_sink_process::conformance::mappings();
+        let id = rows[0].channel_id().unwrap();
+        let mut sink = Native::default();
+        sink.open(
+            kyubi_core::testing::sample_log(),
+            settings,
+            rows.clone(),
+            credentials,
+        )
+        .await
+        .unwrap();
+        assert_eq!(sink.mappings.get(&id), Some(&rows[0].fields));
+        sink.close().await.unwrap();
+        assert!(sink.mappings.is_empty());
     }
 }
