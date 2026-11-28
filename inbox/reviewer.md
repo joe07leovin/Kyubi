@@ -801,3 +801,9 @@ Verified the exact branch SHA is the second parent. Mini tested synthetic head 5
 Verified exact parents of 1af82548 and 43ce3ed7. Both members passed train-20261128-132307-b across 90 crates with architecture and 78 browser cases. No manifest changes. Queue lines already cleared. Audit notified about the shared Finding change for its deferred reader.
 ## COMPLETE second-database 3b702900 checkpoint passed
 Exact receipt, 73 crates. Twelve changed files, no manifest changes. Field rendering, historical replay and live proof remain open per adapters. Kept queued.
+
+## START reconcile drawing item matching and identity verifier receipts
+## COMPLETE item-matching e4bdcf10 merged at f4f5ae84
+Verified tested merge parent and passing five-crate mini result. Four files changed, no manifests; queue entry already cleared.
+## COMPLETE identity verifier d5995a52 passed; security review pending
+Verified the six synthetic Entra, Google and Okta header acceptance/refusal tests ran in the 130-crate mini pass. Reviewed manifest delta. Retained the queue slot for Claude's outstanding read of the verifier, policy and tests requested in the 12:45 NEXT.
