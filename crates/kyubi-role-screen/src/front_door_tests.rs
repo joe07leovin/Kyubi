@@ -2198,6 +2198,30 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
     {
         let ports = ports(&config);
         let view = documents_kept(&ports, 2);
+        // The drawing's own class words are shown as the dictionary's concepts, by number;
+        // a word the dictionary did not take from that publication stays as written.
+        let said = |subject: &str| {
+            view.documents
+                .iter()
+                .flat_map(|d| &d.findings)
+                .find(|f| f.kind == "machine" && f.subject == subject)
+                .unwrap_or_else(|| panic!("no machine finding for {subject}"))
+                .clone()
+        };
+        let tank = said("T-100");
+        assert_eq!(tank.value, "Tank");
+        let meaning = tank.meaning.expect("the dictionary names a tank");
+        assert_eq!(meaning.label, "tank");
+        assert_eq!(
+            Some(meaning.id),
+            ports
+                .prepared()
+                .unwrap()
+                .dictionary
+                .as_ref()
+                .and_then(|d| d.concept_named_by("dexpi", "Tank"))
+                .map(|found| found.0.get())
+        );
         assert_eq!(view.documents.len(), 2, "{:?}", view.documents);
         let sheet = view
             .documents
@@ -3973,6 +3997,92 @@ fn filed_connections_wait_for_individual_relationship_decisions() {
     let reopened = self::ports(&config);
     shown(&reopened, &version);
     assert_eq!(link_proposals(&reopened).total, 0);
+}
+
+#[test]
+fn a_tie_proposes_the_link_its_own_word_names_and_an_unknown_word_proposes_nothing() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
+    let machines = ports.prepared().unwrap().machines.clone();
+    let (a, b) = (&machines[0].node, &machines[1].node);
+    // Two associations in the exchange schema's own words: one the dictionary's sources name
+    // as a link kind, one that says only that two items have to do with each other.
+    let xml = format!(
+        "<PlantModel><Equipment ID='a' TagName='{}'><Association Type='is upstream of' ItemID='b'/></Equipment>\
+         <Equipment ID='b' TagName='{}'><Association Type='is associated with' ItemID='a'/></Equipment></PlantModel>",
+        a.label, b.label
+    );
+    let version = run(ports.upload(
+        &person("engineer"),
+        api::DocumentUpload {
+            name: "ties.dexpi.xml".into(),
+            kind: Some("dexpi".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(xml.as_bytes()),
+        },
+    ))
+    .unwrap()
+    .version;
+    let doc = shown(&ports, &version);
+    // Both are kept as written; the screen is told what each means, by number, or nothing.
+    let view = documents(&ports, None);
+    let tie = |word: &str| {
+        view.documents
+            .iter()
+            .flat_map(|d| &d.findings)
+            .find(|f| f.relation.as_deref() == Some(word))
+            .unwrap_or_else(|| panic!("no tie written {word:?}"))
+            .clone()
+    };
+    let feeds = ports
+        .prepared()
+        .unwrap()
+        .dictionary
+        .as_ref()
+        .and_then(|d| {
+            d.concept_ids.id(
+                kyubi_context::dictionary_pack::ConceptGroup::LinkKind,
+                "feeds",
+            )
+        })
+        .unwrap();
+    let upstream = tie("is upstream of");
+    assert_eq!(
+        upstream.meaning.map(|m| (m.id, m.label)),
+        Some((feeds.get(), "feeds".to_owned()))
+    );
+    assert_eq!(tie("is associated with").meaning, None);
+    ports
+        .documents
+        .decide(
+            &version,
+            true,
+            "engineer",
+            doc.digest,
+            1234,
+            &ports.filing_targets(),
+        )
+        .unwrap();
+    let mut waiting = link_proposals(&ports);
+    for _ in 0..1200 {
+        if waiting.total > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        waiting = link_proposals(&ports);
+    }
+    // One proposal, for the word the dictionary names; the other word proposes no link.
+    assert_eq!(waiting.total, 1);
+    let item = &waiting.items[0];
+    assert_eq!(item.relation, "feeds");
+    assert_eq!((&item.from.id, &item.to.id), (&a.id, &b.id));
+    assert!(item.why.contains("Association b"), "{}", item.why);
+    stop(ports);
 }
 
 #[test]

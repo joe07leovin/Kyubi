@@ -15,6 +15,31 @@ label = "access-nozzle"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AccessNozzle" }]
 
 [[equipment_classes]]
+id = 286
+label = "actuating-electrical-function"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ActuatingElectricalFunction" }]
+
+[[equipment_classes]]
+id = 287
+label = "actuating-electrical-location"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ActuatingElectricalLocation" }]
+
+[[equipment_classes]]
+id = 288
+label = "actuating-electrical-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ActuatingElectricalSystem" }]
+
+[[equipment_classes]]
+id = 289
+label = "actuating-function"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ActuatingFunction" }]
+
+[[equipment_classes]]
+id = 290
+label = "actuating-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ActuatingSystem" }]
+
+[[equipment_classes]]
 id = 2
 label = "agglomerator"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Agglomerator" }]
@@ -56,6 +81,26 @@ label = "alternating-current-motor-as-component"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AlternatingCurrentMotorAsComponent" }]
 
 [[equipment_classes]]
+id = 291
+label = "angle-ball-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.AngleBallValve" }]
+
+[[equipment_classes]]
+id = 292
+label = "angle-globe-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.AngleGlobeValve" }]
+
+[[equipment_classes]]
+id = 293
+label = "angle-plug-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.AnglePlugValve" }]
+
+[[equipment_classes]]
+id = 294
+label = "angle-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.AngleValve" }]
+
+[[equipment_classes]]
 id = 10
 label = "axial-blower"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AxialBlower" }]
@@ -71,9 +116,19 @@ label = "axial-fan"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.AxialFan" }]
 
 [[equipment_classes]]
+id = 295
+label = "ball-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.BallValve" }]
+
+[[equipment_classes]]
 id = 13
 label = "batch-weigher"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.BatchWeigher" }]
+
+[[equipment_classes]]
+id = 296
+label = "blind-flange"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.BlindFlange" }]
 
 [[equipment_classes]]
 id = 14
@@ -86,6 +141,11 @@ label = "boiler"
 provenance = [{ source = "Kyubi", source_id = "equipment_classes/boiler", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Boiler" }]
 
 [[equipment_classes]]
+id = 297
+label = "breather-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.BreatherValve" }]
+
+[[equipment_classes]]
 id = 16
 label = "briquetting-roller"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.BriquettingRoller" }]
@@ -94,6 +154,11 @@ provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", sour
 id = 17
 label = "burner"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Burner" }]
+
+[[equipment_classes]]
+id = 298
+label = "butterfly-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.ButterflyValve" }]
 
 [[equipment_classes]]
 id = 18
@@ -128,9 +193,19 @@ label = "chamber-owner"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ChamberOwner" }]
 
 [[equipment_classes]]
+id = 299
+label = "check-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.CheckValve" }]
+
+[[equipment_classes]]
 id = 24
 label = "chimney"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Chimney" }]
+
+[[equipment_classes]]
+id = 300
+label = "clamped-flange-coupling"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.ClampedFlangeCoupling" }]
 
 [[equipment_classes]]
 id = 25
@@ -163,15 +238,40 @@ label = "combustion-engine-as-component"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.CombustionEngineAsComponent" }]
 
 [[equipment_classes]]
+id = 301
+label = "compensator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.Compensator" }]
+
+[[equipment_classes]]
 id = 31
 label = "compressor"
 synonyms = ["k", "cp", "gas compressor"]
 provenance = [{ source = "Kyubi", source_id = "equipment_classes/compressor", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Compressor" }, { source = "Wikidata", version = "2574394527", licence = "CC0-1.0", source_id = "Q178898" }]
 
 [[equipment_classes]]
+id = 302
+label = "conceptual-model"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Core.ConceptualModel" }]
+
+[[equipment_classes]]
+id = 303
+label = "conceptual-object"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Core.ConceptualObject" }]
+
+[[equipment_classes]]
+id = 304
+label = "conical-strainer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.ConicalStrainer" }]
+
+[[equipment_classes]]
 id = 32
 label = "continuous-weigher"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ContinuousWeigher" }]
+
+[[equipment_classes]]
+id = 305
+label = "controlled-actuator"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ControlledActuator" }]
 
 [[equipment_classes]]
 id = 33
@@ -229,6 +329,11 @@ label = "direct-current-motor-as-component"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.DirectCurrentMotorAsComponent" }]
 
 [[equipment_classes]]
+id = 306
+label = "direct-piping-connection"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.DirectPipingConnection" }]
+
+[[equipment_classes]]
 id = 44
 label = "displacer"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Displacer" }]
@@ -267,6 +372,26 @@ provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", sour
 id = 51
 label = "electrical-separator"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ElectricalSeparator" }]
+
+[[equipment_classes]]
+id = 307
+label = "electromagnetic-flow-meter"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.ElectromagneticFlowMeter" }]
+
+[[equipment_classes]]
+id = 308
+label = "electronic-frequency-converter"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ElectronicFrequencyConverter" }]
+
+[[equipment_classes]]
+id = 309
+label = "engineering-model"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Core.EngineeringModel" }]
+
+[[equipment_classes]]
+id = 310
+label = "enterprise"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.Enterprise" }]
 
 [[equipment_classes]]
 id = 52
@@ -309,14 +434,69 @@ label = "filtering-centrifuge-drum"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.FilteringCentrifugeDrum" }]
 
 [[equipment_classes]]
+id = 311
+label = "flame-arrestor"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.FlameArrestor" }]
+
+[[equipment_classes]]
+id = 312
+label = "flange"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.Flange" }]
+
+[[equipment_classes]]
+id = 313
+label = "flanged-connection"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.FlangedConnection" }]
+
+[[equipment_classes]]
 id = 60
 label = "flare"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Flare" }]
 
 [[equipment_classes]]
+id = 314
+label = "flow-detector"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.FlowDetector" }]
+
+[[equipment_classes]]
+id = 315
+label = "flow-in-pipe-off-page-connector"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.FlowInPipeOffPageConnector" }]
+
+[[equipment_classes]]
+id = 316
+label = "flow-in-signal-off-page-connector"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.FlowInSignalOffPageConnector" }]
+
+[[equipment_classes]]
+id = 317
+label = "flow-measuring-element"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.FlowMeasuringElement" }]
+
+[[equipment_classes]]
+id = 318
+label = "flow-nozzle"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.FlowNozzle" }]
+
+[[equipment_classes]]
+id = 319
+label = "flow-out-pipe-off-page-connector"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.FlowOutPipeOffPageConnector" }]
+
+[[equipment_classes]]
+id = 320
+label = "flow-out-signal-off-page-connector"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.FlowOutSignalOffPageConnector" }]
+
+[[equipment_classes]]
 id = 61
 label = "forklift-truck"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ForkliftTruck" }]
+
+[[equipment_classes]]
+id = 321
+label = "funnel"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.Funnel" }]
 
 [[equipment_classes]]
 id = 62
@@ -334,9 +514,24 @@ label = "gas-turbine"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.GasTurbine" }]
 
 [[equipment_classes]]
+id = 322
+label = "gate-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.GateValve" }]
+
+[[equipment_classes]]
 id = 65
 label = "gear-box"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.GearBox" }]
+
+[[equipment_classes]]
+id = 323
+label = "globe-check-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.GlobeCheckValve" }]
+
+[[equipment_classes]]
+id = 324
+label = "globe-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.GlobeValve" }]
 
 [[equipment_classes]]
 id = 66
@@ -375,14 +570,54 @@ label = "heater"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Heater" }]
 
 [[equipment_classes]]
+id = 325
+label = "hose"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.Hose" }]
+
+[[equipment_classes]]
+id = 326
+label = "illuminated-sight-glass"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.IlluminatedSightGlass" }]
+
+[[equipment_classes]]
 id = 73
 label = "impeller"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Impeller" }]
 
 [[equipment_classes]]
+id = 327
+label = "in-line-mixer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.InLineMixer" }]
+
+[[equipment_classes]]
+id = 328
+label = "industrial-complex"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.IndustrialComplex" }]
+
+[[equipment_classes]]
+id = 329
+label = "industrial-complex-parent-structure"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.IndustrialComplexParentStructure" }]
+
+[[equipment_classes]]
+id = 330
+label = "inline-measuring-element"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.InlineMeasuringElement" }]
+
+[[equipment_classes]]
+id = 331
+label = "inline-measuring-element-reference"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.InlineMeasuringElementReference" }]
+
+[[equipment_classes]]
 id = 74
 label = "instrument-nozzle"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.InstrumentNozzle" }]
+
+[[equipment_classes]]
+id = 332
+label = "instrumentation-loop-function"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.InstrumentationLoopFunction" }]
 
 [[equipment_classes]]
 id = 75
@@ -393,6 +628,11 @@ provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", sour
 id = 76
 label = "lift"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Lift" }]
+
+[[equipment_classes]]
+id = 333
+label = "line-blind"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.LineBlind" }]
 
 [[equipment_classes]]
 id = 77
@@ -408,6 +648,26 @@ provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", sour
 id = 79
 label = "machinery-equipment"
 provenance = [{ source = "Machinery", version = "1.04.2", licence = "MIT", source_id = "http://opcfoundation.org/UA/Machinery/#ns=1;i=1007" }]
+
+[[equipment_classes]]
+id = 334
+label = "mass-flow-measuring-element"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.MassFlowMeasuringElement" }]
+
+[[equipment_classes]]
+id = 335
+label = "measuring-element"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.MeasuringElement" }]
+
+[[equipment_classes]]
+id = 336
+label = "measuring-line-function"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.MeasuringLineFunction" }]
+
+[[equipment_classes]]
+id = 337
+label = "measuring-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.MeasuringSystem" }]
 
 [[equipment_classes]]
 id = 80
@@ -450,6 +710,16 @@ label = "mount"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Mount" }]
 
 [[equipment_classes]]
+id = 338
+label = "needle-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.NeedleValve" }]
+
+[[equipment_classes]]
+id = 339
+label = "note"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Core.Note" }]
+
+[[equipment_classes]]
 id = 88
 label = "nozzle"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Nozzle" }]
@@ -458,6 +728,21 @@ provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", sour
 id = 89
 label = "nozzle-owner"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.NozzleOwner" }]
+
+[[equipment_classes]]
+id = 340
+label = "offline-measuring-element"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.OfflineMeasuringElement" }]
+
+[[equipment_classes]]
+id = 341
+label = "operated-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.OperatedValve" }]
+
+[[equipment_classes]]
+id = 342
+label = "operated-valve-reference"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.OperatedValveReference" }]
 
 [[equipment_classes]]
 id = 90
@@ -470,9 +755,184 @@ label = "pelletizer-disc"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.PelletizerDisc" }]
 
 [[equipment_classes]]
+id = 343
+label = "penetration"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.Penetration" }]
+
+[[equipment_classes]]
+id = 344
+label = "persistent-identifier"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Core.PersistentIdentifier" }]
+
+[[equipment_classes]]
+id = 345
+label = "pipe"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.Pipe" }]
+
+[[equipment_classes]]
+id = 346
+label = "pipe-coupling"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipeCoupling" }]
+
+[[equipment_classes]]
+id = 347
+label = "pipe-fitting"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipeFitting" }]
+
+[[equipment_classes]]
+id = 348
+label = "pipe-flange-spacer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipeFlangeSpacer" }]
+
+[[equipment_classes]]
+id = 349
+label = "pipe-flange-spade"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipeFlangeSpade" }]
+
+[[equipment_classes]]
+id = 350
+label = "pipe-off-page-connector"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipeOffPageConnector" }]
+
+[[equipment_classes]]
+id = 351
+label = "pipe-off-page-connector-object-reference"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipeOffPageConnectorObjectReference" }]
+
+[[equipment_classes]]
+id = 352
+label = "pipe-off-page-connector-reference"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipeOffPageConnectorReference" }]
+
+[[equipment_classes]]
+id = 353
+label = "pipe-off-page-connector-reference-by-number"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipeOffPageConnectorReferenceByNumber" }]
+
+[[equipment_classes]]
+id = 354
+label = "pipe-reducer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipeReducer" }]
+
+[[equipment_classes]]
+id = 355
+label = "pipe-tee"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipeTee" }]
+
+[[equipment_classes]]
+id = 356
+label = "piping-component"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingComponent" }]
+
+[[equipment_classes]]
+id = 357
+label = "piping-connection"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingConnection" }]
+
+[[equipment_classes]]
+id = 358
+label = "piping-network-segment"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingNetworkSegment" }]
+
+[[equipment_classes]]
+id = 359
+label = "piping-network-segment-item"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingNetworkSegmentItem" }]
+
+[[equipment_classes]]
+id = 360
+label = "piping-network-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingNetworkSystem" }]
+
+[[equipment_classes]]
+id = 361
+label = "piping-node"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingNode" }]
+
+[[equipment_classes]]
+id = 362
+label = "piping-node-owner"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingNodeOwner" }]
+
+[[equipment_classes]]
+id = 363
+label = "piping-source-item"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingSourceItem" }]
+
+[[equipment_classes]]
+id = 364
+label = "piping-target-item"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingTargetItem" }]
+
+[[equipment_classes]]
+id = 365
+label = "plant-area"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.PlantArea" }]
+
+[[equipment_classes]]
+id = 366
+label = "plant-area-located-structure"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.PlantAreaLocatedStructure" }]
+
+[[equipment_classes]]
+id = 367
+label = "plant-model"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantModel" }]
+
+[[equipment_classes]]
+id = 368
+label = "plant-section"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.PlantSection" }]
+
+[[equipment_classes]]
+id = 369
+label = "plant-section-parent-structure"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.PlantSectionParentStructure" }]
+
+[[equipment_classes]]
+id = 370
+label = "plant-structure-item"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.PlantStructureItem" }]
+
+[[equipment_classes]]
+id = 371
+label = "plant-system"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.PlantSystem" }]
+
+[[equipment_classes]]
+id = 372
+label = "plant-system-located-structure"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.PlantSystemLocatedStructure" }]
+
+[[equipment_classes]]
+id = 373
+label = "plant-train"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.PlantTrain" }]
+
+[[equipment_classes]]
+id = 374
+label = "plant-train-located-structure"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.PlantTrainLocatedStructure" }]
+
+[[equipment_classes]]
 id = 92
 label = "plate-heat-exchanger"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.PlateHeatExchanger" }]
+
+[[equipment_classes]]
+id = 375
+label = "plug-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PlugValve" }]
+
+[[equipment_classes]]
+id = 376
+label = "positioner"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.Positioner" }]
+
+[[equipment_classes]]
+id = 377
+label = "positive-displacement-flow-meter"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PositiveDisplacementFlowMeter" }]
 
 [[equipment_classes]]
 id = 93
@@ -486,9 +946,19 @@ label = "process-column"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ProcessColumn" }]
 
 [[equipment_classes]]
+id = 378
+label = "process-control-function"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ProcessControlFunction" }]
+
+[[equipment_classes]]
 id = 95
 label = "process-equipment"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ProcessEquipment" }]
+
+[[equipment_classes]]
+id = 379
+label = "process-instrumentation-function"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ProcessInstrumentationFunction" }]
 
 [[equipment_classes]]
 id = 96
@@ -496,10 +966,40 @@ label = "process-nozzle"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ProcessNozzle" }]
 
 [[equipment_classes]]
+id = 380
+label = "process-plant"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.ProcessPlant" }]
+
+[[equipment_classes]]
+id = 381
+label = "process-plant-parent-structure"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.ProcessPlantParentStructure" }]
+
+[[equipment_classes]]
+id = 382
+label = "process-safety-function"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ProcessSafetyFunction" }]
+
+[[equipment_classes]]
+id = 383
+label = "process-signal-generating-function"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ProcessSignalGeneratingFunction" }]
+
+[[equipment_classes]]
+id = 384
+label = "property-break"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PropertyBreak" }]
+
+[[equipment_classes]]
 id = 97
 label = "pump"
 synonyms = ["p", "pu", "pmp"]
 provenance = [{ source = "Kyubi", source_id = "equipment_classes/pump", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Pump" }, { source = "Pumps", version = "1.0.0", licence = "OPC Foundation MIT License 1.00", source_id = "http://opcfoundation.org/UA/Pumps/#ns=1;i=1052" }, { source = "Wikidata", version = "2534296989", licence = "CC0-1.0", source_id = "Q134574" }]
+
+[[equipment_classes]]
+id = 385
+label = "qualified-value"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Core.QualifiedValue" }]
 
 [[equipment_classes]]
 id = 98
@@ -538,9 +1038,19 @@ label = "reciprocating-pump"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ReciprocatingPump" }]
 
 [[equipment_classes]]
+id = 386
+label = "restriction-orifice"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.RestrictionOrifice" }]
+
+[[equipment_classes]]
 id = 105
 label = "revolving-sieve"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RevolvingSieve" }]
+
+[[equipment_classes]]
+id = 387
+label = "role"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Core.Role" }]
 
 [[equipment_classes]]
 id = 106
@@ -573,6 +1083,16 @@ label = "rotating-pressure-agglomerator"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.RotatingPressureAgglomerator" }]
 
 [[equipment_classes]]
+id = 388
+label = "rupture-disc"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.RuptureDisc" }]
+
+[[equipment_classes]]
+id = 389
+label = "safety-valve-or-fitting"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.SafetyValveOrFitting" }]
+
+[[equipment_classes]]
 id = 112
 label = "screw"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Screw" }]
@@ -599,6 +1119,21 @@ label = "sedimental-centrifuge-drum"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SedimentalCentrifugeDrum" }]
 
 [[equipment_classes]]
+id = 390
+label = "sensing-location"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.SensingLocation" }]
+
+[[equipment_classes]]
+id = 391
+label = "sensorwell"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.Sensorwell" }]
+
+[[equipment_classes]]
+id = 392
+label = "sensorwell-reference"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.SensorwellReference" }]
+
+[[equipment_classes]]
 id = 117
 label = "separator"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Separator" }]
@@ -619,9 +1154,64 @@ label = "sieve-element"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SieveElement" }]
 
 [[equipment_classes]]
+id = 393
+label = "sight-glass"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.SightGlass" }]
+
+[[equipment_classes]]
+id = 394
+label = "signal-conveying-function"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.SignalConveyingFunction" }]
+
+[[equipment_classes]]
+id = 395
+label = "signal-conveying-function-source"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.SignalConveyingFunctionSource" }]
+
+[[equipment_classes]]
+id = 396
+label = "signal-conveying-function-target"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.SignalConveyingFunctionTarget" }]
+
+[[equipment_classes]]
+id = 397
+label = "signal-line-function"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.SignalLineFunction" }]
+
+[[equipment_classes]]
+id = 398
+label = "signal-off-page-connector"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.SignalOffPageConnector" }]
+
+[[equipment_classes]]
+id = 399
+label = "signal-off-page-connector-object-reference"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.SignalOffPageConnectorObjectReference" }]
+
+[[equipment_classes]]
+id = 400
+label = "signal-off-page-connector-reference"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.SignalOffPageConnectorReference" }]
+
+[[equipment_classes]]
+id = 401
+label = "signal-off-page-connector-reference-by-number"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.SignalOffPageConnectorReferenceByNumber" }]
+
+[[equipment_classes]]
+id = 402
+label = "silencer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.Silencer" }]
+
+[[equipment_classes]]
 id = 121
 label = "silo"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Silo" }]
+
+[[equipment_classes]]
+id = 403
+label = "site"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.Site" }]
 
 [[equipment_classes]]
 id = 122
@@ -637,6 +1227,16 @@ provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", sour
 id = 124
 label = "spray-nozzle"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SprayNozzle" }]
+
+[[equipment_classes]]
+id = 404
+label = "spring-loaded-angle-globe-safety-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.SpringLoadedAngleGlobeSafetyValve" }]
+
+[[equipment_classes]]
+id = 405
+label = "spring-loaded-globe-safety-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.SpringLoadedGlobeSafetyValve" }]
 
 [[equipment_classes]]
 id = 125
@@ -659,14 +1259,34 @@ label = "steam-generator"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SteamGenerator" }]
 
 [[equipment_classes]]
+id = 406
+label = "steam-trap"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.SteamTrap" }]
+
+[[equipment_classes]]
 id = 129
 label = "steam-turbine"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SteamTurbine" }]
 
 [[equipment_classes]]
+id = 407
+label = "straightway-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.StraightwayValve" }]
+
+[[equipment_classes]]
+id = 408
+label = "strainer"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.Strainer" }]
+
+[[equipment_classes]]
 id = 130
 label = "sub-tagged-column-section"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.SubTaggedColumnSection" }]
+
+[[equipment_classes]]
+id = 409
+label = "swing-check-valve"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.SwingCheckValve" }]
 
 [[equipment_classes]]
 id = 131
@@ -690,6 +1310,16 @@ synonyms = ["tk", "tnk"]
 provenance = [{ source = "Kyubi", source_id = "equipment_classes/tank", version = "0.1", licence = "project-owned" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Tank" }]
 
 [[equipment_classes]]
+id = 410
+label = "technical-item"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.TechnicalItem" }]
+
+[[equipment_classes]]
+id = 411
+label = "technical-item-parent-structure"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.PlantStructure.TechnicalItemParentStructure" }]
+
+[[equipment_classes]]
 id = 135
 label = "thin-film-evaporator"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.ThinFilmEvaporator" }]
@@ -707,7 +1337,7 @@ provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", sour
 [[equipment_classes]]
 id = 138
 label = "transmitter"
-provenance = [{ source = "Kyubi core vocabulary", source_id = "equipment_classes/transmitter", version = "0.2", licence = "none" }]
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.Transmitter" }, { source = "Kyubi core vocabulary", source_id = "equipment_classes/transmitter", version = "0.2", licence = "none" }]
 
 [[equipment_classes]]
 id = 139
@@ -735,15 +1365,35 @@ label = "turbine"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Turbine" }]
 
 [[equipment_classes]]
+id = 412
+label = "turbine-flow-meter"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.TurbineFlowMeter" }]
+
+[[equipment_classes]]
 id = 144
 label = "valve"
 synonyms = ["xv", "fv", "cv", "hv"]
 provenance = [{ source = "Kyubi", source_id = "equipment_classes/valve", version = "0.1", licence = "project-owned" }]
 
 [[equipment_classes]]
+id = 413
+label = "variable-area-flow-meter"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.VariableAreaFlowMeter" }]
+
+[[equipment_classes]]
 id = 145
 label = "vent"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.Vent" }]
+
+[[equipment_classes]]
+id = 414
+label = "vent-line"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.VentLine" }]
+
+[[equipment_classes]]
+id = 415
+label = "venturi-tube"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.VenturiTube" }]
 
 [[equipment_classes]]
 id = 146
@@ -754,6 +1404,11 @@ provenance = [{ source = "Kyubi", source_id = "equipment_classes/vessel", versio
 id = 147
 label = "vibrating-sieve"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.VibratingSieve" }]
+
+[[equipment_classes]]
+id = 416
+label = "volume-flow-measuring-element"
+provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.VolumeFlowMeasuringElement" }]
 
 [[equipment_classes]]
 id = 148
@@ -769,6 +1424,24 @@ provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", sour
 id = 150
 label = "wet-cooling-tower"
 provenance = [{ source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.WetCoolingTower" }]
+
+[[link_kinds]]
+id = 417
+label = "attached to"
+back = "has attachment"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "link_kinds/attached_to", version = "0.2", licence = "none" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Instrumentation.ProcessSignalGeneratingFunction.SensingLocation" }, { source = "DEXPI", version = "Proteus schema 4.2", licence = "reference only", source_id = "Proteus.Association.is located in" }]
+
+[[link_kinds]]
+id = 418
+label = "drives"
+back = "driven by"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "link_kinds/drives", version = "0.2", licence = "none" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.ProcessEquipment.TransmissionSystem.Driver" }]
+
+[[link_kinds]]
+id = 419
+label = "feeds"
+back = "fed by"
+provenance = [{ source = "Kyubi core vocabulary", source_id = "link_kinds/feeds", version = "0.2", licence = "none" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingConnection.SourceItem" }, { source = "DEXPI", version = "2.0.1", licence = "CC-BY-4.0", source_id = "Plant.Piping.PipingConnection.TargetItem" }, { source = "DEXPI", version = "Proteus schema 4.2", licence = "reference only", source_id = "Proteus.Connection" }, { source = "DEXPI", version = "Proteus schema 4.2", licence = "reference only", source_id = "Proteus.Association.is upstream of" }]
 
 [[signal_properties]]
 id = 151

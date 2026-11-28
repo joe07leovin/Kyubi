@@ -54,6 +54,76 @@ fn language_coverage_counts_missing_concepts_and_separates_candidates() {
 }
 
 #[test]
+fn a_publications_own_word_names_its_concept_by_number_and_never_by_a_label() {
+    let d = sample();
+    let class = ConceptGroup::EquipmentClass;
+    let tank = d.concept_ids.id(class, "tank").unwrap();
+    assert_eq!(d.concept_named_by("DEXPI", "Tank"), Some((tank, class)));
+    // The publication's name is matched without regard to letter case; its word is exact.
+    assert_eq!(d.concept_named_by("dexpi", "Tank"), Some((tank, class)));
+    assert_eq!(d.concept_named_by("dexpi", "tank"), None);
+    // Every module of the standard resolves the same way: pipes, instruments, valves.
+    for word in [
+        "PipingNetworkSegment",
+        "ProcessInstrumentationFunction",
+        "OperatedValve",
+    ] {
+        assert!(d.concept_named_by("dexpi", word).is_some(), "{word}");
+    }
+    // Another publication's identifier finds its own concept, in its own group.
+    assert_eq!(
+        d.concept_named_by("qudt", "DEG_C").map(|found| found.1),
+        Some(ConceptGroup::Unit)
+    );
+    // Not this publication's word, a word it never published, and nothing at all.
+    assert_eq!(d.concept_named_by("qudt", "Tank"), None);
+    assert_eq!(d.concept_named_by("dexpi", "CustomSeparator"), None);
+    assert_eq!(d.concept_named_by("dexpi", ""), None);
+    assert_eq!(
+        Dictionary::default().concept_named_by("dexpi", "Tank"),
+        None
+    );
+}
+
+#[test]
+fn a_link_kind_is_a_concept_with_a_number_and_a_wording_each_way() {
+    let d = sample();
+    let link = ConceptGroup::LinkKind;
+    let feeds = d.concept_ids.id(link, "feeds").unwrap();
+    let wording = d.base_wording(feeds).unwrap();
+    assert_eq!(
+        (wording.label.as_str(), wording.back.as_deref()),
+        ("feeds", Some("fed by"))
+    );
+    // The key the schema packs and sealed links use is kept as the alias of the number.
+    let attached = d.concept_ids.id(link, "attached_to").unwrap();
+    assert_eq!(d.concept_ids.name(attached), Some((link, "attached_to")));
+    assert_eq!(d.base_wording(attached).unwrap().label, "attached to");
+    // The standard's own declarations name the link: both ends of a connection mean "feeds".
+    for end in ["PipingConnection.SourceItem", "PipingConnection.TargetItem"] {
+        assert_eq!(
+            d.concept_named_by("dexpi", end),
+            Some((feeds, link)),
+            "{end}"
+        );
+    }
+    // A last part two concepts share decides nothing until more of the identifier is given.
+    assert_eq!(d.concept_named_by("dexpi", "SensingLocation"), None);
+    assert_eq!(
+        d.concept_named_by("dexpi", "ProcessSignalGeneratingFunction.SensingLocation"),
+        Some((attached, link))
+    );
+    // Part of a word is not the word.
+    assert_eq!(d.concept_named_by("dexpi", "Item"), None);
+    // No wording of any other concept carries a way back.
+    let tank = d
+        .concept_ids
+        .id(ConceptGroup::EquipmentClass, "tank")
+        .unwrap();
+    assert_eq!(d.base_wording(tank).unwrap().back, None);
+}
+
+#[test]
 fn every_core_number_resolves_to_its_existing_name_and_back() {
     let canonical: serde_json::Value =
         serde_json::from_str(include_str!("../../../ontology/ont-001.json")).unwrap();

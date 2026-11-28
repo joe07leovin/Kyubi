@@ -71,7 +71,6 @@ attributes = {upstream="short_text", downstream="short_text"}
 references = {upstream="asset", downstream="asset"}
 endpoints = ["upstream", "downstream"]
 [links.feeds]
-document_findings = { dexpi = ["connection"] }
 shape = "flow"
 forward = "feeds"
 back = "fed by"

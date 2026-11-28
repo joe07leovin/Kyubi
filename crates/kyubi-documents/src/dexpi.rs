@@ -25,6 +25,7 @@ fn finding(kind: &str, subject: &str, value: &str, place: &str) -> Finding {
         status: None,
         frame: None,
         position: None,
+        relation: None,
         kind: kind.into(),
         subject: subject.into(),
         value: value.into(),
@@ -160,7 +161,8 @@ struct SourceItem<'a> {
 #[derive(Default)]
 struct Owners<'a> {
     by_endpoint: BTreeMap<&'a str, SourceItem<'a>>,
-    associations: Vec<(SourceItem<'a>, &'a str)>,
+    /// An item, the item it names, and the association's type as written.
+    associations: Vec<(SourceItem<'a>, &'a str, &'a str)>,
 }
 
 fn walk<'a>(
@@ -203,14 +205,14 @@ fn walk<'a>(
     if let (Some(id), Some(item)) = (node.attr("ID"), here) {
         owners.by_endpoint.insert(id, item);
     }
-    // An instrument names what it sits on through an Association to that item's ID.
+    // An item names another through an Association. Its type is kept exactly as written:
+    // what kind of link each type is comes from the dictionary's sources, not from here.
     if local == "Association"
-        && node
-            .attr("Type")
-            .is_some_and(|t| t.contains("located") || t.contains("measures"))
-        && let (Some(item), Some(tag)) = (node.attr("ItemID"), tagged)
+        && let (Some(kind), Some(item), Some(tag)) =
+            (node.attr("Type"), node.attr("ItemID"), tagged)
+        && !kind.trim().is_empty()
     {
-        owners.associations.push((tag, item));
+        owners.associations.push((tag, item, kind));
     }
     for child in &node.children {
         walk(child, here, owners, findings);
@@ -255,6 +257,7 @@ fn connections(
                 None => format!("Connection {endpoints}"),
             };
             let mut link = finding("connection", from.tag, to.tag, &place);
+            link.relation = Some(connection.local().to_owned());
             link.item = from.id.map(str::to_owned);
             link.other_item = to.id.map(str::to_owned);
             let first = findings.len();
@@ -268,19 +271,23 @@ fn connections(
             findings.push(link);
         }
     }
-    // Instruments associated with an item elsewhere in the file.
-    for (instrument, endpoint) in &owners.associations {
-        if let Some(on) = owners.by_endpoint.get(endpoint)
-            && instrument.id != on.id
+    // Items associated with an item elsewhere in the file, each with its type as written.
+    for (item, endpoint, kind) in &owners.associations {
+        remaining = remaining
+            .checked_sub(1)
+            .ok_or_else(|| refused("the document holds more associations than findings allows"))?;
+        if let Some(other) = owners.by_endpoint.get(endpoint)
+            && item.id != other.id
         {
             let mut link = finding(
-                "on",
-                instrument.tag,
-                on.tag,
+                "association",
+                item.tag,
+                other.tag,
                 &format!("Association {endpoint}"),
             );
-            link.item = instrument.id.map(str::to_owned);
-            link.other_item = on.id.map(str::to_owned);
+            link.relation = Some((*kind).to_owned());
+            link.item = item.id.map(str::to_owned);
+            link.other_item = other.id.map(str::to_owned);
             findings.push(link);
         }
     }

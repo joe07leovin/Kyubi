@@ -192,6 +192,7 @@ mod tests {
             status: None,
             frame: None,
             position: None,
+            relation: None,
             kind: kind.into(),
             subject: subject.into(),
             value: value.into(),

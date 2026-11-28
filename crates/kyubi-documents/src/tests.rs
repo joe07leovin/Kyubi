@@ -120,8 +120,23 @@ fn branched_drawing_retains_the_return_and_instrument_attachment() {
         .collect()
     );
     assert_eq!(
-        endpoints("on"),
+        endpoints("association"),
         [("level", "receiver")].into_iter().collect()
+    );
+    // A tie keeps the file's own word; this crate reads no meaning into it.
+    let words = |kind: &str| {
+        findings
+            .iter()
+            .filter(|f| f.kind == kind)
+            .map(|f| f.relation.as_deref())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(words("connection"), [Some("Connection")].into());
+    assert_eq!(words("association"), [Some("is located in")].into());
+    assert!(
+        findings
+            .iter()
+            .all(|f| f.relation.is_none() == f.other_item.is_none() || f.kind == "on")
     );
     assert_eq!(
         findings
@@ -184,7 +199,7 @@ fn dexpi_equipment_instruments_and_connections_become_strong_proposals() {
     assert!(has(f, "connection", "T-100", "P-101"));
     assert!(has(f, "connection", "P-101", "V-12"));
     // An instrument associated with the pump sits on it.
-    assert!(has(f, "on", "PT-4", "P-101"));
+    assert!(has(f, "association", "PT-4", "P-101"));
     assert!(f.iter().all(|x| x.sure == Sure::High && x.how == "dexpi"));
     let place = &f
         .iter()
@@ -547,6 +562,7 @@ fn evidence_record(version: &str, n: u32) -> DocumentRecord {
             status: None,
             frame: None,
             position: None,
+            relation: None,
             kind: "tag".into(),
             subject: format!("EXAMPLE_V{n}"),
             value: "INT".into(),

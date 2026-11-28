@@ -23,7 +23,7 @@
   </Equipment>
   <ProcessInstrumentationFunction ID="level" TagName="LT-12" ComponentClass="ProcessInstrumentationFunction">
     <Position><Location X="171" Y="99"/></Position>
-    <Association Type="measures" ItemID="receiver"/>
+    <Association Type="is located in" ItemID="receiver"/>
   </ProcessInstrumentationFunction>
   <PipingNetworkSystem ID="network">
     <PipingNetworkSegment ID="feed-line"><Connection FromID="feed-out" ToID="pump-in"/></PipingNetworkSegment>
