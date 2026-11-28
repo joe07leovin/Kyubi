@@ -781,3 +781,7 @@ All 82 browser cases passed, no manifest changes. Sample C visual inspection bel
 Two files, no manifest changes. Verified exact result on two crates, the preview-to-firing/SQL-row test and 78 browser cases. The commissioned Ask-to-screen proof-site receipt is still outstanding. Keep queued until seed files the completed proof.
 ## COMPLETE standard-as-data e85d70e3 refused
 The branch changes the seed ontology and import inputs. Language survey counts and the core-vocabulary provenance test fail. NEXT with both assertion locations in outbox/reviewer.md.
+
+## START verify standard-as-data recheck
+## COMPLETE 4afdf909 refused; report repair 1da0da45 queued
+Mini exited 1. Importer and architecture checks passed; only the language-survey assertion remained red. NEXT in outbox/reviewer.md. Queue retained.

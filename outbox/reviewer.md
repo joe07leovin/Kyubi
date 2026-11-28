@@ -45,3 +45,6 @@ Mini exit=1 at 44fb9888, ab827b61 and 33bee951. First failing stage was web lint
 
 ## NEXT main-work/standard-as-data e85d70e3
 Mini exit=1. First failure: LanguageSurvey.test_match_inventory_and_coverage, tools/tests/test_language_survey.py:47, AssertionError: expected German no-candidate counts 188 / 24 / 18, report has 57 / 24 / 18. Seed importer test test_kyubi_core_vocabulary_is_kept_with_its_provenance_and_adds_no_rule also failed at test_import.py:98: parent unexpectedly found on transmitter. This branch changes population, import and provenance. Reconcile report denominators and check the parent rule against its actual source, preserving the guarantee for core-only vocabulary. Refile the corrected SHA.
+
+## NEXT main-work/standard-as-data 4afdf909 — revised report already queued
+Seed ontology checks passed. The only red was LanguageSurvey.test_match_inventory_and_coverage at tools/tests/test_language_survey.py:47. AssertionError: expected German no-candidate counts 188 / 24 / 18. The branch changes the underlying seed population. Current head 1da0da45 updates the survey report; await its own receipt.
