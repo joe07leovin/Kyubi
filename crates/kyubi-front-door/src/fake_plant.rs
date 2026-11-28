@@ -1419,6 +1419,7 @@ impl Plant {
                 place: place.into(),
                 sure: sure.into(),
                 how: how.into(),
+                meaning: None,
             }
         };
         let documents: Vec<DocumentView> = EXAMPLE_DOCUMENTS

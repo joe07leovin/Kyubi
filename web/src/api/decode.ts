@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
+import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -489,7 +489,7 @@ const chainCheck: Decoder<ChainCheck> = (value, path) => {
 
 export const documentUploaded = object<DocumentUploaded>({ version: text, name: text, kind: text, known: flag });
 
-const documentFindingView = object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text });
+const documentFindingView = object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text, meaning: nullable(object<FindingMeaning>({ id: count, label: text })) });
 const documentView = object<DocumentView>({
   name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text), proposed: list(text),
   findings: list(documentFindingView),

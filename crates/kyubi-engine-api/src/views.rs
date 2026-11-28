@@ -3354,6 +3354,20 @@ pub struct DocumentFindingView {
     pub sure: String,
     /// `dexpi`, `rules`, `ask`, `logbook` or `pid`.
     pub how: String,
+    /// The dictionary concept `value` names, when the reader's publication is one of the
+    /// dictionary's sources and the word is that publication's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meaning: Option<FindingMeaning>,
+}
+
+/// A dictionary concept a document's own word resolved to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FindingMeaning {
+    /// The concept's permanent number.
+    pub id: u32,
+    /// Its wording in the dictionary's base language, for display only.
+    pub label: String,
 }
 
 /// One register a document proposed (a register map's row), with its evidence and state.

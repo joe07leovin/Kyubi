@@ -650,7 +650,9 @@ export type WriteChange =
   | { readonly change: 'refuse'; readonly id: string };
 
 /** Plant documents read into evidence (the document engine); a decision goes through Context. */
-export interface DocumentFindingView { readonly kind: string; readonly subject: string; readonly value: string; readonly page: number; readonly place: string; readonly sure: string; readonly how: string }
+/** The dictionary concept a document's own word resolved to: its permanent number, and its wording for display. */
+export interface FindingMeaning { readonly id: number; readonly label: string }
+export interface DocumentFindingView { readonly kind: string; readonly subject: string; readonly value: string; readonly page: number; readonly place: string; readonly sure: string; readonly how: string; readonly meaning: FindingMeaning | null }
 export interface DocumentDecisionView { readonly confirmed: boolean; readonly by: string; readonly at_ms: number }
 export interface DocumentView { readonly name: string; readonly kind: string; readonly version: string; readonly versions: number; readonly pages: number; readonly bytes: number; readonly at_ms: number; readonly links: readonly string[]; readonly proposed: readonly string[]; readonly findings: readonly DocumentFindingView[]; readonly not_shown: number; readonly decision: DocumentDecisionView | null; readonly digest: string }
 /** One file for the one upload flow; `from` is where it was uploaded (`machine:P-101`). */
