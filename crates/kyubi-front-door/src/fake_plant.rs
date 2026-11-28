@@ -636,21 +636,12 @@ impl Plant {
         let state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let at = self.settings.at_ms;
         match query {
-            LookQuery::LanguageTerm { language, id } => {
-                let fixture: LanguageTermView =
-                    serde_json::from_str(include_str!("../../../testdata/language-term.json"))
-                        .map_err(|_| Error::Unavailable)?;
-                let wording = if fixture.language == *language && fixture.id == *id {
-                    fixture.wording
-                } else {
-                    None
-                };
-                Ok(LookReply::LanguageTerm(LanguageTermView {
-                    language: language.clone(),
-                    id: *id,
-                    wording,
-                }))
+            LookQuery::LanguageTerms(query) => {
+                Ok(LookReply::LanguageTerms(crate::fake_language::page(query)?))
             }
+            LookQuery::LanguageTerm { language, id } => Ok(LookReply::LanguageTerm(
+                crate::fake_language::exact(language, *id)?,
+            )),
             LookQuery::OutputContracts {} => {
                 crate::fake_contracts::edited(&state.contracts).map(LookReply::OutputContracts)
             }

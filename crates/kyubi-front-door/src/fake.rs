@@ -395,6 +395,7 @@ impl Look for FakeEngine {
             }
             // Slice-1 screen views of the simulated plant.
             LookQuery::Screens {}
+            | LookQuery::LanguageTerms(_)
             | LookQuery::LanguageTerm { .. }
             | LookQuery::OutputContracts {}
             | LookQuery::SourceContracts {}

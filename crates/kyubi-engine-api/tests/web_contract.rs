@@ -614,6 +614,15 @@ fn samples() -> serde_json::Value {
                 last_run: Some(TrainingRunView { started_ms: 1_800_000_000_000, finished_ms: 1_800_000_000_400, samples: 5_000, epochs: 200, first_loss: 1.0, last_loss: 0.03 }) },
         ] },
         "learning_query": LookQuery::Learning {},
+        "language_terms_query": LookQuery::LanguageTerms(LanguageTermsQuery {
+            language: "de".into(), state: LanguageReviewFilter::ToReview, group: Some(LanguageTermGroup::EquipmentClass),
+            search: Some("zentrifugalpumpe".into()), after: None, limit: NonZeroUsize::MIN,
+        }),
+        "language_terms": {
+            "items": [LanguageReviewRow::from_pack(20u32.try_into().unwrap(), LanguageTermGroup::EquipmentClass,
+                "centrifugal-pump".into(), serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap().wording)],
+            "next": null
+        },
         "language_term_query": LookQuery::LanguageTerm { language: "de".into(), id: 20u32.try_into().unwrap() },
         "language_term": serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap(),
         "output_contracts_query": LookQuery::OutputContracts {},

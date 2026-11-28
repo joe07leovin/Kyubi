@@ -154,6 +154,14 @@ fn fail(source: &str, sentence: &str, reason: &str) -> String {
     format!("{source}: \"{sentence}\": {reason}")
 }
 impl Dictionary {
+    /// Base wording of a concept in the selected layers, when one was declared.
+    pub fn base_wording(&self, id: NonZeroU32) -> Option<&Wording> {
+        self.wordings
+            .values()
+            .filter_map(|rows| rows.get(&id))
+            .find(|row| row.base)
+    }
+
     /// Read the exact tagged wording; an untranslated concept has no row.
     pub fn wording(&self, language: &str, id: NonZeroU32) -> Option<&Wording> {
         self.wordings.get(language)?.get(&id)

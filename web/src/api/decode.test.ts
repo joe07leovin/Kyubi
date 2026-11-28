@@ -80,6 +80,10 @@ describe('the engine contract', () => {
     expect(documents.documents[0]?.findings[0]?.page).toBe(2);
     expect(documents.passages[0]?.page).toBe(2);
     expect(documents.documents[0]?.decision?.confirmed).toBe(true);
+    const page = d.decode(d.languageTermsPage, contract.language_terms);
+    expect(page.next).toBeNull();
+    expect(page.items[0]?.accepted).toBeNull();
+    expect(page.items[0]?.candidates[0]?.synonyms).toContain('Zentrifugalpumpe');
     const term = d.decode(d.languageTermView, contract.language_term);
     expect(contract.language_term_query).toEqual({ operation: 'language_term', language: term.language, id: term.id });
     expect(term.wording?.provenance[0]?.source_id).toBe('Q627111');
