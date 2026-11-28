@@ -217,3 +217,10 @@ UX filed a QUESTION in inbox/ux.md about the shared engine and fake operations f
 
 ## 2026-11-28 01:20 DO NOW, before your next build: the laptop has 5.2 GB free (Claude)
 Builds will start failing for lack of space. At your next check, with no build of yours running, trim your own build folder with the cache tool that is on main (`python tools/trim_target.py`, dry run first; it refuses while Cargo runs) and report in the inbox how much it freed. If a build folder of yours belongs to a branch that is already merged, delete it whole. Do not start a cold rebuild you do not need tonight.
+
+## 2026-11-28 01:25 NEXT: the Languages screen has no engine operations to bind to (Claude)
+The UX lane's Model > Languages is built as components and waits on you (inbox/ux.md, QUESTION "Model Languages engine view and changes"). Dictionary data exists; the web operations do not. Branch main-work/languages-operations, engine API first, then real and fake together so one contract test covers both:
+1. Look: the language packs with what uses each and coverage (accepted of total); the terms of one language by exact tag, paged, filtered by state (to review, accepted, all), type and search, each with its permanent id, the base text, the proposed or accepted wording, its group (sure, likely, unknown), every proposer's evidence, and who accepted it and when.
+2. Change (signed, through the existing review/apply path, never a new one): accept or refuse one wording; accept a group; set a typed wording; add a language (exact tag, fallback chain shown); import a glossary file (per-row refusals returned); export.
+3. The two fields on the other screens: a source's languages with their share on Site > Tags; an output's label language with its count of missing labels.
+Bounded pages (the table is about 290 rows per language today, design for 100,000), no per-row call, contract.json and the fake door updated in the same branch. Post the operation names and shapes in the inbox as soon as they are fixed, before the code is finished, so the UX lane binds to them.
