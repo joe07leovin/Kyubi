@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use kyubi_adapter_contract::connection_setup::SetupDraft;
 use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
-use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
+use kyubi_sql_sink::{Connect, Driver, Param, Parameters, credential, failure};
 /// Package documents, independent of the engine.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: Some(include_str!("../../../connectors/native-postgres/sql.toml")),
@@ -238,11 +238,8 @@ impl tokio_postgres::types::ToSql for Bound<'_> {
     tokio_postgres::types::to_sql_checked!();
 }
 #[async_trait]
-impl Database for Postgres {
-    fn binds(&self) -> bool {
-        true
-    }
-    async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
+impl Parameters for Postgres {
+    async fn execute_bound(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
         let statement = self.client.prepare(sql).await.map_err(answer)?;
         let values: Vec<Bound<'_>> = params.iter().map(Bound).collect();
         let values: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = values
@@ -255,7 +252,7 @@ impl Database for Postgres {
             .map(|_| ())
             .map_err(answer)
     }
-    async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+    async fn query_bound(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
         let statement = self.client.prepare(sql).await.map_err(answer)?;
         let values: Vec<Bound<'_>> = params.iter().map(Bound).collect();
         let values: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = values
@@ -271,6 +268,12 @@ impl Database for Postgres {
             .transpose()
             .map(Option::flatten)
             .map_err(answer)
+    }
+}
+#[async_trait]
+impl Driver for Postgres {
+    fn parameters(&mut self) -> Option<&mut dyn Parameters> {
+        Some(self)
     }
     async fn statement(&mut self, sql: &str) -> Result<(), Error> {
         self.client.batch_execute(sql).await.map_err(answer)

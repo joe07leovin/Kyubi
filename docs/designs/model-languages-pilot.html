@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model › Languages · proposal for review</title>
+<style>
+/* Kyubi design standard 2026-11-23. Tokens copied from web/src/styles/tokens.css on main.
+   One text size (14), hierarchy by weight and ink. App bar and rail share one surface.
+   Merges Model > Names into the approved Site > Tags (docs/designs/site-tags.html, 2026-11-22). */
+@font-face { font-family: Jost; src: url("../../web/src/fonts/jost/Jost[wght].ttf"); font-weight: 100 900; }
+@font-face { font-family: "Atkinson Next"; src: url("../../web/src/fonts/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf"); font-weight: 200 800; }
+@font-face { font-family: "Atkinson Mono"; src: url("../../web/src/fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf"); font-weight: 200 800; }
+body { margin: 0; }
+.ky { --bg-1: #fcfbf8; --bg-2: #fcfbf8; --bg-3: #fcfbf8; --sel-bg: #eef2f6; --sel-fg: #202322;
+  --fg-1: #202322; --fg-2: #565b58; --edge-1: #e3e5e4; --edge-2: #d0d3d3; --outline: #747a7f;
+  --blued: #375679; --gilt: #855609; --sage: #2f6a55; }
+.ky[data-theme="dark"] { --bg-1: #0b1625; --bg-2: #15253b; --bg-3: #1f3554; --sel-bg: #2b4a76; --sel-fg: #eef2f8;
+  --fg-1: #eeeae0; --fg-2: #b9bcc2; --edge-1: #172638; --edge-2: #23374f; --outline: #8295ae;
+  --blued: #a9bff0; --gilt: #e2bf68; --sage: #86c7b0; }
+.ky * { box-sizing: border-box; }
+.ky { min-height: 900px; display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: 48px 1fr;
+  background: var(--bg-1); color: var(--fg-1); font: 400 14px/1.5 "Atkinson Next", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.ky .mono { font-family: "Atkinson Mono", ui-monospace, monospace; }
+.ky .q { color: var(--fg-2); }
+.ky .s { font-weight: 600; }
+.ky .bar { grid-column: 1 / 3; display: flex; align-items: stretch; background: var(--bg-2); border-bottom: 1px solid var(--edge-2); padding-right: 24px; }
+.ky .brand { width: 72px; display: flex; align-items: center; justify-content: center; font: 600 14px Jost; }
+.ky .place { display: flex; align-items: center; gap: 8px; padding: 0 24px 0 16px; font-family: Jost; }
+.ky .tabs { display: flex; gap: 24px; }
+.ky .tabs a { display: flex; align-items: center; gap: 8px; color: var(--fg-2); text-decoration: none; border-bottom: 2px solid transparent; padding-top: 2px; }
+.ky .tabs a.on { color: var(--fg-1); font-weight: 600; border-bottom-color: var(--fg-1); }
+.ky .tabs a .n { color: var(--fg-2); font-weight: 400; }
+.ky .tools { margin-left: auto; display: flex; align-items: center; gap: 24px; color: var(--fg-2); }
+.ky .live { display: flex; align-items: center; gap: 8px; }
+.ky .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); }
+.ky .rail { background: var(--bg-2); border-right: 1px solid var(--edge-2); display: flex; flex-direction: column; padding: 8px 0; }
+.ky .rail a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; color: var(--fg-2); text-decoration: none; font-size: 12px; }
+.ky .rail a.on { background: var(--sel-bg); color: var(--sel-fg); font-weight: 600; }
+.ky .rail svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ky .rail .gap { flex: 1; }
+.ky main { padding: 16px 24px 32px; min-width: 0; }
+.ky .subject { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-bottom: 16px; border-bottom: 1px solid var(--edge-2); }
+.ky .subject .name { font-family: Jost; font-weight: 600; }
+.ky .show { display: flex; gap: 16px; }
+.ky .show a { color: var(--fg-2); text-decoration: none; }
+.ky .show a.on { color: var(--fg-1); font-weight: 600; }
+.ky .acts { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.ky .btn { font: inherit; height: 32px; padding: 0 16px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.ky .btn.pri { background: var(--blued); color: var(--bg-1); border: 1px solid var(--blued); font-weight: 600; }
+.ky .btn.sec { background: transparent; color: var(--fg-1); border: 1px solid var(--outline); }
+.ky .btn.ter { background: transparent; color: var(--fg-2); border: 0; padding: 0; height: auto; text-decoration: underline; text-underline-offset: 3px; }
+.ky details { padding: 16px 0; border-bottom: 1px solid var(--edge-2); }
+.ky details.last { border-bottom: 0; padding-top: 24px; }
+.ky summary { cursor: pointer; }
+.ky .arrow { color: var(--fg-2); padding: 0 4px; }
+.ky .positions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; padding: 16px 0 0 16px; }
+.ky .positions dl { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 0 16px; }
+.ky .positions dt { font-family: "Atkinson Mono", ui-monospace, monospace; }
+.ky .positions dd { margin: 0; color: var(--fg-2); }
+.ky .positions select { font: inherit; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--outline); background: var(--bg-1); color: var(--fg-1); margin-top: 4px; }
+.ky .body { padding: 8px 0 0 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.ky .scroll { overflow-x: auto; }
+.ky table { width: 100%; min-width: 960px; border-collapse: collapse; table-layout: fixed; }
+.ky th { text-align: left; font-weight: 600; color: var(--fg-2); padding: 16px 16px 8px 0; border-bottom: 1px solid var(--edge-2); }
+.ky td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--edge-1); vertical-align: baseline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ky td.why { white-space: normal; }
+.ky td:last-child, .ky th:last-child { padding-right: 0; text-align: right; }
+.ky tr.group td { padding-top: 24px; border-bottom: 1px solid var(--edge-2); white-space: normal; }
+.ky tr.group .name { font-family: Jost; font-weight: 600; margin-right: 8px; }
+.ky input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--blued); vertical-align: -2px; }
+.ky .bar-s { display: inline-block; width: 40px; height: 4px; border-radius: 2px; background: var(--bg-3); vertical-align: middle; margin-right: 8px; position: relative; }
+.ky .bar-s i { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--fg-2); }
+.ky .bar-s.unsure i { background: var(--gilt); }
+.ky .flag { display: inline-flex; align-items: center; gap: 8px; }
+.ky .flag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gilt); }
+.ky input[type="datetime-local"] { font: inherit; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--outline); background: var(--bg-1); color: var(--fg-1); }
+.ky .logo { display: block; width: 40px; height: 32px; background: url("logo/kyubi-light.svg") no-repeat center / contain; }
+.ky[data-theme="dark"] .logo { background-image: url("logo/kyubi-dark.svg"); }
+/* Sato (a site's Kyubi) and Hashi (the bridge between sites): docs/designs/icons, drawn like the Lucide set. */
+.ky .place svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ky .place .at { display: inline-flex; align-items: center; gap: 8px; color: var(--fg-2); }
+
+.ky main { padding: 18px 24px; }
+.ky .tabs > span { padding: 0 6px; }
+.ky .workspace { display:grid; grid-template-columns: minmax(180px, 23%) minmax(0,1fr); column-gap:24px; }
+.ky h1,.ky h2,.ky h3 { font:600 14px Jost,sans-serif; margin:0; }
+.ky .head,.ky .line { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.ky .head { min-height:40px; border-bottom:1px solid var(--edge-2); }
+.ky .lang { padding:12px; border-bottom:1px solid var(--edge-2); }
+.ky .lang.active { background:var(--sel-bg); color:var(--sel-fg); }
+.ky .lang small,.ky .term small { display:block; font-size:14px; color:var(--fg-2); }
+.ky .lang small { margin-top:4px; }
+.ky .groupname { display:flex; align-items:center; gap:12px; padding:12px 0 6px; }
+.ky .groupname button { margin-left:auto; }
+.ky .term { display:grid; grid-template-columns:minmax(130px,1fr) minmax(140px,1fr) minmax(220px,2fr); gap:16px; padding:6px 0; align-items:center; border-bottom:1px solid var(--edge-1); }
+.ky input:not([type="checkbox"]),.ky select { font:inherit; background:var(--bg-1); color:var(--fg-1); border:1px solid var(--outline); padding:4px 8px; max-width:100%; box-sizing:border-box; }
+.ky .mappings { display:grid; grid-template-columns:1fr 1fr; gap:28px; margin-top:20px; border-top:1px solid var(--edge-2); padding-top:12px; }
+.ky .mappings p { margin:6px 0; }
+.ky p { color:var(--fg-2); }
+@media(max-width:800px){ .ky .workspace,.ky .mappings {grid-template-columns:1fr;} .ky .term {grid-template-columns:1fr 1fr;} .ky .term > :last-child {grid-column:1/-1;} }
+
+
+.ky{min-height:0}.ky .workspace{align-items:start}.ky .term{grid-template-columns:minmax(95px,.8fr) minmax(130px,1fr) minmax(160px,1.3fr);padding:9px 0}.ky small{display:block;color:var(--fg-2)}
+.ky button,.ky input,.ky select{font:inherit}.ky button{cursor:pointer}.ky .lang{display:block;width:100%;text-align:left;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--edge-2)}
+.ky .lang.active{background:var(--sel-bg)}.ky .filters,.actions,.fields{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.filters{margin:14px 0}.ky .term input{width:100%}
+.ky .term fieldset{margin:0;padding:0;border:0}.ky .term input[type=radio]{width:auto}.ky button[aria-pressed=true]{font-weight:700;text-decoration:underline}.ky .btn{white-space:normal}.extra{padding:24px;font:16px/1.5 system-ui;background:#ebedea;color:#26312f}.extra h2{margin:0}.extra section{display:inline-block;vertical-align:top;margin-right:40px}
+.ky .notes{display:none}
+.ky.pilot .workspace{grid-template-columns:206px minmax(0,1fr);gap:24px}
+.ky.pilot .workspace:has(.lang:nth-child(11)){grid-template-columns:350px minmax(0,1fr)}
+.packlist:has(.lang:nth-child(11)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ky.pilot .lang{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 6px;height:56px;padding:4px 8px;font:600 14px Jost,sans-serif;text-decoration:none}
+.ky.pilot .coverage{font:350 22px/1 Jost,sans-serif;text-align:right}
+.ky.pilot .lang small,.ky.pilot .term small{font:400 12px/1.25 Jost,sans-serif;margin:0}
+.ky.pilot .meter{width:42px;height:5px;justify-self:end;accent-color:var(--fg-2)}
+.ky.pilot h2{font-size:22px}.ky.pilot #fallback{margin:2px 0 12px}
+.review{--cols:minmax(155px,.95fr) minmax(176px,1.2fr) minmax(105px,1.25fr) 104px;min-width:0}
+.ky.pilot .toolbar,.ky.pilot .term,.ky.pilot .columns{display:grid;grid-template-columns:var(--cols);gap:8px;align-items:center}
+.ky.pilot .toolbar{padding-bottom:8px;border-bottom:1px solid var(--edge-2)}
+.ky.pilot .filters,.ky.pilot .io,.ky.pilot .actions,.ky.pilot .choices{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;margin:0}
+.ky.pilot .io,.ky.pilot .actions{justify-content:flex-end}
+.ky.pilot .review button,.ky.pilot .review select,.ky.pilot .review input{font:400 12px/1.3 Jost,sans-serif}
+.ky.pilot .review button{height:auto;white-space:nowrap;color:inherit;background:var(--bg-1);border:1px solid var(--edge-2);border-radius:4px;padding:4px 6px}
+.ky.pilot .review .filters button,.ky.pilot .review .io button,.ky.pilot .review .edit{border:0;background:transparent}
+.review .filters button[aria-pressed=true]{box-shadow:inset 0 -2px var(--blued);text-decoration:none}
+.ky.pilot .columns{padding:8px 0;color:var(--fg-2);font-size:12px}.columns span:last-child{text-align:right}
+.ky.pilot .term{padding:6px 0;font-size:14px}.term .evidence{font-size:12px}.term .edit{margin-left:6px;text-decoration:underline}
+.ky.pilot .groupname{margin:6px 0 0;padding:5px 0}.ky.pilot .needs:before{content:'●';color:var(--gilt);margin-right:5px}
+@media(max-width:1100px){.ky.pilot{display:block}.ky .rail,.ky .place,.ky .tools .live,.ky .tools .mono,.ky .tabs>span{display:none}}
+@media(max-width:950px){.ky.pilot .workspace,.ky.pilot .workspace:has(.lang:nth-child(11)){grid-template-columns:1fr}.ky .packlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.ky main{padding:12px}.ky.pilot .toolbar,.ky.pilot .term{grid-template-columns:minmax(90px,.8fr) minmax(0,1.5fr)}.ky.pilot .toolbar .filters{grid-column:1/-1}.ky.pilot .toolbar .io{grid-column:1/-1}.ky.pilot .columns{display:none}.ky.pilot .term>:last-child{grid-column:2}.ky.pilot .term .evidence{grid-column:1/-1}.ky.pilot .review button{min-height:36px}.ky.pilot .lang{height:56px}}
+.ky .tabs > span,.ky .tabs > a{display:flex;align-items:center;padding:0;border-bottom:2px solid transparent}
+.ky .tabs > a.on{border-bottom-color:var(--blued)}
+.ky.pilot .review .pri{background:var(--blued);border-color:var(--blued);color:var(--bg-1)}
+.ky.pilot #search{width:16ch}.ky.pilot #type{width:12ch}
+.ky.pilot .lang.active,.ky.pilot .rail .on{box-shadow:inset 2px 0 var(--blued)}
+</style>
+</head>
+<body>
+<div class="ky pilot" data-theme="light">
+  <header class="bar">
+    <div class="brand"><span class="logo" role="img" aria-label="Kyubi"></span></div>
+    <div class="place"><span class="at"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5c6-4 14-4 20 0"/><path d="M3 18.5c5-6 13-6 18 0"/><path d="M4 8.7V18"/><path d="M20 8.7V18"/><path d="M8.5 6.8v8.6"/><path d="M15.5 6.8v8.6"/><path d="M12 6.1v8.3"/><path d="M2 18.5h3"/><path d="M19 18.5h3"/></svg>Group</span><span class="q">/</span><span class="at"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20h20"/><path d="M2 13c1.9-.3 3.4-1.6 4.5-4 1.1 2.4 2.6 3.7 4.5 4"/><path d="M3.5 12.8V20"/><path d="M9.5 12.8V20"/><path d="M5.5 20v-3h2v3"/><path d="M11.5 10.5c2.3-.4 4.2-2.3 5.5-6 1.3 3.7 3.2 5.6 5.5 6"/><path d="M13.5 10.2V20"/><path d="M20.5 10.2V20"/><path d="M15.5 20v-4h3v4"/></svg>Dublin</span><span class="q">/</span><span class="s">Model</span></div>
+    <nav class="tabs" aria-label="Model"><span>Plant</span><span>Schemas</span><span>From drawings</span><a class="on" href="#terms" aria-current="page">Languages</a></nav>
+    <div class="tools"><span class="live"><span class="dot"></span>Live</span><span class="mono">dublin-edge</span><button class="btn ter" id="theme">Night view</button></div>
+  </header>
+
+  <nav class="rail" aria-label="Main">
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Home</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16h.01"/><path d="M16 16h.01"/><path d="M3 19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.769-.422l-4.462 2.844A.5.5 0 0 1 15 10.5v-2a.5.5 0 0 0-.769-.422L9.77 10.922A.5.5 0 0 1 9 10.5V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M8 16h.01"/></svg>Site</a>
+    <a href="#terms" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>Model</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>Rules</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344"/><path d="m9 11 3 3L22 4"/></svg>Decisions</a>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4"/><path d="M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294"/><path d="M17.996 5.125a4 4 0 012.526 5.77"/><path d="M18 18a4 4 0 002-7.465"/><path d="M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517"/><path d="M6 18a4 4 0 01-2-7.465"/><path d="M6.004 5.125a4 4 0 00-2.526 5.77"/></svg>Learning</a>
+    <span class="gap"></span>
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>Settings</a>
+  </nav>
+
+
+
+<main id="terms"><div class="workspace"><aside><div class="head"><h1>Languages</h1><button id="add" class="btn sec">Add language</button></div>
+<form id="addform" hidden><label>Language tag <input required placeholder="es-ES" name="tag"></label><button>Add</button></form><div class="packlist" id="packs"></div></aside>
+<section class="review"><h2 id="selected"></h2><p id="fallback"></p>
+<div class="toolbar"><div class="filters" id="filters" aria-label="Review state"><button aria-pressed="true">To review</button><button aria-pressed="false">Accepted</button><button aria-pressed="false">All</button></div>
+<input id="search" type="search" aria-label="Search terms" placeholder="Search terms"><select id="type" aria-label="Term type"><option>All types</option><option>Kind</option><option>Meaning</option><option>Unit</option><option>Link word</option></select>
+<div class="io"><button id="export">Export</button><button id="choose">Import</button><input hidden id="import" type="file" accept=".json"></div></div>
+<div class="columns"><span>Term</span><span>Wording</span><span>Evidence</span><span>Actions</span></div><div id="rows"></div><p role="status" id="notice"></p></section></div></main></div>
+<script>
+const el=id=>document.getElementById(id);
+const tags={'en':'Operator display','pt-PT':'Maintenance display','pt-BR':'Workshop export','de-CH':'Source tags'};
+const terms=[
+ [101,'Pump','Kind','Sure','Bomba','P-101 drawing and provider agree.'],
+ [207,'Pressure','Meaning','Sure','Pressão','PT-02 label agrees with the provider.'],
+ [103,'Tank','Kind','Likely','Depósito','Site drawing D-12 uses this wording.'],
+ [208,'Flow','Meaning','Likely','Caudal','Portuguese flowmeter instructions, page 4.'],
+ [115,'Drive','Kind','Unknown','','Drawing D-14 and the provider disagree.'],
+ [309,'Metre','Unit','Accepted','Metro','Marta Silva · 26 Nov 2026'],
+ [412,'Feeds','Link word','Accepted','Alimenta','Marta Silva · 25 Nov 2026']
+];
+let tag='pt-PT', filter='To review';
+const regional={'pt-BR':['Bomba','Pressão','Tanque','Vazão','Acionamento','Metro','Alimenta'],'de-CH':['Pumpe','Druck','Tank','Durchfluss','Antrieb','Meter','Speist']};
+const packs=new Map();
+function entries(t){if(!packs.has(t))packs.set(t,terms.map(([id,name,type,state,word,why],i)=>{
+ if(t==='en')return {id,name,type,state:'Accepted',word:name,why:'Base pack · 24 Nov 2026'};
+ if(t!=='pt-PT')return {id,name,type,state:regional[t]?'Accepted':'Unknown',word:regional[t]?.[i]||'',why:regional[t]?'Imported pack · 24 Nov 2026':'No local proposal'};
+ return {id,name,type,state,word,why};
+}));return packs.get(t)}
+function node(type,text,cls){const n=document.createElement(type);if(text)n.textContent=text;if(cls)n.className=cls;return n}
+function button(text,fn,cls='sec'){const n=node('button',text,'btn '+cls);n.onclick=fn;return n}
+function approve(row,word){if(!word.trim())return;row.word=word.trim();row.state='Accepted';row.why='Site engineer · this review session';render()}
+function render(){const list=entries(tag);el('packs').replaceChildren();for(const [t,use] of Object.entries(tags)){
+ const accepted=entries(t).filter(r=>r.state==='Accepted').length,total=entries(t).length;
+ const b=button('',()=>{tag=t;render()});b.className='lang'+(tag===t?' active':'');b.setAttribute('aria-pressed',String(tag===t));
+ const stat=node('span',accepted+' of '+total,'coverage');
+ const m=node('progress','','meter');m.max=total;m.value=accepted;m.setAttribute('aria-label','Accepted terms');
+ b.append(node('strong',t),stat,node('small',use),m);el('packs').append(b)}
+ el('selected').textContent=new Intl.DisplayNames(['en'],{type:'language'}).of(tag)+' · '+tag;
+ el('fallback').textContent='Label lookup · '+[...new Set([tag,tag.split('-')[0],'en'])].join(' → ');
+ const shown=list.filter(r=>(filter==='All'||(filter==='Accepted'?r.state==='Accepted':!['Accepted','Refused'].includes(r.state)))&&(el('type').value==='All types'||r.type===el('type').value)&&[r.id,r.name,r.word].join(' ').toLowerCase().includes(el('search').value.toLowerCase()));
+ const out=el('rows');out.replaceChildren();
+ for(const group of ['Sure','Likely','Unknown','Accepted','Refused']){
+ const rows=shown.filter(r=>r.state===group);if(!rows.length)continue;
+ const head=node('div','','groupname');head.append(node('h3',group+' · '+rows.length,group==='Unknown'?'needs':''));
+ if(['Likely','Sure'].includes(group))head.append(button('Accept all '+rows.length+' '+group.toLowerCase(),()=>rows.forEach(r=>approve(r,r.word)),group==='Sure'?'pri':'sec'));out.append(head);
+ for(const r of rows){const line=node('div','','term'),name=node('strong',r.name);name.append(node('small',r.type+' · '+r.id,'mono'));const edit=node('div'),why=node('div',r.why,'evidence'),actions=node('div','','actions');
+ if(['Accepted','Refused'].includes(group)){edit.append(node('span',r.word||'—'))}
+ else {
+ let wording=r.word;
+ const accept=button('Accept',()=>approve(r,wording));accept.disabled=!wording.trim();
+ const change=value=>{wording=value;accept.disabled=!value.trim()};
+ function openEditor(value){const input=node('input');input.value=value;input.setAttribute('aria-label','Site wording for '+r.name);input.oninput=()=>change(input.value);edit.replaceChildren(input);change(value);input.focus()}
+ if(group==='Unknown'&&tag==='pt-PT'){
+ const choices=node('div','','choices');
+ for(const w of ['Variador','Acionamento','Other']){const choice=button(w,()=>{if(w==='Other'){openEditor('');return}change(w);for(const item of choices.children)item.setAttribute('aria-pressed',String(item===choice))});choice.setAttribute('aria-pressed','false');choices.append(choice)}edit.append(choices)
+ }else{edit.append(node('span',r.word),button('Edit',()=>openEditor(wording),'edit'))}
+ actions.append(accept,button('Refuse',()=>{r.state='Refused';r.why='Refused by site engineer · this review session';render()}))}
+ line.append(name,edit,why,actions);out.append(line)}}
+ if(!shown.length)out.append(node('p','No matching terms.'));
+}
+el('filters').onclick=e=>{if(e.target.tagName!=='BUTTON')return;filter=e.target.textContent;for(const b of el('filters').children)b.setAttribute('aria-pressed',String(b===e.target));render()};
+el('search').oninput=render;el('type').onchange=render;el('add').onclick=()=>{el('addform').hidden=!el('addform').hidden;if(!el('addform').hidden)el('addform').elements.tag.focus()};
+el('addform').onsubmit=e=>{e.preventDefault();try{const t=Intl.getCanonicalLocales(e.target.elements.tag.value.trim())[0];if(!t)return;tags[t]??='Site language';tag=t;e.target.hidden=true;render()}catch{el('notice').textContent='Enter a valid language tag such as es-ES.'}};
+el('export').onclick=()=>{const a=node('a');a.download=tag+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(entries(tag).map(({id,word})=>({id,word})),null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+el('choose').onclick=()=>el('import').click();
+el('import').onchange=async e=>{const file=e.target.files[0];if(!file)return;const target=entries(tag);try{const data=JSON.parse(await file.text());if(!Array.isArray(data)||!data.every(x=>target.some(r=>r.id===x.id)&&typeof x.word==='string'&&x.word.trim()))throw Error();for(const x of data)Object.assign(target.find(r=>r.id===x.id),{word:x.word,state:'Likely',why:'Imported table · awaiting review'});render()}catch{el('notice').textContent='Use an exported table with numeric IDs and nonempty words.'}e.target.value=''};
+function theme(dark){document.querySelector('.ky').dataset.theme=dark?'dark':'light';el('theme').textContent=dark?'Light view':'Night view';document.documentElement.style.colorScheme=dark?'dark':'light'}
+theme(location.hash==='#night');el('theme').onclick=()=>theme(document.querySelector('.ky').dataset.theme!=='dark');render();
+</script></body></html>

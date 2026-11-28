@@ -4,7 +4,7 @@
 //! side fails one of the two tests. `KYUBI_WRITE_CONTRACT=1` rewrites the file after a
 //! deliberate change.
 #![allow(clippy::unwrap_used)]
-// One json! literal holds a sample of every view; it is deeper than the default limit.
+// The nested screen samples need more expansion depth than the default.
 #![recursion_limit = "256"]
 use kyubi_engine_api::*;
 use std::{collections::BTreeMap, num::NonZeroUsize};
@@ -119,6 +119,11 @@ fn samples() -> serde_json::Value {
             machine: "Press 1".into(),
             evidence: "drawing".into(),
         },
+        MappingEdit::SetKind {
+            machine: name("n1"),
+            kind: "pump".into(),
+            evidence: "drawing".into(),
+        },
         MappingEdit::Reject {
             tag: tag.clone(),
             reason: "not on this machine".into(),
@@ -158,6 +163,9 @@ fn samples() -> serde_json::Value {
             version: "ab".repeat(32),
             search: Some("alarm".into()),
             after: 50,
+            limit: NonZeroUsize::MIN,
+        },
+        LookQuery::MachineKindProposals {
             limit: NonZeroUsize::MIN,
         },
         LookQuery::Sources {},
@@ -604,6 +612,37 @@ fn samples() -> serde_json::Value {
             matching: 2_506,
             next: Some(50),
         },
+    });
+    let mut review_samples = serde_json::json!({
+        "machine_kind_proposals": MachineKindProposalsView {
+            items: vec![
+                KindProposalView {
+                    machine: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 3 },
+                    now: Some("tank".into()),
+                    best: Some(KindScoreView { kind: "pump".into(), percent: 92, reasons: vec!["LINE-A-program.xml types it PumpCtrl (PUMPS, line 7)".into(), "it has flow and pressure".into()] }),
+                    runner_up: Some(KindScoreView { kind: "tank".into(), percent: 31, reasons: vec!["it has no level a tank must have".into()] }),
+                    won_by: Some("documents".into()),
+                    overruled: vec!["site rule \"P is a tank here\" (confirmed on this site)".into()],
+                    would_decide: None,
+                },
+                KindProposalView {
+                    machine: PlantNode { id: name("n7"), label: "M-8".into(), level: Some("equipment".into()), class: None, children: 0, measures: 1 },
+                    now: None,
+                    best: None,
+                    runner_up: Some(KindScoreView { kind: "drive".into(), percent: 26, reasons: vec!["it has frequency".into()] }),
+                    won_by: None,
+                    overruled: vec![],
+                    would_decide: Some("drive or agitator: a speed signal would decide it".into()),
+                },
+            ],
+            total: 1,
+            undecided: 1,
+            rules: vec![KindRuleProposalView { contains: "TAC".into(), kind: "drive".into(), from: vec!["TAC1".into(), "TAC2".into()] }],
+            view: digest(),
+            digest: digest(),
+        },
+        "kind_rule_confirm": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("kinds.rule.confirm.TAC"), digest: digest() }, edit: None, relationship: None, register: None },
+        "kind_decline": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("kinds.decline.n1"), digest: digest() }, edit: None, relationship: None, register: None },
         "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None, register: None },
         "learning": LearningView { view: digest(), packs: vec![
             LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { display: None, input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
@@ -711,6 +750,34 @@ fn samples() -> serde_json::Value {
         ],
     });
     // Ask's setup and uploads, beside the rest (one json! call has a recursion limit).
+    let languages = serde_json::json!({
+        "language_packs_query": LookQuery::LanguagePacks {},
+        "language_packs": LanguagePacksView { packs: vec![LanguagePackSummary {
+            language: "de".into(), outputs: vec![], coverage: vec![LanguageGroupCoverage {
+                group: LanguageTermGroup::EquipmentClass, total: 3, accepted: 0, proposed: 2
+            }]
+        }] },
+        "language_terms_query": LookQuery::LanguageTerms(LanguageTermsQuery {
+            language: "de".into(), state: LanguageReviewFilter::ToReview, group: Some(LanguageTermGroup::EquipmentClass),
+            search: Some("zentrifugalpumpe".into()), after: None, limit: NonZeroUsize::MIN,
+        }),
+        "language_terms": {
+            "items": [LanguageReviewRow::from_pack(20u32.try_into().unwrap(), LanguageTermGroup::EquipmentClass,
+                "centrifugal-pump".into(), serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap().wording)],
+            "next": null
+        },
+        "language_term_query": LookQuery::LanguageTerm { language: "de".into(), id: 20u32.try_into().unwrap() },
+        "language_term": serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap(),
+    });
+    samples
+        .as_object_mut()
+        .unwrap()
+        .extend(languages.as_object().unwrap().clone());
+    samples
+        .as_object_mut()
+        .unwrap()
+        .append(review_samples.as_object_mut().unwrap());
+
     samples["ask_setup"] = serde_json::json!(AskSetupView {
         view: digest(),
         provider: AskProvider::Off,

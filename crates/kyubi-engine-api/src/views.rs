@@ -1003,6 +1003,17 @@ pub enum MappingEdit {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         evidence: String,
     },
+    /// Set one machine's kind: every tag of the machine gets it, confirmed, and it reaches every
+    /// output (a SQL output's view per kind).
+    SetKind {
+        /// The machine (a model node).
+        machine: Name,
+        /// The kind, one the packs define.
+        kind: String,
+        /// Evidence kind, from the view's list; empty when the view lists none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        evidence: String,
+    },
     /// Answer Yes for every tag of one machine whose proposal is sure.
     ConfirmSure {
         /// The machine, as the view names it.
@@ -3488,6 +3499,70 @@ pub struct DrawingMatchView {
     pub unresolved: Vec<Option<String>>,
 }
 
+/// The kinds Kyubi proposes for machines from their evidence, waiting for a person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineKindProposalsView {
+    /// The proposals and the machines nothing decides yet, at most the page.
+    pub items: Vec<KindProposalView>,
+    /// Machines with a proposed kind (shown or not).
+    pub total: u64,
+    /// Machines nothing decides yet (shown or not).
+    pub undecided: u64,
+    /// Site rules proposed from confirmed kinds, waiting for a person.
+    #[serde(default)]
+    pub rules: Vec<KindRuleProposalView>,
+    /// The mapping view a kind is set on (`MappingEdit::SetKind`).
+    pub view: Digest,
+    /// What a decline or a rule decision is decided on (`kinds.decline.<machine>`,
+    /// `kinds.rule.confirm.<code>`, `kinds.rule.decline.<code>`).
+    pub digest: Digest,
+}
+
+/// A site rule Kyubi proposes from confirmed kinds: names starting `contains` are `kind` here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindRuleProposalView {
+    /// The letter code.
+    pub contains: String,
+    /// The kind.
+    pub kind: String,
+    /// The machines it comes from (their kinds were confirmed).
+    pub from: Vec<String>,
+}
+
+/// One machine's proposed kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindProposalView {
+    /// The machine.
+    pub machine: PlantNode,
+    /// Its kind now, when it has one.
+    pub now: Option<String>,
+    /// The kind proposed; none when nothing decides it.
+    pub best: Option<KindScoreView>,
+    /// The next best kind.
+    pub runner_up: Option<KindScoreView>,
+    /// The evidence that decided it: `documents`, `site_rules`, `measures` or `names`.
+    pub won_by: Option<String>,
+    /// What stronger evidence overruled, in plain words.
+    pub overruled: Vec<String>,
+    /// What would decide it, when nothing does.
+    pub would_decide: Option<String>,
+}
+
+/// A kind with how sure and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindScoreView {
+    /// The kind.
+    pub kind: String,
+    /// How sure, in percent.
+    pub percent: u8,
+    /// Why, strongest evidence first.
+    pub reasons: Vec<String>,
+}
+
 /// One kept document as a file a person reads (Model › From drawings › a PLC file): the file and
 /// where it is proposed to be filed, the machines it describes, and a page of its findings with
 /// each copy (a backup twin) folded into the finding it copies.
@@ -4199,4 +4274,58 @@ pub struct TagPatternView {
     pub rows: Page<PatternRow>,
     /// Tags the list holds in all.
     pub listed: u64,
+}
+
+/// A lookup in one exact language; missing wording has no fallback in the review table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageTermView {
+    /// Exact requested tag.
+    pub language: String,
+    /// Permanent concept number.
+    pub id: std::num::NonZeroU32,
+    /// Wording from the selected pack.
+    pub wording: Option<LanguageWording>,
+}
+
+/// Published base wording or an unaccepted translation candidate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageWording {
+    /// Concept namespace.
+    pub group: LanguageTermGroup,
+    /// Label or unit display.
+    pub label: String,
+    /// Additional spellings.
+    pub synonyms: Vec<String>,
+    /// Whether this wording belongs to the declared base language.
+    pub base: bool,
+    /// Attributions carried by the pack.
+    pub provenance: Vec<LanguageEvidence>,
+}
+
+/// The modeled concepts that currently have registered term IDs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LanguageTermGroup {
+    /// Equipment class.
+    EquipmentClass,
+    /// Signal property.
+    SignalProperty,
+    /// Unit of measure.
+    Unit,
+}
+
+/// Evidence for a wording.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageEvidence {
+    /// Source publication.
+    pub source: String,
+    /// Identifier in the publication.
+    pub source_id: String,
+    /// Publication version when supplied.
+    pub version: Option<String>,
+    /// Licence of the source.
+    pub licence: String,
 }
