@@ -5,7 +5,7 @@ log = "log_name"
 sequence = "evidence_position"
 evidence = "evidence"
 [influx]
-reading_tags = { point_id = "point_identity" }
+reading_tags = { point_id = "point_identity", unit = "unit" }
 measurement = "kyubi_readings"
 evidence_measurement = "kyubi_evidence"
 evidence_field = "evidence"

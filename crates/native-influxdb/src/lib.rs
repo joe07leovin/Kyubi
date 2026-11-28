@@ -64,10 +64,10 @@ impl ReadingLayout {
         let mut tags = std::collections::BTreeMap::new();
         let mut columns = Vec::new();
         for line in lines {
-            if let Some(source) = layout.influx.reading_tags.get(&line.part) {
-                let name = line.field.strip_prefix("tag.").ok_or_else(|| {
-                    Error::Detail(format!("{} requires a tag destination", line.part))
-                })?;
+            if let (Some(source), Some(name)) = (
+                layout.influx.reading_tags.get(&line.part),
+                line.field.strip_prefix("tag."),
+            ) {
                 if tags.insert(name.to_owned(), *source).is_some() {
                     return Err(Error::Detail(format!("duplicate reading tag {name}")));
                 }
@@ -281,6 +281,33 @@ mod tests {
                 .unwrap()
                 .contains(",stable_id=point-42 ")
         );
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn the_signed_unit_tag_is_absent_until_the_reading_supplies_it() {
+        use kyubi_adapter_contract::adapter_sink::MappedLine;
+        let log = kyubi_core::testing::sample_log();
+        let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
+        let mut row = kyubi_sql_sink::Row::from_envelope(&log, &envelope).unwrap();
+        let layout = kyubi_sql_sink::layout::Layout::parse(include_str!(
+            "../../kyubi-sql-sink/layouts/default.toml"
+        ))
+        .unwrap();
+        let mapped = ReadingLayout::signed(
+            &layout,
+            &[MappedLine {
+                part: "unit".into(),
+                field: "tag.unit_code".into(),
+            }],
+        )
+        .unwrap();
+        row.readable.unit = None;
+        assert!(!mapped.render(&row).unwrap().contains("unit_code="));
+        row.readable.unit = Some("m/s".into());
+        let body = mapped.render(&row).unwrap();
+        assert!(!body.lines().next().unwrap().contains("unit_code="));
+        assert!(body.lines().nth(1).unwrap().contains(",unit_code=m/s "));
     }
 
     #[tokio::test]
