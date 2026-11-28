@@ -419,3 +419,13 @@ Rechecked the exact fd5d1ee3 mini receipt (2 crates passed). The proof Ask provi
 
 ## COMPLETE main-work/first-live-rule cedf0c30 · queued on the mini
 Merged origin/main and pushed the final proof. In tasks/lanes/first-live-rule.md the live Rules screenshot matches PostgreSQL position 24720, true for counter-high v1 at 1795887419871 ms. Three actual recorded readings passed the version test before a separate synthetic reviewer approved it. The runtime fix binds a row by hierarchy level when the projected kind is empty. The proof used a local model and an isolated PostgreSQL database. Its broad equipment scope had one qualifying instance; the multi-day preview was empty, and the pre-approval test used the saved readings instead. Real plant steps are listed for the owner. Existing queue entry retained. Fresh final-head receipt pending; fd5d1ee3's older green result is not the final gate.
+
+## RESULT main-work/first-live-rule 235ecbd5
+AFFECTED RUN PASSED: base origin/main, 2 crates, head 235ecbd5
+The repaired runtime passed the mini; final proof commit cedf0c30 remains queued. Its own receipt will be reported separately.
+
+## START adapters/grafana-pack
+Checked the pack-only path against current main and the InfluxDB layout requirement in outbox/adapters.md.
+
+## BLOCKED adapters/grafana-pack · output layout unavailable to templates
+The generator exposes process areas, machine kinds and per-signal device, address, engineering unit and range. It does not expose the selected output's signed physical layout. In particular the template cannot resolve a signal to the InfluxDB measurement, time/value field and source/point tag names to query. The SQL equivalent needs the actual table and column mapping. crates/kyubi-role-generate/src/lib.rs::views obtains confirmed model rows; crates/kyubi-generator/src/views.rs::Views carries those and naming schemas, with no output contract. connectors/native-influxdb/renamed-query.toml demonstrates the issue: a valid renamed layout uses site_samples and renamed columns. A datasource reference alone cannot tell a panel those names. Per task 2's stop condition, no Rust, guessed query, or screenshot filed. The needed input is a read-only generator view of the selected signed output layout, with its physical names keyed by semantic role.
