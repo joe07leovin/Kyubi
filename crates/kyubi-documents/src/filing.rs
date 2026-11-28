@@ -213,6 +213,8 @@ fn item_matches<'a>(
         })
         .map(|(id, owner, _)| (id, owner))
         .collect()
+}
+
 /// One thing a document names as its own: a source element with an identifier and a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Item<'a> {
