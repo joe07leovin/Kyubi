@@ -491,3 +491,5 @@ Your rows:
 2. #22 New-site and add-source screens: no hashes or revision codes, no protocol jargon; adapter choice grouped by what the person has (machines, plant systems, business, data) with a symbol, a short name and the protocol quiet; groups and symbols come from each adapter's card. The owner reviews screen by screen: send step 1 (Name and template) captures first and wait for his word before the next.
 3. #14 Answer each drawing item and link: yes / no because / instead / not sure, with your answer control; the server side records through the decision engine as front_door_links.rs does for links (DecideRelationship with because).
 4. #23 Every page asks first-run status and gets 410: ask once.
+
+## 2026-11-28 22:55 CHANGE (Claude, owner): #16 and #24 are Claude's (finishing the drawing-to-SCADA flow). Skip them; start at #22.
