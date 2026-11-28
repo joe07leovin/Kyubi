@@ -190,18 +190,29 @@ fn item_matches<'a>(
                 .filter(|(owner, _)| written_inside(subject, owner))
                 .collect()
         } else {
-            same
+            same.clone()
         };
         if let [(owner, _)] = found.as_slice() {
-            candidates.push((*id, *owner));
+            candidates.push((*id, *owner, !same.is_empty()));
         }
     }
-    let mut taken = std::collections::BTreeMap::<&str, usize>::new();
-    for (_, owner) in &candidates {
-        *taken.entry(owner).or_default() += 1;
+    // One machine, one item: the item of the same name before any whose name only holds it.
+    let mut taken = std::collections::BTreeMap::<&str, [usize; 2]>::new();
+    for (_, owner, same) in &candidates {
+        taken.entry(owner).or_default()[usize::from(*same)] += 1;
     }
-    candidates.retain(|(_, owner)| taken[owner] == 1);
     candidates
+        .into_iter()
+        .filter(|(_, owner, same)| {
+            let [held, named] = taken[owner];
+            if *same {
+                named == 1
+            } else {
+                named == 0 && held == 1
+            }
+        })
+        .map(|(id, owner, _)| (id, owner))
+        .collect()
 }
 
 /// Machine paths explicitly accepted for unique source items in this document version.
@@ -366,13 +377,18 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         // Another source punctuates differently and adds a number between place and machine.
-        let doc = named(&["=HALL3-7PM1", "=HALL3-7PM2", "=YARD-FILTER", "PM1"]);
+        let doc = named(&["=HALL3-7PM1", "=HALL3-7PM2", "=YARD-FILTER"]);
         assert_eq!(
             pairs(&doc, 2),
             [
                 ("i0".to_owned(), "works/hall3/pm1".to_owned()),
                 ("i1".to_owned(), "works/hall3/pm2".to_owned()),
             ]
+        );
+        // An item of the machine's own name is its pair before one whose name only holds it.
+        assert_eq!(
+            pairs(&named(&["=HALL3-7PM1", "PM1"]), 2),
+            [("i1".to_owned(), "works/hall3/pm1".to_owned())]
         );
         // The machine's name alone, with no place, pairs nothing at two parts ...
         assert!(pairs(&named(&["PM1-SPARE"]), 2).is_empty());
