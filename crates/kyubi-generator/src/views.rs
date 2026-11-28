@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 /// Each view and its version.
 pub const VERSIONS: &[(&str, u32)] = &[
     ("site", 1),
+    ("outputs", 1),
     ("display_names", 1),
     ("machines", 1),
     ("process_machines", 1),
@@ -152,6 +153,8 @@ pub struct DrawingPoint {
 /// Every view of one site, as one model position.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Views {
+    /// Physical names by role from the selected output. Absent until its layout is verified.
+    pub outputs: Option<BTreeMap<String, String>>,
     /// Drawing points indexed by the explicitly confirmed machine path.
     #[serde(skip)]
     pub drawing_points: BTreeMap<String, DrawingPoint>,
@@ -233,6 +236,7 @@ impl Views {
             })
             .collect();
         let mut views = Self {
+            outputs: None,
             drawing_points: BTreeMap::new(),
             display_names: BTreeMap::new(),
             representation_folder: None,

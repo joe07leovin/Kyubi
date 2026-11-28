@@ -87,6 +87,9 @@ struct PackFile {
     version: String,
     licence: String,
     description: String,
+    /// Roles required from the selected output layout.
+    #[serde(default)]
+    output_roles: Vec<String>,
     /// View name → the version the pack reads.
     views: BTreeMap<String, u32>,
     #[serde(default, rename = "map")]
@@ -155,6 +158,7 @@ pub struct Pack {
     pub cites: Vec<String>,
     views: BTreeMap<String, u32>,
     maps: Vec<MapSpec>,
+    output_roles: Vec<String>,
     values: BTreeMap<String, toml::Value>,
     grid: Option<diagram::Grid>,
     import: Option<import::Spec>,
@@ -208,6 +212,12 @@ impl Pack {
         }
         if !kyubi_templates::is_identifier(&declared.name, limits.name_chars) {
             return Err(fail!("pack name {:?} is not a plain name", declared.name));
+        }
+        if declared.views.contains_key("outputs") == declared.output_roles.is_empty() {
+            return Err(fail!(
+                "pack {} must declare the outputs view and its required roles together",
+                declared.name
+            ));
         }
         for (view, version) in &declared.views {
             match views::VERSIONS.iter().find(|(name, _)| name == view) {
@@ -323,6 +333,7 @@ impl Pack {
             cites: declared.cites,
             views: declared.views,
             maps: declared.maps,
+            output_roles: declared.output_roles,
             values: declared.values,
             grid: declared.grid,
             import: declared.import,
@@ -336,6 +347,25 @@ impl Pack {
         let mut context = Map::new();
         for view in self.views.keys() {
             context.insert(view.clone(), all.get(view).cloned().unwrap_or(Value::Null));
+        }
+        if self.views.contains_key("outputs") {
+            let names = model.outputs.as_ref().ok_or_else(|| {
+                fail!(
+                    "pack {} needs a selected output with a verified layout",
+                    self.name
+                )
+            })?;
+            let mut roles = Map::new();
+            for role in &self.output_roles {
+                let name = names
+                    .get(role)
+                    .filter(|name| !name.is_empty())
+                    .ok_or_else(|| {
+                        fail!("selected output has no physical name for required role {role}")
+                    })?;
+                roles.insert(role.clone(), Value::String(name.clone()));
+            }
+            context.insert("outputs".into(), Value::Object(roles));
         }
         if self.views.contains_key("process_machines") {
             context.insert(

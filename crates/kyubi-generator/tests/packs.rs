@@ -1206,3 +1206,45 @@ fn fuxa_freshness_follows_each_generated_signal_timestamp() {
         .unwrap();
     assert!(status.success());
 }
+
+#[test]
+fn output_view_requires_and_exposes_only_the_declared_physical_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = write_pack(
+        dir.path(),
+        r#"
+name = "p"
+version = "1"
+licence = "MIT"
+description = "output layout"
+output_roles = ["measurement"]
+[views]
+outputs = 1
+[[file]]
+template = "t.txt"
+out = "names.json"
+"#,
+        &[("t.txt", "{{json outputs}}")],
+    );
+    let pack = Pack::load(&folder, limits()).unwrap();
+    let mut model = demo();
+    assert!(
+        pack.generate(&model, 0, limits())
+            .unwrap_err()
+            .to_string()
+            .contains("verified layout")
+    );
+    let mut names = std::collections::BTreeMap::from([("point".into(), "sensor".into())]);
+    model.outputs = Some(names.clone());
+    assert!(
+        pack.generate(&model, 0, limits())
+            .unwrap_err()
+            .to_string()
+            .contains("required role measurement")
+    );
+    names.insert("measurement".into(), "site_samples".into());
+    model.outputs = Some(names);
+    let (_, files) = pack.generate(&model, 0, limits()).unwrap();
+    let rendered: serde_json::Value = serde_json::from_slice(&files[0].1).unwrap();
+    assert_eq!(rendered, serde_json::json!({"measurement":"site_samples"}));
+}
