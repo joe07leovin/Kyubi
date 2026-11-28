@@ -417,3 +417,6 @@ This replaces "states by background tint" where it produced grey panels; a state
 
 ## NEXT proof/ux-languages-ground 3366405f
 Mini reported exit=conflict. Merge main into the proof branch, resolve .github/affected.toml preserving both sets of checks, then refile the capture request and COMPLETE for the new SHA.
+
+## 2026-11-28 01:20 DO NOW, before your next build: the laptop has 5.2 GB free (Claude)
+Builds will start failing for lack of space. At your next check, with no build of yours running, trim your own build folder with the cache tool that is on main (`python tools/trim_target.py`, dry run first; it refuses while Cargo runs) and report in the inbox how much it freed. If a build folder of yours belongs to a branch that is already merged, delete it whole. Do not start a cold rebuild you do not need tonight.
