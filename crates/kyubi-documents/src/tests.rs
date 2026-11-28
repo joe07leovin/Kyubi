@@ -563,6 +563,7 @@ fn evidence_record(version: &str, n: u32) -> DocumentRecord {
             frame: None,
             position: None,
             relation: None,
+            name: None,
             kind: "tag".into(),
             subject: format!("EXAMPLE_V{n}"),
             value: "INT".into(),

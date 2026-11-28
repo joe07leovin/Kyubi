@@ -26,6 +26,7 @@ fn finding(kind: &str, subject: &str, value: &str, place: &str) -> Finding {
         frame: None,
         position: None,
         relation: None,
+        name: None,
         kind: kind.into(),
         subject: subject.into(),
         value: value.into(),
@@ -187,7 +188,14 @@ fn walk<'a>(
         };
         let place = format!("{local} {id}");
         let first = findings.len();
-        findings.push(finding(kind, tag, &class, &place));
+        let mut said = finding(kind, tag, &class, &place);
+        // The item's own name beside its tag, when the source gives one that is not the tag.
+        said.name = node
+            .attr("ComponentName")
+            .map(str::trim)
+            .filter(|name| !name.is_empty() && *name != tag)
+            .map(str::to_owned);
+        findings.push(said);
         let status = attributes(node, tag, &place, findings);
         geometry(node, tag, id, findings);
         if let Some(on) = tagged.filter(|_| local != "Equipment") {

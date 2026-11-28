@@ -26,6 +26,7 @@ pub fn read(pages: &[Page], settings: &Settings) -> Result<Vec<Finding>, Refused
                 frame: None,
                 position: None,
                 relation: None,
+                name: None,
                 kind: "annotation".into(),
                 subject,
                 value: note.text.clone(),

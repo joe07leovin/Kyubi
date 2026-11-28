@@ -4380,8 +4380,10 @@ pub struct DocumentDrawingView {
 pub struct DrawingNodeView {
     /// The source's identifier for the item.
     pub item: String,
-    /// Its name as the source wrote it.
+    /// What a person reads first: the source's own name for it, else its tag.
     pub name: String,
+    /// Its tag, when the name shown is not the tag.
+    pub tag: Option<String>,
     /// Left.
     pub x: i64,
     /// Top.

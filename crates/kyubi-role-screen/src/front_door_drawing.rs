@@ -102,6 +102,7 @@ impl Ports {
         // first statement about it, of the kind its own word names in the dictionary.
         let mut order: Vec<&str> = Vec::new();
         let mut names: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut own_names: BTreeMap<&str, &str> = BTreeMap::new();
         let mut kinds: BTreeMap<&str, String> = BTreeMap::new();
         for f in &findings {
             let (Some(item), None) = (f.item.as_deref(), f.other_item.as_deref()) else {
@@ -110,6 +111,9 @@ impl Ports {
             if !names.contains_key(item) {
                 order.push(item);
                 names.insert(item, f.subject.as_str());
+            }
+            if let Some(name) = f.name.as_deref() {
+                own_names.entry(item).or_insert(name);
             }
             if let Some(d) = dictionary
                 && !kinds.contains_key(item)
@@ -170,7 +174,15 @@ impl Ports {
                 let kind = kinds.get(node.id).cloned();
                 api::DrawingNodeView {
                     item: node.id.to_owned(),
-                    name: names.get(node.id).copied().unwrap_or(node.id).to_owned(),
+                    name: own_names
+                        .get(node.id)
+                        .or_else(|| names.get(node.id))
+                        .copied()
+                        .unwrap_or(node.id)
+                        .to_owned(),
+                    tag: own_names
+                        .contains_key(node.id)
+                        .then(|| names.get(node.id).copied().unwrap_or(node.id).to_owned()),
                     x: node.x,
                     y: node.y,
                     symbol: symbols.as_ref().and_then(|pack| {

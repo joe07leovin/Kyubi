@@ -591,8 +591,8 @@ fn samples() -> serde_json::Value {
             node_width: 56,
             node_height: 48,
             nodes: vec![
-                DrawingNodeView { item: "EQ-T100".into(), name: "T-100".into(), x: 40, y: 40, kind: Some("tank".into()), symbol: None },
-                DrawingNodeView { item: "EQ-P101".into(), name: "P-101".into(), x: 240, y: 40, kind: None, symbol: None },
+                DrawingNodeView { item: "EQ-T100".into(), name: "Feed tank".into(), tag: Some("T-100".into()), x: 40, y: 40, kind: Some("tank".into()), symbol: None },
+                DrawingNodeView { item: "EQ-P101".into(), name: "P-101".into(), tag: None, x: 240, y: 40, kind: None, symbol: None },
             ],
             ties: vec![DrawingTieView { from: "EQ-T100".into(), to: "EQ-P101".into(), link: "feeds".into(), points: vec![[96, 64], [240, 64]] }],
             left_out: 0,
