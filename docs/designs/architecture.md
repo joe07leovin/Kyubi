@@ -26,6 +26,30 @@ data profiles over generic readers; every list shown is a pack's data, never a c
 code; meaning is a number, words are labels; nothing reaches the plant without a person's
 signed approval; numbers never move.
 
+## The translators ("like the CLR") and the buses
+
+```
+ TRANSLATORS: each language is a two-way profile to the one model; nothing translates pairwise
+   wire languages   kyubi-clr: JSON/text/CSV shapes, binary layouts, line protocol, flags, labels
+                    (HTTP, FINS, IEC 104, plant sources use it; MQTT/Sparkplug moving onto it)
+   output languages output map + generator templates: model -> SQL tables, Influx, Kafka,
+                    SCADA files, dashboards
+   rule language    kyubi-rules-lang: a sentence <-> a rule on the model
+   human languages  label files per language on the numbers (en, pt, de); words in, labels out
+   standards        DEXPI, B2MML, BatchML, QUDT... imported once into numbers (seed ontology)
+
+ BUSES: parts meet only through these, so each part can be swapped
+   engine bus       kyubi-engine ("like a universal serial bus"): an engine says which logs it
+                    reads and which record kinds it seals; engines never call each other.
+                    On it today: rules, formula (maths), health guard; documents as a read side.
+   sealed log       the record stream every engine and output reads; the single order of truth
+   site broker      kyubi-broker: Kyubi's own MQTT broker (first slice: writer lease, witness)
+   sealed link      box <-> box and box <-> Nexo, signed and encrypted
+   parked           NATS between boxes (after the pilot)
+```
+Gaps: learning, decisions and the context hub are called directly, not engines on the bus yet;
+only three engines are. Decision and drawing engines are pure libraries (no bus needed).
+
 ## The parts, with their crates (132 on main)
 
 | Part | What it does | Crates |
