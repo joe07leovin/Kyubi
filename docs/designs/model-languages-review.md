@@ -2,7 +2,7 @@
 
 Both versions open the same Portuguese maintenance-display pack with five terms to review and two previously accepted terms. The seven numeric IDs are illustrative. Pick the layout that makes it easiest to see coverage, find a disputed term and understand the evidence before accepting it.
 
-The revised pilot HTML is ready. The four pilot thumbnails below show the previous revision while the mini renders the replacement set. [Proposed type scale](https://github.com/joe07leovin/Kyubi/blob/51292afd/docs/designs/design-system-additions.md)
+The four pilot thumbnails show the accepted layout at 43b115ec, captured by passing mini proof 677bb9c5. The linked HTML also includes the subsequent light-ground and toolbar polish; its comparison captures are queued separately. [Proposed type scale](https://github.com/joe07leovin/Kyubi/blob/51292afd/docs/designs/design-system-additions.md)
 
 | View | [A · Current design](model-languages.html) | [B · Revised hierarchy pilot](model-languages-pilot.html) |
 |---|---|---|
