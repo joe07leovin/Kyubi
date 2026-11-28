@@ -69,6 +69,10 @@ pub struct Settings {
     /// Room kept under a thing for its name; a routed tie never runs there.
     #[serde(default)]
     pub label: i64,
+    /// How wide a name may be, centred under its thing. Where it is wider than the thing, a
+    /// routed tie keeps clear of it.
+    #[serde(default)]
+    pub label_width: i64,
     /// The longer side of a source's sheet, in these units; needed only where a source placed
     /// something.
     pub span: Option<i64>,
