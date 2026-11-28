@@ -1385,7 +1385,7 @@ fn renamed_readings_roles() -> std::collections::BTreeMap<String, String> {
         ("bucket", "evidence"),
         ("measurement", "site_samples"),
         ("time", "_time"),
-        ("field_point", "sensor"),
+        ("point", "sensor"),
         ("field_value", "reading"),
         ("tag_evidence_log", "journal"),
         ("tag_evidence_position", "ordinal"),
@@ -1422,6 +1422,39 @@ fn grafana_dashboards_use_the_selected_names_and_model_ranges() {
                     .iter()
                     .any(|p| p["id"] == "max" && p["value"] == 300.0)
             );
+        }
+    }
+}
+
+#[test]
+fn grafana_queries_disambiguate_the_same_address_on_two_devices() {
+    let mut model = demo();
+    let mut roles = renamed_readings_roles();
+    roles.insert("source".into(), "source_station".into());
+    model.outputs = Some(roles);
+    for machine in &mut model.machines {
+        for signal in &mut machine.signals {
+            signal.address = "counter".into();
+            signal.device.clone_from(&machine.xid);
+        }
+    }
+    let (_, files) = pack("grafana-readings")
+        .generate(&model, 1, limits())
+        .unwrap();
+    for (_, bytes) in files {
+        let file: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        for target in file["panels"][0]["targets"].as_array().unwrap() {
+            let signal = model
+                .machines
+                .iter()
+                .flat_map(|m| &m.signals)
+                .find(|s| target["refId"] == s.xid)
+                .unwrap();
+            let query = target["query"].as_str().unwrap();
+            assert!(query.contains(&format!(
+                r#"r["sensor"] == "counter" and r["source_station"] == "{}""#,
+                signal.device
+            )));
         }
     }
 }

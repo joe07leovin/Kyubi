@@ -284,7 +284,7 @@ fn write_selected_set(
     let (pack, limits) = load(folder, pack)?;
     let mut model = views(config)?;
     if let Some(output) = output {
-        model.outputs = Some(output_layout::roles(config, output)?);
+        model.outputs = Some(output_layout::roles(config, output, &model.signals)?);
     }
     // Read from the confirmed files, not at a log position: 0 until the engine reads the model
     // on the bus (generator-engine step 5), where the set is sealed with its position.

@@ -6,7 +6,11 @@ use kyubi_collector::output_contracts;
 use kyubi_sql_sink::{layout::Layout, mapped};
 use std::{collections::BTreeMap, path::Path};
 
-pub(super) fn roles(config: &Path, output: &str) -> Result<BTreeMap<String, String>> {
+pub(super) fn roles(
+    config: &Path,
+    output: &str,
+    signals: &[kyubi_generator::views::Signal],
+) -> Result<BTreeMap<String, String>> {
     let mut installed = kyubi_collector::workspace::load(config)?.installed;
     installed
         .connections
@@ -56,6 +60,27 @@ pub(super) fn roles(config: &Path, output: &str) -> Result<BTreeMap<String, Stri
     match schema.style.as_str() {
         "series" => {
             let mut roles = mapped::apply(&layout, &lines)?.influx_roles()?;
+            // After a pivot both tags and fields are addressable as columns.
+            for (role, tag, field) in [
+                ("point", "tag_point", "field_point"),
+                ("source", "tag_device", "field_device"),
+            ] {
+                if let Some(name) = roles.get(tag).or_else(|| roles.get(field)).cloned() {
+                    roles.insert(role.into(), name);
+                }
+            }
+            if !roles.contains_key("source") {
+                let mut devices = BTreeMap::new();
+                for signal in signals {
+                    if let Some(previous) = devices.insert(&signal.address, &signal.device) {
+                        ensure!(
+                            previous == &signal.device,
+                            "output {output} has no source column to distinguish devices sharing address {}",
+                            signal.address
+                        );
+                    }
+                }
+            }
             let bucket = setup
                 .values
                 .get("bucket")

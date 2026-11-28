@@ -90,6 +90,8 @@ struct PackFile {
     /// Roles required from the selected output layout.
     #[serde(default)]
     output_roles: Vec<String>,
+    #[serde(default)]
+    optional_output_roles: Vec<String>,
     /// View name → the version the pack reads.
     views: BTreeMap<String, u32>,
     #[serde(default, rename = "map")]
@@ -159,6 +161,7 @@ pub struct Pack {
     views: BTreeMap<String, u32>,
     maps: Vec<MapSpec>,
     output_roles: Vec<String>,
+    optional_output_roles: Vec<String>,
     values: BTreeMap<String, toml::Value>,
     grid: Option<diagram::Grid>,
     import: Option<import::Spec>,
@@ -218,6 +221,9 @@ impl Pack {
                 "pack {} must declare the outputs view and its required roles together",
                 declared.name
             ));
+        }
+        if !declared.optional_output_roles.is_empty() && !declared.views.contains_key("outputs") {
+            return Err(fail!("optional output roles require the outputs view"));
         }
         for (view, version) in &declared.views {
             match views::VERSIONS.iter().find(|(name, _)| name == view) {
@@ -334,6 +340,7 @@ impl Pack {
             views: declared.views,
             maps: declared.maps,
             output_roles: declared.output_roles,
+            optional_output_roles: declared.optional_output_roles,
             values: declared.values,
             grid: declared.grid,
             import: declared.import,
@@ -364,6 +371,11 @@ impl Pack {
                         fail!("selected output has no physical name for required role {role}")
                     })?;
                 roles.insert(role.clone(), Value::String(name.clone()));
+            }
+            for role in &self.optional_output_roles {
+                if let Some(name) = names.get(role).filter(|name| !name.is_empty()) {
+                    roles.insert(role.clone(), Value::String(name.clone()));
+                }
             }
             context.insert("outputs".into(), Value::Object(roles));
         }
