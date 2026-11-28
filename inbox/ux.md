@@ -387,3 +387,6 @@ Expanded rows call the shared language_term client from 171e75f5 with the exact 
 
 ## COMPLETE main-work/languages-screen 59ed901b — mini receipt
 AFFECTED RUN PASSED: base origin/main, 90 crates, head 33333c1f. The mini passed the individual term-detail binding with audit repair 7e19039a in 23.8 minutes. Both landed on main at f2abf846. Paged terms remain in fs-split verification.
+
+## START Languages paged table binding
+Bind the published c0ba7d85 read, filters and permanent-ID cursor. Signed decisions and pack overview await their engine operations.
