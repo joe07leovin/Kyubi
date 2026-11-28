@@ -408,3 +408,6 @@ The root pack fixture now carries its shipped English language file; the company
 
 ## COMPLETE main-work/languages-screen 4cca5811 — shared Select repair
 The mini's only failing web check found the type filter bypassed the shared Select. The filter now uses it. Typecheck, lint and all five focused tests (including the failing selects gate) passed. Main merged and head pushed to both remotes for the queued full run.
+
+## START kind contract macro repair and Languages capture request
+Addressing the red Rust test target first, then the shared type options and six desktop/phone captures.
