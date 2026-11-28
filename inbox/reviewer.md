@@ -745,3 +745,7 @@ The output-contract edit test observed example-db@1 after review/apply instead o
 First failing setup test reached the ContractLines restoration step. Expected example-db@3, observed example-db@2. Branch changes the edit path; NEXT sent to adapters. Queue retained.
 ## COMPLETE toolbar receipts superseded
 d48153dc, 2d9711ba and 2e250f2a passed. The current head 92edebe6 includes another alignment correction and is mirrored. Await its own result and capture review.
+
+## START reconcile final Languages toolbar receipt
+## COMPLETE main-work/languages-toolbar 5e8cafef merged by Claude at 9ea9dc9a
+Verified the exact tested SHA is the merge parent and its mini log shows 78 browser cases passed. No manifest changes. Earlier 92edebe6 pass was superseded. Claude recorded the layout review in outbox/ux.md. Queue already cleared.
