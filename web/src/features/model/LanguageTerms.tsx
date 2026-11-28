@@ -36,7 +36,7 @@ export function LanguageTerms({ language, rows, busy, onReviewGroup }: {
   readonly language: string;
   readonly rows: readonly TermRow[];
   readonly busy: boolean;
-  readonly onReviewGroup: (ids: readonly number[]) => void;
+  readonly onReviewGroup?: (ids: readonly number[]) => void;
 }) {
   const t = en.languages;
   const [open, setOpen] = useState<{ language: string; id: number } | null>(null);
@@ -49,7 +49,7 @@ export function LanguageTerms({ language, rows, busy, onReviewGroup }: {
       title: (label, items) => <strong>{label} {en.count(items.length)}</strong>,
       actions: (_label, items) => {
         const group = items[0]?.group;
-        if (group !== 'sure' && group !== 'likely') { return null; }
+        if (onReviewGroup === undefined || (group !== 'sure' && group !== 'likely')) { return null; }
         return <Button className={group === 'sure' ? 'btn' : 'btn-2'} data-primary={group === 'sure' || undefined} busy={busy}
           onClick={() => { onReviewGroup(items.map((row) => row.id)); }}>
           {t.reviewGroup(items.length, group)}
@@ -60,6 +60,6 @@ export function LanguageTerms({ language, rows, busy, onReviewGroup }: {
       { key: 'term', header: t.columns.term, cell: (row) => <><button type="button" className="linkish" aria-expanded={expanded(row.id)} onClick={() => { setOpen(expanded(row.id) ? null : { language, id: row.id }); }}>{row.term}</button><small className="language-term-id">{t.termId(row.kind, row.id)}</small></> },
       { key: 'wording', header: t.columns.wording, cell: (row) => row.wording },
       { key: 'evidence', header: t.columns.evidence, cell: (row) => row.evidence },
-      { key: 'actions', header: t.columns.actions, align: 'end', cell: (row) => row.actions },
+      ...(rows.some((row) => row.actions != null) ? [{ key: 'actions', header: t.columns.actions, align: 'end' as const, cell: (row: TermRow) => row.actions }] : []),
     ]} />;
 }

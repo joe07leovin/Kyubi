@@ -15,7 +15,7 @@ import type {
   AskProvider,
   AskSetupView,
   PackagesView,
-  LanguageTermView,
+  LanguageTermsQuery, LanguageTermsPage, LanguageTermView,
   OutputContractsView,
   SourceContractsView,
   SourceCameInView,
@@ -416,6 +416,9 @@ export class Client {
    * delivering code for the newest readings, nothing sent; asked on request, never polled. */
   outputPreview(output: string, lines: readonly PreviewLine[], signal: AbortSignal | null = null): Promise<OutputPreviewView> {
     return this.look({ operation: 'output_preview', output, lines }, d.outputPreviewView, signal);
+  }
+  languageTerms(query: LanguageTermsQuery, signal: AbortSignal | null = null): Promise<LanguageTermsPage> {
+    return this.look({ operation: 'language_terms', ...query }, d.languageTermsPage, signal);
   }
   languageTerm(language: string, id: number, signal: AbortSignal | null = null): Promise<LanguageTermView> {
     return this.look({ operation: 'language_term', language, id }, d.languageTermView, signal);
