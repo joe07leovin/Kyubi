@@ -2,7 +2,7 @@
 # editable in the set-up form. Reviewed by a plant engineer before it ships.
 id = "utilities-energy"
 label = "Utilities and energy"
-description = "Compressed air, boilers, chillers and meters: energy per machine and per area."
+description = "Air, boilers, chillers and meters"
 schema = "isa95"
 naming = "industrial"
 ontology = "ONT-001"

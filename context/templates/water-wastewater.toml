@@ -2,7 +2,7 @@
 # editable in the set-up form. Reviewed by a plant engineer before it ships.
 id = "water-wastewater"
 label = "Water and wastewater"
-description = "ISA-95 with the process pack: pumping stations, mains, tanks and drives."
+description = "Pumping stations, tanks and drives"
 schema = "isa95"
 naming = "industrial"
 ontology = "ONT-001"

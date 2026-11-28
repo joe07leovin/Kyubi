@@ -172,6 +172,14 @@ export class Client {
   // Every look takes the signal of the screen that asked, so a screen that gives up on a slow
   // answer (or closes) cancels the call instead of leaving it open.
 
+  inviteSite(site: string): Promise<string> {
+    return this.call('/v1/link/admin', { operation: 'invite', site }, (reply) => {
+      if (typeof reply === 'object' && reply !== null && 'outcome' in reply && reply.outcome === 'invitation'
+        && 'code' in reply && typeof reply.code === 'string') { return reply.code; }
+      throw new Unreachable();
+    });
+  }
+
   status(signal: AbortSignal | null = null): Promise<RuntimeView> {
     return this.look({ operation: 'status' }, d.runtimeView, signal);
   }

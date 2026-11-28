@@ -61,12 +61,13 @@ export function SignStep({ view, reload, back, onChange }: {
   );
   return (
     <div className="step-form">
+      <details><summary>{t.setupDetails}</summary>
       <DetailList rows={[
         { label: t.savedRevision, value: <Truncate mono text={view.view} /> },
         { label: t.activeRevision, value: view.active === undefined || view.active === null
           ? covers ? t.noPriorConnection : t.priorUnavailable : <Truncate mono text={view.active.revision} /> },
       ]} />
-      <div className="rv">
+      </details><div className="rv">
         {group(t.group.site, 'name', by('name'), [
           { label: r.name, value: <Truncate text={draft.site_name ?? t.next(t.missing.name)} /> },
           { label: r.box, value: choices.kind !== 'ready' || choices.data.collector === null ? null : <span className="mono">{choices.data.collector}</span> },

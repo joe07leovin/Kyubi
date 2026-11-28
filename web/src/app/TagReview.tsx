@@ -1,25 +1,25 @@
 // Site Tags places a reviewed selection in one mapping change and keeps the batch for undo.
-import { MappingRefusal } from '../../app/ConfirmationEvidence';
+import { MappingRefusal } from './ConfirmationEvidence';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import type { NamePattern, PatternColumn, PatternRow, TagPatternView, TagRef, TagShow } from '../../api/types';
-import { queryKeys } from '../../api/queryKeys';
-import { operation, useEngineChange, type Outcome } from '../../app/change';
-import { useEngine, usePages, usePoll, type Pages } from '../../app/engine';
-import { Show } from '../../app/Polled';
-import { useUrlState } from '../../app/url';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { EmptyState } from '../../components/EmptyState';
-import { tone } from '../../components/State';
-import { CursorControls } from '../../components/CursorControls';
-import { Truncate } from '../../components/Truncate';
-import { Select } from '../../components/Select';
-import { Table } from '../../components/Table';
-import { TextField } from '../../components/TextField';
-import { ViewTabs } from '../../components/ViewTabs';
-import { after, within } from '../../lib/timers';
-import { tagDigest } from '../../lib/tagDigest';
-import { en } from '../../strings/en';
+import type { NamePattern, PatternColumn, PatternRow, TagPatternView, TagRef, TagShow } from '../api/types';
+import { queryKeys } from '../api/queryKeys';
+import { operation, useEngineChange, type Outcome } from './change';
+import { useEngine, usePages, usePoll, type Pages } from './engine';
+import { Show } from './Polled';
+import { useUrlState } from './url';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EmptyState } from '../components/EmptyState';
+import { tone } from '../components/State';
+import { CursorControls } from '../components/CursorControls';
+import { Truncate } from '../components/Truncate';
+import { Select } from '../components/Select';
+import { Table } from '../components/Table';
+import { TextField } from '../components/TextField';
+import { ViewTabs } from '../components/ViewTabs';
+import { after, within } from '../lib/timers';
+import { tagDigest } from '../lib/tagDigest';
+import { en } from '../strings/en';
 
 const t = en.tags;
 /** Typing a meaning settles this long before the engine reads the pattern again. */

@@ -2,7 +2,7 @@
 # editable in the set-up form. Reviewed by a plant engineer before it ships.
 id = "packaging-line"
 label = "Packaging line"
-description = "PackML: fillers, cappers and labellers with states, counts and OEE."
+description = "Fillers, cappers and labellers"
 schema = "isa95-isa88"
 naming = "industrial"
 ontology = "ONT-001"

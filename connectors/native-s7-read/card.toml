@@ -3,7 +3,7 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "Siemens PLC"
 icon = ["M2.5 3.5h11v9h-11z", "M5 6.5h6", "M5 9.5h4"]
-tags = ["Plant", "Poll", "Siemens"]
+tags = ["Machines", "Plant", "Poll", "Siemens"]
 # One line for the first run's "Choose what to connect".
 description = "Reads Siemens S7 PLCs over S7comm: DBs, markers, I/O."
 

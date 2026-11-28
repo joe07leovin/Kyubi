@@ -131,7 +131,7 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                 <p className="help">{t.noPackages(direction)}</p>
               ) : (
                 <Catalogue
-                  id={`adapters-${direction}`}
+                  grouped id={`adapters-${direction}`}
                   label={t.adapters(direction, items.length)}
                   size={settings.page_items}
                   selected={null}

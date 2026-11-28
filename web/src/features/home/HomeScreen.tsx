@@ -34,7 +34,7 @@ export function HomeScreen() {
     const output = o.outputs.find((output) => `output:${output.id}` === selected);
     const affected = output === undefined ? [...stopped.map((source) => en.r3.affected(source.source, source.cause ?? en.sources.state[source.state])), ...o.outputs.filter((item) => outputNode(item) === 'stopped').map((item) => en.r3.affected(item.id, item.cause ?? r.stopped))] : [en.list([output.id, output.cause ?? (outputNode(output) === 'testing' ? r.testing : output.state ?? r.notSetup)])];
     return <>
-      <ScreenHeader title={r.allSites} sub={r.siteSummary(view.sources.length + view.not_shown, faults, warningCount)} actions={<a className="btn-2" href="#/setup">{en.setup.newSite}</a>} />
+      <ScreenHeader title={r.allSites} sub={r.siteSummary(view.sources.length + view.not_shown, faults, warningCount)} actions={<a className="btn-2" href="#/setup?start=site">{en.setup.newSite}</a>} />
       <ListDetail variant="overview" list={<>
         <Panel title={h.map} actions={<p className="help">{en.r3.pickSite}</p>}><div className="panel-body"><FlowMap columns={flow.columns} links={flow.links} selected={selected || `site:${o.site?.id ?? o.collector}`} onSelect={setSelected}></FlowMap></div></Panel>
         <Panel title={r.sites}><Table caption={r.sites} rows={[view]} rowKey={() => o.site?.id ?? o.collector} columns={[

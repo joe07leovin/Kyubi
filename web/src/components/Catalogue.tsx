@@ -48,7 +48,7 @@ export interface CatalogueAction {
   readonly open?: { readonly id: string; readonly panel: ReactNode } | null | undefined;
 }
 
-export function Catalogue({ id, label, items, size, selected, chosen, onPick, detail, action, below, last, grid = false }: {
+export function Catalogue({ id, label, items, size, selected, chosen, onPick, detail, action, below, last, grid = false, grouped = false }: {
   /** Unique per screen: names the search field and the list. */
   readonly id: string;
   readonly label: string;
@@ -71,6 +71,7 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
   /** Picked from a grid of cards, as adapters are added (owner 2026-11-23: schemas too); the
    * recommended one carries its tag instead of a separate suggestion. */
   readonly grid?: boolean;
+  readonly grouped?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
@@ -102,7 +103,7 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
                 onPick={onPick}
               />
             ) : (
-              <ActionRows label={t.suggested} items={suggested} size={SUGGESTED} action={action} />
+              <ActionRows label={t.suggested} items={suggested} size={SUGGESTED} action={action} details={grouped} />
             )}
           </section>
         )}
@@ -118,7 +119,11 @@ export function Catalogue({ id, label, items, size, selected, chosen, onPick, de
           : action === undefined
             ? (grid ? <PickGrid label={label} items={shown} selected={selected} onPick={onPick} last={last} />
               : <Rows id={id} label={label} items={shown} size={size} selected={selected} chosen={chosen} onPick={onPick} />)
-            : <ActionRows label={label} items={shown} size={size} action={action} />}
+            : grouped ? counts.map(([name]) => {
+              const members = shown.filter((item) => item.category === name);
+              return members.length > 0 ? <section aria-label={name} key={name}><h3 className="caption">{name}</h3>
+                <ActionRows label={name} items={members} size={size} action={action} details /></section> : null;
+            }) : <ActionRows label={label} items={shown} size={size} action={action} />}
         {below}
       </div>
       {/* The details appear once one is picked; until then the list has the full width. */}
@@ -237,11 +242,12 @@ function Tags({ words }: { readonly words?: readonly string[] | undefined }) {
 /** Cards with their own action (Add): a grid (owner 2026-11-22: as in v27), icon, title, one
  * line, category tags and the action; one window of `size` cards at a time, each card's button
  * reached with Tab, the window moved with the links below. */
-function ActionRows({ label, items, size, action }: {
+function ActionRows({ label, items, size, action, details = false }: {
   readonly label: string;
   readonly items: readonly CatalogueItem[];
   readonly size: number;
   readonly action: CatalogueAction;
+  readonly details?: boolean;
 }) {
   const rows = Math.max(1, size);
   const [first, setFirst] = useState(0);
@@ -257,9 +263,9 @@ function ActionRows({ label, items, size, action }: {
         {items.slice(start, end).flatMap((item) => [
           <li key={item.id} className="pkg pkg-act">
             <span className="pkg-icon"><AdapterIcon paths={item.icon} /></span>
-            <span className="pkg-top"><span className="pkg-title"><Truncate text={item.title} /></span>{item.badge === undefined || item.badge === '' ? null : <small>{item.badge}</small>}</span>
+            <span className="pkg-top"><span className="pkg-title"><Truncate text={item.title} /></span>{details || !item.badge ? null : <small>{item.badge}</small>}</span>
             <span className="pkg-text" title={item.line}>{/\s/u.test(item.line.trim()) ? item.line : <Truncate text={item.line} />}</span>
-            <Tags words={item.words} />
+            {details ? <details><summary>{en.setup.setupDetails}</summary><small>{item.badge}</small><Tags words={item.words} /></details> : <Tags words={item.words} />}
             <Button className="btn-2" busy={action.busy === true && action.running === item.id} disabled={action.busy === true} aria-expanded={action.open?.id === item.id} aria-label={`${action.label(item)} ${item.title}`} onClick={() => { action.run(item.id); }}>{action.label(item)}</Button>
           </li>,
           action.open?.id === item.id ? <li key={`${item.id}-open`} className="pkg-open">{action.open.panel}</li> : null,

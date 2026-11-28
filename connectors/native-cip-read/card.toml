@@ -3,7 +3,7 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "Rockwell PLC"
 icon = ["M2.5 3.5h11v9h-11z", "M5 6.5h6", "M5 9.5h2"]
-tags = ["Plant", "Poll", "Rockwell"]
+tags = ["Machines", "Plant", "Poll", "Rockwell"]
 # One line for the first run's "Choose what to connect".
 description = "Reads Rockwell Logix tags by name over EtherNet/IP."
 

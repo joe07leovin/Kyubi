@@ -3,7 +3,7 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "MQTT and Sparkplug B"
 icon = ["M8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3z", "M3 3.5l3.8 3.4", "M13 3.5l-3.8 3.4", "M8 9.5v4"]
-tags = ["Plant", "Push", "MQTT"]
+tags = ["Plant systems", "Plant", "Push", "MQTT"]
 # One line for the first run's "Choose what to connect".
 description = "Listens to a broker for readings; never publishes."
 # Suggested on a box with screens and on central boxes (data, never code).

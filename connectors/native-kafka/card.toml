@@ -3,7 +3,7 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "Kafka"
 icon = ["M2 4h12", "M2 8h12", "M2 12h12", "M5 2.5v3", "M9 6.5v3", "M12 10.5v3"]
-tags = ["Output", "Kafka"]
+tags = ["Databases and streams", "Output", "Kafka"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi publishes readings to Kafka."
 
