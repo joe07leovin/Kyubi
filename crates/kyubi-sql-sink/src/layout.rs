@@ -4,7 +4,7 @@ use crate::{Error, Row};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Field {
     /// The site's signed name; the box's site id when no name was signed.
@@ -264,6 +264,53 @@ impl Layout {
         crate::table(&name).map_err(|_| invalid("invalid readable table"))?;
         Ok(name)
     }
+    /// Query roles for the effective SQL layout, after applying the signed contract.
+    pub fn sql_roles(&self, evidence_table: &str) -> Result<BTreeMap<String, String>, Error> {
+        let mut roles = self.column_roles(false)?;
+        roles.insert("table".into(), self.table(evidence_table)?);
+        Ok(roles)
+    }
+
+    /// Query roles for the effective line protocol layout. Tags are queryable before
+    /// pivoting, whereas fields become columns after a pivot. Preserve that distinction.
+    pub fn influx_roles(&self) -> Result<BTreeMap<String, String>, Error> {
+        self.validate_influx()?;
+        let mut roles = self.column_roles(true)?;
+        roles.insert("measurement".into(), self.influx.measurement.clone());
+        roles.insert("time".into(), "_time".into());
+        Ok(roles)
+    }
+
+    fn column_roles(&self, influx: bool) -> Result<BTreeMap<String, String>, Error> {
+        let mut roles = BTreeMap::new();
+        let mut ambiguous = BTreeSet::new();
+        for c in &self.column {
+            // Point-specific projections and lookup values cannot stand for a raw field
+            // across all readings.
+            if c.point.is_some() || c.lookup.is_some() {
+                continue;
+            }
+            let role = serde_json::to_value(c.field).map_err(crate::failure)?;
+            let role = role.as_str().ok_or_else(|| invalid("invalid field role"))?;
+            let (prefix, name) = if influx {
+                (
+                    if c.tag { "tag" } else { "field" },
+                    c.influx_name.as_ref().unwrap_or(&c.name),
+                )
+            } else {
+                ("column", &c.name)
+            };
+            let key = format!("{prefix}_{role}");
+            if roles.insert(key.clone(), name.clone()).is_some() {
+                ambiguous.insert(key);
+            }
+        }
+        for key in ambiguous {
+            roles.remove(&key);
+        }
+        Ok(roles)
+    }
+
     pub fn names(&self) -> String {
         self.column
             .iter()
@@ -673,6 +720,31 @@ mod tests {
                 .contains("at_utc TIMESTAMP(3)")
         );
     }
+    #[test]
+    fn query_roles_follow_the_renamed_layout_and_signed_column_rename() {
+        use kyubi_adapter_contract::adapter_sink::MappedLine;
+        let layout = Layout::parse(RENAMED).unwrap();
+        let roles = layout.influx_roles().unwrap();
+        assert_eq!(roles["measurement"], "site_samples");
+        assert_eq!(roles["field_point"], "sensor");
+        assert_eq!(roles["field_value"], "reading");
+        assert_eq!(roles["tag_evidence_log"], "journal");
+        assert!(!roles.contains_key("tag_point"));
+        assert!(!roles.contains_key("tag_device"));
+        let roles = layout.sql_roles("evidence").unwrap();
+        assert_eq!(roles["table"], "site_samples");
+        assert_eq!(roles["column_source_time"], "at_utc");
+        let mapped = crate::mapped::apply(
+            &layout,
+            &[MappedLine {
+                part: "signal".into(),
+                field: "reading.transducer".into(),
+            }],
+        )
+        .unwrap();
+        assert_eq!(mapped.influx_roles().unwrap()["field_point"], "transducer");
+    }
+
     #[test]
     fn missing_references_duplicate_names_and_unknown_fields_have_causes() {
         for text in [
