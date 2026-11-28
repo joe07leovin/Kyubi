@@ -1654,3 +1654,6 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
   .documents-top h2 { flex: 1 1 100%; }
   .documents-top .documents-search { flex: 1 1 100%; }
 }
+/* The add button stays on the tool line; what happened to an upload is said on its own line. */
+.documents-top .upload { display: contents; }
+.documents-top .upload .help { flex: 1 1 100%; margin: 0; }

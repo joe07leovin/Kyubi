@@ -20,6 +20,29 @@ import { DocumentItems } from './DocumentItems';
 import { ProgramFile } from './ProgramFile';
 
 const t = en.documents;
+const MATCH = 'item-machine:';
+
+/** A proposed pair of a document item and a plant machine, as the two names a person reads. */
+function matches(proposed: readonly string[]): readonly (readonly [string, string])[] {
+  return proposed.flatMap((link) => {
+    if (!link.startsWith(MATCH)) { return []; }
+    try {
+      const read: unknown = JSON.parse(link.slice(MATCH.length));
+      if (Array.isArray(read)) {
+        const parts: readonly unknown[] = read;
+        const [item, machine, ...more] = parts;
+        if (more.length === 0 && typeof item === 'string' && typeof machine === 'string') { return [[item, machine.split('/').join(' / ')] as const]; }
+      }
+    } catch { /* shown with the other places, as written */ }
+    return [];
+  });
+}
+
+/** The other places a document is proposed to be filed. */
+function places(proposed: readonly string[]): readonly string[] {
+  const paired = new Set(matches(proposed).map(([item]) => item));
+  return proposed.filter((link) => !link.startsWith(MATCH) || paired.size === 0);
+}
 
 export function Drawings() {
   const [opened, open] = useUrlState('document');
@@ -113,7 +136,8 @@ function Document({ document: d, reload }: { readonly document: DocumentView; re
       <header className="documents-head">
         <h3 className="h3">{title}</h3>
         <span className="help">{t.about(t.meta(d.pages, d.bytes, d.versions), t.linked(d.links))}</span>
-        {d.proposed.length === 0 || d.decision !== null ? null : <span className="documents-filing">{t.filesTo(d.proposed)}</span>}
+        {d.decision !== null ? null : matches(d.proposed).map(([item, machine]) => <span key={item} className="documents-filing">{t.items.match(item, machine)}</span>)}
+        {d.decision !== null || places(d.proposed).length === 0 ? null : <span className="documents-filing">{t.filesTo(places(d.proposed))}</span>}
       </header>
       <p className="help">{t.items.summary(d.findings.length + d.not_shown, [...new Set(d.findings.map((f) => t.readers[f.how] ?? f.how))])}</p>
       <DocumentItems findings={d.findings} caption={t.adds(d.findings.length + d.not_shown)} />
