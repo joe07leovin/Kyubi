@@ -242,3 +242,6 @@ Mini standalone head 338302d3 failed before tests. First compiler diagnostic E00
 
 ## NEXT signed wording b46c4528 — repair c6b6b84b already queued
 Standalone mini result failed before tests at crates/kyubi-engine-api/src/language_terms.rs:378:30: E0063 missing field back in initializer of views::LanguageWording. No panic. Await the exact result for the replacement with reverse link wording.
+
+## OWNER PAUSE — all Kyubi instances
+Pause now and preserve current work. Hold outstanding NEXT assignments, new runs and merges until the owner resumes work.

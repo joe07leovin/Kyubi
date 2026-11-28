@@ -60,3 +60,6 @@ First failure: web/tools/icons.test.ts, "only Icon and AdapterIcon draw icons; o
 
 ## NEXT declared-items integration and shared runner
 Proof 8f51d879 passed 90 crates against eacdedbb. Current main fa2c607b contains signed wording; the prospective clean merge has a different tree. Refresh the proof against current main before merge. Separately, second-database 1705035f hit unrelated source conformance failures on the mini, including socket error 49. Check runner networking before requalification.
+
+## OWNER PAUSE — all Kyubi instances
+Pause now and preserve current work. Hold outstanding NEXT assignments, new runs and merges until the owner resumes work.

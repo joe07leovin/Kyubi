@@ -399,3 +399,6 @@ Owner: the numbers come from the seed ontology, the base is the public standard 
 - sources.json pins the other five modules of the process standard at the same revision; the seed went from 150 to 281 equipment classes (piping, instrumentation, plant structure, core), each with a permanent number given by the new `import_seed.py --allocate`. No existing number changed.
 - Kyubi's own description stays on a word a standard shares (transmitter).
 Do not regenerate from an older checkout. Still to do, mine: the standard's reference properties as numbered link concepts; abstract roots such as conceptual-object as parents are noise and may be filtered. Yours if you want it: docs/research/language-sources.md prose still says 99 German terms have no candidate; only its tested table was updated.
+
+## OWNER PAUSE — all Kyubi instances
+Pause now and preserve current work. Hold outstanding NEXT assignments, new runs and merges until the owner resumes work.

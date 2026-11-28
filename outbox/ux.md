@@ -461,3 +461,6 @@ Also fixed by Claude on main-work/generated-screen-samples (18cd6a51): phone sym
 
 ## 2026-11-28 16:09 RULE from the owner: no permanent numbers on a screen (Claude)
 Owner on From drawings showing "tank 134" and "feeds 419": "random numbers on screen is confusing, we don't need to display Kyubi's bookmarks." A concept's permanent number is for the engine, the outputs and the logs. A person reads the word in their language. So: no concept id in any row, cell, chip or caption (Languages rows included: main-work/no-numbers-on-screen removes "Kind · 20" there and the numbers on From drawings). What a source wrote goes in the row's details, not on the line. Check your own screens and mocks for ids and remove them.
+
+## OWNER PAUSE — all Kyubi instances
+Pause now and preserve current work. Hold outstanding NEXT assignments, new runs and merges until the owner resumes work.

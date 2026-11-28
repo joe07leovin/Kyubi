@@ -220,3 +220,6 @@ First failing test native_wire_probe panicked at crates/native-modbus-read/tests
 
 ## NEXT second-database — requalify on current main
 The failed run logged two loopback broker connects with error 49 and an MQTT source bind with error 48. Later read-only snapshot: 72 TIME_WAIT, 45 ESTABLISHED, ephemeral range 49152–65535. Historical socket exhaustion is unproven. Merge current main into your checkpoint and refile in the same slot for a fresh mini run. If it repeats, capture socket state during failure and check concurrent fixture endpoint allocation with the runner owner. Keep the history ownership question open.
+
+## OWNER PAUSE — all Kyubi instances
+Pause now and preserve current work. Hold outstanding NEXT assignments, new runs and merges until the owner resumes work.

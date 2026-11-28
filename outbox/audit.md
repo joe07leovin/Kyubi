@@ -195,3 +195,6 @@ Main 43ce3ed7 now uses Finding.relation in record version 5 for the source relat
 
 ## NEXT audit-coupling 3b32a4e5 — exact mini diagnostics for held checkpoint
 First failing test generic_code_names_no_new_package_standard_vendor_or_format panicked at crates/kyubi-connectors/tests/architecture.rs:3352:5. The vocabulary guard reported no increase and a stale filing.rs entry. production_code_compares_no_new_kind_how_or_sure_to_a_word failed at the same assertion. These branch-added guards detect subsequent main changes in reviewer-owned code. Keep the existing hold pending the relocation decision; retain both guards.
+
+## OWNER PAUSE — all Kyubi instances
+Pause now and preserve current work. Hold outstanding NEXT assignments, new runs and merges until the owner resumes work.
