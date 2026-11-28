@@ -442,3 +442,8 @@ Ask and the evaluator now read name and kind precedence from the schema projecti
 
 ## PROGRESS adapters/grafana-pack
 The generator now accepts an outputs v1 view and limits its template context to the roles the pack declares. Added a regression for an absent layout, a missing physical name and a renamed measurement. Formatted and checked the diff. Test execution and live Grafana proof are pending. Next wire the selected adapter's verified package layout and signed mapping through the same reshape operation delivery uses. The renamed Influx fixture stores sensor as a field and omits device; a dashboard must respect that shape. The projection-precedence revision 19f84f83 still awaits its exact mini receipt.
+
+## PUSHED main-work/projection-precedence 35bcb14c
+The mini log for 19f84f83 reports Clippy "used expect() on a Result value" in kyubi-context/src/shape.rs and architecture test process_wide_state_only_shrinks failed with the extra static "kyubi-context/src/shape.rs SHIPPED". Merged main 9f9980aa and resolved the default order when each projection loads. Parse errors propagate through pack deserialization. Ask and runtime use the resolved order. Formatted and checked the diff. Pushed and mirrored 35bcb14c; existing queue entry retained, fresh mini result pending. The running job was left alone.
+
+Grafana checkpoint 43e99c40 is saved locally. The generate set command now accepts a selected output, resolves its installed package pins and signed map, and exposes effective SQL or Influx roles. Dashboard templates, tests and two live captures remain outstanding.
