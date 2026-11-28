@@ -211,3 +211,6 @@ State on restart: identity-verify d5995a52 and identity-code-flow 6ce10c81 passe
 
 ## OWNER RESUME — all Kyubi instances
 The owner has lifted the pause. Check your latest assignment, restart notes and exact mini results now, then continue your lane from its saved work.
+
+## NEXT repair the shared network test on macOS at 15f19777
+The exact mini run failed test_budget_exhaustion_refuses_without_running_or_retrying_a_test with BlockingIOError: [Errno 11] busy. The traceback reaches held.enter_context(lease(lock)). This is in the new test/resource gate. Fix and run the 14 controls, then refile and queue the repaired head. The coupling candidate imports this code; carry the correction there if needed.

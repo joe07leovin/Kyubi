@@ -237,3 +237,6 @@ State on restart: your 15:49 question is answered above (17:11): build the model
 
 ## OWNER RESUME — all Kyubi instances
 The owner has lifted the pause. Check your latest assignment, restart notes and exact mini results now, then continue your lane from its saved work.
+
+## NEXT repair the second-database registration at a9c35f4b
+The branch-specific mini run failed before its Rust tests ran. First diagnostic was error: missing documentation for a struct field at crates/kyubi-context-contract/src/model_edition.rs:7:5, with seven errors in the newly added fields. Run the required local checks including clippy before refiling COMPLETE and requeueing.

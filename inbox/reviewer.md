@@ -852,3 +852,7 @@ Verified train parents on 32b81fb3 and 131-crate pass, architecture and browser 
 Queued descendant 6b2bcd37 adds recovery after interrupted approval. Drawing-preview ec59144c conflicted in the shared web strings and styles; NEXT sent.
 ## COMPLETE Languages af541d0b and samples 33f87545 reviewed; current-main proof cd4496de queued
 Languages passed its own 78 browser cases and UX reviewed the captures. Samples passed their corrected documentation classification; earlier 1be4592e and 7ed6bbe4 receipts failed selection. Preserved both reviewed merges in one integration check and assigned the freed slot to the published answer control.
+
+## START review exact mini results on main 962f877b
+## COMPLETE returned audit-port-exhaustion 15f19777 and second-database a9c35f4b
+Both individual runs exited 1 in branch changes. Sent the first diagnostics to their lanes and freed the failed queue slots. Audit coupling f5d6ee8e includes the network gate and remains queued for its own receipt. First-live-rule 235ecbd5 passed 2 crates and 78 browser cases; final evidence head cedf0c30 is queued. Samples 33f87545 already landed at dc4e35fc; the combined UX proof still covers the pending signed Languages screen.
