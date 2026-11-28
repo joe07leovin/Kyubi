@@ -476,8 +476,8 @@ web = true
 
 [[inputs]]
 paths = ["docs/designs/generated-screen-samples/*"]
-reason = "Hand-made samples of generated plant screens, for the owner's review; static pages and their captures, read by no crate."
-web = false
+reason = "Hand-made samples of generated plant screens, for the owner's review; static pages and their captures are documentation, read by no crate."
+documentation = true
 
 [[inputs]]
 paths = ["docs/designs/model-languages.html", "docs/designs/model-languages-pilot.html", "docs/designs/model-languages-notes.html"]
