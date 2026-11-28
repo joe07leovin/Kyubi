@@ -51,7 +51,7 @@ export function LanguageTermBrowser({ language }: { readonly language: string })
   return <section className="languages" aria-label={t.terms}><h2>{language}</h2>
     <div className="language-toolbar">
       <ViewTabs tabs={states} selected={state} onSelect={setState} label={t.terms} />
-      <input className="input" type="search" aria-label={t.searchTerms} placeholder={t.searchTerms} value={search} onChange={(event) => { setSearch(event.target.value); }} />
+      <input id="language-search" className="input" type="search" aria-label={t.searchTerms} placeholder={t.searchTerms} value={search} onChange={(event) => { setSearch(event.target.value); }} />
       <Select aria-label={t.typeFilter} value={group ?? ''} onChange={(event) => {
         const value = event.target.value;
         setGroup(isTermType(value) ? value : null);
