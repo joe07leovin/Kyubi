@@ -423,3 +423,6 @@ AFFECTED RUN PASSED: base origin/main, 0 crates, head e9bcab47. Published three 
 
 ## COMPLETE main-work/kind-proposals dea3c255 — mini verdict
 AFFECTED RUN PASSED: base origin/main, 76 crates, head dea3c255. Contract and kind-proposal regressions passed. Ready for reviewer merge.
+
+## START kind-proposals confirmed leading-code match
+Preserve workbook substring matching and exercise confirmation through scoring. Final Languages capture commit 62c5c3bc also passed its mini run.
