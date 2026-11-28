@@ -80,3 +80,36 @@ shared numbered ontology ONT-001) over pinned public standards.
   Nexo replica, first live rule.
 - Not yet: link history in time-series stores, ISA-95/88 objects as concepts, language words
   in and labels out, picture drawings (after the pilot), the owner's network (after the pilot).
+
+## What is missing and what must change (2026-11-28, by part)
+Status: ASSIGNED = in a lane's brief; MINE = Claude is doing it; OPEN = nobody yet; AFTER = after the pilot.
+
+| # | Part | Missing or wrong | Change | Status |
+|---|---|---|---|---|
+| 1 | Buses | Only rules, formula and health run on the engine bus; learning, decision records and the evidence hub are called directly | Make each an engine on the bus (declares reads, seals own kinds) | OPEN (audit lane) |
+| 2 | Translators | MQTT/Sparkplug, SQL mapping and default collectors bypass the translation core | Move them onto kyubi-clr profiles, outputs byte-identical | ASSIGNED (adapters, MQTT first) |
+| 3 | Ontology | Concept groups are a closed enum of four | Groups as pack data | ASSIGNED (seed) |
+| 4 | Ontology | ISA-95/ISA-88 objects are an unnumbered word list with message names | Numbered objects and their links from 420 | ASSIGNED (seed) |
+| 5 | Ontology | Three link kinds only | Link families as data; contains, measures, actuates, powered by | ASSIGNED (seed) |
+| 6 | Ontology | English labels are id slugs ("centrifugal-pump") | Plain words, override table as data | ASSIGNED (fs-split, first) |
+| 7 | Ontology | Site number blocks and promotion (promoted_from, retired/replaced_by) designed, not built | Build with the first site concept | OPEN |
+| 8 | Ontology | Answers and mappings do not record the dictionary revision | Record it; old records stay readable | ASSIGNED (seed) |
+| 9 | Languages | No folding, no source languages, no labels out | Words in, labels out (language-packs.md) | ASSIGNED (fs-split) |
+| 10 | Model history | A link approval rewrites a file and borrows another record's time | One sealed record per link change, ordered | ASSIGNED (adapters, second-database) |
+| 11 | Outputs | Link history in time-series stores (InfluxDB, then Timescale) | Editions by log position, "as wired then" queries | ASSIGNED (adapters) |
+| 12 | Outputs | Generator packs cannot read the signed output map (Grafana blocked) | Read-only `outputs` view keyed by role | ASSIGNED (seed) |
+| 13 | Outputs | Declared-only machines are left out of the outputs' tree | Include them, marked not measured | OPEN |
+| 14 | Decisions | A drawing is approved whole | Answer per item and per link (yes / no because / instead / not sure) | MINE (next) |
+| 15 | Decisions | Trust per rule, per-person record, data contradiction checks, roles per kind | Folds over the hub's person evidence | OPEN |
+| 16 | Documents | A drawing with more statements than one page can never be confirmed | Whole drawing grouped by item; own cap | MINE (now) |
+| 17 | Documents | Declared machines all land in one group; no screen to move them | Place from the drawing's areas; move screen | OPEN |
+| 18 | Documents | Tag codes ("=GAA5-7GPA1") not read for meaning | Read plant coding standards (KKS/RDS) as naming profiles | OPEN |
+| 19 | Documents | Word (.docx) and YAML not read; a new JSON shape needs a hand-written profile | Readers; Ask drafts a profile from a sample, a person confirms | OPEN |
+| 20 | Documents | Scans and drawn symbols/pipes not read | OCR + small CPU symbol model + line tracing (owner writes the network) | AFTER |
+| 21 | Adapters | Writes (Modbus, OPC UA, Sparkplug, HTTP, command inbox) and PLC file readers have no package card | Check if built in; else package them | MINE (after the walk) |
+| 22 | Screens | New-site and add-source screens show codes, hashes, protocol jargon | Screen by screen with the owner, then UX lane | MINE (walk), then UX |
+| 23 | Screens | Every page asks whether first-run set-up is running (410 each time) | Ask once | OPEN (UX) |
+| 24 | Screens | Paged document view says "PLC export reader" for drawings; filing button shows raw JSON | Wording per document kind | MINE (with 16) |
+| 25 | Tests | A rule test waits on wall-clock sleeps | Wait on the sealed acknowledgement | ASSIGNED (seed) |
+| 26 | Verification | Six crates placed by name only (broker, core, base, presentation, promotion, integration) | Read and place them | MINE |
+| 27 | Operations | GitHub CI out of free minutes; the mini is the only runner | Owner decision: pay CI or a second runner | OWNER |
