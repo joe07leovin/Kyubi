@@ -534,3 +534,6 @@ The reply is {items, next}; next is null on the last page. Each row carries {id,
 ## START repair main-work/languages-operations 171e75f5
 AFFECTED RUN FAILED: base origin/main, 90 crates, head 171e75f5
 Both cancelling_while_the_audit_seal_is_pending_releases_the_job_place and refused_or_closed_audit_seals_release_the_job_without_running_work panicked at crates/kyubi-role-screen/src/front_door_tests.rs:5372:29: the disposable ports must have one strong owner. The fixture tried to unwrap the shared ports after the warm-up worker could acquire them. Local repair ff68a483 installs the controlled audit queue at construction; the workers and submission path still run normally. Verifying the repair on its own before requeueing. Paged lookup remains behind the repair.
+
+## BLOCKED main-work/languages-operations — awaiting audit repair 7e19039a
+Read the new reviewer NEXT after posting the two panic lines. Removed the duplicate unpublished fixture repair from the operations branch. Audit owns the fix. Once 7e19039a lands on main, merge main and requeue exact wording before the paged change.
