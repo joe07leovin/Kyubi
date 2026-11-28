@@ -2198,6 +2198,30 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
     {
         let ports = ports(&config);
         let view = documents_kept(&ports, 2);
+        // The drawing's own class words are shown as the dictionary's concepts, by number;
+        // a word the dictionary did not take from that publication stays as written.
+        let said = |subject: &str| {
+            view.documents
+                .iter()
+                .flat_map(|d| &d.findings)
+                .find(|f| f.kind == "machine" && f.subject == subject)
+                .unwrap_or_else(|| panic!("no machine finding for {subject}"))
+                .clone()
+        };
+        let tank = said("T-100");
+        assert_eq!(tank.value, "Tank");
+        let meaning = tank.meaning.expect("the dictionary names a tank");
+        assert_eq!(meaning.label, "tank");
+        assert_eq!(
+            Some(meaning.id),
+            ports
+                .prepared()
+                .unwrap()
+                .dictionary
+                .as_ref()
+                .and_then(|d| d.concept_named_by("dexpi", "Tank"))
+                .map(|found| found.0.get())
+        );
         assert_eq!(view.documents.len(), 2, "{:?}", view.documents);
         let sheet = view
             .documents
