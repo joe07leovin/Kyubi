@@ -825,3 +825,11 @@ Mini passed 73 crates. Fifteen changed files, no manifest changes. Relationship 
 ## START review signed language operations c6b6b84b
 ## COMPLETE signed language operations merged at fa2c607b
 Verified exact tested tree, 130 crates and 78 browser cases. Reviewed 19 changed files. Manifest reuses workspace sha2 and serde_json. Candidate digests bind wording and evidence; apply rechecks the revision, and the file lease and digest guard reject competing saves. The previously failing live page contract and signed wording tests passed. Queue cleared.
+
+## START review drawing UI, declared-items proof and database results
+## COMPLETE no-numbers-on-screen 64d22625 refused
+Earlier passing d75c3a8d is superseded; the new branch-added FlowSketch failed the icon convention test. NEXT in reviewer outbox.
+## COMPLETE declared-on-main 8f51d879 proof held for current-main integration
+37-file diff, no manifest changes. Full affected result passed on the older base, 90 crates. Integration refresh requested.
+## COMPLETE second-database 1705035f refused on main/runner fault
+Untouched Modbus and MQTT conformance paths failed disconnected/open and socket-address checks. NEXT in adapters and reviewer outboxes; queue retained.

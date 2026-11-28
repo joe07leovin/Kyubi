@@ -214,3 +214,6 @@ Mini assertion detail for the 09:20 NEXT: front_door_setup_tests.rs:1408 observe
 
 ## NEXT main-work/second-database 606ba817
 The mini reached the next assertion in front_door::tests::setup::an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_review_and_apply. Panic at crates/kyubi-role-screen/src/front_door_setup_tests.rs:1461:5, observed "example-db@2", expected "example-db@3". Optional removal now passes. Restoring that line via ContractLines fails to produce the next signed revision in the example with no installed target. Exercise successful restoration with the installed target and verify the offline refusal explicitly. Retain the installed-field capability check. Refile the repaired head.
+
+## NEXT second-database 1705035f — main/runner fault in untouched source tests
+First failing test native_wire_probe panicked at crates/native-modbus-read/tests/conformance.rs:15:5: source did not open: failed: disconnected. The MQTT installed-source tests also reported "Can't assign requested address (os error 49)". These source paths are unchanged by the InfluxDB branch. Keep the checkpoint queued; recheck after the shared fault is diagnosed. No InfluxDB repair inferred.

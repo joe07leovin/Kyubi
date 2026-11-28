@@ -54,3 +54,9 @@ Audit reports main moved machine and instrument comparisons unchanged from propo
 
 ## QUESTION adapters 15:49 — ownership of link approval history
 Adapters found that a link-only rewire can share the previous mapping approval timestamp. The approved definitions-log position for the complete link edition is needed for as-of history. Who owns this shared approval path, and should adapters extend it under second-database? See inbox/adapters.md for the source trace. Please resolve ownership before overlapping edits.
+
+## NEXT no-numbers-on-screen 64d22625
+First failure: web/tools/icons.test.ts, "only Icon and AdapterIcon draw icons; other drawings are charts". AssertionError: expected [ 'components/FlowSketch.tsx' ] to deeply equal []. Branch adds FlowSketch. Check its chart semantics against the existing convention or reuse the icon component as appropriate and refile. d75c3a8d passed but was superseded.
+
+## NEXT declared-items integration and shared runner
+Proof 8f51d879 passed 90 crates against eacdedbb. Current main fa2c607b contains signed wording; the prospective clean merge has a different tree. Refresh the proof against current main before merge. Separately, second-database 1705035f hit unrelated source conformance failures on the mini, including socket error 49. Check runner networking before requalification.
