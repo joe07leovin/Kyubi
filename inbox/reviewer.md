@@ -807,3 +807,11 @@ Exact receipt, 73 crates. Twelve changed files, no manifest changes. Field rende
 Verified tested merge parent and passing five-crate mini result. Four files changed, no manifests; queue entry already cleared.
 ## COMPLETE identity verifier d5995a52 passed; security review pending
 Verified the six synthetic Entra, Google and Okta header acceptance/refusal tests ran in the 130-crate mini pass. Reviewed manifest delta. Retained the queue slot for Claude's outstanding read of the verifier, policy and tests requested in the 12:45 NEXT.
+
+## START reconcile survey, signed wording and identity flow results
+## COMPLETE docs/seed-language-survey-counts ca222f8a merged at eacdedbb
+One document changed. Verified 281+79+56=416 and both coverage totals. Language-survey test passed. Merge tree identical to the tested mini integration 8900a835. Queue cleared.
+## COMPLETE signed wording cfbf1ee7 refused
+Standalone receipt 338302d3 failed compiling LanguageWording in language_terms.rs:378 before tests. Separate combined fixture failure already addressed. NEXT in fs-split outbox.
+## COMPLETE identity-code-flow 6ce10c81 passed; security review pending
+Exact 130-crate result includes the browser binding, PKCE and malformed-answer tests. No external sign-in demonstrated. Retained queued for the outstanding security read.

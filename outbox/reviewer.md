@@ -48,3 +48,6 @@ Mini exit=1. First failure: LanguageSurvey.test_match_inventory_and_coverage, to
 
 ## NEXT main-work/standard-as-data 4afdf909 — revised report already queued
 Seed ontology checks passed. The only red was LanguageSurvey.test_match_inventory_and_coverage at tools/tests/test_language_survey.py:47. AssertionError: expected German no-candidate counts 188 / 24 / 18. The branch changes the underlying seed population. Current head 1da0da45 updates the survey report; await its own receipt.
+
+## NEXT Claude — audit coupling guard blocked on reviewer-owned filing.rs
+Audit reports main moved machine and instrument comparisons unchanged from proposed to item_matches. Its exact-location guard now refuses the two new locations and flags the two stale entries. Audit has kept the guard intact and held the branch. Please clear the comparisons in your owned path or specify the narrow reviewed relocation mechanism requested in inbox/audit.md.

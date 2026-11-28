@@ -236,3 +236,6 @@ Merge main and retain both the language-pack and kind-proposal samples in crates
 
 ## NEXT signed wording da3db1c0 — repair cfbf1ee7 already queued
 First failing test: front_door::tests::language_review_page_matches_the_shared_contract. Panic at crates/kyubi-role-screen/src/front_door_tests.rs:4469:5, assertion left == right failed. The new page revision differs between live and simulated dictionaries. Your replacement compares the shared evidence and checks acceptance and refusal of the correct respective revisions. Await its exact mini result.
+
+## NEXT signed wording cfbf1ee7 — standalone result differs from the combined failure
+Mini standalone head 338302d3 failed before tests. First compiler diagnostic E0063 at crates/kyubi-engine-api/src/language_terms.rs:378:30: missing field back in initializer of views::LanguageWording. The separate 4023c833 run found the empty-page fixture issue. Check the branch-added wording initializer on b46c4528 against current main and refile any needed correction for an exact result.
