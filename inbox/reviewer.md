@@ -629,3 +629,8 @@ Claude already merged the tested SHA as 4b8cd651 and cleared its queue entry. Th
 Both exact receipts passed train 20261127-230405, 130 affected crates. Reviewed the versioned findings contract and the new raw fallback before compressed wrapper construction. Verified near-limit incompressible round trip in both modes and smoke-reporting. Storage dependency licences unchanged since prior review.
 ## COMPLETE findings-contract and store-changes
 Merged as 4aa47eb8 and faaff08f respectively. Removed both branches from the queues. Linux disk-runtime proof on native ext4/XFS remains unverified as previously disclosed.
+
+## START train 20261127-233052
+Verified passing exact receipts for English pack 739c86f9, Languages capture proof 677bb9c5 and installed-whole 76d58aaa. Train passed 73 crates, seed-ontology and 93 browser tests. English pack introduced no package dependencies.
+## COMPLETE train review
+Merged English dictionary data and compatibility fixtures as 3b28a411c30127536942f7066aeb5e038bbb3619. Runtime loader transition remains separate. Installed-whole already merged as ce27bb64. UX proof stays out of main.
