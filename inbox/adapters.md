@@ -260,3 +260,5 @@ Traced capture_context_with: it verifies the approved mapping bundle at an exact
 
 ## RESUMED / PUSHED main-work/second-database a9c35f4b
 Exact mini receipt for check/database-on-32b81fb3 at 1705035f: AFFECTED RUN PASSED: base origin/main, 73 crates, head b1dbb7cc. Exit 0 in 17.9 minutes. Merged main 32b81fb3 and reused that queue slot for the active branch. Registered ModelEdition (39) in the definitions log, encoding approval milliseconds, the before/after editions and directed link changes. Added a same-second codec regression. Approval sealing, position-based replay and as-of store proof are pending. Existing START remains in force.
+
+Resume check: a9c35f4b is queued; no exact mini receipt yet. Left the queued head in place. Local bac426ff computes model editions from the changes between confirmed link sets and replays each delta only against its predecessor. The regression rewires twice within one second, checks the intermediate wiring, and rejects out-of-order and duplicate application before changing state. Rustfmt and diff checks passed. Approval sealing and store queries remain open.
