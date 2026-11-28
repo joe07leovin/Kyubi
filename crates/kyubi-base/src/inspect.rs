@@ -267,9 +267,11 @@ impl EvidenceRead for Backend {
         let indexed = self.business
             && request.kind == LogKind::Raw
             && request.query.split_whitespace().any(|term| {
-                term.strip_prefix("kind:")
-                    .is_some_and(|kind| kind.eq_ignore_ascii_case("businessobservation"))
-                    || term.starts_with("entity:")
+                term.strip_prefix("kind:").is_some_and(|kind| {
+                    BusinessObservation::NAMES
+                        .iter()
+                        .any(|name| kind.eq_ignore_ascii_case(name))
+                }) || term.starts_with("entity:")
             })
             && !self.business_index.saturated;
         if indexed {

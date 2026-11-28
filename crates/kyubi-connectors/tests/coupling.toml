@@ -81,126 +81,119 @@ path = "crates/kyubi-documents/src/dexpi.rs"
 owner = "finding"
 value = "dexpi:string:dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/dexpi.rs"
 owner = "read"
 value = "dexpi:string:a DEXPI file is UTF-8 XML"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/dexpi.rs"
 owner = "read"
 value = "dexpi:string:a DEXPI file's root is PlantModel"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/dexpi.rs"
 owner = "read"
 value = "dexpi:string:not a readable DEXPI file: {e:?}"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/filing.rs"
 owner = "guess_kind"
 value = "dexpi:ident:Dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
-
-[[vocabulary]]
-path = "crates/kyubi-documents/src/filing.rs"
-owner = "proposed"
-value = "dexpi:ident:Dexpi"
-count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/index.rs"
 owner = "passages"
 value = "dexpi:ident:Dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/lib.rs"
 owner = "<module>"
 value = "dexpi:ident:Dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/lib.rs"
 owner = "<module>"
 value = "dexpi:ident:dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/lib.rs"
 owner = "as_str"
 value = "dexpi:ident:Dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/lib.rs"
 owner = "as_str"
 value = "dexpi:string:dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/lib.rs"
 owner = "parse"
 value = "dexpi:ident:Dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/lib.rs"
 owner = "parse"
 value = "dexpi:string:dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/lib.rs"
 owner = "read"
 value = "dexpi:ident:Dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/lib.rs"
 owner = "read"
 value = "dexpi:ident:dexpi"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/pdf.rs"
 owner = "<module>"
 value = "haystack:ident:haystack"
 count = 1
-reason = "Verified lexical homonym: haystack is a local text-search iterator or byte slice, not the seed standard. Exact existing symbol only; no refactor requested."
+reason = "Claude (reviewer-owned): Verified lexical homonym: haystack is a local text-search iterator or byte slice, not the seed standard. Exact existing symbol only; no refactor requested."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/pdf.rs"
 owner = "find"
 value = "haystack:ident:haystack"
 count = 1
-reason = "Verified lexical homonym: haystack is a local text-search iterator or byte slice, not the seed standard. Exact existing symbol only; no refactor requested."
+reason = "Claude (reviewer-owned): Verified lexical homonym: haystack is a local text-search iterator or byte slice, not the seed standard. Exact existing symbol only; no refactor requested."
 
 [[vocabulary]]
 path = "crates/kyubi-documents/src/plc/mod.rs"
 owner = "confirmed_by_hmi"
 value = "svghmi:string:plc:svghmi"
 count = 2
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[vocabulary]]
 path = "crates/kyubi-generator/src/representation.rs"
@@ -284,28 +277,28 @@ path = "crates/kyubi-role-generate/src/drawing_positions.rs"
 owner = "project"
 value = "dexpi:ident:Dexpi"
 count = 1
-reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+reason = "Claude (reviewer-owned): Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
 
 [[vocabulary]]
 path = "crates/kyubi-role-screen/src/front_door_documents.rs"
 owner = "<module>"
 value = "dexpi:ident:Dexpi"
 count = 1
-reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+reason = "Claude (reviewer-owned): Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
 
 [[vocabulary]]
 path = "crates/kyubi-role-screen/src/front_door_documents.rs"
 owner = "<module>"
 value = "dexpi:string:dexpi"
 count = 1
-reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+reason = "Claude (reviewer-owned): Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
 
 [[vocabulary]]
 path = "crates/kyubi-role-screen/src/front_door_documents.rs"
 owner = "file"
 value = "dexpi:ident:Dexpi"
 count = 1
-reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+reason = "Claude (reviewer-owned): Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
 
 [[vocabulary]]
 path = "crates/kyubi-sink-process/src/preview.rs"
@@ -462,13 +455,6 @@ count = 1
 reason = "Verified legacy line-series layout/validation in a shared SQL family. Must migrate behind the owning output format/profile; preserve current recorded layout/callers until that scoped reduction."
 
 [[kinds]]
-path = "crates/kyubi-base/src/inspect.rs"
-owner = "page"
-value = "businessobservation"
-count = 1
-reason = "Verified existing record-kind inspection filter for business observation pages. Preserve supported command/filter behavior until shared record-kind dispatch replaces the literal."
-
-[[kinds]]
 path = "crates/kyubi-context/src/context_mapping.rs"
 owner = "check"
 value = "Number"
@@ -515,105 +501,105 @@ path = "crates/kyubi-documents/src/filing.rs"
 owner = "confirmed_item_owners"
 value = "instrument"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/filing.rs"
 owner = "confirmed_item_owners"
 value = "machine"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/filing.rs"
 owner = "drawing_positions"
 value = "instrument"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/filing.rs"
 owner = "drawing_positions"
 value = "machine"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/filing.rs"
 owner = "positions"
 value = "position"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/filing.rs"
 owner = "proposed"
 value = "instrument"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/filing.rs"
 owner = "proposed"
 value = "machine"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/plc/mod.rs"
 owner = "confined_findings"
 value = "high"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/plc/mod.rs"
 owner = "confined_findings"
 value = "medium"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/plc/mod.rs"
 owner = "confirmed_by_hmi"
 value = "meaning"
 count = 3
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/plc/mod.rs"
 owner = "confirmed_by_hmi"
 value = "plc:svghmi"
 count = 2
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/plc/mod.rs"
 owner = "confirmed_by_hmi"
 value = "tag"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/program_file.rs"
 owner = "machines"
 value = "machine"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/registers.rs"
 owner = "proposed_pack"
 value = "register"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/side.rs"
 owner = "register_proposals"
 value = "register"
 count = 1
-reason = "Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
+reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-ingest-json/src/lib.rs"
@@ -704,21 +690,21 @@ path = "crates/kyubi-role-generate/src/drawing_positions.rs"
 owner = "points"
 value = "frame"
 count = 1
-reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+reason = "Claude (reviewer-owned): Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
 
 [[kinds]]
 path = "crates/kyubi-role-screen/src/front_door_documents.rs"
 owner = "kinds_said"
 value = "machine"
 count = 1
-reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+reason = "Claude (reviewer-owned): Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
 
 [[kinds]]
 path = "crates/kyubi-role-screen/src/front_door_documents.rs"
 owner = "kinds_said"
 value = "type"
 count = 1
-reason = "Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
+reason = "Claude (reviewer-owned): Verified drawing/model composition consumer currently names the document representation. Reviewer-owned migration is in progress; retain this exact existing place only."
 
 [[kinds]]
 path = "crates/kyubi-role-screen/src/front_door_hub.rs"

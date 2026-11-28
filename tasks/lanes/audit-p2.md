@@ -497,3 +497,15 @@ Fix: benchmark command requires explicit --root before reading; fixture helper/c
 Tutorial: docs/tutorials/coupling-ratchets.md. New checks are read-only; syntax/token guard is not a Rust type checker or macro expander. No WAL, data, credential, adapter or engine dependency changed.
 Mini: initial guarded candidate needs the existing reader slot exchanged under explicit priority, never a fourth queue entry. No cold laptop build or full-workspace test.
 Next: exact guard/benchmark Rust gate, then smallest-crate reductions. Reader6611c144 red (Copy clones, serialized-width PREFIX classification) is explicitly deferred by the newest NEXT; not hidden or marked complete.
+
+
+## Checkpoint — coupling current-main refresh (2026-11-28)
+Status: BRIEF; local integration/reduction checkpoint, not BUILT or a qualified mini candidate.
+Authority: reviewer13:58 NOTE; main f4f5ae84 merged atffbeb849 with no conflict/manual frozen-source edit.
+Scan:57 vocabulary places/72 occurrences after main; original77 discriminator places/86 occurrences, two comparisons relocated unchanged from proposed to item_matches in reviewer-owned filing.rs.
+Reduction:remove the disappeared filing Dexpi exception; label frozen exceptions Claude (reviewer-owned). Smallest independent discriminator cleanup uses BusinessObservation::NAMES in the index filter instead of copying the English name; remove that exact exception too.
+Regression:read-only source counterfactual proves original inspect.rs fails the reduced policy and new file passes. Global policy ratchet PASS with removals only; existing cold/warm index, casing, paging and saturation tests remain the native behavior proof owed on mini.
+Local:three-root fmt --check/diff --check PASS;actual vocabulary guard PASS57 places/72 occurrences;actual discriminator guard FAIL only the two new and two stale reviewer-owned locations. No Rust compilation/test/Clippy, ignored suite or repeated full gate.
+Blocker:strict exact-owner guard refuses the two new item_matches locations and two stale proposed locations. QUESTION filed coordbf2fad92:reviewer clears owned comparisons or specifies an explicit reviewed relocation mechanism. No baseline growth, history reset, guard bypass or frozen-source edit.
+Delivery:local checkpoint only; previously pushed3b32a4e5 retained;coupling queue held for the known current-main failure,identity heads stay queued. Do not push a known-red guard or claim previous mini proof for this current-main tree.
+Tutorial:existing coupling-ratchets.md still applies; no new operator behavior, data format, WAL or secret change. Reader remains deferred and must reconcile main Finding.relation/version5 before resuming.
