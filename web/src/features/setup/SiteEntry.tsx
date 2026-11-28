@@ -26,15 +26,15 @@ export function SiteEntry({ join }: { readonly join: boolean }) {
     catch (error) { setProblem(error instanceof Refused ? en.refused[error.code] : en.unreachable.panel); }
     finally { setBusy(false); }
   }
-  return <><ScreenHeader title={t.newSite} /><div className="field-grid field-grid-2">
-    <section className="plate"><Icon name="site" /><h2>{t.anotherPlant}</h2><p>{t.inviteHelp}</p>
+  return <><ScreenHeader title={t.newSite} /><div className="site-entry">
+    <section className="site-choice"><Icon name="site" /><h2>{t.anotherPlant}</h2><ol>{t.inviteSteps.map((step) => <li key={step}>{step}</li>)}</ol>
       {join ? <form onSubmit={(e) => { e.preventDefault(); void invite(); }}>
         {code ? <p role="status">{t.inviteCode} <code>{code}</code></p> : <>
           <TextField id="invited-site" label={t.siteName} value={name} onChange={setName} error={problem || null} />
           <Button className="btn" type="submit" busy={busy} disabled={!name.trim()}>{t.createCode}</Button></>}
       </form> : <a className="btn" href="#/setup?start=join">{t.invitePlant}</a>}
     </section>
-    <Show state={site}>{(view) => <section className="plate"><Icon name="settings" /><h2>{t.changePlant(siteName(view))}</h2>
+    <Show state={site}>{(view) => <section className="site-choice"><Icon name="settings" /><h2>{t.changePlant(siteName(view))}</h2>
       <p>{t.localPlant}</p><a className="btn-2" href="#/setup?step=name">{t.editSetup}</a></section>}</Show>
   </div></>;
 }

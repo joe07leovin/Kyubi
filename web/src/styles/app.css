@@ -1732,3 +1732,11 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .setup .step-list .s { display: none; }
 .setup .step-list [aria-current="step"] { background: var(--bg-selected); }
 .setup .step-page { padding: 0; }
+.site-entry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.site-choice { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-card); background: var(--bg-surface); }
+.site-choice > * { margin: 0; }
+.site-choice > .k-icon { width: var(--space-5); height: var(--space-5); color: var(--text-secondary); }
+.site-choice ol { padding-inline-start: var(--space-4); }
+.site-choice > a, .site-choice > form { margin-block-start: auto; }
+.site-choice form { display: grid; gap: var(--space-2); justify-items: start; }
+@media (max-width: 700px) { .site-entry { grid-template-columns: minmax(0, 1fr); } }
