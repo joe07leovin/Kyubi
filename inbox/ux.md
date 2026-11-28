@@ -402,3 +402,9 @@ Merged main, preserving both document methods, both Rust test groups and all JSO
 
 ## START red kind-proposals fixture and Languages result triage
 Repairing the temporary dictionary fixture first and reading the separate Languages failure.
+
+## COMPLETE main-work/kind-proposals b75b3a49 — temporary dictionary repair
+The root pack fixture now carries its shipped English language file; the company extension inherits the dictionary rather than redeclaring the root language metadata. The current main merge retains both fake modules. Rust formatting passed. The local cache guard refused while Cargo was active, so the requested kind-proposal suite awaits the mini. Corrected head pushed to origin and mini, still in queue/ux.txt.
+
+## COMPLETE main-work/languages-screen 4cca5811 — shared Select repair
+The mini's only failing web check found the type filter bypassed the shared Select. The filter now uses it. Typecheck, lint and all five focused tests (including the failing selects gate) passed. Main merged and head pushed to both remotes for the queued full run.
