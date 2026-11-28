@@ -869,6 +869,11 @@ file = "kyubi-documents/src/store.rs"
 reason = "file format: the AES-GCM nonce length in the kept file layout"
 
 [[accepted]]
+name = "PERCENT_SCALE"
+file = "kyubi-collector/src/reporting/compare.rs"
+reason = "Immutable unit definition: one whole is 100 percentage points. The operator's thresholds remain reporting-pack data; this is neither a capacity nor an operating limit."
+
+[[accepted]]
 name = "ALARMS"
 file = "kyubi-front-door/src/fake_plc.rs"
 reason = "fixture size: the synthetic PLC program's alarm table in the fake front door, not a limit"

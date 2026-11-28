@@ -50,6 +50,9 @@ command = ["{python}", "-m", "unittest", "tools.tests.test_cloud_harness"]
 [checks.smoke]
 command = ["{python}", "-m", "unittest", "tools.smoke.test_run", "tools.smoke.test_cleanup"]
 
+[checks.smoke-reporting]
+command = ["{python}", "-m", "unittest", "tools.tests.test_smoke_reporting"]
+
 [checks.stress]
 command = ["{python}", "-m", "unittest", "tools.stress.test_stress"]
 
@@ -104,7 +107,7 @@ reason = "Runtime settings and fixtures consumed by these engines."
 crates = ["kyubi-adapter-contract", "kyubi-config"]
 
 [[inputs]]
-paths = ["config/documents.toml"]
+paths = ["config/documents.toml", "config/drawing-profile.toml"]
 reason = "Runtime settings and fixtures consumed by these engines."
 crates = ["kyubi-documents", "kyubi-role-screen"]
 
@@ -453,3 +456,15 @@ checks = ["package", "package-adapters"]
 paths = ["context/edge/*"]
 reason = "The mapping library loads edge profiles for collector contracts and front-door previews."
 crates = ["kyubi-output-mapping", "kyubi-front-door", "kyubi-collector"]
+
+[[inputs]]
+paths = ["tools/tests/test_smoke_reporting.py"]
+reason = "Durable count receipts and context/deadband boundaries in the disposable reporting harness."
+checks = ["smoke-reporting"]
+
+[[inputs]]
+paths = [".github/workflows/storage-contract.yml"]
+reason = "Storage workflow builds web assets, exercises receipt/codec/current-state consumers and runs the normal collector CLI."
+crates = ["kyubi-observation-contract", "kyubi-wal", "kyubi-collector", "kyubi-gateway", "kyubi-sql-sink", "kyubi-mqtt", "kyubi-rules-engine", "kyubi-screen-reads", "kyubi-role-screen", "kyubi-role-rules", "kyubi-bin"]
+checks = ["build-tools", "check-accounting", "checkout-bytes", "smoke-reporting"]
+web = true

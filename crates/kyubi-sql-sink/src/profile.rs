@@ -105,6 +105,9 @@ pub struct SqlPlan {
     pub rollback: Option<String>,
     /// Row statements in their required order.
     pub put: Vec<String>,
+    /// Zero-based history statement positions. None: legacy profile, refused for fold receipts.
+    /// An explicitly empty set declares that every statement writes evidence/current state.
+    pub history_put: Option<BTreeSet<usize>>,
     /// INSERT/SELECT-only statements for destination-owned evidence and readings.
     pub put_existing: Option<Vec<String>>,
     /// Existing evidence check before writes; conflicting evidence always fails.
@@ -155,6 +158,13 @@ pub struct SealedContract {
 }
 
 impl SqlPlan {
+    fn history(&self, folded: bool) -> Result<Option<&BTreeSet<usize>>, Error> {
+        if !folded {
+            return Ok(None);
+        }
+        self.history_put.as_ref().map(Some).ok_or_else(||Error::Detail(
+            "Destination profile does not classify history statements; folded evidence was not acknowledged".into()))
+    }
     /// Prevent server truncation using the profile's identifier budget.
     pub fn identifiers(&self, layout: &crate::layout::Layout, base: &str) -> Result<(), Error> {
         let Some(limit) = self.identifier_bytes else {
@@ -249,6 +259,13 @@ impl SqlPlan {
             || !matches!(self.replay.as_str(), "exact" | "may-repeat")
             || self.skip_existing && (self.verify_before.is_none() || self.put.len() != 1)
             || self.replay == "exact" && (!transactions[0] || self.verify_after.is_none())
+        {
+            return Err(Error::Protocol);
+        }
+        if let Some(history) = &self.history_put
+            && history.iter().any(|i| {
+                *i >= self.put.len() || self.put_existing.as_ref().is_some_and(|p| *i >= p.len())
+            })
         {
             return Err(Error::Protocol);
         }
@@ -911,6 +928,7 @@ impl<D: Database> Database for Planned<D> {
         Ok(())
     }
     async fn put(&mut self, row: &Row) -> Result<(), Error> {
+        let _ = self.plan.history(row.folded)?;
         let layout = if let Some(snapshot) = &row.context {
             self.projected(&snapshot.schema)?
         } else {
@@ -960,11 +978,18 @@ impl<D: Database> Database for Planned<D> {
             self.driver.execute(&sql, &params).await?;
             self.registering.extend(channel);
         }
-        for template in if self.layout.existing {
+        let history = self.plan.history(row.folded)?;
+        for (index, template) in (if self.layout.existing {
             self.plan.put_existing.as_ref().unwrap_or(&self.plan.put)
         } else {
             &self.plan.put
-        } {
+        })
+        .iter()
+        .enumerate()
+        {
+            if history.is_some_and(|set| set.contains(&index)) {
+                continue;
+            }
             let (sql, params) = self.bind(template, row)?;
             if params.is_empty() {
                 self.driver.statement_row(&sql, row).await?;
@@ -1598,6 +1623,7 @@ placeholder="$"
         let log = kyubi_core::testing::sample_log();
         let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
         let mut row = Row {
+            folded: false,
             site: log.edge.to_string(),
             site_name: None,
             context: None,
@@ -1882,6 +1908,87 @@ mod register_tests {
         let (last, end) = database.arrived(two, next).await.unwrap();
         assert_eq!(last.len(), 1);
         assert!(end.is_none());
+    }
+    #[tokio::test]
+    async fn reporting_receipts_keep_evidence_and_register_without_history_rows() {
+        use kyubi_core::*;
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let mut database =
+            Planned::with_layout(Recorder::default(), plan.clone(), layout.clone(), "fixture")
+                .unwrap();
+        let mut row = reading("ch-1", "2");
+        row.folded = true;
+        database.begin().await.unwrap();
+        database.put(&row).await.unwrap();
+        database.commit().await.unwrap();
+        assert!(
+            database
+                .driver
+                .sent
+                .iter()
+                .any(|s| s.starts_with("INSERT INTO fixture ("))
+        );
+        assert!(
+            !database
+                .driver
+                .sent
+                .iter()
+                .any(|s| s.contains("INSERT INTO fixture_readings"))
+        );
+        database.begin().await.unwrap();
+        database.put(&row).await.unwrap();
+        database.commit().await.unwrap();
+        assert_eq!(
+            database.driver.evidence.len(),
+            1,
+            "replay is identical evidence, not a duplicate"
+        );
+        let mut unclassified = plan.clone();
+        unclassified.history_put = None;
+        let mut d =
+            Planned::with_layout(Recorder::default(), unclassified, layout.clone(), "fixture")
+                .unwrap();
+        assert!(
+            d.put(&row).await.is_err(),
+            "legacy profile must not silently turn a count into history"
+        );
+        assert!(
+            d.driver.sent.is_empty(),
+            "unclassified receipts refuse before any statement"
+        );
+        let mut invalid = plan;
+        invalid.history_put = Some(BTreeSet::from([usize::MAX]));
+        assert!(invalid.validate().is_err());
+        // The actual sealed kind supplies this classification; unrelated named records do not.
+        let r = RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("fixture").unwrap(),
+                adapter: "fixture".into(),
+                address: ChannelAddress::new("point").unwrap(),
+                encoding: PayloadEncoding::U64Be,
+            },
+            payload: 42_u64.to_be_bytes().to_vec().into(),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(2),
+            t_mono: MonoNs::new(3),
+            t_origin: None,
+            source_id: None,
+            source_quality: None,
+            late: None,
+        };
+        let receipt = kyubi_observation_contract::testing::receipt(r.clone(), 8);
+        let envelope = Envelope::seal(
+            SeqId::new(2).unwrap(),
+            Hash32::from_bytes([0; 32]),
+            Record::of(&receipt).unwrap(),
+        );
+        let row = Row::from_envelope(&kyubi_core::testing::sample_log(), &envelope).unwrap();
+        assert!(row.folded);
+        assert_eq!(row.readable.value_u64, Some(42));
+        assert_eq!(row.readable.observed_time_ms, Some(2));
+        assert_eq!(row.evidence, kyubi_fs::hex::encode(&envelope.to_bytes()));
     }
     #[tokio::test]
     async fn a_channel_is_registered_once_and_forgotten_when_its_transaction_rolls_back() {

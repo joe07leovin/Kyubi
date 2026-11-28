@@ -14,14 +14,14 @@ fn config(dir: &std::path::Path, cipher: Option<Arc<AtRest>>) -> WalConfig {
     )
     .plaintext("test fixture");
     let builder = match cipher {
-        Some(cipher) => builder.cipher(cipher),
+        Some(cipher) => builder.compression(Some(3)).cipher(cipher),
         None => builder,
     };
     builder.build().unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_log_is_encrypted_then_sealed_verifies_without_the_key_and_reads_with_it() {
+async fn reporting_compression_precedes_encryption_and_seals_verify_without_the_key() {
     let dir = tempfile::tempdir().unwrap();
     let keys = StoreKeys::with_rounds(dir.path().join("store"), NonZeroU32::MIN);
     keys.issue_recovery().unwrap();
@@ -44,13 +44,26 @@ async fn a_log_is_encrypted_then_sealed_verifies_without_the_key_and_reads_with_
     let mut writer = WalWriter::<Sealing>::open(config(&log_dir, Some(cipher.clone())))
         .await
         .unwrap();
-    let new = kyubi_core::testing::sample_records(2..5);
+    let mut new = kyubi_core::testing::sample_records(2..5);
+    if let kyubi_core::Record::CheckResult { check, .. } = &mut new[0] {
+        *check = kyubi_core::CheckId::new("compress this evidence ".repeat(1024)).unwrap();
+    }
     let sealed = writer.append(new.clone()).await.unwrap();
     assert!(sealed.iter().all(|e| {
         e.record()
             .open::<kyubi_security::keyring::Encrypted>()
             .is_some()
     }));
+    let before_open = cipher
+        .0
+        .decrypt_record(&kyubi_core::testing::sample_log(), sealed[0].record())
+        .unwrap();
+    assert!(
+        before_open
+            .open::<kyubi_wal::compression::Compressed>()
+            .is_some(),
+        "compression must happen before real authenticated encryption"
+    );
     writer.close().await.unwrap();
 
     let page = Limit::new(100).unwrap();

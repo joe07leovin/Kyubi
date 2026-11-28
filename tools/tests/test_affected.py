@@ -178,6 +178,26 @@ class Owners(unittest.TestCase):
         with self.assertRaisesRegex(SelectionError, "unclassified"):
             self.picked(["new-unowned-folder/new.bin"])
 
+    def test_storage_workflow_selects_its_executable_contract_owners(self):
+        picked = self.picked([".github/workflows/storage-contract.yml"])
+        self.assertEqual(picked.crates, {
+            "kyubi-observation-contract", "kyubi-wal", "kyubi-collector", "kyubi-gateway",
+            "kyubi-sql-sink", "kyubi-mqtt", "kyubi-rules-engine", "kyubi-screen-reads",
+            "kyubi-role-screen", "kyubi-role-rules", "kyubi-bin",
+        })
+        self.assertTrue(picked.web)
+        self.assertTrue({"affected", "build-tools", "check-accounting", "checkout-bytes",
+                         "smoke-reporting"}.issubset(picked.checks))
+        self.assertLess(picked.crates, set(self.dirs))
+
+    def test_storage_reporting_fixture_runs_its_own_check_without_rust(self):
+        picked = self.picked(["tools/tests/test_smoke_reporting.py"])
+        self.assertEqual(picked.crates, set())
+        self.assertFalse(picked.web)
+        self.assertEqual(picked.checks, {"affected", "smoke-reporting"})
+        self.assertEqual(self.policy["checks"]["smoke-reporting"]["command"],
+                         ["{python}", "-m", "unittest", "tools.tests.test_smoke_reporting"])
+
     def test_workflow_and_deployment_have_scoped_executable_checks(self):
         workflow = self.picked([".github/workflows/check.yml"])
         self.assertIn("build-tools", workflow.checks)

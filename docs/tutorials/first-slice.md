@@ -105,8 +105,9 @@ and `... 1 added ...` for the correction.
   list shows the current tags.
 - **A tag Kyubi cannot confirm as it stands** shows "Missing" with what is missing, and offers
   only **Correct**.
-- `kyubi run` stops with "the web front door opens only on this computer's own address
-  (127.0.0.1) and with login_required = true" if `front-door.toml` asks for anything else, and
+- `kyubi run` stops with "an address other than this computer's own (127.0.0.1) needs
+  encryption" if `front-door.toml` binds another address without `[tls]`, with "the web front
+  door needs login_required = true" if it turns login off, and
   with "Front door credentials are missing or ambiguous" if `KYUBI_FRONT_DOOR_TOKEN` is unset.
 - Every refusal (no login, a wrong token, a stale or unknown change) is sealed in
   `state/access-log` beside the readings, without the token.

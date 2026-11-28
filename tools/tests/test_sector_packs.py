@@ -142,6 +142,10 @@ class Packs(unittest.TestCase):
         )
         directory = Path(tomllib.loads(cfg.read_text())["dictionary"]["directory"])
         runtime = tomllib.loads((directory / "active.toml").read_text(encoding="utf8"))
+        self.assertNotIn("base_language", runtime)
+        self.assertNotIn("language_folder", runtime)
+        tank = next(row for row in runtime["equipment_classes"] if row["name"] == "tank")
+        self.assertIn("tnk", tank["synonyms"])
         names = {item["name"] for item in runtime["equipment_classes"]}
         self.assertTrue({"separator-a", "site-zylotron", "tank"} <= names)
         self.assertNotIn("renamed", names)
