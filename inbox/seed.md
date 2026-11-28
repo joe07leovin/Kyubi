@@ -413,3 +413,6 @@ The proof site's authenticated Rules API returned ten sealed counter readings (1
 ## RESULT docs/seed-language-survey-counts ca222f8a
 AFFECTED RUN PASSED: base origin/main, 0 crates, head 8900a835
 Mini exit 0; merged on main at eacdedbb. Queue entry already removed.
+
+## PUSHED main-work/first-live-rule 235ecbd5
+Rechecked the exact fd5d1ee3 mini receipt (2 crates passed). The proof Ask provider dependency is resolved: a checksum-verified local Qwen2.5-Coder-3B model and llama.cpp server run on mini loopback only. The proof site has a signed setup, confirmed counter, and a real PostgreSQL 16 destination receiving raw and rules logs. Ask actually produced and kept counter-high. Its recorded input test returned failed (no firing), so the rule remains unsigned. Ask can select a row's hierarchy level when its kind is absent; the runtime previously selected a field at model creation and missed that row. Added a per-row fallback and regression; merged main, pushed and mirrored to the existing mini queue. Await exact mini receipt and rerun the saved pre-approval test on the repaired host. No owner input needed.
