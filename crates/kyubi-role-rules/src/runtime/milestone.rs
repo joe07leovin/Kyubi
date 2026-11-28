@@ -304,7 +304,12 @@ fn previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_
     let settings = Settings::shipped();
     let page = settings.reads.page();
     let mut host = runtime
-        .block_on(Running::open(&config, &owners(), settings))
+        .block_on(Running::open_with_rules_log(
+            &config,
+            &owners(),
+            settings,
+            |log| log.acked_every_batches(1),
+        ))
         .unwrap();
     runtime.block_on(host.step(T0 + 4000)).unwrap();
     let reviewed = book.rule(&config, &id).unwrap();
@@ -313,17 +318,7 @@ fn previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_
     let fresh = T0 + 5000;
     raw_log(&config, vec![reading(fresh, 95)]);
     runtime.block_on(host.step(fresh)).unwrap();
-    // The screen is a detached WAL reader. Its visible head advances on the
-    // writer's real acknowledgement interval, independently of simulated time.
-    let mut screen = book.rule(&config, &id).unwrap();
-    for second in 1..=5 {
-        if screen.rule.state == api::RuleState::Firing {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_secs(1));
-        runtime.block_on(host.step(fresh + second * 1000)).unwrap();
-        screen = book.rule(&config, &id).unwrap();
-    }
+    let screen = book.rule(&config, &id).unwrap();
     assert_eq!(screen.rule.state, api::RuleState::Firing);
     let since = screen.rule.since_ms.unwrap();
     assert!(since >= fresh);
