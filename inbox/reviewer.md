@@ -763,3 +763,9 @@ All three mini runs stopped in web lint on the same branch-added owner-walk spec
 ## START verify database contract repair at 548e6131
 ## COMPLETE repaired checkpoint passed, second-database remains in progress
 Mini exit=0, 73 crates, head 33370f8b. Verified the previously failing edit-through-review-and-apply test ran and passed. Twelve files changed, no dependency manifests. The lane still owes field delivery, history replay and load proof. Kept the checkpoint queued. The electrical reader result for 5823c5b2 was superseded; 6611c144 awaits its own receipt.
+
+## START verify drawings-screen merge
+## COMPLETE main-work/drawings-readable 708390bb merged at e7053b8c
+Verified exact tested merge parent. Six web files changed, no manifests. Web gate and 78 browser cases passed. Queue entry already cleared.
+## QUESTION first-live-rule proof-site Ask provider
+Which approved model endpoint or credential reference should seed use for the synthetic sentence-to-rule demonstration? Seed reports Ask is off and the expected local service is absent. Please give only the endpoint or reference, never a secret. The sentence-to-rule step waits for this answer; simulator and destination checks can proceed.
