@@ -21,6 +21,16 @@ WORK = Path(os.environ.get("CHECKQ_WORK", HOME / "kyubi-check"))
 RESULTS = Path(os.environ.get("CHECKQ_RESULTS", HOME / "checkq" / "results"))
 REMOTE = os.environ.get("CHECKQ_REMOTE", "origin")
 POLL_SECONDS = int(os.environ.get("CHECKQ_POLL_SECONDS", "60"))
+# Two lanes check at once (owner 2026-11-28): each lane is one runner with its own checkout
+# (CHECKQ_WORK) and its own queue files. CHECKQ_ONLY names the queue files a lane reads (comma
+# separated; empty = all); CHECKQ_EXCEPT names files another lane owns: they are not read, and a
+# branch named in one of them is left to that lane even if a file of this lane names it too.
+# CHECKQ_SHARE=1: do not wait for another lane's check to end. CHECKQ_NAME marks the lane in
+# the runner log and in train names.
+ONLY = [n for n in os.environ.get("CHECKQ_ONLY", "").split(",") if n]
+EXCEPT = [n for n in os.environ.get("CHECKQ_EXCEPT", "").split(",") if n]
+SHARE = os.environ.get("CHECKQ_SHARE", "") == "1"
+NAME = os.environ.get("CHECKQ_NAME", "")
 SUMMARY = re.compile(r"AFFECTED RUN|panicked at|^test .* FAILED|Missing build tool|error(\[E\d+\])?:")
 
 
@@ -33,12 +43,27 @@ def other_check_running():
     return bool(out.strip())
 
 
+def must_wait():
+    """A lane that shares the machine starts beside another lane's check; a single lane waits."""
+    return not SHARE and other_check_running()
+
+
+def names_in(f):
+    return [l.strip() for l in f.read_text(encoding="utf-8").splitlines()
+            if l.strip() and not l.strip().startswith("#")]
+
+
 def queued_branches():
-    names = []
-    for f in sorted((COORD / "queue").glob("*.txt")):
-        for line in f.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#") and line not in names:
+    names, elsewhere = [], set()
+    files = sorted((COORD / "queue").glob("*.txt"))
+    for f in files:
+        if f.name in EXCEPT:
+            elsewhere.update(names_in(f))
+    for f in files:
+        if f.name in EXCEPT or (ONLY and f.name not in ONLY):
+            continue
+        for line in names_in(f):
+            if line not in names and line not in elsewhere:
                 names.append(line)
     return names
 
@@ -138,7 +163,7 @@ def run_train(train):
         for branch, sha in members:
             run_one(branch, sha)
         return
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    stamp = time.strftime("%Y%m%d-%H%M%S") + (f"-{NAME}" if NAME else "")
     log = RESULTS / f"train-{stamp}.log"
     started = time.time()
     with open(log, "w", encoding="utf-8") as out:
@@ -184,9 +209,10 @@ def trim_build_output():
     for target in targets:
         if not target.is_dir():
             continue
-        # Another lane's folder is only touched while nothing is building anywhere.
-        if build_running():
-            return
+        # This lane's own folder is idle whenever this lane is between checks. Another
+        # folder is only touched while nothing is building anywhere.
+        if target != WORK / "target" and build_running():
+            continue
         before, freed = trim_target.trim(target, trim_target.MAX_GB * trim_target.GB,
                                          trim_target.KEEP_GB * trim_target.GB)
         if freed:
@@ -196,7 +222,9 @@ def trim_build_output():
 
 def main():
     RESULTS.mkdir(parents=True, exist_ok=True)
-    print(f"checkq started: work={WORK}, remote={REMOTE}, results={RESULTS}, train={TRAIN_SIZE}", flush=True)
+    print(f"checkq started: work={WORK}, remote={REMOTE}, results={RESULTS}, train={TRAIN_SIZE}"
+          f"{', lane=' + NAME if NAME else ''}{', only=' + ','.join(ONLY) if ONLY else ''}"
+          f"{', except=' + ','.join(EXCEPT) if EXCEPT else ''}{', shares the machine' if SHARE else ''}", flush=True)
     while True:
         try:
             sh(["git", "pull", "-q", "--rebase"], cwd=COORD)
@@ -204,7 +232,7 @@ def main():
             trim_build_output()
             todo = pending()
             if todo:
-                while other_check_running():
+                while must_wait():
                     time.sleep(POLL_SECONDS)
                 clean_work(time.strftime("%Y%m%d-%H%M%S"))
                 if len(todo) == 1:

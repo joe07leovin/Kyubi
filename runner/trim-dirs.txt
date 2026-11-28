@@ -3,3 +3,5 @@
 kyubi-seed/target
 kyubi-fs-split/target
 kyubi-audit/target
+kyubi-check-2/target
+kyubi-fix-target
