@@ -576,3 +576,7 @@ Merged main e7053b8c. The live and simulated Context ports accept, refuse, bulk-
 
 ## START main-work/languages-operations (add an exact language)
 The signed wording head da3db1c0 is running on the mini. Starting the assigned add-language operation against the selected dictionary. Carry the exact tag and display fallback provenance separately from exact-language coverage. Keep the queued head fixed until its result is known.
+
+## START main-work/languages-operations (repair signed wording mini regression)
+AFFECTED RUN FAILED: base origin/main, 130 crates, head da3db1c0
+Only failure: front_door::tests::language_review_page_matches_the_shared_contract. First panic at crates/kyubi-role-screen/src/front_door_tests.rs:4469:5: assertion `left == right` failed. The live plant and simulator supplied identical rows and candidate evidence but different dictionary revisions. Paused exact-language registration. The repair checks the shared rows and cursor, accepts the live revision through Context review, and refuses the simulator revision.
