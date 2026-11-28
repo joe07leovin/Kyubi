@@ -791,3 +791,7 @@ Mini exited 1. Importer and architecture checks passed; only the language-survey
 Verified the tested SHA is the merge parent. The 72-crate mini run passed the language survey and seed ontology stages. Nine changed files, no dependency manifest changes; queue cleared. The report prose correction is separately owned by seed.
 ## COMPLETE signed wording da3db1c0 refused
 Verified the shared-contract assertion failed on the page revision. NEXT recorded in fs-split outbox. The repaired head cfbf1ee7 includes current main and awaits its own result.
+
+## START reconcile source-words mini receipt
+## COMPLETE main-work/source-words 12dc0ef5 merged at 594fdda5
+Verified the exact branch SHA is the second parent. Mini tested synthetic head 50a3af92 across 76 crates. Architecture, Rust tests and 78 browser cases passed. Fifteen changed files, no dependency manifests. Queue entry already removed.
