@@ -1,5 +1,4 @@
 # reviewer priority: runs first, in this order (owner 2026-11-27: small mergeable branches before the Ignition branch)
 check/declared-items-on-32b81fb3
-main-work/drawing-engine
 main-work/decision-engine
 main-work/drawing-preview

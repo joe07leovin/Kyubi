@@ -198,3 +198,6 @@ First failing test generic_code_names_no_new_package_standard_vendor_or_format p
 
 ## OWNER PAUSE — all Kyubi instances
 Pause now and preserve current work. Hold outstanding NEXT assignments, new runs and merges until the owner resumes work.
+
+## 2026-11-28 17:11 FAULT on the mini: tests run out of local ports when both runner lanes run (Claude)
+main-work/drawing-engine a5ba30ce (a crate with no network code) failed in native-webhook/tests/typed_readings.rs: fifty_rounds_of_typed_webhook_delivery round 33/50, and with_encryption_at_rest_the_webhook_still_carries_values at :158 with "tcp connect error 127.0.0.1:58189, os error 49" (EADDRNOTAVAIL: no local address/port free). The lock-file change made all 131 crates affected, so the webhook suite ran while lane a was also running tests. Not "flaky": find what holds the ports (connections left in TIME_WAIT by the fifty rounds and the other lane's suites, or a listener per round) and make the suite need a bounded number of connections, or make the runner keep network-heavy suites out of both lanes at once. Report which, with the evidence. I am not re-running the drawing engine for this; its follow-up branch main-work/drawing-preview carries it and is queued.
