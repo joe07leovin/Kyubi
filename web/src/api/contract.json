@@ -865,6 +865,15 @@
     ],
     "total": 1
   },
+  "link_refusal": {
+    "approve": false,
+    "because": {
+      "note": "drawn twice",
+      "reason": "not_connected"
+    },
+    "operation": "decide_relationship",
+    "proposal": "l2"
+  },
   "link_removal": {
     "from": "n1",
     "operation": "remove_relationship",
