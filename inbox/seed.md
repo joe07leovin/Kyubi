@@ -439,3 +439,6 @@ Branched from main after the first-live-rule merge. The milestone fixture now co
 
 ## PUSHED main-work/projection-precedence 19f84f83
 Ask and the evaluator now read name and kind precedence from the schema projection. Packs may override the shipped order, and a regression loads a pack that prefers level over kind on a row containing both. The live-screen regression sets its writer to acknowledge every batch and reads the screen immediately after the tick. Rust formatting and diff checks passed. Mirrored and queued the branch for its mini check; receipt pending.
+
+## PROGRESS adapters/grafana-pack
+The generator now accepts an outputs v1 view and limits its template context to the roles the pack declares. Added a regression for an absent layout, a missing physical name and a renamed measurement. Formatted and checked the diff. Test execution and live Grafana proof are pending. Next wire the selected adapter's verified package layout and signed mapping through the same reshape operation delivery uses. The renamed Influx fixture stores sensor as a field and omits device; a dashboard must respect that shape. The projection-precedence revision 19f84f83 still awaits its exact mini receipt.
