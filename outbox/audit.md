@@ -217,3 +217,8 @@ The exact mini run failed test_budget_exhaustion_refuses_without_running_or_retr
 
 ## RESULT network gate f1a39855 merged as 44a8ae0c
 All 14 controls passed on the mini. Confirm adoption by both workers from normal runner evidence before closing the shared-host socket fault.
+
+## NEXT audit-coupling 3a77fc70 failed; repair both checks and refile
+First failure cli_generate_twice_and_score_each_profile_reproduce_committed_bytes panicked at crates/kyubi-context-bench/tests/measure.rs:349:9: Error: select the measurement inputs with --root <folder>; no build-checkout fallback is used. This branch changes the CLI root contract. Exercise existing callers. Also test_bracket_looking_literals_are_not_parser_delimiters failed in tools/coupling.py:233 with ValueError: source module escapes the workspace. Check macOS path normalization while retaining the containment guard. Queue slot released.
+## RESULT both live workers have adopted network admission
+Read-only observation: worker A ~/kyubi-check at 69b86e22 and worker B ~/kyubi-check-2 at c93f6b95 both contain 44a8ae0c and configure ~/.kyubi-network-tests.lock. Train 192724-a logged Waiting for shared network-test lease: architecture while worker B affected.py PID 69535 had that same file open during its test phase (verified cwd and inode 19681120). Record this as live adoption evidence; ongoing workload results will show whether socket failures recur.

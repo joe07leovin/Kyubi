@@ -872,3 +872,7 @@ Exact cd4496de passed 78 browser checks; the merge tree matched d70fa1ea on 09d3
 ## START review shared network admission and language registration receipts
 ## COMPLETE merged f1a39855 as 44a8ae0c
 Verified prospective merge tree equals the mini tree b675e5e3 on 3ffbe3f4. All 14 network resource checks passed on macOS, including a negative control. No manifests changed; admission reuses the OS lease, limits and parallel phases come from configuration. Verification across both live workers is still open. Language registration c2090bec passed 131 crates and 78 browser checks on 09d37c34. Replaced that queue slot with 5cf02de689b1d4d9242b8f0f395b80e79aa89b82 for current main.
+
+## START review new train, UX and coupling receipts
+## COMPLETE audit-coupling 3a77fc70 refused; returned both diagnostics to audit
+The candidate changed the benchmark CLI and path scanner; both failed on the mini. Both live workers now run the shared network gate; worker A waited during B's test phase. Drawing preview, link answers and layered SCADA already merged on main at af76e6fa, 7d5fee83 and 31329b49. UX 40aad9c8 passed all 80 browser cases; visual proof commit 171eda0d remains queued for its exact receipt.
