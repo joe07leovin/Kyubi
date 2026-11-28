@@ -53,7 +53,7 @@ pub(crate) fn arrange<'a>(
     let mut gone = vec![false; n_things];
     let (mut first, mut last) = (Vec::new(), Vec::new());
     let mut remaining = n_things;
-    let mut take = |i: usize, gone: &mut Vec<bool>, ins: &mut Vec<usize>, outs: &mut Vec<usize>| {
+    let take = |i: usize, gone: &mut Vec<bool>, ins: &mut Vec<usize>, outs: &mut Vec<usize>| {
         gone[i] = true;
         for &(_, from, to) in &edges {
             if from == i && !gone[to] {
