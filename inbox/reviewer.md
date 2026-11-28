@@ -739,3 +739,9 @@ Reviewed the 44-file diff stat and role-generate manifest. Added dependencies ar
 ## START verify second-database checkpoint 09c51eaa
 ## COMPLETE refused on mini exit=1
 The output-contract edit test observed example-db@1 after review/apply instead of example-db@2. The failing path changed since passing checkpoint 71c53980. Claude sent NEXT to adapters; added the actual assertion values. Branch remains queued.
+
+## START reconcile second-database repair and Languages toolbar results
+## COMPLETE second-database 606ba817 refused
+First failing setup test reached the ContractLines restoration step. Expected example-db@3, observed example-db@2. Branch changes the edit path; NEXT sent to adapters. Queue retained.
+## COMPLETE toolbar receipts superseded
+d48153dc, 2d9711ba and 2e250f2a passed. The current head 92edebe6 includes another alignment correction and is mirrored. Await its own result and capture review.
