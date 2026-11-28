@@ -1,4 +1,3 @@
 # reviewer priority: runs first, in this order (owner 2026-11-27: small mergeable branches before the Ignition branch)
 proof/declared-on-main
-main-work/no-numbers-on-screen
 main-work/drawing-engine
