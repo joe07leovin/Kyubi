@@ -403,3 +403,6 @@ The mini returned exit 0 in 5.2 minutes and 78/78 browser cases passed. The repa
 
 ## START docs/seed-language-survey-counts
 Picked up the 13:06 prose correction separately from first-live-rule. Local 47f1e6df on main cfcb2506 updates both no-candidate totals (German 230, Portuguese 236) and the equipment denominator (281). Checked the published table sums to 416 for each language. Held for the next seed queue slot; the first-live-rule proof remains active.
+
+## COMPLETE docs/seed-language-survey-counts ca222f8a
+Merged main 594fdda5. Updated the survey prose to 281 equipment kinds and 230 German / 236 Portuguese terms without a candidate; both table rows sum to 416. Diff check passed. Queued on the mini. Removed the retired verification-only fetch-test-server-50 entry per the November 26 outbox instruction after confirming its final receipt (6587c40e, exit 0). The live-rule queue entry is retained.
