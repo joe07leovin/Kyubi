@@ -3934,7 +3934,30 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
     ))
     .unwrap()
     .version;
-    shown(&ports, &version);
+    let whole = shown(&ports, &version);
+    // A list page smaller than the drawing still shows all of it, so it can be confirmed: the
+    // page bounds how many documents, not what is in one.
+    let small = match ports
+        .look_now(
+            api::LookQuery::Documents {
+                search: None,
+                limit: NonZeroUsize::new(2).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Documents(view) => view,
+        _ => panic!("not a documents reply"),
+    };
+    let one = small
+        .documents
+        .iter()
+        .find(|d| d.version == version)
+        .unwrap();
+    assert!(whole.findings.len() > 2);
+    assert_eq!(one.findings.len(), whole.findings.len());
+    assert_eq!(one.not_shown, 0);
     let drawing = match ports
         .look_now(
             api::LookQuery::DocumentDrawing {
@@ -3947,7 +3970,7 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
         api::LookReply::DocumentDrawing(view) => view,
         _ => panic!("a drawing answers a drawing"),
     };
-    // The tag is shown as the name where the drawing gives no name of its own.
+    // Every item carries its tag (under its name), unless only the tag is known.
     let tag = |n: &api::DrawingNodeView| n.tag.clone().unwrap_or_else(|| n.name.clone());
     let tags: std::collections::BTreeSet<_> = drawing.nodes.iter().map(tag).collect();
     assert_eq!(
@@ -3958,7 +3981,12 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
     );
     let by_tag = |wanted: &str| drawing.nodes.iter().find(|n| tag(n) == wanted).unwrap();
     assert_eq!(by_tag("T-12").name, "Receiver tank");
-    assert_eq!(by_tag("T-10").tag, None);
+    // A drawing that gives no name shows what the item is, in the dictionary's words, never a
+    // bare tag.
+    let t10 = by_tag("T-10");
+    assert_eq!(t10.tag.as_deref(), Some("T-10"));
+    assert_ne!(t10.name, "T-10");
+    assert_eq!(Some(&t10.name), t10.kind.as_ref());
     // Four pipes and the instrument on its tank, each as the dictionary names the link.
     let links: Vec<_> = drawing.ties.iter().map(|t| t.link.as_str()).collect();
     assert_eq!(
