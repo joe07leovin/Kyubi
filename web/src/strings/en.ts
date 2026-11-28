@@ -1023,8 +1023,8 @@ export const en = {
     template: (t: string) => `Template ${t}`,
     newText: 'id = "new-schema"\ntitle = "New schema"\ntemplate = "{site}/{equipment}/{signal}"\ncase = "as_is"\nmax_bytes = 256\n',
   },
-  languages: { title: 'Languages', coverage: (filled: number, total: number) => `${String(filled)} of ${String(total)}`, acceptedTerms: 'Accepted terms',
-
+  languages: { title: 'Languages', acceptWording: 'Accept', refuseWording: 'Refuse', editWording: 'Edit', saveWording: 'Save wording', cancelWording: 'Cancel',
+    chooseWording: 'Choose wording', reverseWording: 'Reverse wording', synonymLines: 'Synonyms (one per line)', wordingSaved: 'Wording decision saved.', coverage: (filled: number, total: number) => `${String(filled)} of ${String(total)}`, acceptedTerms: 'Accepted terms',
     noPacks: 'No language packs are installed.', missingPack: (tag: string) => `No installed pack for ${tag}.`,
     searchTerms: 'Search terms', typeFilter: 'Term type', allTypes: 'All types', emptyTerms: 'No matching terms.',
     states: { to_review: 'To review', accepted: 'Accepted', all: 'All' },
