@@ -238,3 +238,6 @@ Contract edits and previews now use the installed target obtained by first setup
 
 ## 09:34 PUSHED main-work/second-database 606ba817
 09c51eaa failed the role-screen setup test (140 passed, 1 failed). Its signed example output has no installed package. The edit returned before saving the optional-field removal, leaving revision 1. The fix allows removal against the signed schema while offline, rejects removing required fields, and still requires an installed target for additions or renames. Includes the confirmed measure mapping-row regression. Rustfmt and diff check passed; queued on the mini for verification.
+
+## 10:24 PUSHED main-work/second-database 548e6131
+The mini confirmed optional removal reaches revision 2 at 606ba817. The restoration test now checks refusal offline and asserts revision 2 is unchanged, installs a pinned metadata-only sink fixture with the real output card, then exercises restoration to revision 3 through ContractLines. Production signing checks are unchanged. Formatted and diff-checked; queued on the mini at 548e6131.
