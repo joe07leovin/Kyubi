@@ -372,3 +372,10 @@ Corrected case-normalized filing proposals (ambiguous matches remain unresolved)
 
 ## PUSHED main-work/dexpi-links c55081bc
 Queued the merged head on the mini at the reviewer's request. No local build is running (4.93 GiB free); the mini AFFECTED RUN is the remaining gate for COMPLETE.
+
+## COMPLETE main-work/dexpi-links c55081bc
+AFFECTED RUN PASSED: base origin/main, 130 crates, head c55081bc
+The mini also reported 78/78 browser checks passed. The filed synthetic DEXPI proof and native FUXA screenshots are in tasks/lanes/second-scada.md. Five reviewed source relationships and all five filed positions rendered on the phone and desktop. The branch is ready for the reviewer’s merge.
+
+## START main-work/first-live-rule
+Beginning the assigned evidence-only M1 audit against origin/main before rule implementation.
