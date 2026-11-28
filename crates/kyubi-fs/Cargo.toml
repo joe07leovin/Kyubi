@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-fs"
-description = "Platform file publication and filesystem detection."
+description = "Platform file publication, filesystem detection and shared calendar/hex utilities; optional calendar text conversion built on time."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,8 +9,11 @@ publish.workspace = true
 [features]
 # Test only: the lock stress shared by the crates that hold flock locks.
 test-support = []
+# Validated calendar fields/instants, without protocol-specific text formats.
+calendar-time = ["dep:time"]
 
 [dependencies]
+time = { workspace = true, optional = true }
 serde.workspace = true
 sha2.workspace = true
 

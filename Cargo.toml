@@ -12,7 +12,8 @@ publish = false
 [workspace.dependencies]
 # Bounded storage compression; BSD-3-Clause wrapper, BSD native library, no legacy/dictionary features.
 zstd = { version = "=0.14.5", default-features = false }
-url = "2.5"
+url = "2.5.9"
+time = { version = "0.3.55", default-features = false, features = ["std", "formatting", "parsing", "macros", "large-dates"] }
 kyubi-front-door = { path = "crates/kyubi-front-door" }
 kyubi-engine = { path = "crates/kyubi-engine" }
 kyubi-collector = { path = "crates/kyubi-collector" }
@@ -91,10 +92,9 @@ kyubi-protocol = { path = "crates/kyubi-protocol" }
 kyubi-write-process = { path = "crates/kyubi-write-process" }
 kyubi-tui = { path = "crates/kyubi-tui" }
 # Terminal UI for mapping review (ADR 0019 step 2).
-ratatui = "0.29"
+ratatui = "0.30.2"
 unicode-width = "=0.2.0"
 crossterm = "0.28"
-tui-textarea = { version = "0.7", features = ["ratatui"] }
 # MQTT client for Kokonoe's MQTT face (ADR 0014, ADR 0018); TLS via rustls,
 # one broker-facing adapter behind the KokonoeTransport port.
 rumqttc = { version = "0.25", default-features = false, features = ["use-rustls"] }

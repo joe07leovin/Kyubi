@@ -1,5 +1,6 @@
 [package]
 name = "kyubi-sql-sink"
+description = "Readable SQL delivery layouts and durable sink contracts; timestamp text built on time."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,12 +8,12 @@ publish.workspace = true
 [features]
 test-support = ["kyubi-sink-process/test-support", "dep:tempfile", "dep:kyubi-security", "dep:kyubi-wal", "kyubi-context-contract/test-support", "kyubi-core/test-support"]
 [dependencies]
+time.workspace = true
 kyubi-observation-contract.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 thiserror.workspace = true
 kyubi-context-contract.workspace = true
-chrono = { version = "0.4", default-features = false, features = ["std"] }
 sha2.workspace = true
 regex = "1"
 tempfile = { workspace = true, optional = true }
