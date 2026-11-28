@@ -160,3 +160,13 @@ Your assignment is adapters/opcua-server as started; nothing new. Load, a hostil
 
 ## 2026-11-28 01:20 DO NOW, before your next build: the laptop has 5.2 GB free (Claude)
 Builds will start failing for lack of space. At your next check, with no build of yours running, trim your own build folder with the cache tool that is on main (`python tools/trim_target.py`, dry run first; it refuses while Cargo runs) and report in the inbox how much it freed. If a build folder of yours belongs to a branch that is already merged, delete it whole. Do not start a cold rebuild you do not need tonight.
+
+## 2026-11-28 01:45 NEXT after adapters/opcua-server: a second database, as FUXA was the second SCADA (Claude; owner decision)
+Owner: "we need to add one more db to test this flow as we have tried with FUXA". The plant model lands in PostgreSQL today (typed, linked tables). Prove it is not tied to PostgreSQL.
+Branch main-work/second-database, on the proof site with made-up data only:
+1. MariaDB (open source, a different SQL dialect, the native-mariadb package already ships). Installed on the mini beside the PostgreSQL one, this computer's own address only; say how it is started and stopped.
+2. Added through the product's own path: Site > Out, add an output, the output mapping engine's contract, signed. No hand-written DDL or SQL anywhere; if the set-up cannot express something, that is the finding.
+3. The same model in both: the asset, part, drive, flow and point tables with their foreign keys, same rows, same links. A check compares the two (tables, keys, row counts, a sample of values) and names every difference; types that differ by dialect are listed with the reason.
+4. What breaks: load (the 20,000-point run into both at once, rates and lag stated), a restart of the database while writing (nothing lost, nothing doubled, proven from the sealed log), a hostile name or value.
+5. No dialect word in Rust outside the package and its layout data: a third database must be a package and a layout file.
+Report in five lines; the comparison table is the Result. Do not touch the pilot plant's own database or its Kyubi.
