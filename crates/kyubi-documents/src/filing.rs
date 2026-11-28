@@ -79,6 +79,7 @@ pub fn proposed(
     targets: &[(String, String)],
     from: Option<&str>,
     cap: usize,
+    name_parts: usize,
 ) -> Vec<String> {
     let mut links = BTreeSet::new();
     links.insert(format!("kind:{}", kept.kind.as_str()));
@@ -94,34 +95,9 @@ pub fn proposed(
         .split([' ', '_', '.', '/', '(', ')', ','])
         .filter(|t| !t.is_empty())
         .collect();
-    if kept.kind == Kind::Dexpi {
-        let mut candidates = std::collections::BTreeMap::<_, Vec<_>>::new();
-        for (key, label) in targets {
-            if let Some(owner) = key.strip_prefix("drawing-owner:") {
-                candidates
-                    .entry(label.to_ascii_lowercase())
-                    .or_default()
-                    .push(owner);
-            }
-        }
-        let mut items = std::collections::BTreeMap::<_, Vec<_>>::new();
-        for finding in &kept.findings {
-            if matches!(finding.kind.as_str(), "machine" | "instrument")
-                && let Some(item) = finding.item.as_deref()
-            {
-                items
-                    .entry(finding.subject.to_ascii_lowercase())
-                    .or_default()
-                    .push(item);
-            }
-        }
-        for (label, ids) in items {
-            if let [id] = ids.as_slice()
-                && let Some([owner]) = candidates.get(&label).map(Vec::as_slice)
-            {
-                links.insert(format!("item-machine:{}", serde_json::json!([id, owner])));
-            }
-        }
+    // Any document whose items carry their own ids can name plant machines, whatever its kind.
+    for (id, owner) in item_matches(kept, targets, name_parts) {
+        links.insert(format!("item-machine:{}", serde_json::json!([id, owner])));
     }
     for (to, label) in targets {
         if to.starts_with("drawing-owner:") || label.chars().count() < 2 {
@@ -144,6 +120,98 @@ pub fn proposed(
         .into_iter()
         .filter(|l| !kept.links.contains(l))
         .take(cap)
+        .collect()
+}
+
+/// Letters and digits of a name, lower case: how two sources that punctuate differently are
+/// compared (`=GAA3-5MAA1` and `gaa3` / `maa1`).
+fn folded(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The pairs to propose between this document's items and the plant's machines. Each machine
+/// in `targets` is `drawing-owner:<its path>` with its label. An item is paired with the one
+/// machine of the same name (letter case aside); failing that, with the one machine whose own
+/// path names, the last `name_parts` of them and in their order, are all written inside the
+/// item's name. A pair is proposed only when it is the only candidate from both sides: an item
+/// that could be two machines, or a machine two items could be, is left for a person.
+/// `name_parts` of 0 proposes by the same name only.
+fn item_matches<'a>(
+    kept: &'a Kept,
+    targets: &'a [(String, String)],
+    name_parts: usize,
+) -> Vec<(&'a str, &'a str)> {
+    let owners: Vec<(&str, &str)> = targets
+        .iter()
+        .filter_map(|(key, label)| Some((key.strip_prefix("drawing-owner:")?, label.as_str())))
+        .collect();
+    let mut items = std::collections::BTreeMap::<String, Vec<(&str, &str)>>::new();
+    for finding in &kept.findings {
+        if matches!(finding.kind.as_str(), "machine" | "instrument")
+            && let Some(item) = finding.item.as_deref()
+        {
+            items
+                .entry(finding.subject.to_lowercase())
+                .or_default()
+                .push((item, finding.subject.as_str()));
+        }
+    }
+    let written_inside = |subject: &str, owner: &str| {
+        let parts: Vec<String> = owner.split('/').map(folded).collect();
+        if name_parts == 0 || parts.len() < name_parts {
+            return false;
+        }
+        let name = folded(subject);
+        let mut rest = name.as_str();
+        parts[parts.len() - name_parts..].iter().all(|part| {
+            // A one-letter part is in almost any name: it decides nothing.
+            part.chars().count() > 1
+                && rest.find(part.as_str()).is_some_and(|at| {
+                    rest = &rest[at + part.len()..];
+                    true
+                })
+        })
+    };
+    let mut candidates = Vec::new();
+    for ids in items.values() {
+        let [(id, subject)] = ids.as_slice() else {
+            continue;
+        };
+        let same: Vec<_> = owners
+            .iter()
+            .filter(|(_, label)| label.to_lowercase() == subject.to_lowercase())
+            .collect();
+        let found = if same.is_empty() {
+            owners
+                .iter()
+                .filter(|(owner, _)| written_inside(subject, owner))
+                .collect()
+        } else {
+            same.clone()
+        };
+        if let [(owner, _)] = found.as_slice() {
+            candidates.push((*id, *owner, !same.is_empty()));
+        }
+    }
+    // One machine, one item: the item of the same name before any whose name only holds it.
+    let mut taken = std::collections::BTreeMap::<&str, [usize; 2]>::new();
+    for (_, owner, same) in &candidates {
+        taken.entry(owner).or_default()[usize::from(*same)] += 1;
+    }
+    candidates
+        .into_iter()
+        .filter(|(_, owner, same)| {
+            let [held, named] = taken[owner];
+            if *same {
+                named == 1
+            } else {
+                named == 0 && held == 1
+            }
+        })
+        .map(|(id, owner, _)| (id, owner))
         .collect()
 }
 
@@ -244,6 +312,7 @@ mod tests {
                     status: None,
                     frame: None,
                     position: None,
+                    relation: None,
                     kind: "machine".into(),
                     subject: (*s).into(),
                     value: String::new(),
@@ -264,7 +333,7 @@ mod tests {
         drawing.findings[0].item = Some("feed".into());
         let owner = ("drawing-owner:area/t-10".into(), "t-10".into());
         let proposed_ids = |doc: &Kept, targets: &[_]| {
-            proposed(doc, targets, None, 20)
+            proposed(doc, targets, None, 20, 0)
                 .into_iter()
                 .filter(|s| s.starts_with("item-machine:"))
                 .collect::<Vec<_>>()
@@ -281,6 +350,72 @@ mod tests {
         drawing.findings.push(other);
         assert!(proposed_ids(&drawing, &[owner]).is_empty());
     }
+    #[test]
+    fn an_item_is_paired_with_the_machine_whose_place_and_name_its_name_holds() {
+        let named = |subjects: &[&str]| {
+            let mut doc = kept("plan.xml", Kind::Pid, subjects);
+            for (i, f) in doc.findings.iter_mut().enumerate() {
+                f.item = Some(format!("i{i}"));
+            }
+            doc
+        };
+        let owner = |path: &str| {
+            (
+                format!("drawing-owner:{path}"),
+                path.rsplit('/').next().unwrap().to_owned(),
+            )
+        };
+        let plant = [
+            owner("works/hall3/pm1"),
+            owner("works/hall3/pm2"),
+            owner("works/yard/fp1"),
+        ];
+        let pairs = |doc: &Kept, parts: usize| {
+            item_matches(doc, &plant, parts)
+                .into_iter()
+                .map(|(id, owner)| (id.to_owned(), owner.to_owned()))
+                .collect::<Vec<_>>()
+        };
+        // Another source punctuates differently and adds a number between place and machine.
+        let doc = named(&["=HALL3-7PM1", "=HALL3-7PM2", "=YARD-FILTER"]);
+        assert_eq!(
+            pairs(&doc, 2),
+            [
+                ("i0".to_owned(), "works/hall3/pm1".to_owned()),
+                ("i1".to_owned(), "works/hall3/pm2".to_owned()),
+            ]
+        );
+        // An item of the machine's own name is its pair before one whose name only holds it.
+        assert_eq!(
+            pairs(&named(&["=HALL3-7PM1", "PM1"]), 2),
+            [("i1".to_owned(), "works/hall3/pm1".to_owned())]
+        );
+        // The machine's name alone, with no place, pairs nothing at two parts ...
+        assert!(pairs(&named(&["PM1-SPARE"]), 2).is_empty());
+        // ... and by the same name only when the setting is 0.
+        assert!(pairs(&doc, 0).is_empty());
+        assert_eq!(
+            pairs(&named(&["pm1"]), 0),
+            [("i0".to_owned(), "works/hall3/pm1".to_owned())]
+        );
+        // The parts must come in the plant's order; the reverse names something else.
+        assert!(pairs(&named(&["PM1-HALL3"]), 2).is_empty());
+        // Two items that could be one machine, or one item that could be two, pair nothing.
+        assert!(pairs(&named(&["HALL3-PM1-A", "HALL3-PM1-B"]), 2).is_empty());
+        let twins = [owner("works/hall3/pm1"), owner("east/hall3/pm1")];
+        assert!(item_matches(&named(&["HALL3-PM1"]), &twins, 2).is_empty());
+        // More parts asked for than a path has, and names that fold to nothing, pair nothing.
+        assert!(pairs(&named(&["=HALL3-7PM1"]), 9).is_empty());
+        assert!(pairs(&named(&["---", ""]), 2).is_empty());
+        // A plant of many machines stays linear in items times machines, within the caller's cap.
+        let big: Vec<_> = (0..2000)
+            .map(|n| owner(&format!("works/hall{n}/pm{n}")))
+            .collect();
+        let many: Vec<String> = (0..2000).map(|n| format!("=HALL{n}-X-PM{n}")).collect();
+        let doc = named(&many.iter().map(String::as_str).collect::<Vec<_>>());
+        assert!(item_matches(&doc, &big, 2).len() <= 2000);
+    }
+
     #[test]
     fn drawing_ids_require_the_specific_confirmed_pair() {
         let mut model = kept("model.xml", Kind::Dexpi, &["same tag", "same tag"]);
@@ -322,37 +457,37 @@ mod tests {
     fn a_document_is_filed_where_its_findings_name_and_where_it_came_from() {
         let sheet = kept("pump datasheet.pdf", Kind::Datasheet, &["p-101"]);
         assert_eq!(
-            proposed(&sheet, &targets(), None, 32),
+            proposed(&sheet, &targets(), None, 32, 0),
             vec!["kind:datasheet", "machine:P-101"]
         );
         let named = kept("P-102 manual.pdf", Kind::Datasheet, &[]);
         assert_eq!(
-            proposed(&named, &targets(), None, 32),
+            proposed(&named, &targets(), None, 32, 0),
             vec!["kind:datasheet", "machine:P-102"]
         );
         let area = kept("Pumping station layout.pdf", Kind::Pid, &[]);
         assert_eq!(
-            proposed(&area, &targets(), None, 32),
+            proposed(&area, &targets(), None, 32, 0),
             vec!["area:Pumping station", "kind:pid"]
         );
         let from_page = kept("notes.txt", Kind::Logbook, &[]);
         assert_eq!(
-            proposed(&from_page, &targets(), Some("machine:P-102"), 32),
+            proposed(&from_page, &targets(), Some("machine:P-102"), 32, 0),
             vec!["kind:logbook", "machine:P-102"]
         );
         // An unknown place is no hint; a one-letter label never matches by chance.
         assert_eq!(
-            proposed(&from_page, &targets(), Some("machine:Z-9"), 32),
+            proposed(&from_page, &targets(), Some("machine:Z-9"), 32, 0),
             vec!["kind:logbook"]
         );
         // Links it already has are not proposed again; the cap holds.
         let mut linked = sheet.clone();
         linked.links = vec!["kind:datasheet".into()];
         assert_eq!(
-            proposed(&linked, &targets(), None, 32),
+            proposed(&linked, &targets(), None, 32, 0),
             vec!["machine:P-101"]
         );
-        assert_eq!(proposed(&sheet, &targets(), None, 1).len(), 1);
+        assert_eq!(proposed(&sheet, &targets(), None, 1, 0).len(), 1);
     }
 
     #[test]

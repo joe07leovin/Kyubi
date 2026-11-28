@@ -905,6 +905,10 @@ struct Pending {
 
 /// What a review applies.
 enum Work {
+    Language {
+        revision: api::Digest,
+        decision: api::LanguageDecision,
+    },
     /// A mapping draft file, stored by `mapping import`; for a group confirmation, what to seal
     /// before it.
     Mapping(PathBuf, Option<Confirmed>, api::Digest),
@@ -2375,10 +2379,16 @@ impl Ports {
                 .map(R::Trend),
             Q::Flows {} => self.flows().map(R::Flows),
             Q::Writes {} => Ok(R::Writes(self.writes(None))),
-            Q::Documents { search, limit } => self
-                .documents
-                .look(search.as_deref(), limit.get(), &self.filing_targets())
-                .map(R::Documents),
+            Q::Documents { search, limit } => {
+                let mut view =
+                    self.documents
+                        .look(search.as_deref(), limit.get(), &self.filing_targets())?;
+                meanings::name(
+                    self.prepared()?.dictionary.as_ref(),
+                    view.documents.iter_mut().flat_map(|d| &mut d.findings),
+                );
+                Ok(R::Documents(view))
+            }
             Q::MachineKindProposals { limit } => self
                 .kind_proposals(limit.get())
                 .map(R::MachineKindProposals),
@@ -2429,24 +2439,38 @@ impl Ports {
             })),
             Q::LanguagePacks {} => {
                 let prepared = self.prepared()?;
-                Ok(R::LanguagePacks(crate::language_table::packs(
-                    prepared.dictionary.as_ref(),
-                )))
+                let mut view = crate::language_table::packs(prepared.dictionary.as_ref());
+                if let Some(dictionary) = &prepared.dictionary {
+                    for pack in &mut view.packs {
+                        let site = self.site_language(&prepared, &pack.language)?;
+                        crate::language_table::site_coverage(dictionary, pack, site.decisions());
+                    }
+                }
+                Ok(R::LanguagePacks(view))
             }
             Q::LanguageTerms(query) => {
                 let prepared = self.prepared()?;
+                let site = self.site_language(&prepared, &query.language)?;
                 Ok(R::LanguageTerms(crate::language_table::page(
                     &query,
+                    site.revision,
                     prepared.dictionary.as_ref(),
-                )))
+                    &crate::language_table::Decisions::for_language(
+                        &query.language,
+                        site.decisions(),
+                    ),
+                )?))
             }
             Q::LanguageTerm { language, id } => {
                 let prepared = self.prepared()?;
+                let site = self.site_language(&prepared, &language)?;
+                let decisions =
+                    crate::language_table::Decisions::for_language(&language, site.decisions());
                 let wording = prepared
                     .dictionary
                     .as_ref()
-                    .and_then(|d| d.wording(&language, id))
-                    .map(crate::language_table::wording);
+                    .and_then(|d| crate::language_table::exact(d, &language, id, &decisions))
+                    .and_then(|row| row.accepted.or_else(|| row.candidates.into_iter().next()));
                 Ok(R::LanguageTerm(api::LanguageTermView {
                     language,
                     id,
@@ -2842,12 +2866,86 @@ impl Ports {
         Ok(path)
     }
 
+    fn site_language(
+        &self,
+        prepared: &Prepared,
+        tag: &str,
+    ) -> Result<crate::site_language::SiteLanguage, api::Error> {
+        let limit = kyubi_collector::settings::effective(&self.config)
+            .map_err(|_| api::Error::Unavailable)?
+            .runtime
+            .operations_max_bytes;
+        let dictionary = prepared.dictionary.as_ref().map_or("", |d| d.id.as_str());
+        crate::site_language::SiteLanguage::load(
+            &kyubi_collector::state::dir(&self.config),
+            dictionary,
+            tag,
+            prepared.identity,
+            limit,
+        )
+    }
+
+    fn language_change(
+        &self,
+        revision: api::Digest,
+        decision: &api::LanguageDecision,
+        person: &api::Name,
+    ) -> Result<(crate::site_language::SiteLanguage, api::SiteWordingDecision), api::Error> {
+        let prepared = self.prepared()?;
+        let dictionary = prepared.dictionary.as_ref().ok_or(api::Error::NotFound)?;
+        let language = decision.language();
+        if !dictionary.language_coverage().contains_key(language) {
+            return Err(api::Error::NotFound);
+        }
+        let site = self.site_language(&prepared, language)?;
+        if site.revision != revision {
+            return Err(api::Error::Conflict);
+        }
+        let current = crate::language_table::Decisions::for_language(language, site.decisions());
+        let budget = api::ReadBudget {
+            items: self.screens.page_items,
+            bytes: self.screens.cell_bytes,
+            calls: self.screens.jobs,
+        };
+        let rows = decision.resolve(budget, |id| {
+            crate::language_table::exact(dictionary, language, id, &current)
+        })?;
+        Ok((
+            site,
+            api::SiteWordingDecision {
+                language: language.into(),
+                rows,
+                signed: api::WordingAcceptance {
+                    by: person.as_str().into(),
+                    at_ms: (self.now)().get(),
+                },
+                refused: matches!(decision, api::LanguageDecision::LanguageRefuse { .. }),
+            },
+        ))
+    }
+
     fn review_now(
         &self,
         caller: &api::Caller,
         change: api::ContextChange,
     ) -> Result<api::ReviewResult, api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
+        if let Some(decision) = change.language_decision()? {
+            let revision = change.candidate.digest;
+            self.language_change(revision, decision, person)?;
+            let bytes =
+                serde_json::to_vec(&("languages", caller, revision, decision, (self.now)().get()))
+                    .map_err(|_| api::Error::Unavailable)?;
+            return self.pend(
+                Sha256::digest(bytes).into(),
+                caller,
+                api::Group::Context,
+                Work::Language {
+                    revision,
+                    decision: decision.clone(),
+                },
+            );
+        }
         if let Some(decision) = change.register_decision() {
             if change.edit.is_some() {
                 // shape: a decision and an edit in one request.
@@ -3472,6 +3570,15 @@ impl api::Context for Ports {
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed, api::Group::Context)?;
+        if let Work::Language { revision, decision } = pending.work {
+            let person = caller.person.clone().ok_or(api::Error::Unauthorized)?;
+            return self
+                .submit(caller, api::Group::Context, move |me| {
+                    let (site, change) = me.language_change(revision, &decision, &person)?;
+                    site.append(change)
+                })
+                .await;
+        }
         if let Work::Register { decision, edit } = pending.work {
             let by = caller
                 .person
@@ -3678,6 +3785,8 @@ pub(crate) use syntax::RuleNames;
 mod kinds;
 #[path = "front_door_links.rs"]
 mod links;
+#[path = "front_door_meanings.rs"]
+mod meanings;
 #[path = "front_door_relationships.rs"]
 mod relationships;
 #[path = "front_door_tags.rs"]

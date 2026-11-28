@@ -49,5 +49,59 @@
       "of": "state",
       "group": "signal_properties"
     }
+  ],
+  "link_kinds": [
+    {
+      "name": "feeds",
+      "label": "feeds",
+      "back": "fed by",
+      "description": "Material flows from the first machine into the second.",
+      "named_by": [
+        {
+          "source": "dexpi-piping",
+          "id": "Plant.Piping.PipingConnection.SourceItem"
+        },
+        {
+          "source": "dexpi-piping",
+          "id": "Plant.Piping.PipingConnection.TargetItem"
+        },
+        {
+          "source": "dexpi-exchange",
+          "id": "Proteus.Connection"
+        },
+        {
+          "source": "dexpi-exchange",
+          "id": "Proteus.Association.is upstream of"
+        }
+      ]
+    },
+    {
+      "name": "attached_to",
+      "label": "attached to",
+      "back": "has attachment",
+      "description": "An instrument or fitting sits on the machine it senses or serves.",
+      "named_by": [
+        {
+          "source": "dexpi-instrumentation",
+          "id": "Plant.Instrumentation.ProcessSignalGeneratingFunction.SensingLocation"
+        },
+        {
+          "source": "dexpi-exchange",
+          "id": "Proteus.Association.is located in"
+        }
+      ]
+    },
+    {
+      "name": "drives",
+      "label": "drives",
+      "back": "driven by",
+      "description": "The first machine turns or moves the second.",
+      "named_by": [
+        {
+          "source": "dexpi",
+          "id": "Plant.ProcessEquipment.TransmissionSystem.Driver"
+        }
+      ]
+    }
   ]
 }

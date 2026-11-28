@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
+import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -489,7 +489,7 @@ const chainCheck: Decoder<ChainCheck> = (value, path) => {
 
 export const documentUploaded = object<DocumentUploaded>({ version: text, name: text, kind: text, known: flag });
 
-const documentFindingView = object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text });
+const documentFindingView = object<DocumentFindingView>({ kind: text, subject: text, value: text, page: count, place: text, sure: text, how: text, relation: nullable(text), meaning: nullable(object<FindingMeaning>({ id: count, label: text })) });
 const documentView = object<DocumentView>({
   name: text, kind: text, version: text, versions: count, pages: count, bytes: count, at_ms: count, links: list(text), proposed: list(text),
   findings: list(documentFindingView),
@@ -851,7 +851,7 @@ export const sourceContractsView = object<SourceContractsView>({
     broken_total: count,
   })),
 });
-const languageGroup = oneOf<LanguageReviewRow['group']>(['equipment_class', 'signal_property', 'unit']);
+const languageGroup = oneOf<LanguageReviewRow['group']>(['equipment_class', 'signal_property', 'unit', 'link_kind']);
 export const languagePacksView = object<LanguagePacksView>({
   packs: list(object<LanguagePackSummary>({
     language: text, outputs: list(text), coverage: list(object<LanguagePackSummary['coverage'][number]>({
@@ -860,7 +860,7 @@ export const languagePacksView = object<LanguagePacksView>({
   })),
 });
 const languageWording = object<NonNullable<LanguageTermView['wording']>>({
-  group: languageGroup, label: text, synonyms: list(text), base: flag,
+  group: languageGroup, label: text, synonyms: list(text), base: flag, back: absent<string | undefined>(text, undefined),
   provenance: list(object<NonNullable<LanguageTermView['wording']>['provenance'][number]>({
     source: text, source_id: text, version: nullable(text), licence: text,
   })),
@@ -871,8 +871,8 @@ export const languageTermView = object<LanguageTermView>({
 });
 
 export const languageTermsPage = object<LanguageTermsPage>({
-  next: nullable(count), items: list(object<LanguageReviewRow>({
-    id: count, group: languageGroup, base_label: text, candidates: list(languageWording),
+  revision: text, next: nullable(count), items: list(object<LanguageReviewRow>({
+    id: count, group: languageGroup, base_label: text, candidates: list(languageWording), candidate_digests: list(text),
     confidence: oneOf(['sure', 'likely', 'unknown']), accepted: nullable(languageWording),
     acceptance: nullable(object<NonNullable<LanguageReviewRow['acceptance']>>({ by: text, at_ms: count })),
   })),

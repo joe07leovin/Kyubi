@@ -399,7 +399,7 @@ fn samples() -> serde_json::Value {
             digest: digest(),
         },
         "link_draft": LinkDraftView { from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 } },
-        "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }), register: None },
+        "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }), language: None, register: None },
         "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true },
         "link_removal": RelationshipChange::RemoveRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the line was cut".into() },
         "relationships": RelationshipsView {
@@ -449,7 +449,7 @@ fn samples() -> serde_json::Value {
         },
         "unknown_words": page(serde_json::to_value(vec![UnknownWord { column: "Machine type".into(), word: "glorbinator".into() }]).unwrap()),
         "queries": queries,
-        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()), relationship: None, register: None },
+        "change": ContextChange { resource: ContextResource::Mapping, candidate: Artifact { id: name("mapping"), digest: digest() }, edit: Some(edits[0].clone()), relationship: None, language: None, register: None },
         "edits": edits,
         "tag_pattern": TagPatternView {
             group_counts: Default::default(),
@@ -570,7 +570,7 @@ fn samples() -> serde_json::Value {
                 at_ms: 1_800_000_000_000,
                 links: vec!["machine:P-101".into()],
                 proposed: vec!["kind:datasheet".into(), "area:Pumping station".into()],
-                findings: vec![DocumentFindingView { kind: "alarm".into(), subject: "P-101".into(), value: "high temperature 80 °C".into(), page: 2, place: "line 5".into(), sure: "medium".into(), how: "rules".into() }],
+                findings: vec![DocumentFindingView { kind: "alarm".into(), subject: "P-101".into(), value: "high temperature 80 °C".into(), page: 2, place: "line 5".into(), sure: "medium".into(), how: "rules".into(), relation: None, meaning: None }],
                 not_shown: 0,
                 decision: Some(DocumentDecisionView { confirmed: true, by: "engineer".into(), at_ms: 1_800_000_001_000 }),
                 digest: digest(),
@@ -606,7 +606,7 @@ fn samples() -> serde_json::Value {
                 ProgramMachineView { instance: "FPR_A3".into(), fb_type: "FilterSeqX".into(), place: "FILTER, line 3".into(), line: 3, machine: None, tags: vec![], explained: 0, tags_total: 0 },
             ],
             machines_not_shown: 0,
-            findings: vec![FoldedFindingView { finding: DocumentFindingView { kind: "limit".into(), subject: "alarmFQ1".into(), value: "= 16#0".into(), page: 454, place: "ALARMS, line 454".into(), sure: "medium".into(), how: "plcopen-tc6".into() }, copies: vec!["alarmFQ1Bkp".into()] }],
+            findings: vec![FoldedFindingView { finding: DocumentFindingView { kind: "limit".into(), subject: "alarmFQ1".into(), value: "= 16#0".into(), page: 454, place: "ALARMS, line 454".into(), sure: "medium".into(), how: "plcopen-tc6".into(), relation: None, meaning: None }, copies: vec!["alarmFQ1Bkp".into()] }],
             total: 5_012,
             folded: 2_506,
             matching: 2_506,
@@ -641,9 +641,9 @@ fn samples() -> serde_json::Value {
             view: digest(),
             digest: digest(),
         },
-        "kind_rule_confirm": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("kinds.rule.confirm.TAC"), digest: digest() }, edit: None, relationship: None, register: None },
-        "kind_decline": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("kinds.decline.n1"), digest: digest() }, edit: None, relationship: None, register: None },
-        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None, register: None },
+        "kind_rule_confirm": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("kinds.rule.confirm.TAC"), digest: digest() }, edit: None, relationship: None, language: None, register: None },
+        "kind_decline": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("kinds.decline.n1"), digest: digest() }, edit: None, relationship: None, language: None, register: None },
+        "document_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name(&format!("documents.confirm.{}", "ab".repeat(32))), digest: digest() }, edit: None, relationship: None, language: None, register: None },
         "learning": LearningView { view: digest(), packs: vec![
             LearningPackView { id: "drive-behaviour".into(), label: "Drive behaviour".into(), description: "Normal range per state".into(), kind: "normal-range".into(), inputs: vec!["frequency".into()], state: Some("state".into()), target: None, ranges: vec![LearnedRange { display: None, input: "frequency".into(), state: 1, count: 1_200, mean: 49.9, spread: 0.2, low: 49.1, high: 50.6 }], outside: 3, curve: None, samples: 2_400, versions: vec![], last_run: None },
             LearningPackView { id: "pump-curve".into(), label: "Pump curve".into(), description: "Flow against speed".into(), kind: "relation-curve".into(), inputs: vec!["speed".into()], state: None, target: Some("flow".into()), ranges: vec![], outside: 0, curve: Some(LearnedCurve { units: None, a: 1.0, b: 2.0, c: 0.02, r2: 0.98, samples: 800, bins: vec![(10.0, 22.0, 40)] }), samples: 800, versions: vec![], last_run: None },
@@ -750,6 +750,14 @@ fn samples() -> serde_json::Value {
         ],
     });
     // Ask's setup and uploads, beside the rest (one json! call has a recursion limit).
+    let terms_query = LanguageTermsQuery {
+        language: "de".into(),
+        state: LanguageReviewFilter::ToReview,
+        group: Some(LanguageTermGroup::EquipmentClass),
+        search: Some("zentrifugalpumpe".into()),
+        after: None,
+        limit: NonZeroUsize::MIN,
+    };
     let languages = serde_json::json!({
         "language_packs_query": LookQuery::LanguagePacks {},
         "language_packs": LanguagePacksView { packs: vec![LanguagePackSummary {
@@ -757,15 +765,9 @@ fn samples() -> serde_json::Value {
                 group: LanguageTermGroup::EquipmentClass, total: 3, accepted: 0, proposed: 2
             }]
         }] },
-        "language_terms_query": LookQuery::LanguageTerms(LanguageTermsQuery {
-            language: "de".into(), state: LanguageReviewFilter::ToReview, group: Some(LanguageTermGroup::EquipmentClass),
-            search: Some("zentrifugalpumpe".into()), after: None, limit: NonZeroUsize::MIN,
-        }),
-        "language_terms": {
-            "items": [LanguageReviewRow::from_pack(20u32.try_into().unwrap(), LanguageTermGroup::EquipmentClass,
-                "centrifugal-pump".into(), serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap().wording)],
-            "next": null
-        },
+        "language_terms_query": LookQuery::LanguageTerms(terms_query.clone()),
+        "language_terms": LanguageTermsPage::filtered(&terms_query, LanguageTermView::revision(&serde_json::from_str::<Vec<LanguageTermView>>(include_str!("../../../testdata/language-table.json")).unwrap()).unwrap(), std::iter::once(LanguageReviewRow::from_pack(20u32.try_into().unwrap(), LanguageTermGroup::EquipmentClass,
+                "centrifugal-pump".into(), serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap().wording))).unwrap(),
         "language_term_query": LookQuery::LanguageTerm { language: "de".into(), id: 20u32.try_into().unwrap() },
         "language_term": serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap(),
     });
@@ -851,6 +853,7 @@ fn samples() -> serde_json::Value {
         },
         edit: None,
         relationship: None,
+        language: None,
         register: Some(RegisterEdit {
             name: "Voltage L1-N".into(),
             point: "input/0/float32/ABCD unit V".into()

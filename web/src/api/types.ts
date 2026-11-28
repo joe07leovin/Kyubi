@@ -650,7 +650,9 @@ export type WriteChange =
   | { readonly change: 'refuse'; readonly id: string };
 
 /** Plant documents read into evidence (the document engine); a decision goes through Context. */
-export interface DocumentFindingView { readonly kind: string; readonly subject: string; readonly value: string; readonly page: number; readonly place: string; readonly sure: string; readonly how: string }
+/** The dictionary concept a document's own word resolved to: its permanent number, and its wording for display. */
+export interface FindingMeaning { readonly id: number; readonly label: string }
+export interface DocumentFindingView { readonly kind: string; readonly subject: string; readonly value: string; readonly page: number; readonly place: string; readonly sure: string; readonly how: string; readonly relation: string | null; readonly meaning: FindingMeaning | null }
 export interface DocumentDecisionView { readonly confirmed: boolean; readonly by: string; readonly at_ms: number }
 export interface DocumentView { readonly name: string; readonly kind: string; readonly version: string; readonly versions: number; readonly pages: number; readonly bytes: number; readonly at_ms: number; readonly links: readonly string[]; readonly proposed: readonly string[]; readonly findings: readonly DocumentFindingView[]; readonly not_shown: number; readonly decision: DocumentDecisionView | null; readonly digest: string }
 /** One file for the one upload flow; `from` is where it was uploaded (`machine:P-101`). */
@@ -1035,21 +1037,34 @@ export interface LanguageReviewRow {
   readonly group: NonNullable<LanguageTermView['wording']>['group'];
   readonly base_label: string;
   readonly candidates: readonly NonNullable<LanguageTermView['wording']>[];
+  readonly candidate_digests: readonly string[];
   readonly confidence: 'sure' | 'likely' | 'unknown';
   readonly accepted: LanguageTermView['wording'];
   readonly acceptance: { readonly by: string; readonly at_ms: number } | null;
 }
 
 export interface LanguageTermsPage {
+  readonly revision: string;
   readonly items: readonly LanguageReviewRow[];
   readonly next: number | null;
 }
+
+export interface ReviewedLanguageCandidate {
+  readonly id: number;
+  readonly digest: string;
+}
+
+export type LanguageDecision =
+  | { readonly operation: 'language_accept' | 'language_refuse'; readonly language: string; readonly row: ReviewedLanguageCandidate }
+  | { readonly operation: 'language_accept_group'; readonly language: string; readonly rows: readonly ReviewedLanguageCandidate[] }
+  | { readonly operation: 'language_set_wording'; readonly back?: string; readonly language: string; readonly id: number; readonly label: string; readonly synonyms: readonly string[] };
 
 export interface LanguageTermView {
   readonly language: string;
   readonly id: number;
   readonly wording: {
-    readonly group: 'equipment_class' | 'signal_property' | 'unit';
+    readonly group: 'equipment_class' | 'signal_property' | 'unit' | 'link_kind';
+    readonly back?: string;
     readonly label: string;
     readonly synonyms: readonly string[];
     readonly base: boolean;

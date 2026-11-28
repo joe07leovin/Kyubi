@@ -15,7 +15,7 @@ import type {
   AskProvider,
   AskSetupView,
   PackagesView,
-  LanguagePacksView, LanguageTermsQuery, LanguageTermsPage, LanguageTermView,
+  LanguageDecision, LanguagePacksView, LanguageTermsQuery, LanguageTermsPage, LanguageTermView,
   OutputContractsView,
   SourceContractsView,
   SourceCameInView,
@@ -305,6 +305,14 @@ export class Client {
     return this.call(
       '/v1/context/review',
       { resource: 'model', candidate: { id: 'relationships', digest: view }, relationship: change },
+      (v) => d.decode(d.reviewResult, v),
+    );
+  }
+
+  reviewLanguage(revision: string, language: LanguageDecision): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: 'languages', digest: revision }, language },
       (v) => d.decode(d.reviewResult, v),
     );
   }
