@@ -313,8 +313,17 @@ fn previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_
     let fresh = T0 + 5000;
     raw_log(&config, vec![reading(fresh, 95)]);
     runtime.block_on(host.step(fresh)).unwrap();
-    runtime.block_on(host.step(fresh + 1000)).unwrap();
-    let screen = book.rule(&config, &id).unwrap();
+    // The screen is a detached WAL reader. Its visible head advances on the
+    // writer's real acknowledgement interval, independently of simulated time.
+    let mut screen = book.rule(&config, &id).unwrap();
+    for second in 1..=5 {
+        if screen.rule.state == api::RuleState::Firing {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        runtime.block_on(host.step(fresh + second * 1000)).unwrap();
+        screen = book.rule(&config, &id).unwrap();
+    }
     assert_eq!(screen.rule.state, api::RuleState::Firing);
     let since = screen.rule.since_ms.unwrap();
     assert!(since >= fresh);
