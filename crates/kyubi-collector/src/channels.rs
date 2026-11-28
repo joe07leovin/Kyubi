@@ -178,6 +178,9 @@ impl Channels {
         .into_iter()
         .flatten()
         .collect();
+        if let Some(dictionary) = &self.ontology {
+            folders.extend(dictionary.language_folders.iter().cloned());
+        }
         folders.sort();
         folders.dedup();
         folders
