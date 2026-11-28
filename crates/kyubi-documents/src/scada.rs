@@ -98,6 +98,8 @@ impl Out<'_> {
             item: None,
             other_item: None,
             status: None,
+            frame: None,
+            position: None,
             kind: kind.into(),
             subject: subject.into(),
             value,

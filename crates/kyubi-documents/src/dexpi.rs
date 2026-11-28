@@ -23,6 +23,8 @@ fn finding(kind: &str, subject: &str, value: &str, place: &str) -> Finding {
         item: None,
         other_item: None,
         status: None,
+        frame: None,
+        position: None,
         kind: kind.into(),
         subject: subject.into(),
         value: value.into(),

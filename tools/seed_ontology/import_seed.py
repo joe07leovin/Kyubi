@@ -113,7 +113,7 @@ class Seed:
     def localize(self, tag, group, key, label, synonyms, origin):
         forms = list(dict.fromkeys(word(value) for value in synonyms if value != label))
         if label:
-            self.localized[tag][group, key] = (word(label), forms, origin)
+            self.localized[tag][group, key] = (word(label), forms, [origin])
 
     def term(self, group, name, label, origin):
         terms = self.groups[group]
@@ -443,14 +443,15 @@ def language_pack(tag, rows, settings, dictionary, entries):
     lines = ["# Generated from pinned ontology sources.", "language = " + dump(tag),
              "name = " + dump(settings["name"]), "dictionary = " + dump(dictionary), "", "[fold]"]
     lines.extend(f"{key} = {dump(value)}" for key, value in settings["fold"].items())
-    for (group, key), (label, synonyms, origin) in sorted(rows.items()):
+    for (group, key), (label, synonyms, origins) in sorted(rows.items()):
         lines.extend(["", "[[" + group + "]]",
                       "id = " + str(entries[group][key]),
                       ("display" if group == "units" else "label") + " = " + dump(label)])
         if synonyms:
             lines.append("synonyms = " + dump(synonyms))
-        fields = ", ".join(f"{k} = {dump(v)}" for k, v in origin.items())
-        lines.append("provenance = [{ " + fields + " }]")
+        sources = ["{ " + ", ".join(f"{k} = {dump(v)}" for k, v in origin.items()) + " }"
+                   for origin in origins]
+        lines.append("provenance = [" + ", ".join(sources) + "]")
     return "\n".join(lines) + "\n"
 
 
@@ -476,7 +477,14 @@ def outputs():
         for row in doc[group]:
             row["id"] = aliases[row[key]]
     files = {SEED: json.dumps(doc, ensure_ascii=False, indent=2) + "\n", PACK: project(doc)}
-    for tag, rows in seed.localized.items():
+    base_language = POLICY["base_language"]
+    require(base_language not in seed.localized, "base language also listed as a translation")
+    base_rows = {}
+    for group, terms in seed.groups.items():
+        for key, row in terms.items():
+            label = row["display"] if group == "units" else row["name"]
+            base_rows[group, key] = (label, row.get("synonyms", []), row["provenance"])
+    for tag, rows in {base_language: base_rows, **seed.localized}.items():
         require(re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", tag), "unsafe language filename")
         settings = POLICY["language_profiles"][tag]
         files[f"context/dictionary/languages/{tag}.toml"] = language_pack(tag, rows, settings, doc["id"], allocations)

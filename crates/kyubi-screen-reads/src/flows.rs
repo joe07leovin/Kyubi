@@ -70,14 +70,14 @@ impl Source {
         slot
     }
 
-    fn reading(&mut self, at_ms: i64) {
+    fn reading(&mut self, at_ms: i64, count: u64) {
         let second = at_ms.div_euclid(SECOND_MS);
         let len = self.seconds.len() as i64;
         let slot = &mut self.seconds[second.rem_euclid(len) as usize];
         if slot.0 != second {
             *slot = (second, 0);
         }
-        slot.1 += 1;
+        slot.1 = slot.1.saturating_add(count);
         self.first_second = Some(self.first_second.map_or(second, |first| first.min(second)));
         self.last_reading_ms = Some(self.last_reading_ms.map_or(at_ms, |last| last.max(at_ms)));
     }
@@ -256,6 +256,13 @@ impl Flows {
 
 impl Feed for Flows {
     fn feed(&mut self, envelope: &Envelope) {
+        let Ok(count) = kyubi_observation_contract::message_count(envelope.record()) else {
+            return;
+        };
+        let Ok(view) = kyubi_observation_contract::reading_view(envelope) else {
+            return;
+        };
+        let envelope = &*view;
         match envelope.record() {
             Record::RawPayload(reading) => {
                 let device = reading.channel.device.as_str();
@@ -267,7 +274,7 @@ impl Feed for Flows {
                 }
                 let at = reading.t_wall.get();
                 if let Some(source) = self.source(device) {
-                    source.reading(at);
+                    source.reading(at, count);
                 }
             }
             Record::SourceLifecycle(event) => {

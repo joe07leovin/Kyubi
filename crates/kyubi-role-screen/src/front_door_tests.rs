@@ -702,14 +702,17 @@ fn readings(ports: &Ports, after: Option<api::Name>, limit: usize) -> api::Readi
     }
 }
 
-async fn caught_up(ports: &Ports, total: u64) {
+async fn readings_until(ports: &Ports, ready: impl Fn(&api::ReadingsView) -> bool) {
     tokio::time::timeout(Duration::from_secs(60), async {
-        while readings(ports, None, 1).total < total {
+        while !ready(&readings(ports, None, 1)) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
     .await
     .expect("the follower did not catch up");
+}
+async fn caught_up(ports: &Ports, total: u64) {
+    readings_until(ports, |view| view.total >= total).await;
 }
 
 #[test]
@@ -5347,6 +5350,34 @@ fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_
     std::fs::remove_file(&log_dir).unwrap();
     let kept = shown(&door, &version);
     assert_eq!(kept.name, "example-wait.plcopen.xml");
+}
+
+#[test]
+fn reporting_receipt_updates_the_normal_current_value_view_without_a_new_history_sample() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    run(async {
+        seal(&config, vec![reading(1, 11, Some(QualityClass::Good))]).await;
+        let ports = ports(&config);
+        caught_up(&ports, 1).await;
+        let Record::RawPayload(mut last) = reading(1, 12, Some(QualityClass::Good)) else {
+            panic!("fixture")
+        };
+        last.t_wall = TimestampMs::new(AT + 1);
+        let receipt = kyubi_observation_contract::testing::receipt(last, 27);
+        seal(&config, vec![Record::of(&receipt).unwrap()]).await;
+        readings_until(&ports, |view| {
+            view.page
+                .items
+                .first()
+                .is_some_and(|p| p.value.as_deref() == Some("12"))
+        })
+        .await;
+        let view = readings(&ports, None, 10);
+        let point = &view.page.items[0];
+        assert_eq!(point.value.as_deref(), Some("12"));
+        assert_eq!(point.at_ms, Some(AT + 1));
+    });
 }
 
 #[path = "backend_lifecycle_tests.rs"]

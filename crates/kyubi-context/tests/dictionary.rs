@@ -13,6 +13,18 @@ use std::{
     path::Path,
 };
 const SAMPLE: &str = include_str!("../../../context/dictionary/ont-001.toml");
+fn dictionary_fixture() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let languages = dir.path().join("languages");
+    std::fs::create_dir(&languages).unwrap();
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/dictionary/languages/en.toml"),
+        languages.join("en.toml"),
+    )
+    .unwrap();
+    dir
+}
+
 fn budget() -> NonZeroUsize {
     NonZeroUsize::new(1_048_576).unwrap()
 }
@@ -51,11 +63,13 @@ fn legacy_pack_loads_and_duplicate_numeric_identity_is_refused() {
             entry.as_table_mut().unwrap().remove("id");
         }
     }
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     let path = dir.path().join("pack.toml");
     let load = || Dictionary::load(dir.path(), &["ONT-001".into()], budget());
     std::fs::write(&path, SAMPLE).unwrap();
     let original = load().unwrap();
+    std::fs::remove_file(dir.path().join("languages/en.toml")).unwrap();
+    std::fs::remove_dir(dir.path().join("languages")).unwrap();
     std::fs::write(&path, toml::to_string(&pack).unwrap()).unwrap();
     assert_eq!(load().unwrap().ontology, original.ontology);
     for table in ["equipment_classes", "units"] {
@@ -186,7 +200,7 @@ fn sample_preserves_every_legacy_term_rule_and_mapping_warning() {
 }
 #[test]
 fn layered_contradiction_names_both_sentences_and_files() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     std::fs::write(
         dir.path().join("company.toml"),
@@ -207,7 +221,7 @@ fn layered_contradiction_names_both_sentences_and_files() {
 
 #[test]
 fn contradictory_inheritance_preserves_both_source_statements() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     std::fs::write(dir.path().join("company.toml"), child("vessel is a tank")).unwrap();
     let cause =
@@ -223,7 +237,7 @@ fn contradictory_inheritance_preserves_both_source_statements() {
 }
 #[test]
 fn same_grammar_supports_another_language_and_conditional_alternatives() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     let text =
         child("pump must have one of flow as reading or pressure as reading if it has state")
@@ -367,7 +381,7 @@ fn controller_and_transmitter_without_sort_words_remain_unsure() {
 
 #[test]
 fn mapping_checks_conditions_alternatives_and_confirmed_sort_through_the_port() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     std::fs::write(
         dir.path().join("company.toml"),
@@ -409,7 +423,7 @@ fn mapping_checks_conditions_alternatives_and_confirmed_sort_through_the_port() 
 
 #[test]
 fn company_columns_reach_the_same_checker_without_fixed_field_names() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(
         dir.path().join("sample.toml"),
         SAMPLE
@@ -525,7 +539,7 @@ fn counted(sentence: &str) -> String {
 
 #[test]
 fn pack_declared_counts_reach_resolver_and_mapping_checks() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     std::fs::write(
         dir.path().join("company.toml"),
@@ -555,7 +569,7 @@ fn pack_declared_counts_reach_resolver_and_mapping_checks() {
 
 #[test]
 fn inherited_incompatible_counts_name_both_sentences() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     let mut value: toml::Value =
         toml::from_str(&counted("vessel must have exactly_one flow")).unwrap();
@@ -582,7 +596,7 @@ fn inherited_incompatible_counts_name_both_sentences() {
 
 #[test]
 fn malformed_count_bounds_are_refused() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     std::fs::write(
         dir.path().join("company.toml"),
@@ -596,7 +610,7 @@ fn malformed_count_bounds_are_refused() {
 
 #[test]
 fn exclusion_counts_alternatives_not_repeated_members() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     std::fs::write(
         dir.path().join("company.toml"),
@@ -621,7 +635,7 @@ fn exclusion_counts_alternatives_not_repeated_members() {
 
 #[test]
 fn inherited_exclusion_cannot_be_overridden_by_required_members() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     let mut value: toml::Value =
         toml::from_str(&child("vessel must not have both flow and pressure")).unwrap();
@@ -647,7 +661,7 @@ fn inherited_exclusion_cannot_be_overridden_by_required_members() {
 
 #[test]
 fn structural_rules_and_counts_are_available_through_the_resolver() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     std::fs::write(
         dir.path().join("company.toml"),
@@ -672,7 +686,7 @@ fn structural_rules_and_counts_are_available_through_the_resolver() {
 
 #[test]
 fn prohibited_confirmed_context_is_refused_before_projection() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     std::fs::write(
         dir.path().join("company.toml"),
@@ -712,7 +726,7 @@ fn prohibited_confirmed_context_is_refused_before_projection() {
 
 #[test]
 fn inherited_component_count_conflicts_are_refused() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = dictionary_fixture();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
     let mut value: toml::Value =
         toml::from_str(&counted("vessel has part exactly_one pump")).unwrap();

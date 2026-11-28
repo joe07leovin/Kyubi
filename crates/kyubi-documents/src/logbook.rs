@@ -34,6 +34,8 @@ pub fn read(bytes: &[u8], settings: &Settings) -> Result<Vec<Finding>, Refused> 
                 item: None,
                 other_item: None,
                 status: None,
+                frame: None,
+                position: None,
                 kind: "event".into(),
                 subject: tag.as_str().to_owned(),
                 value: event.clone(),

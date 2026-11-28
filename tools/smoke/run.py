@@ -390,7 +390,13 @@ def start_simulator(case, variables, owned, suffix="simulator"):
 
 
 def rows(cli, since=1):
-    return [json.loads(line) for line in cli("read", "--since", str(since), "--json").splitlines() if line.strip()]
+    """Observation checks use a fold's exact latest value, never expand missing samples."""
+    records = [json.loads(line) for line in cli("read", "--since", str(since), "--json").splitlines() if line.strip()]
+    for row in records:
+        if row.get("kind") == "folded":
+            row["sealed_kind"] = row["kind"]
+            row["kind"] = "reading"
+    return records
 
 
 def receipt_events(variables):
@@ -405,7 +411,11 @@ def receipts(variables):
 
 
 def fresh_counts(current, checkpoint):
-    return Counter(row["name"] for row in current if row["kind"] == "reading" and row["record"] > checkpoint)
+    result = Counter()
+    for row in current:
+        if row["kind"] == "reading" and row["record"] > checkpoint:
+            result[row["name"]] += row.get("received", 1)
+    return result
 
 
 def snapshot_target(previous, current, worker_floor):

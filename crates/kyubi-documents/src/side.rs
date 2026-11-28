@@ -152,6 +152,8 @@ impl Documents {
                 item: None,
                 other_item: None,
                 status: None,
+                frame: None,
+                position: None,
                 kind: "register".into(),
                 subject: p.name,
                 value: p.point,

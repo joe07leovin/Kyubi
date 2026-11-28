@@ -545,6 +545,8 @@ fn evidence_record(version: &str, n: u32) -> DocumentRecord {
             item: None,
             other_item: None,
             status: None,
+            frame: None,
+            position: None,
             kind: "tag".into(),
             subject: format!("EXAMPLE_V{n}"),
             value: "INT".into(),
@@ -581,43 +583,6 @@ fn a_version_sealed_in_batches_is_shown_only_once_all_of_its_evidence_is_in() {
 }
 
 #[test]
-fn evidence_source_fields_round_trip_and_older_records_read_without_them() {
-    use kyubi_core::RecordKind as _;
-    let mut enc = Encoder::new(b"");
-    enc.text("version")
-        .text("connection")
-        .text("A")
-        .text("B")
-        .u32(0)
-        .text("pipe 1")
-        .u8(Sure::High.code())
-        .text("dexpi");
-    let bytes = enc.into_bytes();
-    let mut dec = Decoder::new(&bytes);
-    dec.bytes().unwrap();
-    let mut evidence = DocumentRecord::decode_body("DocumentEvidence", 2, &mut dec).unwrap();
-    let DocumentRecord::DocumentEvidence { finding, .. } = &mut evidence else {
-        panic!("expected evidence")
-    };
-    assert_eq!(
-        (&finding.item, &finding.other_item, &finding.status),
-        (&None, &None, &None)
-    );
-    finding.item = Some("A1".into());
-    finding.other_item = Some("B2".into());
-    finding.status = Some("inferred from the drawing".into());
-    let mut enc = Encoder::new(b"");
-    evidence.encode_body(&mut enc);
-    let bytes = enc.into_bytes();
-    let mut dec = Decoder::new(&bytes);
-    dec.bytes().unwrap();
-    assert_eq!(
-        DocumentRecord::decode_body("DocumentEvidence", 3, &mut dec).unwrap(),
-        evidence
-    );
-}
-
-#[test]
 fn a_kept_record_of_the_first_kind_version_is_read_and_shown_at_once() {
     use kyubi_core::RecordKind as _;
     // Version 1 had no evidence count: the version is shown at once, its evidence as it comes.
@@ -644,5 +609,58 @@ fn a_kept_record_of_the_first_kind_version_is_read_and_shown_at_once() {
     assert_eq!(
         sealed.open::<DocumentRecord>().unwrap().unwrap(),
         kept_record(&v2, Some(7))
+    );
+}
+
+#[test]
+fn evidence_source_fields_round_trip_and_older_records_read_without_them() {
+    use kyubi_core::RecordKind as _;
+    let mut enc = Encoder::new(b"");
+    enc.text("version")
+        .text("connection")
+        .text("A")
+        .text("B")
+        .u32(0)
+        .text("pipe 1")
+        .u8(Sure::High.code())
+        .text("dexpi");
+    let bytes = enc.into_bytes();
+    let mut dec = Decoder::new(&bytes);
+    dec.bytes().unwrap();
+    let mut evidence = DocumentRecord::decode_body("DocumentEvidence", 2, &mut dec).unwrap();
+    let DocumentRecord::DocumentEvidence { finding, .. } = &mut evidence else {
+        panic!("expected evidence")
+    };
+    assert_eq!(
+        (&finding.item, &finding.other_item, &finding.status),
+        (&None, &None, &None)
+    );
+    assert_eq!(finding.frame, None);
+    assert_eq!(finding.position, None);
+    let mut json = serde_json::to_value(&*finding).unwrap();
+    for key in ["frame", "position", "item", "other_item", "status"] {
+        json.as_object_mut().unwrap().remove(key);
+    }
+    assert_eq!(serde_json::from_value::<Finding>(json).unwrap(), *finding);
+    finding.frame = Some(Box::new(DrawingFrame {
+        unit: Some("mm".into()),
+        y_grows: "up".into(),
+        bounds: [-100, 0, 500, 200],
+    }));
+    finding.position = Some(Box::new(DrawingPosition {
+        point: [-50, 100],
+        extent: Some([-60, 90, -40, 110]),
+    }));
+    finding.item = Some("A1".into());
+    finding.other_item = Some("B2".into());
+    finding.status = Some("inferred from the drawing".into());
+    let mut enc = Encoder::new(b"");
+    evidence.encode_body(&mut enc);
+    let bytes = enc.into_bytes();
+    let mut dec = Decoder::new(&bytes);
+    dec.bytes().unwrap();
+    assert_eq!(
+        DocumentRecord::decode_body("DocumentEvidence", DocumentRecord::VERSION, &mut dec).unwrap(),
+        evidence
     );
 }

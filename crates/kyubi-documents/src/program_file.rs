@@ -190,6 +190,8 @@ mod tests {
             item: None,
             other_item: None,
             status: None,
+            frame: None,
+            position: None,
             kind: kind.into(),
             subject: subject.into(),
             value: value.into(),

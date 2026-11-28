@@ -81,7 +81,9 @@ impl Kind {
 }
 
 /// How sure a reader is of a finding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum Sure {
     /// Guessed from loose text.
     Low,
@@ -116,15 +118,50 @@ impl Sure {
     }
 }
 
+/// Drawing coordinates in thousandths of the source unit.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+pub struct DrawingFrame {
+    /// Unit as supplied by the drawing.
+    pub unit: Option<String>,
+    /// Direction of increasing vertical coordinates in the source.
+    pub y_grows: String,
+    /// Minimum x, minimum y, maximum x, maximum y.
+    pub bounds: [i64; 4],
+}
+
+/// An item's location in its drawing's coordinate frame.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+pub struct DrawingPosition {
+    /// Source x and y in thousandths of its unit.
+    pub point: [i64; 2],
+    /// Optional bounds in the same order as the frame.
+    pub extent: Option<[i64; 4]>,
+}
+
 /// One thing a document says about the plant.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct Finding {
     /// Source element identifier within the document version.
+    #[serde(default)]
     pub item: Option<String>,
     /// Source element identifier at the other end of a connection.
+    #[serde(default)]
     pub other_item: Option<String>,
     /// Status supplied by the document, independent of reader confidence.
+    #[serde(default)]
     pub status: Option<String>,
+    /// Source drawing frame.
+    #[serde(default)]
+    pub frame: Option<Box<DrawingFrame>>,
+    /// Source item location.
+    #[serde(default)]
+    pub position: Option<Box<DrawingPosition>>,
     /// What it is: `machine`, `instrument`, `connection`, `type`, `range`, `alarm`, `unit`,
     /// `event`, `tag`, `annotation`.
     pub kind: String,
@@ -262,9 +299,24 @@ fn source_field(dec: &mut Decoder<'_>, version: u32) -> Result<Option<String>, D
     }
 }
 
+fn present(dec: &mut Decoder<'_>) -> Result<bool, DecodeError> {
+    match dec.u8()? {
+        0 => Ok(false),
+        1 => Ok(true),
+        code => Err(DecodeError::UnknownCode {
+            field: "geometry presence",
+            code,
+        }),
+    }
+}
+
+fn bounds(dec: &mut Decoder<'_>) -> Result<[i64; 4], DecodeError> {
+    Ok([dec.i64()?, dec.i64()?, dec.i64()?, dec.i64()?])
+}
+
 impl kyubi_core::RecordKind for DocumentRecord {
-    /// Version 2 adds the evidence count. Version 3 adds optional source IDs and evidence status.
-    const VERSION: u32 = 3;
+    /// Version 2 adds the evidence count. Version 3 adds optional source IDs and evidence status. Version 4 adds drawing geometry.
+    const VERSION: u32 = 4;
     const NAMES: &'static [&'static str] = &[
         "DocumentKept",
         "DocumentEvidence",
@@ -315,6 +367,29 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     enc.u8(u8::from(field.is_some()));
                     if let Some(text) = field {
                         enc.text(text);
+                    }
+                }
+                enc.u8(u8::from(finding.frame.is_some()));
+                if let Some(frame) = &finding.frame {
+                    enc.u8(u8::from(frame.unit.is_some()));
+                    if let Some(unit) = &frame.unit {
+                        enc.text(unit);
+                    }
+                    enc.text(&frame.y_grows);
+                    for v in frame.bounds {
+                        enc.i64(v);
+                    }
+                }
+                enc.u8(u8::from(finding.position.is_some()));
+                if let Some(pos) = &finding.position {
+                    for v in pos.point {
+                        enc.i64(v);
+                    }
+                    enc.u8(u8::from(pos.extent.is_some()));
+                    if let Some(bounds) = pos.extent {
+                        for v in bounds {
+                            enc.i64(v);
+                        }
                     }
                 }
             }
@@ -405,6 +480,27 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     item: source_field(dec, kind_version)?,
                     other_item: source_field(dec, kind_version)?,
                     status: source_field(dec, kind_version)?,
+                    frame: if kind_version >= 4 && present(dec)? {
+                        Some(Box::new(DrawingFrame {
+                            unit: source_field(dec, kind_version)?,
+                            y_grows: dec.text()?.to_owned(),
+                            bounds: bounds(dec)?,
+                        }))
+                    } else {
+                        None
+                    },
+                    position: if kind_version >= 4 && present(dec)? {
+                        Some(Box::new(DrawingPosition {
+                            point: [dec.i64()?, dec.i64()?],
+                            extent: if present(dec)? {
+                                Some(bounds(dec)?)
+                            } else {
+                                None
+                            },
+                        }))
+                    } else {
+                        None
+                    },
                 },
             },
             "RegisterDecision" => Self::RegisterDecision {

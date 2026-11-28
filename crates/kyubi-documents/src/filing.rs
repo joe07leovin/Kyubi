@@ -224,6 +224,8 @@ mod tests {
                     item: None,
                     other_item: None,
                     status: None,
+                    frame: None,
+                    position: None,
                     kind: "machine".into(),
                     subject: (*s).into(),
                     value: String::new(),
