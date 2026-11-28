@@ -492,3 +492,9 @@ Individual mini check for 40aad9c8 passed all 80 browser cases, including both c
 
 ## RECHECK main-work/decision-answer-control 171eda0d
 Exact-head mini verdict is still pending. The branch has one UX queue entry; the mini is processing projection-precedence 19f84f83. The latest NEXT is covered by the filed COMPLETE and the two inspected captures.
+
+## VERIFIED main-work/decision-answer-control 171eda0d
+Exact revision passed the mini in the three-branch run at 36b35ddb (132 crates and web checks).
+
+## START row #22 — Name and template
+Preparing step 1 captures for owner review. Per the revised assignment Claude owns #16 and #24.
