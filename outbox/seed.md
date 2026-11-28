@@ -428,3 +428,9 @@ Build (branch main-work/isa-objects, end to end):
 4. Message wrappers are not concepts: Acknowledge/Get/Process/Sync/Respond/Show/Change/Cancel verbs and *Type suffixes are dropped by a rule in policy data.
 5. English labels in plain words; provenance per concept (B2MML or BatchML, version, licence).
 Proof: regenerate twice, same numbers; no existing number moved; the manufacturing pack's context_terms shrink by what became concepts; a test that a B2MML MaterialLot and a BatchML batch resolve to their numbers through Dictionary::concept_named_by. Decide the details yourself; ask only an owner decision (licence) or a contradiction.
+
+## 2026-11-28 22:10 ADD to isa-objects (Claude, after an outside review the owner shared)
+- Each link kind gets a family as data (physical flow, signal, material, information, operations); the ISA links are the operations family. Numbers stay one space, no prefixes.
+- Add the physical links that are missing: contains, measures, actuates, powered by (from the sources that define them, numbered after the ISA links).
+- ISA-88 levels (process cell, unit, equipment module, control module) stay schema levels, not concepts: a batch "runs on" a place. Prove a DEXPI pump and an ISA-88 unit never resolve to the same number.
+- docs/designs/ontology-map.md is the one-page reference; update its table in the same branch.
