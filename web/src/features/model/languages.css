@@ -33,3 +33,6 @@
   .language-toolbar .input { flex: 1 1 auto; }
 }
 .language-group-actions { display: flex; gap: var(--space-2); justify-content: flex-end; margin-block-end: var(--space-2); }
+.language-word-actions { display: flex; gap: var(--space-1); justify-content: flex-end; flex-wrap: wrap; }
+.language-word-editor, .language-word-editor label { display: grid; gap: var(--space-1); text-align: start; }
+.language-word-editor input, .language-word-editor textarea { min-width: 0; max-width: 100%; }

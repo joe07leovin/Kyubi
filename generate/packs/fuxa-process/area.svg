@@ -14,7 +14,7 @@
   <g id="tank"><rect x="24" y="4" width="70" height="70" rx="8"/><path d="M24 53h70M36 75v4m46-4v4"/></g>
   <g id="equipment"><rect x="14" y="14" width="90" height="52" rx="5"/></g>
 </defs>
-{{#each item.edges as e}}<path d="M{{num e.x1}} {{num e.y1}} {{#if e.detour}}V{{num e.lane}} {{/if}}H{{num e.x2}} V{{num e.y2}}" fill="none" stroke="#557b80" stroke-width="{{num e.width}}"/>{{/each}}
+{{#each item.edges as e}}{{#if e.straight}}<path d="M{{num e.x1}} {{num e.y1}} {{#if e.detour}}V{{num e.lane}} {{/if}}H{{num e.x2}} V{{num e.y2}}" fill="none" stroke="#557b80" stroke-width="{{num e.width}}"/>{{/if}}{{#if e.routed}}<polyline points="{{#each e.points as p}}{{num p.x}},{{num p.y}} {{/each}}" fill="none" stroke="#557b80" stroke-width="{{num e.width}}"/>{{/if}}{{/each}}
 {{#each item.machines as m}}<g transform="translate({{num m.x}} {{num m.y}})">
 <use xlink:href="#{{id m.glyph}}" fill="#edf3f2" stroke="#35515b" stroke-width="3"/>
 {{#each m.signals as s}}{{#if s.draws_fill}}<g id="LVL_{{id s.key}}" type="svg-ext-gauge_progress"><rect id="A-GXP_{{id s.key}}" x="27" y="8" width="64" height="62" fill="none"/><rect id="B-GXP_{{id s.key}}" x="27" y="70" width="64" height="0" fill="#528c9c"/><g/></g>{{/if}}{{/each}}

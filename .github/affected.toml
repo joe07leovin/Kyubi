@@ -317,6 +317,11 @@ reason = "Context packs consumed by engine and scoring fixtures."
 crates = ["kyubi-context", "kyubi-context-bench", "kyubi-formula", "kyubi-profiler", "kyubi-learning"]
 
 [[inputs]]
+paths = ["config/drawing-preview.toml"]
+reason = "How the screens draw a document: sizes and the arrangement, read by the screen role."
+crates = ["kyubi-role-screen"]
+
+[[inputs]]
 paths = ["context/decisions/*"]
 reason = "What a person can answer to each kind of proposal, read by the decision engine."
 crates = ["kyubi-decisions"]

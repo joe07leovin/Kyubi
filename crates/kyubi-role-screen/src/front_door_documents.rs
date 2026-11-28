@@ -1397,6 +1397,16 @@ impl DocumentSide {
     /// One kept version as a file a person reads: the machines it describes (each matched by
     /// `plant` to the plant machine of that name, with that machine's tags) and a page of its
     /// findings, copies folded, matching `search`.
+    /// Every statement a kept version holds, for a view that reads the whole document.
+    pub(crate) fn findings(
+        &self,
+        version: &str,
+    ) -> Result<Vec<kyubi_documents::Finding>, api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        let kept = shared.documents.get(version).ok_or(api::Error::NotFound)?;
+        Ok(kept.findings.clone())
+    }
+
     pub(crate) fn file(
         &self,
         version: &str,

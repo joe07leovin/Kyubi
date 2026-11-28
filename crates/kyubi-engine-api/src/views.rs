@@ -4352,3 +4352,58 @@ pub struct LanguageEvidence {
     /// Licence of the source.
     pub licence: String,
 }
+
+/// A kept document drawn as a diagram by the drawing engine: where each of its items sits and
+/// how each tie Kyubi understood runs. What a renderer needs and nothing it must decide.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentDrawingView {
+    /// The drawing's size.
+    pub width: i64,
+    /// The drawing's height.
+    pub height: i64,
+    /// Every item's box size.
+    pub node_width: i64,
+    /// Every item's box height.
+    pub node_height: i64,
+    /// The items, each where the engine put it.
+    pub nodes: Vec<DrawingNodeView>,
+    /// The ties, each with the corners it turns at.
+    pub ties: Vec<DrawingTieView>,
+    /// Items or ties of the document the drawing does not show (beyond the drawing's limit).
+    pub left_out: u64,
+}
+
+/// One item in a drawing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrawingNodeView {
+    /// The source's identifier for the item.
+    pub item: String,
+    /// What a person reads first: the source's own name for it, else its tag.
+    pub name: String,
+    /// Its tag, when the name shown is not the tag.
+    pub tag: Option<String>,
+    /// Left.
+    pub x: i64,
+    /// Top.
+    pub y: i64,
+    /// What it is, in the dictionary's base wording, when the source's word resolved.
+    pub kind: Option<String>,
+    /// Its cleared symbol (an SVG data URI) from the dictionary's representation pack.
+    pub symbol: Option<String>,
+}
+
+/// One tie in a drawing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrawingTieView {
+    /// The item it leaves.
+    pub from: String,
+    /// The item it enters.
+    pub to: String,
+    /// The kind of link, in the dictionary's base wording.
+    pub link: String,
+    /// Where it runs, corner by corner.
+    pub points: Vec<[i64; 2]>,
+}
