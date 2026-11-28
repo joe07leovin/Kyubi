@@ -525,6 +525,18 @@ Scope: approved external exceptions still expire2027-02-15; no broadened path, f
 Next: fresh mini/reviewer acceptance, then electrical reader and PI profile work from their filed research; no fourth queued branch.
 
 
+## Result — shared build-host network admission (2026-11-28)
+Status: candidate implemented; exact mini/native-webhook proof and two-lane adoption pending, not port-fault closure or BUILT.
+Cause evidence:mini17:11 reports client EADDRNOTAVAIL at deliver,not bind. Existing fixture shares one bound receiver across50child processes;runner CHECKQ_SHARE permits simultaneous affected runs. Actual TIME_WAIT occupancy/which other suite held each port was not captured,so no measured census or leak claim.
+Decision:one configured host-user OS lease around all network-capable affected phases;fmt/Clippy remain parallel. Existing smoke.storage lease reused,no dependency/new engine edge. Both checkouts must use this gate and the same path before concurrent acceptance.
+Settings:tools/build-budget.toml[test_resources] owns absolute shared lock path,admission deadline,poll interval,parallel-step names. File is never unlinked;busy admission waits once,budget/config/path/permissions failure refuses before command execution;failed commands never retry.
+Regression:14 real-process/fixture controls PASS in3.656s;actual pre-fix32b81fb3 driver fails the same concurrent-admission assertion. Two checkout directories,parallel compilation,failed command executed once,exception/cancellation/killed lease owner,100same-inode admissions,invalid/linked/inaccessible path and deadline refusal covered.
+Associated proof:54 Python tests ran in344.806s,53PASS/1existing Unix-only build-budget lock case skipped on Windows;new14control gate subsequently PASS after tightening append-count evidence. No completed selector/build preflight suite repeated.
+Scope preview:6files before Result,1touched/affected crate native-webhook;external affected,build-tools,target-cache,test-resources;no web. The offending50-round,encrypted-value and evidence tests are byte-identical to main;no test count,assertion,parallelism or operation timeout was widened.
+Local gate:Python checks and diff --check PASS;no Rust source changed or laptop Cargo build/test/Clippy run. macOS/native webhook and Linux runtime acceptance remain unverified until mini/platform receipts;old results are not recycled.
+Tutorial:docs/tutorials/shared-network-checks.md,parking-place analogy,exact disposable command,expected refusal/waiting and deployment limits. No plant/WAL/data/credential path changed;network state/capacity of product not altered or benchmarked.
+Handoff:queue this scoped candidate after push;retire old passed identity queue heads now superseded by reviewer-owned proof/identity-on-main77beb34a. Original drawing-engine run not repeated;drawing-preview remains reviewer's follow-up.
+Next:port mini result/adoption first,then exact approved Claude-owned coupling relocation at saved f05fc719 and requeue. No further technical QUESTION required under17:21 restart rule.
 ## Result — identity header compatibility refresh (2026-11-28)
 Status: implemented review correction; mini qualification pending, not a new green or browser-login completion.
 Authority: audit NEXT12:45; main e7053b8c merged at00cfcc4b, only report-file conflict retained both complete histories.
@@ -545,3 +557,14 @@ Verifier: merge d5995a52 reuses the one shared header correction and all eight s
 Local: touched-root fmt --check and diff --check PASS; affected selector preview recorded, no heavy gate or laptop cold build. New Rust tests/Clippy/architecture/platform acceptance queued on mini, not claimed executed.
 Tutorial: work-account-code-flow.md points to shared header acceptance/refusal controls; no provider HTTP transport, login route, real account or browser-session claim.
 Next:fresh mini/reviewer receipts for both identity heads and coupling3b32a4e5; coupling reductions continue smallest crate first, frozen document/model consumers remain reviewer-owned. Reader red retained backlog.
+
+
+## Result — portable network admission test errno (2026-11-28)
+Status: exact macOS fixture correction implemented;fresh mini confirmation pending,not overall port-fault closure.
+Cause:the budget control injected BlockingIOError(11). On macOS11 is EDEADLK while errno.EAGAIN is35;the gate correctly propagates that unrelated error instead of waiting. Windows passed because its EAGAIN equals the fixture's copied value.
+Fix:fixture imports errno and injects errno.EAGAIN;the unrelated IO error fixture likewise uses errno.EIO. Native production handler,14test assertions,count,admission deadlines andoperation retry policy unchanged.
+Evidence:reviewer exact15f19777 traceback plus Apple's darwin-xnu bsd/sys/errno.h (https://github.com/apple/darwin-xnu/blob/main/bsd/sys/errno.h). No native macOS failure reproduced on this Windows host;the same14controls run locally and then on mini.
+Integration:main09d37c34 merged before COMPLETE;single audit-history conflict retains both histories,all40pre-edit staged paths verified incoming-main. No manual web/productRust edit or dependency change.
+Local checks:requested14process controls PASS3.424s and diff --check PASS;receipt target/port-errno-controls.log. No repeated54test preflight,widegate,ignoredtest or laptopRustbuild.
+Tutorial:existing shared-network-checks.md command and behavior unchanged;no new operator step. No data/WAL/credential/cache deletion.
+Handoff:requeue repaired port head first andcarry exactcorrection into coupling;samelease andboth-live-worker adoption requirement remains. Native/webhook/Linux/macOSacceptance not claimed until receipts.

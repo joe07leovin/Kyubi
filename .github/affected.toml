@@ -488,3 +488,17 @@ documentation = true
 paths = ["docs/designs/model-languages.html", "docs/designs/model-languages-pilot.html", "docs/designs/model-languages-notes.html"]
 reason = "Languages review designs accompany the web screen; its screenshot proof runs on the UX capture branch."
 web = true
+
+[checks.test-resources]
+command = ["{python}", "-m", "unittest", "tools.tests.test_test_resources"]
+
+[[inputs]]
+paths = ["tools/test_resources.py", "tools/tests/test_test_resources.py", "tools/affected.py"]
+reason = "Host-wide network test admission, real process exclusion controls and the webhook fixture that exhausted ephemeral ports."
+crates = ["native-webhook"]
+checks = ["test-resources"]
+
+[[inputs]]
+paths = ["tools/build-budget.toml", "tools/smoke/storage.py"]
+reason = "Network check admission settings and the reused native file lease."
+checks = ["test-resources"]
