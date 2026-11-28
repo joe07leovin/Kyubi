@@ -877,3 +877,12 @@
 - Exact macOS failure was a fixture injecting numeric errno 11 instead of platform errno.EAGAIN. The repaired 14 controls passed on Windows in 3.424s; reused that same-code proof rather than repeating it. git diff --check and main ancestry PASS; no laptop Rust build. Native macOS confirmation and coupling Rust/platform qualification remain queued, not claimed complete.
 - Preserve earlier 30 checker tests, source guard counts, immutable move receipt, selector integration and 13-read classification reports. Identity integration is incoming main, not new audit implementation. Candidate only; coupling task remains BRIEF until its acceptance path passes.
 - Queue stays at two: port f1a39855 first, coupling 3a77fc70 second. Let exact queued/running revisions finish; new port failures take priority. Both live runners must adopt the shared phase gate before concurrent port-fault closure. No state, credentials, WAL, proofs or cache deleted.
+
+## 2026-11-28 COMPLETE network gate mini proof f1a39855 / main 44a8ae0c
+- Accepted exact reviewer receipt: all 14 resource controls passed on macOS; prospective merge tree equalled mini tree b675e5e3 on 3ffbe3f4. Gate merged at 44a8ae0c. Port line already removed by reviewer; audit queue now contains only coupling 3a77fc70. No check repeated or queued revision changed.
+- Verified 44a8ae0c is on fetched main 31329b49. Coupling remains pending its own exact mini receipt; main advancement alone is not a reason to restart that queued check.
+
+## 2026-11-28 BLOCKED shared-host socket-fault closure: live worker adoption receipts
+- Read current runner/check_queue.py and normal coord receipts. Runner checks prospective main in each worker, so future checks based on main containing 44a8ae0c use the gate; this is source evidence, not proof both live workers have reached that revision.
+- No published normal runner receipt identifies both workers executing the new gate or sharing the configured lease. Need each worker's ordinary log/result with worker identity, checked revision containing 44a8ae0c and shared admission evidence/configuration. Original drawing-preview passing on an older main does not prove this adoption. No SSH, runner restart, new diagnostic build, or safety relaxation performed.
+- Continue coupling when its existing receipt arrives. Overall shared-host socket fault stays open until the two-worker evidence is published; no product/owner decision required.
