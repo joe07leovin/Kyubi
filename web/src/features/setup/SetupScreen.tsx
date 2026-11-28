@@ -19,6 +19,7 @@ import { Tags } from '../../app/TagReview';
 import { StepFoot, StepPage } from './StepPage';
 import { STEPS, chosen, currentStep, firstOpen as openOf, missing, type StepId } from './steps';
 
+import { SiteSetupAsk } from './SiteSetupAsk';
 import { SiteEntry } from './SiteEntry';
 const t = en.setup;
 
@@ -68,6 +69,8 @@ function Steps({ view, typed, onType, reload }: {
 }) {
   const canLeave = useContext(DraftCanLeave);
   const [asked, setStep] = useUrlState('step');
+  const [showAsk, setShowAsk] = useState(false);
+  const [fromAsk, setFromAsk] = useState<readonly StepId[]>([]);
   const draft = view.draft;
   const firstOpen = openOf(draft);
   const at = (s: StepId) => STEPS.indexOf(s);
@@ -87,7 +90,7 @@ function Steps({ view, typed, onType, reload }: {
     const value = chosen(s, draft);
     return {
       id: s,
-      title: t.step[s],
+      title: fromAsk.includes(s) ? [t.step[s], t.siteAsk.from].join(' · ') : t.step[s],
       state: st,
       line: st === 'done' ? value : null,
       open: st === 'done' ? { name: t.open(t.step[s], value), onOpen: () => { if (canLeave()) { onType(null); setStep(s); } } } : undefined,
@@ -95,7 +98,7 @@ function Steps({ view, typed, onType, reload }: {
   });
   const goTo = (s: StepId | null) => { setStep(s ?? ''); };
   const back = () => { if (canLeave()) { onType(null); goTo(previous); } };
-  const onDone = () => { if (current === 'name' || canLeave()) { goTo(next); } };
+  const onDone = () => { if (current === 'name' || canLeave()) { setFromAsk(fromAsk.filter((s) => s !== current)); goTo(next); } };
   const label = next === null ? t.sign : t.nextTo(t.step[next]);
   const heading = current === 'sign' ? (draft.site_name && firstOpen === 'sign' ? t.readyToStart(draft.site_name) : t.reviewSetup) : t.stepHeading[current];
   const body = (() => {
@@ -116,9 +119,11 @@ function Steps({ view, typed, onType, reload }: {
   return (
     <div className="setup">
       <StepList label={t.steps} steps={steps} doneWord={t.done} tick={t.tick} />
+      <button className="linkish site-ask-toggle" type="button" aria-expanded={showAsk} onClick={() => { setShowAsk(!showAsk); }}>{t.siteAsk.title}</button>
+      <div className="site-setup-body">{showAsk && <SiteSetupAsk view={view} reload={reload} onFilled={(steps) => { if (steps.includes('name')) { onType(null); } setFromAsk((old) => [...new Set([...old, ...steps])]); }} />}
       <StepPage key={current} title={t.step[current]} headingText={heading}>
         {body}
-      </StepPage>
+      </StepPage></div>
     </div>
   );
 }

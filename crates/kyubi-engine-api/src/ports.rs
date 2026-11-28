@@ -116,6 +116,8 @@ pub trait AskSchemas: Send + Sync {
 pub trait AskField: Send + Sync {
     /// Start drafting; the handle is the caller's alone.
     async fn start(&self, caller: &Caller, ask: FieldAsk) -> Result<JobHandle, Error>;
+    /// Propose site setup choices from a paragraph. This starts a caller-owned draft only.
+    async fn start_site(&self, caller: &Caller, ask: AskSentence) -> Result<JobHandle, Error>;
     /// The draft as it stands (its text is the drafted value).
     async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error>;
 }

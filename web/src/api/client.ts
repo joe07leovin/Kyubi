@@ -410,6 +410,10 @@ export class Client {
   }
 
   /** Draft one set-up field's value from a sentence (a field its package lets Kyubi draft). */
+  askSiteStart(sentence: string): Promise<JobHandle> {
+    return this.call('/v1/set-up/ask/site', { sentence }, (v) => d.decode(d.jobHandle, v));
+  }
+
   askFieldStart(connection: string, field: string, sentence: string): Promise<JobHandle> {
     return this.call('/v1/set-up/ask/start', { connection, field, sentence }, (v) => d.decode(d.jobHandle, v));
   }

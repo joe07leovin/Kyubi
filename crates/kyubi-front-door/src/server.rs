@@ -423,7 +423,10 @@ fn route(path: &str, method: &Method) -> Result<(Group, Phase), Error> {
         ("/v1/schemas/ask/start" | "/v1/schemas/ask/draft", &Method::POST) => {
             return Ok((Group::Context, Phase::Review));
         }
-        ("/v1/set-up/ask/start" | "/v1/set-up/ask/draft", &Method::POST) => {
+        (
+            "/v1/set-up/ask/start" | "/v1/set-up/ask/site" | "/v1/set-up/ask/draft",
+            &Method::POST,
+        ) => {
             return Ok((Group::SetUp, Phase::Review));
         }
         // Asking the data reads the read sides with the caller's own rights; nothing changes.
@@ -728,6 +731,10 @@ async fn dispatch(
     if let Some(step) = path.strip_prefix("/v1/set-up/ask/") {
         let ask = shared.engine.ask_field.as_ref().ok_or(Error::Unsupported)?;
         return match step {
+            "site" => ask
+                .start_site(caller, decode(&bytes)?)
+                .await
+                .map(Reply::Job),
             "start" => ask.start(caller, decode(&bytes)?).await.map(Reply::Job),
             "draft" => ask
                 .draft(caller, &decode(&bytes)?)
@@ -1035,7 +1042,11 @@ mod schema_routes {
             );
         }
         // A drafted set-up value is only shown: drafting is a review, never an apply.
-        for step in ["/v1/set-up/ask/start", "/v1/set-up/ask/draft"] {
+        for step in [
+            "/v1/set-up/ask/start",
+            "/v1/set-up/ask/site",
+            "/v1/set-up/ask/draft",
+        ] {
             assert_eq!(
                 route(step, &Method::POST),
                 Ok((Group::SetUp, Phase::Review))

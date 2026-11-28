@@ -44,3 +44,26 @@ it('keeps the setup steps in the walkthrough for a named site with tested connec
     cy.screenshot(`add-a-site.built-${part}-1366x768-light`, { capture: 'viewport', overwrite: true });
   }
 });
+
+it('previews the paragraph before filling the setup draft', () => {
+  const sentence = 'Name this plant East water works.';
+  const name = 'East water works';
+  const plan = { name, template: null, schema: null, sources: [], outputs: [] };
+  cy.intercept('POST', '/v1/set-up/ask/site', { id: 'example-site' }).as('proposal');
+  cy.intercept('POST', '/v1/set-up/ask/draft', {
+    sentence, state: 'ready', text: JSON.stringify(plan), provider: 'Example', elapsed_ms: 1, problem: null,
+  });
+  cy.viewport(1366, 768);
+  login('/#/setup?step=name');
+  cy.contains('button', en.setup.siteAsk.title).click();
+  cy.get('aside textarea').type(sentence);
+  cy.contains('button', en.setup.siteAsk.draft).click();
+  cy.wait('@proposal').its('request.body.sentence').should('eq', sentence);
+  cy.contains('aside li', name).should('be.visible');
+  cy.get('#site-name').should('not.have.value', name);
+  cy.document().then((doc) => doc.fonts.ready);
+  cy.screenshot('add-a-site.built-ask-1366x768-light', { capture: 'viewport', overwrite: true });
+  cy.contains('button', en.setup.siteAsk.apply).click();
+  cy.contains(en.setup.siteAsk.from).should('be.visible');
+  cy.get('#site-name').should('have.value', name);
+});

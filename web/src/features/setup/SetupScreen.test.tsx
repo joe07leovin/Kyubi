@@ -295,3 +295,25 @@ describe('SetupScreen', () => {
     expect(page().textContent).toBe(at('schema'));
   });
 });
+
+it('previews a paragraph and marks the filled step until the operator checks it', async () => {
+  const sentence = 'Call this site Cork packaging';
+  const plan = { name: 'Cork packaging', template: null, schema: null, sources: [], outputs: [] };
+  const { fake, node } = engineFor(draftEngine(empty, {
+    '/v1/set-up/ask/site': ok({ id: 'example-draft' }),
+    '/v1/set-up/ask/draft': ok({ sentence, state: 'ready', text: JSON.stringify(plan), provider: 'Example', elapsed_ms: 1, problem: null }),
+  }), <SetupScreen />);
+  render(node);
+  fireEvent.click(await screen.findByRole('button', { name: t.siteAsk.title }));
+  fireEvent.change(screen.getByRole('textbox', { name: t.siteAsk.title }), { target: { value: sentence } });
+  fireEvent.click(screen.getByRole('button', { name: t.siteAsk.draft }));
+  const confirm = await screen.findByRole('button', { name: t.siteAsk.apply });
+  expect(fake.calls.find((c) => c.path === '/v1/set-up/ask/site')?.body).toEqual({ sentence });
+  expect(fake.calls.some((c) => c.path === '/v1/set-up/review')).toBe(false);
+  fireEvent.click(confirm);
+  const marked = [t.step.name, t.siteAsk.from].join(' · ');
+  expect(await within(list()).findByText(marked)).toBeTruthy();
+  expect(screen.getByRole('textbox', { name: t.siteName })).toHaveProperty('value', plan.name);
+  fireEvent.click(go());
+  await waitFor(() => { expect(within(list()).queryByText(marked)).toBeNull(); });
+});
