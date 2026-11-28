@@ -88,6 +88,50 @@
     },
     "resource": "model"
   },
+  "document_drawing": {
+    "height": 200,
+    "left_out": 0,
+    "node_height": 48,
+    "node_width": 56,
+    "nodes": [
+      {
+        "item": "EQ-T100",
+        "kind": "tank",
+        "name": "Feed tank",
+        "symbol": null,
+        "tag": "T-100",
+        "x": 40,
+        "y": 40
+      },
+      {
+        "item": "EQ-P101",
+        "kind": null,
+        "name": "P-101",
+        "symbol": null,
+        "tag": null,
+        "x": 240,
+        "y": 40
+      }
+    ],
+    "ties": [
+      {
+        "from": "EQ-T100",
+        "link": "feeds",
+        "points": [
+          [
+            96,
+            64
+          ],
+          [
+            240,
+            64
+          ]
+        ],
+        "to": "EQ-P101"
+      }
+    ],
+    "width": 600
+  },
   "document_file": {
     "document": {
       "at_ms": 1800000000000,
@@ -821,6 +865,15 @@
     ],
     "total": 1
   },
+  "link_refusal": {
+    "approve": false,
+    "because": {
+      "note": "drawn twice",
+      "reason": "not_connected"
+    },
+    "operation": "decide_relationship",
+    "proposal": "l2"
+  },
   "link_removal": {
     "from": "n1",
     "operation": "remove_relationship",
@@ -914,6 +967,7 @@
             "measures": 1
           },
           "place": "Packaging",
+          "presence": "measured",
           "requirements": [
             "press must have temperature"
           ],
@@ -921,6 +975,23 @@
           "sources": [
             "press-1"
           ]
+        },
+        {
+          "kind": null,
+          "last": null,
+          "node": {
+            "children": 0,
+            "class": null,
+            "id": "n2",
+            "label": "t-302",
+            "level": "custom-owner",
+            "measures": 0
+          },
+          "place": "filter-hall",
+          "presence": "declared_only",
+          "requirements": [],
+          "schema": "company-schema",
+          "sources": []
         }
       ],
       "next": null
@@ -1317,6 +1388,10 @@
       "limit": 1,
       "operation": "document_file",
       "search": "alarm",
+      "version": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+      "operation": "document_drawing",
       "version": "abababababababababababababababababababababababababababababababab"
     },
     {

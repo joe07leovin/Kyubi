@@ -178,7 +178,7 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 33] = [
+const NEW: [&str; 34] = [
     "kyubi-register-map",
     "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
@@ -193,6 +193,8 @@ const NEW: [&str; 33] = [
     "kyubi-data-sql",
     "kyubi-templates",
     "kyubi-generator",
+    // Where things sit and how ties run, for every renderer (docs/designs/drawing-engine.md).
+    "kyubi-drawing",
     // One answer to anything Kyubi proposes (docs/designs/decision-engine.md).
     "kyubi-decisions",
     "kyubi-health",
@@ -1025,6 +1027,12 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     // The template language stands alone: no Kyubi crate, no file or network access.
     assert_eq!(
         normal_workspace_deps(ws["kyubi-templates"], &ws),
+        BTreeSet::new()
+    );
+    // The drawing engine stands alone: no Kyubi crate, so it can name no SCADA, document kind
+    // or standard, and every renderer draws the same decision.
+    assert_eq!(
+        normal_workspace_deps(ws["kyubi-drawing"], &ws),
         BTreeSet::new()
     );
     // The decision engine stands alone: it names no feature, opens no log, and every feature
@@ -3344,5 +3352,66 @@ fn the_generic_http_family_names_no_vendor_profile() {
     assert!(
         found.is_empty(),
         "vendor names in generic HTTP code: {found:#?}"
+    );
+}
+
+/// The model is built from what sources declare, and it never asks what kind of source that
+/// was: a drawing, a program export and a list declare the same way. The document engine's
+/// kinds are read from its own source (their names and the words they are stored as); the
+/// code that holds, places, merges and draws declared items names none of them. A new kind of
+/// document is then a reader, with no edit here.
+#[test]
+fn the_model_code_names_no_document_kind() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let documents = std::fs::read_to_string(root.join("kyubi-documents/src/lib.rs")).unwrap();
+    let kinds = documents
+        .split_once("pub enum Kind {")
+        .and_then(|(_, rest)| rest.split_once("\n}"))
+        .map(|(body, _)| body)
+        .expect("the document engine declares its kinds");
+    let names: Vec<&str> = kinds
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("//"))
+        .filter_map(|line| line.strip_suffix(','))
+        .collect();
+    let words: Vec<&str> = documents
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("Self::")?.split_once(" => \""))
+        .filter(|(name, _)| names.contains(name))
+        .filter_map(|(_, rest)| rest.strip_suffix("\","))
+        .collect();
+    assert!(
+        names.len() >= 2 && words.len() == names.len(),
+        "the kinds are read: {names:?} {words:?}"
+    );
+    let model = [
+        "kyubi-base/src/model_show.rs",
+        "kyubi-context/src/schema_pack.rs",
+        "kyubi-documents/src/declared.rs",
+        "kyubi-generator/src/views.rs",
+        "kyubi-role-generate/src/drawing_positions.rs",
+        "kyubi-role-generate/src/lib.rs",
+        "kyubi-role-screen/src/front_door_declared.rs",
+        "kyubi-role-screen/src/front_door_links.rs",
+    ];
+    let mut found = Vec::new();
+    for file in model {
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        let text = without_test_module(&text);
+        for name in &names {
+            if text.contains(&format!("Kind::{name}")) {
+                found.push(format!("{file}: Kind::{name}"));
+            }
+        }
+        for word in &words {
+            if text.contains(&format!("\"{word}\"")) {
+                found.push(format!("{file}: \"{word}\""));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "the model asks what kind of document declared a thing: {found:#?}"
     );
 }

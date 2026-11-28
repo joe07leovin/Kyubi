@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- EXAMPLE: an invented filter hall, written for Kyubi's tests. No real plant. 24 items:
+     far more than the test plant has machines, so most exist only because this says so. -->
+<PlantModel>
+  <PlantInformation SchemaVersion="4.1.1" OriginatingSystem="EXAMPLE" Units="Metre"/>
+  <Drawing ID="sheet-1">
+    <Extent><Min X="0" Y="0"/><Max X="120" Y="60"/></Extent>
+  </Drawing>
+  <Equipment ID="EQ-T301" ComponentClass="Tank" TagName="T-301">
+    <Position><Location X="6" Y="10"/></Position>
+    <Nozzle ID="N-T301-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-T301-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-T302" ComponentClass="Tank" TagName="T-302">
+    <Position><Location X="12" Y="15"/></Position>
+    <Nozzle ID="N-T302-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-T302-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-T303" ComponentClass="Tank" TagName="T-303">
+    <Position><Location X="18" Y="20"/></Position>
+    <Nozzle ID="N-T303-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-T303-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-P311" ComponentClass="CentrifugalPump" TagName="P-311">
+    <Position><Location X="24" Y="25"/></Position>
+    <Nozzle ID="N-P311-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-P311-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-P312" ComponentClass="CentrifugalPump" TagName="P-312">
+    <Position><Location X="30" Y="30"/></Position>
+    <Nozzle ID="N-P312-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-P312-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-P313" ComponentClass="CentrifugalPump" TagName="P-313">
+    <Position><Location X="36" Y="35"/></Position>
+    <Nozzle ID="N-P313-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-P313-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-P314" ComponentClass="CentrifugalPump" TagName="P-314">
+    <Position><Location X="42" Y="40"/></Position>
+    <Nozzle ID="N-P314-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-P314-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-F321" ComponentClass="SandFilterCell" TagName="F-321">
+    <Position><Location X="48" Y="45"/></Position>
+    <Nozzle ID="N-F321-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-F321-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-F322" ComponentClass="SandFilterCell" TagName="F-322">
+    <Position><Location X="54" Y="10"/></Position>
+    <Nozzle ID="N-F322-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-F322-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-F323" ComponentClass="SandFilterCell" TagName="F-323">
+    <Position><Location X="60" Y="15"/></Position>
+    <Nozzle ID="N-F323-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-F323-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-F324" ComponentClass="SandFilterCell" TagName="F-324">
+    <Position><Location X="66" Y="20"/></Position>
+    <Nozzle ID="N-F324-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-F324-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-B331" ComponentClass="Blower" TagName="B-331">
+    <Position><Location X="72" Y="25"/></Position>
+    <Nozzle ID="N-B331-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-B331-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-B332" ComponentClass="Blower" TagName="B-332">
+    <Position><Location X="78" Y="30"/></Position>
+    <Nozzle ID="N-B332-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-B332-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-V341" ComponentClass="GlobeValve" TagName="V-341">
+    <Position><Location X="84" Y="35"/></Position>
+    <Nozzle ID="N-V341-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-V341-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-V342" ComponentClass="GlobeValve" TagName="V-342">
+    <Position><Location X="90" Y="40"/></Position>
+    <Nozzle ID="N-V342-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-V342-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-V343" ComponentClass="GlobeValve" TagName="V-343">
+    <Position><Location X="96" Y="45"/></Position>
+    <Nozzle ID="N-V343-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-V343-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-M351" ComponentClass="Agitator" TagName="M-351">
+    <Position><Location X="102" Y="10"/></Position>
+    <Nozzle ID="N-M351-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-M351-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <Equipment ID="EQ-H361" ComponentClass="HeatExchanger" TagName="H-361">
+    <Position><Location X="108" Y="15"/></Position>
+    <Nozzle ID="N-H361-IN" ComponentClass="Nozzle"/>
+    <Nozzle ID="N-H361-OUT" ComponentClass="Nozzle"/>
+  </Equipment>
+  <PipingNetworkSystem ID="PNS-3">
+    <PipingNetworkSegment ID="SEG-300">
+      <Connection ID="C-300" FromID="N-T301-OUT" ToID="N-P311-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-301">
+      <Connection ID="C-301" FromID="N-T301-OUT" ToID="N-P312-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-302">
+      <Connection ID="C-302" FromID="N-P311-OUT" ToID="N-F321-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-303">
+      <Connection ID="C-303" FromID="N-P312-OUT" ToID="N-F322-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-304">
+      <Connection ID="C-304" FromID="N-T302-OUT" ToID="N-P313-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-305">
+      <Connection ID="C-305" FromID="N-P313-OUT" ToID="N-F323-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-306">
+      <Connection ID="C-306" FromID="N-P314-OUT" ToID="N-F324-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-307">
+      <Connection ID="C-307" FromID="N-F321-OUT" ToID="N-T303-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-308">
+      <Connection ID="C-308" FromID="N-F322-OUT" ToID="N-T303-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-309">
+      <Connection ID="C-309" FromID="N-F323-OUT" ToID="N-T303-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-310">
+      <Connection ID="C-310" FromID="N-F324-OUT" ToID="N-T303-IN"/>
+    </PipingNetworkSegment>
+    <PipingNetworkSegment ID="SEG-311">
+      <Connection ID="C-311" FromID="N-T303-OUT" ToID="N-H361-IN"/>
+    </PipingNetworkSegment>
+  </PipingNetworkSystem>
+  <ProcessInstrumentationFunction ID="PIF-FT371" ComponentClass="FlowMeasurement" TagName="FT-371">
+    <Association Type="is located in" ItemID="EQ-F321"/>
+  </ProcessInstrumentationFunction>
+  <ProcessInstrumentationFunction ID="PIF-FT372" ComponentClass="FlowMeasurement" TagName="FT-372">
+    <Association Type="is located in" ItemID="EQ-F322"/>
+  </ProcessInstrumentationFunction>
+  <ProcessInstrumentationFunction ID="PIF-LT381" ComponentClass="LevelMeasurement" TagName="LT-381">
+    <Association Type="is located in" ItemID="EQ-T301"/>
+  </ProcessInstrumentationFunction>
+  <ProcessInstrumentationFunction ID="PIF-LT382" ComponentClass="LevelMeasurement" TagName="LT-382">
+    <Association Type="is located in" ItemID="EQ-T302"/>
+  </ProcessInstrumentationFunction>
+  <ProcessInstrumentationFunction ID="PIF-PT391" ComponentClass="PressureMeasurement" TagName="PT-391">
+    <Association Type="is located in" ItemID="EQ-P311"/>
+  </ProcessInstrumentationFunction>
+  <ProcessInstrumentationFunction ID="PIF-PT392" ComponentClass="PressureMeasurement" TagName="PT-392">
+    <Association Type="is located in" ItemID="EQ-P312"/>
+  </ProcessInstrumentationFunction>
+</PlantModel>
