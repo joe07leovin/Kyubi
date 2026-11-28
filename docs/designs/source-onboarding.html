@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a source</title>
+<!-- MOCKUP for the owner (2026-11-28), not built. Adding a source, in three steps:
+     #choose  what to read: installed adapters grouped by what the person has, brand first,
+              one plain line, protocol last and quiet; the installer adds adapters, not this page.
+     #connect the one generic form (source-connect.html, approved 2026-11-24): essentials only.
+     #found   what Kyubi found, read only, in the source's own names, ticked to start reading.
+     Made-up data only. Tokens and fonts are the app's (web/src/styles). ?theme=dark for dark. -->
+<style>
+@font-face { font-family: Jost; src: url('../../web/src/fonts/jost/Jost[wght].ttf') format('truetype'); font-weight: 300 600; }
+@font-face { font-family: 'Atkinson Hyperlegible Mono'; src: url('../../web/src/fonts/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf') format('truetype'); font-weight: 300 600; }
+:root, [data-theme='light'] { color-scheme: light; --bg-1:#f7f7f5; --bg-2:#e7e9e8; --bg-3:#d8dbdd; --edge-2:#d0d3d3; --edge-3:#bcc1c4; --fg-1:#111213; --fg-2:#46494c; --fg-3:#8a8e92; --sel-bg:#c8d2dd; --sel-fg:#14243d; --blued:#1f3c88; --on-blued:#f7f7f5; --sage:#2f6a55; --tint-ok:#d6e8de; --outline:#747a7f; }
+[data-theme='dark'] { color-scheme: dark; --bg-1:#0b1625; --bg-2:#15253b; --bg-3:#1f3554; --edge-2:#23374f; --edge-3:#2f4a6e; --fg-1:#eeeae0; --fg-2:#b9bcc2; --fg-3:#7d8796; --sel-bg:#2b4a76; --sel-fg:#eef2f8; --blued:#a9bff0; --on-blued:#0b1625; --sage:#86c7b0; --tint-ok:#183d3a; --outline:#8295ae; }
+* { box-sizing: border-box; margin: 0; }
+body { font: 400 14px/1.5 Jost, sans-serif; color: var(--fg-1); background: var(--bg-1); }
+.mono { font-family: 'Atkinson Hyperlegible Mono', monospace; font-variant-numeric: tabular-nums; }
+.quiet { color: var(--fg-3); }
+.soft { color: var(--fg-2); }
+.app { display: grid; grid-template-columns: 64px 1fr; grid-template-rows: 48px 1fr; min-height: 100vh; }
+.bar { grid-column: 1 / 3; display: flex; align-items: center; gap: 24px; padding: 0 24px 0 0; background: var(--bg-2); }
+.bar .logo { width: 64px; display: grid; place-items: center; }
+.bar .crumb b { font-weight: 500; }
+.bar .end { margin-left: auto; display: flex; gap: 20px; align-items: center; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sage); display: inline-block; margin-right: 6px; }
+.rail { background: var(--bg-2); display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; font-size: 12px; color: var(--fg-2); }
+.rail a { width: 100%; text-align: center; padding: 8px 0; color: inherit; text-decoration: none; }
+.rail a.on { background: var(--sel-bg); color: var(--sel-fg); }
+.rail svg { display: block; margin: 0 auto 2px; }
+main { padding: 28px 40px 48px; max-width: 1180px; }
+.steps { display: flex; gap: 28px; margin-bottom: 22px; color: var(--fg-3); }
+.steps span.on { color: var(--fg-1); font-weight: 500; }
+.steps span.done { color: var(--fg-2); }
+h1 { font-size: 22px; font-weight: 500; line-height: 1.25; }
+.lead { color: var(--fg-2); margin: 4px 0 20px; }
+.search { width: 100%; max-width: 560px; height: 40px; padding: 0 14px; border: 1px solid var(--outline); border-radius: 4px; background: var(--bg-1); font: inherit; color: var(--fg-1); }
+.search::placeholder { color: var(--fg-3); }
+.already { display: flex; align-items: baseline; gap: 16px; padding: 12px 16px; margin: 22px 0 6px; background: var(--bg-2); border-radius: 4px; }
+.already b { font-weight: 500; }
+.already .rate { margin-left: auto; }
+section.group { margin-top: 26px; }
+.group h2 { font-size: 14px; font-weight: 500; display: flex; gap: 10px; align-items: baseline; padding-bottom: 8px; border-bottom: 1px solid var(--edge-2); }
+.group h2 .quiet { font-weight: 400; }
+.rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
+.row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 16px; padding: 10px 12px; border-bottom: 1px solid var(--edge-2); cursor: pointer; }
+.row:hover { background: var(--bg-2); }
+.row .name { font-weight: 500; }
+.row .what { grid-column: 1; color: var(--fg-2); }
+.row .proto { grid-row: 1 / 3; grid-column: 2; font-size: 12px; color: var(--fg-3); text-align: right; }
+.missing { margin-top: 28px; color: var(--fg-2); }
+.missing a { color: var(--blued); }
+/* connect */
+.cols { display: grid; grid-template-columns: minmax(0, 560px) 1fr; gap: 56px; align-items: start; }
+.field { margin-bottom: 18px; }
+.field label { display: block; font-weight: 500; margin-bottom: 4px; }
+.field .help { color: var(--fg-2); font-size: 12px; margin-top: 4px; }
+.input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--outline); border-radius: 4px; background: var(--bg-1); font: inherit; color: var(--fg-1); display: flex; align-items: center; }
+.pair { display: grid; grid-template-columns: 1fr 140px; gap: 16px; }
+.adv { padding: 10px 0; color: var(--fg-2); border-top: 1px solid var(--edge-2); border-bottom: 1px solid var(--edge-2); margin: 6px 0 22px; }
+.btns { display: flex; gap: 12px; }
+.btn { height: 40px; padding: 0 20px; border-radius: 4px; font: 500 14px Jost, sans-serif; border: 1px solid var(--outline); background: transparent; color: var(--fg-1); }
+.btn.primary { background: var(--blued); color: var(--on-blued); border-color: var(--blued); }
+.side { background: var(--bg-2); border-radius: 4px; padding: 18px 20px; }
+.side h3 { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
+.side ul { padding-left: 18px; color: var(--fg-2); }
+.side li { margin-bottom: 6px; }
+.chosen { display: flex; align-items: baseline; gap: 12px; margin-bottom: 22px; }
+.chosen a { color: var(--blued); text-decoration: none; }
+/* found */
+.summary { display: flex; gap: 48px; margin: 4px 0 22px; }
+.summary .big { font-size: 22px; font-weight: 500; }
+.summary .label { color: var(--fg-2); }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 400; color: var(--fg-3); padding: 6px 10px; border-bottom: 1px solid var(--edge-2); }
+td { padding: 9px 10px; border-bottom: 1px solid var(--edge-2); vertical-align: baseline; }
+tr.block td { background: var(--bg-2); font-weight: 500; }
+
+td.num, th.num { text-align: right; }
+.box { width: 16px; height: 16px; border: 1.5px solid var(--outline); border-radius: 3px; display: inline-grid; place-items: center; vertical-align: -3px; }
+.box.on { background: var(--blued); border-color: var(--blued); }
+.box.on::after { content: ''; width: 8px; height: 4px; border: 2px solid var(--on-blued); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+.foot { display: flex; align-items: center; gap: 16px; margin-top: 22px; }
+.foot .soft { margin-right: auto; }
+.view { display: none; }
+.view.show { display: block; }
+/* choose: tiles, OpenBridge-style hierarchy (big symbol, short name, quiet protocol); NOMOS restraint */
+.groups { display: grid; gap: 28px; margin-top: 8px; padding-bottom: 88px; }
+.glabel { font-size: 12px; color: var(--fg-3); letter-spacing: .04em; text-transform: uppercase; margin-bottom: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.tile { position: relative; height: 118px; padding: 16px 14px 12px; border-radius: 6px; background: var(--bg-2); color: var(--fg-1); display: flex; flex-direction: column; cursor: pointer; }
+.tile:hover { background: var(--bg-3); }
+.tile svg { width: 30px; height: 30px; stroke: var(--fg-2); }
+.tile .n { margin-top: auto; font-weight: 500; line-height: 1.25; }
+.tile .p { font-size: 12px; color: var(--fg-3); }
+.tile.sel { background: var(--sel-bg); color: var(--sel-fg); }
+.tile.sel svg { stroke: var(--sel-fg); }
+.tile.sel .p { color: var(--sel-fg); opacity: .7; }
+.tile.sel::after { content: ''; position: absolute; top: 12px; right: 12px; width: 18px; height: 18px; border-radius: 50%; background: var(--blued) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f7f7f5' stroke-width='3'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/12px no-repeat; }
+.tile.on { background: transparent; box-shadow: inset 0 0 0 1px var(--edge-3); cursor: default; }
+.tile.on .p { color: var(--sage); }
+.top { display: flex; align-items: center; gap: 24px; margin-bottom: 18px; }
+.top h1 { margin-right: auto; }
+.top .search { max-width: 360px; }
+.tray { position: fixed; left: 64px; right: 0; bottom: 0; height: 64px; background: var(--bg-2); display: flex; align-items: center; gap: 16px; padding: 0 40px; }
+.tray .big { font-size: 22px; font-weight: 500; }
+.tray .names { color: var(--fg-2); margin-right: auto; }
+.view#v-choose:not(.show) + * .tray, .view:not(.show) .tray { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="logo"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3c-2 3-2 6 0 9 2-3 2-6 0-9zM5 7c0 4 2 6 7 7-1-4-3-6-7-7zm14 0c-4 1-6 3-7 7 5-1 7-3 7-7zM4 14c2 4 5 6 8 6-1-3-4-5-8-6zm16 0c-4 1-7 3-8 6 3 0 6-2 8-6z"/></svg></div>
+    <div class="crumb"><span class="soft">North Plant</span> <span class="quiet">/</span> <b>Add a source</b></div>
+    <div class="end"><span><span class="dot"></span>Live</span><span class="soft">Ask</span></div>
+  </header>
+  <nav class="rail">
+    <a><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a class="on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 21h18M5 21V9l5 3V9l5 3V5h4v16"/></svg>Site</a>
+    <a><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="3" y="16" width="6" height="6" rx="1"/><rect x="15" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg>Model</a>
+    <a><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Rules</a>
+    <a><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Decisions</a>
+  </nav>
+
+  <main>
+  <!-- 1 CHOOSE -->
+  <div class="view" id="v-choose">
+    <div class="steps"><span class="on">1 · Choose</span><span>2 · Connect</span><span>3 · Pick values</span></div>
+    <div class="top"><h1>What should Kyubi read?</h1><input class="search" placeholder="Search: Siemens, S7, Ignition…"></div>
+    <div class="groups" id="groups"></div>
+    <div class="tray"><span class="big mono">2</span><span class="names">Siemens · MQTT broker</span><button class="btn">Clear</button><button class="btn primary">Connect</button></div>
+  </div>
+
+  <!-- 2 CONNECT -->
+  <div class="view" id="v-connect">
+    <div class="steps"><span class="done">1 · Choose</span><span class="on">2 · Connect</span><span>3 · Pick values</span></div>
+    <div class="chosen"><h1>Siemens controller</h1><a href="#choose">Change</a></div>
+    <div class="cols">
+      <div>
+        <div class="field"><label>Name</label><div class="input">Press line 2 PLC</div></div>
+        <div class="field pair">
+          <div><label>Address</label><div class="input mono">192.168.10.21</div></div>
+          <div><label>Slot</label><div class="input mono">1</div></div>
+        </div>
+        <div class="field"><label>How often to read</label><div class="input">Every second</div></div>
+        <div class="adv">▸ More settings (3)</div>
+        <div class="btns"><button class="btn primary">Connect and look</button><button class="btn">Back</button></div>
+      </div>
+      <aside class="side"><h3>Read only</h3><p class="soft">Kyubi lists what is there. Nothing is read until you sign. Nothing is ever written.</p></aside>
+    </div>
+  </div>
+
+  <!-- 3 FOUND -->
+  <div class="view" id="v-found">
+    <div class="steps"><span class="done">1 · Choose</span><span class="done">2 · Connect</span><span class="on">3 · Pick values</span></div>
+    <h1>Press line 2 PLC</h1>
+    <div class="summary">
+      <div><div class="big mono">214</div><div class="label">values found</div></div>
+      <div><div class="big mono">38</div><div class="label">ticked to read</div></div>
+      <div><div class="big mono">2</div><div class="label">machines Kyubi recognises</div></div>
+    </div>
+    <table>
+      <thead><tr><th style="width:36px"></th><th>In the controller</th><th>Kyubi thinks it is</th><th class="num">Now</th><th class="num">Read</th></tr></thead>
+      <tbody>
+        <tr class="block"><td><span class="box on"></span></td><td>DB10 Hydraulic unit</td><td class="soft">Hydraulic pump · 12 values</td><td></td><td class="num soft">12 of 12</td></tr>
+        <tr class="on"><td><span class="box on"></span></td><td class="mono">DB10.Pressure</td><td>Pressure</td><td class="num mono">182.4 bar</td><td class="num soft">every second</td></tr>
+        <tr class="on"><td><span class="box on"></span></td><td class="mono">DB10.OilTemp</td><td>Oil temperature</td><td class="num mono">47.9 °C</td><td class="num soft">every second</td></tr>
+        <tr class="on"><td><span class="box on"></span></td><td class="mono">DB10.MotorRun</td><td>Running</td><td class="num mono">on</td><td class="num soft">on change</td></tr>
+        <tr class="block"><td><span class="box on"></span></td><td>DB20 Press</td><td class="soft">Press · 26 values</td><td></td><td class="num soft">26 of 26</td></tr>
+        <tr class="block"><td><span class="box"></span></td><td>DB90 Diagnostics</td><td class="quiet">Not sure · 176 values</td><td></td><td class="num quiet">none</td></tr>
+      </tbody>
+    </table>
+    <div class="foot"><span class="soft"></span><button class="btn">Back</button><button class="btn primary">Sign and start</button></div>
+  </div>
+  </main>
+</div>
+<script>
+// Lucide-style line symbols (ISC), one per kind of thing; in the product each adapter's card names its symbol and group.
+const I = {
+ plc:'<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
+ net:'<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
+ screen:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+ tool:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+ bldg:'<rect x="4" y="2" width="16" height="20" rx="1"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M8 10h.01M16 10h.01M12 10h.01M8 14h.01M16 14h.01M12 14h.01"/>',
+ power:'<path d="M13 2L3 14h9l-1 8 10-12h-9z"/>',
+ orders:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+ wrench:'<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l8-8z"/>',
+ web:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
+ db:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+ pulse:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+ inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>'
+};
+const G = [
+ ['Machines', [['plc','Siemens','S7',1],['plc','Rockwell','EtherNet/IP'],['plc','Mitsubishi','MELSEC'],['plc','Omron','FINS'],['plc','Modbus devices','Modbus'],['net','OPC UA','OPC UA']]],
+ ['Plant systems', [['net','MQTT broker','MQTT',1],['net','Plant broker','Sparkplug',2],['screen','Older SCADA','OPC DA'],['tool','Machine tools','MTConnect'],['bldg','Buildings','BACnet'],['power','Water & power','DNP3 · IEC 104']]],
+ ['Business', [['orders','Tulip','web'],['orders','SAP','web'],['wrench','Maintenance','Maximo · eMaint'],['web','Other web system','web']]],
+ ['Data', [['db','Database table','SQL'],['pulse','Telegraf','line protocol'],['inbox','Sent to Kyubi','web']]]
+];
+const svg = k => '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + I[k] + '</svg>';
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('groups').innerHTML = G.map(([g, xs]) => '<section><div class="glabel">' + g + '</div><div class="tiles">' +
+    xs.map(([k, n, p, st]) => '<div class="tile' + (st === 1 ? ' sel' : st === 2 ? ' on' : '') + '">' + svg(k) + '<span class="n">' + n + '</span><span class="p">' + (st === 2 ? '● reading' : p) + '</span></div>').join('') +
+    '</div></section>').join('');
+  document.querySelectorAll('.tile:not(.on)').forEach(t => t.onclick = () => t.classList.toggle('sel'));
+});
+</script>
+
+<script>
+const p = new URLSearchParams(location.search);
+if (p.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+const show = () => { const v = (location.hash || '#choose').slice(1); document.querySelectorAll('.view').forEach(e => e.classList.toggle('show', e.id === 'v-' + v)); };
+addEventListener('hashchange', show); show();
+</script>
+</body>
+</html>
