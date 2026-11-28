@@ -617,3 +617,6 @@ The mini recorded exit 0 in 29.0 minutes for branch revision 1efca8f2 tested on 
 
 ## START main-work/languages-operations (glossary transfer)
 Continuing with the approved glossary import and export. Begin with the existing bounded mapping readers and evidence for assigning columns, keeping the pending reviewer revision fixed.
+
+## STATUS main-work/languages-operations (glossary transfer)
+The draft reads CSV/TSV and workbook sheets and proposes language columns from headers, known terms and distinctive scripts. An unreadable data row keeps its place so later rows can still be reviewed. Windows all-target Clippy passed for the reader and evidence changes. Added a workbook regression for a cell error followed by a valid row and a cell limit shared across sheets. The regression awaits the mini. TMX/TBX and the signed import/export operations remain open.
