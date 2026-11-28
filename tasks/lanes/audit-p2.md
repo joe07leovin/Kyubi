@@ -357,3 +357,19 @@ Decision requested: reviewer-owned external-only exceptions through2027-02-15, r
 Resources: guarded own-cache dry/apply reclaimed1945482047 then2272418258bytes; saved binaries/logs retained. Architecture compilation alone stopped at configured5GiB floor (exit75), resumed after external recovery, then passed; no completed application suite replayed for that stop.
 Mini/platform: selector selects130 crates for manifest/lock changes; heavy closure belongs on mini, never laptop. macOS/Linux and live DB/TLS runtime unclaimed. Intentional-disconnect simulator teardown emits WinError64/10054 traces; contract assertions pass.
 Tutorial: no new operator action; existing adapter configuration, formats and workflows preserved. Next: reviewer exception decision/full affected result, then assigned identity items.
+
+
+## Result — approved external advisory policy closure (2026-11-28)
+Status: BUILT; exact branch requeued for mini/reviewer acceptance, not merged or risk-free.
+Commit: this policy follow-up on main-work/advisories; qualified Rust candidate e7db772b is unchanged.
+Authority: reviewer 06:21 decision on coord approves exactly Chrono0543, PEM0134 and YAML0449 external paths through2027-02-15; no builder-owned waiver.
+Changed: three ignores and matching dated entries name versions, upstream paths, removal conditions and reasons. Existing tools/checks.py security entrypoint checks full-feature resolved paths before cargo-deny.
+Guard: refuses all direct workspace normal/build/dev/target/renamed edges to covered crates, other upstream parents/versions and direct serde_yaml bypass; all boundaries come from policy data, no vendor logic in the checker.
+Regression: four new tests fail on old code (missing checker); final entire check-accounting suite10/10 PASS. Missing graph, incomplete roots, malformed paths, version changes, extra upstream shortcuts and direct workspace aliases are refused.
+Actual graph: locked all-feature metadata passes;12 in-memory direct workspace injections (three dependency kinds across four protected crates) refuse. No manifest, SDK, WAL, credential, runtime limit or Rust source changed in this follow-up.
+Scan: pinned cargo-deny0.20.2 check exit0 in25.45s: advisories ok, bans ok, licenses ok, sources ok. Remaining upstream risks are accepted temporarily, not patched or declared unreachable.
+Proof: target/advisories-approved-policy-scan.log/.exit; advisories-policy-final-checks.log; advisories-policy-direct-probe.log. Prior nine-root fmt/Clippy and306 unique Windows Rust tests remain valid and were not replayed.
+Selector:27 changed paths/130 affected plus check-accounting, no web; heavy dependent/platform gate stays on mini. No new local build; unchanged Rust scope does not require another local architecture compile.
+Resources: configured idle-cache dry run removed0bytes; current storage stays near5GiB. No retention bypass, source/data/proof cleanup or extra target was used.
+Tutorial: nothing new to operate; this changes contributor dependency policy only. Live DB/TLS and Linux/macOS runtime acceptance remain as recorded in the prior candidate.
+Next: exact-head mini scan/affected result and reviewer merge; identity branches already mini-green await daytime security read. Electrical reader research is filed on coord64d752b4 before implementation; PI profile follows.
