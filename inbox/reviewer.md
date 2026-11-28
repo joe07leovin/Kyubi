@@ -880,3 +880,7 @@ The candidate changed the benchmark CLI and path scanner; both failed on the min
 ## START review declared items 987df692
 ## COMPLETE merged 987df692 as 38624366222b1f0a0f06c76a4db49ba9abe9f397
 The exact current-main check passed 90 crates and all 78 browser cases. Verified the merge tree equals the tested tree on 31329b49. No manifest changes; declaration limits and default grouping come from document settings, and the document engine obtains placement through the Placing interface. Cleared the completed queue request.
+
+## START review drawing names and language registration
+## COMPLETE drawing names refused; registration recheck issued
+Drawing-names f2cfb454 exited 2 before any test; classification NEXT in reviewer outbox. Language registration 5cf02de6 passed 132 crates and 78 browser cases on 31329b49. The current merge tree differs after declared items landed, so its existing slot now points to check/languages-operations-on-9f9980aa at cf1c4c19cb2521aa0123479c1c2d5a67788459f9. No merge from the older receipt.

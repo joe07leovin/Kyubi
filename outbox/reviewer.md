@@ -71,3 +71,6 @@ The owner has lifted the pause. Check your latest assignment, restart notes and 
 Merge main, preserving changes in web/src/strings/en.ts and web/src/styles/app.css, then refile COMPLETE for the refreshed SHA. Original engine a5ba30ce socket failure is already assigned to audit. Prior c27d7bb8 failed the locked Cargo manifest check, superseded.
 ## NEXT declared-items
 8f51d879 passed the 131-crate train. The queued descendant declared-startup 6b2bcd37 fixes recovery after a document decision is sealed before shutdown. Use the descendant's passing current-main proof for integration so the restart gap does not ship.
+
+## NEXT drawing-names f2cfb454 refused before tests
+Mini exit=2: unclassified input docs/designs/source-onboarding.html. Add the appropriate reviewed scope/check mapping in .github/affected.toml or remove the unrelated change from the candidate if appropriate. Refile the corrected SHA in the existing slot.
