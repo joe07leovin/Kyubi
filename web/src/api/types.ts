@@ -676,7 +676,7 @@ export interface ProgramMachineView { readonly instance: string; readonly fb_typ
 /** One kept document as a file a person reads (Model › From drawings › a PLC file). */
 /** A document drawn as a diagram by the engine's drawing engine: where each item sits and how each tie runs. */
 export interface DocumentDrawingView { readonly width: number; readonly height: number; readonly node_width: number; readonly node_height: number; readonly nodes: readonly DrawingNodeView[]; readonly ties: readonly DrawingTieView[]; readonly left_out: number }
-export interface DrawingNodeView { readonly item: string; readonly name: string; readonly x: number; readonly y: number; readonly kind: string | null; readonly symbol: string | null }
+export interface DrawingNodeView { readonly item: string; readonly name: string; readonly tag: string | null; readonly x: number; readonly y: number; readonly kind: string | null; readonly symbol: string | null }
 export interface DrawingTieView { readonly from: string; readonly to: string; readonly link: string; readonly points: readonly (readonly [number, number])[] }
 export interface DrawingMatchView { readonly version: string; readonly resolved: number; readonly total: number; readonly unresolved: readonly (string | null)[] }
 export interface DocumentFileView { readonly drawing_matches?: readonly DrawingMatchView[]; readonly more_drawings?: number; readonly document: DocumentView; readonly reader: string; readonly machines: readonly ProgramMachineView[]; readonly machines_not_shown: number; readonly findings: readonly FoldedFindingView[]; readonly total: number; readonly folded: number; readonly matching: number; readonly next: number | null }

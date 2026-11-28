@@ -17,7 +17,7 @@
     <Position><Location X="68" Y="23"/></Position>
     <Nozzle ID="recycle-in"/><Nozzle ID="recycle-out"/>
   </PipingComponent>
-  <Equipment ID="receiver" TagName="T-12" ComponentClass="Tank">
+  <Equipment ID="receiver" TagName="T-12" ComponentName="Receiver tank" ComponentClass="Tank">
     <Position><Location X="159" Y="74"/></Position>
     <Nozzle ID="receiver-in"/>
   </Equipment>

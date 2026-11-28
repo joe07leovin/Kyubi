@@ -14,6 +14,8 @@ const HALF_ARROW = 3;
 const MIDDLE = 0.5;
 // The name sits this far under its symbol, in the drawing's units.
 const NAME_DROP = 16;
+// The tag sits under the name, one caption line lower.
+const TAG_DROP = 30;
 
 function Diagram({ view, name }: { readonly view: DocumentDrawingView; readonly name: string }) {
   const { node_width: w, node_height: h } = view;
@@ -35,6 +37,7 @@ function Diagram({ view, name }: { readonly view: DocumentDrawingView; readonly 
               ? <rect className="diagram-box" x={node.x} y={node.y} width={w} height={h} />
               : <image href={node.symbol} x={node.x} y={node.y} width={w} height={h} />}
             <text className="diagram-name" x={node.x + w * MIDDLE} y={node.y + h + NAME_DROP}>{node.name}</text>
+            {node.tag === null ? null : <text className="diagram-tag" x={node.x + w * MIDDLE} y={node.y + h + TAG_DROP}>{node.tag}</text>}
           </g>
         ))}
       </svg>

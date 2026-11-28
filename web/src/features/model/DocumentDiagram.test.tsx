@@ -12,6 +12,8 @@ it('draws each item with its name and each tie as a pipe, as the engine placed t
     <DocumentDiagram version={'ab'.repeat(32)} name="pumping.xml" />);
   const { container } = render(node);
   expect(await screen.findByRole('img', { name: t.label('pumping.xml') })).toBeTruthy();
+  // The item's own name first, its tag under it; an item with no name of its own shows its tag.
+  expect(screen.getByText('Feed tank')).toBeTruthy();
   expect(screen.getByText('T-100')).toBeTruthy();
   expect(screen.getByText('P-101')).toBeTruthy();
   // No symbol in the sample: each item is drawn as a plain box; one pipe with its arrow.

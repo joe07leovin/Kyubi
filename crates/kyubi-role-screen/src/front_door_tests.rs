@@ -3943,9 +3943,18 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
         api::LookReply::DocumentDrawing(view) => view,
         _ => panic!("a drawing answers a drawing"),
     };
-    let names: std::collections::BTreeSet<_> =
-        drawing.nodes.iter().map(|n| n.name.as_str()).collect();
-    assert_eq!(names, ["LT-12", "P-10", "T-10", "T-12", "V-11"].into());
+    // The tag is shown as the name where the drawing gives no name of its own.
+    let tag = |n: &api::DrawingNodeView| n.tag.clone().unwrap_or_else(|| n.name.clone());
+    let tags: std::collections::BTreeSet<_> = drawing.nodes.iter().map(tag).collect();
+    assert_eq!(
+        tags,
+        ["LT-12", "P-10", "T-10", "T-12", "V-11"]
+            .map(String::from)
+            .into()
+    );
+    let by_tag = |wanted: &str| drawing.nodes.iter().find(|n| tag(n) == wanted).unwrap();
+    assert_eq!(by_tag("T-12").name, "Receiver tank");
+    assert_eq!(by_tag("T-10").tag, None);
     // Four pipes and the instrument on its tank, each as the dictionary names the link.
     let links: Vec<_> = drawing.ties.iter().map(|t| t.link.as_str()).collect();
     assert_eq!(
@@ -3973,27 +3982,10 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
             .as_deref()
             .is_some_and(|s| s.starts_with("data:image/svg+xml;base64,"))
     }));
-    let symbol = |name: &str| {
-        drawing
-            .nodes
-            .iter()
-            .find(|n| n.name == name)
-            .unwrap()
-            .symbol
-            .clone()
-    };
+    let symbol = |wanted: &str| by_tag(wanted).symbol.clone();
     assert_eq!(symbol("T-10"), symbol("T-12"));
     assert_ne!(symbol("T-10"), symbol("P-10"));
-    assert_eq!(
-        drawing
-            .nodes
-            .iter()
-            .find(|n| n.name == "T-10")
-            .unwrap()
-            .kind
-            .as_deref(),
-        Some("tank")
-    );
+    assert_eq!(by_tag("T-10").kind.as_deref(), Some("tank"));
     assert_eq!(drawing.left_out, 0);
     // A version nobody kept is not found.
     assert_eq!(

@@ -4,13 +4,13 @@
 [settings]
 # From one column of things to the next: a thing, and room for ties to run between.
 column = 200
-# From one row to the next: a thing, its name under it, and room for ties to run across.
-row = 110
+# From one row to the next: a thing, its name and tag under it, and room for ties to run across.
+row = 124
 node_width = 56
 node_height = 48
 margin = 40
-# Room kept under a thing for its name; ties never run there.
-label = 24
+# Room kept under a thing for its name and its tag; ties never run there.
+label = 40
 # How wide a name may be, centred under its thing; ties keep clear of it.
 label_width = 132
 

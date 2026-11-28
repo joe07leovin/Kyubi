@@ -521,7 +521,7 @@ const point: Decoder<readonly [number, number]> = (value, path) => {
 };
 export const documentDrawingView = object<DocumentDrawingView>({
   width: count, height: count, node_width: count, node_height: count, left_out: count,
-  nodes: list(object<DrawingNodeView>({ item: text, name: text, x: coordinate, y: coordinate, kind: nullable(text), symbol: nullable(text) })),
+  nodes: list(object<DrawingNodeView>({ item: text, name: text, tag: nullable(text), x: coordinate, y: coordinate, kind: nullable(text), symbol: nullable(text) })),
   ties: list(object<DrawingTieView>({ from: text, to: text, link: text, points: list(point) })),
 });
 export const documentFileView = object<DocumentFileView>({
