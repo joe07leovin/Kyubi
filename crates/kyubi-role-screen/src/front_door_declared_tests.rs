@@ -99,6 +99,7 @@ fn decide_link(ports: &Ports, digest: api::Digest, proposal: &api::Name, approve
         api::RelationshipChange::DecideRelationship {
             proposal: proposal.clone(),
             approve,
+            because: None,
         },
     );
     let done: Result<api::Progress, api::Error> = run(async {
@@ -434,6 +435,7 @@ fn a_source_withdrawn_while_a_relationship_to_its_item_is_being_confirmed_refuse
             api::RelationshipChange::DecideRelationship {
                 proposal: proposal.clone(),
                 approve: true,
+                because: None,
             },
         ),
     ))
