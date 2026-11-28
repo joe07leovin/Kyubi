@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use kyubi_adapter_contract::connection_setup::SetupDraft;
 use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
-use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
+use kyubi_sql_sink::{Connect, Driver, Param, Parameters, credential, failure};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 /// Reviewed package metadata.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
@@ -11,6 +11,7 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
         "../../../connectors/native-sqlserver/sql.toml"
     )),
     setup: include_str!("../../../connectors/native-sqlserver/setup.toml"),
+    credentials: include_str!("../../../connectors/native-sqlserver/credentials.toml"),
     delivery: include_str!("../../../connectors/native-sqlserver/delivery.toml"),
     versions: include_str!("../../../connectors/native-sqlserver/versions.toml"),
     rating: include_str!("../../../connectors/native-sqlserver/rating.toml"),
@@ -120,11 +121,8 @@ fn values(params: &[Param]) -> Vec<Option<String>> {
         .collect()
 }
 #[async_trait]
-impl Database for Sqlserver {
-    fn binds(&self) -> bool {
-        true
-    }
-    async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
+impl Parameters for Sqlserver {
+    async fn execute_bound(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
         let values = values(params);
         let values: Vec<&dyn tiberius::ToSql> =
             values.iter().map(|v| v as &dyn tiberius::ToSql).collect();
@@ -134,7 +132,7 @@ impl Database for Sqlserver {
             .map(|_| ())
             .map_err(answer)
     }
-    async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+    async fn query_bound(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
         let values = values(params);
         let values: Vec<&dyn tiberius::ToSql> =
             values.iter().map(|v| v as &dyn tiberius::ToSql).collect();
@@ -147,6 +145,12 @@ impl Database for Sqlserver {
             .await
             .map_err(answer)?;
         Ok(row.and_then(|r| r.get::<&str, _>(0).map(str::to_owned)))
+    }
+}
+#[async_trait]
+impl Driver for Sqlserver {
+    fn parameters(&mut self) -> Option<&mut dyn Parameters> {
+        Some(self)
     }
     async fn statement(&mut self, sql: &str) -> Result<(), Error> {
         self.execute(sql.into()).await

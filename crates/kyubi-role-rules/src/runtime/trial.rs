@@ -269,9 +269,9 @@ pub(crate) fn moment(
         .iter()
         .filter_map(|e| {
             let at = live::time(e)?;
-            let Record::RawPayload(r) = e.record() else {
-                return None;
-            };
+            let r = kyubi_observation_contract::latest(e.record())
+                .ok()
+                .flatten()?;
             (from_ms..=to_ms).contains(&at).then_some(())?;
             Some(api::RuleTestReading {
                 device: r.channel.device.as_str().to_owned(),

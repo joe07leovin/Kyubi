@@ -53,20 +53,28 @@ flowchart TB
 ## Working now
 
 - Install as a service on Windows, Linux (.deb/.rpm), macOS (.pkg), container and Helm; browser
-  first-run wizard; signed self-update with roll-back; deploy scripts and a starter historian.
+  first-run wizard; signed self-update with roll-back and bounded downloads; deploy scripts and a starter historian.
 - 24 adapter packages (OPC UA, Sparkplug B, MQTT, Modbus, IEC 104, FINS, BACnet, DNP3, REST in,
   any SQL database in, openMAINT, eMaint, Tulip, Maximo, SAP; SQL, InfluxDB, Kafka, webhook,
   email/Teams/Slack out).
 - Rules from plain sentences (Ask, Claude or a local model), two-person approval, running live,
   "would have fired" replay, alert actions.
+- Store changed readings with a configurable deadband and heartbeat, account for repeats in sealed
+  receipts, and compress bounded blocks before encryption; current values keep fresh evidence.
 - Group confirmation of tag names; custom schemas; trend charts and tables as installable
   visualisers; maths engine (plausibility, CUSUM, FFT); encryption at rest.
 
 Being built: the engine split (R1), the write path end to end, the document engine, the learning
 engine. See [open items](tasks/known-holes.md).
 
+With the screen capability installed, document/read/learning services run independently of
+HTTP being enabled or restarted. HTTP attaches to their existing ports.
+
 ## For builders
 
 Read [rules.md](rules.md) and [WANT.md](WANT.md); lanes live in [tasks/lanes](tasks/lanes).
 Every change passes `python tools/affected.py`; every merge also passes the dependency read and
-the hard-coded-limit scan.
+the hard-coded-limit scan. Non-Cargo inputs have reviewed owners and focused checks in
+[the selection map](.github/affected.toml); unclassified inputs refuse the gate. Use
+`python tools/affected.py --list --path config/documents.toml` on a build machine to preview
+selection without building. [Selected checks](docs/tutorials/selected-checks.md) explains it.

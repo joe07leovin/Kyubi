@@ -31,6 +31,19 @@ pub enum Capability {
     Rules,
     /// Takes the host's in-flight window with each delivery, in place of its own number.
     Window,
+    /// Describes its own target (tables and columns, classes and attributes) when asked, so
+    /// the host can check the output's mapping contract before each batch, and takes the
+    /// contract's name (`output@version`) with each delivery.
+    Describe,
+    /// Reads back, bounded and read-only, what actually landed at its target ("What arrived").
+    Arrived,
+    /// Writes from the signed contract's lines (central part to output field) sent with each
+    /// delivery, in place of its layout's own field choice.
+    Mapped,
+    /// Renders, without sending, what a delivery under given lines would send for given
+    /// records ("Will send"): the same renderer the delivery uses, each piece of text marked
+    /// with the output field that produced it.
+    Preview,
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,6 +185,48 @@ pub enum Operation {
         /// none; a package that ignores it sees the sealed records only.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         opened: Vec<Opened>,
+        /// The mapping contract this batch is delivered under (`output@version`), sent only to
+        /// a package that declares [`Capability::Describe`] or [`Capability::Mapped`]; absent
+        /// when none is signed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        contract: Option<String>,
+        /// The contract's lines (central part to output field), sent only to a package that
+        /// declares [`Capability::Mapped`] so it writes from them; empty when no contract is
+        /// signed (the layout applies).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lines: Vec<MappedLine>,
+    },
+    /// Describe the opened target the way it describes itself (sent only to a package that
+    /// declares [`Capability::Describe`]); nothing is delivered.
+    Describe {
+        /// The containers to describe (tables, classes): the ones the output's contract maps.
+        /// Bounded by the request budget; the reply names their fields only.
+        only: Vec<String>,
+    },
+    /// Read back what landed at the target, newest first (sent only to a package that
+    /// declares [`Capability::Arrived`]); nothing is delivered or changed.
+    Arrived {
+        /// At most this many items; the host bounds it by its own settings.
+        limit: NonZeroUsize,
+        /// The page token a previous answer gave; absent for the newest page.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+    },
+    /// Render what a delivery under `lines` would send for `envelopes`, without sending or
+    /// changing anything (sent only to a package that declares [`Capability::Preview`]).
+    Preview {
+        /// A few recent sealed envelopes, bounded by the request budget.
+        envelopes: Vec<Vec<u8>>,
+        /// As on [`Operation::Deliver`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        old_layouts: Vec<OldLayout>,
+        /// As on [`Operation::Deliver`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        opened: Vec<Opened>,
+        /// The lines to render under (signed or not yet signed).
+        lines: Vec<MappedLine>,
+        /// At most this many items in the answer.
+        limit: NonZeroUsize,
     },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
@@ -209,6 +264,28 @@ pub enum Outcome {
         /// One plain, credential-redacted line naming the destination's cause.
         reason: String,
     },
+    /// The opened target as it describes itself: every field it has, by name, with its own
+    /// type name. Bounded by the reply budget.
+    Described {
+        /// Fields, named the way the output's edge schema names them (`table.column`).
+        fields: Vec<DescribedField>,
+    },
+    /// What landed at the target, newest first, bounded by the request's limit.
+    Arrived {
+        /// One line per row or payload, as the target holds it.
+        items: Vec<ArrivedItem>,
+        /// The token for the next older page; absent at the end.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<String>,
+    },
+    /// What a delivery would send, rendered by the delivering code; nothing was sent.
+    Previewed {
+        /// One item per request, row, line or message, at most the request's limit.
+        items: Vec<PreviewItem>,
+        /// Items the records would make beyond the limit.
+        #[serde(default)]
+        more: u64,
+    },
     /// Session maintenance completed; this never advances delivery progress.
     Maintained {},
     /// Resources released.
@@ -220,6 +297,55 @@ pub enum Outcome {
         /// One plain line owned by the destination adapter.
         reason: String,
     },
+}
+/// One line of a signed mapping contract, as a package receives it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MappedLine {
+    /// The central part (`value`, `signal`, `site`, ...).
+    pub part: String,
+    /// The output field it lands in, named the way the edge schema names it.
+    pub field: String,
+}
+/// One row or payload that landed, read back from the target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArrivedItem {
+    /// Where it is (`readings`, a topic).
+    pub place: String,
+    /// The row or payload as the target holds it, as text (bounded by the reply budget).
+    pub text: String,
+}
+/// One request, row, line or message a delivery would send.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewItem {
+    /// Where it would go (a table, a path, a topic), secrets masked.
+    pub place: String,
+    /// Its text in order; each piece names the output field that produced it, if one did.
+    pub pieces: Vec<PreviewPiece>,
+}
+/// A piece of a rendered item's text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewPiece {
+    /// The text.
+    pub text: String,
+    /// The output field (a line's `field`) that produced it; absent for framing text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// The value alone, when the piece is a field's value (its example on the map).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+/// One field of a target as the target describes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DescribedField {
+    /// The field, named the way the edge schema names it (`table.column`, `Class.attribute`).
+    pub name: String,
+    /// The target's own type name (`double precision`, `reference`).
+    pub native: String,
 }
 /// Correlated package reply.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -305,6 +431,7 @@ fn from_host_wire(bytes: &[u8]) -> Result<Envelope, &'static str> {
     let record =
         kyubi_core::Record::from_bytes(bytes.get(5..end).ok_or(INVALID)?).map_err(|_| INVALID)?;
     let sealed = Envelope::from_wire(bytes.get(end..).ok_or(INVALID)?).map_err(|_| INVALID)?;
+    kyubi_observation_contract::validate(&record).map_err(|_| "invalid observation evidence")?;
     Ok(sealed.opened(record))
 }
 
@@ -335,6 +462,8 @@ pub fn with_opened(
             .ok_or("opened record names no envelope of the batch")?;
         let record = kyubi_core::Record::from_bytes(&item.record)
             .map_err(|_| "opened record does not decode")?;
+        kyubi_observation_contract::validate(&record)
+            .map_err(|_| "invalid observation evidence")?;
         *envelope = envelope.opened(record);
     }
     Ok(envelopes)

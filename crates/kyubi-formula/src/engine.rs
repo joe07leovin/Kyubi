@@ -1035,6 +1035,10 @@ impl Formulas {
 
 impl kyubi_profiler::read::Feed for Formulas {
     fn feed(&mut self, envelope: &Envelope) {
+        let Ok(view) = kyubi_observation_contract::reading_view(envelope) else {
+            return;
+        };
+        let envelope = &*view;
         self.position = Some(envelope.id().get());
         self.merged = self.merged.saturating_add(1);
         match envelope.record() {

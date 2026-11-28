@@ -84,6 +84,10 @@ struct State {
     setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest)>,
     /// Schema packs a person uploaded (their texts), offered beside the shipped ones.
     company_schemas: Vec<String>,
+    /// Contract changes applied to the simulated outputs.
+    contracts: crate::fake_contracts::Edits,
+    /// Inbound contracts signed for the simulated sources.
+    source_contracts: crate::fake_source_contracts::Sources,
     jobs: BTreeMap<Name, (Caller, Progress)>,
     next_job: u64,
     /// Decisions on the EXAMPLE documents: version → (confirmed, by).
@@ -93,6 +97,8 @@ struct State {
     /// The simulated writes: what waits, what ended; changed by the writes port.
     writes: WritesView,
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
+    learning: LearningView,
+    learning_reviews: BTreeMap<[u8; 32], (Caller, LearningChangeRequest)>,
     /// Site › Tags: the EXAMPLE tags placed so far, by (source, address), with their place.
     placed: BTreeMap<(String, String), Vec<String>>,
     /// Relations between the simulated machines.
@@ -390,10 +396,14 @@ impl Plant {
                 setup: SetupDraft::default(),
                 setup_reviews: BTreeMap::new(),
                 company_schemas: Vec::new(),
+                contracts: crate::fake_contracts::Edits::default(),
+                source_contracts: crate::fake_source_contracts::Sources::default(),
                 jobs: BTreeMap::new(),
                 next_job: 1,
                 documents: BTreeMap::new(),
                 document_reviews: BTreeMap::new(),
+                learning: Self::learning(settings.at_ms),
+                learning_reviews: BTreeMap::new(),
                 writes: Self::writes(settings.at_ms),
                 write_reviews: BTreeMap::new(),
                 placed: BTreeMap::new(),
@@ -471,6 +481,32 @@ impl Plant {
         }
         let mut series = Vec::with_capacity(signals.len());
         for signal in signals {
+            let recorded: Vec<_> = state
+                .learning
+                .packs
+                .iter()
+                .flat_map(|p| &p.ranges)
+                .filter_map(|r| r.display.as_ref())
+                .flat_map(|d| &d.outside)
+                .filter(|s| {
+                    s.source.as_ref() == Some(&signal.source)
+                        && s.address.as_ref() == Some(&signal.address)
+                })
+                .collect();
+            if !recorded.is_empty() {
+                let buckets = recorded
+                    .into_iter()
+                    .filter(|s| s.at_ms >= from_ms && s.at_ms < to_ms)
+                    .take(points.get())
+                    .map(|s| TrendBucket(s.at_ms, s.value, s.value, s.value, s.value, 1))
+                    .collect();
+                series.push(TrendSeries {
+                    signal: signal.clone(),
+                    width_ms: 1,
+                    buckets,
+                });
+                continue;
+            }
             let index = state
                 .tags
                 .iter()
@@ -600,12 +636,46 @@ impl Plant {
         let state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let at = self.settings.at_ms;
         match query {
+            LookQuery::LanguageTerms(query) => {
+                Ok(LookReply::LanguageTerms(crate::fake_language::page(query)?))
+            }
+            LookQuery::LanguageTerm { language, id } => Ok(LookReply::LanguageTerm(
+                crate::fake_language::exact(language, *id)?,
+            )),
+            LookQuery::OutputContracts {} => {
+                crate::fake_contracts::edited(&state.contracts).map(LookReply::OutputContracts)
+            }
+            LookQuery::SourceContracts {} => {
+                let items = Self::named(&state, at);
+                let pattern = self.read_pattern(&state, &items)?;
+                state
+                    .source_contracts
+                    .view(&items, &pattern)
+                    .map(LookReply::SourceContracts)
+            }
+            LookQuery::SourceCameIn { source } => {
+                let items = Self::named(&state, at);
+                let pattern = self.read_pattern(&state, &items)?;
+                state
+                    .source_contracts
+                    .came_in(&items, &pattern, source, crate::fake_contracts::wall_ms())
+                    .map(LookReply::SourceCameIn)
+            }
+            LookQuery::OutputArrived { output, after } => {
+                crate::fake_contracts::arrived(output, after.as_deref())
+                    .map(LookReply::OutputArrived)
+            }
+            LookQuery::OutputPreview { output, lines } => {
+                crate::fake_contracts::preview(&state.contracts, output, lines)
+                    .map(LookReply::OutputPreview)
+            }
             LookQuery::Screens {} => Ok(LookReply::Screens(ScreenSettings {
                 refresh_ms: self.settings.refresh_ms,
                 page_items: self.settings.page_items.min(budget.items),
                 stale_after_ms: self.settings.stale_after_ms,
                 change_wait_ms: self.settings.change_wait_ms,
                 card_values: self.settings.card_values,
+                calls_at_once: budget.calls,
             })),
             LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
                 overview: self.overview(&state),
@@ -763,9 +833,7 @@ impl Plant {
                 let sent = match pattern {
                     Some(sent) => sent,
                     None => {
-                        let mut read = crate::tag_pattern::view(&items, &ask)?.pattern;
-                        crate::fake_tags::suggested(&mut read);
-                        first = read;
+                        first = self.read_pattern(&state, &items)?;
                         &first
                     }
                 };
@@ -839,6 +907,13 @@ impl Plant {
                             let t = &state.tags[i];
                             let machine = t.cells.get("equipment").cloned().unwrap_or_default();
                             UnknownName {
+                                missing: COLUMNS
+                                    .iter()
+                                    .filter(|(col, _)| {
+                                        t.cells.get(*col).is_none_or(String::is_empty)
+                                    })
+                                    .map(|(_, label)| label.to_string())
+                                    .collect(),
                                 tag: t.tag.clone(),
                                 name: t.name.clone(),
                                 machine_tags: unknown_size(&state, &machine),
@@ -1157,7 +1232,7 @@ impl Plant {
             .map(LookReply::SchemaPreview)
             .map_err(|_| Error::InvalidRequest),
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
-            LookQuery::Learning {} => Ok(LookReply::Learning(Self::learning(self.settings.at_ms))),
+            LookQuery::Learning {} => Ok(LookReply::Learning(state.learning.clone())),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
             LookQuery::DocumentFile {
                 version,
@@ -1496,15 +1571,61 @@ impl Plant {
     /// curve, and an energy model with one version approved and one waiting.
     fn learning(at: i64) -> LearningView {
         const DAY: i64 = 86_400_000;
-        let range = |input: &str, state: i64, mean: f64, spread: f64| LearnedRange {
-            input: input.into(),
-            state,
-            count: 1_200,
-            mean,
-            spread,
-            low: mean - 3.0 * spread,
-            high: mean + 3.0 * spread,
-        };
+        let range =
+            |input: &str, unit: &str, state: i64, mean: f64, spread: f64, low: f64, high: f64| {
+                LearnedRange {
+                    display: Some(RangeDisplay {
+                        unit: Some(unit.into()),
+                        state_label: Some(if state == 0 { "Stopped" } else { "Running" }.into()),
+                        outside: if input == "frequency" && state == 1 {
+                            vec![
+                                OutsideReading {
+                                    machine: Some("VSD-1".into()),
+                                    source: Some(DEVICE.into()),
+                                    address: Some("VSD-1.frequency".into()),
+                                    prior: Some([49.1, 50.8]),
+                                    agrees: None,
+                                    fault: None,
+                                    seq: 801,
+                                    at_ms: at - 6000,
+                                    value: 51.3,
+                                },
+                                OutsideReading {
+                                    machine: Some("VSD-1".into()),
+                                    source: Some(DEVICE.into()),
+                                    address: Some("VSD-1.frequency".into()),
+                                    prior: Some([49.1, 50.8]),
+                                    agrees: None,
+                                    fault: None,
+                                    seq: 802,
+                                    at_ms: at - 4000,
+                                    value: 51.5,
+                                },
+                                OutsideReading {
+                                    machine: Some("VSD-1".into()),
+                                    source: Some(DEVICE.into()),
+                                    address: Some("VSD-1.frequency".into()),
+                                    prior: Some([49.1, 50.8]),
+                                    agrees: None,
+                                    fault: None,
+                                    seq: 803,
+                                    at_ms: at - 2000,
+                                    value: 51.6,
+                                },
+                            ]
+                        } else {
+                            vec![]
+                        },
+                    }),
+                    input: input.into(),
+                    state,
+                    count: 1_200,
+                    mean,
+                    spread,
+                    low,
+                    high,
+                }
+            };
         let version = |n: u32, fit: f64, decision: Option<ModelDecisionView>| ModelVersionView {
             id: format!("{:032x}", 0x5ee_u128 + u128::from(n)),
             version: n,
@@ -1539,10 +1660,10 @@ impl Plant {
                 LearningPackView {
                     state: Some("state".into()),
                     ranges: vec![
-                        range("frequency", 0, 0.0, 0.2),
-                        range("frequency", 1, 49.8, 0.4),
-                        range("current", 0, 0.3, 0.1),
-                        range("current", 1, 12.4, 0.9),
+                        range("frequency", "Hz", 0, 0.1, 0.1, 0.0, 0.4),
+                        range("frequency", "Hz", 1, 49.8, 0.4, 48.7, 51.6),
+                        range("current", "A", 0, 0.3, 0.1, 0.1, 0.5),
+                        range("current", "A", 1, 12.4, 0.9, 10.2, 14.7),
                     ],
                     outside: 3,
                     samples: 4_800,
@@ -1558,6 +1679,7 @@ impl Plant {
                     target: Some("flow".into()),
                     samples: 4_320,
                     curve: Some(LearnedCurve {
+                        units: Some(["rpm".into(), "m³/h".into()]),
                         a: 1.0,
                         b: 0.0,
                         c: 0.02,
@@ -1611,6 +1733,87 @@ impl Plant {
                 },
             ],
         }
+    }
+
+    fn learning_reading<'a>(
+        view: &'a mut LearningView,
+        change: &LearningChangeRequest,
+    ) -> Result<&'a mut OutsideReading, Error> {
+        if change.candidate.digest != view.view {
+            return Err(Error::Conflict);
+        }
+        let (LearningResource::Pack, LearningChange::Answer { seq, .. }) =
+            (change.resource, &change.change)
+        else {
+            return Err(Error::Unsupported);
+        };
+        let sample = view
+            .packs
+            .iter_mut()
+            .find(|p| p.id == change.candidate.id.as_str())
+            .into_iter()
+            .flat_map(|p| &mut p.ranges)
+            .filter_map(|r| r.display.as_mut())
+            .flat_map(|d| &mut d.outside)
+            .find(|s| s.seq == *seq)
+            .ok_or(Error::NotFound)?;
+        if sample.fault.is_some() {
+            return Err(Error::Conflict);
+        }
+        Ok(sample)
+    }
+
+    pub(crate) fn learning_review(
+        &self,
+        caller: &Caller,
+        change: &LearningChangeRequest,
+    ) -> Result<ReviewResult, Error> {
+        caller.person.as_ref().ok_or(Error::Unauthorized)?;
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        Self::learning_reading(&mut state.learning, change)?;
+        if state.learning_reviews.len() >= self.settings.jobs.get() {
+            return Err(Error::TryLater);
+        }
+        let key = digest(
+            &serde_json::to_vec(&(caller, change, state.next_job))
+                .map_err(|_| Error::InvalidRequest)?,
+        );
+        state
+            .learning_reviews
+            .insert(*key.0.as_bytes(), (caller.clone(), change.clone()));
+        Ok(ReviewResult::Ready(Review {
+            digest: key,
+            expires_at_ms: self
+                .settings
+                .at_ms
+                .saturating_add(i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX)),
+            approval_required: false,
+            command_id: None,
+        }))
+    }
+
+    pub(crate) fn learning_apply(
+        &self,
+        caller: &Caller,
+        reviewed: &Apply,
+    ) -> Result<JobHandle, Error> {
+        let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+        let key = reviewed.digest.0.as_bytes();
+        let Some((owner, change)) = state.learning_reviews.get(key) else {
+            return Err(Error::UnknownReview);
+        };
+        if owner != caller || !reviewed.approvals.is_empty() {
+            return Err(Error::UnknownReview);
+        }
+        let change = change.clone();
+        state.learning_reviews.remove(key);
+        Self::learning_reading(&mut state.learning, &change)?;
+        let job = self.job(&mut state, caller)?;
+        if let LearningChange::Answer { fault, .. } = change.change {
+            Self::learning_reading(&mut state.learning, &change)?.fault = Some(fault);
+        }
+        state.learning.view = reviewed.digest;
+        Ok(job)
     }
 
     /// Ask for, approve or refuse a simulated write: checked like the gateway's screen intake.
@@ -1844,6 +2047,19 @@ impl Plant {
         items
     }
 
+    /// The pattern Site › Tags shows before a person changes it: read from the names, with the
+    /// meanings the simulator suggests.
+    fn read_pattern(
+        &self,
+        state: &State,
+        items: &[crate::tag_pattern::Item],
+    ) -> Result<NamePattern, Error> {
+        let ask = self.tags_ask(state, None, TagShow::All, None, None, NonZeroUsize::MIN);
+        let mut read = crate::tag_pattern::view(items, &ask)?.pattern;
+        crate::fake_tags::suggested(&mut read);
+        Ok(read)
+    }
+
     fn tags_ask<'a>(
         &'a self,
         state: &State,
@@ -1882,7 +2098,11 @@ impl Plant {
                 digest: shown,
                 cells,
                 evidence: kind,
+                fix_past_from,
             } => {
+                if fix_past_from.is_some_and(|from| from > self.settings.at_ms) {
+                    return Err(Error::InvalidRequest);
+                }
                 if !kind.is_empty() && !EVIDENCE.iter().any(|e| e.0 == kind) {
                     return Err(Error::InvalidRequest);
                 }
@@ -2377,7 +2597,7 @@ impl Plant {
             "fields": [
                 {"id": "host", "label": "Address", "help": "The device's address on the plant network.", "required": true, "max_bytes": 64, "kind": {"type": "text"}, "default": "127.0.0.1"},
                 {"id": "port", "label": "Port", "help": "", "required": true, "max_bytes": 5, "kind": {"type": "unsigned", "min": 1, "max": 65535, "unit": ""}, "default": "5020"},
-                {"id": "topics", "label": "Topic filters", "help": "JSON array; never # or $SYS", "required": false, "max_bytes": 512, "kind": {"type": "text"}, "default": "[\"plant/#\"]"},
+                {"id": "topics", "label": "Topic filters", "help": "JSON array; never # or $SYS", "required": false, "max_bytes": 512, "kind": {"type": "list", "element": "string", "unique": true}, "default": "[\"plant/#\"]"},
                 {"id": "password", "label": "Password", "help": "Kept in Kyubi's secret store; never shown again.", "required": false, "max_bytes": 128, "kind": {"type": "reference"}}
             ]
         }))
@@ -2441,13 +2661,30 @@ impl Plant {
             },
             other => other.clone(),
         };
-        state.setup.edited(
-            &chosen,
-            person,
-            self.settings.at_ms,
-            self.settings.cell_bytes,
-            &Self::choices(&state.company_schemas).adapters,
-        )?;
+        match &chosen {
+            // Contract changes are checked when applied, against the contract in force.
+            SetupEdit::ContractLine { .. }
+            | SetupEdit::ContractLines { .. }
+            | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractTable { .. } => {}
+            SetupEdit::SourceContractLine { source, .. }
+            | SetupEdit::SourceContractLines { source, .. }
+            | SetupEdit::SourceContractProposal { source, .. } => {
+                let items = Self::named(&state, self.settings.at_ms);
+                if !state.source_contracts.has(&items, source) {
+                    return Err(Error::NotFound);
+                }
+            }
+            _ => {
+                state.setup.edited(
+                    &chosen,
+                    person,
+                    self.settings.at_ms,
+                    self.settings.cell_bytes,
+                    &Self::choices(&state.company_schemas).adapters,
+                )?;
+            }
+        }
         if state.setup_reviews.len() >= self.settings.jobs.get() {
             return Err(Error::TryLater);
         }
@@ -2492,6 +2729,22 @@ impl Plant {
         let progress = if view != Self::setup_view(&state)? {
             Progress::Failed {
                 error: Error::Conflict,
+            }
+        } else if matches!(
+            edit,
+            SetupEdit::SourceContractLine { .. }
+                | SetupEdit::SourceContractLines { .. }
+                | SetupEdit::SourceContractProposal { .. }
+        ) {
+            // Applied as the engine applies it: reviewed against the contract in force.
+            let items = Self::named(&state, self.settings.at_ms);
+            let pattern = self.read_pattern(&state, &items)?;
+            match state
+                .source_contracts
+                .edit(&items, &pattern, &edit, person.as_str())
+            {
+                Ok(()) => Progress::Complete { result: None },
+                Err(error) => Progress::Failed { error },
             }
         } else {
             state.setup = match &edit {
@@ -2541,6 +2794,33 @@ impl Plant {
                         ok: true,
                         cause: None,
                     })
+                }
+                SetupEdit::ContractLine {
+                    output,
+                    field,
+                    part,
+                } => {
+                    state.contracts.line(output, field, part.as_deref());
+                    state.setup.clone()
+                }
+                SetupEdit::ContractTable {
+                    output,
+                    table,
+                    name,
+                } => {
+                    state.contracts.table(output, table, name)?;
+                    state.setup.clone()
+                }
+                SetupEdit::ContractLines { output, lines } => {
+                    if lines.is_empty() {
+                        return Err(Error::InvalidRequest);
+                    }
+                    state.contracts.lines(output, lines)?;
+                    state.setup.clone()
+                }
+                SetupEdit::ContractProposal { output } => {
+                    state.contracts.proposal(output);
+                    state.setup.clone()
                 }
                 SetupEdit::SchemaUpload { text } => {
                     let pack = Self::schema_check(&state.company_schemas, text)

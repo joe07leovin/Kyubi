@@ -1,5 +1,11 @@
 {
   "base": "5e3797fb811cf7c4bfcc8393a3f0338b0e23f104",
+  "base_language": "en",
+  "language_profiles": {
+    "en": {"name": "English", "fold": {"case": true, "strip_marks": false, "replace": [], "separators": ["_", "-", ".", " "]}},
+    "de": {"name": "Deutsch", "fold": {"case": true, "strip_marks": true, "replace": [], "separators": ["_", "-", ".", " "]}},
+    "pt": {"name": "Português", "fold": {"case": true, "strip_marks": true, "replace": [], "separators": ["_", "-", ".", " "]}}
+  },
   "version": "0.2",
   "limits": {
     "bytes": 8000000,

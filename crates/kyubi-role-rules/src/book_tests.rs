@@ -722,3 +722,53 @@ fn kyubi_holds_a_rule_for_its_tags_starts_it_once_they_exist_and_leaves_a_person
         Err(api::Error::Refused(api::Reason::ValueNotPlain))
     );
 }
+
+#[test]
+fn a_cross_site_binding_changes_only_after_a_new_local_approval() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let log = kyubi_collector::definitions_log::Writing::definitions(&config);
+    let source = include_str!("../tests/fixtures/cross-site-rule.yaml");
+    let id = "delivery-deficit";
+    Kept.propose(
+        &log,
+        "engineer",
+        "review supply binding",
+        source.as_bytes(),
+        1,
+    )
+    .unwrap();
+    let view = || Kept.rule(&config, id).unwrap();
+    let decide = |who, operation, at| {
+        let mut request = change(&view().view, operation);
+        request.candidate.id = api::Name::new(id).unwrap();
+        Kept.record(&log, who, &request, at)
+    };
+    assert!(view().rule.cross_site);
+    assert_eq!(view().rule.state, api::RuleState::Draft);
+    assert_eq!(
+        decide("engineer", api::RuleChange::Send { version: 1 }, 2),
+        Err(api::Error::ApprovalRequired)
+    );
+    decide("supervisor", api::RuleChange::Send { version: 1 }, 3).unwrap();
+    let first = view();
+    assert_eq!(first.approved_by.as_deref(), Some("supervisor"));
+    let changed = source.replace("target: maintenance", "target: changed");
+    Kept.propose(
+        &log,
+        "engineer",
+        "change ticket target",
+        changed.as_bytes(),
+        4,
+    )
+    .unwrap();
+    let waiting = view();
+    assert_eq!(waiting.version, 1);
+    assert_eq!(waiting.file, first.file);
+    assert_eq!(waiting.proposed.unwrap().version, 2);
+    decide("supervisor", api::RuleChange::Pause {}, 5).unwrap();
+    assert_eq!(view().rule.state, api::RuleState::Paused);
+    decide("supervisor", api::RuleChange::Send { version: 2 }, 6).unwrap();
+    assert_eq!(view().version, 2);
+    assert_ne!(view().file, first.file);
+}

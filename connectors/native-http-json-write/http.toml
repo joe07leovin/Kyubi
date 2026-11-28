@@ -1,0 +1,35 @@
+# HTTP limits of the generic HTTP core (shared mechanics: kyubi-http-common). A point's own
+# connect_timeout_ms and timeout_ms (setup) replace the two times below; answer_bytes
+# (policy.toml) replaces response_bytes.
+[limits]
+connect_timeout_ms = 3000
+timeout_ms = 10000
+response_bytes = 1048576
+response_header_bytes = 65536
+request_body_bytes = 16384
+request_target_bytes = 8192
+# Requests to the business system on the wire at once; more wait their turn.
+max_in_flight = 4
+# Pages one key lookup may read.
+max_pages = 50
+# Redirects are never followed: a business system that moves is a setup change.
+max_redirects = 0
+secret_bytes = 8192
+token_bytes = 16384
+token_lifetime_ms = 300000
+token_refresh_before_ms = 30000
+
+# Retry is only for a refused connection (nothing was sent) and for 429/503 with Retry-After
+# (the far side said "not now"). A request without an answer is never resent.
+[retry]
+max_attempts = 3
+initial_ms = 200
+max_ms = 2000
+jitter_percent = 20
+max_retry_after_ms = 5000
+
+# At most this many requests per window toward one business system.
+[rate]
+requests = 20
+window_ms = 1000
+max_wait_ms = 5000

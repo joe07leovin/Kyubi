@@ -21,8 +21,9 @@ and inject UTC and monotonic time. No real account, identity provider, productio
 key, database or plant connection is used. Expect the issuer/subject mapping,
 hostile token, replay, clock, capacity and public-key tests to pass. The concurrent
 case prints `OIDC signed load: 512 accepted` and elapsed time; it is not a latency
-qualification. The test result must have zero failures. On the laptop, request
-these tests through the coordination queue instead of running that command.
+qualification. The test result must have zero failures. The builder runs the
+changed crate's own tests and architecture checks locally; the full affected and
+platform checks run on the mini through the coordination queue.
 
 The owned policy is `config/identity.toml`. Its shipped provider list is empty.
 Composition supplies each reviewed HTTPS issuer, client ID, subject-to-person/role

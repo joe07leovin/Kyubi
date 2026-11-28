@@ -1,0 +1,222 @@
+# Generated from pinned ontology sources.
+language = "pt"
+name = "Português"
+dictionary = "ONT-001"
+
+[fold]
+case = true
+strip_marks = true
+replace = []
+separators = ["_", "-", ".", " "]
+
+[[equipment_classes]]
+id = 20
+label = "Bomba centrífuga"
+synonyms = ["Bomba", "Bomba centrifuga"]
+provenance = [{ source = "Wikidata", version = "2545005845", licence = "CC0-1.0", source_id = "Q627111" }]
+
+[[equipment_classes]]
+id = 21
+label = "centrífuga"
+synonyms = ["centrifuga"]
+provenance = [{ source = "Wikidata", version = "2561099766", licence = "CC0-1.0", source_id = "Q191134" }]
+
+[[equipment_classes]]
+id = 31
+label = "compressor"
+synonyms = ["compressor de gás", "compressor de gas", "compressores"]
+provenance = [{ source = "Wikidata", version = "2574394527", licence = "CC0-1.0", source_id = "Q178898" }]
+
+[[equipment_classes]]
+id = 69
+label = "trocador de energia térmica"
+synonyms = ["Trocador de calor", "Permutador de calor"]
+provenance = [{ source = "Wikidata", version = "2567813457", licence = "CC0-1.0", source_id = "Q189124" }]
+
+[[equipment_classes]]
+id = 93
+label = "vasos de pressão"
+provenance = [{ source = "Wikidata", version = "2556698663", licence = "CC0-1.0", source_id = "Q740460" }]
+
+[[equipment_classes]]
+id = 97
+label = "bomba hidráulica"
+synonyms = ["bombas hidráulicas"]
+provenance = [{ source = "Wikidata", version = "2534296989", licence = "CC0-1.0", source_id = "Q134574" }]
+
+[[signal_properties]]
+id = 151
+label = "aceleração"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Acceleration" }]
+
+[[signal_properties]]
+id = 166
+label = "tempo"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Time" }]
+
+[[signal_properties]]
+id = 167
+label = "viscosidade dinâmica"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/DynamicViscosity" }]
+
+[[signal_properties]]
+id = 168
+label = "corrente elétrica"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/ElectricCurrent" }]
+
+[[signal_properties]]
+id = 170
+label = "energia"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Energy" }]
+
+[[signal_properties]]
+id = 174
+label = "frequência"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Frequency" }]
+
+[[signal_properties]]
+id = 179
+label = "viscosidade cinemática"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/KinematicViscosity" }]
+
+[[signal_properties]]
+id = 181
+label = "comprimento"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Length" }]
+
+[[signal_properties]]
+id = 186
+label = "massa"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Mass" }]
+
+[[signal_properties]]
+id = 199
+label = "potência"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Power" }]
+
+[[signal_properties]]
+id = 201
+label = "pressão"
+synonyms = ["tensão"]
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Pressure" }]
+
+[[signal_properties]]
+id = 220
+label = "momento de torção"
+synonyms = ["binârio"]
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Torque" }]
+
+[[signal_properties]]
+id = 224
+label = "velocidade"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/quantitykind/Velocity" }]
+
+[[units]]
+id = 230
+display = "Ampere"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/A" }]
+
+[[units]]
+id = 231
+display = "Hertz"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/HZ" }]
+
+[[units]]
+id = 232
+display = "Joule"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/J" }]
+
+[[units]]
+id = 233
+display = "Kelvin"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/K" }]
+
+[[units]]
+id = 238
+display = "Newton Metro"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/N-M" }]
+
+[[units]]
+id = 239
+display = "Pascal"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/PA" }]
+
+[[units]]
+id = 240
+display = "Pascal Segundo"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/PA-SEC" }]
+
+[[units]]
+id = 241
+display = "Volt"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/V" }]
+
+[[units]]
+id = 242
+display = "Watt"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/W" }]
+
+[[units]]
+id = 246
+display = "Grau Celsius"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/DEG_C" }]
+
+[[units]]
+id = 248
+display = "Grama"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/GM" }]
+
+[[units]]
+id = 257
+display = "Quilograma"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloGM" }]
+
+[[units]]
+id = 259
+display = "Quilograma por Metro Cúbico"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloGM-PER-M3" }]
+
+[[units]]
+id = 260
+display = "Quilograma por Segundo"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/KiloGM-PER-SEC" }]
+
+[[units]]
+id = 264
+display = "Metro"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M" }]
+
+[[units]]
+id = 265
+display = "Metro por Segundo"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M-PER-SEC" }]
+
+[[units]]
+id = 266
+display = "Metro por Segundo Quadrado"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M-PER-SEC2" }]
+
+[[units]]
+id = 268
+display = "Metro Cúbico por Segundo"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M3-PER-SEC" }]
+
+[[units]]
+id = 274
+display = "Metro Quadrado"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M2" }]
+
+[[units]]
+id = 275
+display = "Metro Quadrado por Segundo"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M2-PER-SEC" }]
+
+[[units]]
+id = 276
+display = "Metro Cúbico"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/M3" }]
+
+[[units]]
+id = 282
+display = "Segundo"
+provenance = [{ source = "QUDT", version = "3.5.4", licence = "CC-BY-4.0", source_id = "http://qudt.org/vocab/unit/SEC" }]

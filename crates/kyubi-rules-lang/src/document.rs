@@ -163,7 +163,7 @@ impl Document {
         }
         // Omit only specified defaults, never invent absent keys.
         if kind == Kind::Rule {
-            if let Some(inputs) = value["inputs"].as_object_mut() {
+            if let Some(inputs) = value.get_mut("inputs").and_then(Value::as_object_mut) {
                 for input in inputs.values_mut() {
                     if input["sort"] == "reading" {
                         input.as_object_mut().map(|m| m.remove("sort"));
@@ -267,6 +267,15 @@ fn unavailable(path: &str) -> Error {
     Error::NotInThisVersion(path.into())
 }
 fn check_rule(value: &Value, pack: &Pack, limits: Limits) -> Result<(), Error> {
+    if let Some(cross) = value.get("cross_site") {
+        if cross["id"] != value["id"]
+            || cross["supply"]["site"] == cross["demand"]["site"]
+            || cross["supply"]["unit"] != cross["demand"]["unit"]
+        {
+            return Err(unavailable("cross_site binding identity, sites or units"));
+        }
+        return Ok(());
+    }
     if value.get("extends").is_some() {
         return Err(unavailable("extends"));
     }
@@ -470,7 +479,7 @@ fn normalize(kind: Kind, value: &mut Value, pack: &Pack) -> Result<(), Error> {
                     }
                 }
             }
-            if let Some(inputs) = value["inputs"].as_object_mut() {
+            if let Some(inputs) = value.get_mut("inputs").and_then(Value::as_object_mut) {
                 for v in inputs.values_mut() {
                     if let Some(unit) = v["unit"].as_str() {
                         v["unit"] = Value::String(pack.resolve(unit)?.0.into());

@@ -235,6 +235,78 @@ pub fn open_on(
     logs.reader(config).map_err(|e| damaged(dir, &e))
 }
 
+/// The `records` newest readings of the site's log, oldest first, and when the newest was read
+/// (a gap or a context snapshot is not a reading), after the context sealed last when there is
+/// one (what the context tables are written from). Walks back from the head a bounded window of
+/// sixteen records per reading asked, and reads the one context record the sealed-context hint
+/// names; nothing is written.
+///
+/// # Errors
+/// The log cannot be read, or holds no reading in that window.
+pub async fn recent_readings(
+    config: &Path,
+    owners: &kyubi_core::KindOwners,
+    records: std::num::NonZeroUsize,
+) -> anyhow::Result<(Vec<kyubi_core::Envelope>, Option<TimestampMs>)> {
+    use kyubi_core::LogReplay as _;
+    let reader = open(&log_dir(config, None), owners)?;
+    let Some(head) = reader.head() else {
+        anyhow::bail!(
+            "nothing has been read yet: Kyubi shows what it will send once a reading is in"
+        );
+    };
+    let window = u64::try_from(records.get().saturating_mul(16)).unwrap_or(u64::MAX);
+    let from = kyubi_core::SeqId::new(head.id().get().saturating_sub(window).max(1))?;
+    let mut recent = std::collections::VecDeque::new();
+    let mut at = None;
+    let mut replay = reader.replay(from);
+    while let Some(envelope) =
+        std::future::poll_fn(|cx| futures_core::Stream::poll_next(replay.as_mut(), cx)).await
+    {
+        let envelope = envelope?;
+        if let kyubi_core::Record::RawPayload(reading) = envelope.record() {
+            at = Some(reading.t_wall);
+            if recent.len() == records.get() {
+                recent.pop_front();
+            }
+            recent.push_back(envelope);
+        }
+    }
+    drop(replay);
+    if recent.is_empty() {
+        anyhow::bail!(
+            "no reading among the newest records yet: Kyubi shows what it will send once a reading is in"
+        );
+    }
+    // The context sealed last, first: what the delivery writes to its context tables. It is
+    // the one record the sealed-context hint names (never a search back through the log).
+    let mut out: Vec<kyubi_core::Envelope> = Vec::with_capacity(recent.len() + 1);
+    if let Some(context) = sealed_context(config, &reader, recent.front().map(|e| e.id())).await? {
+        out.push(context);
+    }
+    out.extend(recent);
+    Ok((out, at))
+}
+
+/// The context record the sealed-context hint names, when it is a context record of this log
+/// older than `before`; nothing when there is no usable hint (no context was ever sealed).
+async fn sealed_context(
+    config: &Path,
+    reader: &WalReader,
+    before: Option<kyubi_core::SeqId>,
+) -> anyhow::Result<Option<kyubi_core::Envelope>> {
+    let hint = crate::run_reload::context_hint(config);
+    let maximum = crate::settings::effective(config)?
+        .runtime
+        .operations_max_bytes
+        .get();
+    let raw = reader.clone();
+    let found =
+        tokio::task::spawn_blocking(move || crate::run_reload::hinted_record(&hint, &raw, maximum))
+            .await??;
+    Ok(found.filter(|e| before.is_none_or(|b| e.id() < b)))
+}
+
 /// The wall clock, in milliseconds since 1970.
 pub fn now() -> TimestampMs {
     let ms = std::time::SystemTime::now()
@@ -451,6 +523,8 @@ impl Names {
 
     /// The source's own name for a channel id, the same text a reading shows as its PLC tag.
     pub fn point_of(&self, envelope: &Envelope) -> Option<String> {
+        let view = kyubi_observation_contract::reading_view(envelope).ok()?;
+        let envelope = &*view;
         let channel = self.channel_of(envelope);
         Some(match channel {
             Some(c) => format!("{} {}", c.device.as_str(), crate::adapter_names::name(c)),
@@ -463,6 +537,8 @@ impl Names {
 
     /// The same reading or gap `read` would show, named with the current mapping.
     pub fn latest_of(&self, envelope: &Envelope, policy: InspectionPolicy) -> Option<Latest> {
+        let view = kyubi_observation_contract::reading_view(envelope).ok()?;
+        let envelope = &*view;
         let point = self.point_of(envelope)?;
         let meaning = |channel: Option<&SourceChannel>| {
             channel.and_then(|c| {
@@ -528,11 +604,19 @@ pub(crate) fn mappings_at(
     configured: &[SourceChannel],
 ) -> anyhow::Result<Vec<kyubi_context::ChannelMapping>> {
     let rows = confirmed_rows(file, channels)?;
+    checked_mappings(&rows, channels, configured)
+}
+
+pub(crate) fn checked_mappings(
+    rows: &[RawMappingRow],
+    channels: &Channels,
+    configured: &[SourceChannel],
+) -> anyhow::Result<Vec<kyubi_context::ChannelMapping>> {
     if rows.is_empty() {
         return Ok(Vec::new());
     }
     let catalog = channels.mapping_catalog.as_deref().unwrap_or(configured);
-    let checked = kyubi_context::context_mapping::check(&channels.context, catalog, &rows).map_err(|found| {
+    let checked = kyubi_context::context_mapping::check(&channels.context, catalog, rows).map_err(|found| {
         anyhow!(
             "the stored mapping no longer fits the configuration ({} problems; run `kyubi mapping check`)",
             found.len()
@@ -580,6 +664,14 @@ struct Line {
 
 #[derive(Debug, Clone, PartialEq)]
 enum What {
+    Folded {
+        summary: String,
+        received: u64,
+        since: TimestampMs,
+        baseline: SeqId,
+        policy: kyubi_core::Hash32,
+        last: Box<Line>,
+    },
     Reading {
         name: String,
         /// The PLC's own name, for `--tag`.
@@ -688,7 +780,12 @@ impl Line {
                     business::BusinessObservation, business_action_audit::BusinessActionAudit,
                     business_execution::BusinessExecutionRecord,
                 };
-                if let Some(Ok(value)) = envelope.open::<BusinessExecutionRecord>() {
+                if let Some(Ok(value)) = envelope.open::<kyubi_observation_contract::FoldedReadings>() {
+                    Self {id,time:Some(value.until),what:What::Folded {
+                        summary:value.to_string(),received:value.count,since:value.since,baseline:value.baseline,policy:value.policy,
+                        last:Box::new(Self::of(&envelope.opened(Record::RawPayload(value.last)),names,policy)),
+                    }}
+                } else if let Some(Ok(value)) = envelope.open::<BusinessExecutionRecord>() {
                     Self {
                         id,
                         time: Some(value.at()),
@@ -822,6 +919,7 @@ impl Line {
             What::Reading { name, plc, .. } | What::Gap { name, plc, .. } => {
                 name.to_lowercase().contains(&part) || plc.to_lowercase().contains(&part)
             }
+            What::Folded { last, .. } => last.matches_tag(&part),
             What::Other(_) | What::Context(_) | What::Recovery(_) => false,
         }
     }
@@ -829,6 +927,7 @@ impl Line {
     fn name(&self) -> &str {
         match &self.what {
             What::Reading { name, .. } | What::Gap { name, .. } => name,
+            What::Folded { last, .. } => last.name(),
             What::Other(_) | What::Context(_) | What::Recovery(_) => "",
         }
     }
@@ -1250,6 +1349,7 @@ fn write_line_with_words(
                 )
             )
         )?,
+        What::Folded { summary, .. } => writeln!(out, "{:>8}  {time}  {summary}", line.id.get())?,
         What::Other(text) | What::Context(text) | What::Recovery(text) => {
             writeln!(out, "{:>8}  {time}  {text}", line.id.get())?
         }
@@ -1258,6 +1358,26 @@ fn write_line_with_words(
 }
 
 fn json_of_with_words(line: &Line, words: &kyubi_presentation::QualityWords) -> serde_json::Value {
+    if let What::Folded {
+        last,
+        received,
+        since,
+        baseline,
+        policy,
+        summary,
+    } = &line.what
+    {
+        let mut row = json_of_with_words(last, words);
+        if let Some(fields) = row.as_object_mut() {
+            fields.insert("kind".into(), "folded".into());
+            fields.insert("received".into(), (*received).into());
+            fields.insert("since_ms".into(), since.get().into());
+            fields.insert("baseline_record".into(), baseline.get().into());
+            fields.insert("reporting_policy".into(), policy.to_string().into());
+            fields.insert("text".into(), summary.clone().into());
+        }
+        return row;
+    }
     let mut object = serde_json::json!({ "record": line.id.get() });
     let fields = object.as_object_mut();
     let Some(fields) = fields else {
@@ -1308,6 +1428,7 @@ fn json_of_with_words(line: &Line, words: &kyubi_presentation::QualityWords) -> 
             fields.insert("last_seen_ms".to_owned(), last_seen.get().into());
             fields.insert("last_seen".to_owned(), time_text(*last_seen).into());
         }
+        What::Folded { .. } => {} // handled above with the exact latest reading's fields
         What::Other(text) | What::Recovery(text) => {
             fields.insert("kind".to_owned(), "other".into());
             fields.insert("text".to_owned(), text.clone().into());
@@ -1412,6 +1533,29 @@ mod tests {
         })
     }
 
+    #[test]
+    fn reporting_receipts_are_structured_and_searchable_without_becoming_history_readings() {
+        let Record::RawPayload(last) = reading("Tank.Level", 10.0, 2000, Some(QualityClass::Good))
+        else {
+            panic!("fixture")
+        };
+        let receipt = kyubi_observation_contract::testing::receipt(last, 27);
+        let row = Envelope::seal(
+            SeqId::new(4).unwrap(),
+            kyubi_core::Hash32::from_bytes([0; 32]),
+            Record::of(&receipt).unwrap(),
+        );
+        let line = Line::of(&row, &Names::default(), InspectionPolicy::default());
+        assert!(line.matches_tag("Tank.Level"));
+        let value = json_of_with_words(&line, &kyubi_presentation::QualityWords::default());
+        assert_eq!(value["kind"], "folded");
+        assert_eq!(value["received"], 27);
+        assert_eq!(value["value"], 10.0);
+        assert_eq!(value["record"], 4);
+        assert_eq!(value["time_ms"], 2000);
+        assert_eq!(value["baseline_record"], 1);
+        assert!(value["text"].as_str().unwrap().contains("unchanged x27"));
+    }
     #[test]
     fn a_not_recoverable_link_is_not_labelled_recovered() {
         use kyubi_core::RecordRef;

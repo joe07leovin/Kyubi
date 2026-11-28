@@ -1,0 +1,61 @@
+# Output fit and mapping (crates/kyubi-output-mapping). Every limit the feature has.
+
+# Lines one mapping may hold; a longer mapping is refused at review, never half applied.
+max_lines = 512
+# Bytes of one mapping, edge schema or target description read.
+max_bytes = 262144
+# Fields one edge schema or target description may hold.
+max_fields = 2048
+# How long a target's own description is trusted before it is read again (it is also read again
+# on any refusal from the target).
+describe_every_ms = 300000
+
+[arrived]
+# What arrived: payloads or rows shown by default, and the most one page may ask for.
+default = 50
+# The hard upper bound: a page larger than this is refused, whatever was asked.
+max = 500
+# Latest rows read per table for SQL outputs.
+rows_per_table = 10
+
+[source]
+# Inbound contracts (a source's names mapped into the central schema).
+# Bytes of one source name; a longer name waits unplaced, refused, and is never read.
+max_name_bytes = 1024
+# Levels one source name may have; a deeper name waits unplaced, refused.
+max_levels = 32
+# Names a person confirmed (one value of a source field to one value of a central part) that
+# one source's contract may hold; a larger proposal is refused whole.
+max_values = 8192
+# Tags with a broken contract one screen lists; the count is always the whole number.
+max_shown = 50
+# What came in: the newest record of each name a source sends, as received before any mapping,
+# that one page shows beside the source's map (the count is always the whole number).
+came_in = 20
+# The edge schema a source maps in from when its card names none; its fields also say which
+# central part each of the site's own levels is.
+default_edge_schema = "company-tags"
+
+[preview]
+# Will send: the newest readings the map's payload panel is rendered from (by the output's own
+# delivering code, nothing sent), and the most items it shows; the rest is counted. A SQL output
+# also shows the context sealed last: one item per table and statement kind it writes (sites,
+# areas, machines, kinds, relations as history, current and identity tables), so `items` leaves
+# room for every table beside the readings.
+records = 3
+items = 32
+
+[names]
+# Readable SQL table names (assets_current, parts_history, ...): a contract line per table, the
+# owner may change it on the map screen. Characters a name may start with, and the rest.
+first = "abcdefghijklmnopqrstuvwxyz"
+rest = "abcdefghijklmnopqrstuvwxyz0123456789_"
+# The longest name any target takes; each database's own (shorter) limit is in its profile.
+max_chars = 63
+# Hex characters of the suffix added only when two contracts in one database would clash.
+suffix_chars = 8
+# Words no table may be called, whatever the database (each profile adds its own).
+reserved = ["all", "and", "as", "by", "check", "column", "constraint", "create", "delete", "drop", "from", "grant", "group", "having", "in", "index", "insert", "into", "is", "join", "key", "not", "null", "on", "or", "order", "primary", "references", "select", "set", "table", "to", "union", "unique", "update", "user", "values", "view", "where", "with"]
+# Output settings that do not pick the database: two outputs of one package whose other settings
+# are equal write into the same database, so their table names must not clash.
+own_settings = ["table", "layout"]

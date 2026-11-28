@@ -25,6 +25,7 @@ fn person(name: &str) -> api::Caller {
 
 fn budget() -> api::ReadBudget {
     api::ReadBudget {
+        calls: NonZeroUsize::new(4).unwrap(),
         items: NonZeroUsize::new(256).unwrap(),
         bytes: NonZeroUsize::new(1 << 20).unwrap(),
     }
@@ -288,6 +289,7 @@ fn the_shared_contract_suite_runs_unchanged_against_the_real_engine() {
                 stale_after_ms: screens.stale_after_ms,
                 change_wait_ms: screens.change_wait_ms,
                 card_values: screens.card_values,
+                calls_at_once: budget().calls,
             }),
         },
         api::conformance::LookCase {
@@ -700,14 +702,17 @@ fn readings(ports: &Ports, after: Option<api::Name>, limit: usize) -> api::Readi
     }
 }
 
-async fn caught_up(ports: &Ports, total: u64) {
+async fn readings_until(ports: &Ports, ready: impl Fn(&api::ReadingsView) -> bool) {
     tokio::time::timeout(Duration::from_secs(60), async {
-        while readings(ports, None, 1).total < total {
+        while !ready(&readings(ports, None, 1)) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
     .await
     .expect("the follower did not catch up");
+}
+async fn caught_up(ports: &Ports, total: u64) {
+    readings_until(ports, |view| view.total >= total).await;
 }
 
 #[test]
@@ -1784,16 +1789,28 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
     for identity in &mut settings.identities {
         identity.reference = "test:front-door".into();
     }
+    let backend = crate::backend::Backend::new(pinned);
+    let context = context(&config);
     let door = Box::new(crate::Prepared {
+        backend: backend.clone(),
         settings,
         config: config.clone(),
         credentials: std::sync::Arc::new(crate::credential_tests::provider()),
-        context: context(&config),
+        context: context.clone(),
     });
     let state = dir.path().join("role-state");
     std::fs::create_dir_all(&state).unwrap();
     let stop = tokio_util::sync::CancellationToken::new();
     let carried_on = run(async {
+        use kyubi_base::role::Service as _;
+        let stop_backend = tokio_util::sync::CancellationToken::new();
+        let running = backend
+            .prepare(&context)
+            .unwrap()
+            .unwrap()
+            .start(stop_backend.clone())
+            .await
+            .unwrap();
         kyubi_base::role::start(
             "the web front door".into(),
             door,
@@ -1803,7 +1820,14 @@ fn a_taken_port_stops_only_the_door_says_why_once_and_status_shows_it() {
         .await;
         // The caller (collection) is still running after the door failed.
         tokio::task::yield_now().await;
-        !stop.is_cancelled()
+        assert!(
+            backend.ports(&config).is_ok(),
+            "bind failure stopped the backend"
+        );
+        let carried_on = !stop.is_cancelled();
+        stop_backend.cancel();
+        running.await.unwrap();
+        carried_on
     });
     assert!(carried_on);
     let stopped = kyubi_base::role::stopped(&state);
@@ -2317,6 +2341,47 @@ fn two_versions_uploaded_under_one_name_are_both_kept_across_a_restart() {
 }
 
 #[test]
+fn stored_versions_count_toward_admission_after_restart_before_receipts_are_replayed() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let mut limits = kyubi_documents::Settings::shipped().unwrap();
+    limits.documents = 1;
+    std::fs::write(
+        config.with_file_name("documents.toml"),
+        toml::to_string(&limits).unwrap(),
+    )
+    .unwrap();
+
+    // A previous process kept a version on disk before it published its receipt.
+    let state = kyubi_collector::state::dir(&config);
+    let ring = crate::front_door_documents::ring(&config).unwrap();
+    let store = kyubi_documents::store::Store::open(&state.join("documents")).unwrap();
+    let first = b"2026-11-22 06:01 EXAMPLE first note\n";
+    let (kept, _) = store.put(&ring, first).unwrap();
+
+    let door = ports(&config);
+    let next = b"2026-11-22 06:02 EXAMPLE second note\n";
+    let upload = api::DocumentUpload {
+        name: "second.txt".to_owned(),
+        kind: None,
+        from: None,
+        content: base64::engine::general_purpose::STANDARD.encode(next),
+    };
+    assert_eq!(
+        run(door.upload(&person("engineer"), upload)),
+        Err(api::Error::Budget)
+    );
+    assert_eq!(store.versions().unwrap(), vec![kept.clone()]);
+    assert_eq!(&store.get(&ring, &kept).unwrap()[..], first);
+    let receipt = format!("{}.json", kyubi_documents::version(next));
+    assert!(!state.join("documents-uploads").join(receipt).exists());
+}
+
+#[test]
 fn uploads_past_the_documents_limit_are_refused_and_nothing_is_stored_for_them() {
     // Audit N04: kept and waiting versions stay within the documents limit (2 here).
     use api::Uploads as _;
@@ -2449,6 +2514,8 @@ fn an_upload_without_data_keys_is_refused_and_nothing_is_kept() {
             .await
     });
     assert_eq!(refused, Err(api::Error::Refused(api::Reason::NoDataKeys)));
+    // On Windows the active log writer exclusively locks its files.
+    closed_access(&config, ports);
     let mut folders = vec![dir.path().to_path_buf()];
     while let Some(at) = folders.pop() {
         for entry in std::fs::read_dir(&at).unwrap() {
@@ -2536,32 +2603,6 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
     // Audit N03: nothing Kyubi keeps holds an upload or an attachment in plaintext, the
     // attachment an earlier version left in plaintext included; the documents stay readable.
     assert!(!uploads.join(&digest).exists());
-    let mut folders = vec![dir.path().to_path_buf()];
-    while let Some(at) = folders.pop() {
-        for entry in std::fs::read_dir(&at).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                folders.push(path);
-            } else if path.extension().is_some_and(|x| x == "seg") {
-                // Log segments: an encrypted site's logs are sealed through the process's
-                // at-rest cipher (kyubi_collector::at_rest), which this test does not install.
-                continue;
-            } else {
-                let bytes = std::fs::read(&path).unwrap();
-                for phrase in [
-                    &b"seal water valve left open"[..],
-                    b"tripped on high temperature",
-                ] {
-                    assert!(
-                        !bytes.windows(phrase.len()).any(|w| w == phrase),
-                        "{} holds {:?} in plaintext",
-                        path.display(),
-                        String::from_utf8_lossy(phrase)
-                    );
-                }
-            }
-        }
-    }
     let ring = crate::front_door_documents::ring(&config).unwrap();
     let store = kyubi_documents::store::Store::open(
         &kyubi_collector::state::dir(&config).join("documents"),
@@ -2622,6 +2663,36 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
         .unwrap();
     assert!(document.links.contains(&"kind:datasheet".to_owned()));
     assert!(document.proposed.is_empty());
+    let documents_closed = ports.documents.closed().unwrap();
+    closed_access(&config, ports);
+    let _ = documents_closed.recv();
+    let mut folders = vec![dir.path().to_path_buf()];
+    while let Some(at) = folders.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|x| x == "seg") {
+                // Log segments: an encrypted site's logs are sealed through the process's
+                // at-rest cipher (kyubi_collector::at_rest), which this test does not install.
+                continue;
+            } else {
+                let bytes = std::fs::read(&path)
+                    .unwrap_or_else(|e| panic!("cannot scan {}: {e}", path.display()));
+                for phrase in [
+                    &b"seal water valve left open"[..],
+                    b"tripped on high temperature",
+                ] {
+                    assert!(
+                        !bytes.windows(phrase.len()).any(|w| w == phrase),
+                        "{} holds {:?} in plaintext",
+                        path.display(),
+                        String::from_utf8_lossy(phrase)
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -3425,10 +3496,10 @@ fn tag_pattern(
     }
 }
 
-#[test]
-fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoes_it() {
-    let dir = TempDir::new().unwrap();
-    let config = stored_prefill(dir.path());
+/// The demo plant's 18 channels, named as a Dublin PLC would name them (16 by one pattern,
+/// two that are not), imported as the site's mapping; nothing placed yet.
+fn dublin_names(dir: &Path) -> PathBuf {
+    let config = stored_prefill(dir);
     let schema = kyubi_collector::workspace::load(&config)
         .unwrap()
         .context
@@ -3453,7 +3524,7 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
         row.uom = (*unit).to_owned();
         "pump".clone_into(&mut row.equipment_class);
     }
-    let file = dir.path().join("pattern.csv");
+    let file = dir.join("pattern.csv");
     let metadata = kyubi_context::mapping_revision::ExportMetadata {
         base_digest: kyubi_collector::mapping_commit::head_digest(&kyubi_collector::state::store(
             &config,
@@ -3467,6 +3538,13 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
     )
     .unwrap();
     import(&config, &file, "setup");
+    config
+}
+
+#[test]
+fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoes_it() {
+    let dir = TempDir::new().unwrap();
+    let config = dublin_names(dir.path());
     let ports = ports(&config);
     let first = tag_pattern(&ports, None, api::TagShow::Waiting);
     assert_eq!(
@@ -3523,6 +3601,7 @@ fn site_tags_reads_the_naming_pattern_places_all_that_fit_as_one_group_and_undoe
         .map(|e| e.id.clone())
         .unwrap_or_default();
     let place = |count: u64, digest: api::Digest| api::MappingEdit::Place {
+        fix_past_from: None,
         pattern: pattern.clone(),
         tags: vec![],
         count,
@@ -4253,6 +4332,46 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
     check(view);
 }
 
+#[test]
+fn language_review_page_matches_the_shared_contract() {
+    let dir = TempDir::new().unwrap();
+    let ports = ports(&stored_prefill(dir.path()));
+    let contract: serde_json::Value =
+        serde_json::from_str(include_str!("../../../web/src/api/contract.json")).unwrap();
+    let query: api::LookQuery =
+        serde_json::from_value(contract["language_terms_query"].clone()).unwrap();
+    let api::LookReply::LanguageTerms(page) = ports.look_now(query, budget()).unwrap() else {
+        panic!("expected language review page")
+    };
+    assert_eq!(
+        serde_json::to_value(page).unwrap(),
+        contract["language_terms"]
+    );
+}
+
+#[test]
+fn language_term_returns_the_exact_candidate_and_its_evidence() {
+    let dir = TempDir::new().unwrap();
+    let ports = ports(&stored_prefill(dir.path()));
+    let expected: api::LanguageTermView =
+        serde_json::from_str(include_str!("../../../testdata/language-term.json")).unwrap();
+    for (tag, wording) in [
+        (expected.language.as_str(), expected.wording.as_ref()),
+        ("de-DE", None),
+    ] {
+        let query = api::LookQuery::LanguageTerm {
+            language: tag.into(),
+            id: expected.id,
+        };
+        let api::LookReply::LanguageTerm(reply) = ports.look_now(query, budget()).unwrap() else {
+            panic!("expected language term")
+        };
+        assert_eq!(reply.language, tag);
+        assert_eq!(reply.id, expected.id);
+        assert_eq!(reply.wording.as_ref(), wording);
+    }
+}
+
 /// Site › Tags on Sparkplug-style names (EXAMPLE values) with the naming and dictionary
 /// packs: each position comes preselected at the level Kyubi proposes, with its
 /// reason and confidence, and the measure position's values carry the dictionary's measure
@@ -4397,6 +4516,7 @@ fn site_tags_places_metric_paths_as_proposed() {
         .map(|e| e.id.clone())
         .unwrap_or_default();
     let place = api::MappingEdit::Place {
+        fix_past_from: None,
         pattern,
         tags: vec![],
         count: view.fit,
@@ -4482,6 +4602,7 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
         view.levels.iter().map(|l| l.column.clone()).collect()
     };
     let before = levels(&tag_pattern(&ports, None, api::TagShow::All));
+    let before_revision = ports.prepared().unwrap().view;
     let mapping = mapping_bytes(&config);
     ports
         .apply_schema(
@@ -4499,6 +4620,11 @@ fn a_schema_change_reaches_the_next_tags_look_without_a_restart() {
     );
     let after = levels(&tag_pattern(&ports, None, api::TagShow::All));
     assert_ne!(after, before, "the new schema's levels, without a restart");
+    assert_ne!(
+        before_revision,
+        ports.prepared().unwrap().view,
+        "a review made under the previous schema must have a different revision"
+    );
     // The new schema's place levels, in its order.
     let schema = kyubi_collector::workspace::load(&config)
         .unwrap()
@@ -4628,6 +4754,7 @@ fn place_all_with(
     );
     assert!(view.fit > 0, "{pack}: nothing fits {roles:?}");
     let place = api::MappingEdit::Place {
+        fix_past_from: None,
         pattern: view.pattern.clone(),
         tags: vec![],
         count: view.fit,
@@ -4807,6 +4934,7 @@ fn a_refused_place_says_why() {
         }
         let view = tag_pattern(&ports, Some(pattern.clone()), api::TagShow::Fit);
         let edit = api::MappingEdit::Place {
+            fix_past_from: None,
             pattern,
             tags: vec![],
             count: view.fit,
@@ -5163,6 +5291,75 @@ fn a_document_that_cannot_be_sealed_now_waits_with_why_and_is_tried_again_after_
     assert_eq!(kept.name, "example-wait.plcopen.xml");
 }
 
+#[test]
+fn reporting_receipt_updates_the_normal_current_value_view_without_a_new_history_sample() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    run(async {
+        seal(&config, vec![reading(1, 11, Some(QualityClass::Good))]).await;
+        let ports = ports(&config);
+        caught_up(&ports, 1).await;
+        let Record::RawPayload(mut last) = reading(1, 12, Some(QualityClass::Good)) else {
+            panic!("fixture")
+        };
+        last.t_wall = TimestampMs::new(AT + 1);
+        let receipt = kyubi_observation_contract::testing::receipt(last, 27);
+        seal(&config, vec![Record::of(&receipt).unwrap()]).await;
+        readings_until(&ports, |view| {
+            view.page
+                .items
+                .first()
+                .is_some_and(|p| p.value.as_deref() == Some("12"))
+        })
+        .await;
+        let view = readings(&ports, None, 10);
+        let point = &view.page.items[0];
+        assert_eq!(point.value.as_deref(), Some("12"));
+        assert_eq!(point.at_ms, Some(AT + 1));
+    });
+}
+
+#[path = "backend_lifecycle_tests.rs"]
+mod backend_lifecycle;
+
+#[test]
+fn unchanged_mapping_reuses_the_prepared_rows_and_a_base_only_change_replaces_them() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let absent = ports.prepared().unwrap();
+    assert!(Arc::ptr_eq(&absent, &ports.prepared().unwrap()));
+    let store = kyubi_collector::state::store(&config);
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    std::fs::write(&store, []).unwrap();
+    let empty = ports.prepared().unwrap();
+    assert!(absent.rows.is_empty() && empty.rows.is_empty());
+    assert_ne!(absent.base, empty.base);
+    assert_ne!(absent.view, empty.view);
+    assert!(Arc::ptr_eq(&empty, &ports.prepared().unwrap()));
+}
+
+#[test]
+fn changing_only_the_configured_source_invalidates_the_mapping_review() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let text = std::fs::read_to_string(&config).unwrap();
+    let policy: toml::Value = toml::from_str(kyubi_config::installed_sources::DEFAULTS).unwrap();
+    let pin = "0".repeat(64);
+    let write = |id: &str| {
+        std::fs::write(&config, format!(
+            "{text}\n[[source]]\nid='{id}'\nadapter='fixture'\nversion='1'\ndigest='{pin}'\nenabled=false\nchannels=[]\npolicy={policy}\n[source.settings]\nadapter='fixture'\nvalues={{}}\n"
+        )).unwrap();
+    };
+    write("source-a");
+    let ports = ports(&config);
+    let before = ports.prepared().unwrap();
+    write("source-b");
+    let after = ports.prepared().unwrap();
+    assert_eq!(before.base, after.base);
+    assert_ne!(before.view, after.view);
+}
+
 /// Wait until `job` says it has ended.
 async fn ended(door: &Ports, who: &api::Caller, job: &api::JobHandle) -> api::Progress {
     use api::Jobs as _;
@@ -5184,6 +5381,127 @@ fn with_jobs(config: &Path, jobs: usize) {
     let screens = include_str!("../../../config/screens.toml")
         .replace("jobs = 64", &format!("jobs = {jobs}"));
     std::fs::write(config.with_file_name("screens.toml"), screens).unwrap();
+}
+
+/// Keep the normal submission path, but let this fixture decide when audit sealing answers.
+fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, mpsc::Receiver<AccessEntry>) {
+    let capacity = Screens::load(config).unwrap().jobs.get();
+    let mut entries = None;
+    let door = Ports::start_with_access(&context(config), pinned, true, |_, _, _| {
+        let (queue, receiver) = mpsc::sync_channel(capacity);
+        entries = Some(receiver);
+        Ok(AccessLog {
+            queue: Some(queue),
+            thread: None,
+            closed: Mutex::new(None),
+        })
+    })
+    .unwrap();
+    (door, entries.unwrap())
+}
+
+async fn poll_submission_to_pending<T>(
+    submission: &mut std::pin::Pin<Box<impl std::future::Future<Output = T>>>,
+) {
+    std::future::poll_fn(|cx| {
+        assert!(std::future::Future::poll(submission.as_mut(), cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+}
+
+#[test]
+fn cancelling_while_the_audit_seal_is_pending_releases_the_job_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    with_jobs(&config, 1);
+    let (door, audits) = ports_with_held_audit(&config);
+    assert_eq!(
+        door.screens.jobs.get(),
+        1,
+        "this fixture must hold exactly one job place"
+    );
+    let who = person("engineer");
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    run(async {
+        let flag = calls.clone();
+        let mut first = Box::pin(door.submit(&who, api::Group::Context, move |_| {
+            flag.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }));
+        poll_submission_to_pending(&mut first).await;
+        let (_, late_ack) = audits.try_recv().unwrap();
+        assert_eq!(door.jobs.lock().unwrap().running(), 1);
+        assert_eq!(
+            door.submit(&who, api::Group::Context, |_| Ok(()))
+                .await
+                .unwrap_err(),
+            api::Error::TryLater
+        );
+        assert!(matches!(audits.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        drop(first);
+        assert_eq!(
+            door.jobs.lock().unwrap().running(),
+            0,
+            "a cancelled audit wait must return its untransferred place"
+        );
+        assert!(
+            late_ack.unwrap().send(true).is_err(),
+            "the queued audit intent may finish after its caller goes"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        let flag = calls.clone();
+        let mut next = Box::pin(door.submit(&who, api::Group::Context, move |_| {
+            flag.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }));
+        poll_submission_to_pending(&mut next).await;
+        audits.try_recv().unwrap().1.unwrap().send(true).unwrap();
+        let handle = next.await.unwrap();
+        assert!(matches!(
+            ended(&door, &who, &handle).await,
+            api::Progress::Complete { .. }
+        ));
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            1,
+            "only the later approved work runs"
+        );
+    });
+}
+
+#[test]
+fn refused_or_closed_audit_seals_release_the_job_without_running_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_in(dir.path());
+    with_jobs(&config, 1);
+    let (door, audits) = ports_with_held_audit(&config);
+    assert_eq!(
+        door.screens.jobs.get(),
+        1,
+        "this fixture must hold exactly one job place"
+    );
+    let who = person("engineer");
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    run(async {
+        for answer in [Some(false), None] {
+            let flag = calls.clone();
+            let mut submission = Box::pin(door.submit(&who, api::Group::Context, move |_| {
+                flag.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }));
+            poll_submission_to_pending(&mut submission).await;
+            let ack = audits.try_recv().unwrap().1.unwrap();
+            if let Some(answer) = answer {
+                ack.send(answer).unwrap();
+            } else {
+                drop(ack);
+            }
+            assert_eq!(submission.await.unwrap_err(), api::Error::AuditUnavailable);
+            assert_eq!(door.jobs.lock().unwrap().running(), 0);
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+        }
+    });
 }
 
 #[test]
@@ -5431,3 +5749,6 @@ fn a_plc_file_shows_its_machines_from_the_plant_and_its_findings_once_each_searc
         Err(api::Error::NotFound)
     ));
 }
+
+#[path = "front_door_document_search_tests.rs"]
+mod document_search_tests;

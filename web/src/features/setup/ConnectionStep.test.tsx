@@ -1,6 +1,9 @@
+import contract from '../../api/contract.json';
+import userEvent from '@testing-library/user-event';
+import { splitSourceFields } from './ConnectionStep';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DraftConnection, SetupDraft, SetupDraftView } from '../../api/types';
+import type { DraftConnection, SetupDraft, SetupDraftView, SetupField } from '../../api/types';
 import { en } from '../../strings/en';
 import { expectAccessible } from '../../test/a11y';
 import { engineFor, ok, settings } from '../../test/fakeEngine';
@@ -110,6 +113,32 @@ afterEach(() => {
 });
 
 describe('the sources step', () => {
+  it('shows one installed source once across replacement pins, suggestions and search', async () => {
+    const mqtt = { ...choices.adapters[0], id: 'native-mqtt-in', version: '0.1.0',
+      setup: { label: 'MQTT and Sparkplug B subscribe', description: 'Subscribes to topics.', fields } };
+    const bundled = Array.from({ length: 30 }, (_, n) => ({
+      ...contract.packages.bundled[0], id: n === 0 ? mqtt.id : `package-${String(n)}`,
+      title: n === 0 ? mqtt.setup.label : `Reader ${String(n)}`, group: 'plant', suggested: n === 0, installed: n === 0,
+    }));
+    const { node } = engineFor({ ...stateful(base),
+      'look:packages': ok({ ...contract.packages, bundled }),
+      'look:setup_choices': ok({ ...choices, adapters: Array.from({ length: 30 }, () => mqtt) }),
+    }, <SetupScreen />);
+    render(node);
+    const add = { name: en.catalogue.add + ' ' + mqtt.setup.label };
+    await screen.findByRole('region', { name: en.catalogue.suggested });
+    expect(screen.getAllByRole('button', add)).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: t.adapters('in', 30) })).toBeTruthy();
+    const available = screen.getByRole('button', { name: t.howToInstall + ' Reader 1' });
+    fireEvent.click(available);
+    expect(screen.getByText(t.modifyToAdd)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', add));
+    expect(screen.getByLabelText(t.connectionName('in'))).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'MQTT' } });
+    expect(screen.getAllByRole('button', add)).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: en.catalogue.later })).toBeNull();
+  });
+
   for (const template of [{ id: 'line', sources: ['meter'], outputs: ['sender'] }, { id: 'plant', sources: ['reader'], outputs: [] }]) {
     it(`a chosen template (${template.id}) puts its typical sources first`, async () => {
       const meter = { ...choices.adapters[0], id: 'meter', setup: { label: 'Energy meter', description: 'Reads the meter.', fields } };
@@ -150,7 +179,7 @@ describe('the sources step', () => {
     let last: Record<string, unknown> = {};
     const review = engine['/v1/set-up/review'];
     const apply = engine['/v1/set-up/apply'];
-    const { node } = engineFor({
+    const { node, fake } = engineFor({
       ...engine,
       '/v1/set-up/review': (body: Record<string, unknown>) => { last = typeof body.edit === 'object' && body.edit !== null ? { ...body.edit } : {}; return review(body); },
       // The engine keeps the refused test's cause in the draft and refuses the edit.
@@ -161,9 +190,49 @@ describe('the sources step', () => {
     const panel = screen.getByRole('group', { name: t.newSource });
     fireEvent.change(within(panel).getByLabelText('Address'), { target: { value: '10.9.9.9' } });
     fireEvent.click(within(panel).getByRole('button', { name: t.test }));
-    const reported = (await within(panel).findByRole('alert')).textContent;
-    expect(reported).toContain(en.changePartial(2, 3));
-    expect(reported).toContain(t.testRefused('connect failed: connection refused'));
+    expect(await screen.findByText(t.sourceUnchanged, { exact: false })).toBeTruthy();
+    expect(screen.getByText(t.sourceUnchanged, { exact: false }).textContent).toContain('connection refused. Nothing was changed on the live site.');
+    expect(screen.getAllByText(/connection refused/u)).toHaveLength(1);
+    expect(fake.calls.some((call) => JSON.stringify(call.body).includes('"edit":"browse"'))).toBe(false);
+    expect(screen.getByRole('button', { name: t.reconnectSource })).toBeTruthy();
+  });
+
+  it('tests, discovers, and saves selected points before closing the new source', async () => {
+    const { node, fake } = engineFor(stateful(base), <SetupScreen />);
+    render(node);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Add Press reader/u }));
+    const panel = screen.getByRole('group', { name: t.newSource });
+    await user.click(within(panel).getByRole('button', { name: t.test }));
+    const point = await screen.findByRole('checkbox', { name: t.choosePoint('D:100') });
+    expect(screen.getByRole('columnheader', { name: t.pointColumns.name })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: t.pointColumns.place })).toBeNull();
+    expect(screen.getByText('D:100 name')).toBeTruthy();
+    await user.click(point);
+    expect(screen.getByText(t.sourceSelection(1, 1))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t.addToSite }));
+    await waitFor(() => { expect(screen.queryByRole('checkbox', { name: t.choosePoint('D:100') })).toBeNull(); });
+    const edits = fake.calls.filter((call) => call.path === '/v1/set-up/review').map((call) => JSON.stringify(call.body));
+    expect(edits.slice(-3)).toEqual([
+      expect.stringContaining('"edit":"test"'), expect.stringContaining('"edit":"browse"'),
+      expect.stringContaining('"points":["D:100"]'),
+    ]);
+  });
+
+  it.each([null, 'host'])('shows the refusal and marks only the reported field (%s)', async (field) => {
+    const source: DraftConnection = {
+      id: 'press-1', adapter: 'reader', version: '1.0.0', values: { host: 'wrong-host' },
+      secrets: { password: { by: 'engineer', at_ms: AT } }, points: [], found: [], replaces: false,
+      certificates: {}, test: { at_ms: AT, ok: false, cause: 'Connection refused', field, preview: [] },
+    };
+    const { node } = engineFor(stateful({ ...base, sources: [source] }), <SetupScreen />);
+    render(node);
+    await userEvent.click(await screen.findByRole('button', { name: t.editOf(source.id) }));
+    expect(await screen.findByText(t.sourceUnchanged, { exact: false })).toBeTruthy();
+    const marked = screen.getByLabelText('Address').closest('div.source-field')?.getAttribute('data-tone');
+    expect(marked).toBe(field === null ? null : 'fault');
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    expect(screen.getByText(/Stored.*engineer/iu)).toBeTruthy();
   });
 
   it('adds from one panel at the clicked card, with every setting, and leaves exactly one row and no open form', async () => {
@@ -349,9 +418,9 @@ describe('the sources step', () => {
     fireEvent.click(screen.getByRole('button', { name: t.test }));
     expect(await screen.findByText(t.testFailed(en.at24(AT, AT + 4_000), 'connect failed: connection refused'))).toBeTruthy();
     expect(go().hasAttribute('disabled')).toBe(true);
-    await waitFor(() => { expect(screen.getByRole('button', { name: t.test }).hasAttribute('disabled')).toBe(false); });
+    await waitFor(() => { expect(screen.getByRole('button', { name: t.reconnectSource }).hasAttribute('disabled')).toBe(false); });
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: '127.0.0.1' } });
-    fireEvent.click(screen.getByRole('button', { name: t.test }));
+    fireEvent.click(screen.getByRole('button', { name: t.reconnectSource }));
     expect(await screen.findByText(t.testOk(en.at24(AT, AT + 4_000)))).toBeTruthy();
     // What the test read is shown, and only after a test that read something.
     const preview = screen.getByRole('table', { name: t.previewCaption('press-1', 1) });
@@ -499,4 +568,47 @@ describe('changing a configured source', () => {
     // Only the address goes: the port this person never touched is not sent back.
     expect(JSON.stringify(sent.at(-1)?.edit)).toContain('"values":{"host":"10.0.0.5"}');
   });
+});
+
+describe('declared list settings', () => {
+  it('keeps localized list input editable, blocks invalid submissions and sends canonical values', async () => {
+    const list: SetupField = { id: 'targets', label: 'Point choices', help: 'Werte auswählen', required: true,
+      max_bytes: 256, default: '[]', draft: null, essential: true,
+      kind: { type: 'list', element: 'string', unique: true } };
+    const offer = { ...choices, adapters: choices.adapters.map((adapter) => ({ ...adapter,
+      setup: { ...adapter.setup, fields: [...adapter.setup.fields, list] } })) };
+    const engine = stateful(base);
+    const review = engine['/v1/set-up/review'];
+    const sent: Record<string, unknown>[] = [];
+    const { node } = engineFor({ ...engine, 'look:setup_choices': ok(offer),
+      '/v1/set-up/review': (body: Record<string, unknown>) => { sent.push(body); return review(body); } }, <SetupScreen />);
+    render(node);
+    const region = await addSource('press-list');
+    const entry = within(region).getByRole<HTMLTextAreaElement>('textbox', { name: 'Point choices' });
+    const before = sent.length;
+    fireEvent.change(entry, { target: { value: '[{"not":"a text value"},1]' } });
+    expect((await within(region).findByRole('alert')).textContent).toContain(t.listStrings);
+    expect(entry.getAttribute('aria-invalid')).toBe('true');
+    expect(entry.value).toBe('[{"not":"a text value"},1]');
+    expect(within(region).getByRole('button', { name: t.save }).hasAttribute('disabled')).toBe(true);
+    expect(within(region).getByRole('button', { name: t.test }).hasAttribute('disabled')).toBe(true);
+    expect(sent).toHaveLength(before);
+    fireEvent.change(entry, { target: { value: 'A\r\nB\r\n' } });
+    await waitFor(() => { expect(within(region).queryByRole('alert')).toBeNull(); });
+    fireEvent.click(within(region).getByRole('button', { name: t.save }));
+    await waitFor(() => { expect(sent.some((request) => {
+      const edit = request.edit;
+      if (typeof edit !== 'object' || edit === null || !('edit' in edit) || !('values' in edit)) { return false; }
+      const values = edit.values;
+      return edit.edit === 'settings' && typeof values === 'object' && values !== null && 'targets' in values && values.targets === '["A","B"]';
+    })).toBe(true); });
+  });
+});
+
+it('uses package essentials and falls back to required fields without defaults', () => {
+  const base: SetupField = { essential: null, id: 'host', label: 'Host', help: '', required: true, max_bytes: 64, kind: { type: 'text' }, default: null, draft: null };
+  const fields = splitSourceFields([base, { ...base, id: 'interval', default: '100' },
+    { ...base, id: 'mode', default: 'poll', essential: true }, { ...base, id: 'reference', essential: false }]);
+  expect(fields.essentials.map((field) => field.id)).toEqual(['host', 'mode']);
+  expect(fields.advanced.map((field) => field.id)).toEqual(['interval', 'reference']);
 });

@@ -130,6 +130,10 @@ help = "JSON array; never # or $SYS. Sparkplug B: spBv1.0/<group>/# per group"
 required = true
 max_bytes = 8192
 default = "[\"spBv1.0/plant/#\"]"
+[fields.kind]
+type = "list"
+element = "string"
+unique = true
 
 [[fields]]
 id = "language"

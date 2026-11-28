@@ -152,6 +152,10 @@ pub enum Retention {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoragePolicy {
+    /// Positive storage compression level; captured from the owned deployment defaults.
+    #[serde(default = "default_compression_level")]
+    pub compression_level: std::num::NonZeroU32,
+
     /// Optional sealed-log retention target. Absent on existing sites.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retention: Option<Retention>,
@@ -172,6 +176,9 @@ pub struct StoragePolicy {
     pub reader_chunk_bytes: NonZeroUsize,
     /// replay queue; items, bytes, character cells or RGB according to the field.
     pub replay_queue: NonZeroUsize,
+}
+fn default_compression_level() -> std::num::NonZeroU32 {
+    StoragePolicy::default().compression_level
 }
 /// Host-owned ingress deployment policy; captured once at the boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -247,6 +254,8 @@ pub struct PublishingPolicy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GatewayPolicy {
+    /// Global approved dispatches per second; captured at gateway startup.
+    pub dispatch_per_s: NonZeroU32,
     /// Verified raw observations scanned per poll; cache is unavailable while catching up.
     pub observation_rows: NonZeroU32,
     /// result timeout ms; milliseconds.
@@ -446,6 +455,7 @@ impl ConfigurationPolicy {
             || self.publishing.shutdown_slack_ms.get() > max_timer_ms
             || self.publishing.idle_ack_ms.get() > max_timer_ms
             || self.gateway.result_timeout_ms.get() > max_timer_ms
+            || u128::from(self.gateway.dispatch_per_s.get()) > max_capacity as u128
             || self.gateway.input_queue.get() > max_capacity
             || self.gateway.reconnect_ms.get() > max_timer_ms
             || self.gateway.health_ms.get() > max_timer_ms
@@ -578,6 +588,14 @@ pub enum ConfigurationError {
         "configuration was written by an earlier development version and is no longer read; export a new settings file with `kyubi settings export`, or move the settings database aside and enter the settings again"
     )]
     Obsolete,
+    /// A value an earlier version stored is not valid in this version; every other value was kept.
+    #[error(
+        "the stored value of `{setting}` was written by an earlier version and is not valid in this one; set it with `kyubi settings`, then start again. Nothing was changed"
+    )]
+    NotCarried {
+        /// The setting, as `section.name`.
+        setting: String,
+    },
     /// Required store is unreadable/missing; never substitute shipped values.
     #[error("configuration database is unavailable; no fallback was selected")]
     Unavailable,

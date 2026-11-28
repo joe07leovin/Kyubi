@@ -368,22 +368,6 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
                 .text,
             text
         );
-        let mut files = vec![dir.path().to_path_buf()];
-        while let Some(at) = files.pop() {
-            for entry in std::fs::read_dir(&at).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    files.push(path);
-                } else {
-                    let bytes = std::fs::read(&path).unwrap();
-                    assert!(
-                        !bytes.windows(17).any(|w| w == b"trips above 80 C."),
-                        "{} holds the upload in plaintext",
-                        path.display()
-                    );
-                }
-            }
-        }
         let entries: Vec<api::UploadView> =
             serde_json::from_slice(&std::fs::read(folder.join(format!("{name}.json"))).unwrap())
                 .unwrap();
@@ -407,6 +391,22 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
     // Every upload's access record was sealed before it was kept: the one refused for want of
     // data keys and the two kept.
     let sealed = closed_access(&config, ports);
+    let mut files = vec![dir.path().to_path_buf()];
+    while let Some(at) = files.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                assert!(
+                    !bytes.windows(17).any(|w| w == b"trips above 80 C."),
+                    "{} holds the upload in plaintext",
+                    path.display()
+                );
+            }
+        }
+    }
     assert_eq!(
         sealed
             .iter()
@@ -415,4 +415,20 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
         3,
         "{sealed:?}"
     );
+    let mut files = vec![dir.path().to_path_buf()];
+    while let Some(at) = files.pop() {
+        for entry in std::fs::read_dir(&at).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                assert!(
+                    !bytes.windows(17).any(|w| w == b"trips above 80 C."),
+                    "{} holds the upload in plaintext",
+                    path.display()
+                );
+            }
+        }
+    }
 }

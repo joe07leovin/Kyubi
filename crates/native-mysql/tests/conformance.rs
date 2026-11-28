@@ -102,3 +102,11 @@ async fn data_profiles_hostile() {
     )
     .await;
 }
+
+#[test]
+fn driver_exposes_the_parameter_port_and_the_profile_supplies_transactions() {
+    fn transport<T: kyubi_sql_sink::Connect + kyubi_sql_sink::Parameters>() {}
+    fn transaction<T: kyubi_sql_sink::Database>() {}
+    transport::<native_mysql::Mysql>();
+    transaction::<kyubi_sql_sink::profile::Planned<native_mysql::Mysql>>();
+}

@@ -26,7 +26,7 @@ impl Role for Exports {
 // The commands it adds (a plain comment: clap would make a doc comment the parent's help).
 #[derive(Debug, clap::Subcommand)]
 enum Command {
-    /// Export one sealed WAL segment to a new Parquet file.
+    /// Export one sealed WAL segment. Encrypted sites write a Kyubi envelope readable with keys open-file.
     ExportParquet {
         /// WAL directory containing the segment.
         #[arg(long)]

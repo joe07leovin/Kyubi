@@ -180,6 +180,12 @@ pub fn prepare_setup(
     )
     .map_err(anyhow::Error::msg)?;
     let setup = Setup {
+        reporting: crate::reporting::Policy::load(
+            config,
+            settings.runtime.runtime_input_max_bytes,
+            settings.admission,
+        )?,
+        progress: None,
         owners: owners.clone(),
         clock: clock.clone(),
         logs: logs.clone(),
@@ -208,6 +214,8 @@ pub fn prepare_setup(
 
 /// What `run` needs, read from the configuration.
 pub struct Setup {
+    reporting: crate::reporting::Policy,
+    progress: Option<kyubi_process::health::Watch>,
     settings: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     business: Option<crate::run_business::Profile>,
     reload: crate::run_reload::Watch,
@@ -230,6 +238,15 @@ pub struct Setup {
     logs: crate::engine_ports::Logs,
 }
 impl Setup {
+    /// The actual evidence directory, including a configured external/block volume.
+    pub fn evidence_directory(&self) -> &Path {
+        &self.log_dir
+    }
+    /// Inject current process supervision. No retained snapshot is a substitute for progress.
+    pub fn supervised(mut self, progress: kyubi_process::health::Watch) -> Self {
+        self.progress = Some(progress);
+        self
+    }
     /// The edge this run seals as.
     pub fn edge(&self) -> EdgeId {
         self.edge.clone()
@@ -251,6 +268,7 @@ pub struct Totals {
 /// What the sealing task and the status line share.
 #[derive(Debug, Default)]
 pub(crate) struct Counters {
+    progress: Option<kyubi_process::health::Watch>,
     policy: std::sync::OnceLock<kyubi_adapter_contract::configuration::RuntimePolicy>,
     collector: kyubi_adapter_contract::configuration::CollectorPolicy,
     pub last_append_us: AtomicU64,
@@ -264,6 +282,21 @@ pub(crate) struct Counters {
     pub worst_append_us: AtomicU64,
 }
 impl Counters {
+    fn progressing(&self) {
+        if let Some(watch) = &self.progress {
+            watch.progress();
+        }
+    }
+    fn ready(&self) {
+        if let Some(watch) = &self.progress {
+            watch.running();
+        }
+    }
+    fn blocked(&self) {
+        if let Some(watch) = &self.progress {
+            watch.blocked();
+        }
+    }
     fn with_settings(
         settings: &kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> Self {
@@ -307,6 +340,39 @@ use crate::run_sources::{DeviceState, FeedOutcome};
 use kyubi_core::{DeviceId, RunId};
 /// Opens the log, starts the sources and runs until `stop` is cancelled and everything is sealed.
 pub async fn pipeline(
+    setup: Setup,
+    stop: CancellationToken,
+    status_every: Duration,
+    report: Reporter,
+    packages: ReadServices,
+) -> anyhow::Result<Totals> {
+    struct Lifetime {
+        watch: Option<kyubi_process::health::Watch>,
+        failed: bool,
+    }
+    impl Drop for Lifetime {
+        fn drop(&mut self) {
+            if let Some(watch) = &self.watch {
+                if self.failed {
+                    watch.blocked();
+                } else {
+                    watch.stopped();
+                }
+            }
+        }
+    }
+    // Cancellation/panic stops the owner; a returned operational failure is deliberately
+    // blocked for diagnosis, including a failed final checkpoint. Neither looks ready.
+    let mut lifetime = Lifetime {
+        watch: setup.progress.clone(),
+        failed: false,
+    };
+    let result = pipeline_inner(setup, stop, status_every, report, packages).await;
+    lifetime.failed = result.is_err();
+    result
+}
+
+async fn pipeline_inner(
     mut setup: Setup,
     stop: CancellationToken,
     status_every: Duration,
@@ -389,7 +455,10 @@ pub async fn pipeline(
         report.line(&line);
     }
 
-    let counters = Arc::new(Counters::with_settings(&setup.settings));
+    let counters = Arc::new(Counters {
+        progress: setup.progress.clone(),
+        ..Counters::with_settings(&setup.settings)
+    });
     let stats = Arc::new(RunStats {
         counters: counters.clone(),
     });
@@ -429,6 +498,7 @@ pub async fn pipeline(
             business_requests,
             business_index,
             clock: setup.clock.clone(),
+            reporting: Some(crate::reporting::Folder::new(setup.reporting)),
         },
         recent.clone(),
         counters.clone(),
@@ -866,6 +936,7 @@ struct SealInputs {
     business_requests: mpsc::Receiver<crate::run_business::Request>,
     business_index: kyubi_business::business::DurableIndex,
     clock: crate::engine_ports::Clock,
+    reporting: Option<crate::reporting::Folder>,
 }
 async fn seal(
     mut wal: WalWriter<Sealing>,
@@ -882,7 +953,18 @@ async fn seal(
         mut business_requests,
         mut business_index,
         clock,
+        mut reporting,
     } = inputs;
+    if let Some(folder) = &reporting {
+        append(
+            &mut wal,
+            vec![folder.policy_record()?],
+            &recent,
+            &counters,
+            &stop,
+        )
+        .await?;
+    }
     let mut business_open = true;
     let mut runtime_open = true;
     let mut batcher = Batcher::new(policy);
@@ -891,7 +973,9 @@ async fn seal(
         tokio::time::interval(Duration::from_millis(runtime_policy.ack_interval_ms.get()));
     let mut backfill_open = true;
     let mut recovered: Vec<BackfillOutput> = Vec::new();
+    counters.ready();
     loop {
+        counters.progressing();
         // Live records first (`biased`): recovered values are sealed only when the live queue has
         // nothing ready, and in order of arrival, so a link follows its values.
         let batch = tokio::select! {
@@ -899,24 +983,24 @@ async fn seal(
             request = runtime_requests.recv(), if runtime_open => {
                 if let Some(request)=request {
                     let pending=batcher.take();
-                    if !pending.is_empty() && let Err(e)=append(&mut wal,pending,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    if !pending.is_empty() && let Err(e)=append_reported(&mut wal,pending,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     // A stopped worker has completed every send before its control request.
                     // Drain the bounded queues as observed now before sealing the boundary.
                     let live=from_sources.len();
                     for _ in 0..live {
                         let Ok(record)=from_sources.try_recv() else{break};
-                        if let Some(batch)=push_boundary(&mut batcher,record,clock.now())? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                        if let Some(batch)=push_boundary(&mut batcher,record,clock.now())? && let Err(e)=append_reported(&mut wal,batch,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
                     let history=from_backfill.len();
                     for _ in 0..history {
                         let Ok(output)=from_backfill.try_recv() else{break};
-                        if let Some(batch)=push_boundary(&mut batcher,into_record(output)?,clock.now())? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                        if let Some(batch)=push_boundary(&mut batcher,into_record(output)?,clock.now())? && let Err(e)=append_reported(&mut wal,batch,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     }
                     let pending=batcher.take();
-                    if !pending.is_empty() && let Err(e)=append(&mut wal,pending,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    if !pending.is_empty() && let Err(e)=append_reported(&mut wal,pending,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     if let Err(e)=crate::run_reload::validate_batch(&request.events) {stop.cancel();return Err(e);}
                     if request.events.len()>policy.max_records || request.events.iter().map(kyubi_wal::batcher::framed_len).try_fold(0usize,|sum,n|sum.checked_add(n)).is_none_or(|n|n>policy.max_bytes) {stop.cancel();return Err(anyhow!("Atomic source batch exceeds configured WAL batch budget; no position acknowledged"));}
-                    if let Err(e)=append(&mut wal,request.events,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    if let Err(e)=append_reported(&mut wal,request.events,&mut reporting,policy,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     let head=wal.head().ok_or_else(||anyhow!("runtime audit append has no head"))?;
                     let _=request.sealed.send(kyubi_core::RecordRef{log:wal.log().clone(),seq:head.id()});
                 } else {runtime_open=false;}
@@ -950,7 +1034,12 @@ async fn seal(
                 },
             },
             _ = tick.tick() => {
-                wal.tick().await;
+                match wal.tick_checked().await {
+                    Ok(_) if wal.is_poisoned() => counters.blocked(),
+                    Ok(true) => counters.ready(),
+                    Ok(false) => counters.progressing(),
+                    Err(_) => counters.blocked(),
+                }
                 continue;
             }
             request=business_requests.recv(),if business_open=>{
@@ -973,7 +1062,17 @@ async fn seal(
                 }
             }
         };
-        if let Err(e) = append(&mut wal, batch, &recent, &counters, &stop).await {
+        if let Err(e) = append_reported(
+            &mut wal,
+            batch,
+            &mut reporting,
+            policy,
+            &recent,
+            &counters,
+            &stop,
+        )
+        .await
+        {
             stop.cancel();
             return Err(e);
         }
@@ -986,7 +1085,16 @@ async fn seal(
             .drain(..)
             .map(into_record)
             .collect::<anyhow::Result<_>>()?;
-        append(&mut wal, batch, &recent, &counters, &stop).await?;
+        append_reported(
+            &mut wal,
+            batch,
+            &mut reporting,
+            policy,
+            &recent,
+            &counters,
+            &stop,
+        )
+        .await?;
     }
     business_requests.close();
     while let Some(request) = business_requests.recv().await {
@@ -1001,6 +1109,24 @@ async fn seal(
         .await?;
     }
     Ok(wal)
+}
+
+async fn append_reported(
+    wal: &mut WalWriter<Sealing>,
+    batch: Vec<Record>,
+    folder: &mut Option<crate::reporting::Folder>,
+    budget: BatchPolicy,
+    recent: &Recent,
+    counters: &Counters,
+    stop: &CancellationToken,
+) -> anyhow::Result<()> {
+    let Some(folder) = folder else {
+        return append(wal, batch, recent, counters, stop).await;
+    };
+    let plan = folder.plan(batch, wal.head().map(|head| head.id()), budget)?;
+    append(wal, plan.records.clone(), recent, counters, stop).await?;
+    folder.commit(plan);
+    Ok(())
 }
 
 fn push_boundary(
@@ -1038,11 +1164,29 @@ pub(crate) async fn append(
     stop: &CancellationToken,
 ) -> anyhow::Result<()> {
     let policy = counters.runtime_policy();
+    let values = batch.iter().try_fold(0u64, |total, record| {
+        total
+            .checked_add(kyubi_observation_contract::message_count(record)?)
+            .ok_or_else(|| anyhow!("received message count overflow"))
+    })?;
     let mut failures = 0;
     loop {
         let began = std::time::Instant::now();
         match wal.append(batch.clone()).await {
             Ok(_) => {
+                if wal.is_poisoned() {
+                    counters.blocked();
+                } else if wal
+                    .reader()
+                    .acked_head()
+                    .is_ok_and(|head| head == wal.head())
+                {
+                    counters.ready();
+                } else {
+                    // A durable append alone cannot clear a known checkpoint failure.
+                    // Preserve normal running state, or wait for its real checkpoint retry.
+                    counters.progressing();
+                }
                 let elapsed = began.elapsed();
                 let micros = u64::try_from(elapsed.as_micros()).unwrap_or(u64::MAX);
                 counters.last_append_us.store(micros, Ordering::Relaxed);
@@ -1069,19 +1213,16 @@ pub(crate) async fn append(
                     tracing::warn!(took_ms = took, "slow append");
                 }
                 batch.iter().for_each(|r| recent.note(r));
-                let values = batch
-                    .iter()
-                    .filter(|r| matches!(r, Record::RawPayload(_)))
-                    .count();
                 let gaps = batch
                     .iter()
                     .filter(|r| matches!(r, Record::DataGap(_)))
                     .count();
-                counters.values.fetch_add(values as u64, Ordering::Relaxed);
+                counters.values.fetch_add(values, Ordering::Relaxed);
                 counters.gaps.fetch_add(gaps as u64, Ordering::Relaxed);
                 return Ok(());
             }
             Err(e) => {
+                counters.blocked();
                 counters.append_failures.fetch_add(1, Ordering::Relaxed);
                 failures += 1;
                 let error = anyhow::Error::new(e);
@@ -1163,9 +1304,10 @@ async fn last_times_since(
             if envelope.id().get() > end {
                 break;
             }
-            let (channel, time) = match envelope.record() {
-                Record::RawPayload(reading) => (reading.channel.id(), reading.t_wall),
-                Record::DataGap(gap) => (gap.channel, gap.detected_at),
+            let latest = kyubi_observation_contract::latest(envelope.record())?;
+            let (channel, time) = match (latest, envelope.record()) {
+                (Some(reading), _) => (reading.channel.id(), reading.t_wall),
+                (None, Record::DataGap(gap)) => (gap.channel, gap.detected_at),
                 _ => continue,
             };
             if wanted.contains(&channel) {
@@ -1321,6 +1463,65 @@ async fn status_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn idle_sealing_loop_reports_real_progress_without_inventing_readings() {
+        use kyubi_process::health::Phase;
+        let directory = tempfile::tempdir().unwrap();
+        let config = WalConfig::builder(
+            directory.path(),
+            LogId::raw(EdgeId::new("probe-idle").unwrap()),
+            LogMode::Sealing,
+            Arc::new(crate::log_view::NoAlarms),
+        )
+        .plaintext("disposable runtime health fixture")
+        .build()
+        .unwrap();
+        let writer = WalWriter::<Sealing>::open(config.clone()).await.unwrap();
+        let reader = writer.reader();
+        let watch = kyubi_process::health::Watch::new();
+        let counters = Arc::new(Counters {
+            progress: Some(watch.clone()),
+            ..Counters::default()
+        });
+        let stop = CancellationToken::new();
+        let (raw, from_sources) = mpsc::channel(1);
+        let (history, from_backfill) = mpsc::channel(1);
+        let (audit, runtime_requests) = mpsc::channel(1);
+        let (business, business_requests) = mpsc::channel(1);
+        let task = tokio::spawn(seal(
+            writer,
+            BatchPolicy::from(&config),
+            SealInputs {
+                from_sources,
+                from_backfill,
+                runtime_requests,
+                business_requests,
+                reporting: None,
+                business_index: kyubi_business::business::DurableIndex::new(0),
+                clock: crate::engine_ports::system_clock(),
+            },
+            Arc::new(Recent::default()),
+            counters,
+            stop.clone(),
+        ));
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while watch.observe().phase != Phase::Running {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(watch.observe().dependencies_ready);
+        assert!(
+            reader.head().is_none(),
+            "an idle heartbeat must not invent sealed data"
+        );
+        stop.cancel();
+        drop((raw, history, audit, business));
+        task.await.unwrap().unwrap().close().await.unwrap();
+        assert!(reader.head().is_none());
+    }
 
     #[test]
     fn engine_statistics_survive_error_scope_exit() {
@@ -1480,6 +1681,7 @@ mod tests {
                 from_backfill: no_backfill,
                 runtime_requests: mpsc::channel(1).1,
                 business_requests: mpsc::channel(1).1,
+                reporting: None,
                 business_index: kyubi_business::business::DurableIndex::new(100),
                 clock: crate::engine_ports::system_clock(),
             },

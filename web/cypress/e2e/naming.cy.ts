@@ -30,16 +30,20 @@ describe('naming screens', () => {
           cy.visit(route);
           cy.get('html').should('have.attr', 'data-theme', theme);
           cy.contains(en.tags.pattern).should('be.visible');
-          cy.contains(en.tags.fit(1198)).should('be.visible');
+          cy.get('.tags-placement table').should('be.visible');
           cy.wait(500);
           cy.scrollTo('top', { ensureScrollable: false });
           cy.screenshot(`site-tags.built-${part}${size}-${theme}`, { capture: 'viewport', overwrite: true });
         }
-        // The waiting tags with one selected: the bulk bar.
-        cy.contains('h2', en.tags.waiting(1240)).scrollIntoView();
-        cy.get('input[type="checkbox"][aria-label^="Select DUB-"]').first().check();
-        cy.contains(en.tags.selected(1)).should('be.visible');
-        cy.get('.tags-panel thead').scrollIntoView();
+        // Fitting tags start ticked. Exclude one and check the count changes with the selection.
+        cy.get('.tags-placement').scrollIntoView();
+        cy.get('.tags-subject .acts > span').invoke('text').then((label) => {
+          const count = Number(label.replace(/[^0-9]/gu, ''));
+          expect(count).to.be.greaterThan(0);
+          cy.get('.tags-placement tbody input:checkbox:checked:enabled').first().uncheck();
+          cy.contains('.tags-subject', en.tags.ticked(count - 1)).should('be.visible');
+        });
+        cy.get('.tags-placement thead').scrollIntoView();
         cy.wait(300);
         cy.screenshot(`site-tags.built-list-${size}-${theme}`, { capture: 'viewport', overwrite: true });
         cy.get('main .btn').filter(':visible').should('have.length.at.most', 1);

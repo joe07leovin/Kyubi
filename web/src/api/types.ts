@@ -28,6 +28,8 @@ export interface ScreenSettings {
   readonly change_wait_ms: number;
   /** Values a name-position card shows before "Show all". */
   readonly card_values: number;
+  /** Calls this page may have in flight at once: the door's per-caller limit. */
+  readonly calls_at_once: number;
 }
 
 export type SourceState = 'up' | 'stale' | 'retrying' | 'stopped' | 'unknown';
@@ -247,7 +249,7 @@ export type MappingEdit =
   /** Every tag of one group exactly as the view showed it; with fix_past_from, outputs are corrected from then. */
   | { readonly edit: 'confirm_group'; readonly key: string; readonly count: number; readonly digest: string; readonly evidence?: string; readonly fix_past_from?: number }
   /** Place tags by the naming pattern as one group: no tags = every waiting tag that fits (count and digest as shown); cells = one place for all. */
-  | { readonly edit: 'place'; readonly pattern: NamePattern; readonly tags: readonly TagRef[]; readonly count: number; readonly digest: string; readonly cells: Readonly<Record<string, string>>; readonly evidence?: string }
+  | { readonly edit: 'place'; readonly fix_past_from?: number; readonly pattern: NamePattern; readonly tags: readonly TagRef[]; readonly count: number; readonly digest: string; readonly cells: Readonly<Record<string, string>>; readonly evidence?: string }
   /** Undo a placing: the tags wait again. */
   | { readonly edit: 'unplace'; readonly tags: readonly TagRef[] };
 
@@ -266,7 +268,7 @@ export interface NameGroup {
   readonly digest: string;
 }
 
-export interface UnknownName { readonly tag: TagRef; readonly name: string; readonly machine: string; readonly machine_tags: number; readonly reason: string }
+export interface UnknownName { readonly missing?: readonly string[]; readonly tag: TagRef; readonly name: string; readonly machine: string; readonly machine_tags: number; readonly reason: string }
 
 export interface NameGroupsView {
   readonly view: string;
@@ -319,7 +321,14 @@ export type LookQuery =
   | ({ readonly operation: 'schema'; readonly id: string } & PageRequest)
   | { readonly operation: 'signal_names'; readonly signal: SignalRef }
   | { readonly operation: 'ask_setup' }
-  | { readonly operation: 'packages' };
+  | { readonly operation: 'packages' }
+  | ({ readonly operation: 'language_terms' } & LanguageTermsQuery)
+  | { readonly operation: 'language_term'; readonly language: string; readonly id: number }
+  | { readonly operation: 'output_contracts' }
+  | { readonly operation: 'source_contracts' }
+  | { readonly operation: 'output_arrived'; readonly output: string; readonly after?: string }
+  | { readonly operation: 'output_preview'; readonly output: string; readonly lines: readonly PreviewLine[] }
+  | { readonly operation: 'source_came_in'; readonly source: string };
 
 /** A schema's structure and one sample signal as published, from the engine's real encoder. */
 export interface SchemaPreview {
@@ -362,6 +371,7 @@ export type FieldKind =
   | { readonly type: 'decimal'; readonly min: number; readonly max: number; readonly unit: string }
   | { readonly type: 'boolean' }
   | { readonly type: 'choice'; readonly options: readonly { readonly value: string; readonly label: string }[] }
+  | { readonly type: 'list'; readonly element: 'string' | 'object'; readonly unique: boolean }
   | { readonly type: 'reference' };
 
 export interface SetupField {
@@ -521,7 +531,21 @@ export type SetupEdit =
   | { readonly edit: 'browse'; readonly id: string }
   /** Bring a configured connection into the draft, as it runs, to change it. */
   | { readonly edit: 'open'; readonly id: string }
-  | { readonly edit: 'sign' };
+  | { readonly edit: 'sign' }
+  /** Map one field of a signed output's contract from a central part, or unmap it (null). */
+  | { readonly edit: 'contract_line'; readonly output: string; readonly field: string; readonly part: string | null }
+  /** Sign the map as a person left it: every changed line at once, as the contract's next version. */
+  | { readonly edit: 'contract_lines'; readonly output: string; readonly lines: readonly LineChange[] }
+  /** Sign the contract change Kyubi proposes for an output because the model grew. */
+  | { readonly edit: 'contract_proposal'; readonly output: string }
+  /** Rename one table of a signed SQL output's contract (reviewed, applied, sealed; rows kept). */
+  | { readonly edit: 'contract_table'; readonly output: string; readonly table: string; readonly name: string }
+  /** Map one source field (or `level=name`) into a central part (or `part=name`), or unmap it. */
+  | { readonly edit: 'source_contract_line'; readonly source: string; readonly field: string; readonly part: string | null }
+  /** Several lines of a source's signed contract at once, one version (a part moved to another field). */
+  | { readonly edit: 'source_contract_lines'; readonly source: string; readonly lines: readonly LineChange[] }
+  /** Sign the inbound contract Kyubi proposes for a source, exactly as shown (its digest). */
+  | { readonly edit: 'source_contract_proposal'; readonly source: string; readonly digest: string };
 
 /** The existing front-door status view, only the fields used by these screens. */
 export interface OutputView {
@@ -638,17 +662,21 @@ export interface ProgramMachineView { readonly instance: string; readonly fb_typ
 export interface DocumentFileView { readonly document: DocumentView; readonly reader: string; readonly machines: readonly ProgramMachineView[]; readonly machines_not_shown: number; readonly findings: readonly FoldedFindingView[]; readonly total: number; readonly folded: number; readonly matching: number; readonly next: number | null }
 export interface DocumentsView { readonly documents: readonly DocumentView[]; readonly not_shown: number; readonly passages: readonly DocumentPassageView[]; readonly refused: readonly RefusedDocument[]; readonly model: string; readonly indexed: number; readonly index_bytes: number }
 /** What the learning engine learned (crates/kyubi-learning): packs, ranges, curves, model versions. */
-export interface LearnedRange { readonly input: string; readonly state: number; readonly count: number; readonly mean: number; readonly spread: number; readonly low: number; readonly high: number }
+export interface RangeDisplay {
+  readonly unit: string | null;
+  readonly state_label: string | null;
+  readonly outside: readonly { readonly seq: number; readonly at_ms: number; readonly value: number; readonly machine?: string | null; readonly source?: string | null; readonly address?: string | null; readonly agrees?: boolean | null; readonly prior?: readonly number[] | null; readonly fault?: boolean | null }[];
+}
+export interface LearnedRange { readonly display?: RangeDisplay | null; readonly input: string; readonly state: number; readonly count: number; readonly mean: number; readonly spread: number; readonly low: number; readonly high: number }
 /** x, mean y, readings */
 export type CurveBin = readonly [number, number, number];
-export interface LearnedCurve { readonly a: number; readonly b: number; readonly c: number; readonly r2: number; readonly samples: number; readonly bins: readonly CurveBin[] }
+export interface LearnedCurve { readonly units?: readonly string[] | null; readonly a: number; readonly b: number; readonly c: number; readonly r2: number; readonly samples: number; readonly bins: readonly CurveBin[] }
 export interface ModelDecisionView { readonly approved: boolean; readonly by: string; readonly at_ms: number }
 export interface ModelVersionView { readonly id: string; readonly version: number; readonly parameters: number; readonly held_out_fit: number; readonly held_out_loss: number; readonly held_out: number; readonly from_ms: number; readonly to_ms: number; readonly decision: ModelDecisionView | null }
 export interface TrainingRunView { readonly started_ms: number; readonly finished_ms: number; readonly samples: number; readonly epochs: number; readonly first_loss: number; readonly last_loss: number }
-export type LearningKind = 'normal-range' | 'relation-curve' | 'linear' | 'logistic' | 'tiny-net';
-export interface LearningPackView { readonly id: string; readonly label: string; readonly description: string; readonly kind: LearningKind; readonly inputs: readonly string[]; readonly state: string | null; readonly target: string | null; readonly ranges: readonly LearnedRange[]; readonly outside: number; readonly curve: LearnedCurve | null; readonly samples: number; readonly versions: readonly ModelVersionView[]; readonly last_run: TrainingRunView | null }
+export interface LearningPackView { readonly id: string; readonly label: string; readonly description: string; readonly kind: string; readonly inputs: readonly string[]; readonly state: string | null; readonly target: string | null; readonly ranges: readonly LearnedRange[]; readonly outside: number; readonly curve: LearnedCurve | null; readonly samples: number; readonly versions: readonly ModelVersionView[]; readonly last_run: TrainingRunView | null }
 export interface LearningView { readonly view: string; readonly packs: readonly LearningPackView[] }
-export type LearningChange = { readonly change: 'train' } | { readonly change: 'approve' } | { readonly change: 'refuse' };
+export type LearningChange = { readonly change: 'answer'; readonly seq: number; readonly fault: boolean } | { readonly change: 'train' } | { readonly change: 'approve' } | { readonly change: 'refuse' };
 
 /** The sealed log's own account (log account read side). */
 export type ChainCheck = { readonly state: 'empty' } | { readonly state: 'holds'; readonly from: number } | { readonly state: 'broken'; readonly at: number; readonly reason: string };
@@ -898,9 +926,10 @@ export interface MeasureProposal { readonly measure: string; readonly unit: stri
 export interface PositionProposal { readonly role: string; readonly reason: string; readonly confidence: string }
 export interface PatternValue { readonly value: string; readonly meaning: string; readonly count: number; readonly unit: string | null; readonly measure: MeasureProposal | null }
 export interface PatternColumn { readonly role: string; readonly typed: boolean; readonly distinct: number; readonly values: readonly PatternValue[]; readonly not_shown: number; readonly proposal: PositionProposal | null }
-export interface PatternRow { readonly tag: TagRef; readonly name: string; readonly placed: boolean; readonly fits: boolean; readonly place: readonly string[]; readonly why: string; readonly last: string | null; readonly at_ms: number | null }
+export interface PatternRow { readonly tag: TagRef; readonly name: string; readonly placed: boolean; readonly fits: boolean; readonly confidence?: number | null; readonly place: readonly string[]; readonly why: string; readonly last: string | null; readonly at_ms: number | null }
 /** Site › Tags: the naming pattern read from the tag names and the tags with their places. */
 export interface TagPatternView {
+  readonly group_counts?: Readonly<Record<string, number>> | undefined;
   readonly view: string;
   readonly example: string;
   readonly patterned: number;
@@ -929,3 +958,107 @@ export interface SyntaxToken { readonly start: number; readonly end: number; rea
 export interface SyntaxDiagnostic { readonly severity: SyntaxSeverity; readonly start: number; readonly end: number; readonly message: string; readonly did_you_mean: readonly string[]; readonly fix: string | null }
 export interface SyntaxSuggestion { readonly offer: string; readonly insert: string; readonly label: string }
 export interface SyntaxView { readonly grammar: string; readonly tokens: readonly SyntaxToken[]; readonly diagnostics: readonly SyntaxDiagnostic[]; readonly suggestions: readonly SyntaxSuggestion[]; readonly not_shown: number }
+
+/** Each output's mapping contract (docs/designs/output-mapping.md). */
+export interface ContractLine { readonly part: string; readonly field: string; readonly by: string }
+/** One table's name in a SQL output's contract; `why` says why it carries a suffix. */
+export interface ContractTable { readonly role: string; readonly name: string; readonly by: string; readonly why: string | null }
+export interface ContractView { readonly cite: string; readonly base: string; readonly digest: string; readonly losses: readonly string[]; readonly lines: readonly ContractLine[]; /** Its tables' names (SQL outputs; the decoder always fills it). */ readonly tables?: readonly ContractTable[] }
+export type FitView =
+  | { readonly state: 'takes_everything' }
+  | { readonly state: 'loses'; readonly parts: readonly string[] }
+  | { readonly state: 'cant_take'; readonly why: string }
+  | { readonly state: 'unknown' };
+export interface MapPart { readonly name: string; readonly group: string; readonly kind: string }
+/** An output field: its object (a table, a card, a body) and why Kyubi's proposal for it is a guess. */
+export interface MapField { readonly name: string; readonly kind: string; readonly required: boolean; readonly object: string | null; readonly guess: string | null }
+/** One of the target's own objects: what it calls it, what one is made for, or why the map does not fill it. */
+export interface MapObject { readonly name: string; readonly title: string; readonly each: string | null; readonly note: string | null }
+/** A line of a map not signed yet, and a line a person changed (null part: send nothing in it). */
+export interface PreviewLine { readonly part: string; readonly field: string }
+export interface LineChange { readonly field: string; readonly part: string | null }
+/** A piece of what would be sent, with the output field that produced it and its value alone. */
+export interface PreviewPiece { readonly text: string; readonly field: string | null; readonly value: string | null }
+export interface PreviewItem { readonly place: string; readonly pieces: readonly PreviewPiece[] }
+/** Will send: what the output's own delivering code renders for the newest readings, nothing sent. */
+export interface OutputPreviewView { readonly output: string; readonly fit: FitView; readonly items: readonly PreviewItem[]; readonly more: number; readonly at_ms: number | null; readonly unavailable: string | null }
+export interface OutputContractView {
+  readonly output: string;
+  readonly contract: ContractView | null;
+  readonly fit: FitView;
+  readonly proposal: ContractView | null;
+  readonly paused: string | null;
+  readonly parts: readonly MapPart[];
+  readonly fields: readonly MapField[];
+  readonly objects: readonly MapObject[];
+  /** The edge schema's name as people say it. */
+  readonly schema: string | null;
+  /** A topic or path template whose {part}s it always carries. */
+  readonly template: string | null;
+}
+export interface LanguageTermsQuery {
+  readonly language: string;
+  readonly state: 'to_review' | 'accepted' | 'all';
+  readonly group: NonNullable<LanguageTermView['wording']>['group'] | null;
+  readonly search: string | null;
+  readonly after: number | null;
+  readonly limit: number;
+}
+
+export interface LanguageReviewRow {
+  readonly id: number;
+  readonly group: NonNullable<LanguageTermView['wording']>['group'];
+  readonly base_label: string;
+  readonly candidates: readonly NonNullable<LanguageTermView['wording']>[];
+  readonly confidence: 'sure' | 'likely' | 'unknown';
+  readonly accepted: LanguageTermView['wording'];
+  readonly acceptance: { readonly by: string; readonly at_ms: number } | null;
+}
+
+export interface LanguageTermsPage {
+  readonly items: readonly LanguageReviewRow[];
+  readonly next: number | null;
+}
+
+export interface LanguageTermView {
+  readonly language: string;
+  readonly id: number;
+  readonly wording: {
+    readonly group: 'equipment_class' | 'signal_property' | 'unit';
+    readonly label: string;
+    readonly synonyms: readonly string[];
+    readonly base: boolean;
+    readonly provenance: readonly { readonly source: string; readonly source_id: string; readonly version: string | null; readonly licence: string }[];
+  } | null;
+}
+
+export interface OutputContractsView { readonly outputs: readonly OutputContractView[] }
+/** Each source's inbound contract: its names mapped into the central schema, read the other way. */
+export type SourceVerdict =
+  | { readonly state: 'not_signed' }
+  | { readonly state: 'places_everything' }
+  | { readonly state: 'some_wait'; readonly waiting: number };
+export interface SourceMapRow { readonly group: string; readonly part: string; readonly field: string | null; readonly example: string | null; readonly names: number; readonly decided: boolean }
+export interface BrokenTag { readonly name: string; readonly why: string }
+export interface SourceContractView {
+  readonly source: string;
+  readonly verdict: SourceVerdict;
+  readonly rows: readonly SourceMapRow[];
+  readonly contract: ContractView | null;
+  readonly proposal: ContractView | null;
+  readonly fields: readonly MapField[];
+  readonly parts: readonly MapPart[];
+  readonly placed: number;
+  readonly kept: number;
+  readonly broken: readonly BrokenTag[];
+  readonly broken_total: number;
+}
+export interface SourceContractsView { readonly sources: readonly SourceContractView[] }
+/** A piece of a received name: the source field the contract reads it as, or null between. */
+export interface CameInPiece { readonly text: string; readonly field: string | null }
+export interface CameInRow { readonly name: readonly CameInPiece[]; readonly value: string | null; readonly unit: string | null; readonly quality: string | null; readonly at_ms: number | null }
+/** What came in from one source: its newest records as received, before mapping; bounded. */
+export interface SourceCameInView { readonly source: string; readonly items: readonly CameInRow[]; readonly total: number; readonly unavailable: string | null }
+/** What actually landed at one output's target, newest first; bounded and paged, read-only. */
+export interface ArrivedRow { readonly place: string; readonly text: string }
+export interface OutputArrivedView { readonly output: string; readonly items: readonly ArrivedRow[]; readonly next: string | null; readonly unavailable: string | null }

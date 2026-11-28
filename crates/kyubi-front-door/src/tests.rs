@@ -110,6 +110,7 @@ async fn public_engine_contract_suite_runs_unchanged_over_all_five_fake_views() 
     let engine = engine();
     let cfg = settings();
     let budget = ReadBudget {
+        calls: cfg.limits.per_caller,
         items: cfg.limits.page_items,
         bytes: cfg.limits.reply_bytes,
     };

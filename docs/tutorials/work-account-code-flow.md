@@ -22,8 +22,9 @@ proof, and signs a real ID token using the existing disposable RSA fixture. Expe
 all code-flow tests to pass with zero failures. Wrong browser/state/provider,
 hostile/oversized codes, an expired attempt, malformed/oversized/late token answers,
 a hung peer and cancellation are refusal cases. A one-use code is never retried.
-No live identity provider, account, production key or plant is used. On the laptop,
-request this check through the mini queue instead of running it.
+No live identity provider, account, production key or plant is used. The builder
+runs the changed crate's own tests and architecture checks locally; the full
+affected and platform checks run through the mini coordination queue.
 
 Endpoint and scope data are in `config/identity-flow.toml`; its shipped provider
 list is empty. All endpoints and the registered callback must be canonical HTTPS

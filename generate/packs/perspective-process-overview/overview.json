@@ -1,0 +1,686 @@
+{
+  "params": {
+    "nodePath": {{ values.node_path }},
+    "sourceQualityNote": "", "device": "", "area": ""
+  },
+  "custom": {
+    "palette": {{ json values.palette }},
+    "names": {{ json display_names }},
+    "kinds": {{ json machine_kinds }},
+    "relations": {{ json relations }},
+    "index": {}
+  },
+  "propConfig": {
+    "params.area":{"paramDirection":"input"},
+    "params.device":{"paramDirection":"input"},
+    "params.sourceQualityNote": {"paramDirection":"input"},
+    "params.nodePath": {
+      "paramDirection": "input"
+    },
+    "custom.index": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.kinds"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tindex = {}\n\tfor group in value:\n\t    for item in group['instances']:\n\t        index[item['label']] = {'device': item['device'], 'suffix': item['device'] + ('/' + group['name'] if group['name'] else ''), 'symbol': group['symbol']}\n\treturn index"
+          }
+        ]
+      }
+    }
+  },
+  "props": {
+    "defaultSize": {
+      "width": {{ num values.page_width }},
+      "height": {{ num values.page_height }}
+    }
+  },
+  "root": {
+    "type": "ia.container.flex",
+    "meta": {
+      "name": "Process"
+    },
+    "props": {
+      "direction": "column",
+      "style": {
+        "padding": "clamp(12px, 3vw, 38px)",
+        "gap": "20px",
+        "color": {{ values.palette.text }},
+        "backgroundColor": {{ values.palette.canvas }},
+        "overflowY": "auto"
+      }
+    },
+    "children": [
+      {
+        "type": "ia.display.label",
+        "meta": {
+          "name": "Title"
+        }, "propConfig":{"position.display":{"binding":{"type":"expr","config":{"expression":"len({view.params.device}) = 0"}}}},
+        "props": {
+          "text": "Process overview",
+          "style": {
+            "fontSize": {{ values.title_size }},
+            "fontWeight": 600
+          }
+        }
+      },
+{
+  "type": "ia.display.image",
+  "meta": {
+    "name": "ProcessConnections"
+  },
+  "position": {
+    "basis": "100px",
+    "shrink": 0
+  },
+  "props": {
+    "source": "",
+    "fit": {
+      "mode": "contain"
+    }
+  },
+  "custom": {
+    "order": [{{#each process_machines as machine}}{{ machine.id }}{{#if machine_more}},{{/if}}{{/each}}],
+    "strokes": {
+      "feeds": "none",
+      "drives": "6 3"
+    }
+  },
+  "propConfig": {
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "len({view.params.device}) = 0 && len({view.custom.relations}) > 0"
+        }
+      }
+    },
+    "props.source": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.relations"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tfrom xml.sax.saxutils import escape\n\tfrom java.util import Base64\n\tfrom java.lang import String\n\tlabels = list(self.custom.order)\n\tstyles = self.custom.strokes\n\tedges = [e for e in value if e['kind'] in styles]\n\tif not edges:\n\t    return ''\n\tpositions = dict((label, i) for i, label in enumerate(labels))\n\twidth = 210 * len(labels)\n\tparts = []\n\tfor label, index in positions.items():\n\t    x = 105 + index * 210\n\t    parts.append('<circle cx=\"%d\" cy=\"58\" r=\"5\" fill=\"@outline@\"/><text x=\"%d\" y=\"80\" text-anchor=\"middle\">%s</text>' % (x, x, escape(self.view.custom.names.get(label, label.rsplit('/', 1)[-1]))))\n\tfor i, edge in enumerate(edges):\n\t    a = 105 + positions[edge['from']] * 210\n\t    b = 105 + positions[edge['to']] * 210\n\t    y = 40 if abs(a-b) == 210 else 12 + (i % 3)*8\n\t    style = styles[edge['kind']]\n\t    parts.append('<path d=\"M%d 52 V%d H%d V48\" fill=\"none\" stroke=\"@connection@\" stroke-width=\"3\" stroke-dasharray=\"%s\" marker-end=\"url(#arrow)\"/>' % (a,y,b,style))\n\t    parts.append('<text x=\"%d\" y=\"%d\" text-anchor=\"middle\">%s</text>' % ((a+b)//2,y-4,escape(edge['kind'])))\n\tsvg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 %d 88\" font-size=\"13\" font-family=\"sans-serif\" fill=\"@outline@\"><defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"3\" markerHeight=\"3\" orient=\"auto\"><path d=\"M0 0L10 5L0 10z\" fill=\"@connection@\"/></marker></defs>%s</svg>' % (width,''.join(parts))\n\tfor key, color in self.view.custom.palette.items():\n\t    svg = svg.replace('@' + key + '@', color)\n\treturn 'data:image/svg+xml;base64,' + Base64.getEncoder().encodeToString(String(svg).getBytes('UTF-8'))"
+          }
+        ]
+      }
+    }
+  }
+},
+      {
+        "type": "ia.container.flex",
+        "meta": {
+          "name": "Machines"
+        }, "position":{"grow":0,"shrink":0},
+        "props": {
+          "direction": "row",
+          "style": {
+            "gap": "12px",
+            "alignItems": "flex-start",
+            "alignContent": "flex-start"
+          },
+          "wrap": "wrap"
+        },
+        "children": [
+          {{#each process_machines as machine}}{
+  "type": "ia.container.flex",
+  "meta": {
+    "name": "Machine"
+  }, "custom":{"owner":{{ machine.id }}}, "propConfig":{"position.display":{"binding":{"type":"expr","config":{"expression":"concat({view.params.device}, \"|\", {view.params.area})"},"transforms":[{"type":"script","code":"\tfrom base64 import urlsafe_b64encode\n\tif self.view.params.device: return any(i.device == self.view.params.device and i.label == self.custom.owner for k in self.view.custom.kinds for i in k.instances)\n\tif not self.view.params.area: return True\n\tparts = self.custom.owner.split('/')[:-1]\n\treturn any(urlsafe_b64encode('/'.join(parts[:depth]).encode('utf-8')).rstrip('=') == self.view.params.area for depth in range(1,len(parts)+1))"}]}}},
+  "props": {
+    "direction": "column",
+    "style": {
+      "gap": "4px",
+      "padding": "20px",
+      "border": {{ values.card_border }},
+      "borderRadius": "5px",
+      "backgroundColor": {{ values.palette.surface }},
+      "minWidth": "0",
+      "boxSizing":"border-box"
+    }
+  },
+  "children": [
+    {
+      "type": "ia.display.image",
+      "meta": {
+        "name": "Symbol"
+      },
+      "props": {
+        "source": "",
+        "fit": {
+          "mode": "contain"
+        },
+        "style": {
+          "width": "80px",
+          "height": "68px",
+          "alignSelf": "flex-start"
+        }
+      },
+      "position": {
+        "basis": "68px",
+        "shrink": 0
+      },
+      "custom": {
+        "signals": {{ json machine.signals }}, "owner": {{ machine.id }}
+      },
+      "propConfig": {
+        "position.display":{"binding":{"type":"property","config":{"path":"this.custom.signals"},"transforms":[{"type":"script","code":"\treturn not any((s.measure or s.leaf) == 'level' and s.range for s in value)"}]}},
+        "props.source": {
+          "binding": {
+            "type": "property",
+            "config": {
+              "path": "view.custom.index"
+            },
+            "transforms": [
+              {
+                "type": "script",
+                "code": "\treturn value[self.custom.owner]['symbol']"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "ia.display.label",
+      "meta": {
+        "name": "MachineName"
+      }, "custom":{"owner":{{ machine.id }}}, "propConfig":{"props.text":{"binding":{"type":"property","config":{"path":"view.custom.names"},"transforms":[{"type":"script","code":"\treturn value.get(self.custom.owner, self.custom.owner.rsplit('/', 1)[-1])"}]}}},
+      "props": {
+        "text": {{ machine.id }},
+        "style": {
+          "fontSize": {{ values.name_size }},
+          "fontWeight": 600
+        }
+      }
+    },
+    {
+      "type": "ia.display.label",
+      "meta": {
+        "name": "Kind"
+      }, "custom":{"kind": {{ json machine.kind }}}, "propConfig":{"props.text":{"binding":{"type":"expr","config":{"expression":"coalesce({this.custom.kind}, \"Kind not confirmed\")"}}}},
+      "props": {
+        "text": "Kind not confirmed",
+        "style": {
+          "fontSize": {{ values.body_size }},
+          "color": {{ values.palette.kind }}
+        }
+      }
+    },
+    {{#each machine.signals as signal}}{
+  "type": "ia.container.flex",
+  "meta": {
+    "name": "Signal"
+  },
+  "props": {
+    "direction": "column",
+    "style": {
+      "gap": "2px",
+      "paddingTop": "8px"
+    }
+  },
+  "children": [
+    {
+      "type": "ia.display.label",
+      "meta": {
+        "name": "Measure"
+      },
+      "props": {
+        "text": {{ signal.leaf }},
+        "style": {
+          "color": {{ values.palette.measure }},
+          "fontSize": {{ values.body_size }}
+        }
+      }
+    },
+    {
+      "type": "ia.container.flex",
+      "meta": {
+        "name": "ReadingRow"
+      },
+      "props": {
+        "direction": "column",
+        "style": {
+          "gap": "8px",
+          "alignItems": "flex-start",
+          "minHeight": "48px"
+        }
+      },
+      "children": [
+        {
+          "type": "ia.display.label",
+          "meta": {
+            "name": "Reading"
+          },
+          "props": {
+            "text": "No reading",
+            "style": {
+              "whiteSpace": "normal", "overflowWrap": "anywhere", "fontSize": {{ values.reading_size }},
+              "fontWeight": 600,
+              "fontVariantNumeric": "tabular-nums",
+              "color": {{ values.palette.text }}
+            }
+          },
+          "custom": {
+            "unit": {{ json signal.unit }}, "ucum": {{ json signal.ucum }}, "kind": {{ json machine.kind }}, "lastGood": null,
+            "owner": {{ machine.id }},
+            "member": {{ signal.leaf }}, "measure": {{ json signal.measure }},
+            "suffix": ""
+          },
+          "propConfig": {
+            "custom.suffix": {
+              "binding": {
+                "type": "property",
+                "config": {
+                  "path": "view.custom.index"
+                },
+                "transforms": [
+                  {
+                    "type": "script",
+                    "code": "\treturn value[self.custom.owner]['suffix'] + '/' + (self.custom.measure or self.custom.member)"
+                  }
+                ]
+              }
+            },
+            "props.text": {
+              "binding": {
+                "type": "tag",
+                "config": {
+                  "mode": "indirect",
+                  "tagPath": "{1}/{2}",
+                  "references": {
+                    "1": "{view.params.nodePath}",
+                    "2": "{this.custom.suffix}"
+                  }
+                },
+                "transforms": [
+                  {
+                    "type": "script",
+                    "code": "\tif value is None or not quality.isGood():\n\t    last = self.custom.lastGood\n\t    if last is None:\n\t        return 'No reading'\n\t    return 'No reading (last good: %s)' % system.date.format(last, 'HH:mm:ss')\n\tself.custom.lastGood = timestamp\n\tif self.custom.measure == 'state' and self.custom.kind == 'valve':\n\t    return 'Open' if value else 'Closed'\n\tunit = self.custom.ucum or self.custom.unit or ''\n\treturn (unicode(value) + ' ' + unit).strip()"
+                  }
+                ]
+              }
+            }
+          }
+        },
+{
+  "type": "ia.display.label",
+  "meta": {
+    "name": "ReadingAge"
+  },
+  "props": {
+    "text": ""
+  },
+  "propConfig": {
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "len({view.params.device}) > 0"
+        }
+      }
+    },
+    "props.text": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "if(isNull({../Reading.custom.lastGood}), \"\", concat(\"Updated \", toInt(max(0, floor(dateDiff({../Reading.custom.lastGood}, now(1000), \"second\")))), \" s ago\"))"
+        }
+      }
+    }
+  }
+},
+{
+  "type": "ia.display.label",
+  "meta": {
+    "name": "SourceQuality"
+  },
+  "props": {
+    "text": "",
+    "style": {
+      "fontSize": {{ values.caption_size }}
+    }
+  },
+  "propConfig": {
+    "props.text": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.params.sourceQualityNote"
+        }
+      }
+    },
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "len({view.params.sourceQualityNote}) > 0"
+        }
+      }
+    }
+  }
+}
+      ]
+    },
+    {
+  "type": "ia.display.image",
+  "meta": {
+    "name": "Vessel"
+  },
+  "props": {
+    "source": "",
+    "fit": {
+      "mode": "contain"
+    },
+    "style": {
+      "width": "100px",
+      "alignSelf": "flex-start"
+    }
+  },
+  "position": {
+    "display": false,
+    "basis": "110px",
+    "shrink": 0
+  },
+  "custom": {
+    "owner": {{ machine.id }},
+    "member": {{ signal.leaf }},
+    "measure": {{ json signal.measure }},
+    "suffix": "",
+    "sample": null,
+    "low": {{ json signal.low }},
+    "high": {{ json signal.high }}
+  },
+  "propConfig": {
+    "custom.suffix": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.index"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn value[self.custom.owner]['suffix'] + '/' + (self.custom.measure or self.custom.member)"
+          }
+        ]
+      }
+    },
+    "custom.sample": {
+      "binding": {
+        "type": "tag",
+        "config": {
+          "mode": "indirect",
+          "tagPath": "{1}/{2}",
+          "references": {
+            "1": "{view.params.nodePath}",
+            "2": "{this.custom.suffix}"
+          }
+        }
+      }
+    },
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "(coalesce({this.custom.measure}, {this.custom.member}) = \"level\") && !isNull({this.custom.low}) && !isNull({this.custom.high}) && ({this.custom.high} > {this.custom.low}) && isGood({this.custom.sample}) && !isNull({this.custom.sample})"
+        }
+      }
+    },
+    "props.source": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "this.custom.sample"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tfrom java.lang import String\n\tfrom java.util import Base64\n\tlow, high = self.custom.low, self.custom.high\n\tif value is None or not quality.isGood() or low is None or high is None or high <= low:\n\t    return ''\n\tfraction = max(0.0, min(1.0, (float(value) - low) / (high - low)))\n\ty = 96 - 84 * fraction\n\tsvg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 104\"><defs><clipPath id=\"v\"><rect x=\"11\" y=\"6\" width=\"58\" height=\"90\" rx=\"10\"/></clipPath></defs><rect x=\"11\" y=\"%f\" width=\"58\" height=\"%f\" fill=\"@liquid@\" clip-path=\"url(#v)\"/><g stroke=\"@outline@\" stroke-width=\"2\" fill=\"none\"><rect x=\"11\" y=\"6\" width=\"58\" height=\"90\" rx=\"10\"/><ellipse cx=\"40\" cy=\"12\" rx=\"28\" ry=\"6\"/></g></svg>' % (y, 96-y)\n\tfor key, color in self.view.custom.palette.items():\n\t    svg = svg.replace('@' + key + '@', color)\n\treturn 'data:image/svg+xml;base64,' + Base64.getEncoder().encodeToString(String(svg).getBytes('UTF-8'))"
+          }
+        ]
+      }
+    }
+  }
+},
+{
+  "type": "ia.display.image",
+  "meta": {
+    "name": "RecentReadings"
+  },
+  "position": {
+    "display": false,
+    "basis": "60px",
+    "shrink": 0
+  },
+  "props": {
+    "source": "",
+    "fit": {
+      "mode": "contain"
+    }
+  },
+  "custom": {
+    "owner": {{ machine.id }},
+    "measure": {{ json signal.measure }},
+    "member": {{ signal.leaf }},
+    "encoding": {{ json signal.encoding }},
+    "suffix": "",
+    "sample": null,
+    "capacity": {{ num values.trend_samples }}, "detailCapacity": {{ num values.detail_samples }}, "detailHeight": {{ values.detail_trend_height }},
+    "samples": []
+  },
+  "propConfig": {
+    "custom.suffix": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.index"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\treturn value[self.custom.owner]['suffix'] + '/' + (self.custom.measure or self.custom.member)"
+          }
+        ]
+      }
+    },
+    "custom.sample": {
+      "binding": {
+        "type": "tag",
+        "config": {
+          "mode": "indirect",
+          "tagPath": "{1}/{2}",
+          "references": {
+            "1": "{view.params.nodePath}",
+            "2": "{this.custom.suffix}"
+          }
+        }
+      },
+      "onChange": {
+        "script": "\tif currentValue.quality.isGood() and currentValue.value is not None and (self.view.params.device or self.custom.measure in ('speed', 'flow')) and self.custom.encoding != 'bool':\n\t\tpoints = list(self.custom.samples or [])\n\t\tpoints.append({'x': currentValue.timestamp.time, 'y': float(currentValue.value)})\n\t\tself.custom.samples = points[-(self.custom.detailCapacity if self.view.params.device else self.custom.capacity):]"
+      }
+    },
+    "position.basis":{"binding":{"type":"expr","config":{"expression":"if(len({view.params.device}) > 0, {this.custom.detailHeight}, \"60px\")"}}},
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "((len({view.params.device}) > 0 && {this.custom.encoding} != \"bool\") || ({this.custom.measure} = \"speed\") || ({this.custom.measure} = \"flow\")) && isGood({this.custom.sample}) && !isNull({this.custom.sample})"
+        }
+      }
+    },
+    "props.source": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "this.custom.samples"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tfrom java.lang import String\n\tfrom java.util import Base64\n\tpoints = list(value or [])\n\tif len(points) < 3:\n\t    svg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 34\"/>'\n\telse:\n\t    ys = [float(p['y']) for p in points]\n\t    xs = [float(p['x']) for p in points]\n\t    low, high = min(ys), max(ys)\n\t    coords = ['%.2f,%.2f' % (3 + 214*(x-xs[0])/max(1,xs[-1]-xs[0]), 17 if high == low else 31-28*(y-low)/(high-low)) for x,y in zip(xs,ys)]\n\t    svg = '<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 34\"><polyline points=\"%s\" stroke=\"@trace@\" fill=\"none\" stroke-width=\"2\" vector-effect=\"non-scaling-stroke\"/></svg>' % ' '.join(coords)\n\tfor key, color in self.view.custom.palette.items():\n\t    svg = svg.replace('@' + key + '@', color)\n\treturn 'data:image/svg+xml;base64,' + Base64.getEncoder().encodeToString(String(svg).getBytes('UTF-8'))"
+          }
+        ]
+      }
+    }
+  }
+},
+{
+  "type": "ia.display.label",
+  "meta": {
+    "name": "TrendDuration"
+  },
+  "props": {
+    "style": {
+      "fontSize": {{ values.caption_size }}
+    }
+  },
+  "propConfig": {
+    "position.display": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "../RecentReadings.position.display"
+        }
+      }
+    },
+    "props.text": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "../RecentReadings.custom.samples"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\tif len(value) < 2: return ''\n\treturn '%d samples / %d s' % (len(value), (value[-1]['x'] - value[0]['x']) / 1000)"
+          }
+        ]
+      }
+    }
+  }
+}{{#if signal.range}},
+    {
+  "type": "ia.display.label",
+  "meta": {
+    "name": "Range"
+  },
+  "props": {
+    "text": "",
+    "style": {
+      "fontSize": {{ values.caption_size }},
+      "color": {{ values.palette.range }}
+    }
+  },
+  "custom": {
+    "low": {{ json signal.low }},
+    "high": {{ json signal.high }},
+    "unit": {{ json signal.unit }}
+  },
+  "propConfig": {
+    "props.text": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "concat({this.custom.low}, \" \u2013 \", {this.custom.high}, \" \", {this.custom.unit})"
+        }
+      }
+    }
+  }
+}{{/if}}
+  ]
+},{{/each}}
+    {
+  "type": "ia.display.label",
+  "meta": {
+    "name": "Connections"
+  },
+  "props": {
+    "text": "",
+    "style": {
+      "color": {{ values.palette.relation }},
+      "fontSize": {{ values.caption_size }}, "whiteSpace": "pre-line"
+    }
+  },
+  "custom": {
+    "owner": {{ machine.id }}, "labels": {{ json values }}
+  },
+  "propConfig": {
+    "position.display":{"binding":{"type":"expr","config":{"expression":"len({view.params.device}) = 0"}}},
+    "props.text": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.relations"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\towner = self.custom.owner\n\tlabels = self.custom.labels\n\tfacts = []\n\tfor edge in value:\n\t    if edge['from'] == owner:\n\t        direction, other = 'forward', edge['to']\n\t    elif edge['to'] == owner:\n\t        direction, other = 'back', edge['from']\n\t    else:\n\t        continue\n\t    verb = edge[direction] or labels['other_' + direction]\n\t    verb = verb[:1].upper() + verb[1:]\n\t    facts.append(verb + ' ' + self.view.custom.names.get(other, other.rsplit('/', 1)[-1]))\n\treturn '\\n'.join(facts) if facts else 'Not connected yet'"
+          }
+        ]
+      }
+    }
+  }
+},
+{
+  "type": "ia.navigation.menutree",
+  "meta": {
+    "name": "LinkedMachines"
+  },
+  "props": {
+    "items": []
+  },
+  "custom": {
+    "owner": {{ machine.id }},
+    "labels": {{ json values }}
+  },
+  "position": {
+    "basis": {{ values.link_row_height }},
+    "shrink": 0
+  },
+  "propConfig": {
+    "position.basis":{"binding":{"type":"expr","config":{"expression":"concat(48 * len({this.props.items}), \"px\")"}}},
+    "position.display": {
+      "binding": {
+        "type": "expr",
+        "config": {
+          "expression": "len({view.params.device}) > 0 && len({this.props.items}) > 0"
+        }
+      }
+    },
+    "props.items": {
+      "binding": {
+        "type": "property",
+        "config": {
+          "path": "view.custom.index"
+        },
+        "transforms": [
+          {
+            "type": "script",
+            "code": "\titems = []\n\tfor e in self.view.custom.relations:\n\t\tif e['from'] == self.custom.owner:\n\t\t\tdirection, other = 'forward', e['to']\n\t\telif e['to'] == self.custom.owner:\n\t\t\tdirection, other = 'back', e['from']\n\t\telse: continue\n\t\tif other not in value: continue\n\t\tverb = e[direction] or self.custom.labels['other_' + direction]\n\t\titems.append({'label': {'text': verb[:1].upper() + verb[1:] + ' ' + self.view.custom.names.get(other, other.rsplit('/', 1)[-1]), 'icon': {'path': 'material/arrow_forward'}}, 'target': '/machines/' + value[other]['device'], 'items': [], 'enabled': True})\n\treturn items"
+          }
+        ]
+      }
+    }
+  }
+}
+  ],
+  "position": {
+    "basis": "245px",
+    "grow": 1,
+    "shrink": 1
+  }
+}{{#if machine_more}},{{/if}}{{/each}}
+        ]
+      }
+    ]
+  }
+}

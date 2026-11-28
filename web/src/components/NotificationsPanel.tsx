@@ -3,9 +3,10 @@ import { en } from '../strings/en';
 
 const t = en.notifications;
 
-export function NotificationsPanel({ state, now, waiting, earlier }: {
+export function NotificationsPanel({ state, now, waiting, waitingTags, earlier }: {
   readonly state: NotificationState;
   readonly now: number;
+  readonly waitingTags?: number | undefined;
   readonly waiting: number | undefined;
   readonly earlier: readonly Fault[];
 }) {
@@ -33,5 +34,6 @@ export function NotificationsPanel({ state, now, waiting, earlier }: {
       <summary>{t.earlier}</summary>
       <ul className="notification-list">{earlier.map((fault) => <li key={fault.id}><p>{t.description(fault.name, fault.reason)}</p><a href={fault.action.href}>{fault.action.label}</a></li>)}</ul>
     </details>}
+    {waitingTags !== undefined && waitingTags > 0 ? <a href="#/site?tab=tags">{en.tags.waiting(waitingTags)}</a> : null}
   </div>;
 }

@@ -1,0 +1,60 @@
+name: Storage contract
+on:
+  push:
+    branches: [main-work/store-changes]
+    # Updating this lane's Result after recording platform proof does not change code.
+    paths-ignore: [tasks/lanes/store-changes.md]
+permissions:
+  contents: read
+jobs:
+  storage:
+    name: Storage (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+      KYUBI_SKIP_DOCKER_TESTS: '1'
+      RUSTFLAGS: -D warnings
+    steps:
+      - name: Preserve canonical fixture bytes
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the existing embedded assets required by screen-role tests
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
+      - name: Pinned toolchain
+        run: rustup show active-toolchain
+      - name: Windows Python fixture runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '"KYUBI_TEST_PLUGIN_PYTHON=$((Get-Command python -CommandType Application).Source)" >> $env:GITHUB_ENV'
+      - name: Unix Python fixture runtime
+        if: runner.os != 'Windows'
+        shell: bash
+        run: echo "KYUBI_TEST_PLUGIN_PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
+      - name: Accounting contract
+        run: cargo test --locked -p kyubi-observation-contract
+      - name: Framing, old logs, seek, hostile streams and configured budgets
+        run: cargo test --locked -p kyubi-wal --test compression
+      - name: Reporting, actual encryption and million-input soak
+        run: cargo test --locked -p kyubi-collector --lib reporting
+      - name: Independent write readback
+        run: cargo test --locked -p kyubi-gateway --bin kyubi-gateway reporting
+      - name: History, current-state consumers and evidence
+        run: cargo test --locked -p kyubi-sql-sink -p kyubi-mqtt -p kyubi-rules-engine -p kyubi-screen-reads -p kyubi-role-screen -p kyubi-role-rules --lib reporting
+      - name: Normal CLI setup, collection and chain verification (Unix)
+        if: runner.os != 'Windows'
+        run: python3 tools/smoke/store_changes.py
+      - name: Normal CLI setup, collection and chain verification (Windows)
+        if: runner.os == 'Windows'
+        run: python tools/smoke/store_changes.py

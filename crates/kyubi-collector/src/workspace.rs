@@ -557,12 +557,72 @@ pub fn sources(channels: &Channels) -> Vec<SourceChannel> {
 /// Validates both enabled and disabled catalog entries; a bad disabled entry
 /// must not lie dormant until a later enable operation.
 pub fn validate_collection(config: &Path, bytes: &[u8]) -> anyhow::Result<Channels> {
+    validate_captured_collection(config, &config_text(config)?, bytes)
+}
+
+fn validate_captured_collection(
+    config: &Path,
+    text: &str,
+    bytes: &[u8],
+) -> anyhow::Result<Channels> {
     let doc = decode(bytes)?;
-    let text = config_text(config)?;
-    let catalog = sources(&overlay(config, &text, &doc, false)?);
-    let mut active = overlay(config, &text, &doc, true)?;
+    let catalog = sources(&overlay(config, text, &doc, false)?);
+    let mut active = overlay(config, text, &doc, true)?;
     active.mapping_catalog = Some(catalog);
     Ok(active)
+}
+
+/// Resolve channels from the captured configuration and the same bounded mapping bytes
+/// the screen will parse. A named bundle must agree with its sealed provenance.
+pub fn channels_for_mapping(
+    config: &Path,
+    text: &str,
+    store: &Path,
+    bundle: &mapping_bundle::Bundle,
+    mapping: &[u8],
+    limit: std::num::NonZeroUsize,
+) -> anyhow::Result<(Channels, Option<String>)> {
+    if bundle.mapping != store {
+        let folder = bundle
+            .mapping
+            .parent()
+            .context("mapping needs a bundle directory")?;
+        let name = folder
+            .file_name()
+            .and_then(|n| n.to_str())
+            .context("invalid mapping bundle")?;
+        let optional = |path: &Path| match kyubi_fs::read_bounded(path, limit) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        };
+        let collection = optional(&folder.join("collection.json"))?;
+        let revision = if let Some(bytes) = &collection {
+            let rules = optional(&bundle.rules)?;
+            Some(kyubi_config::workspace_snapshot::revision_digest(
+                mapping,
+                rules.as_deref(),
+                bytes,
+            ))
+        } else {
+            None
+        };
+        mapping_commit::verify_captured(
+            store,
+            name,
+            &mapping_commit::digest_of(mapping),
+            revision.as_deref(),
+        )?;
+        if let Some(collection) = collection {
+            return Ok((
+                validate_captured_collection(config, text, &collection)?,
+                revision,
+            ));
+        }
+    }
+    let mut channels = Channels::parse(text)?;
+    channels.load_context(config)?;
+    Ok((channels, None))
 }
 
 /// Loads the current overlay. run holds the common transaction lock through

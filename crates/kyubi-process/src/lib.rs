@@ -337,3 +337,6 @@ mod launch_tests {
 }
 
 pub mod data;
+
+/// Current runtime supervision, independent of retained inspection snapshots.
+pub mod health;

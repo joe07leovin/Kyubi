@@ -10,10 +10,13 @@ publish = false
 
 # Third-party dependencies are added here in the step that first uses them.
 [workspace.dependencies]
-url = "2.5"
+# Bounded storage compression; BSD-3-Clause wrapper, BSD native library, no legacy/dictionary features.
+zstd = { version = "=0.14.5", default-features = false }
+url = "2.5.9"
 kyubi-front-door = { path = "crates/kyubi-front-door" }
 kyubi-engine = { path = "crates/kyubi-engine" }
 kyubi-collector = { path = "crates/kyubi-collector" }
+kyubi-observation-contract = { path = "crates/kyubi-observation-contract" }
 kyubi-engine-api = { path = "crates/kyubi-engine-api" }
 kyubi-names = { path = "crates/kyubi-names" }
 quick-xml = "0.42"
@@ -35,6 +38,7 @@ kyubi-lease = { path = "crates/kyubi-lease" }
 kyubi-lease-contract = { path = "crates/kyubi-lease-contract" }
 kyubi-broker = { path = "crates/kyubi-broker" }
 kyubi-syntax = { path = "crates/kyubi-syntax" }
+kyubi-output-mapping = { path = "crates/kyubi-output-mapping" }
 kyubi-context-hub = { path = "crates/kyubi-context-hub" }
 kyubi-strict = { path = "crates/kyubi-strict" }
 kyubi-command-inbox = { path = "crates/kyubi-command-inbox" }

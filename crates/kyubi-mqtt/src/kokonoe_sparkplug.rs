@@ -607,6 +607,8 @@ impl SparkplugFace {
     /// became current (new to the face, live or forward in time) and its
     /// receive time.
     fn observe(&mut self, envelope: &Envelope) -> Option<(ChannelId, Metric, bool, TimestampMs)> {
+        let view = kyubi_observation_contract::reading_view(envelope).ok()?;
+        let envelope = &*view;
         let seq = envelope.id();
         let fresh = self.through.is_none_or(|t| seq > t);
         self.through = self.through.max(Some(seq));
@@ -828,6 +830,10 @@ fn engineering(layout: &TemplateLayout, facts: &Engineering) -> Vec<Property> {
         (name, code) => name.clone().or_else(|| code.clone()),
     };
     [
+        keys.semantic_role
+            .as_deref()
+            .zip(facts.role.clone())
+            .map(|(k, v)| prop(k, PropertyValue::String(Some(v)))),
         unit.map(|u| prop(&keys.unit, PropertyValue::String(Some(u)))),
         number(&facts.low).map(|v| prop(&keys.low, PropertyValue::Double(Some(v)))),
         number(&facts.high).map(|v| prop(&keys.high, PropertyValue::Double(Some(v)))),

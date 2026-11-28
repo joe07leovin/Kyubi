@@ -1,0 +1,480 @@
+# Non-Cargo input ownership. Rules are additive; dependencies expand after selection.
+# Unknown files fail closed. Add a reviewed rule for new behavior, never a blanket tools/config ignore.
+# Globs use case-sensitive fnmatch over Git POSIX paths (* includes directory separators).
+version = 1
+[always]
+checks = ["affected"]
+
+[checks.affected]
+command = ["{python}", "-m", "unittest", "tools.tests.test_affected"]
+
+[checks.language-survey]
+command = ["{python}", "-m", "unittest", "tools.tests.test_language_survey"]
+
+[checks.seed-ontology]
+command = ["{python}", "tools/seed_ontology/check.py"]
+
+[checks.sector-packs]
+command = ["{python}", "-m", "unittest", "tools.tests.test_sector_packs"]
+
+[checks.build-tools]
+command = ["{python}", "-m", "unittest", "tools.test_build_setup", "tools.test_build_budget"]
+
+[checks.target-cache]
+command = [
+  "{python}", "-m", "unittest", "tools.tests.test_trim_target",
+  "tools.smoke.test_cleanup.Cleanup.test_trim_only_stale_workspace_artifacts_and_never_a_running_build",
+  "tools.smoke.test_cleanup.Cleanup.test_standalone_main_exits_nonzero_for_lock_and_protected_limit",
+  "tools.smoke.test_cleanup.Cleanup.test_link_to_foreign_folder_is_refused",
+  "tools.test_build_budget.BuildBudget.test_shipped_settings_are_valid",
+]
+
+[checks.check-accounting]
+command = ["{python}", "-m", "unittest", "tools.tests.test_checks"]
+
+[checks.checkout-bytes]
+command = ["{python}", "-m", "unittest", "tools.tests.test_line_endings"]
+
+[checks.package]
+command = ["{python}", "-m", "unittest", "tools.tests.test_package_chart", "tools.tests.test_package_card", "tools.tests.test_release_screens"]
+
+[checks.package-adapters]
+command = ["{python}", "-m", "unittest", "tools.tests.test_package_adapters"]
+
+[checks.data-folders]
+command = ["{python}", "-m", "unittest", "tools.tests.test_data_folders"]
+
+[checks.cloud]
+command = ["{python}", "-m", "unittest", "tools.tests.test_cloud_harness"]
+
+[checks.smoke]
+command = ["{python}", "-m", "unittest", "tools.smoke.test_run", "tools.smoke.test_cleanup"]
+
+[checks.smoke-reporting]
+command = ["{python}", "-m", "unittest", "tools.tests.test_smoke_reporting"]
+
+[checks.stress]
+command = ["{python}", "-m", "unittest", "tools.stress.test_stress"]
+
+[checks.repeat-load]
+command = ["{python}", "-m", "unittest", "tools.test_repeat_load"]
+
+[checks.sbom]
+command = ["{python}", "-m", "unittest", "tools.tests.test_sbom"]
+
+[checks.brand]
+command = ["{python}", "-m", "unittest", "tools.tests.test_brand_images"]
+
+[[inputs]]
+paths = ["docs/research/language-source-matches.json", "docs/research/language-sources.md", "tools/tests/test_language_survey.py", "ontology/ont-001.json"]
+reason = "Language-pack research owns the evidence inventory and its published coverage against the ontology."
+checks = ["language-survey"]
+
+[[inputs]]
+paths = ["tools/seed_ontology/*", "ontology/*", "context/dictionary/ont-001.toml", "context/dictionary/languages/*.toml"]
+reason = "Seed reproducibility and hostile-input checks retained from the integrated main gate."
+checks = ["seed-ontology"]
+
+[[inputs]]
+paths = ["ontology/*", "tools/tests/test_sector_packs.py"]
+reason = "Provisioned sector packs and site vocabulary consumed by runtime and cross-platform fixtures."
+crates = ["kyubi-context", "kyubi-collector"]
+checks = ["sector-packs"]
+
+[[inputs]]
+paths = ["config/ask-setup.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-front-door", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["config/channels.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-collector", "kyubi-base"]
+
+[[inputs]]
+paths = ["config/data-query.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-data-sql", "kyubi-front-door", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["config/data-views.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-data-sql", "kyubi-front-door", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["config/destination-host.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-adapter-contract", "kyubi-config"]
+
+[[inputs]]
+paths = ["config/documents.toml", "config/drawing-profile.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-documents", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["config/evidence-policy.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-context"]
+
+[[inputs]]
+paths = ["config/first-run.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-security"]
+
+[[inputs]]
+paths = ["config/formula.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-formula", "kyubi-role-rules"]
+
+[[inputs]]
+paths = ["config/formulas/*.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-formula"]
+
+[[inputs]]
+paths = ["config/front-door-fake.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-front-door"]
+
+[[inputs]]
+paths = ["config/front-door.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-front-door"]
+
+[[inputs]]
+paths = ["config/host-defaults.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-adapter-contract", "kyubi-config"]
+
+[[inputs]]
+paths = ["config/kinds.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-core"]
+
+[[inputs]]
+paths = ["config/learning/*.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-learning", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["config/maths*.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-profiler"]
+
+[[inputs]]
+paths = ["config/naming-evidence.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-collector", "kyubi-profiler", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["config/nexo.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-nexo", "kyubi-role-central", "sealed-link"]
+
+[[inputs]]
+paths = ["config/parquet-columns.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-parquet"]
+
+[[inputs]]
+paths = ["config/plc-profiles.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-documents"]
+
+[[inputs]]
+paths = ["config/process-storage.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-process"]
+
+[[inputs]]
+paths = ["config/publication-layout.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-mqtt", "kyubi-payload", "kyubi-sink-context"]
+
+[[inputs]]
+paths = ["config/quality-words.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-mqtt", "kyubi-presentation"]
+
+[[inputs]]
+paths = ["config/recovery-planner-defaults.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-config"]
+
+[[inputs]]
+paths = ["config/register-tables.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-documents"]
+
+[[inputs]]
+paths = ["config/runtime-defaults.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-adapter-contract", "kyubi-config", "kyubi-tui"]
+
+[[inputs]]
+paths = ["config/scada-profiles.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-documents"]
+
+[[inputs]]
+paths = ["config/schema-preview.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-schema-choices"]
+
+[[inputs]]
+paths = ["config/screens.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-role-screen"]
+
+[[inputs]]
+paths = ["config/set-aside.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-adapter-contract", "kyubi-config"]
+
+[[inputs]]
+paths = ["config/sink-process-defaults.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-config", "kyubi-sink-process"]
+
+[[inputs]]
+paths = ["config/site.example.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-config"]
+
+[[inputs]]
+paths = ["config/source-host.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-config"]
+
+[[inputs]]
+paths = ["config/source-process-defaults.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-config", "kyubi-source-process"]
+
+[[inputs]]
+paths = ["config/translation/*.json"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-clr", "native-http-in", "template-source"]
+
+[[inputs]]
+paths = ["config/trend.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-trend", "kyubi-front-door", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["config/tui.toml"]
+reason = "Runtime settings and fixtures consumed by these engines."
+crates = ["kyubi-config", "kyubi-tui"]
+
+[[inputs]]
+paths = ["config/translation/limits.json"]
+reason = "Shared golden translation constraints."
+crates = ["kyubi-connectors", "kyubi-fins", "kyubi-iec104", "native-bacnet", "native-dnp3", "native-melsec-mc", "native-mtconnect", "native-telegraf-in"]
+
+[[inputs]]
+paths = ["config/web.toml"]
+reason = "Browser configuration."
+crates = ["kyubi-front-door"]
+web = true
+
+[[inputs]]
+paths = ["generate/*"]
+reason = "Generator limits and all nested pack templates are consumed by the renderer and its CLI role."
+crates = ["kyubi-generator", "kyubi-role-generate"]
+
+[[inputs]]
+paths = ["fixtures/*"]
+reason = "Shared generator contexts, ingestion receipts and rule vectors; literal include readers remain additive."
+crates = ["kyubi-generator", "kyubi-role-generate", "kyubi-ingest-json", "kyubi-collector", "kyubi-rules-contract"]
+
+[[inputs]]
+paths = ["rules-packs/*"]
+reason = "Rule pack data is read by formula, language and rule/setup composition consumers."
+crates = ["kyubi-formula", "kyubi-rules-lang", "kyubi-role-rules", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["syntax/*"]
+reason = "Grammar packs and naming profiles feed the syntax engine and configured browser consumers."
+crates = ["kyubi-syntax", "kyubi-front-door", "kyubi-role-screen"]
+
+[[inputs]]
+paths = ["testdata/language-term.json", "testdata/language-table.json"]
+reason = "Wording evidence fixture shared by the engine wire contract and the simulated plant."
+crates = ["kyubi-engine-api", "kyubi-front-door"]
+
+[[inputs]]
+paths = ["testdata/*"]
+reason = "Shared compatibility goldens, credential/source fixtures and documents used across these test consumers."
+crates = [
+  "kyubi-base", "kyubi-bin", "kyubi-collector", "kyubi-config", "kyubi-connectors",
+  "kyubi-context", "kyubi-documents", "kyubi-gateway", "kyubi-mqtt", "kyubi-role-rules",
+  "kyubi-role-screen", "kyubi-sink-process", "kyubi-source-process",
+]
+
+[[inputs]]
+paths = ["context/schema/*", "context/naming/*", "context/dictionary/*", "context/units/*", "context/patterns/*", "context/templates/*", "context/rules-file.txt"]
+reason = "Context packs consumed by engine and scoring fixtures."
+crates = ["kyubi-context", "kyubi-context-bench", "kyubi-formula", "kyubi-profiler", "kyubi-learning"]
+
+[[inputs]]
+paths = ["context/bench/*"]
+reason = "Context scoring fixtures, including held-out data."
+crates = ["kyubi-context-bench"]
+
+[[inputs]]
+paths = ["context/register-maps/*"]
+reason = "Imported register maps."
+crates = ["kyubi-documents"]
+
+[[inputs]]
+paths = ["packaging/*", "tools/package_install.py", "tools/package-release.ps1"]
+reason = "Install-form generator, archive boundary and release provenance."
+crates = ["kyubi-host", "kyubi-bin"]
+checks = ["package"]
+
+[[inputs]]
+paths = ["packaging/data-folders.toml", "tools/data_folders.py", "tools/tests/test_data_folders.py"]
+reason = "Runtime folder shipment."
+checks = ["data-folders"]
+
+[[inputs]]
+paths = ["tools/package_adapters.py", "tools/tests/test_package_adapters.py", "tools/tests/test_bundled_upgrade.py"]
+reason = "Installed package catalogue and upgrades."
+crates = ["kyubi-bin"]
+checks = ["package-adapters"]
+
+[[inputs]]
+paths = ["tools/package_card.py", "tools/tests/test_package_card.py", "tools/tests/test_package_chart.py", "tools/tests/test_release_screens.py"]
+reason = "Package card metadata."
+checks = ["package"]
+
+[[inputs]]
+paths = ["tools/affected.py", "tools/affected_inputs.py", "tools/tests/test_affected.py", ".github/affected.toml"]
+reason = "Gate selection and its regression suite."
+checks = ["affected"]
+
+[[inputs]]
+paths = ["tools/build_setup.py", "tools/python_runtime.py", "tools/build-tools.toml", "tools/build_budget.py", "tools/build-budget.toml", "tools/test_build_setup.py", "tools/test_build_budget.py", "tools/trim_build.py"]
+reason = "Shared build preflight and budget enforcement."
+checks = ["build-tools"]
+
+[[inputs]]
+paths = ["tools/checks.py", "tools/tests/test_checks.py", ".github/checks.toml", "deny.toml", ".gitleaks.toml"]
+reason = "Check accounting and security policy validation."
+checks = ["check-accounting"]
+
+[[inputs]]
+paths = [".gitattributes", "tools/tests/test_line_endings.py"]
+reason = "Source/fixture byte identity across checkouts."
+checks = ["checkout-bytes"]
+
+[[inputs]]
+paths = [".github/workflows/check.yml", ".github/workflows/ci.yml", ".github/workflows/windows.yml"]
+reason = "Build/check orchestration inputs."
+checks = ["affected", "build-tools", "check-accounting", "checkout-bytes"]
+
+[[inputs]]
+paths = [".github/workflows/release.yml"]
+reason = "Release packaging and source provenance."
+crates = ["kyubi-host", "kyubi-bin"]
+checks = ["package", "package-adapters", "sbom"]
+
+[[inputs]]
+paths = [".github/workflows/chaos.yml"]
+reason = "Failure/load orchestration."
+checks = ["stress", "smoke"]
+
+[[inputs]]
+paths = ["deploy/cloud/*", "tools/cloud/*", "tools/tests/test_cloud_harness.py"]
+reason = "Cloud orchestration guards and teardown."
+crates = ["kyubi-role-central"]
+checks = ["cloud"]
+
+[[inputs]]
+paths = ["deploy/limits.toml", "deploy/packs/*", "deploy/starters/*", "deploy/examples/*"]
+reason = "Deployment renderer packs, limits and starters."
+crates = ["kyubi-role-deploy", "kyubi-context"]
+
+[[inputs]]
+paths = ["packaging/helm/*"]
+reason = "Chart packaging and cloud consumers."
+crates = ["kyubi-host"]
+checks = ["package", "cloud"]
+
+[[inputs]]
+paths = ["tools/smoke/*"]
+reason = "Local simulator orchestration and cleanup."
+checks = ["smoke"]
+
+[[inputs]]
+paths = ["tools/stress/*"]
+reason = "Load measurement and independent witness."
+checks = ["stress"]
+
+[[inputs]]
+paths = ["tools/repeat-load.py", "tools/repeat-load.toml", "tools/test_repeat_load.py"]
+reason = "Repeat-load supervisor."
+checks = ["repeat-load"]
+
+[[inputs]]
+paths = ["tools/sbom.py", "tools/tests/test_sbom.py"]
+reason = "Release software bill of materials."
+checks = ["sbom"]
+
+[[inputs]]
+paths = ["tools/brand_images.py", "tools/tests/test_brand_images.py"]
+reason = "Generated brand assets."
+checks = ["brand"]
+
+[[inputs]]
+paths = ["tools/first-slice/*", "tools/screens/*"]
+reason = "Browser design checks and capture tools."
+web = true
+
+[[inputs]]
+paths = ["clippy.toml"]
+reason = "Rust lint configuration consumed by every crate."
+workspace = true
+
+[[inputs]]
+paths = ["tasks/lanes/*-proof/*"]
+reason = "Captured lane proof artifacts are documentation; literal source includes still select their readers."
+documentation = true
+
+[[inputs]]
+paths = ["README.md", "CHANGELOG.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "WANT.md", "rules.md", ".github/copilot-instructions.md", ".gitignore", "tasks/*.md", "docs/*.md", "docs/*.png", "docs/*.jpg", "docs/*.jpeg", "docs/*.svg", ".claude/*.md"]
+reason = "Documentation, coordination and repository housekeeping; no executable-input exemption."
+documentation = true
+
+[[inputs]]
+paths = ["tools/trim_target.py", "tools/trim_build.py", "tools/tests/test_trim_target.py", "tools/build-budget.toml", "tools/smoke/storage.py"]
+reason = "Idle Cargo cache cap, process admission, native leases and preserved cleanup callers."
+checks = ["target-cache"]
+
+[[inputs]]
+paths = ["connectors/*/card.toml"]
+reason = "Connector cards describe installed packages, screen presentation and the groups accepted by mapping."
+crates = ["kyubi-role-screen", "kyubi-output-mapping"]
+checks = ["package", "package-adapters"]
+
+[[inputs]]
+paths = ["context/edge/*"]
+reason = "The mapping library loads edge profiles for collector contracts and front-door previews."
+crates = ["kyubi-output-mapping", "kyubi-front-door", "kyubi-collector"]
+
+[[inputs]]
+paths = ["tools/tests/test_smoke_reporting.py"]
+reason = "Durable count receipts and context/deadband boundaries in the disposable reporting harness."
+checks = ["smoke-reporting"]
+
+[[inputs]]
+paths = [".github/workflows/storage-contract.yml"]
+reason = "Storage workflow builds web assets, exercises receipt/codec/current-state consumers and runs the normal collector CLI."
+crates = ["kyubi-observation-contract", "kyubi-wal", "kyubi-collector", "kyubi-gateway", "kyubi-sql-sink", "kyubi-mqtt", "kyubi-rules-engine", "kyubi-screen-reads", "kyubi-role-screen", "kyubi-role-rules", "kyubi-bin"]
+checks = ["build-tools", "check-accounting", "checkout-bytes", "smoke-reporting"]
+web = true
+
+[[inputs]]
+paths = ["docs/designs/model-languages.html", "docs/designs/model-languages-pilot.html", "docs/designs/model-languages-notes.html"]
+reason = "Languages review designs accompany the web screen; its screenshot proof runs on the UX capture branch."
+web = true

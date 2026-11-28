@@ -27,7 +27,11 @@ pub mod fake;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_ask;
 #[cfg(any(test, feature = "test-support"))]
+mod fake_contracts;
+#[cfg(any(test, feature = "test-support"))]
 mod fake_data;
+#[cfg(any(test, feature = "test-support"))]
+mod fake_language;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_links;
 #[cfg(any(test, feature = "test-support"))]
@@ -36,6 +40,8 @@ mod fake_packages;
 mod fake_plant;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_plc;
+#[cfg(any(test, feature = "test-support"))]
+mod fake_source_contracts;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_tags;
 
