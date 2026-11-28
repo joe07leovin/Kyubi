@@ -313,6 +313,7 @@ mod tests {
                     frame: None,
                     position: None,
                     relation: None,
+                    name: None,
                     kind: "machine".into(),
                     subject: (*s).into(),
                     value: String::new(),

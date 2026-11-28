@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 kyubi-context.workspace = true
+# Where things sit and how ties run: the drawing engine decides, the packs only render.
+kyubi-drawing.workspace = true
 kyubi-strict.workspace = true
 kyubi-core.workspace = true
 kyubi-fs.workspace = true

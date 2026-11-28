@@ -133,6 +133,18 @@ fn branched_drawing_retains_the_return_and_instrument_attachment() {
     };
     assert_eq!(words("connection"), [Some("Connection")].into());
     assert_eq!(words("association"), [Some("is located in")].into());
+    // An item's own name beside its tag is kept on the statement of what it is.
+    let receiver = findings
+        .iter()
+        .find(|f| f.subject == "T-12" && f.value == "Tank")
+        .unwrap();
+    assert_eq!(receiver.name.as_deref(), Some("Receiver tank"));
+    assert!(
+        findings
+            .iter()
+            .filter(|f| f.subject != "T-12")
+            .all(|f| f.name.is_none())
+    );
     assert!(
         findings
             .iter()
@@ -563,6 +575,7 @@ fn evidence_record(version: &str, n: u32) -> DocumentRecord {
             frame: None,
             position: None,
             relation: None,
+            name: None,
             kind: "tag".into(),
             subject: format!("EXAMPLE_V{n}"),
             value: "INT".into(),

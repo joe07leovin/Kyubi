@@ -2936,6 +2936,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-drawing"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "kyubi-engine"
 version = "0.1.0"
 dependencies = [
@@ -3121,6 +3130,7 @@ dependencies = [
  "kyubi-context",
  "kyubi-core",
  "kyubi-documents",
+ "kyubi-drawing",
  "kyubi-fs",
  "kyubi-strict",
  "kyubi-templates",
@@ -3883,6 +3893,7 @@ dependencies = [
  "kyubi-credentials",
  "kyubi-data-sql",
  "kyubi-documents",
+ "kyubi-drawing",
  "kyubi-engine-api",
  "kyubi-front-door",
  "kyubi-fs",

@@ -141,6 +141,7 @@ describe('the engine contract', () => {
       'look:sources': ok(contract.sources),
       'look:documents': ok(contract.documents),
       'look:document_file': ok(contract.document_file),
+      'look:document_drawing': ok(contract.document_drawing),
       'look:machine_kind_proposals': ok(contract.machine_kind_proposals),
       'look:readings': ok(contract.readings),
       'look:plant': ok(contract.plant), 'look:machines': ok(contract.machines),
@@ -170,6 +171,9 @@ describe('the engine contract', () => {
     expect(program.findings[0]?.copies).toEqual(['alarmFQ1Bkp']);
     expect(program.machines[0]?.machine?.label).toBe('DRV-A1');
     expect([program.total, program.folded, program.next]).toEqual([5_012, 2_506, 50]);
+    const drawn = await client.documentDrawing('ab'.repeat(32));
+    expect(drawn.ties[0]?.points).toEqual([[96, 64], [240, 64]]);
+    expect(drawn.nodes[0]?.kind).toBe('tank');
     const kinds = await client.machineKindProposals(1);
     expect(kinds.items[0]?.best?.kind).toBe('pump');
     expect(kinds.items[1]?.would_decide).toBe(contract.machine_kind_proposals.items[1]?.would_decide);
