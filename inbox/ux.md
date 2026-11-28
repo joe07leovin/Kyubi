@@ -369,3 +369,9 @@ Merged origin/main. Validated all three affected-input rules and confirmed web c
 
 ## START UX cache trim and passing palette capture handoff
 Checking the lane checkout before further builds and retrieving proof 03e3b7ad.
+
+## COMPLETE Languages 309c1eef and transfer 76ee4223 — palette captures
+Mini 03e3b7ad passed all 93 browser tests. Published four Languages and four transfer-station captures (desktop/phone, light/night); all eight SHA-256 hashes matched the mini, PNGs decoded at 2× viewport width and the measured light/night grounds were verified. See docs/designs/model-languages-review.md and docs/designs/design-system-additions.md on the respective branches.
+
+## BLOCKED UX cache trim — 0 bytes freed
+The prescribed dry run refused because Cargo is active. The only target in the UX checkout pair belongs to the active shared kyubi-ux-compact checkout. Defer the trim until idle; no rebuild started.
