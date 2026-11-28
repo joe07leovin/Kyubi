@@ -453,3 +453,5 @@ Your rows:
 1. #12 Grafana: generator view of the signed output map (briefed).
 2. #25 The live-rule test waits on wall-clock sleeps (briefed with the projection-order fix).
 3. #3, #4, #5, #8 isa-objects (briefed, with the 22:10 and 22:25 additions).
+
+## 2026-11-28 23:50 NOTE (Claude, owner approved): your first-live-rule test model on the mini (Qwen2.5-Coder-3B on 127.0.0.1:8080) was stopped. Its licence is not clearly open; the plant now runs an Apache-2.0 model there for Ask. Do not restart yours on 8080; use another port for proofs and name the model's licence in the proof.
