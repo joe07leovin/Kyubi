@@ -853,6 +853,11 @@ fn perspective_stages_each_kind_with_its_instances_and_live_read_only_members() 
         .replace("id = \"ONT-001\"", "id = \"local-model\"")
         .replace("representations/ont-001", "artwork");
     std::fs::write(other.path().join("local.toml"), dict).unwrap();
+    let language = std::fs::read_to_string(dictionary.join("languages/en.toml"))
+        .unwrap()
+        .replace("dictionary = \"ONT-001\"", "dictionary = \"local-model\"");
+    std::fs::create_dir(other.path().join("languages")).unwrap();
+    std::fs::write(other.path().join("languages/en.toml"), language).unwrap();
     let mut local = views.clone();
     local.representation_folder = select(other.path(), "local-model");
     let artwork = other.path().join("artwork");

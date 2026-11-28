@@ -1,5 +1,6 @@
 """Run with the pinned build-only dependencies in requirements.txt."""
 import hashlib
+import json
 import subprocess
 import tomllib
 import unittest
@@ -55,6 +56,24 @@ class ImportTests(unittest.TestCase):
         imp.check_registry_history([original], [retired])
         with self.assertRaisesRegex(ValueError, "changed retirement"):
             imp.check_registry_history([retired], [{**retired, "retired": []}])
+
+    def test_base_language_preserves_every_label_synonym_and_source(self):
+        seed = json.loads((imp.ROOT / imp.SEED).read_bytes())
+        tag = imp.POLICY["base_language"]
+        language = tomllib.loads((imp.ROOT / f"context/dictionary/languages/{tag}.toml").read_text(encoding="utf8"))
+        self.assertEqual((language["language"], language["dictionary"]), (tag, seed["id"]))
+        for group in ("equipment_classes", "signal_properties", "units"):
+            entries = {row["id"]: row for row in language[group]}
+            self.assertEqual(len(entries), len(language[group]))
+            self.assertEqual(set(entries), {row["id"] for row in seed[group]})
+            for row in seed[group]:
+                entry = entries[row["id"]]
+                self.assertEqual(entry.get("synonyms", []), row.get("synonyms", []))
+                self.assertEqual(entry["provenance"], row["provenance"])
+                if group == "units":
+                    self.assertEqual(entry["display"], row["display"])
+                else:
+                    self.assertEqual(entry["label"], row["name"])
 
     def test_regeneration_matches_both_shipped_files_twice(self):
         first = imp.outputs()
