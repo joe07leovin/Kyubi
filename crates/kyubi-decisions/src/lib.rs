@@ -119,11 +119,14 @@ struct Data {
     proposals: BTreeMap<String, KindData>,
 }
 
+/// One kind of proposal: the answers it takes and what each of its reasons does.
+type Kind = (BTreeSet<AnswerKind>, BTreeMap<String, BTreeSet<Effect>>);
+
 /// The reasons data, checked: what each kind of proposal takes.
 #[derive(Debug, Clone)]
 pub struct Reasons {
     limits: Limits,
-    kinds: BTreeMap<String, (BTreeSet<AnswerKind>, BTreeMap<String, BTreeSet<Effect>>)>,
+    kinds: BTreeMap<String, Kind>,
 }
 
 impl Reasons {
