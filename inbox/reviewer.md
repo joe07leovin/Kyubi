@@ -659,3 +659,8 @@ Adapters reports that pinned async-opcua 0.19.0 dispatches Write internally and 
 Mini exited 1 on two inherited N06 fixture panics. All 73 browser checks passed.
 ## COMPLETE review — merge refused
 Recorded the failing assertion in fs-split outbox and verified its origin at 10035f31. Await audit repair 7e19039a and retest.
+
+## START review 7e19039a and 59ed901b
+Both exact heads passed train 20261128-015819-a, 90 crates. Confirmed both previously failing N06 fixture cases and all four Languages layout cases passed. Reviewed the fixture construction, term read and detail binding; no package manifest changes.
+## COMPLETE review
+Merged N06 fixture repair as d84e5d01 and Languages term-detail binding as f2abf846. The screen includes lookup 171e75f5 by ancestry. Its standalone receipt remains failed, but the combined run exercised the lookup with the fixture repair. Removed integrated queue tips.

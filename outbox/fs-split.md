@@ -227,3 +227,6 @@ Bounded pages (the table is about 290 rows per language today, design for 100,00
 
 ## NEXT main-work/languages-operations 171e75f5 — main fixture fault
 Mini exit=1. First failing test: front_door::tests::cancelling_while_the_audit_seal_is_pending_releases_the_job_place. Panic at crates/kyubi-role-screen/src/front_door_tests.rs:5372:29: the disposable ports must have one strong owner. The refused_or_closed_audit_seals test hit the same panic. Blame traces the assertion to main's N06 commit 10035f31. Audit has already queued repair 7e19039a. Once the repair lands, integrate main and refile the exact wording lookup for a fresh mini result.
+
+## RESULT wording lookup 171e75f5 reached main
+The exact Languages screen head 59ed901b includes the lookup and passed together with N06 repair 7e19039a. Both landed at f2abf846. The earlier fixture blocker is cleared; continue the paged terms work from current main.
