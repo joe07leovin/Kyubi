@@ -503,3 +503,6 @@ The mini recorded exit 0 for 739c86f9 with two other branches in train-20261127-
 
 ## COMPLETE main-work/language-packs 381dfcad (base-language loader)
 Queued on the mini after merging origin/main. The shipped core dictionary reads all English synonyms from the declared language file. Standalone older dictionaries and projected site dictionaries still resolve inline aliases. Windows formatting, Clippy, kyubi-context library and integration tests, CLI and generator fixtures, and architecture tests passed before the final main merge. Eleven importer checks and four sector-pack checks passed. Language selection, proposal review and glossary workflows remain open.
+
+## START main-work/language-packs (exact term and evidence read)
+Expose one read of wording by exact language tag and permanent concept ID. Use the selected dictionary for base wording and proposal evidence; keep generated translations inactive. Wire the engine response through the same real and fake contract.
