@@ -200,3 +200,6 @@ Post-merge Windows checks finished on 610775f7: the document test target and all
 
 ## 2026-11-28 00:39 START adapters/opcua-server
 Taking task 1 after drawing-reader merged as cc523382. No prior inbox claim. Checking the pinned library's server API and the model information delivered by the approved output map.
+
+## 2026-11-28 00:43 QUESTION adapters/opcua-server licence entries
+The pinned unmodified async-opcua 0.19.0 exposes the server feature. It enables async-opcua-server and async-opcua-core-namespace, both MPL-2.0 from the same upstream. The dated exception in .github/checks.toml and deny.toml explicitly names only the current seven crates. Please confirm adding these two named crates to that dated exception. The local outbound schema now covers all 14 current central parts; engineering range is absent from the central schema and still needs a model-to-output path. No package, listener, load measurement or mini proof claimed.
