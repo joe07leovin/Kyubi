@@ -590,3 +590,7 @@ The combined mini run included wording head cfbf1ee7. Its web check failed in La
 
 ## COMPLETE main-work/languages-operations b46c4528 (pagination fixture, queued on the mini)
 Merged main f4f5ae84. The empty page now inherits the same contract revision as the populated page. The browser test still checks the empty state, cursor request, and filter reset. Typechecking passed. The failed 4023c833 result was a three-branch run; exact verification of the repaired branch is pending.
+
+## START main-work/languages-operations (link wording compatibility)
+AFFECTED RUN FAILED: base origin/main, 130 crates, head 338302d3
+Confirmed the standalone compiler failure on the merged branch. The typed wording constructor and three test fixtures lacked the new reverse wording field. Including the reverse label in signed typed link changes and preserving it in the browser decoder. Other concept types carry no reverse label.
