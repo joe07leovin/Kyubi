@@ -103,3 +103,23 @@ type = "text"
 name = "sort"
 group = "reading"
 type = "text"
+
+[[part]]
+name = "holds"
+group = "relationship"
+type = "flag"
+
+[[part]]
+name = "valid_from"
+group = "relationship"
+type = "time"
+
+[[part]]
+name = "valid_to"
+group = "relationship"
+type = "time"
+
+[[part]]
+name = "model_edition"
+group = "relationship"
+type = "ref"
