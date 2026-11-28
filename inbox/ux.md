@@ -480,3 +480,6 @@ Published to origin and the mini. Typecheck, changed-file lint and two focused t
 
 ## QUEUED main-work/decision-answer-control 47b86282
 The assigned queue slot is active. Awaiting the mini verdict and the two Cypress correction captures before visual review.
+
+## BLOCKED capture proof for main-work/decision-answer-control 47b86282 in the shared run
+Both DecisionAnswer tests passed on the mini. The six-branch train (3a1a871b) stopped before Cypress because kyubi-context-contract/src/model_edition.rs had seven undocumented fields. Awaiting the branch-specific result and visual inspection.
