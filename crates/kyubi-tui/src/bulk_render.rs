@@ -115,7 +115,8 @@ pub(crate) fn render_form(
             } else {
                 t.surface()
             })
-            .bottom_margin(u16::from(chunks[1].height >= 12))
+            // The spacer is part of the row so selection covers it on every backend.
+            .height(1 + u16::from(chunks[1].height >= 12))
         })
         .collect::<Vec<_>>();
     frame.render_widget(

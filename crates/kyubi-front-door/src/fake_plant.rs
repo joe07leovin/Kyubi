@@ -4,6 +4,7 @@
 //! confirm-look-alikes really change. Fixture words only; no real engine, file or device.
 use kyubi_engine_api::*;
 use sha2::{Digest as _, Sha256};
+use std::collections::BTreeSet;
 use std::{
     collections::BTreeMap,
     num::{NonZeroU64, NonZeroUsize},
@@ -94,6 +95,16 @@ struct State {
     documents: BTreeMap<String, (bool, String)>,
     /// Reviewed document decisions: key → (caller, version, confirmed, view digest).
     document_reviews: BTreeMap<[u8; 32], (Caller, String, bool, Digest)>,
+    /// Kinds a person set, by machine id (EXAMPLE).
+    kinds: BTreeMap<String, String>,
+    /// Machines whose proposed kind a person declined.
+    kinds_declined: BTreeSet<String>,
+    /// Declines waiting to be applied: who, the machine, the proposals' digest.
+    kind_reviews: BTreeMap<[u8; 32], (Caller, String, Digest)>,
+    /// Site rules proposed from kinds, decided: letter code → confirmed.
+    kind_rules: BTreeMap<String, bool>,
+    /// Rule decisions waiting to be applied: who, the code, confirmed, the proposals' digest.
+    kind_rule_reviews: BTreeMap<[u8; 32], (Caller, String, bool, Digest)>,
     /// The simulated writes: what waits, what ended; changed by the writes port.
     writes: WritesView,
     write_reviews: BTreeMap<[u8; 32], (Caller, WriteChangeRequest)>,
@@ -402,6 +413,11 @@ impl Plant {
                 next_job: 1,
                 documents: BTreeMap::new(),
                 document_reviews: BTreeMap::new(),
+                kinds: BTreeMap::new(),
+                kinds_declined: BTreeSet::new(),
+                kind_reviews: BTreeMap::new(),
+                kind_rules: BTreeMap::new(),
+                kind_rule_reviews: BTreeMap::new(),
                 learning: Self::learning(settings.at_ms),
                 learning_reviews: BTreeMap::new(),
                 writes: Self::writes(settings.at_ms),
@@ -636,6 +652,15 @@ impl Plant {
         let state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let at = self.settings.at_ms;
         match query {
+            LookQuery::LanguagePacks {} => {
+                Ok(LookReply::LanguagePacks(crate::fake_language::packs()?))
+            }
+            LookQuery::LanguageTerms(query) => {
+                Ok(LookReply::LanguageTerms(crate::fake_language::page(query)?))
+            }
+            LookQuery::LanguageTerm { language, id } => Ok(LookReply::LanguageTerm(
+                crate::fake_language::exact(language, *id)?,
+            )),
             LookQuery::OutputContracts {} => {
                 crate::fake_contracts::edited(&state.contracts).map(LookReply::OutputContracts)
             }
@@ -1054,19 +1079,32 @@ impl Plant {
                     ],
                     broader: Vec::new(),
                     evidenced_kinds: Vec::new(),
-                    kinds: vec!["press".into(), "pump".into(), "tank".into()],
+                    kinds: state
+                        .kinds
+                        .values()
+                        .cloned()
+                        .chain(["press", "pump", "tank"].map(String::from))
+                        .collect::<BTreeSet<_>>()
+                        .into_iter()
+                        .collect(),
                     outputs: vec![ModelOutputView {
                         id: "simulated-output".into(),
                         table: Some("plant".into()),
                         layout: "context".into(),
                         register: Some("plant_point_register".into()),
-                        kind_views: ["press", "pump", "tank"]
+                        // A view per kind a person set: what a SQL output on the model keeps.
+                        kind_views: state
+                            .kinds
+                            .values()
+                            .collect::<BTreeSet<_>>()
                             .into_iter()
-                            .map(|k| (k.to_owned(), format!("plant_kind_{k}")))
+                            .map(|k| (k.clone(), format!("plant_kind_{}", k.replace(' ', "_"))))
                             .collect(),
                     }],
                 };
                 state.links.fill(machine.as_str(), &mut view)?;
+                // Its kind is the one a person set (EXAMPLE: none until then).
+                view.machine.class = state.kinds.get(machine.as_str()).cloned();
                 Ok(LookReply::Relationships(Box::new(view)))
             }
             LookQuery::KindProposals {} => Err(Error::Unsupported),
@@ -1228,6 +1266,15 @@ impl Plant {
             LookQuery::Flows {} => Ok(LookReply::Flows(self.flows())),
             LookQuery::Learning {} => Ok(LookReply::Learning(state.learning.clone())),
             LookQuery::Writes {} => Ok(LookReply::Writes(state.writes.clone())),
+            LookQuery::MachineKindProposals { limit } => {
+                Ok(LookReply::MachineKindProposals(crate::fake_kinds::view(
+                    &state.kinds,
+                    &state.kinds_declined,
+                    &state.kind_rules,
+                    Self::view(&state),
+                    limit.get(),
+                )?))
+            }
             LookQuery::DocumentFile {
                 version,
                 search,
@@ -2236,6 +2283,25 @@ impl Plant {
                 }
                 Ok(all)
             }
+            MappingEdit::SetKind {
+                machine,
+                kind,
+                evidence: how,
+            } => {
+                evidence(how, None)?;
+                if !crate::fake_kinds::KINDS.contains(&kind.as_str()) {
+                    return Err(Reason::KindUnknown.into());
+                }
+                // Every tag of the machine gets the kind, confirmed, as the engine does.
+                let node =
+                    crate::fake_links::plant_node(machine.as_str()).ok_or(Error::NotFound)?;
+                Ok((0..state.tags.len())
+                    .filter(|i| {
+                        let tag = &state.tags[*i];
+                        tag.rejected.is_none() && of_machine(&node.label, tag)
+                    })
+                    .collect())
+            }
             MappingEdit::ConfirmSure {
                 machine,
                 evidence: kind,
@@ -2324,6 +2390,82 @@ impl Plant {
         if let Some((version, confirmed)) = change.document_decision() {
             return self.review_document(caller, change, version, confirmed);
         }
+        if let Some((code, confirmed)) = change.kind_rule_decision() {
+            let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+            if change.edit.is_some() {
+                return Err(Error::InvalidRequest);
+            }
+            if change.candidate.digest
+                != crate::fake_kinds::digest(&state.kinds, &state.kinds_declined, &state.kind_rules)
+            {
+                return Err(Error::Conflict);
+            }
+            if !crate::fake_kinds::rules(&state.kinds, &state.kind_rules)
+                .iter()
+                .any(|r| r.contains == code)
+            {
+                return Err(Error::NotFound);
+            }
+            let mut hasher = Sha256::new();
+            hasher.update(code.as_bytes());
+            hasher.update((state.kind_rule_reviews.len() as u64).to_be_bytes());
+            hasher.update(serde_json::to_vec(caller).map_err(|_| Error::InvalidRequest)?);
+            let key: [u8; 32] = hasher.finalize().into();
+            let digest = change.candidate.digest;
+            state
+                .kind_rule_reviews
+                .insert(key, (caller.clone(), code, confirmed, digest));
+            return Ok(ReviewResult::Ready(Review {
+                digest: Digest(kyubi_core::Hash32::from_bytes(key)),
+                expires_at_ms: self.settings.at_ms.saturating_add(
+                    i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
+                ),
+                approval_required: false,
+                command_id: None,
+            }));
+        }
+        if let Some(machine) = change.kind_decline() {
+            let mut state = self.state.lock().map_err(|_| Error::Unavailable)?;
+            if change.edit.is_some() {
+                return Err(Error::InvalidRequest);
+            }
+            if change.candidate.digest
+                != crate::fake_kinds::digest(&state.kinds, &state.kinds_declined, &state.kind_rules)
+            {
+                return Err(Error::Conflict);
+            }
+            let waiting = crate::fake_kinds::view(
+                &state.kinds,
+                &state.kinds_declined,
+                &state.kind_rules,
+                Self::view(&state),
+                usize::MAX,
+            )?;
+            if !waiting
+                .items
+                .iter()
+                .any(|p| p.machine.id == machine && p.best.is_some())
+            {
+                return Err(Error::NotFound);
+            }
+            let mut hasher = Sha256::new();
+            hasher.update(machine.as_str().as_bytes());
+            hasher.update((state.kind_reviews.len() as u64).to_be_bytes());
+            hasher.update(serde_json::to_vec(caller).map_err(|_| Error::InvalidRequest)?);
+            let key: [u8; 32] = hasher.finalize().into();
+            let digest = change.candidate.digest;
+            state
+                .kind_reviews
+                .insert(key, (caller.clone(), machine.as_str().to_owned(), digest));
+            return Ok(ReviewResult::Ready(Review {
+                digest: Digest(kyubi_core::Hash32::from_bytes(key)),
+                expires_at_ms: self.settings.at_ms.saturating_add(
+                    i64::try_from(self.settings.review_ms.get()).unwrap_or(i64::MAX),
+                ),
+                approval_required: false,
+                command_id: None,
+            }));
+        }
         let edit = change.edit.as_ref().ok_or(Error::Unsupported)?;
         if change.resource != ContextResource::Mapping || change.candidate.id.as_str() != "mapping"
         {
@@ -2370,6 +2512,52 @@ impl Plant {
             state.jobs.insert(id.clone(), (caller.clone(), progress));
             return Ok(JobHandle { id });
         }
+        if let Some((owner, code, confirmed, digest)) = state.kind_rule_reviews.get(&key).cloned() {
+            if &owner != caller || !reviewed.approvals.is_empty() {
+                return Err(Error::UnknownReview);
+            }
+            state.kind_rule_reviews.remove(&key);
+            let progress = if crate::fake_kinds::digest(
+                &state.kinds,
+                &state.kinds_declined,
+                &state.kind_rules,
+            ) == digest
+            {
+                state.kind_rules.insert(code, confirmed);
+                Progress::Complete { result: None }
+            } else {
+                Progress::Failed {
+                    error: Error::Conflict,
+                }
+            };
+            let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+            state.next_job += 1;
+            state.jobs.insert(id.clone(), (caller.clone(), progress));
+            return Ok(JobHandle { id });
+        }
+        if let Some((owner, machine, digest)) = state.kind_reviews.get(&key).cloned() {
+            if &owner != caller || !reviewed.approvals.is_empty() {
+                return Err(Error::UnknownReview);
+            }
+            state.kind_reviews.remove(&key);
+            let progress = if crate::fake_kinds::digest(
+                &state.kinds,
+                &state.kinds_declined,
+                &state.kind_rules,
+            ) == digest
+            {
+                state.kinds_declined.insert(machine);
+                Progress::Complete { result: None }
+            } else {
+                Progress::Failed {
+                    error: Error::Conflict,
+                }
+            };
+            let id = Name::new(format!("simulated-change-{}", state.next_job))?;
+            state.next_job += 1;
+            state.jobs.insert(id.clone(), (caller.clone(), progress));
+            return Ok(JobHandle { id });
+        }
         if let Some((owner, version, confirmed, view)) = state.document_reviews.get(&key).cloned() {
             if &owner != caller || !reviewed.approvals.is_empty() {
                 return Err(Error::UnknownReview);
@@ -2409,6 +2597,11 @@ impl Plant {
                 } else {
                     state.placed.insert(key, place);
                 }
+            }
+            if let MappingEdit::SetKind { machine, kind, .. } = &edit {
+                state
+                    .kinds
+                    .insert(machine.as_str().to_owned(), kind.clone());
             }
             if let MappingEdit::Correct { cells, .. } = &edit
                 && let Some(&at) = touched.first()

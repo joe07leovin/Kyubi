@@ -210,6 +210,62 @@ Limits: not a complete literal audit or platform/load certification. Default bud
   consumers), existing target reused, two jobs, incremental off. Clippy finished in 4m 00s.
 - No Rust runtime tests ran locally. Fresh affected/runtime proof remains queued on the mini.
 
+## N18 Result — BUILT; refreshed scoped proof below, mini gate pending
+
+- Cause: `kyubi-sql-sink/src/lib.rs::Database` mixed raw SQL and transaction operations.
+  Required transaction operations returned default `Protocol`, and rollback inherited a
+  no-op; raw drivers therefore compiled as row transactions without implementing them.
+  No broken transaction in the existing production profiles is claimed.
+- Change: required prepare/begin/put/commit/rollback remain on the existing `Database`
+  coordinator port. Raw SQL moves to `Driver`; optional binding is an explicit
+  `Parameters` port with both operations required, replacing the `binds` boolean.
+  `Planned` retains the one existing transaction coordinator; all four native driver
+  consumers and catalog/site-mapping readers use the appropriate port. No dependency,
+  SQL/layout format, timing/size setting, WAL, audit or approval change.
+- Reviewed construction: both `new` and `with_layout` refuse a bound profile without a
+  parameter port before SQL is sent. SQL setup requires a reviewed profile (every shipped
+  SQL destination has one); unprofiled raw `Connect::connect` callers remain available,
+  but a raw driver is no longer cast directly into a delivery transaction.
+- New regression proof: two compile-fail documentation examples cover an empty transaction
+  and missing rollback; both examples compiled on the old interface (execution comparison
+  pending). `reviewed_composition_refuses_missing_parameters_before_any_statement` covers
+  the old `with_layout` acceptance hole. Positive compile-time checks pin the real
+  PostgreSQL/MySQL transports and their profile-backed transaction types; their existing
+  installed-process conformance/replay/outage/hostile suites remain unchanged and queued.
+- Load/security/failure: capability dispatch tests exercise a bounded 256-row fixture in
+  order, exact types/hostile text, absent parameter support with zero raw SQL calls, and
+  transport failures without false sent entries. Existing coordinator tests still cover
+  put failure, permanent refusal and ambiguous commit with rollback and no acknowledgement.
+  This is not a plant throughput qualification; no queues or retained state are added.
+- Tutorial: `docs/tutorials/database-capabilities.md`. Developer contract change only;
+  no new operator workflow. Windows/Linux/macOS source is common, with no platform branch.
+- Verification here: pinned editor rustfmt and `git diff --check` only. Per the current
+  coordination protocol, no laptop Cargo/test execution and no direct mini SSH run.
+  Affected gate, two real-consumer simulator runs, doctests and executable fail-before/
+  pass-after evidence are queued on the mini, not yet verified. Not marked BUILT.
+
+
+## N18 mini repair — current-main integration and typed pairs
+
+- Integrated `origin/main` at `23f2d429`; the PostgreSQL append conflict keeps both the
+  parameter/transaction-port check and main's rules-evidence routing check.
+- Replaced constant-sized `chunks_exact` iteration with typed array chunks and asserted that
+  the remainder is empty. All original sequence, type, hostile-value and failure assertions
+  remain; the pair completeness assertion is stronger, never widened to make a check pass.
+- Local fmt passed for the exact ten-crate affected closure. Scoped all-target Clippy uses
+  the same existing target and two jobs; runtime Rust tests remain on the mini only.
+- N14 and N17 occupy the two allowed mini slots. This existing red repair is prepared locally;
+  it must not be called mini-green or submitted as a third queued branch.
+
+- The local consumer check exposed a newly merged rules milestone fixture inheriting the old
+  failing prepare default. Its existing table creation now belongs to its explicit prepare
+  implementation; the same test prepares again after reopening and retains exact row/count/
+  replay assertions, proving idempotent preparation preserves evidence. No no-op stub added.
+
+- Local preflight PASS after that concrete integration fix: pinned fmt plus all-target Clippy
+  with `-D warnings` for the ten-crate affected closure; repaired run finished in 17.75s.
+  The initial run correctly failed at the missing required prepare; nothing was skipped.
+
 ## Result — N14 (candidate; mini gate queued)
 Cause: `crates/kyubi-host/src/update/fetch.rs` had only byte caps; an idle or drip-feeding source could wait indefinitely, and synchronous file work blocked the async timer path.
 Changed: captured connect/idle/total policy plus buffer/queue bounds in the owned update.toml; no timer resets across files/progress; only new fetch settings inherit owned defaults for old installed files.
@@ -237,6 +293,9 @@ Limits: native focused execution is macOS; other platforms are covered by portab
   `cargo clippy --locked --all-targets -p kyubi-host -p kyubi-connectors -- -D warnings`
   finished successfully (5m 16s), pinned toolchain, existing target, two jobs, incremental off.
   Runtime settings and architecture tests remain queued on the mini; no Rust tests ran locally.
+
+### N18 held candidate refresh — current main e922d460
+Merged current main. The sole conflict appends lane Results, resolved by retaining both histories; all SQL capability, ordering/type/failure, transaction/rollback, direct-consumer and conformance assertions remain. Required operations still have no unsupported/no-op defaults; parameter transport remains an explicit optional port, and the existing shared coordinator is reused. Local pinned fmt and all-target Clippy -D warnings PASS for the ten-crate union of changed crates/direct consumers (1m44s), existing target, two jobs, incremental off. No local runtime/full affected gate. Fresh mini runtime/platform proof remains pending. Held outside the two-slot queue, not COMPLETE.
 
 ### N19 held candidate refresh — current main ee794ff5
 Merged current main. Kept main's essential/advanced grouping, field-specific refused-connection notices and reconnect label together with declared-list Save/Test/Reconnect refusal. Both the localized-list operator test and main's essentials regression are retained independently. No new layout, CSS token, library, operating limit or protocol/name switch. Local PASS: pinned fmt and all-target Clippy -D warnings for adapter-contract, engine-api and front-door (1m36s), web typecheck, configured lint, focused Vitest (3 files, 45/45). Existing target and locked node_modules reused. Fresh mini runtime/platform/browser evidence remains pending. Held outside the two-slot queue, not COMPLETE.
@@ -307,6 +366,43 @@ Tutorial: docs/tutorials/document-search-budgets.md; normal engine Look, actual 
 Safety/load: constant configured concurrent search slots, question bytes refused before embedding, requested result bounds before dispatch, bounded retained candidates across index sizes, slot recovery after worker completion. Search remains a linear configured-index scan; direct pure-library callers still choose their execution context.
 Gate: local logs target/n12-light-local.log, n12-runtime-local.log and n12-blank-after.log; exit0, minimum free16.312GiB versus configured5GiB. Cache dry-run removed0; no cleanup/new target/full-workspace/ignored gate or user data touched. Fresh affected/platform proof queued on mini, not claimed green.
 
+## N18 current-main repair — runtime blocked by storage (2026-11-27)
+Integrated main 3efc4e58 once. Preserved required prepare/begin/put/commit/rollback, main's mapping/preview/arrived paths and both task histories. Catalog inspection is an optional row-session operation implemented by Planned over the existing Driver; no raw SQL methods are restored on the transaction port.
+Updated main's new Rows fixture to the explicit Driver/Parameters capabilities and naming-walk query helpers to Driver. Added a transaction-port catalog inspection regression including read-only and hostile-name refusal. No assertions, limits, data format or dependency rules were relaxed.
+Diagnosed preflight: initial47 errors came from two new naming-walk helpers still bounded by the old combined Database; corrected those raw-driver bounds. Pinned six-crate fmt and all-target Clippy then PASS (122.2s, minimum5.883GiB; target/n18-light-resume.log).
+Runtime attempt: one scoped six-crate own-target command was stopped during compilation by the unchanged configured5GiB floor at4.980GiB (exit75, target/n18-runtime-local.log). No test target results were produced; do not count the build as a pass. Doc compile-fail controls, new catalog test, own suites and architecture remain pending. Prepared source-extracted old/new interface controls in target/n18-interface-controls.py have not run.
+No cleanup, deletion, extra checkout/target, user data or WAL change. Local WIP only, not queued or COMPLETE; resume the interrupted scoped proof after space is available, without repeating passed format/Clippy. Prior candidate evidence remains historical, not current-head runtime proof.
+
+## N18 resource recheck and partial runtime proof — 2026-11-27
+The other Cargo build finished, idle-cache dry-run passed without eviction, and5.938GiB free exceeded the unchanged5GiB floor. Resumed only pending runtime work in the same target; passed fmt/Clippy were not repeated.
+Six-package test compilation completed (4m51s); role-rules60, SQL library40 and its integration targets passed: 124 tests total,0 failures/ignored. This includes the new transaction-port catalog regression, capability checks and the existing10,000-row replay/readback/refusal case. Exact completed binaries/summaries saved in target/n18-completed-targets.json; log target/n18-runtime-resume.log.
+At the start of MySQL's12-case installed conformance target, free space fell to4.990GiB and the guard stopped its owned tree (exit75). No MySQL conformance success is claimed. Remaining native conformance targets, SQL documentation/source-extracted interface controls and architecture have not completed; N18 stays local, unpushed and unqueued.
+No cleanup, deletion or limit change. On a meaningful resource recovery, preserve the six-package feature union/artifact inventory and execute only interrupted/unrun targets; do not repeat the124 successful cases or preflight. The source checkpoint remains ff2a2898; this append changes evidence only.
+
+## N18 qualified local proof — 2026-11-27
+Source: ff2a2898, unchanged through local evidence checkpoints; integrated main3efc4e58 once and retained newer catalog/preview/readback/mapping behavior. Required transaction operations and explicit parameter capability remain separate; no new dependency, setting, format or vendor switch.
+Preflight: six-crate fmt and all-target Clippy -D warnings PASS122.2s after diagnosed raw-driver naming-walk bounds. These passed checks were not repeated after resource recovery.
+Runtime:176 distinct tests PASS (role/SQL124 plus remaining native52),0 failed;6 pre-existing real-server cases stayed ignored. All four production native consumers passed their installed simulator contract/replay/hostile/lost-confirmation paths. The10,000-row independent readback case and the new catalog-port regression passed.
+Compile proof: both documentation examples PASS; source-extracted actual old Database admits empty/missing-rollback implementations (exit0), current trait rejects both with E0046. No whole-old-crate build claimed. Architecture PASS59/59. Logs target/n18-runtime-resume.log and n18-remaining-local.log; control stderr/progress retained.
+Resource handling: prior runtime stops at the unchanged5GiB floor remain recorded. Owner then authorized cleanup: guarded idle trim removed8290964784 logical bytes of old audit deps entries, free12.283GiB,15 unfinished harnesses restored byte-identically. Retained binaries ran only unfinished targets;124 successes were not replayed. Final remaining run2394.2s, minimum8.962GiB, no full-workspace or explicitly ignored run.
+Fixture note: existing Python simulator wait_closed emits reset-on-close tracebacks during injected transport-loss scenarios; assertions and process exits passed. No callback suppression, test assertion, budget or protocol behavior was changed to hide them.
+Tutorial: docs/tutorials/database-capabilities.md; normal installed driver paths were exercised against disposable simulators. No operator layout change. Windows proof is local; current-head affected/macOS gate is queued after push, Linux/live database/hardware proof is not claimed.
+Next: newest Storage review fix (near-limit incompressible raw fallback), then N06 cancellation. Do not re-merge unrelated moves of main or rerun passed local gates without an actual new failure/conflict.
+
+## N18 qualified main integration (2026-11-28)
+Status: BUILT; pushed/refiled for the mini's current combined affected/platform proof, not reviewer DONE.
+Source: qualified Rust tree46043908; merged origin/mainf8cbeaa9 into00bcdaa6. This final metadata amendment changes no Rust/config/profile bytes from that tested tree.
+Merge: both task-history append conflicts retain N18 and main's N19/N06 records. N18's result stays with its own records, avoiding another competing N06 EOF append. No Rust conflict or manual Rust edit.
+Integration delta: three SQL paths gain main's folded-record validation, fail-closed history selection and regression, plus the row's new test field (116 insertions/2 deletions). Database/Driver/Parameters bodies remain byte-identical to00bcdaa6.
+Windows preflight: six-root fmt --check PASS; six-root all-target Clippy -D warnings PASS3m48s. Existing formatting proof was not replayed; all required native/role implementations compile in the new composition.
+Current runtime: SQL all-targets65/65 PASS,0 failed/ignored, including the new fold receipt/evidence/no-history/replay/refusal case and10,000-row delivery/catalog recovery case (199.94s). Both compile-fail documentation examples PASS; architecture59/59 PASS47.16s.
+Scope: the unchanged native/role runtime112 cases are historical from the prior176-test qualification, not falsely labelled current-composition runs. Only the integrated SQL behaviour was retested; the full current dependent closure remains mini-owned.
+Gate: target/n18-integration-local.log/.exit and stage receipts, exit0,867.1s, minimum free7.406GiB against unchanged5GiB floor. No failed test, retries, full-workspace or explicitly ignored run; no source/dependency/policy change to pass.
+Selector preview: tools/affected.py --list --base origin/main PASS;16 files,6 touched roots,10 affected crates plus selector check, no web checks. Broader affected proof is queued on the mini, never a local whole-workspace run.
+Resources: disk recovered before the gate; own target was unlocked. Global Cargo correctly refused idle trim, with no deletion or safety bypass. Existing audit target/jobs2/incremental0/Python3.13/Docker-test-disable settings reused.
+Tutorial remains docs/tutorials/database-capabilities.md; recorded prior simulator workflows preserved. No new operator action, UI/layout/format/approval/WAL change from this merge repair.
+Limits: current Windows integration proof only; full10-crate/macOS check queued, Linux/live database/hardware proof unclaimed. Next saved advisory migrations; no builder-created waiver.
+
 ## N19 — integrated candidate (2026-11-27)
 Finding: typed setup lists must come from package declarations, independent of wording and empty defaults; previous mini failure was a missing engine-API match arm.
 Change: integrated main 7cc58710 once; code merged automatically, retained both task histories. Declared string/object lists, host validation, strict browser decoding and unchanged object bytes remain the scoped fix. No new layout, dependency or vendor switch.
@@ -329,3 +425,61 @@ Affected preview: four paths select role-screen and bin plus selector checks; no
 Safety/load: unchanged existing running-at-capacity, oldest-terminal reaping, restart, cross-caller opacity and hostile real-door tests passed in the same library run. This changes admission ownership only, not WAL encoding, approvals or adapter execution.
 Tutorial: docs/tutorials/pending-change-cancellation.md; commands exercised within the same full library run, using disposable sites and no live device writes.
 Limits: deterministic engine-future cancellation reproduced on Windows; no manual browser/socket-disconnect or real PLC action exercised. Linux/macOS runtime proof remains unclaimed pending platform checks; reconciliation is still required after an unknown accepted outcome.
+
+
+## Result — N06 held-audit fixture ownership repair (2026-11-28)
+Status: BUILT; exact candidate queued for mini qualification after push, not platform/reviewer DONE.
+Commit: this fixture-repair commit on main-work/n06-job-admission; main6c830269 integrated before edits.
+Cause: screens-prepare upgrades its Weak to a strong Ports owner through prepared(); screens-rule-waits may also borrow it. Startup promises no exclusive owner, so the fixture's immediate Arc::try_unwrap races legitimate workers; recreating the Arc also invalidated their old weak references.
+Changed: inject the access-log constructor before Arc/worker startup. Production still uses AccessLog::start; the fixture uses its original jobs-sized channel. Both regression assertions, normal workers and cancellation guard are unchanged; no sleep/retry, setting or dependency added.
+Old-failure evidence: reviewer reproduced both tests three times in a clean mini checkout at cc523382 and later main. Owner paths above are traced in start_with; the old timing failure was not independently forced on Windows.
+Windows proof: scoped fmt --check PASS; all-target role-screen Clippy -D warnings PASS (3m18s); own library137/137 PASS first execution (398.36s), including both cancellation/refused-or-closed-seal regressions; architecture59/59 PASS (84.86s). Zero ignored; no own integration target exists.
+Gate: target/n06-fixture-resume.log/.exit, exit0,1551.6s, minimum free5.442GiB against configured5GiB. The earlier dependency-build attempt stopped at the disk floor before tests (exit75); its target/n06-fixture-local.log is retained, not relabelled green. No completed stage was repeated after the resume passed it.
+Resources: guarded own-cache reclamation freed1275008377+2274306136bytes; all process/lease/path checks retained. Six unfinished advisory binaries restored byte-identical; no source/WAL/credentials/proofs/other lane output deleted. One-off cleanup settings stay untracked; checked-in budgets unchanged.
+Safety: the full library covers capacity, running ownership, stale/cross-caller requests, audit refusal and hostile inputs. This repair changes fixture construction, not command execution or WAL encoding. Tutorial remains docs/tutorials/pending-change-cancellation.md; no new operator action.
+Limits: Windows native proof only here; macOS/full affected proof queued, Linux and manual browser/socket-disconnect proof unclaimed. Existing optional missing-web-assets build warning remains; no UI assets or screen were changed or tested.
+
+## Result — dependency maintenance candidate (2026-11-28)
+Status: locally qualified migration candidate; not overall BUILT while cargo-deny needs reviewer decisions and full affected/platform proof is pending.
+Commit: this candidate on main-work/advisories, base f2abf846; latest lane instruction defers another main merge until a real integration conflict/failure.
+Changed: URL2.5.9, Parquet60.2, Ratatui0.30.2, MySQL0.37.1; unused textarea removed. Four direct Chrono consumers now use time through existing neutral calendar utilities and adapter-owned formats; SDK code/pins unchanged.
+Compatibility: public counterfactual91/91 matches (diagnostic only); production goldens cover leap fractions, negative/expanded dates, PostgreSQL wire microseconds, exact TDS fractional/offset/null/refusal text and original MTConnect timestamp evidence.
+Regression: Ratatui required a static border lifetime and infallible preview-backend handling; changed row-margin painting failed the committed snapshot. One row-height correction restores old text/styles; no snapshot or expectation changed.
+Windows proof: nine-root fmt/all-target Clippy -D warnings PASS; libraries90 and integrations157 PASS, including independent DuckDB2.0 readback and 10,000-row delivery; architecture59 PASS. Total306 unique passing tests;14 existing live-server tests ignored, never run.
+Receipts: target/advisories-date-api-fix-local.log, advisories-upgrades-examples-local.log, advisories-row-style-local.log, advisories-runtime-resume-local.log, advisories-architecture-local.log. Completed stages retained across exact API/style corrections and disk recovery.
+Policy: cargo-deny still FAIL3 (RUSTSEC-2026-0543, RUSTSEC-2025-0134, RUSTSEC-2024-0449); bans/licences/sources PASS. URL/Parquet/paste findings clear; no new ignore or exception applied.
+Remaining parents: Chrono only Arrow/Parquet and pinned async-opcua0.19; rustls-pemfile only rumqttc0.25.1; unsafe-libyaml through serde_yaml required by pinned async-opcua-core0.19. No first-party direct Chrono dependency remains.
+Decision requested: reviewer-owned external-only exceptions through2027-02-15, removed when upstream date/PEM/YAML paths move to maintained handling. Proposal only; no builder approval or blanket claim that upstream paths are unreachable.
+Resources: guarded own-cache dry/apply reclaimed1945482047 then2272418258bytes; saved binaries/logs retained. Architecture compilation alone stopped at configured5GiB floor (exit75), resumed after external recovery, then passed; no completed application suite replayed for that stop.
+Mini/platform: selector selects130 crates for manifest/lock changes; heavy closure belongs on mini, never laptop. macOS/Linux and live DB/TLS runtime unclaimed. Intentional-disconnect simulator teardown emits WinError64/10054 traces; contract assertions pass.
+Tutorial: no new operator action; existing adapter configuration, formats and workflows preserved. Next: reviewer exception decision/full affected result, then assigned identity items.
+
+
+## Result — approved external advisory policy closure (2026-11-28)
+Status: BUILT; exact branch requeued for mini/reviewer acceptance, not merged or risk-free.
+Commit: this policy follow-up on main-work/advisories; qualified Rust candidate e7db772b is unchanged.
+Authority: reviewer 06:21 decision on coord approves exactly Chrono0543, PEM0134 and YAML0449 external paths through2027-02-15; no builder-owned waiver.
+Changed: three ignores and matching dated entries name versions, upstream paths, removal conditions and reasons. Existing tools/checks.py security entrypoint checks full-feature resolved paths before cargo-deny.
+Guard: refuses all direct workspace normal/build/dev/target/renamed edges to covered crates, other upstream parents/versions and direct serde_yaml bypass; all boundaries come from policy data, no vendor logic in the checker.
+Regression: four new tests fail on old code (missing checker); final entire check-accounting suite10/10 PASS. Missing graph, incomplete roots, malformed paths, version changes, extra upstream shortcuts and direct workspace aliases are refused.
+Actual graph: locked all-feature metadata passes;12 in-memory direct workspace injections (three dependency kinds across four protected crates) refuse. No manifest, SDK, WAL, credential, runtime limit or Rust source changed in this follow-up.
+Scan: pinned cargo-deny0.20.2 check exit0 in25.45s: advisories ok, bans ok, licenses ok, sources ok. Remaining upstream risks are accepted temporarily, not patched or declared unreachable.
+Proof: target/advisories-approved-policy-scan.log/.exit; advisories-policy-final-checks.log; advisories-policy-direct-probe.log. Prior nine-root fmt/Clippy and306 unique Windows Rust tests remain valid and were not replayed.
+Selector:27 changed paths/130 affected plus check-accounting, no web; heavy dependent/platform gate stays on mini. No new local build; unchanged Rust scope does not require another local architecture compile.
+Resources: configured idle-cache dry run removed0bytes; current storage stays near5GiB. No retention bypass, source/data/proof cleanup or extra target was used.
+Tutorial: nothing new to operate; this changes contributor dependency policy only. Live DB/TLS and Linux/macOS runtime acceptance remain as recorded in the prior candidate.
+Next: exact-head mini scan/affected result and reviewer merge; identity branches already mini-green await daytime security read. Electrical reader research is filed on coord64d752b4 before implementation; PI profile follows.
+
+
+## Result — advisory current-main refresh (2026-11-28)
+Status: BUILT integration refresh; fresh combined mini acceptance pending, not merged.
+Commit: this merge on main-work/advisories; origin/main f5b3cb76 integrated once as explicitly requested by NEXT6da5eef0.
+Integration: automatic merge, zero conflicts/manual resolutions; retained both audit histories and the advisory timestamp migration alongside the already-merged SQL capability split. No manual Rust or web edit.
+Existing mini: all130 crates and check-accounting PASS at f40d099f (parentsae96882a/6da5eef0), accepted in the newest NEXT. Approved exception scope and dependency scan stand.
+Tree proof: reconstructed merge-tree(ae96882a,6da5eef0) differs from this index only at the six already-merged Model Languages web files. Every non-web byte, Rust test, dependency/lock and policy/checker is identical to that accepted tree.
+Proof: target/advisories-refresh-tree-proof.json records both exact tree IDs and the six paths; final Result text is the only additional difference made after that comparison.
+Scoped check: native-postgres cargo fmt --check PASS; no compilation or failed gate. No repeated306-test local Rust suite or130-crate laptop run; current Rust bytes retain the mini proof.
+Resources: C:4.93GiB below configured5GiB warm floor, guarded dry run removed0bytes. No new checkout/target, manual retention override or data/WAL/proof deletion.
+Mini: retain the same advisory queue line at the new head for the requested fresh combined check; identity branches remain mini-green awaiting daytime security read.
+Scope: approved external exceptions still expire2027-02-15; no broadened path, first-party exemption, new dependency or active risk claim. No new operator action/tutorial.
+Next: fresh mini/reviewer acceptance, then electrical reader and PI profile work from their filed research; no fourth queued branch.

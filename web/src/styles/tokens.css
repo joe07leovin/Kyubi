@@ -149,6 +149,10 @@
   /* Compact content uses one size. The navigation rail keeps its own label size. */
   --size-rail: 12px;
   --size-body: 14px;
+  --size-review-support: 12px;
+  --size-review-label: 14px;
+  --size-review-value: 22px;
+  --weight-review-value: 350;
   --size-caption: var(--size-body);
   --size-body-sm: var(--size-body);
   --size-h4: var(--size-body);

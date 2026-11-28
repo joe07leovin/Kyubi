@@ -20,6 +20,17 @@ pub struct ConceptIds {
 }
 
 impl ConceptIds {
+    /// Seek past an exclusive permanent ID and stream the remaining concepts in ID order.
+    pub fn after(
+        &self,
+        cursor: Option<NonZeroU32>,
+    ) -> impl Iterator<Item = (NonZeroU32, ConceptGroup, &str)> {
+        use std::ops::Bound::{Excluded, Unbounded};
+        self.names
+            .range((cursor.map_or(Unbounded, Excluded), Unbounded))
+            .map(|(id, (group, name))| (*id, *group, name.as_str()))
+    }
+
     /// Resolve a published number in the selected dictionary.
     pub fn name(&self, id: NonZeroU32) -> Option<(ConceptGroup, &str)> {
         self.names

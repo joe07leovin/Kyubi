@@ -1,0 +1,20 @@
+{
+  "language": "de",
+  "id": 20,
+  "wording": {
+    "group": "equipment_class",
+    "label": "Kreiselpumpe",
+    "synonyms": [
+      "Zentrifugalpumpe"
+    ],
+    "base": false,
+    "provenance": [
+      {
+        "source": "Wikidata",
+        "version": "2545005845",
+        "licence": "CC0-1.0",
+        "source_id": "Q627111"
+      }
+    ]
+  }
+}

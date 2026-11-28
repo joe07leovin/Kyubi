@@ -1,6 +1,7 @@
 # Copy this folder and its connectors folder; rename this package and binary.
 [package]
 name = "native-mtconnect"
+description = "Installed MTConnect source built on quick-xml and time."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,12 +12,13 @@ package = true
 name = "native-mtconnect"
 path = "src/main.rs"
 [dependencies]
+time.workspace = true
+kyubi-fs = { workspace = true, features = ["calendar-time"] }
 kyubi-package.workspace = true
 kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-ingest-json.workspace = true
 quick-xml.workspace = true
-chrono = { version = "0.4", default-features = false, features = ["std"] }
 kyubi-plant-source = { path = "../kyubi-plant-source" }
 kyubi-clr = { path = "../kyubi-clr" }
 kyubi-core.workspace = true
