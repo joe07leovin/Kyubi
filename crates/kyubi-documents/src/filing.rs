@@ -451,17 +451,17 @@ mod tests {
         );
         let area = kept("Pumping station layout.pdf", Kind::Pid, &[]);
         assert_eq!(
-            proposed(&area, &targets(), None, 32),
+            proposed(&area, &targets(), None, 32, 0),
             vec!["area:Pumping station", "kind:pid"]
         );
         let from_page = kept("notes.txt", Kind::Logbook, &[]);
         assert_eq!(
-            proposed(&from_page, &targets(), Some("machine:P-102"), 32),
+            proposed(&from_page, &targets(), Some("machine:P-102"), 32, 0),
             vec!["kind:logbook", "machine:P-102"]
         );
         // An unknown place is no hint; a one-letter label never matches by chance.
         assert_eq!(
-            proposed(&from_page, &targets(), Some("machine:Z-9"), 32),
+            proposed(&from_page, &targets(), Some("machine:Z-9"), 32, 0),
             vec!["kind:logbook"]
         );
         // Links it already has are not proposed again; the cap holds.
