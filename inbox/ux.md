@@ -501,3 +501,7 @@ Preparing step 1 captures for owner review. Per the revised assignment Claude ow
 
 ## OWNER REVIEW row #22 — step 1, Name and template
 Inspected the four Cypress captures from the 21:18 mini run, setup-1-templates.built-{1280x720,1366x768}-{light,dark}.png (design-system.cy.ts). The current screen shows Cork packaging with Water and wastewater selected. Cards expose protocol and schema terms including BACnet, MTConnect and isa95; Next is below the first viewport at 1280×720 and partly visible at 1366×768. Current-state captures sent for the requested first-screen review. Row #22 remains open pending the owner's feedback before proceeding.
+
+## PUSHED row #22 main-work/add-a-site 534a6e38 — first walkthrough checkpoint
+The owner approved the full design. Home opens the two entry choices. Another plant issues the existing central invitation for use by the remote box; Change opens the local draft. Tag names stays in setup. The step bar is horizontal, template descriptions are plain language, adapter groups come from cards, and revision codes sit under Details. Typecheck and 49 focused tests passed. Entry and Name captures are queued on the mini. Row #22 remains open for remaining screens, Ask integration and the complete visual comparison.
+FOUND: the central issues the one-time code, and the remote box uses it with its own certificate request. The current setup Ask endpoint drafts one declared field of one existing connection; whole-walkthrough drafts need a broader operation.
