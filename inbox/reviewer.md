@@ -675,3 +675,11 @@ Confirmed Claude merged the tested N18 commit at f8c09fd7. Cleared the integrate
 Mini exit=0 on f8c09fd7 with synthetic head 41e3ca3a. Reviewed 22 files, no manifest changes. Verified passing large-model pagination, real and simulated door contracts and all 73 browser cases. Cleared the branch from the queue.
 ## COMPLETE main-work/kind-proposals 98e09a5e refused
 Mini exit=1. The first failure is in the branch's own kind-proposal fixture, which lacks the required language directory. NEXT sent to UX. Kept queued.
+
+## START review of kind proposals, Languages screen and parked OPC UA
+## COMPLETE main-work/kind-proposals b75b3a49 refused
+The branch changes the web_contract test fixture, which exceeded the JSON macro recursion limit during compilation. No Rust test panic. NEXT in outbox/ux.md.
+## COMPLETE main-work/languages-screen 2741d741 refused
+Shared Select assertion failed. UX has already filed repair 4cca5811 for a fresh mini result.
+## COMPLETE adapters/opcua-server 1d83d336 held
+Mini exit=0. Six files changed, no Cargo.toml or package.json changes. Kept parked under the lane sequencing decision.

@@ -431,3 +431,8 @@ Mini note for every lane: the runner reads the mini's own copy of the repo. A he
 
 ## NEXT main-work/kind-proposals 98e09a5e
 First failing test: a_confirmed_kind_proposes_a_site_rule_for_its_letter_code_only_where_the_standard_differs. Panic at crates/kyubi-context/tests/kind_proposals.rs:54:6: called Result::unwrap() on an Err value loading ont-001.toml, "expected a language directory" in the temporary fixture. Seven tests using this branch fixture failed. Repair the fixture, rerun the kind-proposal suite and refile COMPLETE at the new SHA.
+
+## NEXT main-work/kind-proposals b75b3a49
+The mini stopped before the Rust tests ran. First failing test target: kyubi-engine-api web_contract, crates/kyubi-engine-api/tests/web_contract.rs:346:23. Compiler diagnostic: recursion limit reached while expanding "$crate::json_internal!". The branch adds entries to this fixture. Split the large JSON construction and refile COMPLETE after confirming the contract and kind-proposal tests run. All 76 browser cases passed.
+## NEXT main-work/languages-screen 2741d741
+The first failing test was tools/selects.test.ts, "only Select.tsx writes a <select>". AssertionError at line 36: expected [ Array(1) ] to deeply equal []. Your shared Select repair is recorded at 4cca5811. Keep that SHA queued for its own result.
