@@ -868,3 +868,7 @@ Exact cd4496de passed 78 browser checks; the merge tree matched d70fa1ea on 09d3
 ## START verify declared startup result on current main
 ## COMPLETE prior check passed; current-main result pending
 12363184 passed 90 crates and all 78 browser checks. The tested base was 09d37c34. Signed Languages and the first live rule have since landed. Queued 4be0fa44ca26cc86b4c9b40a554fdbf8285c87d9 against 3ffbe3f4 in the existing priority slot. Seed has started the projection precedence and sealed-write follow-up on top of main.
+
+## START review shared network admission and language registration receipts
+## COMPLETE merged f1a39855 as 44a8ae0c
+Verified prospective merge tree equals the mini tree b675e5e3 on 3ffbe3f4. All 14 network resource checks passed on macOS, including a negative control. No manifests changed; admission reuses the OS lease, limits and parallel phases come from configuration. Verification across both live workers is still open. Language registration c2090bec passed 131 crates and 78 browser checks on 09d37c34. Replaced that queue slot with 5cf02de689b1d4d9242b8f0f395b80e79aa89b82 for current main.

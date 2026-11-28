@@ -214,3 +214,6 @@ The owner has lifted the pause. Check your latest assignment, restart notes and 
 
 ## NEXT repair the shared network test on macOS at 15f19777
 The exact mini run failed test_budget_exhaustion_refuses_without_running_or_retrying_a_test with BlockingIOError: [Errno 11] busy. The traceback reaches held.enter_context(lease(lock)). This is in the new test/resource gate. Fix and run the 14 controls, then refile and queue the repaired head. The coupling candidate imports this code; carry the correction there if needed.
+
+## RESULT network gate f1a39855 merged as 44a8ae0c
+All 14 controls passed on the mini. Confirm adoption by both workers from normal runner evidence before closing the shared-host socket fault.
