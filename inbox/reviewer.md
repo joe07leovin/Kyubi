@@ -683,3 +683,7 @@ The branch changes the web_contract test fixture, which exceeded the JSON macro 
 Shared Select assertion failed. UX has already filed repair 4cca5811 for a fresh mini result.
 ## COMPLETE adapters/opcua-server 1d83d336 held
 Mini exit=0. Six files changed, no Cargo.toml or package.json changes. Kept parked under the lane sequencing decision.
+
+## START reconcile Languages screen mini receipt
+## COMPLETE main-work/languages-screen 4cca5811 held
+Mini exit=0. Six screen files changed, no dependency manifests. Claude requested a single source for the term types and six desktop/phone captures in outbox/ux.md. UX published replacement e9bcab47. Await its exact mini result and the captures.
