@@ -3934,7 +3934,30 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
     ))
     .unwrap()
     .version;
-    shown(&ports, &version);
+    let whole = shown(&ports, &version);
+    // A list page smaller than the drawing still shows all of it, so it can be confirmed: the
+    // page bounds how many documents, not what is in one.
+    let small = match ports
+        .look_now(
+            api::LookQuery::Documents {
+                search: None,
+                limit: NonZeroUsize::new(2).unwrap(),
+            },
+            budget(),
+        )
+        .unwrap()
+    {
+        api::LookReply::Documents(view) => view,
+        _ => panic!("not a documents reply"),
+    };
+    let one = small
+        .documents
+        .iter()
+        .find(|d| d.version == version)
+        .unwrap();
+    assert!(whole.findings.len() > 2);
+    assert_eq!(one.findings.len(), whole.findings.len());
+    assert_eq!(one.not_shown, 0);
     let drawing = match ports
         .look_now(
             api::LookQuery::DocumentDrawing {
