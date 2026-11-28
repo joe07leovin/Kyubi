@@ -278,7 +278,9 @@ impl Links {
                     remove,
                 });
             }
-            RelationshipChange::DecideRelationship { proposal, approve } => {
+            RelationshipChange::DecideRelationship {
+                proposal, approve, ..
+            } => {
                 if let Some(at) = self.waiting.iter().position(|w| w.id == proposal.as_str()) {
                     let w = self.waiting.remove(at);
                     if approve && w.remove {

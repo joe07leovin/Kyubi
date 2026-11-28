@@ -3892,6 +3892,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-data-sql",
+ "kyubi-decisions",
  "kyubi-documents",
  "kyubi-drawing",
  "kyubi-engine-api",

@@ -1169,7 +1169,21 @@ pub enum RelationshipChange {
         proposal: Name,
         /// Approve it (else turn it down).
         approve: bool,
+        /// Why it is turned down: one of the reasons the decision data lists for a link
+        /// (`context/decisions/reasons.toml`), and anything the reason does not say.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        because: Option<Because>,
     },
+}
+/// Why a person answered no.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Because {
+    /// The reason's id.
+    pub reason: String,
+    /// Anything the reason does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 /// A person's change to a proposed register.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

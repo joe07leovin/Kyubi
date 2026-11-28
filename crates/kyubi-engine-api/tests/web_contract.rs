@@ -403,7 +403,8 @@ fn samples() -> serde_json::Value {
         },
         "link_draft": LinkDraftView { from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 } },
         "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }), language: None, register: None },
-        "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true },
+        "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true , because: None},
+        "link_refusal": RelationshipChange::DecideRelationship { proposal: name("l2"), approve: false, because: Some(Because { reason: "not_connected".into(), note: Some("drawn twice".into()) }) },
         "link_removal": RelationshipChange::RemoveRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the line was cut".into() },
         "relationships": RelationshipsView {
             machine: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("centrifugal pump".into()), children: 0, measures: 1 },
