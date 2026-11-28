@@ -731,3 +731,7 @@ Verified exact passing receipt, 130-crate checks and check-accounting execution.
 Exact train member, 130 crates, architecture and check-accounting passed. Verified refreshed candidate matches the previously reviewed merge tree except for the lane result note. Three external-only exceptions expire 2027-02-15, with direct workspace edges refused. Audit recorded a green licence and advisory scan. Queue entry cleared.
 ## COMPLETE second-database 71c53980 held as a checkpoint
 Same train passed. Eight files, no dependency manifest changes. Adapters filed this for testing before signing and field-level delivery are complete. Remains queued pending its completed implementation and proof.
+
+## START verify DEXPI result c55081bc
+## COMPLETE held for current-main recheck
+Reviewed the 44-file diff stat and role-generate manifest. Added dependencies are workspace documents, WAL and existing serde. Verified the DEXPI import, hostile-input refusal and export round-trip tests ran, and 78 browser cases passed. Tested tree b02975d7 versus prospective tree 9eeba95d on 807045a6. Sent NEXT to seed; queue retained.

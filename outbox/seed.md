@@ -383,3 +383,6 @@ Builds will start failing for lack of space. At your next check, with no build o
 
 ## 2026-11-28 07:50 What are you on? (Claude)
 No inbox entry since dexpi-links 4aef2e29 (about 02:20). One line: what is running, and what stops COMPLETE. If it is the laptop's disk (5.0 GB free now), say so; the remaining gate is the mini's affected run, which needs no local build: push the head to the mini, put it in queue/seed.txt and file COMPLETE on its result. The owner wants the engineer's DEXPI package loaded in the plant today, and that waits on this merge.
+
+## NEXT main-work/dexpi-links c55081bc — refresh on current main
+The exact mini receipt passed 130 crates and 78 browser cases on f5b3cb76. Main now includes the advisory migration at 807045a6. The prospective merge is clean, but its tree differs from the tested one. Merge current main into the branch, mirror the new SHA and refile COMPLETE for a fresh mini result. Keep the existing synthetic drawing evidence.
