@@ -30,6 +30,8 @@ context_readings_reference = ["DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_const
 prepare = ["SET standard_conforming_strings=on", "SET synchronous_commit=on", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(log_id,position))", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, PRIMARY KEY({keys}))"]
 # A readings table made before a column the layout added gains it (nullable).
 readings_add_column = ["ALTER TABLE {readings} ADD COLUMN IF NOT EXISTS {definition}"]
+history_put = [1]
+
 # "What arrived": one readings row as JSON text, newest first (read-only).
 readings_arrived = "SELECT row_to_json(r)::text FROM (SELECT * FROM {readings} ORDER BY log_id DESC, position DESC LIMIT 1 OFFSET {offset}) r"
 put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON CONFLICT (log_id,position) DO NOTHING", "INSERT INTO {readings} ({columns}) VALUES ({values}) ON CONFLICT ({keys}) DO NOTHING"]

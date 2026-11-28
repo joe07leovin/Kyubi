@@ -18,9 +18,16 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def missing_captures(designs, manifest):
+    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "*.built-*.png"], cwd=designs)
+    expected = {Path(os.fsdecode(name)) for name in tracked.split(b"\0") if name}
+    produced = {Path(line) for line in manifest.read_text(encoding="utf-8").splitlines()}
+    return sorted(expected - produced)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--spec", default="cypress/e2e/design-system.cy.ts,cypress/e2e/compact-header.cy.ts")
+    parser.add_argument("--spec", help="Run only the selected specs, without the full capture audit")
     args = parser.parse_args()
     env = dict(os.environ)
     # Do not inherit a different worktree's target directory from Cargo's config.
@@ -38,6 +45,17 @@ def main():
     # Serve only the reference and font files, not the checkout (which may have local data).
     with tempfile.TemporaryDirectory(prefix="kyubi-screen-check-") as temporary:
         folder = Path(temporary)
+        specs = args.spec
+        if specs is None:
+            # Only a complete capture run can establish that an image has no producer.
+            e2e = ROOT / "web/cypress/e2e"
+            core = [e2e / "design-system.cy.ts", e2e / "compact-header.cy.ts"]
+            captures = [p for p in sorted(e2e.glob("*.cy.ts"))
+                        if p not in core and ".built-" in p.read_text(encoding="utf-8")]
+            specs = ",".join(p.relative_to(ROOT / "web").as_posix() for p in core + captures)
+            manifest = folder / "produced-captures.txt"
+            manifest.touch()
+            env["KYUBI_CAPTURE_MANIFEST"] = str(manifest)
         (folder / "kyubi-ui-v26.html").write_bytes((ROOT / "docs/designs/kyubi-ui-v26.html").read_bytes())
         font_css = (ROOT / "web/src/styles/fonts.css").read_text(encoding="utf-8")
         fonts = ROOT / "web/src/fonts"
@@ -66,8 +84,13 @@ def main():
                     raise RuntimeError("disposable screen engine did not start")
                 env["KYUBI_WEB_URL"] = "http://" + ready[1]
                 env["KYUBI_REFERENCE_URL"] = f"http://127.0.0.1:{reference.server_port}"
-                subprocess.run([str(cypress), "run", "--headless", "--browser", "electron", "--spec", args.spec],
+                subprocess.run([str(cypress), "run", "--headless", "--browser", "electron", "--spec", specs],
                                cwd=ROOT / "web", env=env, check=True)
+                if args.spec is None:
+                    missing = missing_captures(ROOT / "docs/designs", manifest)
+                    if missing:
+                        raise SystemExit("Built images without a Cypress capture on this head:\n"
+                                         + "\n".join(path.as_posix() for path in missing))
             finally:
                 server.terminate()
                 try:

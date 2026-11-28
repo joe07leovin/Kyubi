@@ -437,11 +437,11 @@ impl Ports {
 
     fn packages(&self) -> Result<Vec<api::AdapterChoice>, api::Error> {
         use kyubi_adapter_contract::adapter::ResourceKind as R;
-        let installed =
-            kyubi_collector::adapter_settings::all_installed(&self.config).map_err(|e| {
-                tracing::warn!("the installed packages cannot be read: {e:#}");
-                api::Error::Unavailable
-            })?;
+        // Chosen packages only: a replaced version's pin is the same package, not another choice.
+        let installed = kyubi_collector::adapter_settings::chosen(&self.config).map_err(|e| {
+            tracing::warn!("the installed packages cannot be read: {e:#}");
+            api::Error::Unavailable
+        })?;
         let shown = kyubi_collector::settings::effective(&self.config)
             .map(|policy| self.presentations(policy.packages))
             .unwrap_or_default();

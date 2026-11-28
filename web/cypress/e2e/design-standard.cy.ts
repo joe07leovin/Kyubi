@@ -94,7 +94,7 @@ function checkControls(doc: Document) {
     expect(window.getComputedStyle(button).opacity).to.equal('1');
     expect(window.getComputedStyle(selected).color).to.equal(painted('--sel-fg'));
     expect(window.getComputedStyle(selected).backgroundColor).to.equal(painted('--bg-selected'));
-    expect(window.getComputedStyle(selected).borderTopColor).to.equal(painted('--sel-fg'));
+    expect(window.getComputedStyle(selected).borderTopColor).to.equal(painted('--edge-2'));
     field.focus();
     expect(window.getComputedStyle(field).borderTopColor).to.equal(painted('--outline-functional'));
     expect(window.getComputedStyle(field).outlineColor).to.equal(painted('--focus-ring'));
@@ -151,7 +151,7 @@ for (const theme of THEMES) {
       for (const [name, route, ready] of [
         ['site-standard', '/#/site', '.site-flow'],
         ['outputs-standard', '/#/site?tab=out', '#output-other'],
-        ['decisions-standard', '/#/decisions', 'table.decisions'],
+        ['decisions-standard', '/#/decisions', '.tab-body'],
       ] as const) {
         cy.visit(route);
         cy.get('html').should('have.attr', 'data-theme', theme);

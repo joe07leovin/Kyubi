@@ -425,6 +425,7 @@ async fn append_only_removal_is_a_tombstone_and_equal_times_require_ordering() {
         kyubi_context_contract::testing::snapshot("simultaneous", 2000, "changed");
     simultaneous.transition(Some(&previous)).unwrap();
     let row = kyubi_sql_sink::Row {
+        folded: false,
         site: log.edge.to_string(),
         site_name: None,
         log_name: log.to_string(),

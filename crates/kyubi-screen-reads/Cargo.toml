@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-observation-contract.workspace = true
 serde_json.workspace = true
 kyubi-core.workspace = true
 kyubi-command-contract.workspace = true
@@ -14,6 +15,7 @@ kyubi-profiler.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+kyubi-observation-contract = {workspace=true, features=["test-support"]}
 kyubi-command-contract = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

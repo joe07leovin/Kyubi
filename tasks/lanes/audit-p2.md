@@ -1,7 +1,7 @@
 # Lane: audit-p2 — the remaining P2/P3 items of the system audit (edit on the laptop, build on the Mac mini)
 
 Source: docs/reviews/system-audit-2026-11-23.md (read each item's full text there first).
-Not yours: N01–N06, N08, N09 (done or with the core lane). N11 is open (the restart work was not N11).
+Not yours: N01–N05, N08, N09 (done or with the core lane). The coord audit NEXT assigns the N06 pending-seal cancellation follow-up to this lane; its original admission work is retained. N11 is open (the restart work was not N11).
 
 ## Items, in this order, one branch each: main-work/audit-n<NN>
 | Item | What |
@@ -46,6 +46,9 @@ Port the idea and its tests onto today's main; never merge the old branch. One b
 | schema-formula-link | Formula groups (members_where), refusing a ratio averaged over members, record inputs filtered by field (OTIF per customer), schema computed fields, explain and replay (known-holes 15b) |
 | rule-history-ui | Rules › History: why a version is as it is, compare any two, go back with approval; screenshots in the v27 style |
 
+## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
+
+
 ## Result — N07 (BUILT)
 Commit: code verified at `53ba1de2`; the final branch commit adds this Result only.
 Cause: `packaging/helm/templates/statefulset.yaml:68–82` used retained status/TCP reachability as runtime health.
@@ -73,7 +76,26 @@ Check output: `== fmt: ok`; `== clippy: ok`; `== architecture: ok`; `== tests: o
 `AFFECTED RUN PASSED: base origin/main, 119 crates, head 95c31057` — `powershell -ExecutionPolicy Bypass -File mini-check.ps1`, on the Mac mini.
 Tutorial: `docs/tutorials/self-update.md`; actual signed-update CLI accepts the padded answer, rolls back a failed exit and refuses an oversized answer while keeping 9.0.0 active. `TUTORIAL CHECK PASSED`.
 Limits: native execution verified on macOS; Windows/Linux execution and real service-manager upgrades were not run. No live service or plant evidence changed.
+
 ## (Parquet output moved to its own lane: tasks/lanes/parquet-output.md, another builder)
+
+## Result — N19 (candidate; mini gate queued)
+Cause: web ConnectionStep inferred lists from English help plus default samples, and String-coerced arbitrary array entries; empty Modbus groups [] were misclassified despite its Vec<Group> parser.
+Changed: SetupValueKind::List declares string/object element shape and uniqueness, host-validated inside existing byte budgets; 13 fields in 12 shipped packages explicitly migrated, including object Modbus groups and Telegraf points. No vendor/name/prose checks in shared runtime.
+Form: existing line editor for declared string lists only, accessible inline errors, invalid text retained, Save/Test/Add gated from actual values. No object-to-string coercion, trim/drop or object JSON rewrite; localized help shown unchanged. Existing text fields remain text.
+Tests: Rust empty string/object lists, localized declaration, CRLF, mixed shapes/controls/duplicates/oversize; Vitest all shipped declarations, locale/default independence, exact large-integer object transport, invalid value preservation and full normal-form refusal/correction/submission.
+Gate: queued on mini; no builds/tests on laptop. Editor rustfmt, TOML/source inspection and git diff --check only; compilation, frontend checks/browser walk and separate old-code execution remain unverified, not BUILT.
+Tutorial: docs/tutorials/typed-list-settings.md. Kyubi UI skill and supporting React/composition/UX skills consulted; no layout/theme/token changes or new dependencies.
+Design: retained the existing form and parser per closure; object lists keep their prior object-value editor, not a new raw-data flow or a string editor. A new structured object editor is outside this scoped transport fix.
+Safety: host repeats shape/byte/unique checks; declared values do not grant source/network/activation rights. Wire values remain JSON arrays and existing drafts/data are preserved.
+Limits: no throughput/platform/browser acceptance claim before queued proof; no arbitrary JSON Schema editor. Protocol-specific point/group checks remain in their adapters.
+
+## Repair — N19 integration preflight (2026-11-26)
+Cause: main's SetupDraft settings match missed the declared List kind; the browser's strict choices decoder also omitted it, preventing the normal form from opening. New fixtures had widened element types and forbidden assertions.
+Changed: lists use the shared contract validator in the draft, retaining existing scalar draft semantics and exact bytes; the browser explicitly decodes string/object plus boolean uniqueness and refuses malformed declarations. Fixture typing corrected without casts or suppressed checks.
+Regression: normal draft edits cover CRLF, empty arrays, duplicate policy, controls, malformed/mixed/oversize values and exact u64 object bytes. Client decoding and the full form exercise refusal, correction and canonical submission; the old browser decoder failed the normal-form test before this repair.
+Integration: origin/main dd0b8be7 merged. Local typecheck PASS; focused Vitest PASS, 3 files / 41 tests. Local fmt and all-target Clippy PASS for adapter-contract, engine-api and front-door; web lint PASS.
+Proof boundary: Rust runtime/architecture and cross-platform tests remain mini-only; held outside the two-slot queue until N14 or N17 completes. No browser acceptance or mini green claimed; no UI layout/theme change, new setting or dependency.
 
 ## Result — N16 (candidate; mini gate queued)
 Cause: `kyubi-role-screen/src/lib.rs:Prepared::start` created Ports/workers only when Door.prepare accepted enabled HTTP settings; dropping/restarting that owner recreated backend computation.
@@ -274,6 +296,10 @@ Limits: native focused execution is macOS; other platforms are covered by portab
 
 ### N18 held candidate refresh — current main e922d460
 Merged current main. The sole conflict appends lane Results, resolved by retaining both histories; all SQL capability, ordering/type/failure, transaction/rollback, direct-consumer and conformance assertions remain. Required operations still have no unsupported/no-op defaults; parameter transport remains an explicit optional port, and the existing shared coordinator is reused. Local pinned fmt and all-target Clippy -D warnings PASS for the ten-crate union of changed crates/direct consumers (1m44s), existing target, two jobs, incremental off. No local runtime/full affected gate. Fresh mini runtime/platform proof remains pending. Held outside the two-slot queue, not COMPLETE.
+
+### N19 held candidate refresh — current main ee794ff5
+Merged current main. Kept main's essential/advanced grouping, field-specific refused-connection notices and reconnect label together with declared-list Save/Test/Reconnect refusal. Both the localized-list operator test and main's essentials regression are retained independently. No new layout, CSS token, library, operating limit or protocol/name switch. Local PASS: pinned fmt and all-target Clippy -D warnings for adapter-contract, engine-api and front-door (1m36s), web typecheck, configured lint, focused Vitest (3 files, 45/45). Existing target and locked node_modules reused. Fresh mini runtime/platform/browser evidence remains pending. Held outside the two-slot queue, not COMPLETE.
+
 ### N16 held candidate refresh — current main ee794ff5
 Merged current main, retaining the independent backend lifecycle module plus both N10 prepared-cache identity regressions and N14 Result history. Main's N11 scan limits and tests remain intact; no production policy, deadline or assertion was relaxed. Local PASS: pinned fmt and all-target Clippy -D warnings for kyubi-role-screen only (2m53s; native environment setup occurred before compilation), existing target, two jobs, incremental off. Runtime off/on/restart WAL/learned-range equivalence remains a fresh mini proof item. Held outside the two-slot queue, not COMPLETE or runtime green.
 
@@ -362,3 +388,40 @@ Resource handling: prior runtime stops at the unchanged5GiB floor remain recorde
 Fixture note: existing Python simulator wait_closed emits reset-on-close tracebacks during injected transport-loss scenarios; assertions and process exits passed. No callback suppression, test assertion, budget or protocol behavior was changed to hide them.
 Tutorial: docs/tutorials/database-capabilities.md; normal installed driver paths were exercised against disposable simulators. No operator layout change. Windows proof is local; current-head affected/macOS gate is queued after push, Linux/live database/hardware proof is not claimed.
 Next: newest Storage review fix (near-limit incompressible raw fallback), then N06 cancellation. Do not re-merge unrelated moves of main or rerun passed local gates without an actual new failure/conflict.
+
+## N18 qualified main integration (2026-11-28)
+Status: BUILT; pushed/refiled for the mini's current combined affected/platform proof, not reviewer DONE.
+Source: qualified Rust tree46043908; merged origin/mainf8cbeaa9 into00bcdaa6. This final metadata amendment changes no Rust/config/profile bytes from that tested tree.
+Merge: both task-history append conflicts retain N18 and main's N19/N06 records. N18's result stays with its own records, avoiding another competing N06 EOF append. No Rust conflict or manual Rust edit.
+Integration delta: three SQL paths gain main's folded-record validation, fail-closed history selection and regression, plus the row's new test field (116 insertions/2 deletions). Database/Driver/Parameters bodies remain byte-identical to00bcdaa6.
+Windows preflight: six-root fmt --check PASS; six-root all-target Clippy -D warnings PASS3m48s. Existing formatting proof was not replayed; all required native/role implementations compile in the new composition.
+Current runtime: SQL all-targets65/65 PASS,0 failed/ignored, including the new fold receipt/evidence/no-history/replay/refusal case and10,000-row delivery/catalog recovery case (199.94s). Both compile-fail documentation examples PASS; architecture59/59 PASS47.16s.
+Scope: the unchanged native/role runtime112 cases are historical from the prior176-test qualification, not falsely labelled current-composition runs. Only the integrated SQL behaviour was retested; the full current dependent closure remains mini-owned.
+Gate: target/n18-integration-local.log/.exit and stage receipts, exit0,867.1s, minimum free7.406GiB against unchanged5GiB floor. No failed test, retries, full-workspace or explicitly ignored run; no source/dependency/policy change to pass.
+Selector preview: tools/affected.py --list --base origin/main PASS;16 files,6 touched roots,10 affected crates plus selector check, no web checks. Broader affected proof is queued on the mini, never a local whole-workspace run.
+Resources: disk recovered before the gate; own target was unlocked. Global Cargo correctly refused idle trim, with no deletion or safety bypass. Existing audit target/jobs2/incremental0/Python3.13/Docker-test-disable settings reused.
+Tutorial remains docs/tutorials/database-capabilities.md; recorded prior simulator workflows preserved. No new operator action, UI/layout/format/approval/WAL change from this merge repair.
+Limits: current Windows integration proof only; full10-crate/macOS check queued, Linux/live database/hardware proof unclaimed. Next saved advisory migrations; no builder-created waiver.
+
+## N19 — integrated candidate (2026-11-27)
+Finding: typed setup lists must come from package declarations, independent of wording and empty defaults; previous mini failure was a missing engine-API match arm.
+Change: integrated main 7cc58710 once; code merged automatically, retained both task histories. Declared string/object lists, host validation, strict browser decoding and unchanged object bytes remain the scoped fix. No new layout, dependency or vendor switch.
+Local proof: pinned fmt and all-target Clippy for adapter-contract, engine-api and front-door PASS; web typecheck/lint PASS; three focused Vitest files PASS 45/45; own Rust targets PASS 120/120 and architecture PASS 59/59, no ignored tests. Log target/n19-combined-local.log; one run, 727.1s, minimum free 5.963 GiB, no cleanup.
+Old-code proof: the previous decoder fails the normal setup-form regression; current same test refuses mixed elements, retains the draft and submits corrected CRLF input canonically. Existing host tests cover malformed/oversized/control/duplicate input and exact large-integer object bytes.
+Mini: queued after push; cross-platform affected gate and browser acceptance still pending. Local front-door build intentionally had no web/dist; the real listener and form component tests passed, but this is not an embedded-browser acceptance claim.
+Tutorial: docs/tutorials/typed-list-settings.md updated to the current scoped-local/heavy-mini policy. UI inventory/React/composition rules retained; UX search data file is absent, so existing approved inline-validation guidance was used, not generated design advice.
+Next: fix the newly observed Storage selector refusal before N18; no repetition of the passed runtime gate for a selector-only repair.
+
+## Result — N06 pending-seal cancellation follow-up (2026-11-27)
+Status: BUILT; local closure passed, broader affected/platform proof queued on the mini after push.
+Commit: this closure commit on main-work/n06-job-admission; main cee210c5 integrated once before editing (no conflicts).
+Cause: submit_reporting admitted Queued work before awaiting its audit receipt, but only explicit errors withdrew it; dropping that future leaked its configured job place.
+Changed: borrowed PendingJob guard withdraws on cancellation/error until spawn_blocking owns the work; handoff disarms it synchronously. Existing jobs limit, active handles, finished-order reaping and ownership checks retained; no new dependency/setting/platform branch.
+Old-code control: current-main cee210c5 with the new cancellation test fails at the exact leaked-place assertion (left1/right0), 0/1, log target/n06-cancel-before.log; production was unchanged for that control.
+Regression: a one-place normal submission with a held audit receipt refuses a second request; cancelling the first releases capacity; a late acknowledgement cannot execute it; the next request completes exactly once. False/closed receipts release the place and execute nothing.
+Local pinned Windows: fmt --check PASS; all-target role-screen Clippy -D warnings PASS (4m56s); complete library135/135 PASS (742.85s); architecture59/59 PASS (152.70s), zero ignored. No own integration target exists.
+Gate: target/n06-cancel-local.log and .exit, exit0,1613.8s, minimum free5.347GiB versus configured5GiB; one existing target, incremental off, two jobs, Docker tests disabled. No full-workspace/Cypress/ignored gate or repeated passing suite.
+Affected preview: four paths select role-screen and bin plus selector checks; no web checks. Full dependent-crate/platform proof remains the mini queue's job, not a local claim.
+Safety/load: unchanged existing running-at-capacity, oldest-terminal reaping, restart, cross-caller opacity and hostile real-door tests passed in the same library run. This changes admission ownership only, not WAL encoding, approvals or adapter execution.
+Tutorial: docs/tutorials/pending-change-cancellation.md; commands exercised within the same full library run, using disposable sites and no live device writes.
+Limits: deterministic engine-future cancellation reproduced on Windows; no manual browser/socket-disconnect or real PLC action exercised. Linux/macOS runtime proof remains unclaimed pending platform checks; reconciliation is still required after an unknown accepted outcome.

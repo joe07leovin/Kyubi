@@ -81,6 +81,7 @@ pub struct Published {
 /// The blocking half of the writer: every file operation happens here.
 struct Core {
     config: WalConfig,
+    compressor: Option<crate::compression::Compressor>,
     _lock: Box<dyn LockGuard>,
     chain: Chain,
     open: Option<Segment<Open>>,
@@ -125,6 +126,11 @@ impl Core {
             }
             None => (None, 0),
         };
+        let compressor = config
+            .compression_level
+            .map(crate::compression::Compressor::new)
+            .transpose()
+            .map_err(WalError::Compression)?;
         let now = (config.clock)();
         let acked = recovered.acked;
         let segment_count = recovered.segments.len();
@@ -141,6 +147,7 @@ impl Core {
         Ok(Self {
             config,
             _lock: lock,
+            compressor,
             chain,
             open,
             frames_in_open,
@@ -167,6 +174,19 @@ impl Core {
         if records.is_empty() {
             return Ok(Vec::new());
         }
+        // Storage wrappers supplied by an embedding caller are opened before admission
+        // and byte budgeting too; a wrapper cannot hide a malformed or oversized input.
+        let records = records
+            .into_iter()
+            .map(|record| {
+                if <crate::compression::Compressed as kyubi_core::RecordKind>::is(&record.kind()) {
+                    crate::compression::opened_record(&record)
+                        .map_err(|e| storage(WalError::Compression(e)))
+                } else {
+                    Ok(record)
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let max_records = self.config.max_batch_records;
         if records.len() > max_records {
             return Err(storage(WalError::TooManyRecords {
@@ -175,22 +195,47 @@ impl Core {
             }));
         }
 
+        let bytes = records
+            .iter()
+            .map(crate::batcher::framed_len)
+            .try_fold(0usize, |sum, n| sum.checked_add(n))
+            .unwrap_or(usize::MAX);
+        if bytes > self.config.max_batch_bytes {
+            return Err(storage(WalError::TooManyBytes {
+                bytes,
+                max: self.config.max_batch_bytes,
+            }));
+        }
         // Seal on a copy of the chain; it is committed only once durable.
         let mut chain = self.chain.clone();
         let mut envelopes = Vec::with_capacity(records.len());
         for record in records {
-            // Encrypt, then seal: the inner record's own log rule first, then the chain over
-            // the ciphertext.
+            // Admission is checked on the original kind before a storage wrapper can hide it.
+            kyubi_core::kinds::belongs(&record.kind(), self.config.log.kind)?;
+            kyubi_observation_contract::validate(&record)
+                .map_err(|e| storage(WalError::InvalidRecord(e.to_string())))?;
+            let compressed = match &mut self.compressor {
+                Some(compressor) => compressor
+                    .record(&record, self.config.log.kind)
+                    .map_err(|e| storage(WalError::Compression(e)))?,
+                None => None,
+            };
+            let (record, plain) = match compressed {
+                Some(packed) => (packed, Some(record)),
+                None => (record, None),
+            };
+            // Compress, then encrypt, then seal: the seal still covers the exact stored bytes.
             let record = match &self.config.cipher {
-                Some(cipher) => {
-                    kyubi_core::kinds::belongs(&record.kind(), self.config.log.kind)?;
-                    cipher
-                        .encrypt(&self.config.log, &record)
-                        .map_err(|e| storage(WalError::Cipher(e)))?
-                }
+                Some(cipher) => cipher
+                    .encrypt(&self.config.log, &record)
+                    .map_err(|e| storage(WalError::Cipher(e)))?,
                 None => record,
             };
-            envelopes.push(chain.append_at_site(record, self.config.site.as_ref())?);
+            let envelope = chain.append_at_site(record, self.config.site.as_ref())?;
+            envelopes.push(match plain {
+                Some(plain) if self.config.cipher.is_none() => envelope.opened(plain),
+                _ => envelope,
+            });
         }
         self.write_envelopes(&envelopes).map_err(storage)?;
         self.chain = chain;

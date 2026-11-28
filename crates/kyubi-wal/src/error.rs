@@ -7,6 +7,13 @@ use std::path::PathBuf;
 /// Why the WAL refused or failed a write.
 #[derive(Debug, thiserror::Error)]
 pub enum WalError {
+    /// A known logical record failed its owner's validation before use.
+    #[error("invalid logical record: {0}")]
+    InvalidRecord(String),
+    /// Bounded storage compression or expansion failed; no record is skipped.
+    #[error("storage compression: {0}")]
+    Compression(String),
+
     /// The batch has more records than `max_batch_records`. Nothing was written.
     #[error("batch of {records} records exceeds max_batch_records {max}")]
     TooManyRecords {
