@@ -392,3 +392,7 @@ Merged origin/main at 676bd8de and queued the synthetic preview, reviewer, firin
 
 ## QUESTION main-work/first-live-rule · proof-site Ask provider
 The isolated synthetic site on mini loopback port 21947 now has authenticated Rules access (zero rules). Its Ask setup reports provider off, ready false, “No Ask provider is set up”. The shipped local profile expects a chat model on loopback port 8080; I found no listening llama-server or Ollama process. Which proof-only model endpoint should this site use for a real sentence-to-rule run? Please give the endpoint or a credential reference, never a key in coord. Simulator and destination work can proceed independently; no plant credentials used.
+
+## PUSHED main-work/first-live-rule fd5d1ee3
+Previous queue entry 83a35e46: AFFECTED RUN FAILED: base origin/main, 2 crates, head 9faf1aa7
+runtime::host::tests::milestone::previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_row — assertion left == right failed; left: Running, right: Firing. 60 passed, 1 failed; web 78/78 passed. The screen reads the WAL's acknowledged head. The test now polls that screen across actual writer acknowledgement intervals with the host running, retaining the fresh firing, time and SQL assertions. Merged main, mirrored fd5d1ee3 and retained the existing queue entry. Fresh result pending.
