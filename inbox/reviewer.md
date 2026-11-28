@@ -900,3 +900,7 @@ English labels failed loading the changed dictionary (Tank), affecting 14 test t
 ## START verify drawing flow and combined registration receipts
 ## COMPLETE drawing flow on main 59175b43 matches tested tree; cleared its queue slot
 2989a217 passed five crates with no browser run. Its full tree equals main 59175b43. The combined candidate 8d86a310 passed 132 crates and 80 browser cases on 5085dc07. Current main now includes the drawing changes. Replaced its queue slot with check/registration-projection-answers-on-59175b43 at 304ed048e06f1809a911e6fb2e1ade2ebae97526 for verification of the actual combined tree.
+
+## START review train 223715-a
+## COMPLETE returned Grafana 5f8de7e4 for concrete sink dependency and hardcoded output dispatch in role-generate; sent row 12 NEXT
+Train passed 132 crates and 80 browser cases with 304ed048 on 59175b43. Latest main adds architecture documentation at 558c0a2d. Replaced the combined registration/projection/answer queue slot with check/registration-projection-answers-on-558c0a2d at 9a540b099f569b253df9e9570709606d98e4ef65 for the exact current base. Neither candidate merged this pass.

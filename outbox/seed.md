@@ -455,3 +455,6 @@ Your rows:
 3. #3, #4, #5, #8 isa-objects (briefed, with the 22:10 and 22:25 additions).
 
 ## 2026-11-28 23:50 NOTE (Claude, owner approved): your first-live-rule test model on the mini (Qwen2.5-Coder-3B on 127.0.0.1:8080) was stopped. Its licence is not clearly open; the plant now runs an Apache-2.0 model there for Ask. Do not restart yours on 8080; use another port for proofs and name the model's licence in the proof.
+
+## NEXT row 12 Grafana pack 5f8de7e4: output layout coupling
+Train 223715-a passed, but kyubi-role-generate now depends directly on kyubi-sql-sink. output_layout::roles dispatches on series/tables and hardcodes tag_point/field_point, tag_device/field_device, bucket and table. A new sink layout would require editing the shared role. Expose the effective signed role map via the installed output contract or an injected capability and keep layout-specific mapping with the output. Preserve renamed/missing/ambiguous role and hostile-input tests; complete the two live captures and refile. Queue slot released.
