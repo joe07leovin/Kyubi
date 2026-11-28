@@ -54,6 +54,16 @@ Owner: the reviewer fixes this list; the builders keep their lanes.
 - A5 in code, and the diagnosis corrected: the release package already ships the data folders beside the program (packaging/data-folders.toml); the pilot plant was installed by hand without them, and a release build silently fell back to the source tree. main-work/installed-whole (76d58aaa): only a development build reads the repository; `kyubi run` refuses an install without its data folders and names them; the learning packs (config/learning) join the shipped list, they were missing from every release form. Proven with a release build on a trial copy: alone it refuses naming seven folders, with them it runs. The plant itself gets its folders at the next update.
 - A6 in code: main-work/network-door (bfcebe7f). `kyubi run` opens the screens on an address other than this computer's own only encrypted ([tls]) and only once someone can sign in (a token identity, or the admin the first run made); the browser set-up with its one-time code is never offered to other computers; each refusal says what to add. Proven on a throwaway site with a release build: admin made on 127.0.0.1; network without [tls] refused; with [tls] the laptop signed in over https, no login and a wrong password got 401, plain http got no answer. Not yet on the plant.
 
+## Second walk, 2026-11-28 00:52, plant on main 1009f6b6 (installed with its data folders)
+Every screen again, read only, the door back at per_caller 4.
+- A1: no call refused for too many calls (was more than 100), no page shows "busy".
+- A2: the missing operation is asked once per page load (24 in the walk, was 80).
+- A3: Set-up > Sources offers 16 adapters with the installed one once; Settings > Packages lists two packages (was six rows).
+- A4: the plant's own settings store of 25 Nov was put back and carried: its revisions are now "bootstrap, upgrade".
+- A5: the plant runs from ~/plant with its data folders beside the program; it no longer reads the source checkout.
+- A6: proven on a throwaway site only (see above); the plant's door stays on 127.0.0.1 until the owner wants it on the network.
+Still open: A7, A8, A9, all of B, C and D, G1, G2. `kind_proposals` still answers "not available" once per page: the feature's branch (main-work/kind-proposals) is not merged.
+
 ## Order
 A1, A2 (every page), A3, then A4 to A6 (install and upgrade), B1 (the reason the plant looks empty), B6 (the whole plant in one picture), A7 to A9, then C and D with the new design rules.
 
