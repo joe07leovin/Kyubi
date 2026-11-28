@@ -49,6 +49,15 @@ pub fn reshape(layout: &Layout, lines: &[MappedLine], unmapped: Unmapped) -> Res
     if lines.is_empty() {
         return Ok(layout.clone());
     }
+    reshape_columns(layout, lines, unmapped)
+}
+
+/// Reshape the signed columns even when the contract only maps separate reading tags.
+pub fn reshape_columns(
+    layout: &Layout,
+    lines: &[MappedLine],
+    unmapped: Unmapped,
+) -> Result<Layout, Error> {
     let parts = parts()?;
     let mut carried: BTreeMap<Field, &str> = BTreeMap::new();
     for line in lines {

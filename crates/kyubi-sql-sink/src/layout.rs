@@ -89,6 +89,9 @@ pub struct Column {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Influx {
+    /// Central parts whose reading tags come from immutable envelope fields.
+    #[serde(default)]
+    pub reading_tags: BTreeMap<String, Field>,
     pub measurement: String,
     pub evidence_measurement: String,
     pub evidence_field: String,

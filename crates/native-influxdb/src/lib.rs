@@ -52,6 +52,57 @@ pub struct Native {
     /// The site's signed name for readable points (`site` tag); the box keeps its own tag.
     site_name: Option<String>,
 }
+struct ReadingLayout {
+    layout: kyubi_sql_sink::layout::Layout,
+    tags: std::collections::BTreeMap<String, kyubi_sql_sink::layout::Field>,
+}
+impl ReadingLayout {
+    fn signed(
+        layout: &kyubi_sql_sink::layout::Layout,
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<Self, Error> {
+        let mut tags = std::collections::BTreeMap::new();
+        let mut columns = Vec::new();
+        for line in lines {
+            if let Some(source) = layout.influx.reading_tags.get(&line.part) {
+                let name = line.field.strip_prefix("tag.").ok_or_else(|| {
+                    Error::Detail(format!("{} requires a tag destination", line.part))
+                })?;
+                if tags.insert(name.to_owned(), *source).is_some() {
+                    return Err(Error::Detail(format!("duplicate reading tag {name}")));
+                }
+            } else {
+                columns.push(line.clone());
+            }
+        }
+        let mut layout = if lines.is_empty() {
+            layout.clone()
+        } else {
+            kyubi_sql_sink::mapped::reshape_columns(
+                layout,
+                &columns,
+                kyubi_sql_sink::mapped::Unmapped::Drop,
+            )?
+        };
+        layout.column.retain(|column| {
+            tags.get(column.influx_name.as_ref().unwrap_or(&column.name)) != Some(&column.field)
+        });
+        Ok(Self { layout, tags })
+    }
+
+    fn render(&self, row: &kyubi_sql_sink::Row) -> Result<String, Error> {
+        let mut values = std::collections::BTreeMap::new();
+        for (name, source) in &self.tags {
+            let value = kyubi_sql_sink::layout::Layout::field(row, *source, &row.log_name);
+            if let Some(text) = value.as_str() {
+                values.insert(name.clone(), text.to_owned());
+            } else if !value.is_null() {
+                return Err(Error::Detail(format!("reading tag {name} requires text")));
+            }
+        }
+        self.layout.influx_lines_with_tags(row, &values)
+    }
+}
 #[async_trait]
 impl Backend for Native {
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
@@ -111,16 +162,14 @@ impl Backend for Native {
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let layout = kyubi_sql_sink::mapped::apply(
-            self.layout.as_ref().ok_or(Error::Protocol)?,
-            &self.lines,
-        )?;
+        let layout =
+            ReadingLayout::signed(self.layout.as_ref().ok_or(Error::Protocol)?, &self.lines)?;
         let mut sent = Vec::new();
         for envelope in envelopes {
             let row = kyubi_sql_sink::Row::from_envelope(log, &envelope)
                 .map_err(|e| Error::Detail(e.to_string()))?
                 .named(self.site_name.as_deref());
-            let body = layout.influx_lines(&row)?;
+            let body = layout.render(&row)?;
 
             kyubi_http_sink::confirmed(
                 self.client
@@ -161,8 +210,7 @@ impl Backend for Native {
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
         // The layout and body the delivery builds, without sending them.
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let layout =
-            kyubi_sql_sink::mapped::apply(self.layout.as_ref().ok_or(Error::Protocol)?, &lines)?;
+        let layout = ReadingLayout::signed(self.layout.as_ref().ok_or(Error::Protocol)?, &lines)?;
 
         kyubi_sql_sink::mapped::preview::all(
             log,
@@ -170,7 +218,7 @@ impl Backend for Native {
             &envelopes,
             limit,
             |row| {
-                let body = layout.influx_lines(row)?;
+                let body = layout.render(row)?;
                 Ok(vec![kyubi_sink_process::preview::item(
                     format!("bucket {}", self.bucket),
                     kyubi_sink_process::preview::influx(&body, &lines),
@@ -206,6 +254,34 @@ impl Backend for Native {
 mod tests {
     use super::*;
     use std::num::NonZeroUsize;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_signed_point_identity_tag_uses_the_name_from_the_contract() {
+        let log = kyubi_core::testing::sample_log();
+        let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
+        let mut row = kyubi_sql_sink::Row::from_envelope(&log, &envelope).unwrap();
+        row.readable.point_id = Some("point-42".into());
+        let layout = kyubi_sql_sink::layout::Layout::parse(include_str!(
+            "../../kyubi-sql-sink/layouts/default.toml"
+        ))
+        .unwrap();
+        let contract = [kyubi_adapter_contract::adapter_sink::MappedLine {
+            part: "point_id".into(),
+            field: "tag.stable_id".into(),
+        }];
+        let body = ReadingLayout::signed(&layout, &contract)
+            .unwrap()
+            .render(&row)
+            .unwrap();
+        assert!(!body.lines().next().unwrap().contains("stable_id="));
+        assert!(
+            body.lines()
+                .nth(1)
+                .unwrap()
+                .contains(",stable_id=point-42 ")
+        );
+    }
 
     #[tokio::test]
     #[allow(clippy::unwrap_used)]
