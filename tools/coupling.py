@@ -530,29 +530,78 @@ def stale_exceptions(actual, entries):
     observed = {key(e): e['count'] for e in actual}
     return [e for e in entries if observed.get(key(e), 0) < e['count']]
 
-def prior_policy(root):
-    """Find the previous semantically distinct tracked policy, including after a policy edit was committed."""
+def policy_history(root, path):
+    """Read full, committed semantic history for one guard artifact; never hide shallow gaps."""
     shallow = subprocess.run(['git', 'rev-parse', '--is-shallow-repository'], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
     if shallow != 'false':
         raise ValueError('the exception ratchet needs full policy history; fetch history before checking a shallow repository')
-    revs = subprocess.run(['git', 'log', '--format=%H', '--', POLICY], cwd=root, capture_output=True, text=True, check=True).stdout.splitlines()
-    current = tomllib.loads((root / POLICY).read_text(encoding='utf-8'))
+    revs = subprocess.run(['git', 'log', '--format=%H', '--', path], cwd=root, capture_output=True, text=True, check=True).stdout.splitlines()
+    history = []
     for rev in revs:
-        old = subprocess.run(['git', 'show', f'{rev}:{POLICY}'], cwd=root, capture_output=True, check=True).stdout
-        previous = tomllib.loads(old.decode('utf-8'))
+        old = subprocess.run(['git', 'show', f'{rev}:{path}'], cwd=root, capture_output=True, check=True).stdout
+        history.append(tomllib.loads(old.decode('utf-8')))
+    return history
+
+
+def prior_policy(root):
+    """Find the previous distinct policy, including after a policy edit was committed."""
+    history = policy_history(root, POLICY)
+    current = tomllib.loads((root / POLICY).read_text(encoding='utf-8'))
+    for previous in history:
         if previous != current:
             return previous
     return None
 
-def ratchet(policy, previous):
-    """Allow only exception removals/count reductions; discovery exclusions cannot grow silently."""
+
+def reviewed_moves(root):
+    """Read the initial reviewed relocation receipt; later edits or deletion refuse."""
+    path = Path(POLICY).with_name('coupling-moves.toml').as_posix()
+    history = list(policy_history(root, path))
+    if not (root / path).is_file():
+        if history:
+            raise ValueError('reviewed relocation receipt was removed')
+        return []
+    receipt = tomllib.loads((root / path).read_text(encoding='utf-8'))
+    if any(old != receipt for old in history):
+        raise ValueError('reviewed relocation receipt is immutable after its introduction')
+    if set(receipt) != {'moves'} or not isinstance(receipt['moves'], list):
+        raise ValueError('reviewed relocation receipt must contain exact moves')
+    sources, destinations = set(), set()
+    for move in receipt['moves']:
+        for name in ('rule', 'path', 'from_owner', 'to_owner', 'value', 'reason', 'decision'):
+            if not isinstance(move.get(name), str) or not move[name].strip():
+                raise ValueError('every reviewed move needs exact names and a decision')
+        if move['rule'] not in ('vocabulary', 'kinds') or move['from_owner'] == move['to_owner']:
+            raise ValueError('invalid reviewed relocation')
+        if type(move.get('count')) is not int or move['count'] <= 0:
+            raise ValueError('reviewed relocation needs a positive occurrence budget')
+        source = (move['rule'], move['path'], move['from_owner'], move['value'])
+        destination = (move['rule'], move['path'], move['to_owner'], move['value'])
+        if source in sources or destination in destinations:
+            raise ValueError('ambiguous reviewed relocation')
+        sources.add(source)
+        destinations.add(destination)
+    return receipt['moves']
+
+
+def ratchet(policy, previous, moves=()):
+    """Shrink budgets only; an immutable reviewed receipt can relocate an existing budget."""
     if previous is None:
         return
     if policy['discovery'] != previous['discovery'] or policy['mechanisms'] != previous['mechanisms']:
         raise ValueError('discovery/neutral-mechanism policy cannot change silently with a coupling exception')
     for rule in ('vocabulary', 'kinds'):
-        if violations(policy.get(rule, []), previous.get(rule, [])):
+        entries = [dict(e) for e in previous.get(rule, [])]
+        for entry in entries:
+            for move in moves:
+                if move['rule'] == rule and key(entry) == (move['path'], move['from_owner'], move['value']):
+                    if entry['count'] > move['count']:
+                        raise ValueError('reviewed relocation occurrence budget exceeded')
+                    entry['owner'] = move['to_owner']
+                    break
+        if violations(policy.get(rule, []), entries):
             raise ValueError(f'{rule} exception list grew; only removal/count reductions are allowed')
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -567,7 +616,7 @@ def main(argv=None):
         if args.inventory:
             print(json.dumps(actual, indent=2))
             return 0
-        ratchet(policy, prior_policy(root))
+        ratchet(policy, prior_policy(root), reviewed_moves(root))
         entries = policy.get(args.rule, [])
         unknown = violations(actual, entries)
         stale = stale_exceptions(actual, entries)

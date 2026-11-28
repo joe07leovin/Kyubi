@@ -1,0 +1,21 @@
+# Claude's exact 2026-11-28 17:11 ANSWER bf2fad92, in coord outbox/audit.md.
+# Initial reviewed receipt: immutable after introduction, not a general new exemption.
+[[moves]]
+rule = "kinds"
+path = "crates/kyubi-documents/src/filing.rs"
+from_owner = "proposed"
+to_owner = "item_matches"
+value = "instrument"
+count = 1
+reason = "Claude-owned existing comparison extracted unchanged into item_matches on main f4f5ae84."
+decision = "coord 4e382cfa:outbox/audit.md, 2026-11-28 17:11 ANSWER bf2fad92"
+
+[[moves]]
+rule = "kinds"
+path = "crates/kyubi-documents/src/filing.rs"
+from_owner = "proposed"
+to_owner = "item_matches"
+value = "machine"
+count = 1
+reason = "Claude-owned existing comparison extracted unchanged into item_matches on main f4f5ae84."
+decision = "coord 4e382cfa:outbox/audit.md, 2026-11-28 17:11 ANSWER bf2fad92"

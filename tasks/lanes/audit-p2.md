@@ -509,3 +509,16 @@ Local:three-root fmt --check/diff --check PASS;actual vocabulary guard PASS57 pl
 Blocker:strict exact-owner guard refuses the two new item_matches locations and two stale proposed locations. QUESTION filed coordbf2fad92:reviewer clears owned comparisons or specifies an explicit reviewed relocation mechanism. No baseline growth, history reset, guard bypass or frozen-source edit.
 Delivery:local checkpoint only; previously pushed3b32a4e5 retained;coupling queue held for the known current-main failure,identity heads stay queued. Do not push a known-red guard or claim previous mini proof for this current-main tree.
 Tutorial:existing coupling-ratchets.md still applies; no new operator behavior, data format, WAL or secret change. Reader remains deferred and must reconcile main Finding.relation/version5 before resuming.
+
+
+## Result — approved coupling relocation and retained reduction (2026-11-28)
+Status: BRIEF; locally verified current-main candidate,mini/native proof pending,not BUILT.
+Authority:17:11 ANSWER bf2fad92 explicitly approves Claude's two existing filing.rs owner moves;17:21 requires technical decisions without routine questions. Saved f05fc719 retained and main32b81fb3 merged atd13d72b8 before checking.
+Changed:exact instrument/machine entries move proposed->item_matches with same path/value/count,Claude label;no frozen source edit. Initial coupling-moves.toml receipt records that decision and is immutable under full Git history;any later receipt extension/edit/deletion refuses,including after commit.
+Guard:unrelated location/word/count growth still fails,removed couplings cannot return,discovery exclusions stay fixed. No general relocation pattern or blind exemption. Previous independent base RecordKind::NAMES cleanup and vanished Dexpi exception removal remain.
+Checks:29 checker tests PASS4.603s. Two initial helper errors corrected(eager shallow-history validation before file read;valid committed disposable Git root),then original assertions and full scoped suite passed;no assertion widened.
+Actual source guards on checked main:vocabulary PASS57places72occurrences;kinds PASS76places85occurrences.Three-root fmt --check/diff --check PASS. Selector preview13paths/3roots/15affected,external affected+coupling,no web;latest-main integration rechecked before push.
+Runtime:Rust architecture wrappers,base index tests,benchmark CLI and platform closure remain due on mini;do not equate lexical checker proof with native behavior. No laptop build/test/Clippy,ignored suite or full-workspace gate.
+Tutorial:coupling-ratchets.md explains exact receipt and refusal;13-row source-read table remains filed on coord4d7ee7ce. No data/WAL/credential/dependency/adapter encoding changed.
+Handoff:port candidate15f19777 remains first priority/queued;add only this second own branch after local proof. Retire no other lane's queue item or running build. Native proof/deployment limits remain honest.
+Next:any fresh port red first,then exact mini/reviewer closure and further smallest-crate reductions outside frozen document/model code. Identity heads are confirmed PASS and superseded by reviewer proof/identity-on-main.

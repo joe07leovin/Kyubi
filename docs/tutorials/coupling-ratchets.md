@@ -26,6 +26,13 @@ are in the architecture suite's `coupling.toml`; new places and increased counts
 even after an exception edit is committed. Removed code requires removing or reducing its
 exception. The inventory option prints leads for reading; it changes no policy.
 
+The initial `coupling-moves.toml` receipt records only the reviewer's two approved
+existing owner relocations. It changes neither the path/value nor its occurrence
+budget. The receipt is immutable in Git history: editing, extending or deleting it
+refuses the check, even after committing the edit. Any unrelated location, new word
+or increased count still fails. This records that specific decision, not permission
+to move an exception or add another one without review.
+
 This is a lexical architecture lint, not a Rust type checker or macro expander. It follows
 source module declarations, excludes demonstrably test-only support, scans all platform cfg
 branches conservatively, and refuses malformed or escaping module paths. Ordinary Rust

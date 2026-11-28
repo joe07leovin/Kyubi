@@ -180,7 +180,7 @@ class Coupling(unittest.TestCase):
         commit()
         previous = check.prior_policy(self.root)
         with self.assertRaises(ValueError):
-            check.ratchet(tomllib.loads((self.root / check.POLICY).read_text()), previous)
+            check.ratchet(tomllib.loads((self.root / check.POLICY).read_text(encoding="utf-8")), previous)
 
     def test_shallow_history_cannot_disable_the_exception_ratchet(self):
         from unittest.mock import patch
@@ -188,6 +188,45 @@ class Coupling(unittest.TestCase):
         with patch.object(check.subprocess, 'run', return_value=result):
             with self.assertRaisesRegex(ValueError, 'full policy history'):
                 check.prior_policy(self.root)
+
+    def test_reviewed_relocation_moves_only_the_exact_existing_occurrence_budget(self):
+        hit = dict(self.scan('fn before(){if kind=="word"{}}')[0], reason='Existing fixture coupling.')
+        old = copy.deepcopy(self.policy)
+        old['kinds'] = [hit]
+        new = copy.deepcopy(old)
+        new['kinds'][0]['owner'] = 'after'
+        move = dict(rule='kinds', path=hit['path'], from_owner='before', to_owner='after', value='word', count=1)
+        with self.assertRaises(ValueError):
+            check.ratchet(new, old)
+        check.ratchet(new, old, [move])
+        for change in [dict(owner='another'), dict(value='new-word'), dict(count=2)]:
+            bad = copy.deepcopy(new)
+            bad['kinds'][0].update(change)
+            with self.assertRaises(ValueError):
+                check.ratchet(bad, old, [move])
+        with self.assertRaises(ValueError):
+            check.ratchet(new, self.policy, [move])
+
+    def test_reviewed_receipt_cannot_be_edited_even_after_commit_or_deleted(self):
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
+        subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '-qm', 'fixture root'], cwd=self.root, check=True)
+        path = Path(check.POLICY).with_name('coupling-moves.toml').as_posix()
+        text = '[[moves]]\nrule="kinds"\npath="a"\nfrom_owner="before"\nto_owner="after"\nvalue="word"\ncount=1\nreason="Reviewed fixture move"\ndecision="Fixture review"\n'
+        self.write(path, text)
+        self.assertEqual(len(check.reviewed_moves(self.root)), 1)
+        def commit():
+            subprocess.run(['git', 'add', '--', path], cwd=self.root, check=True)
+            subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'reviewed receipt fixture'], cwd=self.root, check=True)
+        commit()
+        self.write(path, text.replace('count=1', 'count=2'))
+        with self.assertRaisesRegex(ValueError, 'immutable'):
+            check.reviewed_moves(self.root)
+        commit()
+        with self.assertRaisesRegex(ValueError, 'immutable'):
+            check.reviewed_moves(self.root)
+        (self.root / path).unlink()
+        with self.assertRaisesRegex(ValueError, 'removed'):
+            check.reviewed_moves(self.root)
 
     def test_malformed_source_fails_closed(self):
         for source in ['fn f(){', 'fn f(){let a="unterminated;}', '/* unterminated']:

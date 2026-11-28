@@ -533,14 +533,14 @@ reason = "Claude (reviewer-owned): Verified existing reader/filing evidence voca
 
 [[kinds]]
 path = "crates/kyubi-documents/src/filing.rs"
-owner = "proposed"
+owner = "item_matches"
 value = "instrument"
 count = 1
 reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
 
 [[kinds]]
 path = "crates/kyubi-documents/src/filing.rs"
-owner = "proposed"
+owner = "item_matches"
 value = "machine"
 count = 1
 reason = "Claude (reviewer-owned): Verified existing reader/filing evidence vocabulary; the reviewer owns replacing this document path with ontology numbers. Frozen by the 11:43 assignment; no new occurrence is admitted."
