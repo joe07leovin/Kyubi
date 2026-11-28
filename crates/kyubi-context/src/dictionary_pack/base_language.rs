@@ -125,9 +125,8 @@ fn apply_words(words: &mut [Word], labels: Vec<Label>) -> Result<(), String> {
         if !valid(&label.label) {
             return Err(format!("invalid label for ID {}", label.id));
         }
-        if word.name != label.label {
-            word.synonyms.push(label.label);
-        }
+        // Display wording is kept in the language catalog. Only explicit synonyms
+        // belong to the ontology's naming index.
         word.synonyms.extend(label.synonyms);
     }
     Ok(())
