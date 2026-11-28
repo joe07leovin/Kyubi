@@ -75,3 +75,19 @@ for `TK201_LVL` (no sort word). A guessed sort still needs its own confirmation.
 Without dictionary selection there are no dictionary hints; without naming packs
 there are no naming guesses. For a missing tool, build the checkout with the
 [build preflight](../adapter-starter-kit.md) before retrying.
+
+## Register a site language
+
+Read the catalog with `Client.languagePacks()`. Use its `revision` to review
+`{ operation: 'language_add', language: 'de-CH' }` with `Client.reviewLanguage`.
+Apply the returned review through Context, wait for the job to finish, then read
+the catalog again. The new tag has the dictionary's concept totals and zero
+accepted or proposed translations. A second registration of the same tag is
+refused. If another registration changes the catalog, fetch its revision and
+review again.
+
+The catalog reports the display fallback order, the site's selected language
+when configured, and the dictionary's base language. For a site override, set
+`[label_fallback]` in `screens.toml` with `order = ["output", "site", "dictionary", "alias"]`
+and, for example, `site_language = "de"`. Fallbacks affect the display policy.
+A German wording does not fill the Swiss German review table.

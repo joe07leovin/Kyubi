@@ -13,6 +13,7 @@ serde.workspace = true
 thiserror.workspace = true
 sha2.workspace = true
 serde_json.workspace = true
+oxilangtag.workspace = true
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
 tokio.workspace = true
