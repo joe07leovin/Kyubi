@@ -31,6 +31,13 @@ passages = 400000
 event_chars = 240
 # Most filing places proposed for one document.
 proposed = 32
+# A document item whose name is not a plant machine's name is still proposed for the machine
+# when the item's name holds the machine's own path names, this many of them counted from the
+# machine upward and in the plant's order (2: the machine and the place it sits in, as in
+# "=HALL3-7PM1" for hall3 / pm1). The machine's name alone is in too many names to decide, so
+# 1 is not the default; 0 proposes by the same name only. A pair is only ever proposed when it
+# is the one candidate from both sides, and a person confirms it with the document.
+item_name_parts = 2
 # Most sheets read from one workbook (register lists in Excel).
 sheets = 64
 # A document that could not be sealed is tried again after this wait (ms), doubled at each

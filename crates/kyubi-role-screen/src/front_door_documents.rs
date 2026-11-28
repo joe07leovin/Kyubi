@@ -222,6 +222,8 @@ struct Shared {
     hints: std::collections::BTreeMap<String, String>,
     /// Most filing places proposed for one document (settings).
     proposed: usize,
+    /// Path names an item's name must hold to be proposed for a machine (settings).
+    item_name_parts: usize,
 }
 
 /// A file's own name: no folder, no control character, not empty, bounded.
@@ -499,6 +501,7 @@ impl DocumentSide {
                 refused: vec![],
                 hints: std::collections::BTreeMap::new(),
                 proposed: settings.proposed,
+                item_name_parts: settings.item_name_parts,
             }),
             seal: Some(seal),
             thread: std::sync::Mutex::new(None),
@@ -1106,7 +1109,13 @@ impl DocumentSide {
     fn proposal(shared: &Shared, version: &str, targets: &[(String, String)]) -> Vec<String> {
         shared.documents.get(version).map_or_else(Vec::new, |kept| {
             let from = shared.hints.get(version).map(String::as_str);
-            let mut links = kyubi_documents::filing::proposed(kept, targets, from, shared.proposed);
+            let mut links = kyubi_documents::filing::proposed(
+                kept,
+                targets,
+                from,
+                shared.proposed,
+                shared.item_name_parts,
+            );
             if let Some((target, key)) =
                 from.and_then(|key| key.strip_prefix("document:").map(|target| (target, key)))
                 && target != version
