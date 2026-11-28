@@ -146,7 +146,7 @@ fn inline_geometry_stays_with_the_identified_item() {
         .find(|f| f.kind == "frame" && f.subject == "DRAW-A")
         .unwrap();
     assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&frame.value).unwrap(),
+        serde_json::json!(frame.frame.as_deref().unwrap()),
         serde_json::json!({
             "unit":"Metre","y_grows":"up","bounds":[0,0,200000,100000]
         })
@@ -157,7 +157,7 @@ fn inline_geometry_stays_with_the_identified_item() {
         .find(|f| f.kind == "position" && f.subject == "T-21")
         .unwrap();
     assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&position.value).unwrap(),
+        serde_json::json!(position.position.as_deref().unwrap()),
         serde_json::json!({"point":[12000,34000],"extent":[8000,30000,16000,38000]})
     );
     assert!(

@@ -2,7 +2,7 @@
 //! with what they sit on, and pipe connections from one item to another (through nozzles) become
 //! findings with the element they come from. Read with the shared bounded XML reader of the
 //! names readers (kyubi-names), never a second one.
-use crate::{Finding, Refused, Settings, Sure, refused};
+use crate::{DrawingFrame, DrawingPosition, Finding, Refused, Settings, Sure, refused};
 use kyubi_names::xml::Node;
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
@@ -65,13 +65,19 @@ pub fn read(bytes: &[u8], settings: &Settings) -> Result<Vec<Finding>, Refused> 
         .filter(|child| child.local() == "Drawing" && child.namespace == root.namespace)
     {
         if let (Some(id), Some(extent)) = (drawing.attr("ID"), bounds(drawing)) {
-            let value = serde_json::json!({"unit": drawing.attr("Units").or(source_unit), "y_grows":"up", "bounds":extent});
-            findings.push(finding(
+            let frame = DrawingFrame {
+                unit: drawing.attr("Units").or(source_unit).map(str::to_owned),
+                y_grows: "up".into(),
+                bounds: extent,
+            };
+            let mut found = finding(
                 "frame",
                 id,
-                &value.to_string(),
+                &serde_json::json!(&frame).to_string(),
                 &format!("Drawing {id}"),
-            ));
+            );
+            found.frame = Some(Box::new(frame));
+            findings.push(found);
         }
     }
     walk(&root, None, &mut owners, &mut findings);
@@ -101,13 +107,18 @@ fn geometry(node: &Node, tag: &str, id: &str, findings: &mut Vec<Finding>) {
         .and_then(|position| position.child("Location"))
         .and_then(coordinates)
     {
-        let value = serde_json::json!({"point":point,"extent":bounds(node)});
-        findings.push(finding(
+        let position = DrawingPosition {
+            point,
+            extent: bounds(node),
+        };
+        let mut found = finding(
             "position",
             tag,
-            &value.to_string(),
+            &serde_json::json!(&position).to_string(),
             &format!("Position {id}"),
-        ));
+        );
+        found.position = Some(Box::new(position));
+        findings.push(found);
     }
 }
 

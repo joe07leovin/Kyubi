@@ -1,23 +1,14 @@
 use anyhow::{Context, Result, ensure};
-use kyubi_documents::{DocumentRecord, Documents, Finding, Kind, side::Kept};
+use kyubi_documents::{
+    DocumentRecord, Documents, DrawingFrame, DrawingPosition, Finding, Kind, side::Kept,
+};
 use kyubi_generator::views::{DrawingPoint, Views};
-use serde::Deserialize;
+use std::borrow::Cow;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
     sync::Arc,
 };
-
-#[derive(Deserialize)]
-struct Frame {
-    bounds: [i64; 4],
-    y_grows: String,
-}
-
-#[derive(Deserialize)]
-struct Position {
-    point: [i64; 2],
-}
 
 fn points<'a>(
     drawing: &Kept,
@@ -30,7 +21,11 @@ fn points<'a>(
     if frames.next().is_some() {
         return;
     }
-    let Ok(geometry) = serde_json::from_str::<Frame>(&frame.value) else {
+    let Some(geometry) = frame.frame.as_deref().map(Cow::Borrowed).or_else(|| {
+        serde_json::from_str::<DrawingFrame>(&frame.value)
+            .ok()
+            .map(Cow::Owned)
+    }) else {
         return;
     };
     let [left, bottom, right, top] = geometry.bounds.map(i128::from);
@@ -41,10 +36,14 @@ fn points<'a>(
         let Some(owner) = position.item.as_deref().and_then(|id| bindings.get(id)) else {
             continue;
         };
-        let Ok(position) = serde_json::from_str::<Position>(&position.value) else {
+        let Some(point) = position.position.as_deref().map(|p| p.point).or_else(|| {
+            serde_json::from_str::<DrawingPosition>(&position.value)
+                .ok()
+                .map(|p| p.point)
+        }) else {
             continue;
         };
-        let [x, y] = position.point.map(i128::from);
+        let [x, y] = point.map(i128::from);
         if !(left..=right).contains(&x) || !(bottom..=top).contains(&y) {
             continue;
         }
@@ -159,6 +158,12 @@ mod tests {
 
     #[test]
     fn confirmed_item_and_filed_pair_are_both_required_for_external_positions() {
+        for legacy in [false, true] {
+            check_external_positions(legacy);
+        }
+    }
+
+    fn check_external_positions(legacy: bool) {
         let settings = kyubi_documents::Settings::shipped().unwrap();
         let mut docs = Documents::new(&settings);
         let model_xml = b"<PlantModel><Equipment ID='asset-a' TagName='Tank'/></PlantModel>";
@@ -167,7 +172,15 @@ mod tests {
             ("model.xml", model_xml.as_slice()),
             ("drawing.xml", drawing_xml.as_slice()),
         ] {
-            for record in docs.keep(name, Kind::Dexpi, xml, &settings, 1).unwrap() {
+            for mut record in docs.keep(name, Kind::Dexpi, xml, &settings, 1).unwrap() {
+                if let DocumentRecord::DocumentEvidence { finding, .. } = &mut record {
+                    if legacy {
+                        finding.frame = None;
+                        finding.position = None;
+                    } else if finding.frame.is_some() || finding.position.is_some() {
+                        finding.value = "source annotation".into();
+                    }
+                }
                 docs.take(record);
             }
         }
