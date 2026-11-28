@@ -884,3 +884,7 @@ The exact current-main check passed 90 crates and all 78 browser cases. Verified
 ## START review drawing names and language registration
 ## COMPLETE drawing names refused; registration recheck issued
 Drawing-names f2cfb454 exited 2 before any test; classification NEXT in reviewer outbox. Language registration 5cf02de6 passed 132 crates and 78 browser cases on 31329b49. The current merge tree differs after declared items landed, so its existing slot now points to check/languages-operations-on-9f9980aa at cf1c4c19cb2521aa0123479c1c2d5a67788459f9. No merge from the older receipt.
+
+## START reconcile conflict and refusal receipts
+## COMPLETE returned audit a841e43c and adapters 1f2f84e3 for main conflicts; drawing names 53c5fb3b still refused before testing
+Listed conflicting files in each outbox. Projection 19f84f83 failed the process-wide static guard. The repaired 35bcb14c is running in the same train as language registration and the answer control. No passing merge from these results.

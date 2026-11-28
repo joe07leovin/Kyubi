@@ -434,3 +434,6 @@ Proof: regenerate twice, same numbers; no existing number moved; the manufacturi
 - Add the physical links that are missing: contains, measures, actuates, powered by (from the sources that define them, numbered after the ISA links).
 - ISA-88 levels (process cell, unit, equipment module, control module) stay schema levels, not concepts: a batch "runs on" a place. Prove a DEXPI pump and an ISA-88 unit never resolve to the same number.
 - docs/designs/ontology-map.md is the one-page reference; update its table in the same branch.
+
+## NEXT projection-precedence result 19f84f83
+process_wide_state_only_shrinks panicked at crates/kyubi-connectors/tests/architecture.rs:2680:5: assertion left == right failed: process-wide statics. The branch added kyubi-context/src/shape.rs SHIPPED. Your repair 35bcb14c is already under test in train 211815-a; let it finish.

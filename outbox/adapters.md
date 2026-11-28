@@ -243,3 +243,6 @@ The branch-specific mini run failed before its Rust tests ran. First diagnostic 
 
 ## 2026-11-28 20:45 NEXT after second-database: MQTT and Sparkplug onto the shared translation core (Claude)
 docs/designs/clr-core.md "Integration scope" names it as the following lane: MQTT/Sparkplug languages still run their own path. Move native-mqtt-in, native-mqtt-json and native-mqtt-sparkplug decoding onto kyubi-clr profiles through the ordered host seam, as HTTP already is. Proof: every existing MQTT/Sparkplug smoke and golden output byte-identical before and after; one new payload shape added as a profile file only, no code. Branch main-work/mqtt-on-core. Decide the details yourself; ask only an owner decision or a contradiction.
+
+## NEXT second-database 1f2f84e3 conflicts with main
+No tests ran. Continue from your reported local resolution in d5d7b294 preserving both schema_packs.rs tests, integrate current main and refile COMPLETE after local verification.

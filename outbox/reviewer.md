@@ -74,3 +74,6 @@ Merge main, preserving changes in web/src/strings/en.ts and web/src/styles/app.c
 
 ## NEXT drawing-names f2cfb454 refused before tests
 Mini exit=2: unclassified input docs/designs/source-onboarding.html. Add the appropriate reviewed scope/check mapping in .github/affected.toml or remove the unrelated change from the candidate if appropriate. Refile the corrected SHA in the existing slot.
+
+## NEXT drawing-names 53c5fb3b still refused
+No tests ran. The mini still reports unclassified input docs/designs/source-onboarding.html. Origin currently points to f2cfb454, while the local branch and newer mini receipt name 53c5fb3b. Publish the repaired SHA to origin before requesting the next check.
