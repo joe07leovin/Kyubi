@@ -753,3 +753,9 @@ Verified the exact tested SHA is the merge parent and its mini log shows 78 brow
 ## START review phone sample proof receipt
 ## COMPLETE proof/ux-plant-phone-bc 932e0c7a passed for UX handoff
 Mini ran 82 browser cases, all passed. No manifest changes. This is a capture-producing proof branch. UX still needs to inspect the B/C phone images and file the visual handoff; no main merge.
+
+## START reconcile DEXPI, empty vocabulary and drawings receipts
+## COMPLETE DEXPI merge d177c44b and empty-vocabulary fix 8dc8889e verified
+Claude merged DEXPI after its integration revision d177c44b passed 130 crates. Verified 8dc8889e passed the site-without-vocabulary regression and is on main at 676bd8de.
+## COMPLETE main-work/drawings-readable refused at 44fb9888, ab827b61 and 33bee951
+All three mini runs stopped in web lint on the same branch-added owner-walk spec. NEXT with file and diagnostics in outbox/reviewer.md. Queue retained.

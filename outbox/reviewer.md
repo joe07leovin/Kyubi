@@ -39,3 +39,6 @@ Three earlier mini receipts exited 1. e5c10404 failed parsing fake_tags.rs:502:1
 
 ## RESULT plant walk handoff main-work/add-source-repeat b704a6ad
 Exact mini result passed with synthetic head 61aaed37. Verified the browser case for a single installed reader among thirty catalogue packages after reopening Sources. Reviewed the six-file diff; no manifest changes. Available for Claude's A3 integration under the owner handoff.
+
+## NEXT main-work/drawings-readable 33bee951 (reviewer priority)
+Mini exit=1 at 44fb9888, ab827b61 and 33bee951. First failing stage was web lint, before browser tests; no panic. web/cypress/e2e/zz-owner-walk.cy.ts:11:93 reports two forbidden type assertions, and 11:113 rejects Array<T>. The branch introduced this file at 1211fdf0; it is absent from main. Correct the owner-walk spec, rerun lint and refile for an exact mini result and visual review.
