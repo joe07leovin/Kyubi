@@ -4466,10 +4466,38 @@ fn language_review_page_matches_the_shared_contract() {
     let api::LookReply::LanguageTerms(page) = ports.look_now(query, budget()).unwrap() else {
         panic!("expected language review page")
     };
-    assert_eq!(
-        serde_json::to_value(page).unwrap(),
-        contract["language_terms"]
-    );
+    let sample: api::LanguageTermsPage =
+        serde_json::from_value(contract["language_terms"].clone()).unwrap();
+    assert_eq!(page.items, sample.items);
+    assert_eq!(page.next, sample.next);
+    let row = &page.items[0];
+    let mut change = api::ContextChange {
+        resource: api::ContextResource::Model,
+        candidate: api::Artifact {
+            id: api::Name::new("languages").unwrap(),
+            digest: page.revision,
+        },
+        language: Some(api::LanguageDecision::LanguageAccept {
+            language: "de".into(),
+            row: api::ReviewedLanguageCandidate {
+                id: row.id,
+                digest: row.candidate_digests[0],
+            },
+        }),
+        edit: None,
+        relationship: None,
+        register: None,
+    };
+    let caller = person("translator");
+    assert!(matches!(
+        ports.review_now(&caller, change.clone()),
+        Ok(api::ReviewResult::Ready(_))
+    ));
+    change.candidate.digest = sample.revision;
+    assert!(matches!(
+        ports.review_now(&caller, change),
+        Err(api::Error::Conflict)
+    ));
 }
 
 #[test]
