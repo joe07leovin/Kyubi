@@ -20,3 +20,13 @@
   --off:var(--quiet); --command:var(--ink); --line:#d0d3d3; --fault:#a33028; --stale:#855609;
 }
 .ground-pilot .panel{border:0;border-top:1px solid var(--line);border-radius:0}
+
+/* Phone: the symbol is whole, the pipe drawn for the side-by-side line is not shown in a list,
+   and the flow arrow sits on the rule between two machines, clear of the id. */
+@media(max-width:700px){
+  .node{padding:18px 0 18px}
+  .node .machine{height:56px;width:88px;overflow:visible}
+  .node .machine>svg{height:56px}
+  .node .machine>svg:first-child{display:none}
+  .node+.node:before{left:34px;top:-10px;line-height:20px;padding:0 6px}
+}
