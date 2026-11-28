@@ -438,11 +438,17 @@ mod tests {
 
     #[test]
     fn unsupported_mapping_names_the_part_and_field() {
-        let layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
-        let lines = [line("unavailable_part", "target.label")];
-        for policy in [Unmapped::Keep, Unmapped::Drop] {
-            let error = reshape(&layout, &lines, policy).err().unwrap().to_string();
-            assert!(error.contains("unavailable_part") && error.contains("target.label"));
+        let mut layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        layout.column.retain(|column| column.field != Field::Unit);
+        for part in ["unavailable_part", "unit"] {
+            let lines = [line(part, "target.label")];
+            for policy in [Unmapped::Keep, Unmapped::Drop] {
+                let Err(error) = reshape(&layout, &lines, policy) else {
+                    panic!("layout accepted absent part {part}");
+                };
+                let message = error.to_string();
+                assert!(message.contains(part) && message.contains("target.label"));
+            }
         }
     }
 
