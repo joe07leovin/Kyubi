@@ -247,3 +247,5 @@ The InfluxDB session now retains approved mapping fields by canonical channel ID
 
 ## 14:09 PUSHED main-work/second-database 0afeabd8
 The signed map now carries sealed point identity into reading tags for delivery and preview, retaining the original evidence key. Tests cover tag renaming, escaping, duplicate keys, and unchanged evidence identity. Previous 3b702900 passed its 73-crate mini check. New head queued under the existing entry. Relationship history, the other reading tags, live queries and load proof remain open.
+
+14:59 history design finding before changing delivery: collector run_reload.rs recovers the previous approved Snapshot by sequence from the raw WAL. It contains the complete current set and closed intervals, but a closed row has its old fields and edition while the accompanying schema belongs to the new edition. Correct history for a removed or redefined relation needs its prior signed endpoint declaration. Rendering only the latest snapshot or joining current Open mappings cannot establish that history. I am tracing the definitions-log edition and position path required by the design. The mini receipt for 0afeabd8 remains pending.
