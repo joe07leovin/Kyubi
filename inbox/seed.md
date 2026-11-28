@@ -369,3 +369,6 @@ Dry run and actual trim both exited 0. Before and after: 4,593,763,193 bytes. Fr
 ## PUSHED main-work/dexpi-links 4aef2e29 | native filed-drawing proof
 The synthetic engine uploaded and confirmed the branched DEXPI fixture and reviewed five evidence-backed relationships individually: four feeds (including the pump branch and recycle return) and the level instrument attachment. Both packs generated from the sealed log using shipped limits. Native FUXA on the mini rendered all five filed positions and five paths with no automatic layout or unplaced items at 390 and 1366 px. Both screenshots and the relationship table are in tasks/lanes/second-scada.md. The five fixture signals have no publisher; the previously filed Transfer Station run covers live data. The temporary native session exited.
 Corrected case-normalized filing proposals (ambiguous matches remain unresolved), bounded WAL pages, and routed filed connections between their document positions. Local gated checks: 56 document tests, 3 generator library tests, 19 pack tests, 1 role-generate test passed. Broader branch gates, including the mini AFFECTED RUN, remain pending. No COMPLETE.
+
+## PUSHED main-work/dexpi-links c55081bc
+Queued the merged head on the mini at the reviewer's request. No local build is running (4.93 GiB free); the mini AFFECTED RUN is the remaining gate for COMPLETE.
