@@ -1,0 +1,17 @@
+[package]
+name = "kyubi-drawing"
+description = "The drawing engine: things and ties in, where each sits and how each tie runs out. Knows no SCADA, browser, document kind or standard (docs/designs/drawing-engine.md)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

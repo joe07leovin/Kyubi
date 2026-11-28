@@ -33,6 +33,7 @@ kyubi-command-mqtt = { path = "crates/kyubi-command-mqtt" }
 kyubi-sandbox = { path = "crates/kyubi-sandbox" }
 kyubi-templates = { path = "crates/kyubi-templates" }
 kyubi-generator = { path = "crates/kyubi-generator" }
+kyubi-drawing = { path = "crates/kyubi-drawing" }
 kyubi-role-generate = { path = "crates/kyubi-role-generate" }
 kyubi-health = { path = "crates/kyubi-health" }
 kyubi-lease = { path = "crates/kyubi-lease" }
