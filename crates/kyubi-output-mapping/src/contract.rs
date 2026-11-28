@@ -311,6 +311,18 @@ impl Contract {
                     self.output, l.field, schema.id
                 ))
             })?;
+            if schema.declared_sources_only
+                && !l.part.starts_with('@')
+                && !schema
+                    .field
+                    .iter()
+                    .any(|f| f.from.as_ref() == Some(&l.part))
+            {
+                return Err(Refused::new(format!(
+                    "mapping for {}: {} cannot carry {}",
+                    self.output, schema.id, l.part
+                )));
+            }
             let kind = self.resolve(&l.part, &by_field, central)?;
             if !Central::fits(&kind, &field.kind) {
                 return Err(Refused::new(format!(

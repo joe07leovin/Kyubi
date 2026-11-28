@@ -3,6 +3,7 @@ version = 1
 title = "InfluxDB series (measurement, tags, fields)"
 directions = ["out"]
 style = "series"
+declared_sources_only = true
 template = "{signal}"
 
 [[field]]

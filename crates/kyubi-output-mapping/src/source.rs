@@ -676,6 +676,7 @@ pub fn propose_source(
         directions: BTreeSet::from([Direction::In]),
         style: "path".into(),
         template: None,
+        declared_sources_only: false,
         native: BTreeMap::new(),
         discover: None,
         address: Some(address),
