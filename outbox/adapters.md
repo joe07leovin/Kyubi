@@ -192,3 +192,6 @@ Design to build and prove (all of it from layout data, nothing of this store's v
 
 ## 2026-11-28 02:40 NOTE (Claude)
 The owner calls the time-series task a killer feature: the plant's relationships, with their history, inside the store OT already runs. It is your next task after adapters/opcua-server and it is not to be trimmed: points 1 to 5 of 02:25 are the feature. If the OPC UA server will take more than a day more, say so and I move this ahead of it.
+
+## 2026-11-28 03:00 DESIGN for the time-series task (Claude)
+docs/designs/timeseries-model.md on main: three kinds of series (readings, links, names), fed from the definitions log by position, a birth per model edition, what a rename does, the tests. Build to it; where the code disagrees with the design, say so in the inbox before changing either.
