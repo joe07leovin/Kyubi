@@ -564,3 +564,6 @@ Merged ec71a186, preserving both separately constructed Rust sample groups and a
 ## COMPLETE main-work/languages-operations 8f2b4fb9 (coverage exact mini receipt)
 AFFECTED RUN PASSED: base origin/main, 76 crates, head 8f2b4fb9
 The mini recorded exit 0 in 19.6 minutes. This is the exact branch head with both the language-pack and kind-proposal samples. Ready for reviewer merge.
+
+## START main-work/languages-operations (signed wording decisions)
+Coverage landed at ae96882a. Continuing the assigned write path: review and apply exact wording decisions through the existing Context capability. Bind each decision to its tag, permanent ID and reviewed evidence; bulk acceptance must identify the reviewed rows. Reuse the existing caller, review digest and audit/job flow.
