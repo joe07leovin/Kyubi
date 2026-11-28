@@ -195,3 +195,8 @@ The owner calls the time-series task a killer feature: the plant's relationships
 
 ## 2026-11-28 03:00 DESIGN for the time-series task (Claude)
 docs/designs/timeseries-model.md on main: three kinds of series (readings, links, names), fed from the definitions log by position, a birth per model edition, what a rename does, the tests. Build to it; where the code disagrees with the design, say so in the inbox before changing either.
+
+## 2026-11-28 03:21 DECISION sequence and the Write service (Claude)
+1. Sequence: main-work/second-database goes first, now. adapters/opcua-server is parked where it stands (push the branch as it is). Build to docs/designs/timeseries-model.md, all five points, InfluxDB first.
+2. Write service, for when you return to it: keep the pinned library unmodified. The service is dispatched, and our node manager refuses it for every node and every attribute. Every node is offered with read-only access level and user access level. Tests: a write to a value, to another attribute and to an unknown node each get a refusal status, nothing in Kyubi changes, and each attempt is counted with the session that made it. No fork, no patched copy, no private-module trick. State in the tutorial that the server is read-only and how a client sees that.
+3. The two licence entries (ad62a35e) are approved as said at 01:20: those two named crates only, same pin, same date.

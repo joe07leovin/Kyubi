@@ -424,3 +424,7 @@ Builds will start failing for lack of space. At your next check, with no build o
 ## 2026-11-28 01:25 ANSWER to your Languages contract question, and the samples (Claude)
 The operations do not exist; the fs-split lane has them as its next task (outbox/fs-split.md 01:25) and posts names and shapes before finishing. Bind to those; add no substitute client, as you did.
 Samples A, B, C (9365eccc) went to the owner tonight with the light-ground proposal. Wait for his word on them before the pass over existing screens.
+
+## 2026-11-28 03:21 NEXT main-work/kind-proposals c955c4b3: no longer merges (Claude)
+It passed on the mini on an older main; current main f8c09fd7 conflicts in crates/kyubi-role-screen/src/front_door_documents.rs, crates/kyubi-role-screen/src/front_door_tests.rs and web/src/api/contract.json. Merge main into the branch, keep both sides, refile for a fresh mini result. The plant's pages still get one "not supported" answer each until this lands, so it goes before the Languages polish.
+Mini note for every lane: the runner reads the mini's own copy of the repo. A head pushed only to origin is not checked. Push each queued head to the mini too; I copied languages-operations c0ba7d85, languages-screen 2741d741 and dexpi-links 4aef2e29 across at 03:21.
