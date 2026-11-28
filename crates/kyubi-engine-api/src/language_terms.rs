@@ -245,8 +245,45 @@ mod tests {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LanguagePacksView {
+    /// Configured source order for display labels, independent of exact-language coverage.
+    pub fallback: LabelFallback,
+    /// Base tag from the selected dictionary, absent for a legacy dictionary without one.
+    pub base_language: Option<String>,
+    /// Selected dictionary and registered-language catalog revision.
+    pub revision: crate::Digest,
     /// Sorted by exact tag.
     pub packs: Vec<LanguagePackSummary>,
+}
+
+/// Sources considered by display-label lookup, in configured priority order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LabelSource {
+    /// Exact output tag.
+    Output,
+    /// Configured site language.
+    Site,
+    /// Selected dictionary's declared base language.
+    Dictionary,
+    /// Permanent alias.
+    Alias,
+}
+
+/// Site display policy shown when registering a language.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LabelFallback {
+    /// Order of candidate label sources.
+    pub order: Vec<LabelSource>,
+    /// Exact site tag, if the site has selected one.
+    pub site_language: Option<String>,
+}
+impl LabelFallback {
+    /// The shipped policy used when the site has not overridden it.
+    pub fn shipped() -> Result<Self, crate::Error> {
+        serde_json::from_str(include_str!("../../../config/label-fallback.json"))
+            .map_err(|_| crate::Error::Unavailable)
+    }
 }
 
 /// Coverage in a language before applying display fallbacks.
@@ -280,6 +317,11 @@ pub struct LanguageGroupCoverage {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LanguageDecision {
+    /// Register an empty exact-language table for the selected dictionary.
+    LanguageAdd {
+        /// Exact tag chosen by the reviewer.
+        language: String,
+    },
     /// Accept one exact candidate from the review table.
     LanguageAccept {
         /// Exact language tag.
@@ -345,7 +387,61 @@ pub struct ReviewedLanguageCandidate {
     pub digest: crate::Digest,
 }
 
+/// A site catalog registration or an edit to an existing language table.
+#[derive(Clone, Debug)]
+pub enum SiteLanguageChange {
+    /// A new exact tag with its signer and application time.
+    Register {
+        /// Exact tag.
+        language: String,
+        /// Who accepted the change and when.
+        signed: WordingAcceptance,
+    },
+    /// A signed decision about one or more words.
+    Wording(SiteWordingDecision),
+}
+
 impl LanguageDecision {
+    /// BCP 47 considers casing equivalent on registration. Wording edits address a stored spelling exactly.
+    pub fn matches_registered_tag(&self, tag: &str) -> bool {
+        if matches!(self, Self::LanguageAdd { .. }) {
+            self.language().eq_ignore_ascii_case(tag)
+        } else {
+            self.language() == tag
+        }
+    }
+
+    /// Resolve the catalog preconditions and capture the reviewed change before applying it.
+    pub fn resolve_site(
+        &self,
+        installed: bool,
+        budget: crate::ReadBudget,
+        signed: WordingAcceptance,
+        lookup: impl FnMut(NonZeroU32) -> Option<LanguageReviewRow>,
+    ) -> Result<SiteLanguageChange, crate::Error> {
+        if let Self::LanguageAdd { language } = self {
+            self.validate(budget)?;
+            oxilangtag::LanguageTag::parse(language.as_str())
+                .map_err(|_| crate::Error::InvalidRequest)?;
+            if installed {
+                return Err(crate::Error::Conflict);
+            }
+            return Ok(SiteLanguageChange::Register {
+                language: language.clone(),
+                signed,
+            });
+        }
+        if !installed {
+            return Err(crate::Error::NotFound);
+        }
+        Ok(SiteLanguageChange::Wording(SiteWordingDecision {
+            language: self.language().into(),
+            rows: self.resolve(budget, lookup)?,
+            signed,
+            refused: matches!(self, Self::LanguageRefuse { .. }),
+        }))
+    }
+
     /// Resolve the entire selection against one dictionary revision before recording any change.
     /// The caller supplies the exact-language row lookup for that revision.
     pub fn resolve(
@@ -363,6 +459,7 @@ impl LanguageDecision {
             })
         };
         match self {
+            Self::LanguageAdd { .. } => Err(crate::Error::InvalidRequest),
             Self::LanguageAccept { row, .. } | Self::LanguageRefuse { row, .. } => {
                 Ok(vec![reviewed(row)?])
             }
@@ -398,7 +495,8 @@ impl LanguageDecision {
     /// Exact dictionary tag whose wording will change.
     pub fn language(&self) -> &str {
         match self {
-            Self::LanguageAccept { language, .. }
+            Self::LanguageAdd { language }
+            | Self::LanguageAccept { language, .. }
             | Self::LanguageRefuse { language, .. }
             | Self::LanguageAcceptGroup { language, .. }
             | Self::LanguageSetWording { language, .. } => language,
@@ -418,7 +516,9 @@ impl LanguageDecision {
             return Err(crate::Error::InvalidRequest);
         }
         match self {
-            Self::LanguageAccept { .. } | Self::LanguageRefuse { .. } => Ok(()),
+            Self::LanguageAdd { .. }
+            | Self::LanguageAccept { .. }
+            | Self::LanguageRefuse { .. } => Ok(()),
             Self::LanguageAcceptGroup { rows, .. } => {
                 if rows.len() > budget.items.get() {
                     return Err(crate::Error::Budget);
