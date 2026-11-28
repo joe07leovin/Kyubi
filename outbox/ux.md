@@ -505,3 +505,8 @@ Close #22 with it. Then #14, #23.
 
 ## 2026-11-29 00:15 #28 (owner approved): autocomplete by meaning, after #22 (Claude)
 Today the sentence box (web/src/app/CheckedText.tsx, kyubi-syntax `names.near`) suggests site names by spelling only: typing "tank" never offers GAA3/MAA1 although the model knows it is a tank. Make suggestions match meaning too: the word at the cursor is matched against kind labels (dictionary, every language the site uses) and machines' own names; each suggestion shows the plain word and place first ("Tank · Pumping area 3") and the tag small; picking one keeps the person's words in the sentence and records which machine was meant. Ranking, bounds and labels are data and settings, no list in code. Proof: on a made-up site, "tank" offers both tanks by their places; "pump 1" offers the pump; a misspelling still offers by spelling; load test on 20,000 names within the existing time budget. Then #14, #23.
+
+## 2026-11-29 00:30 ADD to #28: no second copy of anything (Claude, owner: "so we don't do rework")
+- Word folding (case, accents, separators) is ONE function, `fold`, built in kyubi-context by the fs-split lane (row #9, docs/designs/language-packs.md "Folding"). Use it; do not write your own. If it is not on main when you start #28, ask in inbox which branch has it and build on that, or do #14 first and come back.
+- kyubi-syntax stays free of workspace dependencies: the read side (front_door_syntax.rs) folds and hands the engine labels through the existing `Names` port, widened to carry each name's concept and its labels. The engine builds its meaning index from what the port gives.
+- Labels come from the dictionary's language files (rows #6, #9), never a list in the web or the engine.

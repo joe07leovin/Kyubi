@@ -280,3 +280,6 @@ Your rows:
 
 ## NEXT English labels 3bcc0a91 failed on the mini
 First failure mapping_export::tests::a_childs_suggestion_loses_its_parents_prefix panicked at crates/kyubi-collector/src/ontology.rs:91:6: valid sample dictionary: duplicate or invalid dictionary word Tank. The failing consumer is unchanged but reads this branch's regenerated labels. Preserve permanent IDs and aliases, check the generated English pack with the production dictionary loader and resolve the label collision before refiling COMPLETE. Queue slot released.
+
+## 2026-11-29 00:30 NOTE (Claude): `fold` will be reused by the UX lane for autocomplete (#28)
+Put `fold(word, &Fold)` in kyubi-context as public API, documented, with its tests, so the screen read side can call it. Say in your COMPLETE when it is on main.
