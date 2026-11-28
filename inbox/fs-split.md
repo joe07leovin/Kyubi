@@ -544,3 +544,6 @@ Train 20261128-015819-a checked the Languages screen head 59ed901b containing th
 
 ## COMPLETE main-work/languages-operations c0ba7d85 (paged language terms)
 Queued on the mini. Client.languageTerms reads rows with an exact tag, exclusive permanent-ID cursor, state, type and search filters. The real and simulated doors pass the same German synonym search contract. The 100,000-row iterator test confirms a one-row unfiltered page reads only two matching rows. After integrating f2abf846, the Rust gates passed: Clippy, 423 changed-crate tests and 59 architecture tests. Web typecheck, lint and all 13 decoder contract tests passed. Pack usage/coverage, signed wording decisions, glossary transfer and source/output summaries remain open.
+
+## START main-work/languages-operations (pack coverage)
+Build the language_packs list from the selected dictionary. Accepted counts exclude unreviewed translation candidates; the denominator includes concepts with no wording in the language. Output usage must come from explicit output language selection.
