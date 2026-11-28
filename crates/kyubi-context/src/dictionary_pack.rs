@@ -1,4 +1,5 @@
 //! Selected, bounded dictionary packs. Spoken grammar and semantic words are data.
+mod base_language;
 pub use crate::dictionary_ids::{ConceptGroup, ConceptIds};
 use crate::mapping_ontology::{Ontology, Term, Unit};
 use kyubi_context_contract::context::{
@@ -89,6 +90,8 @@ struct Pack {
     id: String,
     version: String,
     representation_folder: Option<String>,
+    language_folder: Option<String>,
+    base_language: Option<String>,
     #[serde(default)]
     extends: Vec<String>,
     grammar: Grammar,
@@ -151,7 +154,9 @@ impl Dictionary {
             return Ok(Self::default());
         }
         let mut catalog = BTreeMap::new();
+        let mut remaining = budget.get();
         for (path, text) in crate::pack_files::documents(directory, budget, "dictionary")? {
+            remaining -= text.len();
             let source = path.display().to_string();
             let pack: Pack = toml::from_str(&text).map_err(|error| format!("{source}: {error}"))?;
             if !valid(&pack.id)
@@ -165,7 +170,7 @@ impl Dictionary {
         let mut selected = BTreeSet::new();
         for id in ids {
             let (pack, source) = catalog
-                .get(id)
+                .get_mut(id)
                 .ok_or_else(|| format!("unknown dictionary pack: {id}"))?;
             if !selected.insert(id.clone()) {
                 return Err(format!("duplicate dictionary selection: {id}"));
@@ -194,6 +199,8 @@ impl Dictionary {
                 }
                 result.representation_folder = Some(directory.join(folder));
             }
+            base_language::apply(directory, pack, &mut remaining)
+                .map_err(|e| format!("{source}: {e}"))?;
             result.apply(pack, source)?;
         }
         // Apply hints only after every selected layer has validated its signed-off sentences.

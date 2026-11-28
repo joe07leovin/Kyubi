@@ -339,7 +339,8 @@ def project(doc):
     dump = lambda x: json.dumps(x, ensure_ascii=False)
     out = ["# Generated from ontology/ont-001.json. Attribution travels with this pack.",
            *[("# " + line).rstrip() for line in (ROOT / "ontology/NOTICE").read_text(encoding="utf-8").splitlines()],
-           'id = ' + dump(doc["id"]), 'representation_folder = "representations/ont-001"', 'version = ' + dump(doc["version"]),
+           'id = ' + dump(doc["id"]), 'representation_folder = "representations/ont-001"', 'language_folder = "languages"',
+           'base_language = ' + dump(POLICY["base_language"]), 'version = ' + dump(doc["version"]),
            next(line for line in old.splitlines() if line.startswith("sorts =")), "sentences = ["]
     verbs = {"parent": "is a", "must_have": "must have", "can_have": "can have",
              "cannot_have": "must not have", "parts": "has part"}
@@ -355,7 +356,7 @@ def project(doc):
     for group in ("equipment_classes", "signal_properties", "units"):
         for row in doc[group]:
             out.extend(["", "[[" + group + "]]"])
-            for field in ("name", "description", "synonyms", "isa_letter", "generic", "code", "display", "measures", "id"):
+            for field in ("name", "description", "isa_letter", "generic", "code", "display", "measures", "id"):
                 if field in row:
                     out.append(field + " = " + dump(row[field]))
                     if group == "signal_properties" and field == "name" and row[field] in roles:

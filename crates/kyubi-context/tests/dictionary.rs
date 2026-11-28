@@ -56,11 +56,63 @@ fn every_core_number_resolves_to_its_existing_name_and_back() {
 }
 
 #[test]
+fn selected_base_language_supplies_synonyms_and_must_fit_the_dictionary_budget() {
+    let dir = dictionary_fixture();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    let language = dir.path().join("languages/en.toml");
+    let text = std::fs::read_to_string(&language).unwrap();
+    let edited = text.replace("\"tnk\"", "\"test-tank-alias\"");
+    assert_ne!(edited, text);
+    std::fs::write(&language, &edited).unwrap();
+    let ids = ["ONT-001".into()];
+    let dictionary = Dictionary::load(dir.path(), &ids, budget()).unwrap();
+    let tank = dictionary
+        .ontology
+        .classes()
+        .iter()
+        .find(|term| term.name == "tank")
+        .unwrap();
+    assert!(tank.synonyms.iter().any(|word| word == "test-tank-alias"));
+    assert!(!tank.synonyms.iter().any(|word| word == "tnk"));
+    let short = NonZeroUsize::new(SAMPLE.len() + edited.len() - 1).unwrap();
+    assert!(Dictionary::load(dir.path(), &ids, short).is_err());
+    std::fs::remove_file(language).unwrap();
+    assert!(
+        Dictionary::load(dir.path(), &ids, budget())
+            .unwrap_err()
+            .contains("en.toml")
+    );
+}
+
+#[test]
 fn legacy_pack_loads_and_duplicate_numeric_identity_is_refused() {
     let mut pack: toml::Value = toml::from_str(SAMPLE).unwrap();
+    let canonical: serde_json::Value =
+        serde_json::from_str(include_str!("../../../ontology/ont-001.json")).unwrap();
+    for key in ["language_folder", "base_language"] {
+        pack.as_table_mut().unwrap().remove(key);
+    }
     for table in ["equipment_classes", "signal_properties", "units"] {
         for entry in pack[table].as_array_mut().unwrap() {
-            entry.as_table_mut().unwrap().remove("id");
+            let id = entry
+                .as_table_mut()
+                .unwrap()
+                .remove("id")
+                .unwrap()
+                .as_integer()
+                .unwrap();
+            let old = canonical[table]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"].as_i64() == Some(id))
+                .unwrap();
+            if let Some(words) = old["synonyms"].as_array() {
+                entry.as_table_mut().unwrap().insert(
+                    "synonyms".into(),
+                    toml::Value::Array(words.iter().map(|s| s.as_str().unwrap().into()).collect()),
+                );
+            }
         }
     }
     let dir = dictionary_fixture();
@@ -113,7 +165,14 @@ fn seed_hints_do_not_create_schema_constraints() {
 
 fn child(sentence: &str) -> String {
     let mut value: toml::Value = toml::from_str(SAMPLE).unwrap();
-    for key in ["equipment_classes", "signal_properties", "units", "sorts"] {
+    for key in [
+        "equipment_classes",
+        "signal_properties",
+        "units",
+        "sorts",
+        "base_language",
+        "language_folder",
+    ] {
         value.as_table_mut().unwrap().remove(key);
     }
     value["id"] = "company".into();
