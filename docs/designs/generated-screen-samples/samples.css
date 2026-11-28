@@ -30,3 +30,8 @@
   .node .machine>svg:first-child{display:none}
   .node+.node:before{left:34px;top:-10px;line-height:20px;padding:0 6px}
 }
+
+@media (max-width:700px){
+  .plan .return-tank-id{transform:translateX(-9px);text-anchor:end}
+  .plan .wash-pump-id{transform:translate(15px,-38px);text-anchor:start}
+}
