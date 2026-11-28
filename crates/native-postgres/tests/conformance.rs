@@ -170,6 +170,14 @@ async fn the_test_checks_the_server_version_with_the_running_rule() {
 }
 
 #[test]
+fn driver_exposes_the_parameter_port_and_the_profile_supplies_transactions() {
+    fn transport<T: kyubi_sql_sink::Connect + kyubi_sql_sink::Parameters>() {}
+    fn transaction<T: kyubi_sql_sink::Database>() {}
+    transport::<native_postgres::Postgres>();
+    transaction::<kyubi_sql_sink::profile::Planned<native_postgres::Postgres>>();
+}
+
+#[test]
 fn rules_log_can_be_routed_to_the_evidence_database() {
     use kyubi_adapter_contract::adapter_sink::Capability;
     let manifest = native_postgres::manifest("driver".into(), "11".repeat(32), 1).unwrap();

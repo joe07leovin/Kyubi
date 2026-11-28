@@ -1,4 +1,5 @@
 use super::*;
+use kyubi_sql_sink::Database as _;
 use serde_json::{Value, json};
 
 struct Example {
@@ -107,6 +108,14 @@ struct Database(rusqlite::Connection);
 
 #[async_trait::async_trait]
 impl kyubi_sql_sink::Database for Database {
+    async fn prepare(&mut self) -> Result<(), kyubi_sink_process::Error> {
+        self.0
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS evidence(log TEXT,position TEXT,bytes TEXT,PRIMARY KEY(log,position))",
+            )
+            .map_err(kyubi_sql_sink::failure)
+    }
+
     async fn begin(&mut self) -> Result<(), kyubi_sink_process::Error> {
         self.0
             .execute_batch("BEGIN")
@@ -208,22 +217,17 @@ fn a_week_of_captured_ticks_reproduces_the_database_evidence_after_redelivery() 
     assert!(checked.ticks > 0 && checked.results > 0);
     let path = dir.path().join("evidence.sqlite");
     let mut database = Database(rusqlite::Connection::open(&path).unwrap());
-    database
-        .0
-        .execute_batch(
-            "CREATE TABLE evidence(log TEXT,position TEXT,bytes TEXT,PRIMARY KEY(log,position))",
-        )
-        .unwrap();
+    runtime.block_on(database.prepare()).unwrap();
     runtime
         .block_on(kyubi_sql_sink::deliver(&mut database, &log, live))
         .unwrap();
     drop(database);
     let mut database = Database(rusqlite::Connection::open(path).unwrap());
+    runtime.block_on(database.prepare()).unwrap();
     // A different value at the same position fails inside the transaction.
     let first = &replay.records[0];
     let mut conflict = kyubi_sql_sink::Row::from_envelope(&log, first).unwrap();
     conflict.evidence.push('0');
-    use kyubi_sql_sink::Database as _;
     runtime.block_on(database.begin()).unwrap();
     assert!(runtime.block_on(database.put(&conflict)).is_err());
     runtime.block_on(database.rollback());
