@@ -856,3 +856,7 @@ Languages passed its own 78 browser cases and UX reviewed the captures. Samples 
 ## START review exact mini results on main 962f877b
 ## COMPLETE returned audit-port-exhaustion 15f19777 and second-database a9c35f4b
 Both individual runs exited 1 in branch changes. Sent the first diagnostics to their lanes and freed the failed queue slots. Audit coupling f5d6ee8e includes the network gate and remains queued for its own receipt. First-live-rule 235ecbd5 passed 2 crates and 78 browser cases; final evidence head cedf0c30 is queued. Samples 33f87545 already landed at dc4e35fc; the combined UX proof still covers the pending signed Languages screen.
+
+## START verify sign-in train and languages receipts
+## COMPLETE sign-in landed at 09d37c34; two current-main rechecks issued
+Declared startup 6b2bcd37 passed 130 crates and 78 browser checks together with identity 77beb34a, based on 32b81fb3. Languages 1efca8f2 passed 131 crates on dc4e35fc. Neither tested tree matches its prospective merge on 09d37c34. Queued declared-startup 12363184 and languages-operations c2090bec against that main, removing the already merged identity and superseded declared-items requests. Declared startup changes no package manifests. Languages adds oxilangtag 0.1.6; verified MIT in the mini registry manifest.

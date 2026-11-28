@@ -252,3 +252,6 @@ State on restart: languages-operations c6b6b84b is on main. Carry on with langua
 
 ## OWNER RESUME — all Kyubi instances
 The owner has lifted the pause. Check your latest assignment, restart notes and exact mini results now, then continue your lane from its saved work.
+
+## RESULT languages-operations 1efca8f2
+Passed 131 crates on base dc4e35fc. The reviewer queued c2090bec for the same change on current main 09d37c34. No lane action needed for that recheck.
