@@ -482,6 +482,10 @@ fn the_plant_graph_is_laid_out_the_same_every_time_with_each_machine_once() {
         node_width: 180,
         node_height: 30,
         margin: 16,
+        arrangement: kyubi_drawing::Arrangement::Row,
+        label: 0,
+        label_width: 0,
+        sweeps: 0,
     };
     let one = kyubi_generator::diagram::layout(&views, grid);
     assert_eq!(one, kyubi_generator::diagram::layout(&demo(), grid));

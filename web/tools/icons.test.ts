@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 
 const src = join(import.meta.dirname, '..', 'src');
 const ICONS = new Set(['components/Icon.tsx', 'components/AdapterIcon.tsx']);
-/** Drawings that are data, not icons: charts and the flow wires. */
-const DRAWINGS = new Set(['components/RelationChart.tsx', 'features/model/Relationships.tsx', 'features/site/ReadingList.tsx', 'components/FlowMap.tsx', 'components/SiteFlow.tsx']);
+/** Drawings that are data, not icons: charts, the flow wires, and a document drawn as a diagram. */
+const DRAWINGS = new Set(['features/model/DocumentDiagram.tsx', 'components/RelationChart.tsx', 'features/model/Relationships.tsx', 'features/site/ReadingList.tsx', 'components/FlowMap.tsx', 'components/SiteFlow.tsx']);
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

@@ -1108,6 +1108,8 @@ impl Plant {
                 Ok(LookReply::Relationships(Box::new(view)))
             }
             LookQuery::KindProposals {} => Err(Error::Unsupported),
+            // EXAMPLE: the drawing engine runs in the real engine only.
+            LookQuery::DocumentDrawing { .. } => Err(Error::Unsupported),
             LookQuery::LinkProposals {} => Ok(LookReply::LinkProposals(
                 state.links.proposals(budget.items.get())?,
             )),

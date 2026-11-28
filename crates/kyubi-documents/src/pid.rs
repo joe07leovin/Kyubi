@@ -27,6 +27,7 @@ pub fn read(pages: &[Page], settings: &Settings) -> Result<Vec<Finding>, Refused
                     frame: None,
                     position: None,
                     relation: None,
+                    name: None,
                     kind: "tag".into(),
                     subject: tag.as_str().to_owned(),
                     value: run.text.trim().to_owned(),

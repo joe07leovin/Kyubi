@@ -298,6 +298,7 @@ pub fn read(text: &str, page: u32, how: &str, limit: usize) -> Result<Vec<Findin
             frame: None,
             position: None,
             relation: None,
+            name: None,
             kind: "register".into(),
             subject: name.to_owned(),
             value,

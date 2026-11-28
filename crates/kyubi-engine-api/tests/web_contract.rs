@@ -165,6 +165,9 @@ fn samples() -> serde_json::Value {
             after: 50,
             limit: NonZeroUsize::MIN,
         },
+        LookQuery::DocumentDrawing {
+            version: "ab".repeat(32),
+        },
         LookQuery::MachineKindProposals {
             limit: NonZeroUsize::MIN,
         },
@@ -400,7 +403,8 @@ fn samples() -> serde_json::Value {
         },
         "link_draft": LinkDraftView { from: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("pump".into()), children: 0, measures: 1 }, relation: "feeds".into(), word: "feeds".into(), to: PlantNode { id: name("n5"), label: "Tank 2".into(), level: Some("equipment".into()), class: Some("tank".into()), children: 0, measures: 1 } },
         "link_change": ContextChange { resource: ContextResource::Model, candidate: Artifact { id: name("relationships"), digest: digest() }, edit: None, relationship: Some(RelationshipChange::ProposeRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the drawing shows the line".into() }), language: None, register: None },
-        "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true },
+        "link_decision": RelationshipChange::DecideRelationship { proposal: name("l1"), approve: true , because: None},
+        "link_refusal": RelationshipChange::DecideRelationship { proposal: name("l2"), approve: false, because: Some(Because { reason: "not_connected".into(), note: Some("drawn twice".into()) }) },
         "link_removal": RelationshipChange::RemoveRelationship { from: name("n1"), relation: "feeds".into(), to: name("n5"), why: "the line was cut".into() },
         "relationships": RelationshipsView {
             machine: PlantNode { id: name("n1"), label: "P-101".into(), level: Some("equipment".into()), class: Some("centrifugal pump".into()), children: 0, measures: 1 },
@@ -581,6 +585,18 @@ fn samples() -> serde_json::Value {
             model: "hashed-ngram".into(),
             indexed: 14,
             index_bytes: 26_880,
+        },
+        "document_drawing": DocumentDrawingView {
+            width: 600,
+            height: 200,
+            node_width: 56,
+            node_height: 48,
+            nodes: vec![
+                DrawingNodeView { item: "EQ-T100".into(), name: "Feed tank".into(), tag: Some("T-100".into()), x: 40, y: 40, kind: Some("tank".into()), symbol: None },
+                DrawingNodeView { item: "EQ-P101".into(), name: "P-101".into(), tag: None, x: 240, y: 40, kind: None, symbol: None },
+            ],
+            ties: vec![DrawingTieView { from: "EQ-T100".into(), to: "EQ-P101".into(), link: "feeds".into(), points: vec![[96, 64], [240, 64]] }],
+            left_out: 0,
         },
         "document_file": DocumentFileView {
         drawing_matches: Vec::new(),

@@ -57,84 +57,85 @@ pub(crate) fn layout(
                 edges.push((from, to, kind, style));
             }
         }
-        let frames: BTreeSet<_> = visible
+        // Where each machine sits and how each tie runs is the drawing engine's decision; this
+        // only says what is in the area and writes the answer into the pack's context.
+        let points: BTreeMap<&str, kyubi_drawing::Placed> = machines
             .iter()
-            .filter_map(|id| drawing_points.get(*id).map(|p| &p.frame))
+            .filter_map(|m| m["id"].as_str())
+            .filter(|id| visible.contains(id))
+            .filter_map(|id| {
+                drawing_points.get(id).map(|p| {
+                    (
+                        id,
+                        kyubi_drawing::Placed {
+                            frame: p.frame.clone(),
+                            offset: p.offset,
+                            size: p.size,
+                        },
+                    )
+                })
+            })
             .collect();
-        if frames.len() > 1 {
-            return Err(fail!(
-                "area {area} contains positions from different drawing frames"
-            ));
-        }
-        let frame = frames.first();
-        let mut unplaced = Vec::new();
-        let mut positions = BTreeMap::new();
-        let mut nodes = Vec::new();
-        for m in machines {
-            let Some(id) = m["id"].as_str().filter(|id| visible.contains(id)) else {
-                continue;
-            };
-            let (x, y) = if let Some(point) = drawing_points.get(id) {
-                let span = context["values"]["drawing_span"]
-                    .as_i64()
-                    .filter(|n| *n > 0)
-                    .ok_or_else(|| fail!("a filed drawing needs a positive drawing_span"))?;
-                let longest = point.size[0].max(point.size[1]);
-                if point.size.iter().any(|n| *n <= 0) {
-                    return Err(fail!("invalid drawing frame"));
+        let things: Vec<_> = machines
+            .iter()
+            .filter_map(|m| m["id"].as_str())
+            .filter(|id| visible.contains(id))
+            .map(|id| kyubi_drawing::Thing {
+                id,
+                placed: points.get(id),
+            })
+            .collect();
+        let ties: Vec<_> = edges
+            .iter()
+            .map(|(from, to, _, _)| kyubi_drawing::Tie { from, to })
+            .collect();
+        let settings = kyubi_drawing::Settings {
+            column: grid.column,
+            row: grid.row,
+            node_width: grid.node_width,
+            node_height: grid.node_height,
+            margin: grid.margin,
+            label: grid.label,
+            label_width: grid.label_width,
+            sweeps: grid.sweeps,
+            span: context["values"]["drawing_span"].as_i64(),
+        };
+        let drawn = kyubi_drawing::arrange_as(grid.arrangement, &things, &ties, settings).map_err(
+            |why| match why {
+                kyubi_drawing::Error::Frames => {
+                    fail!("area {area} contains positions from different drawing frames")
                 }
-                let axis = |offset: i128| -> Result<i64, Error> {
-                    let scaled = offset
-                        .checked_mul(i128::from(span))
-                        .ok_or_else(|| fail!("drawing scale overflow"))?
-                        / longest;
-                    i64::try_from(scaled)
-                        .ok()
-                        .and_then(|n| n.checked_add(grid.margin))
-                        .ok_or_else(|| fail!("drawing coordinate overflow"))
-                };
-                (axis(point.offset[0])?, axis(point.offset[1])?)
-            } else if frame.is_some() {
-                unplaced.push(id);
-                continue;
-            } else {
-                let column = i64::try_from(nodes.len()).map_err(|_| fail!("too many columns"))?;
-                let x = column
-                    .checked_mul(grid.column)
-                    .and_then(|n| n.checked_add(grid.margin))
-                    .ok_or_else(|| fail!("area width overflows grid"))?;
-                (x, grid.row)
-            };
-            positions.insert(id, (x, y));
-            let mut node = m.clone();
-            node["x"] = x.into();
-            node["y"] = y.into();
-            nodes.push(node);
+                kyubi_drawing::Error::Refused(why) => Error(why),
+            },
+        )?;
+        let by_id: BTreeMap<&str, &Value> = machines
+            .iter()
+            .filter_map(|m| Some((m["id"].as_str()?, m)))
+            .collect();
+        let mut nodes = Vec::new();
+        for node in &drawn.nodes {
+            let mut machine = (*by_id
+                .get(node.id)
+                .ok_or_else(|| fail!("a drawn machine is not in the area"))?)
+            .clone();
+            machine["x"] = node.x.into();
+            machine["y"] = node.y.into();
+            nodes.push(machine);
         }
         let mut segments = Vec::new();
-        for (from, to, kind, style) in edges {
-            let (Some(&(x1, y1)), Some(&(x2, y2))) = (positions.get(from), positions.get(to))
-            else {
-                continue;
-            };
-            let center = |x: i64, half: i64| {
-                x.checked_add(half)
-                    .ok_or_else(|| fail!("area coordinate overflow"))
-            };
-            let start = center(x1, grid.node_width / 2)?;
-            let end = center(x2, grid.node_width / 2)?;
-            let start_y = center(y1, grid.node_height / 2)?;
-            let end_y = center(y2, grid.node_height / 2)?;
+        for path in &drawn.paths {
+            let (from, to, kind, style) = edges[path.tie];
             let width: u32 = style["width"]
                 .as_str()
                 .and_then(|w| w.parse().ok())
                 .filter(|w| *w > 0)
                 .ok_or_else(|| fail!("invalid line width"))?;
-            let detour =
-                frame.is_none() && (end <= start || end.abs_diff(start) > grid.column as u64);
-            let elbow = frame.is_some() && start != end && start_y != end_y;
-            segments.push(json!({"from":from,"to":to,"kind":kind,"width":width,"style":style,"x1":start,"x2":end,"y":start_y,"y1":start_y,"y2":end_y,"detour":detour,"elbow":elbow,"lane":grid.row/2}));
+            segments.push(json!({"from":from,"to":to,"kind":kind,"width":width,"style":style,"x1":path.x1,"x2":path.x2,"y":path.y1,"y1":path.y1,"y2":path.y2,"detour":path.detour,"elbow":path.elbow,"lane":grid.row/2,
+                "routed":!path.points.is_empty(),"straight":path.points.is_empty(),
+                "points":path.points.iter().map(|[x, y]| json!({"x":x,"y":y})).collect::<Vec<_>>()}));
         }
+        let frame = drawn.frame;
+        let unplaced = drawn.unplaced;
         areas.push(json!({"id":area,"machines":nodes,"edges":segments,"automatic":frame.is_none(),"frame":frame,"unplaced":unplaced}));
     }
     Ok(Value::Array(areas))
@@ -167,6 +168,10 @@ mod tests {
             node_width: 120,
             node_height: 80,
             margin: 35,
+            arrangement: kyubi_drawing::Arrangement::Row,
+            label: 0,
+            label_width: 0,
+            sweeps: 0,
         };
         let limits = Limits::parse(include_str!("../../../generate/limits.toml")).unwrap();
         let render = |p: &BTreeMap<String, DrawingPoint>| layout(context, p, grid, limits).unwrap();

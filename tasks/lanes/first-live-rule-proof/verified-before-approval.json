@@ -1,0 +1,66 @@
+{
+  "site": "synthetic-rule-proof",
+  "rule": {
+    "id": "counter-high",
+    "name": "High counter value",
+    "state": "draft",
+    "since_ms": null,
+    "summary": "For each equipment, raise a flag when count is above 20. Read count in ratio.",
+    "cross_site": false,
+    "waiting": false,
+    "waiting_for": []
+  },
+  "version": 1,
+  "origin": "ask",
+  "asked": {
+    "sentence": "Flag counter-one as count-high when its count exceeds 20. Call the input amount. Use amount > 20 as the condition and trigger when amount changes. Use unit 1 and a flag result.",
+    "by": "admin.Proof_reviewer",
+    "at_ms": 1795886973264
+  },
+  "approved_by": null,
+  "would_have_fired": null,
+  "tests": [
+    {
+      "case": {
+        "name": "Recorded counter above 20",
+        "why": "Captured before approval from the synthetic source.",
+        "readings": [
+          {
+            "device": "proof-counter",
+            "adapter": "template-source",
+            "address": "counter",
+            "encoding": "u64be",
+            "at_ms": 1795887069796,
+            "value": "125"
+          },
+          {
+            "device": "proof-counter",
+            "adapter": "template-source",
+            "address": "counter",
+            "encoding": "u64be",
+            "at_ms": 1795887071798,
+            "value": "126"
+          },
+          {
+            "device": "proof-counter",
+            "adapter": "template-source",
+            "address": "counter",
+            "encoding": "u64be",
+            "at_ms": 1795887073802,
+            "value": "127"
+          }
+        ],
+        "expect": "fires"
+      },
+      "outcome": "passed",
+      "fired_at_ms": [
+        1795887069796
+      ],
+      "note": null
+    }
+  ],
+  "file": {
+    "path": "rules/counter-high.yaml",
+    "text": "\"schema\": \"kyubi.rule/v1\"\n\"id\": \"counter-high\"\n\"version\": 1\n\"about\": \"High counter value\"\n\"owner\": \"role:operator\"\n\"scope\": {\"for_each\":{\"kind\":\"equipment\"}}\n\"inputs\": {\"input_1\":{\"of\":\"this\",\"measure\":\"count\",\"unit\":\"1\",\"quality\":\"good\",\"hold_up_to\":\"10s\"}}\n\"when\": [{\"on_change\":[\"input_1\"]}]\n\"result\": {\"name\":\"count-high\",\"kind\":\"flag\",\"condition\":\"input_1 > 20\"}\n\"tests\": \"rules/counter-high.test.yaml\"\n"
+  }
+}

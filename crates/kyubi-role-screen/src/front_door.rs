@@ -2392,6 +2392,9 @@ impl Ports {
             Q::MachineKindProposals { limit } => self
                 .kind_proposals(limit.get())
                 .map(R::MachineKindProposals),
+            Q::DocumentDrawing { version } => {
+                self.document_drawing(&version).map(R::DocumentDrawing)
+            }
             Q::DocumentFile {
                 version,
                 search,
@@ -3781,6 +3784,8 @@ mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
 pub(crate) use syntax::RuleNames;
+#[path = "front_door_drawing.rs"]
+mod drawing;
 #[path = "front_door_kinds.rs"]
 mod kinds;
 #[path = "front_door_links.rs"]
