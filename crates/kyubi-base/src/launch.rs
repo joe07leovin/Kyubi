@@ -33,6 +33,8 @@ pub(crate) fn run(
         kyubi_adapter_contract::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<ReadServices>,
 ) -> anyhow::Result<()> {
+    // An installed program starts only as a whole install (its data folders beside it).
+    kyubi_collector::deploy_folder::installed_whole()?;
     let kyubi_collector::engine_ports::Ports {
         credentials,
         owners,
