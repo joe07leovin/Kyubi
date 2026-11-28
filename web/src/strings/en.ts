@@ -303,6 +303,7 @@ export const en = {
     kinds: DOCUMENT_KINDS,
     found: 'Found', why: 'Why', sure: 'Sure',
     findingKinds: FINDING_KINDS,
+    diagram: { label: (name: string) => `${name} as a diagram`, leftOut: (n: number) => `${count(n)} more not drawn` },
     items: { item: 'Item', says: 'What it is', links: 'Linked to', details: 'Details', meant: (id: number, written: string) => `${String(id)} · written ${written}`, count: (n: number) => `${count(n)} ${n === 1 ? 'detail' : 'details'}`, summary: (n: number, readers: readonly string[]) => `${count(n)} statements · ${readers.join(', ')}` },
     readers: DOCUMENT_READERS,
     where: (page: number, place: string) => (page === 0 ? place : `page ${count(page)}, ${place}`),

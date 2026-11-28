@@ -88,6 +88,48 @@
     },
     "resource": "model"
   },
+  "document_drawing": {
+    "height": 200,
+    "left_out": 0,
+    "node_height": 48,
+    "node_width": 56,
+    "nodes": [
+      {
+        "item": "EQ-T100",
+        "kind": "tank",
+        "name": "T-100",
+        "symbol": null,
+        "x": 40,
+        "y": 40
+      },
+      {
+        "item": "EQ-P101",
+        "kind": null,
+        "name": "P-101",
+        "symbol": null,
+        "x": 240,
+        "y": 40
+      }
+    ],
+    "ties": [
+      {
+        "from": "EQ-T100",
+        "link": "feeds",
+        "points": [
+          [
+            96,
+            64
+          ],
+          [
+            240,
+            64
+          ]
+        ],
+        "to": "EQ-P101"
+      }
+    ],
+    "width": 600
+  },
   "document_file": {
     "document": {
       "at_ms": 1800000000000,
@@ -1317,6 +1359,10 @@
       "limit": 1,
       "operation": "document_file",
       "search": "alarm",
+      "version": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+      "operation": "document_drawing",
       "version": "abababababababababababababababababababababababababababababababab"
     },
     {

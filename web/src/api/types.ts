@@ -317,6 +317,7 @@ export type LookQuery =
   | { readonly operation: 'documents'; readonly search: string | null; readonly limit: number }
   | { readonly operation: 'machine_kind_proposals'; readonly limit: number }
   | { readonly operation: 'document_file'; readonly version: string; readonly search: string | null; readonly after: number; readonly limit: number }
+  | { readonly operation: 'document_drawing'; readonly version: string }
   | ({ readonly operation: 'trend' } & TrendQuery)
   | { readonly operation: 'rules' }
   | { readonly operation: 'rule'; readonly id: string }
@@ -673,6 +674,10 @@ export interface FoldedFindingView { readonly finding: DocumentFindingView; read
 /** A machine a PLC program describes, and the plant machine of that name with the live tags the file names. */
 export interface ProgramMachineView { readonly instance: string; readonly fb_type: string; readonly place: string; readonly line: number; readonly machine: PlantNode | null; readonly tags: readonly string[]; readonly explained: number; readonly tags_total: number }
 /** One kept document as a file a person reads (Model › From drawings › a PLC file). */
+/** A document drawn as a diagram by the engine's drawing engine: where each item sits and how each tie runs. */
+export interface DocumentDrawingView { readonly width: number; readonly height: number; readonly node_width: number; readonly node_height: number; readonly nodes: readonly DrawingNodeView[]; readonly ties: readonly DrawingTieView[]; readonly left_out: number }
+export interface DrawingNodeView { readonly item: string; readonly name: string; readonly x: number; readonly y: number; readonly kind: string | null; readonly symbol: string | null }
+export interface DrawingTieView { readonly from: string; readonly to: string; readonly link: string; readonly points: readonly (readonly [number, number])[] }
 export interface DrawingMatchView { readonly version: string; readonly resolved: number; readonly total: number; readonly unresolved: readonly (string | null)[] }
 export interface DocumentFileView { readonly drawing_matches?: readonly DrawingMatchView[]; readonly more_drawings?: number; readonly document: DocumentView; readonly reader: string; readonly machines: readonly ProgramMachineView[]; readonly machines_not_shown: number; readonly findings: readonly FoldedFindingView[]; readonly total: number; readonly folded: number; readonly matching: number; readonly next: number | null }
 export interface DocumentsView { readonly documents: readonly DocumentView[]; readonly not_shown: number; readonly passages: readonly DocumentPassageView[]; readonly refused: readonly RefusedDocument[]; readonly model: string; readonly indexed: number; readonly index_bytes: number }

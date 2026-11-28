@@ -1654,3 +1654,11 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
   .documents-top h2 { flex: 1 1 100%; }
   .documents-top .documents-search { flex: 1 1 100%; }
 }
+/* A document as a diagram: thin pipes in the strong border ink, symbols as the pack draws them,
+   names in the caption size under each. It scrolls sideways inside its column when wide. */
+.diagram { overflow-x: auto; margin-block: var(--space-2) var(--space-4); }
+.diagram svg { display: block; }
+.diagram-tie { fill: none; stroke: var(--border-strong); stroke-width: var(--rule); }
+.diagram-arrow { fill: var(--border-strong); }
+.diagram-box { fill: var(--bg-canvas); stroke: var(--text-primary); stroke-width: var(--rule); }
+.diagram-name { font: var(--type-caption); fill: var(--text-secondary); text-anchor: middle; }
