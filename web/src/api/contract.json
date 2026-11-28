@@ -97,8 +97,9 @@
       {
         "item": "EQ-T100",
         "kind": "tank",
-        "name": "T-100",
+        "name": "Feed tank",
         "symbol": null,
+        "tag": "T-100",
         "x": 40,
         "y": 40
       },
@@ -107,6 +108,7 @@
         "kind": null,
         "name": "P-101",
         "symbol": null,
+        "tag": null,
         "x": 240,
         "y": 40
       }
