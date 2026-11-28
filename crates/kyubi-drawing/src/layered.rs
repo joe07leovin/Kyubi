@@ -200,6 +200,14 @@ pub(crate) fn arrange<'a>(
             "a layered drawing needs room under the names for ties to run",
         ));
     }
+    // A name wider than its thing reaches into the gap on both sides; ties run clear of it.
+    let overhang = (settings.label_width - settings.node_width).max(0) / 2;
+    let channel = col_gap - 2 * overhang;
+    if channel <= 1 {
+        return Err(refused(
+            "a layered drawing needs room between the names for ties to run",
+        ));
+    }
     let gap_after = |c: usize| -> Result<i64, Error> {
         Ok(at(c, settings.column)? + settings.node_width + col_gap / 2)
     };
@@ -253,7 +261,7 @@ pub(crate) fn arrange<'a>(
         let k = count.get(&(vertical, at)).copied().unwrap_or(1);
         let i = used.entry((vertical, at)).or_insert(0);
         *i += 1;
-        let room = if vertical { col_gap } else { lane_room };
+        let room = if vertical { channel } else { lane_room };
         at - room / 2 + *i * room / (k + 1)
     };
     let mut paths = Vec::new();

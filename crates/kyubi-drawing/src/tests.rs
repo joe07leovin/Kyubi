@@ -7,6 +7,7 @@ const SETTINGS: Settings = Settings {
     node_height: 80,
     margin: 35,
     label: 0,
+    label_width: 0,
     span: Some(640),
 };
 
