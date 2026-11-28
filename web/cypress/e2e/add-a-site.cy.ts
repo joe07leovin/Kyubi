@@ -1,3 +1,4 @@
+import contract from '../../src/api/contract.json';
 import { en } from '../../src/strings/en';
 import { login } from '../support/disposable';
 
@@ -13,4 +14,33 @@ it('opens the Add a site choices from Home and edits the local site', () => {
   cy.contains('button', 'Water and wastewater').click();
   cy.contains(en.setup.stackTitle).should('be.visible');
   cy.screenshot('add-a-site.built-name-1366x768-light', { capture: 'viewport', overwrite: true });
+});
+
+it('keeps the setup steps in the walkthrough for a named site with tested connections', () => {
+  // Start from the engine contract sample. Only the draft is staged for these read-only views.
+  const sample = contract.setup_drafts.find((view) => view.draft.sources.length && view.draft.outputs.length);
+  if (!sample) { throw new Error('Expected a populated setup contract sample'); }
+  const tested = { ok: true, at_ms: 1, cause: null, field: null, preview: [] };
+  const draft = { ...sample.draft, signed: null,
+    sources: sample.draft.sources.map((source) => ({ ...source, test: tested })),
+    outputs: sample.draft.outputs.map((output) => ({ ...output, test: tested })),
+  };
+  cy.intercept('POST', '/v1/look', (request) => {
+    const body: unknown = request.body;
+    if (typeof body === 'object' && body !== null && 'operation' in body && body.operation === 'setup_draft') {
+      request.reply({ ...sample, draft });
+    }
+  });
+  cy.viewport(1366, 768);
+  login('/#/setup?step=schema');
+  for (const [step, part, ready] of [
+    ['schema', 'organised', '#schemas-search'], ['sources', 'sources', '#adapters-in-search'],
+    ['tags', 'tags', '.tags-subject'], ['outputs', 'outputs', '#adapters-out-search'], ['sign', 'sign', '.rv-group'],
+  ] as const) {
+    cy.visit(`/#/setup?step=${step}`);
+    cy.get(ready).first().should('be.visible');
+    cy.location('hash').should('eq', `#/setup?step=${step}`);
+    cy.document().then((doc) => doc.fonts.ready);
+    cy.screenshot(`add-a-site.built-${part}-1366x768-light`, { capture: 'viewport', overwrite: true });
+  }
 });
