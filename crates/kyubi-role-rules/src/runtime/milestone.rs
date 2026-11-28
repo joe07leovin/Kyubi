@@ -289,6 +289,7 @@ fn previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_
     let draft = book.rule(&config, &id).unwrap();
     assert_eq!(draft.rule.state, api::RuleState::Draft);
     assert_eq!(draft.would_have_fired.unwrap().at_ms, vec![T0 + 1000]);
+    assert!(draft.approved_by.is_none());
 
     let request = api::RuleChangeRequest {
         resource: api::RuleResource::Rule,
@@ -306,6 +307,9 @@ fn previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_
         .block_on(Running::open(&config, &owners(), settings))
         .unwrap();
     runtime.block_on(host.step(T0 + 4000)).unwrap();
+    let reviewed = book.rule(&config, &id).unwrap();
+    assert_eq!(reviewed.approved_by.as_deref(), Some("supervisor"));
+    assert_ne!(reviewed.rule.state, api::RuleState::Firing);
     let fresh = T0 + 5000;
     raw_log(&config, vec![reading(fresh, 95)]);
     runtime.block_on(host.step(fresh)).unwrap();
