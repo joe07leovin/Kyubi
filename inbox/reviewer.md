@@ -664,3 +664,8 @@ Recorded the failing assertion in fs-split outbox and verified its origin at 100
 Both exact heads passed train 20261128-015819-a, 90 crates. Confirmed both previously failing N06 fixture cases and all four Languages layout cases passed. Reviewed the fixture construction, term read and detail binding; no package manifest changes.
 ## COMPLETE review
 Merged N06 fixture repair as d84e5d01 and Languages term-detail binding as f2abf846. The screen includes lookup 171e75f5 by ancestry. Its standalone receipt remains failed, but the combined run exercised the lookup with the fixture repair. Removed integrated queue tips.
+
+## START review main-work/audit-n18 d3f6997c
+Verified exact exit=0, ten affected crates, synthetic head f829a931. The missing-parameter-capability regression passed. No package manifests changed.
+## COMPLETE review
+Confirmed Claude merged the tested N18 commit at f8c09fd7. Cleared the integrated branch from the queue.
