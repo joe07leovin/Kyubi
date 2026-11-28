@@ -572,3 +572,9 @@
 - Change: preserved the two-file N06 fixture repair and seven-file advisory stash; no source change this recheck. No owned build is running.
 - Tests: formatting remains PASS from the saved exact patch. Guarded trim dry-run refused active Cargo again; freed0bytes, no safeguard bypass, no deletion and no compile/test rerun.
 - Mini/next: N18 remains the sole queued branch; N06 qualification waits for an idle Cargo window to safely reclaim this lane cache. Then run scoped checks once, hand off, repair N18 conflict, resume advisories. Specific blocker is shared-host Cargo activity plus disk floor, not missing access or an owner decision.
+
+## 2026-11-28 START N06 fixture qualification resumed after guarded cleanup
+- Finding: idle host confirmed, C:4.443GiB below5GiB floor; newest01:20 cleanup instruction applied only to own existing audit target.
+- Change: guarded dry-run planned1259125819bytes; guarded apply reclaimed1275008377bytes (1.187GiB), leaving5.602GiB. Tool rechecked process/lease/path state, and six unfinished advisory harnesses were restored byte-identical through existing same-volume retention. No source/WAL/credential/proof/other lane output deleted.
+- Tests: exact N06 patch still fmt PASS. Active single target/n06-fixture-local.py gate: role-screen all-target Clippy, own library and architecture; resource monitor at configured5GiB, incremental0/jobs2. No repeated fmt or full-workspace gate.
+- Mini/next: qualification resumed at5.598GiB; N18 is still the sole queued line. Push only after proof; then N18 conflict, then preserved advisories. Logs target/advisories-mysql-reclaim.log and target/n06-fixture-local.log.
