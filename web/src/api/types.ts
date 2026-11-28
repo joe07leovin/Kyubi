@@ -591,7 +591,7 @@ export interface LinkDraftView { readonly from: PlantNode; readonly relation: st
 export type RelationshipChange =
   | { readonly operation: 'propose_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
   | { readonly operation: 'remove_relationship'; readonly from: string; readonly relation: string; readonly to: string; readonly why: string }
-  | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean };
+  | { readonly operation: 'decide_relationship'; readonly proposal: string; readonly approve: boolean; readonly because?: { readonly reason: string; readonly note?: string } };
 export interface KindProposalsView { readonly total: number; readonly items: readonly (readonly [string, string])[] }
 
 export interface RelationshipsView {

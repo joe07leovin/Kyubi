@@ -4077,13 +4077,36 @@ fn filed_connections_wait_for_individual_relationship_decisions() {
             "Connection return"
         }));
         assert_eq!(item.relation, "feeds");
-        let change = link_change(
-            waiting.digest,
-            api::RelationshipChange::DecideRelationship {
-                proposal: item.id.clone(),
-                approve,
-            },
-        );
+        // A no says why: a reason a link takes, else it is refused before anything waits.
+        let because = |reason: &str| api::Because {
+            reason: reason.into(),
+            note: Some("drawn twice on the sheet".into()),
+        };
+        let asked = |approve: bool, because: Option<api::Because>| {
+            link_change(
+                waiting.digest,
+                api::RelationshipChange::DecideRelationship {
+                    proposal: item.id.clone(),
+                    approve,
+                    because,
+                },
+            )
+        };
+        if !approve {
+            for wrong in [
+                asked(false, Some(because("because"))),
+                // A reason that asks for the right value is not a plain no.
+                asked(false, Some(because("wrong_kind"))),
+                // A yes takes no reason.
+                asked(true, Some(because("not_connected"))),
+            ] {
+                assert_eq!(
+                    run(review(&ports, &person("engineer"), wrong)).err(),
+                    Some(api::Error::InvalidRequest)
+                );
+            }
+        }
+        let change = asked(approve, (!approve).then(|| because("not_connected")));
         run(async {
             let digest = review(&ports, &person("engineer"), change).await.unwrap();
             apply(&ports, &person("engineer"), digest).await.unwrap();
@@ -4092,6 +4115,15 @@ fn filed_connections_wait_for_individual_relationship_decisions() {
     }
     assert_eq!(waiting.total, 0);
     assert_eq!(ports.confirmed_links().unwrap().len(), 1);
+    // The no is sealed as the engineer's own claim, beside the yes.
+    let claims: Vec<String> = ports
+        .hub_links()
+        .unwrap()
+        .into_iter()
+        .map(|(_, value)| value)
+        .collect();
+    assert!(claims.iter().any(|v| v == "refused"), "{claims:?}");
+    assert!(claims.iter().any(|v| v == "confirmed"), "{claims:?}");
     assert_eq!(relationships_of(&ports, &a.id).links_out[0].node.id, b.id);
     stop(ports);
     let reopened = self::ports(&config);
@@ -4280,6 +4312,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
                     api::RelationshipChange::DecideRelationship {
                         proposal: proposal.id.clone(),
                         approve: true,
+                        because: None,
                     },
                 ),
             )
@@ -4295,6 +4328,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
                 api::RelationshipChange::DecideRelationship {
                     proposal: proposal.id.clone(),
                     approve: true,
+                    because: None,
                 },
             ),
         )
@@ -4388,6 +4422,7 @@ fn a_proposed_relation_waits_for_a_person_and_once_approved_is_in_the_graph_and_
                 api::RelationshipChange::DecideRelationship {
                     proposal: waiting.items[0].id.clone(),
                     approve: true,
+                    because: None,
                 },
             ),
         )
