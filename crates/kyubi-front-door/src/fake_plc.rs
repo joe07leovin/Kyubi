@@ -177,6 +177,8 @@ pub(crate) fn file(
         })
         .collect();
     DocumentFileView {
+        drawing_matches: Vec::new(),
+        more_drawings: None,
         total: all.len() as u64,
         folded: folded.len() as u64,
         matching: matching.len() as u64,

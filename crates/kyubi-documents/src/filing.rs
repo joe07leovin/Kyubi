@@ -83,6 +83,7 @@ pub fn proposed(
     let mut links = BTreeSet::new();
     links.insert(format!("kind:{}", kept.kind.as_str()));
     if let Some(from) = from
+        && !from.starts_with("drawing-owner:")
         && targets.iter().any(|(to, _)| to == from)
     {
         links.insert(from.to_owned());
@@ -93,8 +94,37 @@ pub fn proposed(
         .split([' ', '_', '.', '/', '(', ')', ','])
         .filter(|t| !t.is_empty())
         .collect();
+    if kept.kind == Kind::Dexpi {
+        let mut candidates = std::collections::BTreeMap::<_, Vec<_>>::new();
+        for (key, label) in targets {
+            if let Some(owner) = key.strip_prefix("drawing-owner:") {
+                candidates
+                    .entry(label.to_ascii_lowercase())
+                    .or_default()
+                    .push(owner);
+            }
+        }
+        let mut items = std::collections::BTreeMap::<_, Vec<_>>::new();
+        for finding in &kept.findings {
+            if matches!(finding.kind.as_str(), "machine" | "instrument")
+                && let Some(item) = finding.item.as_deref()
+            {
+                items
+                    .entry(finding.subject.to_ascii_lowercase())
+                    .or_default()
+                    .push(item);
+            }
+        }
+        for (label, ids) in items {
+            if let [id] = ids.as_slice()
+                && let Some([owner]) = candidates.get(&label).map(Vec::as_slice)
+            {
+                links.insert(format!("item-machine:{}", serde_json::json!([id, owner])));
+            }
+        }
+    }
     for (to, label) in targets {
-        if label.chars().count() < 2 {
+        if to.starts_with("drawing-owner:") || label.chars().count() < 2 {
             continue;
         }
         let in_findings = kept
@@ -115,6 +145,82 @@ pub fn proposed(
         .filter(|l| !kept.links.contains(l))
         .take(cap)
         .collect()
+}
+
+/// Machine paths explicitly accepted for unique source items in this document version.
+/// Source labels are suggestions during review; only sealed item links resolve here.
+pub fn confirmed_item_owners(kept: &Kept) -> std::collections::BTreeMap<String, String> {
+    let mut owners = std::collections::BTreeMap::new();
+    if !kept.decision.as_ref().is_some_and(|decision| decision.0) {
+        return owners;
+    }
+    let mut ids = BTreeSet::new();
+    let mut ambiguous = BTreeSet::new();
+    for finding in &kept.findings {
+        if matches!(finding.kind.as_str(), "machine" | "instrument")
+            && let Some(id) = finding.item.as_deref()
+            && !ids.insert(id)
+        {
+            ambiguous.insert(id.to_owned());
+        }
+    }
+    for link in &kept.links {
+        if let Some(value) = link.strip_prefix("item-machine:")
+            && let Ok([id, owner]) = serde_json::from_str::<[String; 2]>(value)
+            && ids.contains(id.as_str())
+            && let Some(previous) = owners.insert(id.clone(), owner.clone())
+            && previous != owner
+        {
+            ambiguous.insert(id);
+        }
+    }
+    owners.retain(|id, _| !ambiguous.contains(id));
+    owners
+}
+
+/// The item positions recorded by a drawing, including legacy text-encoded geometry.
+pub fn positions(drawing: &Kept) -> impl Iterator<Item = &crate::Finding> {
+    drawing.findings.iter().filter(|f| f.kind == "position")
+}
+/// Position findings in the drawing whose own source ID occurs in the paired model.
+pub struct DrawingPositions<'a> {
+    /// Matched drawing findings, in source order.
+    pub resolved: Vec<&'a crate::Finding>,
+    /// Unmatched or ambiguous drawing findings, including ones without a source ID.
+    pub unresolved: Vec<&'a crate::Finding>,
+}
+
+/// Resolve positions only across an explicit sealed filing link between these versions.
+pub fn drawing_positions<'a>(model: &Kept, drawing: &'a Kept) -> Option<DrawingPositions<'a>> {
+    if model.version == drawing.version
+        || !(drawing
+            .links
+            .contains(&format!("document:{}", model.version))
+            || model
+                .links
+                .contains(&format!("document:{}", drawing.version)))
+    {
+        return None;
+    }
+    let mut items = BTreeSet::new();
+    let mut ambiguous = BTreeSet::new();
+    for finding in &model.findings {
+        if matches!(finding.kind.as_str(), "machine" | "instrument")
+            && let Some(id) = finding.item.as_deref().filter(|id| !id.is_empty())
+            && !items.insert(id)
+        {
+            ambiguous.insert(id);
+        }
+    }
+    let (resolved, unresolved) = positions(drawing).partition(|f| {
+        f.item
+            .as_deref()
+            .is_some_and(|id| items.contains(id) && !ambiguous.contains(id))
+    });
+    Some(DrawingPositions {
+        resolved,
+        unresolved,
+    })
 }
 
 #[cfg(test)]
@@ -150,6 +256,54 @@ mod tests {
             decision: None,
             links: vec![],
         }
+    }
+
+    #[test]
+    fn case_normalized_filing_proposals_require_one_subject_and_one_owner() {
+        let mut drawing = kept("loop.xml", Kind::Dexpi, &["T-10"]);
+        drawing.findings[0].item = Some("feed".into());
+        let owner = ("drawing-owner:area/t-10".into(), "t-10".into());
+        let proposed_ids = |doc: &Kept, targets: &[_]| {
+            proposed(doc, targets, None, 20)
+                .into_iter()
+                .filter(|s| s.starts_with("item-machine:"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            proposed_ids(&drawing, std::slice::from_ref(&owner)),
+            [r#"item-machine:["feed","area/t-10"]"#]
+        );
+        let duplicate = ("drawing-owner:other/t-10".into(), "T-10".into());
+        assert!(proposed_ids(&drawing, &[owner.clone(), duplicate]).is_empty());
+        let mut other = drawing.findings[0].clone();
+        other.subject = "t-10".into();
+        other.item = Some("other".into());
+        drawing.findings.push(other);
+        assert!(proposed_ids(&drawing, &[owner]).is_empty());
+    }
+    #[test]
+    fn drawing_ids_require_the_specific_confirmed_pair() {
+        let mut model = kept("model.xml", Kind::Dexpi, &["same tag", "same tag"]);
+        model.findings[0].item = Some("A".into());
+        model.findings[1].item = Some("B".into());
+        let mut drawing = kept("plan", Kind::Pid, &["same tag", "same tag"]);
+        drawing.version = "cd".repeat(32);
+        for (f, id) in drawing.findings.iter_mut().zip(["B", "unknown"]) {
+            f.kind = "position".into();
+            f.item = Some(id.into());
+        }
+        assert!(drawing_positions(&model, &drawing).is_none());
+        drawing.links.push(format!("document:{}", model.version));
+        let joined = drawing_positions(&model, &drawing).expect("paired versions");
+        assert_eq!(joined.resolved, vec![&drawing.findings[0]]);
+        assert_eq!(joined.unresolved, vec![&drawing.findings[1]]);
+        model.findings[0].item = Some("B".into());
+        assert!(
+            drawing_positions(&model, &drawing)
+                .expect("paired versions")
+                .resolved
+                .is_empty()
+        );
     }
 
     fn targets() -> Vec<(String, String)> {

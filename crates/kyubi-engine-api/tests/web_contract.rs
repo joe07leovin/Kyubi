@@ -583,6 +583,8 @@ fn samples() -> serde_json::Value {
             index_bytes: 26_880,
         },
         "document_file": DocumentFileView {
+        drawing_matches: Vec::new(),
+        more_drawings: None,
             document: DocumentView {
                 name: "LINE-A-program.xml".into(),
                 kind: "plc".into(),

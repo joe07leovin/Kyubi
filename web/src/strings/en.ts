@@ -303,6 +303,7 @@ export const en = {
     kinds: DOCUMENT_KINDS,
     found: 'Found', why: 'Why', sure: 'Sure',
     findingKinds: FINDING_KINDS,
+    items: { item: 'Item', says: 'What it is', links: 'Linked to', details: 'Details', count: (n: number) => `${count(n)} ${n === 1 ? 'detail' : 'details'}`, summary: (n: number, readers: readonly string[]) => `${count(n)} statements · ${readers.join(', ')}` },
     readers: DOCUMENT_READERS,
     where: (page: number, place: string) => (page === 0 ? place : `page ${count(page)}, ${place}`),
     sureWords: SURE_WORDS,
@@ -1030,7 +1031,7 @@ export const en = {
     types: { equipment_class: 'Kind', signal_property: 'Meaning', unit: 'Unit' },
     synonyms: 'Synonyms', missingWording: (language: string) => `No wording in ${language} for this term.`,
     terms: 'Language terms', groups: { sure: 'Sure', likely: 'Likely', unknown: 'Unknown', accepted: 'Accepted', refused: 'Refused' },
-    columns: { term: 'Term', wording: 'Wording', evidence: 'Evidence', actions: 'Actions' },
+    columns: { term: 'Term', wording: 'Wording', confidence: 'Confidence', evidence: 'Evidence', actions: 'Actions' },
     reviewGroup: (count: number, group: 'sure' | 'likely') => `Accept all ${String(count)} ${group}`,
   },
   model: {

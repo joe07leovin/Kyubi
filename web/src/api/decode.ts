@@ -47,7 +47,7 @@ import type { LanguagePackSummary, LanguagePacksView, LanguageTermView, Language
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  FlowsView, DocumentsView, DocumentFileView, FoldedFindingView, ProgramMachineView, MachineKindProposalsView, KindProposalView, KindScoreView, KindRuleProposalView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
+  FlowsView, DocumentsView, DrawingMatchView, DocumentFileView, FoldedFindingView, ProgramMachineView, MachineKindProposalsView, KindProposalView, KindScoreView, KindRuleProposalView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
   DraftConnection,
@@ -498,6 +498,7 @@ const documentView = object<DocumentView>({
   digest: text,
 });
 
+const drawingMatches = list(object<DrawingMatchView>({ version: text, resolved: count, total: count, unresolved: list(nullable(text)) }));
 const kindScoreView = object<KindScoreView>({ kind: text, percent: count, reasons: list(text) });
 export const machineKindProposalsView = object<MachineKindProposalsView>({
   items: list(object<KindProposalView>({ machine: plantNode, now: nullable(text), best: nullable(kindScoreView), runner_up: nullable(kindScoreView), won_by: nullable(text), overruled: list(text), would_decide: nullable(text) })),
@@ -509,6 +510,8 @@ export const machineKindProposalsView = object<MachineKindProposalsView>({
 });
 
 export const documentFileView = object<DocumentFileView>({
+  drawing_matches: (value, path) => value === undefined ? [] : drawingMatches(value, path),
+  more_drawings: (value, path) => value === undefined ? 0 : count(value, path),
   document: documentView,
   reader: text,
   machines: list(object<ProgramMachineView>({ instance: text, fb_type: text, place: text, line: count, machine: nullable(plantNode), tags: list(text), explained: count, tags_total: count })),

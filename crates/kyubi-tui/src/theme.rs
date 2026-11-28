@@ -348,7 +348,7 @@ impl Theme {
         if self.utf8 { "─" } else { "-" }
     }
     /// Borders remain readable in an ASCII locale.
-    pub fn borders(self) -> border::Set {
+    pub fn borders(self) -> border::Set<'static> {
         if self.utf8 {
             border::ROUNDED
         } else {

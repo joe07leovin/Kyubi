@@ -4,6 +4,10 @@ all-features = true
 [advisories]
 git-fetch-with-cli = true
 ignore = [
+    # Reviewer decision 2026-11-28 06:21 on coord; external paths and expiry in checks.toml.
+    { id = "RUSTSEC-2026-0543", reason = "Chrono only through Arrow/Parquet and pinned async-opcua 0.19; expires 2027-02-15; guarded external paths in .github/checks.toml" },
+    { id = "RUSTSEC-2025-0134", reason = "rustls-pemfile only through rumqttc 0.25.1; expires 2027-02-15; guarded external path in .github/checks.toml" },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml only through serde_yaml and pinned async-opcua-core 0.19; expires 2027-02-15; guarded external path in .github/checks.toml" },
     { id = "RUSTSEC-2026-0049", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
     { id = "RUSTSEC-2026-0098", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },
     { id = "RUSTSEC-2026-0099", reason = "rumqttc error type only; verification on patched 0.103.16; see .github/checks.toml" },

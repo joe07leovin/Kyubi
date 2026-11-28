@@ -11,5 +11,5 @@ workspace = true
 [dependencies]
 kyubi-presentation = { workspace = true, features = ["arrow"] }
 kyubi-core.workspace = true
-parquet = { version = "60.1", default-features = false, features = ["arrow"] }
+parquet = { version = "60.2", default-features = false, features = ["arrow"] }
 thiserror.workspace = true
