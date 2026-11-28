@@ -652,6 +652,21 @@ impl Plant {
         let state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let at = self.settings.at_ms;
         match query {
+            LookQuery::LanguageTerm { language, id } => {
+                let fixture: LanguageTermView =
+                    serde_json::from_str(include_str!("../../../testdata/language-term.json"))
+                        .map_err(|_| Error::Unavailable)?;
+                let wording = if fixture.language == *language && fixture.id == *id {
+                    fixture.wording
+                } else {
+                    None
+                };
+                Ok(LookReply::LanguageTerm(LanguageTermView {
+                    language: language.clone(),
+                    id: *id,
+                    wording,
+                }))
+            }
             LookQuery::OutputContracts {} => {
                 crate::fake_contracts::edited(&state.contracts).map(LookReply::OutputContracts)
             }
@@ -685,6 +700,7 @@ impl Plant {
                 stale_after_ms: self.settings.stale_after_ms,
                 change_wait_ms: self.settings.change_wait_ms,
                 card_values: self.settings.card_values,
+                calls_at_once: budget.calls,
             })),
             LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
                 overview: self.overview(&state),
@@ -2774,7 +2790,7 @@ impl Plant {
             "fields": [
                 {"id": "host", "label": "Address", "help": "The device's address on the plant network.", "required": true, "max_bytes": 64, "kind": {"type": "text"}, "default": "127.0.0.1"},
                 {"id": "port", "label": "Port", "help": "", "required": true, "max_bytes": 5, "kind": {"type": "unsigned", "min": 1, "max": 65535, "unit": ""}, "default": "5020"},
-                {"id": "topics", "label": "Topic filters", "help": "JSON array; never # or $SYS", "required": false, "max_bytes": 512, "kind": {"type": "text"}, "default": "[\"plant/#\"]"},
+                {"id": "topics", "label": "Topic filters", "help": "JSON array; never # or $SYS", "required": false, "max_bytes": 512, "kind": {"type": "list", "element": "string", "unique": true}, "default": "[\"plant/#\"]"},
                 {"id": "password", "label": "Password", "help": "Kept in Kyubi's secret store; never shown again.", "required": false, "max_bytes": 128, "kind": {"type": "reference"}}
             ]
         }))

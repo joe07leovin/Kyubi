@@ -44,6 +44,8 @@
 # THE SOFTWARE.
 id = "ONT-001"
 representation_folder = "representations/ont-001"
+language_folder = "languages"
+base_language = "en"
 version = "0.2"
 sorts = ["reading", "setpoint", "state", "alarm"]
 sentences = [
@@ -92,1432 +94,1696 @@ min = 1
 [[equipment_classes]]
 name = "tank"
 description = "An open or closed container that holds a liquid or solid between process steps."
-synonyms = ["tk", "tnk"]
+id = 134
 
 [[equipment_classes]]
 name = "vessel"
 description = "An open or closed container that holds material, often under pressure or temperature."
+id = 146
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "reactor"
 description = "A vessel in which a chemical reaction takes place."
-synonyms = ["r", "rx", "rct"]
+id = 100
 
 [[equipment_classes]]
 name = "crystallizer"
 description = "A vessel in which a dissolved substance is made to form crystals."
+id = 40
 
 [[equipment_classes]]
 name = "centrifuge"
 description = "A machine that separates solids from liquid by spinning."
-synonyms = ["cf", "centrifugal device", "centrifuges"]
+id = 21
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "pump"
 description = "A machine that moves liquid through pipework."
-synonyms = ["p", "pu", "pmp"]
+id = 97
 advisory.parent = "process-equipment"
 advisory.can_have = ["ambient-humidity", "ambient-temperature", "axial-load-of-pump-rotor", "axial-rotor-position", "back-pressure", "bearing-temperature", "clearance-flow", "coolant-temperature", "density", "differential-pressure", "dynamic-viscosity", "electronic-temperature", "fluid-temperature", "housing-temperature", "hydraulic-efficiency", "inlet-pressure-of-the-installation", "installation-total-head", "kinematic-viscosity", "leakage-rate-of-flow", "level", "lubricating-oil-consumption", "lubricating-oil-pressure", "mass-flow-rate", "mean-velocity-at-throat", "mechanical-efficiency", "net-positive-inlet-pressure", "net-positive-suction-head", "number-of-starts", "outlet-pressure-of-the-installation", "overall-efficiency", "power-loss-due-to-internal-leakage", "process-pressure", "pump-efficiency", "pump-humidity", "pump-power-input", "pump-power-output", "pump-temperature", "pump-total-head", "radial-load-of-pump-rotor", "sound-energy", "sound-energy-level", "sound-power", "sound-power-level", "sound-pressure", "sound-pressure-level", "speed", "throughput", "total-head-at-inlet-area-of-the-installation", "total-head-at-outlet-area-of-the-installation", "volumetric-efficiency"]
 
 [[equipment_classes]]
 name = "agitator"
 description = "A driven stirrer that mixes the contents of a tank or vessel."
-synonyms = ["ag", "agt"]
+id = 3
 advisory.parent = "process-equipment"
 advisory.parts = ["agitator-rotor"]
 
 [[equipment_classes]]
 name = "valve"
 description = "A device that opens, closes or throttles a flow."
-synonyms = ["xv", "fv", "cv", "hv"]
+id = 144
 
 [[equipment_classes]]
 name = "boiler"
 description = "A vessel that heats water to make hot water or steam."
+id = 15
 
 [[equipment_classes]]
 name = "heat-exchanger"
 description = "A device that moves heat from one stream to another without mixing them."
-synonyms = ["hx", "exchanger", "heat exchanger"]
+id = 69
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "compressor"
 description = "A machine that raises the pressure of a gas."
-synonyms = ["k", "cp", "gas compressor"]
+id = 31
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "scrubber"
 description = "A device that removes gas or dust from an air stream with a liquid."
-synonyms = ["sc", "scr"]
+id = 113
 
 [[equipment_classes]]
 name = "chamber"
 description = "Chamber"
+id = 22
 
 [[equipment_classes]]
 name = "chamber-owner"
 description = "ChamberOwner"
+id = 23
 advisory.parts = ["chamber"]
 
 [[equipment_classes]]
 name = "nozzle"
 description = "Nozzle"
+id = 88
 
 [[equipment_classes]]
 name = "access-nozzle"
 description = "AccessNozzle"
+id = 1
 advisory.parent = "nozzle"
 
 [[equipment_classes]]
 name = "instrument-nozzle"
 description = "InstrumentNozzle"
+id = 74
 advisory.parent = "nozzle"
 
 [[equipment_classes]]
 name = "process-nozzle"
 description = "ProcessNozzle"
+id = 96
 advisory.parent = "nozzle"
 
 [[equipment_classes]]
 name = "nozzle-owner"
 description = "NozzleOwner"
+id = 89
 advisory.parts = ["nozzle"]
 
 [[equipment_classes]]
 name = "tagged-plant-item"
 description = "TaggedPlantItem"
+id = 133
 
 [[equipment_classes]]
 name = "transmission-driver"
 description = "TransmissionDriver"
+id = 136
 
 [[equipment_classes]]
 name = "transmission-system"
 description = "TransmissionSystem"
+id = 137
 advisory.parent = "transmission-driver"
 advisory.parts = ["gear-box"]
 
 [[equipment_classes]]
 name = "gear-box"
 description = "GearBox"
+id = 65
 
 [[equipment_classes]]
 name = "process-equipment"
 description = "ProcessEquipment"
+id = 95
 advisory.parts = ["drying-chamber", "motor-as-component", "mount", "spray-nozzle", "transmission-system", "equipment-vent"]
 
 [[equipment_classes]]
 name = "agitator-rotor"
 description = "AgitatorRotor"
+id = 4
 
 [[equipment_classes]]
 name = "column-internals-arrangement"
 description = "ColumnInternalsArrangement"
+id = 25
 
 [[equipment_classes]]
 name = "column-packings-arrangement"
 description = "ColumnPackingsArrangement"
+id = 26
 advisory.parent = "column-internals-arrangement"
 
 [[equipment_classes]]
 name = "column-section"
 description = "ColumnSection"
+id = 27
 advisory.parts = ["column-internals-arrangement"]
 
 [[equipment_classes]]
 name = "column-trays-arrangement"
 description = "ColumnTraysArrangement"
+id = 28
 advisory.parent = "column-internals-arrangement"
 
 [[equipment_classes]]
 name = "tagged-column-section"
 description = "TaggedColumnSection"
+id = 132
 
 [[equipment_classes]]
 name = "sub-tagged-column-section"
 description = "SubTaggedColumnSection"
+id = 130
 advisory.parent = "column-section"
 
 [[equipment_classes]]
 name = "displacer"
 description = "Displacer"
+id = 44
 
 [[equipment_classes]]
 name = "filter-unit"
 description = "FilterUnit"
+id = 57
 
 [[equipment_classes]]
 name = "heat-exchanger-rotor"
 description = "HeatExchangerRotor"
+id = 70
 
 [[equipment_classes]]
 name = "impeller"
 description = "Impeller"
+id = 73
 
 [[equipment_classes]]
 name = "mixing-element-assembly"
 description = "MixingElementAssembly"
+id = 83
 
 [[equipment_classes]]
 name = "mount"
 description = "Mount"
+id = 87
 
 [[equipment_classes]]
 name = "tube-bundle"
 description = "TubeBundle"
+id = 141
 
 [[equipment_classes]]
 name = "pressure-vessel"
 description = "PressureVessel"
-synonyms = ["pressure vessel", "pressurized vessel", "pressurized container", "pressure container"]
+id = 93
 advisory.parent = "vessel"
 
 [[equipment_classes]]
 name = "silo"
 description = "Silo"
+id = 121
 advisory.parent = "vessel"
 
 [[equipment_classes]]
 name = "process-column"
 description = "ProcessColumn"
+id = 94
 advisory.parent = "process-equipment"
 advisory.parts = ["sub-tagged-column-section"]
 
 [[equipment_classes]]
 name = "air-cooling-system"
 description = "AirCoolingSystem"
+id = 5
 advisory.parent = "heat-exchanger"
 advisory.parts = ["heat-exchanger-rotor"]
 
 [[equipment_classes]]
 name = "plate-heat-exchanger"
 description = "PlateHeatExchanger"
+id = 92
 advisory.parent = "heat-exchanger"
 
 [[equipment_classes]]
 name = "spiral-heat-exchanger"
 description = "SpiralHeatExchanger"
+id = 122
 advisory.parent = "heat-exchanger"
 
 [[equipment_classes]]
 name = "thin-film-evaporator"
 description = "ThinFilmEvaporator"
+id = 135
 advisory.parent = "heat-exchanger"
 advisory.parts = ["heat-exchanger-rotor"]
 
 [[equipment_classes]]
 name = "tubular-heat-exchanger"
 description = "TubularHeatExchanger"
+id = 142
 advisory.parent = "heat-exchanger"
 
 [[equipment_classes]]
 name = "heater"
 description = "Heater"
+id = 72
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "furnace"
 description = "Furnace"
+id = 62
 advisory.parent = "heater"
 
 [[equipment_classes]]
 name = "steam-generator"
 description = "SteamGenerator"
+id = 128
 advisory.parent = "heater"
 
 [[equipment_classes]]
 name = "burner"
 description = "Burner"
+id = 17
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "electric-heater"
 description = "ElectricHeater"
+id = 50
 advisory.parent = "heater"
 
 [[equipment_classes]]
 name = "waste-gas-emitter"
 description = "WasteGasEmitter"
+id = 148
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "chimney"
 description = "Chimney"
+id = 24
 advisory.parent = "waste-gas-emitter"
 
 [[equipment_classes]]
 name = "flare"
 description = "Flare"
+id = 60
 advisory.parent = "waste-gas-emitter"
 
 [[equipment_classes]]
 name = "filter"
 description = "Filter"
+id = 56
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "liquid-filter"
 description = "LiquidFilter"
+id = 77
 advisory.parent = "filter"
 
 [[equipment_classes]]
 name = "gas-filter"
 description = "GasFilter"
+id = 63
 advisory.parent = "filter"
 
 [[equipment_classes]]
 name = "mixer"
 description = "Mixer"
+id = 82
 advisory.parent = "process-equipment"
 advisory.parts = ["mixing-element-assembly"]
 
 [[equipment_classes]]
 name = "static-mixer"
 description = "StaticMixer"
+id = 125
 advisory.parent = "mixer"
 
 [[equipment_classes]]
 name = "rotary-mixer"
 description = "RotaryMixer"
+id = 107
 advisory.parent = "mixer"
 
 [[equipment_classes]]
 name = "kneader"
 description = "Kneader"
+id = 75
 advisory.parent = "mixer"
 
 [[equipment_classes]]
 name = "centrifugal-pump"
 description = "CentrifugalPump"
-synonyms = ["centrifugal pump"]
+id = 20
 advisory.parent = "pump"
 
 [[equipment_classes]]
 name = "rotary-pump"
 description = "RotaryPump"
+id = 108
 advisory.parent = "pump"
 
 [[equipment_classes]]
 name = "reciprocating-pump"
 description = "ReciprocatingPump"
+id = 104
 advisory.parent = "pump"
 
 [[equipment_classes]]
 name = "ejector-pump"
 description = "EjectorPump"
+id = 48
 advisory.parent = "pump"
 
 [[equipment_classes]]
 name = "air-ejector"
 description = "AirEjector"
+id = 6
 advisory.parent = "compressor"
 
 [[equipment_classes]]
 name = "axial-compressor"
 description = "AxialCompressor"
+id = 11
 advisory.parent = "compressor"
 
 [[equipment_classes]]
 name = "centrifugal-compressor"
 description = "CentrifugalCompressor"
+id = 19
 advisory.parent = "compressor"
 
 [[equipment_classes]]
 name = "reciprocating-compressor"
 description = "ReciprocatingCompressor"
+id = 101
 advisory.parent = "compressor"
 
 [[equipment_classes]]
 name = "rotary-compressor"
 description = "RotaryCompressor"
+id = 106
 advisory.parent = "compressor"
 
 [[equipment_classes]]
 name = "stationary-transport-system"
 description = "StationaryTransportSystem"
+id = 127
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "conveyor"
 description = "Conveyor"
+id = 35
 advisory.parent = "stationary-transport-system"
 
 [[equipment_classes]]
 name = "lift"
 description = "Lift"
+id = 76
 advisory.parent = "stationary-transport-system"
 
 [[equipment_classes]]
 name = "loading-unloading-system"
 description = "LoadingUnloadingSystem"
+id = 78
 advisory.parent = "stationary-transport-system"
 
 [[equipment_classes]]
 name = "mobile-transport-system"
 description = "MobileTransportSystem"
+id = 84
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "forklift-truck"
 description = "ForkliftTruck"
+id = 61
 advisory.parent = "mobile-transport-system"
 
 [[equipment_classes]]
 name = "rail-waggon"
 description = "RailWaggon"
+id = 99
 advisory.parent = "mobile-transport-system"
 
 [[equipment_classes]]
 name = "ship"
 description = "Ship"
+id = 118
 advisory.parent = "mobile-transport-system"
 
 [[equipment_classes]]
 name = "transportable-container"
 description = "TransportableContainer"
+id = 139
 advisory.parent = "mobile-transport-system"
 
 [[equipment_classes]]
 name = "truck"
 description = "Truck"
+id = 140
 advisory.parent = "mobile-transport-system"
 
 [[equipment_classes]]
 name = "packaging-system"
 description = "PackagingSystem"
+id = 90
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "feeder"
 description = "Feeder"
+id = 55
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "spray-nozzle"
 description = "SprayNozzle"
+id = 124
 
 [[equipment_classes]]
 name = "blower"
 description = "Blower"
+id = 14
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "fan"
 description = "Fan"
+id = 54
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "axial-blower"
 description = "AxialBlower"
+id = 10
 advisory.parent = "blower"
 
 [[equipment_classes]]
 name = "centrifugal-blower"
 description = "CentrifugalBlower"
+id = 18
 advisory.parent = "blower"
 
 [[equipment_classes]]
 name = "axial-fan"
 description = "AxialFan"
+id = 12
 advisory.parent = "fan"
 
 [[equipment_classes]]
 name = "radial-fan"
 description = "RadialFan"
+id = 98
 advisory.parent = "fan"
 
 [[equipment_classes]]
 name = "screw"
 description = "Screw"
+id = 112
 
 [[equipment_classes]]
 name = "extruder"
 description = "Extruder"
+id = 53
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "rotating-extruder"
 description = "RotatingExtruder"
+id = 109
 advisory.parent = "extruder"
 advisory.parts = ["screw"]
 
 [[equipment_classes]]
 name = "reciprocating-extruder"
 description = "ReciprocatingExtruder"
+id = 102
 advisory.parent = "extruder"
 
 [[equipment_classes]]
 name = "agglomerator"
 description = "Agglomerator"
+id = 2
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "briquetting-roller"
 description = "BriquettingRoller"
+id = 16
 
 [[equipment_classes]]
 name = "rotating-pressure-agglomerator"
 description = "RotatingPressureAgglomerator"
+id = 111
 advisory.parent = "agglomerator"
 advisory.parts = ["briquetting-roller"]
 
 [[equipment_classes]]
 name = "reciprocating-pressure-agglomerator"
 description = "ReciprocatingPressureAgglomerator"
+id = 103
 advisory.parent = "agglomerator"
 
 [[equipment_classes]]
 name = "pelletizer-disc"
 description = "PelletizerDisc"
+id = 91
 
 [[equipment_classes]]
 name = "rotating-growth-agglomerator"
 description = "RotatingGrowthAgglomerator"
+id = 110
 advisory.parent = "agglomerator"
 advisory.parts = ["pelletizer-disc"]
 
 [[equipment_classes]]
 name = "mill"
 description = "Mill"
+id = 81
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "crusher"
 description = "Crusher"
+id = 38
 advisory.parent = "mill"
 advisory.parts = ["crusher-element"]
 
 [[equipment_classes]]
 name = "crusher-element"
 description = "CrusherElement"
+id = 39
 
 [[equipment_classes]]
 name = "grinder"
 description = "Grinder"
+id = 67
 advisory.parent = "mill"
 advisory.parts = ["grinding-element"]
 
 [[equipment_classes]]
 name = "grinding-element"
 description = "GrindingElement"
+id = 68
 
 [[equipment_classes]]
 name = "filtering-centrifuge-drum"
 description = "FilteringCentrifugeDrum"
+id = 59
 
 [[equipment_classes]]
 name = "filtering-centrifuge"
 description = "FilteringCentrifuge"
+id = 58
 advisory.parent = "centrifuge"
 advisory.parts = ["filtering-centrifuge-drum"]
 
 [[equipment_classes]]
 name = "sedimental-centrifuge"
 description = "SedimentalCentrifuge"
+id = 115
 advisory.parent = "centrifuge"
 advisory.parts = ["sedimental-centrifuge-drum"]
 
 [[equipment_classes]]
 name = "sedimental-centrifuge-drum"
 description = "SedimentalCentrifugeDrum"
+id = 116
 
 [[equipment_classes]]
 name = "drying-chamber"
 description = "DryingChamber"
+id = 47
 
 [[equipment_classes]]
 name = "dryer"
 description = "Dryer"
+id = 46
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "convection-dryer"
 description = "ConvectionDryer"
+id = 34
 advisory.parent = "dryer"
 
 [[equipment_classes]]
 name = "heated-surface-dryer"
 description = "HeatedSurfaceDryer"
+id = 71
 advisory.parent = "dryer"
 
 [[equipment_classes]]
 name = "separator"
 description = "Separator"
+id = 117
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "electrical-separator"
 description = "ElectricalSeparator"
+id = 51
 advisory.parent = "separator"
 
 [[equipment_classes]]
 name = "gravitational-separator"
 description = "GravitationalSeparator"
+id = 66
 advisory.parent = "separator"
 
 [[equipment_classes]]
 name = "mechanical-separator"
 description = "MechanicalSeparator"
+id = 80
 advisory.parent = "separator"
 
 [[equipment_classes]]
 name = "scrubbing-separator"
 description = "ScrubbingSeparator"
+id = 114
 advisory.parent = "separator"
 
 [[equipment_classes]]
 name = "cooling-tower"
 description = "CoolingTower"
+id = 36
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "cooling-tower-rotor"
 description = "CoolingTowerRotor"
+id = 37
 
 [[equipment_classes]]
 name = "dry-cooling-tower"
 description = "DryCoolingTower"
+id = 45
 advisory.parent = "cooling-tower"
 
 [[equipment_classes]]
 name = "spray-cooler"
 description = "SprayCooler"
+id = 123
 advisory.parent = "cooling-tower"
 
 [[equipment_classes]]
 name = "wet-cooling-tower"
 description = "WetCoolingTower"
+id = 150
 advisory.parent = "cooling-tower"
 
 [[equipment_classes]]
 name = "sieve-element"
 description = "SieveElement"
+id = 120
 
 [[equipment_classes]]
 name = "sieve"
 description = "Sieve"
+id = 119
 advisory.parent = "process-equipment"
 advisory.parts = ["sieve-element"]
 
 [[equipment_classes]]
 name = "revolving-sieve"
 description = "RevolvingSieve"
+id = 105
 advisory.parent = "sieve"
 
 [[equipment_classes]]
 name = "stationary-sieve"
 description = "StationarySieve"
+id = 126
 advisory.parent = "sieve"
 
 [[equipment_classes]]
 name = "vibrating-sieve"
 description = "VibratingSieve"
+id = 147
 advisory.parent = "sieve"
 
 [[equipment_classes]]
 name = "weigher"
 description = "Weigher"
+id = 149
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "batch-weigher"
 description = "BatchWeigher"
+id = 13
 advisory.parent = "weigher"
 
 [[equipment_classes]]
 name = "continuous-weigher"
 description = "ContinuousWeigher"
+id = 32
 advisory.parent = "weigher"
 
 [[equipment_classes]]
 name = "motor"
 description = "Motor"
+id = 85
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "alternating-current-motor"
 description = "AlternatingCurrentMotor"
+id = 8
 advisory.parent = "motor"
 
 [[equipment_classes]]
 name = "combustion-engine"
 description = "CombustionEngine"
+id = 29
 advisory.parent = "motor"
 
 [[equipment_classes]]
 name = "direct-current-motor"
 description = "DirectCurrentMotor"
+id = 42
 advisory.parent = "motor"
 
 [[equipment_classes]]
 name = "motor-as-component"
 description = "MotorAsComponent"
+id = 86
 advisory.parent = "transmission-driver"
 
 [[equipment_classes]]
 name = "alternating-current-motor-as-component"
 description = "AlternatingCurrentMotorAsComponent"
+id = 9
 advisory.parent = "motor-as-component"
 
 [[equipment_classes]]
 name = "combustion-engine-as-component"
 description = "CombustionEngineAsComponent"
+id = 30
 advisory.parent = "motor-as-component"
 
 [[equipment_classes]]
 name = "direct-current-motor-as-component"
 description = "DirectCurrentMotorAsComponent"
+id = 43
 advisory.parent = "motor-as-component"
 
 [[equipment_classes]]
 name = "electric-generator"
 description = "ElectricGenerator"
+id = 49
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "alternating-current-generator"
 description = "AlternatingCurrentGenerator"
+id = 7
 advisory.parent = "electric-generator"
 
 [[equipment_classes]]
 name = "direct-current-generator"
 description = "DirectCurrentGenerator"
+id = 41
 advisory.parent = "electric-generator"
 
 [[equipment_classes]]
 name = "turbine"
 description = "Turbine"
+id = 143
 advisory.parent = "process-equipment"
 
 [[equipment_classes]]
 name = "gas-turbine"
 description = "GasTurbine"
+id = 64
 advisory.parent = "turbine"
 
 [[equipment_classes]]
 name = "steam-turbine"
 description = "SteamTurbine"
+id = 129
 advisory.parent = "turbine"
 
 [[equipment_classes]]
 name = "vent"
 description = "Vent"
+id = 145
 
 [[equipment_classes]]
 name = "equipment-vent"
 description = "EquipmentVent"
+id = 52
 advisory.parent = "vent"
 
 [[equipment_classes]]
 name = "machinery-equipment"
 description = "IMachineryEquipmentType"
+id = 79
 advisory.can_have = ["equipment-life"]
 
 [[equipment_classes]]
 name = "transmitter"
 description = "An instrument that measures one quantity and sends it as a signal."
+id = 138
 
 [[equipment_classes]]
 name = "controller"
 description = "An instrument or function block that drives an output to hold a setpoint."
+id = 33
 
 [[equipment_classes]]
 name = "switch"
 description = "An instrument that changes state when a quantity crosses a set value."
+id = 131
 
 [[signal_properties]]
 name = "level"
 semantic_role = "measure"
 description = "How full a tank or vessel is."
-synonyms = ["lvl"]
 isa_letter = "L"
+id = 182
 
 [[signal_properties]]
 name = "temperature"
 semantic_role = "measure"
 description = "How hot or cold the material or equipment is."
-synonyms = ["temp"]
 isa_letter = "T"
+id = 218
 
 [[signal_properties]]
 name = "pressure"
 semantic_role = "measure"
 description = "Force per area in a vessel or pipe."
-synonyms = ["press", "pres"]
 isa_letter = "P"
+id = 201
 
 [[signal_properties]]
 name = "flow"
 semantic_role = "measure"
 description = "Amount of material passing a point per unit of time."
 isa_letter = "F"
+id = 172
 
 [[signal_properties]]
 name = "speed"
 semantic_role = "measure"
 description = "How fast a machine turns or moves."
-synonyms = ["rpm"]
 isa_letter = "S"
+id = 216
 
 [[signal_properties]]
 name = "position"
 semantic_role = "measure"
 description = "Where a movable part is, such as how far a valve is open."
-synonyms = ["pos"]
 isa_letter = "Z"
+id = 198
 
 [[signal_properties]]
 name = "state"
 semantic_role = "state"
 description = "A discrete condition, such as on, off, open, closed or running."
-synonyms = ["running", "on", "off", "open", "closed", "status"]
+id = 217
 
 [[signal_properties]]
 name = "analysis"
 semantic_role = "measure"
 description = "A measured composition or quality value that has no more specific property here."
 isa_letter = "A"
+id = 154
 
 [[signal_properties]]
 name = "ph"
 semantic_role = "measure"
 description = "Acidity or alkalinity of a liquid."
+id = 197
 
 [[signal_properties]]
 name = "conductivity"
 semantic_role = "measure"
 description = "How well a liquid carries electric current."
-synonyms = ["cond"]
+id = 161
 
 [[signal_properties]]
 name = "weight"
 semantic_role = "measure"
 description = "Mass of the contents or of a load."
 isa_letter = "W"
+id = 229
 
 [[signal_properties]]
 name = "power"
 semantic_role = "measure"
 description = "Rate of using or delivering energy."
+id = 199
 
 [[signal_properties]]
 name = "energy"
 semantic_role = "measure"
 description = "Total energy used or delivered over time."
+id = 170
 
 [[signal_properties]]
 name = "count"
 semantic_role = "measure"
 description = "A number of items or events."
+id = 163
 
 [[signal_properties]]
 name = "voltage"
 semantic_role = "measure"
 description = "Electrical potential difference, such as a bus or supply voltage."
-synonyms = ["volt", "volts", "volt-age"]
+id = 225
 
 [[signal_properties]]
 name = "frequency"
 semantic_role = "measure"
 description = "How often something repeats per second, such as a supply or drive frequency."
-synonyms = ["freq"]
+id = 174
 
 [[signal_properties]]
 name = "duration"
 semantic_role = "measure"
 description = "A length of time, such as a run time or operating hours."
-synonyms = ["runtime", "run-time", "hours"]
+id = 166
 
 [[signal_properties]]
 name = "ambient-humidity"
 semantic_role = "measure"
 description = "AmbientHumidity"
+id = 152
 
 [[signal_properties]]
 name = "ambient-temperature"
 semantic_role = "measure"
 description = "AmbientTemperature"
+id = 153
 
 [[signal_properties]]
 name = "axial-load-of-pump-rotor"
 semantic_role = "measure"
 description = "AxialLoadOfPumpRotor"
+id = 155
 
 [[signal_properties]]
 name = "axial-rotor-position"
 semantic_role = "measure"
 description = "AxialRotorPosition"
+id = 156
 
 [[signal_properties]]
 name = "back-pressure"
 semantic_role = "measure"
 description = "BackPressure"
+id = 157
 
 [[signal_properties]]
 name = "bearing-temperature"
 semantic_role = "measure"
 description = "BearingTemperature"
+id = 158
 
 [[signal_properties]]
 name = "clearance-flow"
 semantic_role = "measure"
 description = "ClearanceFlow"
+id = 159
 
 [[signal_properties]]
 name = "coolant-temperature"
 semantic_role = "measure"
 description = "CoolantTemperature"
+id = 162
 
 [[signal_properties]]
 name = "density"
 semantic_role = "measure"
 description = "Density"
+id = 164
 
 [[signal_properties]]
 name = "differential-pressure"
 semantic_role = "measure"
 description = "DifferentialPressure"
+id = 165
 
 [[signal_properties]]
 name = "dynamic-viscosity"
 semantic_role = "measure"
 description = "DynamicViscosity"
+id = 167
 
 [[signal_properties]]
 name = "electronic-temperature"
 semantic_role = "measure"
 description = "ElectronicTemperature"
+id = 169
 
 [[signal_properties]]
 name = "fluid-temperature"
 semantic_role = "measure"
 description = "FluidTemperature"
+id = 173
 
 [[signal_properties]]
 name = "housing-temperature"
 semantic_role = "measure"
 description = "HousingTemperature"
+id = 175
 
 [[signal_properties]]
 name = "hydraulic-efficiency"
 semantic_role = "measure"
 description = "HydraulicEfficiency"
+id = 176
 
 [[signal_properties]]
 name = "inlet-pressure-of-the-installation"
 semantic_role = "measure"
 description = "InletPressureOfTheInstallation"
+id = 177
 
 [[signal_properties]]
 name = "installation-total-head"
 semantic_role = "measure"
 description = "InstallationTotalHead"
+id = 178
 
 [[signal_properties]]
 name = "kinematic-viscosity"
 semantic_role = "measure"
 description = "KinematicViscosity"
+id = 179
 
 [[signal_properties]]
 name = "leakage-rate-of-flow"
 semantic_role = "measure"
 description = "LeakageRateOfFlow"
+id = 180
 
 [[signal_properties]]
 name = "lubricating-oil-consumption"
 semantic_role = "measure"
 description = "LubricatingOilConsumption"
+id = 184
 
 [[signal_properties]]
 name = "lubricating-oil-pressure"
 semantic_role = "measure"
 description = "LubricatingOilPressure"
+id = 185
 
 [[signal_properties]]
 name = "mass-flow-rate"
 semantic_role = "measure"
 description = "MassFlow"
+id = 187
 
 [[signal_properties]]
 name = "mean-velocity-at-throat"
 semantic_role = "measure"
 description = "MeanVelocityAtThroat"
+id = 188
 
 [[signal_properties]]
 name = "mechanical-efficiency"
 semantic_role = "measure"
 description = "MechanicalEfficiency"
+id = 189
 
 [[signal_properties]]
 name = "net-positive-inlet-pressure"
 semantic_role = "measure"
 description = "NetPositiveInletPressure"
+id = 191
 
 [[signal_properties]]
 name = "net-positive-suction-head"
 semantic_role = "measure"
 description = "NetPositiveSuctionHead"
+id = 192
 
 [[signal_properties]]
 name = "number-of-starts"
 semantic_role = "measure"
 description = "NumberOfStarts"
+id = 193
 
 [[signal_properties]]
 name = "outlet-pressure-of-the-installation"
 semantic_role = "measure"
 description = "OutletPressureOfTheInstallation"
+id = 194
 
 [[signal_properties]]
 name = "overall-efficiency"
 semantic_role = "measure"
 description = "OverallEfficiency"
+id = 196
 
 [[signal_properties]]
 name = "power-loss-due-to-internal-leakage"
 semantic_role = "measure"
 description = "PowerLossDueToInternalLeakage"
+id = 200
 
 [[signal_properties]]
 name = "process-pressure"
 semantic_role = "measure"
 description = "ProcessPressure"
+id = 202
 
 [[signal_properties]]
 name = "pump-efficiency"
 semantic_role = "measure"
 description = "PumpEfficiency"
+id = 203
 
 [[signal_properties]]
 name = "pump-humidity"
 semantic_role = "measure"
 description = "PumpHumidity"
+id = 204
 
 [[signal_properties]]
 name = "pump-power-input"
 semantic_role = "measure"
 description = "PumpPowerInput"
+id = 205
 
 [[signal_properties]]
 name = "pump-power-output"
 semantic_role = "measure"
 description = "PumpPowerOutput"
+id = 206
 
 [[signal_properties]]
 name = "pump-temperature"
 semantic_role = "measure"
 description = "PumpTemperature"
+id = 207
 
 [[signal_properties]]
 name = "pump-total-head"
 semantic_role = "measure"
 description = "PumpTotalHead"
+id = 208
 
 [[signal_properties]]
 name = "radial-load-of-pump-rotor"
 semantic_role = "measure"
 description = "RadialLoadOfPumpRotor"
+id = 209
 
 [[signal_properties]]
 name = "sound-energy"
 semantic_role = "measure"
 description = "SoundEnergy"
+id = 210
 
 [[signal_properties]]
 name = "sound-energy-level"
 semantic_role = "measure"
 description = "SoundEnergyLevel"
+id = 211
 
 [[signal_properties]]
 name = "sound-power"
 semantic_role = "measure"
 description = "SoundPower"
+id = 212
 
 [[signal_properties]]
 name = "sound-power-level"
 semantic_role = "measure"
 description = "SoundPowerLevel"
+id = 213
 
 [[signal_properties]]
 name = "sound-pressure"
 semantic_role = "measure"
 description = "SoundPressure"
+id = 214
 
 [[signal_properties]]
 name = "sound-pressure-level"
 semantic_role = "measure"
 description = "SoundPressureLevel"
+id = 215
 
 [[signal_properties]]
 name = "throughput"
 semantic_role = "measure"
 description = "Throughput"
+id = 219
 
 [[signal_properties]]
 name = "total-head-at-inlet-area-of-the-installation"
 semantic_role = "measure"
 description = "TotalHeadAtInletAreaOfTheInstallation"
+id = 221
 
 [[signal_properties]]
 name = "total-head-at-outlet-area-of-the-installation"
 semantic_role = "measure"
 description = "TotalHeadAtOutletAreaOfTheInstallation"
+id = 222
 
 [[signal_properties]]
 name = "volumetric-efficiency"
 semantic_role = "measure"
 description = "VolumetricEfficiency"
+id = 228
 
 [[signal_properties]]
 name = "equipment-life"
 semantic_role = "measure"
 description = "EquipmentLife"
+id = 171
 
 [[signal_properties]]
 name = "acceleration"
 semantic_role = "measure"
 description = "Acceleration"
+id = 151
 
 [[signal_properties]]
 name = "electric-current"
 semantic_role = "measure"
 description = "Electric Current"
+id = 168
 
 [[signal_properties]]
 name = "length"
 semantic_role = "measure"
 description = "Length"
+id = 181
 
 [[signal_properties]]
 name = "mass"
 semantic_role = "measure"
 description = "Mass"
+id = 186
 
 [[signal_properties]]
 name = "torque"
 semantic_role = "measure"
 description = "Torque"
+id = 220
 
 [[signal_properties]]
 name = "velocity"
 semantic_role = "measure"
 description = "Velocity"
+id = 224
 
 [[signal_properties]]
 name = "volume"
 semantic_role = "measure"
 description = "Volume"
+id = 226
 
 [[signal_properties]]
 name = "volume-flow-rate"
 semantic_role = "measure"
 description = "Volume Flow Rate"
+id = 227
 
 [[signal_properties]]
 name = "command"
 semantic_role = "command"
 description = "What a device is told to do (open, close, start, stop)."
 generic = true
+id = 160
 
 [[signal_properties]]
 name = "load"
 semantic_role = "measure"
 description = "How much of its capacity a machine is using."
+id = 183
 
 [[signal_properties]]
 name = "value"
 semantic_role = "unknown"
 description = "The measured value an instrument reports."
 generic = true
+id = 223
 
 [[signal_properties]]
 name = "output"
 semantic_role = "unknown"
 description = "The signal a controller sends to its final element."
 generic = true
+id = 195
 
 [[signal_properties]]
 name = "mode"
 semantic_role = "state"
 description = "How a controller or device is run (manual, automatic, cascade)."
 generic = true
+id = 190
 
 [[units]]
 code = "degC"
 display = "°C"
 measures = "temperature"
+id = 246
 
 [[units]]
 code = "degF"
 display = "°F"
 measures = "temperature"
+id = 247
 
 [[units]]
 code = "K"
 display = "K"
 measures = "temperature"
+id = 233
 
 [[units]]
 code = "bar"
 display = "bar"
 measures = "pressure"
+id = 243
 
 [[units]]
 code = "mbar"
 display = "mbar"
 measures = "pressure"
+id = 271
 
 [[units]]
 code = "barg"
 display = "barg"
 measures = "pressure"
+id = 244
 
 [[units]]
 code = "Pa"
 display = "Pa"
 measures = "pressure"
+id = 239
 
 [[units]]
 code = "kPa"
 display = "kPa"
 measures = "pressure"
+id = 253
 
 [[units]]
 code = "MPa"
 display = "MPa"
 measures = "pressure"
+id = 235
 
 [[units]]
 code = "psi"
 display = "psi"
 measures = "pressure"
+id = 279
 
 [[units]]
 code = "m3/h"
 display = "m³/h"
 measures = "flow"
+id = 267
 
 [[units]]
 code = "m3/s"
 display = "m³/s"
 measures = "flow"
+id = 268
 
 [[units]]
 code = "l/min"
 display = "l/min"
 measures = "flow"
+id = 262
 
 [[units]]
 code = "l/h"
 display = "l/h"
 measures = "flow"
+id = 261
 
 [[units]]
 code = "l/s"
 display = "l/s"
 measures = "flow"
+id = 263
 
 [[units]]
 code = "kg/h"
 display = "kg/h"
 measures = "flow"
+id = 258
 
 [[units]]
 code = "t/h"
 display = "t/h"
 measures = "flow"
+id = 284
 
 [[units]]
 code = "gpm"
 display = "gpm"
 measures = "flow"
+id = 249
 
 [[units]]
 code = "rpm"
 display = "rpm"
 measures = "speed"
+id = 281
 
 [[units]]
 code = "rad/s"
 display = "rad/s"
 measures = "speed"
+id = 280
 
 [[units]]
 code = "kg"
 display = "kg"
 measures = "weight"
+id = 257
 
 [[units]]
 code = "g"
 display = "g"
 measures = "weight"
+id = 248
 
 [[units]]
 code = "t"
 display = "t"
 measures = "weight"
+id = 283
 
 [[units]]
 code = "pH"
 display = "pH"
 measures = "ph"
+id = 277
 
 [[units]]
 code = "W"
 display = "W"
 measures = "power"
+id = 242
 
 [[units]]
 code = "kW"
 display = "kW"
 measures = "power"
+id = 255
 
 [[units]]
 code = "MW"
 display = "MW"
 measures = "power"
+id = 236
 
 [[units]]
 code = "kWh"
 display = "kWh"
 measures = "energy"
+id = 256
 
 [[units]]
 code = "MWh"
 display = "MWh"
 measures = "energy"
+id = 237
 
 [[units]]
 code = "uS/cm"
 display = "µS/cm"
 measures = "conductivity"
+id = 285
 
 [[units]]
 code = "mS/cm"
 display = "mS/cm"
 measures = "conductivity"
+id = 270
 
 [[units]]
 code = "pct"
 display = "%"
+id = 278
 
 [[units]]
 code = "m"
 display = "m"
+id = 264
 
 [[units]]
 code = "mm"
 display = "mm"
+id = 273
 
 [[units]]
 code = "s"
 display = "s"
 measures = "duration"
+id = 282
 
 [[units]]
 code = "min"
 display = "min"
 measures = "duration"
+id = 272
 
 [[units]]
 code = "h"
 display = "h"
 measures = "duration"
+id = 250
 
 [[units]]
 code = "V"
 display = "V"
 measures = "voltage"
+id = 241
 
 [[units]]
 code = "Hz"
 display = "Hz"
 measures = "frequency"
+id = 231
 
 [[units]]
 code = "A"
 display = "A"
 measures = "electric-current"
+id = 230
 
 [[units]]
 code = "mA"
 display = "mA"
 measures = "electric-current"
+id = 269
 
 [[units]]
 code = "kV"
 display = "kV"
 measures = "voltage"
+id = 254
 
 [[units]]
 code = "J"
 display = "J"
 measures = "energy"
+id = 232
 
 [[units]]
 code = "kJ"
 display = "kJ"
 measures = "energy"
+id = 252
 
 [[units]]
 code = "cm"
 display = "cm"
 measures = "length"
+id = 245
 
 [[units]]
 code = "m²"
 display = "m²"
+id = 274
 
 [[units]]
 code = "m³"
 display = "m³"
 measures = "volume"
+id = 276
 
 [[units]]
 code = "L"
 display = "L"
 measures = "volume"
+id = 234
 
 [[units]]
 code = "kHz"
 display = "kHz"
 measures = "frequency"
+id = 251
 
 [[units]]
 code = "kg/s"
 display = "kg/s"
 measures = "mass-flow-rate"
+id = 260
 
 [[units]]
 code = "m/s"
 display = "m/s"
 measures = "velocity"
+id = 265
 
 [[units]]
 code = "m/s²"
 display = "m/s²"
 measures = "acceleration"
+id = 266
 
 [[units]]
 code = "N·m"
 display = "N·m"
 measures = "torque"
+id = 238
 
 [[units]]
 code = "Pa·s"
 display = "Pa·s"
 measures = "dynamic-viscosity"
+id = 240
 
 [[units]]
 code = "kg/m³"
 display = "kg/m³"
 measures = "density"
+id = 259
 
 [[units]]
 code = "m²/s"
 display = "m²/s"
 measures = "kinematic-viscosity"
+id = 275

@@ -218,10 +218,13 @@ impl Screens {
 }
 
 /// The door's settings when `kyubi run` should open it: `front-door.toml` beside the
-/// configuration with `enabled = true`; only this computer's own address, login required.
+/// configuration with `enabled = true`; login always required. On this computer's own address
+/// it is plain; on any other address it is encrypted (`[tls]`) and someone must be able to
+/// sign in: a token identity, or the admin the first run made on this computer.
 ///
 /// # Errors
-/// The file is not valid, or it is enabled for another address or without login.
+/// The file is not valid, it is enabled without login, or for another address without
+/// encryption or before anyone can sign in.
 pub(crate) fn door_settings(
     config: &Path,
 ) -> anyhow::Result<Option<kyubi_front_door::settings::Settings>> {
@@ -236,11 +239,42 @@ pub(crate) fn door_settings(
     if !settings.enabled {
         return Ok(None);
     }
-    if !settings.bind.ip().is_loopback() || !settings.login_required {
+    if !settings.login_required {
         return Err(anyhow!(
-            "{}: the web front door opens only on this computer's own address (127.0.0.1) and with login_required = true",
+            "{}: the web front door needs login_required = true",
             path.display()
         ));
+    }
+    if !settings.bind.ip().is_loopback() {
+        if settings.tls.is_none() {
+            return Err(anyhow!(
+                "{}: an address other than this computer's own (127.0.0.1) needs encryption: add [tls] with certificate and private_key_reference, or bind 127.0.0.1",
+                path.display()
+            ));
+        }
+        if settings.identities.is_empty() && settings.admin_role.is_none() {
+            return Err(anyhow!(
+                "{}: nobody could sign in from another computer: name an identity, or set admin_role and make the first admin on this computer",
+                path.display()
+            ));
+        }
+        settings
+            .validate()
+            .map_err(|e| anyhow!("{}: {e}", path.display()))?;
+        // The browser set-up (a one-time code, no login yet) is never offered to other
+        // computers: the first admin is made on this one.
+        let admin_made = || {
+            matches!(
+                crate::first_run::first_run(config).step(),
+                Ok(kyubi_security::first_run::Step::Done)
+            )
+        };
+        if settings.identities.is_empty() && !admin_made() {
+            return Err(anyhow!(
+                "{}: make the first admin on this computer first (bind 127.0.0.1, `kyubi first-run start`), then open the door to other computers",
+                path.display()
+            ));
+        }
     }
     Ok(Some(settings))
 }
@@ -341,6 +375,7 @@ struct Prepared {
     folders: Vec<std::path::PathBuf>,
     /// The site's dictionary, for what Site › Tags reads in a value.
     ontology: kyubi_context::mapping_ontology::Ontology,
+    dictionary: Option<kyubi_context::dictionary_pack::Dictionary>,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -530,6 +565,7 @@ fn prepare(
     Ok(Prepared {
         identity,
         folders: channels.pack_folders(config),
+        dictionary: channels.ontology,
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
@@ -807,6 +843,16 @@ impl Tracker {
                                 .unwrap_or_else(|e| e.into_inner().clone());
                             if let Ok(mut points) = worker.points.write() {
                                 for envelope in rows {
+                                    // Only the current-value cache is projected. The feed above
+                                    // still receives original evidence and its input counts.
+                                    let envelope=match kyubi_observation_contract::into_reading_view(envelope) {
+                                        Ok(value)=>value,
+                                        Err(error)=>{
+                                            worker.replay.current.store(false,Ordering::Release);
+                                            tracing::error!(%error,"current observation could not be opened; replay stopped");
+                                            return;
+                                        }
+                                    };
                                     after = Some(Some(envelope.id()));
                                     let is_point = matches!(
                                         envelope.record(),
@@ -1027,6 +1073,16 @@ impl Ports {
         now: Clock,
         demo: bool,
     ) -> anyhow::Result<Arc<Self>> {
+        Self::start_with_access(context, now, demo, AccessLog::start)
+    }
+
+    /// Construct the access port before workers can borrow the completed front door.
+    fn start_with_access(
+        context: &kyubi_base::role::Context,
+        now: Clock,
+        demo: bool,
+        access: impl FnOnce(PathBuf, kyubi_core::EdgeId, usize) -> anyhow::Result<AccessLog>,
+    ) -> anyhow::Result<Arc<Self>> {
         let (config, owners) = (context.config.as_path(), &context.owners);
         let screens = Screens::load(config)?;
         let channels = kyubi_collector::workspace::load(config)?;
@@ -1041,7 +1097,7 @@ impl Ports {
             )?,
             now,
         )?;
-        let access = AccessLog::start(
+        let access = access(
             kyubi_collector::state::dir(config).join("access-log"),
             edge,
             screens.audit_queue.get(),
@@ -2360,6 +2416,39 @@ impl Ports {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),
             })),
+            Q::LanguageTerm { language, id } => {
+                use kyubi_context::dictionary_pack::ConceptGroup;
+                let prepared = self.prepared()?;
+                let wording = prepared
+                    .dictionary
+                    .as_ref()
+                    .and_then(|d| d.wording(&language, id))
+                    .map(|w| api::LanguageWording {
+                        group: match w.group {
+                            ConceptGroup::EquipmentClass => api::LanguageTermGroup::EquipmentClass,
+                            ConceptGroup::SignalProperty => api::LanguageTermGroup::SignalProperty,
+                            ConceptGroup::Unit => api::LanguageTermGroup::Unit,
+                        },
+                        label: w.label.clone(),
+                        synonyms: w.synonyms.clone(),
+                        base: w.base,
+                        provenance: w
+                            .provenance
+                            .iter()
+                            .map(|s| api::LanguageEvidence {
+                                source: s.source.clone(),
+                                source_id: s.source_id.clone(),
+                                version: s.version.clone(),
+                                licence: s.licence.clone(),
+                            })
+                            .collect(),
+                    });
+                Ok(R::LanguageTerm(api::LanguageTermView {
+                    language,
+                    id,
+                    wording,
+                }))
+            }
             Q::OutputContracts {} => self.contracts_view().map(R::OutputContracts),
             Q::SourceContracts {} => self.source_contracts_view().map(R::SourceContracts),
             Q::SourceCameIn { source } => self.came_in_view(&source).map(R::SourceCameIn),
@@ -2375,6 +2464,7 @@ impl Ports {
                 stale_after_ms: self.screens.stale_after_ms,
                 change_wait_ms: self.screens.change_wait_ms,
                 card_values: self.screens.card_values,
+                calls_at_once: budget.calls,
             })),
             Q::Status {} => {
                 let policy = kyubi_collector::settings::effective(&self.config)
@@ -3127,17 +3217,15 @@ impl Ports {
             id: api::Name::new(id.clone())?,
         };
         self.admit(caller, &id)?;
+        let pending = PendingJob {
+            ports: self,
+            id: Some(handle.id.as_str()),
+        };
         let started = async {
             self.seal(caller, group).await?;
             self.me.upgrade().ok_or(api::Error::Unavailable)
         };
-        let me = match started.await {
-            Ok(me) => me,
-            Err(error) => {
-                self.withdraw(&id);
-                return Err(error);
-            }
-        };
+        let me = started.await?;
         let owner = caller.clone();
         tokio::task::spawn_blocking(move || {
             let report = |completed: u64| {
@@ -3156,6 +3244,7 @@ impl Ports {
             };
             me.finish(&owner, &id, progress);
         });
+        pending.transferred();
         Ok(handle)
     }
 
@@ -3315,13 +3404,28 @@ impl api::Look for Ports {
         query: api::LookQuery,
         budget: api::ReadBudget,
     ) -> Result<api::LookReply, api::Error> {
+        if query.limit().is_some_and(|l| l > budget.items) {
+            return Err(api::Error::Budget);
+        }
+        let search = match &query {
+            api::LookQuery::Documents {
+                search: Some(words),
+                ..
+            } => self.documents.reserve_search(words)?,
+            _ => None,
+        };
         // File reads stay off the async workers.
         let me = self.me.upgrade().ok_or(api::Error::Unavailable)?;
         // The writes view says what the person looking may do.
         let person = caller.person.as_ref().map(|p| p.as_str().to_owned());
-        tokio::task::spawn_blocking(move || match query {
-            api::LookQuery::Writes {} => Ok(api::LookReply::Writes(me.writes(person.as_deref()))),
-            query => me.look_now(query, budget),
+        tokio::task::spawn_blocking(move || {
+            let _search = search;
+            match query {
+                api::LookQuery::Writes {} => {
+                    Ok(api::LookReply::Writes(me.writes(person.as_deref())))
+                }
+                query => me.look_now(query, budget),
+            }
         })
         .await
         .map_err(|_| api::Error::Unavailable)?
@@ -3487,6 +3591,26 @@ impl api::Jobs for Ports {
             // Not known here (another caller's, or from before a restart): not a sign that the
             // change had no effect; a screen reads its views again.
             _ => Err(api::Error::NotFound),
+        }
+    }
+}
+
+/// Return an admitted place if its caller leaves before the worker owns it.
+struct PendingJob<'a> {
+    ports: &'a Ports,
+    id: Option<&'a str>,
+}
+
+impl PendingJob<'_> {
+    fn transferred(mut self) {
+        self.id = None;
+    }
+}
+
+impl Drop for PendingJob<'_> {
+    fn drop(&mut self) {
+        if let Some(id) = self.id {
+            self.ports.withdraw(id);
         }
     }
 }
@@ -3709,5 +3833,88 @@ mod reading_parts_tests {
             ),
             ["DUB", "PK1", "P101", "SPD"]
         );
+    }
+}
+
+#[cfg(test)]
+mod door_address_tests {
+    use super::door_settings;
+
+    const TLS: &str =
+        "\n[tls]\ncertificate = \"door.pem\"\nprivate_key_reference = \"env:KYUBI_DOOR_KEY\"\n\n";
+
+    /// The shipped door settings with `bind` replaced and `more` put before the first table,
+    /// with or without its token identities, in a folder of its own.
+    fn site(bind: &str, more: &str, identities: bool) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let shipped = include_str!("../../../config/front-door.toml");
+        let mut text = String::new();
+        let mut skipping = false;
+        for line in shipped.lines() {
+            let line_start = line.trim_start();
+            if line_start.starts_with("[[identities]]") {
+                skipping = !identities;
+            } else if line_start.starts_with('[') {
+                skipping = false;
+            }
+            if skipping {
+                continue;
+            }
+            if line.starts_with("bind") {
+                text.push_str(&format!("bind = \"{bind}\"\n"));
+            } else if line.starts_with("enabled") {
+                text.push_str("enabled = true\n");
+            } else {
+                text.push_str(line);
+                text.push('\n');
+            }
+        }
+        let top = text.find("\n[").map_or(text.len(), |at| at + 1);
+        text.insert_str(top, more);
+        if !identities {
+            text.insert_str(top, "identities = []\n");
+        }
+        std::fs::write(dir.path().join("front-door.toml"), text).unwrap_or_else(|e| panic!("{e}"));
+        let config = dir.path().join("kyubi.toml");
+        (dir, config)
+    }
+
+    fn refusal(config: &std::path::Path) -> String {
+        door_settings(config)
+            .err()
+            .map(|e| format!("{e:#}"))
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn another_computer_reaches_the_door_only_encrypted_and_only_once_someone_can_sign_in() {
+        // This computer's own address: as before, plain and signed in.
+        let (_keep, config) = site("127.0.0.1:9470", "", true);
+        assert!(
+            door_settings(&config)
+                .unwrap_or_else(|e| panic!("{e:#}"))
+                .is_some()
+        );
+        // Every address, no encryption: refused, saying what to add.
+        let (_keep, config) = site("0.0.0.0:9470", "", true);
+        let refused = refusal(&config);
+        assert!(refused.contains("needs encryption"), "{refused}");
+        // Encrypted and a token identity: opens.
+        let (_keep, config) = site("0.0.0.0:9470", TLS, true);
+        assert!(
+            door_settings(&config)
+                .unwrap_or_else(|e| panic!("{e:#}"))
+                .is_some()
+        );
+        // Encrypted, but nobody can sign in yet (no identity, no admin made on this box): the
+        // browser set-up is never offered to other computers.
+        let (_keep, config) = site("0.0.0.0:9470", TLS, false);
+        let refused = refusal(&config);
+        assert!(refused.contains("nobody could sign in"), "{refused}");
+        let role = "admin_role = \"operator\"
+";
+        let (_keep, config) = site("0.0.0.0:9470", &format!("{role}{TLS}"), false);
+        let refused = refusal(&config);
+        assert!(refused.contains("first admin"), "{refused}");
     }
 }

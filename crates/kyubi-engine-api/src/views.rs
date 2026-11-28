@@ -22,6 +22,8 @@ pub struct ScreenSettings {
     pub change_wait_ms: NonZeroU64,
     /// Values a name-position card shows before "Show all".
     pub card_values: NonZeroUsize,
+    /// Calls a page may have in flight at once: the door's own per-caller limit, never a page number.
+    pub calls_at_once: NonZeroUsize,
 }
 
 /// What the engine knows about whether a source is reading.
@@ -1935,7 +1937,10 @@ fn plain_text(value: &str, max_bytes: usize) -> bool {
 /// Whether `value` fits a declared field; adapter-owned meaning is checked by the package.
 fn fits(field: &kyubi_adapter_contract::connection_setup::SetupField, value: &str) -> bool {
     use kyubi_adapter_contract::connection_setup::SetupValueKind as K;
-    if !plain_text(value, field.max_bytes.get()) || (field.required && value.trim().is_empty()) {
+    if value.len() > field.max_bytes.get()
+        || (!matches!(field.kind, K::List { .. }) && value.chars().any(char::is_control))
+        || (field.required && value.trim().is_empty())
+    {
         return false;
     }
     if value.is_empty() {
@@ -1951,6 +1956,7 @@ fn fits(field: &kyubi_adapter_contract::connection_setup::SetupField, value: &st
             .is_ok_and(|v| v.is_finite() && v >= *min && v <= *max),
         K::Boolean => value == "true" || value == "false",
         K::Choice { options } => options.iter().any(|o| o.value == value),
+        K::List { .. } => field.validate_value(value).is_ok(),
         K::Reference => false,
     }
 }
@@ -2692,6 +2698,83 @@ mod setup_tests {
                 "{field}={value}"
             );
         }
+    }
+
+    #[test]
+    fn a_settings_edit_uses_declared_list_validation_and_preserves_its_bytes() {
+        use kyubi_adapter_contract::connection_setup::{ListElement, SetupValueKind};
+        let mut installed = package(Direction::In);
+        installed.setup.fields.push(serde_json::from_value(serde_json::json!({
+            "id": "selection", "label": "Selection", "help": "Localized prose, no transport meaning",
+            "required": true, "max_bytes": 128, "default": "[]",
+            "kind": {"type":"list", "element":"string", "unique":true}
+        })).unwrap());
+        let mut packages = [installed];
+        let d = SetupDraft::default()
+            .edited(
+                &SetupEdit::Add {
+                    direction: Direction::In,
+                    id: "press-1".into(),
+                    adapter: "reader".into(),
+                    version: "1.0.0".into(),
+                },
+                &by(),
+                1,
+                MAX,
+                &packages,
+            )
+            .unwrap();
+        let edit = |packages: &[AdapterChoice], value: &str| {
+            d.edited(
+                &SetupEdit::Settings {
+                    id: "press-1".into(),
+                    values: BTreeMap::from([("selection".into(), value.into())]),
+                },
+                &by(),
+                2,
+                MAX,
+                packages,
+            )
+        };
+        let formatted = "[\r\n  \"first\", \"second\"\r\n]";
+        let kept = edit(&packages, formatted).unwrap();
+        assert_eq!(kept.sources[0].values["selection"], formatted);
+        for bad in [
+            "not-json",
+            "{}",
+            "[null]",
+            "[1]",
+            r#"["first","first"]"#,
+            r#"["a\n"]"#,
+        ] {
+            assert_eq!(
+                edit(&packages, bad),
+                Err(crate::Error::Refused(crate::Reason::SetupValueInvalid)),
+                "{bad}"
+            );
+        }
+        let oversized = format!(r#"["{}"]"#, "x".repeat(128));
+        assert!(edit(&packages, &oversized).is_err());
+        packages[0].setup.fields.last_mut().unwrap().kind = SetupValueKind::List {
+            element: ListElement::String,
+            unique: false,
+        };
+        assert!(edit(&packages, r#"["first","first"]"#).is_ok());
+        packages[0].setup.fields.last_mut().unwrap().kind = SetupValueKind::List {
+            element: ListElement::Object,
+            unique: true,
+        };
+        let objects = r#"[{"value":18446744073709551615}]"#;
+        assert_eq!(
+            edit(&packages, objects).unwrap().sources[0].values["selection"],
+            objects
+        );
+        assert!(edit(&packages, r#"["string"]"#).is_err());
+        assert!(edit(&packages, r#"[{"a":1,"b":2},{"b":2,"a":1}]"#).is_err());
+        assert_eq!(
+            d.sources[0].values["selection"], "[]",
+            "original draft remains unchanged"
+        );
     }
 
     #[test]
@@ -4119,6 +4202,9 @@ pub struct PatternRow {
     pub place: Vec<String>,
     /// Why: `fits pattern`, or what does not fit and what Kyubi guessed from.
     pub why: String,
+    /// Confidence in the suggested placement as a percentage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<u8>,
     /// Its newest value as text, with its unit.
     pub last: Option<String>,
     /// When that value was read.
@@ -4168,4 +4254,58 @@ pub struct TagPatternView {
     pub rows: Page<PatternRow>,
     /// Tags the list holds in all.
     pub listed: u64,
+}
+
+/// A lookup in one exact language; missing wording has no fallback in the review table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageTermView {
+    /// Exact requested tag.
+    pub language: String,
+    /// Permanent concept number.
+    pub id: std::num::NonZeroU32,
+    /// Wording from the selected pack.
+    pub wording: Option<LanguageWording>,
+}
+
+/// Published base wording or an unaccepted translation candidate.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageWording {
+    /// Concept namespace.
+    pub group: LanguageTermGroup,
+    /// Label or unit display.
+    pub label: String,
+    /// Additional spellings.
+    pub synonyms: Vec<String>,
+    /// Whether this wording belongs to the declared base language.
+    pub base: bool,
+    /// Attributions carried by the pack.
+    pub provenance: Vec<LanguageEvidence>,
+}
+
+/// The modeled concepts that currently have registered term IDs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LanguageTermGroup {
+    /// Equipment class.
+    EquipmentClass,
+    /// Signal property.
+    SignalProperty,
+    /// Unit of measure.
+    Unit,
+}
+
+/// Evidence for a wording.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageEvidence {
+    /// Source publication.
+    pub source: String,
+    /// Identifier in the publication.
+    pub source_id: String,
+    /// Publication version when supplied.
+    pub version: Option<String>,
+    /// Licence of the source.
+    pub licence: String,
 }

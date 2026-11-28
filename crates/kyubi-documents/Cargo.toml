@@ -16,6 +16,8 @@ kyubi-fs.workspace = true
 kyubi-register-map.workspace = true
 zeroize.workspace = true
 flate2.workspace = true
+base64 = "0.22"
+percent-encoding = "2.3"
 regex.workspace = true
 calamine = { workspace = true, features = [] }
 serde.workspace = true

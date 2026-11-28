@@ -8,6 +8,29 @@ import contract from './contract.json';
 import * as d from './decode';
 
 describe('the engine contract', () => {
+  it('decodes declared list shapes and refuses incomplete or unrecognized declarations', () => {
+    const choices = (kind: unknown) => ({ schemas: [], templates: [], collector: null, adapters: [{
+      direction: 'in', id: 'reader', version: '1', presentation: null,
+      setup: { label: 'Reader', description: '', fields: [{ id: 'x', label: 'Values', help: 'Werte', required: true, max_bytes: 128, default: '[]', draft: null, essential: true, kind }] },
+    }] });
+    for (const element of ['string', 'object']) {
+      for (const unique of [true, false]) {
+        const kind = { type: 'list', element, unique };
+        expect(d.decode(d.setupChoices, choices(kind)).adapters[0]?.setup.fields[0]?.kind).toEqual(kind);
+      }
+    }
+    for (const kind of [
+      { type: 'list', element: 'integer', unique: true },
+      { type: 'list', element: null, unique: true },
+      { type: 'list', unique: true },
+      { type: 'list', element: 'string' },
+      { type: 'list', element: 'string', unique: 'true' },
+      { type: 'list', element: 'string', unique: null },
+    ]) {
+      expect(() => d.decode(d.setupChoices, choices(kind))).toThrow(d.ShapeError);
+    }
+  });
+
   it('has exactly the error codes the engine has', () => {
     expect([...d.errorCodes].sort()).toEqual([...contract.errors, 'refused'].sort());
   });
@@ -57,6 +80,10 @@ describe('the engine contract', () => {
     expect(documents.documents[0]?.findings[0]?.page).toBe(2);
     expect(documents.passages[0]?.page).toBe(2);
     expect(documents.documents[0]?.decision?.confirmed).toBe(true);
+    const term = d.decode(d.languageTermView, contract.language_term);
+    expect(contract.language_term_query).toEqual({ operation: 'language_term', language: term.language, id: term.id });
+    expect(term.wording?.provenance[0]?.source_id).toBe('Q627111');
+    expect(term.wording?.base).toBe(false);
     const contracts = d.decode(d.outputContractsView, contract.output_contracts);
     expect(contracts.outputs.map((o) => o.fit.state)).toEqual(['loses', 'unknown', 'cant_take', 'takes_everything']);
     expect(contracts.outputs[0]?.contract?.cite).toBe('example-db@2');

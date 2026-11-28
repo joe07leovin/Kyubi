@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
+import type { LanguageTermView, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -212,6 +212,7 @@ export const screenSettings = object<ScreenSettings>({
   stale_after_ms: count,
   change_wait_ms: count,
   card_values: count,
+  calls_at_once: count,
 });
 
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];
@@ -355,7 +356,7 @@ const measureProposal = object<MeasureProposal>({ measure: text, unit: nullable(
 const positionProposal = object<PositionProposal>({ role: text, reason: text, confidence: text });
 const patternValue = object<PatternValue>({ value: text, meaning: text, count, unit: nullable(text), measure: nullable(measureProposal) });
 const patternColumn = object<PatternColumn>({ role: text, typed: flag, distinct: count, values: list(patternValue), not_shown: count, proposal: nullable(positionProposal) });
-const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
+const patternRow = object<PatternRow>({ tag: tagRef, name: text, placed: flag, fits: flag, confidence: (value, path) => value == null ? null : count(value, path), place: list(text), why: text, last: nullable(text), at_ms: nullable(count) });
 export const tagPatternView = object<TagPatternView>({
   group_counts: (value, path) => value === undefined ? undefined : record(count)(value, path),
   view: text,
@@ -454,6 +455,8 @@ const fieldKind: Decoder<FieldKind> = (value, path) => {
       return { type: value.type, min: count(value.min, `${path}.min`), max: count(value.max, `${path}.max`), unit: text(value.unit, `${path}.unit`) };
     case 'choice':
       return { type: 'choice', options: list(object({ value: text, label: text }))(value.options, `${path}.options`) };
+    case 'list':
+      return { type: 'list', element: oneOf<'string' | 'object'>(['string', 'object'])(value.element, `${path}.element`), unique: flag(value.unique, `${path}.unique`) };
     default:
       throw new ShapeError(`${path}.type`);
   }
@@ -585,9 +588,20 @@ export const schemaPreview = object<SchemaPreview>({
   sample: object({ topic: text, payload: text, lead: (value, path) => (value === undefined ? [] : list(text)(value, path)) }),
 });
 
+const adapterChoices = list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) }));
+
 export const setupChoices = object<SetupChoices>({
   schemas: list(object({ id: text, title: text, line: text, icon: list(text), recommended: flag, machine_types: list(text), measures: (value, path) => (value === undefined ? {} : record(list(text))(value, path)), levels: list(text), site_levels: (value, path) => (value === undefined ? [] : list(object<SiteLevelChoice>({ field: text, label: text, required: flag }))(value, path)), example: text, category: text, in_use: flag })),
-  adapters: list(object<AdapterChoice>({ direction: oneOf<Direction>(['in', 'out']), id: text, version: text, setup: object({ label: text, description: text, fields: list(setupField) }), presentation: nullable(presentation) })),
+  adapters: (value, path) => {
+    const seen = new Set<string>();
+    return adapterChoices(value, path).filter((adapter) => {
+      // Historical package pins share the same user-selectable release.
+      const key = JSON.stringify([adapter.direction, adapter.id, adapter.version]);
+      if (seen.has(key)) { return false; }
+      seen.add(key);
+      return true;
+    });
+  },
   collector: nullable(text),
   templates: list(object<TemplateChoice>({
     id: text, label: text, description: text, card: nullable(presentation), schema: nullable(text),
@@ -834,6 +848,16 @@ export const sourceContractsView = object<SourceContractsView>({
     broken_total: count,
   })),
 });
+export const languageTermView = object<LanguageTermView>({
+  language: text, id: count,
+  wording: nullable(object<NonNullable<LanguageTermView['wording']>>({
+    group: oneOf(['equipment_class', 'signal_property', 'unit']), label: text,
+    synonyms: list(text), base: flag, provenance: list(object<NonNullable<LanguageTermView['wording']>['provenance'][number]>({
+      source: text, source_id: text, version: nullable(text), licence: text,
+    })),
+  })),
+});
+
 export const outputContractsView = object<OutputContractsView>({
   outputs: list(object<OutputContractView>({
     output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text),

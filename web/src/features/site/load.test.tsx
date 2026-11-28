@@ -28,7 +28,7 @@ describe('2,000 unsure tags', () => {
           missing: [], group_counts: { fit: TAGS }, rows: { items, next: after + length < TAGS ? String(after + length) : null } } };
       } },
       <Tags />,
-      { settings: { refresh_ms: 60_000, page_items: PAGE, stale_after_ms: 15_000, change_wait_ms: 600_000, card_values: 12 } },
+      { settings: { refresh_ms: 60_000, page_items: PAGE, stale_after_ms: 15_000, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4 } },
     );
     const first = performance.now();
     render(node);
@@ -41,9 +41,11 @@ describe('2,000 unsure tags', () => {
       await screen.findByText(`TT${String(page * PAGE).padStart(4, '0')}`);
       turns.push(performance.now() - started);
       // A fresh page previews three tags. Expand it to verify that all 100 rows are available.
-      expect(screen.getAllByRole('row')).toHaveLength(5);
+      const previewRows = screen.getAllByRole('row');
+      expect(previewRows).toHaveLength(6);
+      expect(previewRows.at(-1)?.textContent).toBe(en.tags.showMoreRows(PAGE - 3));
       fireEvent.click(screen.getByRole('button', { name: en.tags.showMoreRows(PAGE - 3) }));
-      expect(screen.getAllByRole('row')).toHaveLength(PAGE + 2);
+      expect(screen.getAllByRole('row')).toHaveLength(PAGE + 3);
     }
     expect(screen.getByText('TT1999')).toBeTruthy();
     expect(screen.getByRole('button', { name: en.pager.next }).hasAttribute('disabled')).toBe(true);

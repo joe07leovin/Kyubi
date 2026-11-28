@@ -280,3 +280,21 @@ fn kept_flows_resume_to_what_reading_everything_gives() {
     });
     assert!(!other.resume(&first.save()));
 }
+
+#[test]
+fn reporting_receipts_keep_input_count_and_exact_latest_receive_time() {
+    let Record::RawPayload(last) = reading("press-1", NOW - 1000) else {
+        panic!("fixture")
+    };
+    let receipt = kyubi_observation_contract::testing::receipt(last, 27);
+    // The first partial second is deliberately excluded by the existing rate view.
+    // Start this source before the measured window, then place all 27 received values in it.
+    let view = fed(vec![
+        reading("press-1", NOW - 20_000),
+        Record::of(&receipt).unwrap(),
+    ])
+    .view("press-1", NOW)
+    .unwrap();
+    assert_eq!(view.window_readings, 27);
+    assert_eq!(view.last_reading_ms, Some(NOW - 1000));
+}

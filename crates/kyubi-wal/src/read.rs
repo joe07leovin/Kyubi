@@ -360,6 +360,7 @@ impl Stream for ReplayStream {
                             None => Ok(envelope),
                             Some(cipher) => cipher
                                 .decrypt(&target.log, envelope.record())
+                                .and_then(|record| crate::compression::opened_record(&record))
                                 .map(|record| envelope.opened(record))
                                 .map_err(|reason| {
                                     LogStoreError::Storage(Box::new(crate::WalError::Cipher(

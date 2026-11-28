@@ -223,7 +223,8 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
         <button type="button" className="btn" data-primary disabled={placing.busy || !totalPicked || invalidTime} onClick={() => { openPlace(null); }}>{t.placeTags(totalPicked)}</button>
       </div>
     </div>
-    <details className="tags-pattern"><summary><strong>{t.pattern}</strong> <span className="mono">{view.example}</span> {pattern.positions.map((p) => view.levels.find((level) => level.column === p.role)?.header ?? t.ignore).join(' · ')} <span className="help">{t.positionsOf(view.positions.length, view.patterned, view.total)}</span></summary>
+    <details className="tags-pattern"><summary><strong>{t.pattern}</strong> <span className="mono">{view.example}</span> {pattern.positions.map((p) => view.levels.find((level) => level.column === p.role)?.header ?? t.ignore).join(' · ')}</summary>
+      <p className="help">{t.positionsOf(view.positions.length, view.patterned, view.total)}</p>
       {view.sources.length === 0 ? null : <KindsFound column={view.positions.find((c) => c.typed) ?? null} />}
       <p className="help">{t.readFrom(sources)}{view.example}</p>
       <div className="positions">
@@ -251,19 +252,21 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
           rowKey={(r) => key(r.tag)}
           group={{ of: groupOf, title: (label) => <strong>{label} {en.count(groupSize(label))}</strong>, actions: (label) => {
             const items = rows.filter((row) => groupOf(row) === label);
-            return <span className="acts">{items.length > PREVIEW_ROWS ? <button type="button" className="linkish" onClick={() => {
+            return label === t.suggestsGroup ? <button type="button" className="linkish" onClick={() => { setSelected(new Set([...selected, ...items.map((row) => key(row.tag))])); }}>{t.tickShown(items.length)}</button> : null;
+          }, footer: (label) => {
+            const count = rows.filter((row) => groupOf(row) === label).length;
+            return count <= PREVIEW_ROWS ? null : <button type="button" className="linkish" aria-expanded={expanded.has(label)} onClick={() => {
               const next = new Set(expanded);
               if (next.has(label)) { next.delete(label); } else { next.add(label); }
               setExpanded(next);
-            }}>{expanded.has(label) ? t.showLess : t.showMoreRows(items.length - PREVIEW_ROWS)}</button> : null}
-            {label === t.suggestsGroup ? <button type="button" className="linkish" onClick={() => { setSelected(new Set([...selected, ...items.map((row) => key(row.tag))])); }}>{t.tickShown(items.length)}</button> : null}</span>;
+            }}>{expanded.has(label) ? t.showLess : t.showMoreRows(count - PREVIEW_ROWS)}</button>;
           } }}
           select={{ selected, onChange: setSelected, label: (r) => t.select(r.name), allowed: (r) => !r.placed && groupOf(r) !== t.needsGroup, allLabel: t.selectAll }}
           columns={[
             { key: 'name', header: t.columns.name, cell: (r) => <Truncate text={r.name} mono /> },
             { key: 'place', header: show === 'placed' ? t.columns.placed : t.columns.place, cell: (r) => (r.place.length === 0 ? <span className="help">{t.nowhere}</span> : <Truncate text={r.place.join(' › ')} />) },
             { key: 'last', header: t.columns.last, cell: (r) => r.last === null ? null : <span className="figure">{r.last}</span> },
-            { key: 'why', header: t.columns.why, cell: (r) => <span className="help">{r.why}</span> },
+            { key: 'why', header: t.columns.why, cell: (r) => <span className="help">{groupOf(r) === t.suggestsGroup && r.confidence != null ? <span className="tag-confidence"><meter min={0} max={100} value={r.confidence} aria-label={en.model.columns.confidence} /> {t.confidencePercent(r.confidence)} </span> : null}{r.why}</span> },
             { key: 'change', header: '', cell: (r) => r.placed ? null : <button type="button" className="linkish" disabled={placing.busy} onClick={() => { openPlace(r); }}>{groupOf(r) === t.needsGroup ? t.choosePlace : t.changePlace}</button> },
           ]}
         />

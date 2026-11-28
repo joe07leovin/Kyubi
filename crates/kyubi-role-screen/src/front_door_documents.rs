@@ -22,7 +22,8 @@ use kyubi_wal::{BatchPolicy, Batcher, LogMode, Sealing, WalConfig, WalWriter};
 use sha2::{Digest as _, Sha256};
 
 /// The folders a document kind is put in, beside the configuration.
-const FOLDERS: [(&str, Kind); 7] = [
+const FOLDERS: &[(&str, Kind)] = &[
+    ("drawings", Kind::Drawing),
     ("dexpi", Kind::Dexpi),
     ("datasheets", Kind::Datasheet),
     ("logbooks", Kind::Logbook),
@@ -337,6 +338,8 @@ fn seal_channel(settings: &Settings) -> (mpsc::SyncSender<Seal>, mpsc::Receiver<
 
 /// The document engine's read side and its thread.
 pub(crate) struct DocumentSide {
+    searches: Arc<tokio::sync::Semaphore>,
+    search_bytes: usize,
     shared: RwLock<Shared>,
     seal: Option<mpsc::SyncSender<Seal>>,
     /// The engine's thread: joined when the side goes, so its log is closed before a next
@@ -431,6 +434,11 @@ impl DocumentSide {
         now: crate::front_door::Clock,
     ) -> anyhow::Result<Arc<Self>> {
         let settings = Settings::for_config(config).map_err(anyhow::Error::msg)?;
+        let (searches, search_bytes) = settings.search_budget().map_err(anyhow::Error::msg)?;
+        anyhow::ensure!(
+            searches.get() <= tokio::sync::Semaphore::MAX_PERMITS,
+            "document searches exceeds the runtime admission capacity"
+        );
         let state = kyubi_collector::state::dir(config);
         let log_dir = state.join("documents-log");
         let store = Store::with_settings(&state.join("documents"), &settings)
@@ -474,6 +482,8 @@ impl DocumentSide {
         #[cfg(not(test))]
         drop(closed);
         let side = Arc::new(Self {
+            searches: Arc::new(tokio::sync::Semaphore::new(searches.get())),
+            search_bytes: search_bytes.get(),
             shared: RwLock::new(Shared {
                 documents: Documents::new(&settings),
                 index: Index::new(&settings).map_err(|e| anyhow!("{e}"))?,
@@ -1472,6 +1482,24 @@ impl DocumentSide {
             })
             .take(limit)
             .collect()
+    }
+
+    /// Reserve before spawn_blocking; the worker owns the permit even if HTTP is cancelled.
+    pub(crate) fn reserve_search(
+        &self,
+        words: &str,
+    ) -> Result<Option<tokio::sync::OwnedSemaphorePermit>, api::Error> {
+        if words.len() > self.search_bytes {
+            return Err(api::Error::Budget);
+        }
+        if words.trim().is_empty() {
+            return Ok(None);
+        }
+        self.searches
+            .clone()
+            .try_acquire_owned()
+            .map(Some)
+            .map_err(|_| api::Error::TryLater)
     }
 
     /// The Look: the newest version of each name, newest first, and passages for a search.

@@ -59,6 +59,7 @@ impl Observations {
         })
     }
     pub fn refresh(&mut self, config: &Config) -> Result<()> {
+        self.latest.clear();
         // Limit work per tick. The cache becomes unavailable while catching up.
         let rows = self
             .reader
@@ -156,7 +157,7 @@ impl Observations {
                     }
                 }
             }
-            if let Record::RawPayload(r) = row.record() {
+            if let Some(r) = kyubi_observation_contract::latest(row.record())? {
                 let channel = r.channel.id();
                 if config
                     .points
@@ -220,7 +221,8 @@ mod tests {
     };
     use kyubi_wal::{LogMode, Sealing, WalWriter};
     #[tokio::test]
-    async fn readback_is_bound_to_the_configured_endpoint_and_open_epoch_across_restart() {
+    async fn reporting_readback_is_bound_to_the_configured_endpoint_and_open_epoch_across_restart()
+    {
         let temp = tempfile::tempdir().unwrap();
         let mut target = kyubi_command_contract::testing::target();
         target.adapter = "opcua".into();
@@ -367,6 +369,23 @@ mod tests {
         }
         limited.refresh(&config).unwrap();
         assert_eq!(limited.latest[&target.id()].value, 42);
+        // A fold receipt is a new, independent observation, never a reuse of baseline time.
+        let Record::RawPayload(mut latest) = reading(opened.get()) else {
+            panic!("fixture")
+        };
+        latest.t_wall = TimestampMs::new(102);
+        latest.t_mono = MonoNs::new(2);
+        let mut receipt = kyubi_observation_contract::testing::receipt(latest, 12);
+        receipt.baseline = view.latest[&target.id()].record.seq;
+        let receipt_id = writer
+            .append(vec![Record::of(&receipt).unwrap()])
+            .await
+            .unwrap()[0]
+            .id();
+        writer.record_acked_head().await.unwrap();
+        view.refresh(&config).unwrap();
+        assert_eq!(view.latest[&target.id()].record.seq, receipt_id);
+        assert_eq!(view.latest[&target.id()].at, TimestampMs::new(102));
         // Health pulses never create a new epoch or erase already sealed readback.
         for transition in [
             SourceTransition::StillDown {

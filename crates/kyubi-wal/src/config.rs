@@ -31,6 +31,7 @@ pub struct WalConfig {
     pub(crate) site: Option<kyubi_core::EdgeId>,
     pub(crate) mode: LogMode,
     pub(crate) max_segment_bytes: u64,
+    pub(crate) compression_level: Option<i32>,
     pub(crate) max_batch_records: usize,
     pub(crate) max_batch_bytes: usize,
     pub(crate) max_batch_wait: Duration,
@@ -124,6 +125,7 @@ impl WalConfig {
             site: None,
             mode,
             max_segment_bytes: policy.segment_bytes.get() as u64,
+            compression_level: None,
             max_batch_records: policy.batch_records.get(),
             max_batch_bytes: kyubi_adapter_contract::configuration::RuntimePolicy::default()
                 .telemetry_batch_bytes
@@ -226,7 +228,16 @@ impl WalConfigBuilder {
             .try_into()
             .unwrap_or(u32::MAX);
         self.0.acked_interval = Duration::from_millis(policy.acked_interval_ms.get());
+        self.0.compression_level =
+            Some(i32::try_from(policy.compression_level.get()).unwrap_or(i32::MAX));
         self.0.read_policy = policy;
+        self
+    }
+
+    /// Explicit compression choice. Library callers keep their existing encoding unless
+    /// their captured deployment policy or this builder selects a level.
+    pub fn compression(mut self, level: Option<i32>) -> Self {
+        self.0.compression_level = level;
         self
     }
 
@@ -309,12 +320,18 @@ impl WalConfigBuilder {
         // partial tail after a crash, which a random nonce would break.
         if c.mode == LogMode::Import || c.log.kind == kyubi_core::LogKind::Rules {
             c.cipher = None;
+            c.compression_level = None;
             c.at_rest = Some(AtRest::Sealed);
         }
         if c.at_rest.is_none() {
             return Err(ConfigError(
                 "no at-rest choice: name the cipher, plaintext with its reason, or sealed",
             ));
+        }
+        if c.compression_level
+            .is_some_and(|level| !crate::compression::valid_level(level))
+        {
+            return Err(ConfigError("unsupported compression level"));
         }
         if c.max_batch_records == 0 {
             return Err(ConfigError("max_batch_records must be at least 1"));

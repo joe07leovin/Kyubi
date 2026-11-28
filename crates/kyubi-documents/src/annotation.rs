@@ -20,6 +20,11 @@ pub fn read(pages: &[Page], settings: &Settings) -> Result<Vec<Finding>, Refused
                 .find(&note.text)
                 .map_or_else(|| format!("page {number}"), |tag| tag.as_str().to_owned());
             findings.push(Finding {
+                item: None,
+                other_item: None,
+                status: None,
+                frame: None,
+                position: None,
                 kind: "annotation".into(),
                 subject,
                 value: note.text.clone(),

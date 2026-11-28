@@ -355,6 +355,7 @@ fn samples() -> serde_json::Value {
             stale_after_ms: std::num::NonZeroU64::new(15000).unwrap(),
             change_wait_ms: std::num::NonZeroU64::new(600000).unwrap(),
             card_values: std::num::NonZeroUsize::new(12).unwrap(),
+            calls_at_once: std::num::NonZeroUsize::new(4).unwrap(),
         },
         "sources": SourcesView {
             overview,
@@ -473,8 +474,8 @@ fn samples() -> serde_json::Value {
             evidence: vec![EvidenceView { id: "drawing".into(), label: "Matches a drawing".into(), needs_shift: false }],
             rows: Page {
                 items: vec![
-                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB10.0".into() }, name: "DUB-PK2-P101-SPD".into(), placed: false, fits: true, place: vec!["Packing 2".into(), "Pump 101".into(), "speed".into()], why: "fits pattern".into(), last: Some("1,482 rpm".into()), at_ms: Some(1_800_000_000_000) },
-                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB90.0".into() }, name: "FLOW_TOTAL_1".into(), placed: false, fits: false, place: vec![], why: "1 parts, not the pattern's".into(), last: None, at_ms: None },
+                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB10.0".into() }, name: "DUB-PK2-P101-SPD".into(), placed: false, fits: true, place: vec!["Packing 2".into(), "Pump 101".into(), "speed".into()], why: "fits pattern".into(), confidence: None, last: Some("1,482 rpm".into()), at_ms: Some(1_800_000_000_000) },
+                    PatternRow { tag: TagRef { device: "plc-packing".into(), address: "DB90.0".into() }, name: "FLOW_TOTAL_1".into(), placed: false, fits: false, place: vec![], why: "1 parts, not the pattern's".into(), confidence: None, last: None, at_ms: None },
                 ],
                 next: Some(Name::new("2").unwrap()),
             },
@@ -650,6 +651,8 @@ fn samples() -> serde_json::Value {
                 last_run: Some(TrainingRunView { started_ms: 1_800_000_000_000, finished_ms: 1_800_000_000_400, samples: 5_000, epochs: 200, first_loss: 1.0, last_loss: 0.03 }) },
         ] },
         "learning_query": LookQuery::Learning {},
+        "language_term_query": LookQuery::LanguageTerm { language: "de".into(), id: 20u32.try_into().unwrap() },
+        "language_term": serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap(),
         "output_contracts_query": LookQuery::OutputContracts {},
         "output_contracts": OutputContractsView { outputs: vec![OutputContractView {
             output: "example-db".into(),

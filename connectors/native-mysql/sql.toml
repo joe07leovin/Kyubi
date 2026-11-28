@@ -31,6 +31,8 @@ prepare = ["SET SESSION sql_mode=CONCAT(@@sql_mode,',NO_BACKSLASH_ESCAPES')", "C
 # A readings table made before a column the layout added gains it (nullable).
 readings_column_exists = "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{readings}' AND COLUMN_NAME = '{column}'"
 readings_add_column = ["ALTER TABLE {readings} ADD COLUMN {definition}"]
+history_put = [1]
+
 # "What arrived": one readings row as JSON text, newest first (read-only).
 readings_arrived = "SELECT JSON_OBJECT('log_id', log_id, 'position', position) FROM {readings} ORDER BY log_id DESC, position DESC LIMIT 1 OFFSET {offset}"
 put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON DUPLICATE KEY UPDATE log_id=log_id", "INSERT INTO {readings} ({columns}) VALUES ({values}) ON DUPLICATE KEY UPDATE {identity_log}={identity_log}"]

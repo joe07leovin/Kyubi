@@ -162,6 +162,8 @@ pub fn encode(
     ctx: &Identity<'_>,
     layout: &Spelling<'_>,
 ) -> Option<KokonoeMessage> {
+    let view = kyubi_observation_contract::reading_view(envelope).ok()?;
+    let envelope = &*view;
     let record_ref = RecordRef {
         log: log.clone(),
         seq: envelope.id(),
@@ -264,7 +266,13 @@ impl Latest {
             Record::DataGap(g) => Some(Self::Gap {
                 time: g.detected_at,
             }),
-            _ => None,
+            _ => kyubi_observation_contract::latest(record)
+                .ok()
+                .flatten()
+                .map(|r| Self::Value {
+                    origin: Origin::of(&r),
+                    time: r.t_origin.unwrap_or(r.t_wall),
+                }),
         }
     }
 

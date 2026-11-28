@@ -122,6 +122,7 @@ pub(crate) fn items(at_ms: i64) -> Vec<Item> {
                     held: None,
                     cells: Vec::new(),
                     why: String::new(),
+                    confidence: None,
                     // A state reads as its word (on, off); a measure with its unit.
                     last: Some(if unit == "on/off" {
                         value.to_owned()
@@ -136,6 +137,14 @@ pub(crate) fn items(at_ms: i64) -> Vec<Item> {
     }
     for i in 0..42 {
         let (name, place, why, unit, value) = ODD[i % ODD.len()];
+        let confidence = match name {
+            "FLOW_TOTAL_1" => Some(82),
+            "TMP_AMB" => Some(66),
+            "WT1-DOSE-RATE" => Some(74),
+            "CIP_STEP" => Some(70),
+            "UT1_AIR_P" => Some(76),
+            _ => None,
+        };
         let name = if i < ODD.len() {
             name.to_owned()
         } else {
@@ -168,6 +177,7 @@ pub(crate) fn items(at_ms: i64) -> Vec<Item> {
                 })
                 .unwrap_or_default(),
             why: why.into(),
+            confidence,
             last: (!value.is_empty()).then(|| format!("{value} {unit}").trim().to_owned()),
             at_ms: (!value.is_empty()).then_some(at_ms),
         });
@@ -319,6 +329,7 @@ mod tests {
 
     fn look(plant: &Plant, pattern: Option<NamePattern>, show: TagShow) -> TagPatternView {
         let budget = ReadBudget {
+            calls: NonZeroUsize::new(4).unwrap(),
             items: NonZeroUsize::new(256).unwrap(),
             bytes: NonZeroUsize::new(1 << 20).unwrap(),
         };
@@ -445,6 +456,7 @@ mod tests {
             .meanings
             .insert("DUB".into(), "\u{1b}[31m".into());
         let budget = ReadBudget {
+            calls: NonZeroUsize::new(4).unwrap(),
             items: NonZeroUsize::new(256).unwrap(),
             bytes: NonZeroUsize::new(1 << 20).unwrap(),
         };
@@ -488,6 +500,7 @@ mod source_contract_walk {
 
     fn budget() -> ReadBudget {
         ReadBudget {
+            calls: NonZeroUsize::new(4).unwrap(),
             items: NonZeroUsize::new(256).unwrap(),
             bytes: NonZeroUsize::new(1 << 20).unwrap(),
         }

@@ -348,6 +348,8 @@ pub struct ReadBudget {
     pub items: NonZeroUsize,
     /// Maximum encoded response bytes.
     pub bytes: NonZeroUsize,
+    /// Calls this caller may have in flight at once at the door that asks.
+    pub calls: NonZeroUsize,
 }
 /// Group-one queries are observational only, including job progress.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -380,6 +382,13 @@ pub enum LookQuery {
     },
     /// Screen numbers from the engine's settings.
     Screens {},
+    /// Wording and evidence for one permanent concept in an exact language.
+    LanguageTerm {
+        /// Language tag, as stored.
+        language: String,
+        /// Permanent concept ID.
+        id: std::num::NonZeroU32,
+    },
     /// Every output's mapping contract, fit, map and pause.
     OutputContracts {},
     /// Every source's inbound contract, map, proposal and the tags it does not read.
@@ -660,6 +669,7 @@ impl LookQuery {
             | Self::Health {}
             | Self::Lag {}
             | Self::Screens {}
+            | Self::LanguageTerm { .. }
             | Self::OutputContracts {}
             | Self::SourceContracts {}
             | Self::SourceCameIn { .. }
@@ -758,6 +768,8 @@ pub enum LookReply {
     Screens(ScreenSettings),
     /// Every output's mapping contract.
     OutputContracts(crate::OutputContractsView),
+    /// Wording and evidence for one exact language and concept.
+    LanguageTerm(crate::LanguageTermView),
     /// Every source's inbound contract.
     SourceContracts(crate::SourceContractsView),
     /// What came in from one source.
@@ -857,6 +869,7 @@ impl LookReply {
                 | (LookQuery::Alarms { .. }, Self::Alarms(_))
                 | (LookQuery::ReadLog { .. }, Self::Log(_))
                 | (LookQuery::Screens {}, Self::Screens(_))
+                | (LookQuery::LanguageTerm { .. }, Self::LanguageTerm(_))
                 | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
                 | (LookQuery::SourceContracts {}, Self::SourceContracts(_))
                 | (LookQuery::SourceCameIn { .. }, Self::SourceCameIn(_))
@@ -954,6 +967,10 @@ impl LookReply {
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::DocumentFile(v) => v.findings.len().max(v.machines.len()),
+            Self::LanguageTerm(v) => v
+                .wording
+                .as_ref()
+                .map_or(1, |w| 1 + w.synonyms.len() + w.provenance.len()),
             Self::OutputContracts(v) => v.outputs.len(),
             Self::SourceContracts(v) => v.sources.len(),
             Self::SourceCameIn(v) => v.items.len(),

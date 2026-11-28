@@ -1,0 +1,11 @@
+# Reporting pack defaults. A reporting.toml beside the site configuration overrides these.
+# Absolute and percent thresholds combine as the larger band; both zero means every change.
+[defaults]
+absolute = 0.0
+percent = 0.0
+heartbeat_ms = 60000
+
+[limits]
+# State holds fixed-size fingerprints/scalars, not retained source payloads.
+points = 100000
+compare_bytes = 262144

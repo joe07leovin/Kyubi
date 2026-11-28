@@ -1606,6 +1606,10 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .tags-subject .acts { margin-inline-start: auto; }
 .tags-pattern, .tags-history { padding-block: var(--space-3); }
 .tags-pattern { border-bottom: var(--rule) solid var(--edge-2); }
+.tags-pattern summary { white-space: normal; overflow-wrap: anywhere; }
+#view .tags-subject .linkish:disabled { background: transparent; border-color: transparent; }
+.tag-confidence { white-space: nowrap; }
+.tag-confidence meter { width: 3em; }
 .tags-pattern .positions { margin-block: var(--space-3); }
 .tags-placement tr > th[scope="rowgroup"] { padding-block-start: var(--space-4); }
 .tags-history { border-block-start: var(--rule) solid var(--edge-2); }

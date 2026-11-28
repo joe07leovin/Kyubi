@@ -15,6 +15,7 @@ import type {
   AskProvider,
   AskSetupView,
   PackagesView,
+  LanguageTermView,
   OutputContractsView,
   SourceContractsView,
   SourceCameInView,
@@ -97,7 +98,46 @@ export class Client {
     private readonly fetcher: Fetch = (input, init) => fetch(input, init),
   ) {}
 
+  // The door refuses a caller's calls above its per-caller limit, so the page never has more in
+  // flight than the door said (screens.calls_at_once). The page's first call asks the door for
+  // that number; nothing is held back before the door has said it.
+  private allowed = Number.POSITIVE_INFINITY;
+  private flying = 0;
+  private readonly waiting: (() => void)[] = [];
+
+  /** Waits for a free place; a call given up while it waits leaves the line and never reaches the door. */
+  private enter(signal: AbortSignal | null): Promise<void> {
+    if (this.flying < this.allowed) { this.flying += 1; return Promise.resolve(); }
+    return new Promise<void>((resolve, reject) => {
+      const start = () => { signal?.removeEventListener('abort', leave); resolve(); };
+      const leave = () => {
+        const at = this.waiting.indexOf(start);
+        if (at >= 0) { this.waiting.splice(at, 1); }
+        reject(new Unreachable());
+      };
+      if (signal?.aborted === true) { reject(new Unreachable()); return; }
+      signal?.addEventListener('abort', leave, { once: true });
+      this.waiting.push(start);
+    });
+  }
+
+  /** Hands the place to the next waiting call, or frees it. */
+  private leave(): void {
+    const next = this.waiting.length > 0 && this.flying <= this.allowed ? this.waiting.shift() : undefined;
+    if (next === undefined) { this.flying -= 1; return; }
+    next();
+  }
+
   private async call<T>(path: string, body: unknown, decoder: (v: unknown) => T, signal: AbortSignal | null = null): Promise<T> {
+    await this.enter(signal);
+    try {
+      return await this.send(path, body, decoder, signal);
+    } finally {
+      this.leave();
+    }
+  }
+
+  private async send<T>(path: string, body: unknown, decoder: (v: unknown) => T, signal: AbortSignal | null): Promise<T> {
     let response: Response;
     try {
       response = await this.fetcher(path, {
@@ -135,8 +175,17 @@ export class Client {
     return this.look({ operation: 'status' }, d.runtimeView, signal);
   }
 
-  screens(signal: AbortSignal | null = null): Promise<ScreenSettings> {
-    return this.look({ operation: 'screens' }, d.screenSettings, signal);
+  async screens(signal: AbortSignal | null = null): Promise<ScreenSettings> {
+    const settings = await this.look({ operation: 'screens' }, d.screenSettings, signal);
+    this.allowed = settings.calls_at_once;
+    // Calls that queued while only one was allowed start now, up to the door's number.
+    while (this.flying < this.allowed) {
+      const next = this.waiting.shift();
+      if (next === undefined) { break; }
+      this.flying += 1;
+      next();
+    }
+    return settings;
   }
 
   sources(signal: AbortSignal | null = null): Promise<SourcesView> {
@@ -391,6 +440,9 @@ export class Client {
    * delivering code for the newest readings, nothing sent; asked on request, never polled. */
   outputPreview(output: string, lines: readonly PreviewLine[], signal: AbortSignal | null = null): Promise<OutputPreviewView> {
     return this.look({ operation: 'output_preview', output, lines }, d.outputPreviewView, signal);
+  }
+  languageTerm(language: string, id: number, signal: AbortSignal | null = null): Promise<LanguageTermView> {
+    return this.look({ operation: 'language_term', language, id }, d.languageTermView, signal);
   }
   outputContracts(signal: AbortSignal | null = null): Promise<OutputContractsView> {
     return this.look({ operation: 'output_contracts' }, d.outputContractsView, signal);

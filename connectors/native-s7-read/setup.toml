@@ -39,6 +39,10 @@ required = true
 essential = true
 max_bytes = 65536
 default = "[\"MW0\"]"
+[fields.kind]
+type = "list"
+element = "string"
+unique = true
 
 [[fields]]
 id = "symbols"

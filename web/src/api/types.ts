@@ -28,6 +28,8 @@ export interface ScreenSettings {
   readonly change_wait_ms: number;
   /** Values a name-position card shows before "Show all". */
   readonly card_values: number;
+  /** Calls this page may have in flight at once: the door's per-caller limit. */
+  readonly calls_at_once: number;
 }
 
 export type SourceState = 'up' | 'stale' | 'retrying' | 'stopped' | 'unknown';
@@ -323,6 +325,7 @@ export type LookQuery =
   | { readonly operation: 'signal_names'; readonly signal: SignalRef }
   | { readonly operation: 'ask_setup' }
   | { readonly operation: 'packages' }
+  | { readonly operation: 'language_term'; readonly language: string; readonly id: number }
   | { readonly operation: 'output_contracts' }
   | { readonly operation: 'source_contracts' }
   | { readonly operation: 'output_arrived'; readonly output: string; readonly after?: string }
@@ -370,6 +373,7 @@ export type FieldKind =
   | { readonly type: 'decimal'; readonly min: number; readonly max: number; readonly unit: string }
   | { readonly type: 'boolean' }
   | { readonly type: 'choice'; readonly options: readonly { readonly value: string; readonly label: string }[] }
+  | { readonly type: 'list'; readonly element: 'string' | 'object'; readonly unique: boolean }
   | { readonly type: 'reference' };
 
 export interface SetupField {
@@ -932,7 +936,7 @@ export interface MeasureProposal { readonly measure: string; readonly unit: stri
 export interface PositionProposal { readonly role: string; readonly reason: string; readonly confidence: string }
 export interface PatternValue { readonly value: string; readonly meaning: string; readonly count: number; readonly unit: string | null; readonly measure: MeasureProposal | null }
 export interface PatternColumn { readonly role: string; readonly typed: boolean; readonly distinct: number; readonly values: readonly PatternValue[]; readonly not_shown: number; readonly proposal: PositionProposal | null }
-export interface PatternRow { readonly tag: TagRef; readonly name: string; readonly placed: boolean; readonly fits: boolean; readonly place: readonly string[]; readonly why: string; readonly last: string | null; readonly at_ms: number | null }
+export interface PatternRow { readonly tag: TagRef; readonly name: string; readonly placed: boolean; readonly fits: boolean; readonly confidence?: number | null; readonly place: readonly string[]; readonly why: string; readonly last: string | null; readonly at_ms: number | null }
 /** Site › Tags: the naming pattern read from the tag names and the tags with their places. */
 export interface TagPatternView {
   readonly group_counts?: Readonly<Record<string, number>> | undefined;
@@ -1002,6 +1006,18 @@ export interface OutputContractView {
   /** A topic or path template whose {part}s it always carries. */
   readonly template: string | null;
 }
+export interface LanguageTermView {
+  readonly language: string;
+  readonly id: number;
+  readonly wording: {
+    readonly group: 'equipment_class' | 'signal_property' | 'unit';
+    readonly label: string;
+    readonly synonyms: readonly string[];
+    readonly base: boolean;
+    readonly provenance: readonly { readonly source: string; readonly source_id: string; readonly version: string | null; readonly licence: string }[];
+  } | null;
+}
+
 export interface OutputContractsView { readonly outputs: readonly OutputContractView[] }
 /** Each source's inbound contract: its names mapped into the central schema, read the other way. */
 export type SourceVerdict =

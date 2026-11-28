@@ -673,6 +673,7 @@ async fn dispatch(
         .await
         .map_err(|_| Error::Budget)?;
     let budget = ReadBudget {
+        calls: shared.settings.limits.per_caller,
         items: shared.settings.limits.page_items,
         bytes: shared.settings.limits.reply_bytes,
     };

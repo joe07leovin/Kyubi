@@ -59,6 +59,8 @@ flowchart TB
   email/Teams/Slack out).
 - Rules from plain sentences (Ask, Claude or a local model), two-person approval, running live,
   "would have fired" replay, alert actions.
+- Store changed readings with a configurable deadband and heartbeat, account for repeats in sealed
+  receipts, and compress bounded blocks before encryption; current values keep fresh evidence.
 - Group confirmation of tag names; custom schemas; trend charts and tables as installable
   visualisers; maths engine (plausibility, CUSUM, FFT); encryption at rest.
 

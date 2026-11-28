@@ -1,12 +1,15 @@
 //! Selected, bounded dictionary packs. Spoken grammar and semantic words are data.
+mod base_language;
+pub use crate::dictionary_ids::{ConceptGroup, ConceptIds};
 use crate::mapping_ontology::{Ontology, Term, Unit};
+pub use base_language::{Wording, WordingSource};
 use kyubi_context_contract::context::{
     ContextResolver, Expectation, ExpectationEffect, ExpectedSignal, Knowledge, PointMeaning,
 };
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    num::NonZeroUsize,
+    num::{NonZeroU32, NonZeroUsize},
     path::Path,
 };
 /// Dictionary selection uses the same explicit directory/identifier contract as naming.
@@ -25,6 +28,7 @@ pub struct Bindings {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Word {
+    id: Option<NonZeroU32>,
     semantic_role: Option<String>,
     name: String,
     description: String,
@@ -47,6 +51,7 @@ struct Advisory {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Measure {
+    id: Option<NonZeroU32>,
     code: String,
     display: String,
     measures: Option<String>,
@@ -86,6 +91,8 @@ struct Pack {
     id: String,
     version: String,
     representation_folder: Option<String>,
+    language_folder: Option<String>,
+    base_language: Option<String>,
     #[serde(default)]
     extends: Vec<String>,
     grammar: Grammar,
@@ -107,6 +114,11 @@ struct Pack {
 /// Captured dictionary, including descriptions for presentation. Never implicitly selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dictionary {
+    /// Permanent numeric identities declared by the selected packs.
+    pub concept_ids: ConceptIds,
+    wordings: base_language::Wordings,
+    /// Selected wording directories contributing to the captured dictionary.
+    pub language_folders: BTreeSet<std::path::PathBuf>,
     /// Representation data from the last selected layer that declares a folder.
     pub representation_folder: Option<std::path::PathBuf>,
     /// Selected identifiers in layer order.
@@ -123,6 +135,9 @@ pub struct Dictionary {
 impl Default for Dictionary {
     fn default() -> Self {
         Self {
+            concept_ids: ConceptIds::default(),
+            wordings: BTreeMap::new(),
+            language_folders: BTreeSet::new(),
             representation_folder: None,
             id: String::new(),
             version: String::new(),
@@ -139,13 +154,20 @@ fn fail(source: &str, sentence: &str, reason: &str) -> String {
     format!("{source}: \"{sentence}\": {reason}")
 }
 impl Dictionary {
+    /// Read the exact tagged wording; an untranslated concept has no row.
+    pub fn wording(&self, language: &str, id: NonZeroU32) -> Option<&Wording> {
+        self.wordings.get(language)?.get(&id)
+    }
+
     /// Reuse regular-file discovery and the shared total byte budget. Empty selects nothing.
     pub fn load(directory: &Path, ids: &[String], budget: NonZeroUsize) -> Result<Self, String> {
         if ids.is_empty() {
             return Ok(Self::default());
         }
         let mut catalog = BTreeMap::new();
+        let mut remaining = budget.get();
         for (path, text) in crate::pack_files::documents(directory, budget, "dictionary")? {
+            remaining -= text.len();
             let source = path.display().to_string();
             let pack: Pack = toml::from_str(&text).map_err(|error| format!("{source}: {error}"))?;
             if !valid(&pack.id)
@@ -159,7 +181,7 @@ impl Dictionary {
         let mut selected = BTreeSet::new();
         for id in ids {
             let (pack, source) = catalog
-                .get(id)
+                .get_mut(id)
                 .ok_or_else(|| format!("unknown dictionary pack: {id}"))?;
             if !selected.insert(id.clone()) {
                 return Err(format!("duplicate dictionary selection: {id}"));
@@ -187,6 +209,11 @@ impl Dictionary {
                     return Err(format!("{source}: invalid representation_folder"));
                 }
                 result.representation_folder = Some(directory.join(folder));
+            }
+            base_language::apply(directory, pack, &mut remaining, &mut result.wordings)
+                .map_err(|e| format!("{source}: {e}"))?;
+            if let Some(folder) = &pack.language_folder {
+                result.language_folders.insert(directory.join(folder));
             }
             result.apply(pack, source)?;
         }
@@ -225,11 +252,21 @@ impl Dictionary {
                 old.clone_from(new);
             }
         }
-        for (terms, additions) in [
-            (&mut ontology.classes, &pack.equipment_classes),
-            (&mut ontology.properties, &pack.signal_properties),
+        for (group, terms, additions) in [
+            (
+                ConceptGroup::EquipmentClass,
+                &mut ontology.classes,
+                &pack.equipment_classes,
+            ),
+            (
+                ConceptGroup::SignalProperty,
+                &mut ontology.properties,
+                &pack.signal_properties,
+            ),
         ] {
             for word in additions {
+                self.concept_ids
+                    .register(group, &word.name, word.id, source)?;
                 if !valid(&word.name)
                     || word.name.chars().any(char::is_whitespace)
                     || !valid(&word.description)
@@ -290,6 +327,8 @@ impl Dictionary {
             }
         }
         for unit in &pack.units {
+            self.concept_ids
+                .register(ConceptGroup::Unit, &unit.code, unit.id, source)?;
             if !valid(&unit.code)
                 || !valid(&unit.display)
                 || unit
