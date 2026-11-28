@@ -441,3 +441,6 @@ Model > Languages lists installed exact tags from Client.languagePacks and opens
 
 ## START Languages pack-list merge repair
 Integrating fs-split's verified contract repair 8f2b4fb9 and current main into the UX head.
+
+## COMPLETE main-work/languages-screen 8ae6f4c4 — pack-list merge repair
+Integrated fs-split 8f2b4fb9 and current main. Both contract sample files match the verified fs-split revision byte for byte. Web typecheck, changed-file lint and 21 decoder and Languages tests passed. Published to GitHub and the mini; queue/ux.txt requests the fresh full run.
