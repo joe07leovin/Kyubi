@@ -162,6 +162,14 @@ fn document_proposals(
                 .map(|l| (l.relation.clone(), l.from.clone(), l.to.clone())),
         )
         .collect();
+    // An item a version declared is an end of its ties as much as one matched to a machine.
+    let mut declared_by = BTreeMap::<&str, Vec<_>>::new();
+    for declaration in documents.declared() {
+        declared_by
+            .entry(declaration.version.as_str())
+            .or_default()
+            .push(declaration);
+    }
     for (version, _) in documents.versions() {
         if pending.len() >= cap {
             break;
@@ -169,7 +177,14 @@ fn document_proposals(
         let Some(doc) = documents.get(&version) else {
             continue;
         };
-        let owners = kyubi_documents::filing::confirmed_item_owners(doc);
+        let mut owners = kyubi_documents::filing::confirmed_item_owners(doc);
+        for declaration in declared_by.get(version.as_str()).into_iter().flatten() {
+            // Its own declaration says where the item is, whatever a link said before.
+            owners.insert(
+                declaration.item.clone(),
+                kyubi_documents::declared::owner(&declaration.place),
+            );
+        }
         if owners.is_empty() {
             continue;
         }

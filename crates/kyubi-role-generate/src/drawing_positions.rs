@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use kyubi_documents::{
-    DocumentRecord, Documents, DrawingFrame, DrawingPosition, Finding, Kind, side::Kept,
+    DocumentRecord, Documents, DrawingFrame, DrawingPosition, Finding, side::Kept,
 };
 use kyubi_generator::views::{DrawingPoint, Views};
 use std::borrow::Cow;
@@ -68,13 +68,30 @@ fn points<'a>(
     }
 }
 
+/// The machine path an item of a version stands for: the machine a person matched it to, or
+/// the place it was declared at.
+fn item_owners(documents: &Documents) -> BTreeMap<&str, BTreeMap<&str, String>> {
+    let mut declared = BTreeMap::<&str, BTreeMap<&str, String>>::new();
+    for declaration in documents.declared() {
+        declared
+            .entry(declaration.version.as_str())
+            .or_default()
+            .insert(
+                declaration.item.as_str(),
+                kyubi_documents::declared::owner(&declaration.place),
+            );
+    }
+    declared
+}
+
+/// Where the machines are drawn: from every confirmed document that files a frame and
+/// positions, whatever it is, for the items a person matched to a machine and the items it
+/// declared alike.
 pub(super) fn project(documents: &Documents, model: &mut Views) {
     let owners: BTreeSet<_> = model.machines.iter().map(|m| m.id.as_str()).collect();
+    let declared = item_owners(documents);
     let mut result = BTreeMap::new();
-    for (version, kind) in documents.versions() {
-        if kind != Kind::Dexpi {
-            continue;
-        }
+    for (version, _) in documents.versions() {
         let Some(doc) = documents.get(&version) else {
             continue;
         };
@@ -84,8 +101,15 @@ pub(super) fn project(documents: &Documents, model: &mut Views) {
         let confirmed = kyubi_documents::filing::confirmed_item_owners(doc);
         let bindings = confirmed
             .iter()
-            .filter(|(_, owner)| owners.contains(owner.as_str()))
             .map(|(id, owner)| (id.as_str(), owner.as_str()))
+            .chain(
+                declared
+                    .get(version.as_str())
+                    .into_iter()
+                    .flatten()
+                    .map(|(id, owner)| (*id, owner.as_str())),
+            )
+            .filter(|(_, owner)| owners.contains(owner))
             .collect::<BTreeMap<_, _>>();
         if bindings.is_empty() {
             continue;
@@ -108,10 +132,11 @@ pub(super) fn project(documents: &Documents, model: &mut Views) {
         .collect();
 }
 
-pub(super) fn read(config: &Path, model: &mut Views) -> Result<()> {
+/// The site's documents as its documents log holds them; none when it has no such log.
+pub(super) fn read(config: &Path) -> Result<Option<Documents>> {
     let dir = kyubi_collector::state::dir(config).join("documents-log");
     if !dir.join(kyubi_wal::names::MANIFEST_FILE).try_exists()? {
-        return Ok(());
+        return Ok(None);
     }
     let settings = kyubi_documents::Settings::for_config(config).map_err(anyhow::Error::msg)?;
     let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
@@ -121,7 +146,7 @@ pub(super) fn read(config: &Path, model: &mut Views) -> Result<()> {
         &owners,
     )?;
     let Some(head) = reader.durable_head()? else {
-        return Ok(());
+        return Ok(None);
     };
     let page = kyubi_core::Limit::new(
         u32::try_from(settings.findings)
@@ -150,14 +175,14 @@ pub(super) fn read(config: &Path, model: &mut Views) -> Result<()> {
             }
         }
     }
-    project(&documents, model);
-    Ok(())
+    Ok(Some(documents))
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use kyubi_documents::Kind;
     use kyubi_generator::views::{Machine, Site};
 
     #[test]
@@ -236,5 +261,87 @@ mod tests {
         assert_eq!(point.offset, [12000, 58000]);
         assert_eq!(point.size, [100000, 80000]);
         assert_eq!(point.frame, (drawing, "sheet".into()));
+    }
+
+    /// A made-up drawing declares its items; each is drawn where the drawing puts it, with no
+    /// machine matched and no second document, and nothing asks what kind of file it was.
+    #[test]
+    fn a_declared_item_is_drawn_where_its_own_confirmed_document_puts_it() {
+        struct Flat;
+        impl kyubi_documents::declared::Placing for Flat {
+            fn place(&self, group: &str, item: &str) -> Result<Vec<(String, String)>, String> {
+                Ok(vec![
+                    ("area".into(), group.to_lowercase()),
+                    ("machine".into(), item.to_lowercase()),
+                ])
+            }
+            fn concept(&self, _: &str, _: &str) -> Option<u32> {
+                None
+            }
+            fn measured(&self, _: &str) -> bool {
+                false
+            }
+        }
+        let settings = kyubi_documents::Settings::shipped().unwrap();
+        let hall = include_bytes!("../../../testdata/documents/filter-hall.dexpi.xml");
+        let mut docs = Documents::new(&settings);
+        for record in docs.keep("hall", Kind::Dexpi, hall, &settings, 1).unwrap() {
+            docs.take(record);
+        }
+        let version = kyubi_documents::version(hall);
+        let mut views = Views::new(
+            Site {
+                id: "site".into(),
+                name: "Site".into(),
+            },
+            Vec::new(),
+            Vec::new(),
+        );
+        // Read and not confirmed: nothing is declared and nothing is drawn.
+        let limits = settings.declared().unwrap();
+        assert!(
+            docs.reconcile(&limits, &Flat, "engineer", 2)
+                .records
+                .is_empty()
+        );
+        project(&docs, &mut views);
+        assert!(views.drawing_points.is_empty());
+        docs.take(DocumentRecord::DocumentDecision {
+            version: version.clone(),
+            by: "engineer".into(),
+            confirmed: true,
+            findings: 0,
+            at_ms: 2,
+        });
+        for record in docs.reconcile(&limits, &Flat, "engineer", 2).records {
+            docs.take(record);
+        }
+        let declared: Vec<_> = docs
+            .declared()
+            .map(|d| (d.place.iter().map(|(_, s)| s.clone()).collect(), None))
+            .collect();
+        assert_eq!(declared.len(), 24);
+        let mut views = views.with_declared(declared);
+        assert_eq!(views.machines.len(), 24);
+        assert!(views.machines.iter().all(|m| m.signals.is_empty()));
+        project(&docs, &mut views);
+        // The 18 items the drawing gives a position; the 6 it does not place are not drawn.
+        assert_eq!(views.drawing_points.len(), 18);
+        let point = &views.drawing_points["hall/t-301"];
+        assert_eq!(point.frame, (version.clone(), "sheet-1".into()));
+        assert_eq!((point.offset, point.size), ([6000, 50000], [120000, 60000]));
+        // Withdrawn: the declarations close and the points go with them.
+        docs.take(DocumentRecord::DocumentDecision {
+            version,
+            by: "engineer".into(),
+            confirmed: false,
+            findings: 0,
+            at_ms: 3,
+        });
+        for record in docs.reconcile(&limits, &Flat, "engineer", 3).records {
+            docs.take(record);
+        }
+        project(&docs, &mut views);
+        assert!(views.drawing_points.is_empty());
     }
 }

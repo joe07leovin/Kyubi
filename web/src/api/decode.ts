@@ -33,6 +33,7 @@ import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTe
   AskState,
   Page,
   PlantNode,
+  Presence,
   PlantView,
   Progress,
   ReadingView,
@@ -695,7 +696,7 @@ export const runtimeView = object<RuntimeView>({
 });
 
 const measureView = object<MeasureView>({ tag: tagRef, measure: text, kind: nullable(text), unit: nullable(text), reading: nullable(readingView) });
-const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text), sources: list(text), last: nullable(readingView) });
+const machineView = object<MachineView>({ node: plantNode, place: text, schema: text, kind: nullable(text), requirements: list(text), sources: list(text), last: nullable(readingView), presence: oneOf<Presence>(['measured', 'declared_only', 'undeclared']) });
 export const machinesView = object<MachinesView>({ view: text, total: count, places: count, page: page(machineView) });
 /** A pair's length. */
 const PAIR = 2;

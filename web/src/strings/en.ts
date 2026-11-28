@@ -1084,6 +1084,12 @@ export const en = {
     childCount: (n: number) => `${count(n)} children`,
     tree: 'Plant',
     treeEmpty: 'Nothing is mapped yet. Confirm tags in the list and they appear here.',
+    // How a machine is known, by the engine's code; `measures` is its count of measures as shown.
+    presence: {
+      measured: (measures: string) => measures,
+      declared_only: () => 'Known, not measured',
+      undeclared: (measures: string) => `${measures}, in no document`,
+    },
     treeMore: 'More items here than one page shows.',
     unmapped: (no: number, unsure: number, missing: number) =>
       `Not in the plant: ${count(unsure)} not sure, ${count(no)} answered No, ${count(missing)} not in the mapping.`,
