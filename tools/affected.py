@@ -23,8 +23,10 @@ import sys
 
 if __package__:
     from .affected_inputs import SelectionError, load, select
+    from .test_resources import phase
 else:
     from affected_inputs import SelectionError, load, select
+    from test_resources import phase
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUDGET = runpy.run_path(str(pathlib.Path(__file__).with_name("build_budget.py")))
@@ -78,7 +80,12 @@ def with_dependents(crates: set[str], dependents: dict[str, set[str]]) -> set[st
 
 def step(title: str, cmd: list[str]) -> bool:
     print(f"== {title}: {' '.join(cmd) if len(cmd) < 12 else ' '.join(cmd[:11]) + ' ...'}", flush=True)
-    ok = subprocess.run(cmd, cwd=ROOT).returncode == 0
+    try:
+        with phase(title):
+            ok = subprocess.run(cmd, cwd=ROOT).returncode == 0
+    except (OSError, ValueError, KeyError) as error:
+        print(f"== {title}: REFUSED: {error}", flush=True)
+        return False
     print(f"== {title}: {'ok' if ok else 'FAILED'}", flush=True)
     return ok
 
