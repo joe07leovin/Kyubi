@@ -2,3 +2,4 @@
 check/declared-items-on-32b81fb3
 main-work/drawing-engine
 main-work/decision-engine
+main-work/drawing-preview
