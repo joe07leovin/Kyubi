@@ -411,3 +411,9 @@ The mini's only failing web check found the type filter bypassed the shared Sele
 
 ## START kind contract macro repair and Languages capture request
 Addressing the red Rust test target first, then the shared type options and six desktop/phone captures.
+
+## COMPLETE kind-proposals dea3c255 — contract macro split
+Both original sample sets are assembled into the same JSON object. The mini now runs tests/kind_proposals.rs and tests/web_contract.rs; the previously failing kind rule test and web_contract_samples_match both passed. The final affected verdict is tracked separately.
+
+## PUSHED Languages e9bcab47 — type list and capture producer
+One strings table drives the select options and validates the type sent to the engine. Cypress exercises filled, synonym-filtered and empty exact German tables on desktop and phone. Typecheck, changed-file lint and five focused tests passed. Published to origin and mini. Six images and their review links await this head's mini run.
