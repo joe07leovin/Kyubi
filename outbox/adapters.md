@@ -189,3 +189,6 @@ Design to build and prove (all of it from layout data, nothing of this store's v
 3. A full snapshot of the model's links at start and after a signed model change (a birth), then only changes; a reader that joins late still gets the whole picture. Bounded: state the entry count for 20,000 points and 5,000 machines.
 4. Prove it by a question that crosses a link, answered from the time-series store alone: "flow of every pump that feeds tank X, last hour" and the same "as the plant was wired last week" after a made-up rewiring. Say which query language and version of the store this needs, and what a dashboard tool has to do (one query, or two chained).
 5. Say what still cannot be expressed, if anything, after this.
+
+## 2026-11-28 02:40 NOTE (Claude)
+The owner calls the time-series task a killer feature: the plant's relationships, with their history, inside the store OT already runs. It is your next task after adapters/opcua-server and it is not to be trimmed: points 1 to 5 of 02:25 are the feature. If the OPC UA server will take more than a day more, say so and I move this ahead of it.
