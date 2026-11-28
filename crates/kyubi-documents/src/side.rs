@@ -54,7 +54,7 @@ pub struct Look {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Documents {
     budget: Budget,
-    kept: BTreeMap<String, Kept>,
+    pub(crate) kept: BTreeMap<String, Kept>,
     /// Versions whose evidence is still being sealed: hidden until all of it is in.
     sealing: BTreeMap<String, Sealing>,
     not_kept: u64,
@@ -62,6 +62,21 @@ pub struct Documents {
     registers: BTreeMap<(String, u32), Decided>,
     /// Packs kept from confirmed registers, by name: the latest.
     packs: BTreeMap<String, String>,
+    /// The open declarations, by identity (declared.rs).
+    pub(crate) declared: BTreeMap<String, crate::declared::Declaration>,
+    /// Most open declarations held (settings).
+    pub(crate) declared_most: usize,
+    /// Declarations sealed beyond that bound: not held here.
+    pub(crate) declared_not_kept: u64,
+    /// The latest closed declarations, oldest first.
+    pub(crate) closed: std::collections::VecDeque<crate::declared::Closed>,
+    /// Most closed declarations held (settings).
+    pub(crate) closed_most: usize,
+    /// Closed declarations dropped from here (still sealed).
+    pub(crate) closed_not_kept: u64,
+    /// How many times what the documents say exists changed (a declaration, a decision, a
+    /// link): a reader that holds a copy asks this before it reads them again.
+    pub(crate) declared_changes: u64,
 }
 
 /// A version being sealed in batches: what it will show, how many evidence records it said
@@ -96,7 +111,19 @@ pub struct RegisterProposal {
 impl Documents {
     /// An empty read side within these settings.
     pub fn new(settings: &Settings) -> Self {
+        // Settings that name no bounds for declared items and cannot fall back to the shipped
+        // ones hold none: every declaration is counted as not kept, never held unbounded.
+        let (declared_most, closed_most) = settings
+            .declared()
+            .map_or((0, 0), |declared| (declared.items, declared.closed));
         Self {
+            declared: BTreeMap::new(),
+            declared_most,
+            declared_not_kept: 0,
+            closed: std::collections::VecDeque::new(),
+            closed_most,
+            closed_not_kept: 0,
+            declared_changes: 0,
             budget: Budget {
                 documents: settings.documents,
                 findings: settings.findings,
@@ -322,6 +349,7 @@ impl Documents {
             } => {
                 if let Some(kept) = self.kept.get_mut(&version) {
                     kept.decision = Some((confirmed, by, at_ms));
+                    self.declared_changes += 1;
                 }
             }
             DocumentRecord::RegisterDecision {
@@ -339,12 +367,20 @@ impl Documents {
             DocumentRecord::RegisterPackKept { name, pack, .. } => {
                 self.packs.insert(name, pack);
             }
+            DocumentRecord::ItemDeclared(declaration) => self.take_declared(declaration),
+            DocumentRecord::DeclarationClosed {
+                id,
+                version,
+                by,
+                at_ms,
+            } => self.take_closed(&id, &version, by, at_ms),
             DocumentRecord::DocumentLinked { version, to, .. } => {
                 if let Some(kept) = self.kept.get_mut(&version)
                     && !kept.links.contains(&to)
                 {
                     kept.links.push(to);
                     kept.links.sort();
+                    self.declared_changes += 1;
                 }
             }
         }

@@ -11,6 +11,7 @@
 pub mod annotation;
 pub mod answer;
 pub mod datasheet;
+pub mod declared;
 pub mod dexpi;
 pub mod drawing;
 pub mod filing;
@@ -293,6 +294,21 @@ pub enum DocumentRecord {
         /// When.
         at_ms: i64,
     },
+    /// An item of a confirmed document version that no machine of the plant was matched to:
+    /// it is in the model because the document says so ([`declared`]). Never edited; a later
+    /// one with the same id supersedes it, a `DeclarationClosed` ends it.
+    ItemDeclared(declared::Declaration),
+    /// A declaration ended: its source was withdrawn, or its item was given to a machine.
+    DeclarationClosed {
+        /// The declaration.
+        id: String,
+        /// The document version it was open under.
+        version: String,
+        /// Who made the change that closed it.
+        by: String,
+        /// When.
+        at_ms: i64,
+    },
 }
 
 fn source_field(dec: &mut Decoder<'_>, version: u32) -> Result<Option<String>, DecodeError> {
@@ -325,8 +341,8 @@ fn bounds(dec: &mut Decoder<'_>) -> Result<[i64; 4], DecodeError> {
 }
 
 impl kyubi_core::RecordKind for DocumentRecord {
-    /// Version 2 adds the evidence count. Version 3 adds optional source IDs and evidence status. Version 4 adds drawing geometry. Version 5 adds the source's word for a tie.
-    const VERSION: u32 = 5;
+    /// Version 2 adds the evidence count. Version 3 adds optional source IDs and evidence status. Version 4 adds drawing geometry. Version 5 adds the source's word for a tie. Version 6 adds declared items.
+    const VERSION: u32 = 6;
     const NAMES: &'static [&'static str] = &[
         "DocumentKept",
         "DocumentEvidence",
@@ -334,6 +350,8 @@ impl kyubi_core::RecordKind for DocumentRecord {
         "DocumentLinked",
         "RegisterDecision",
         "RegisterPackKept",
+        "ItemDeclared",
+        "DeclarationClosed",
     ];
     fn name(&self) -> &'static str {
         match self {
@@ -343,6 +361,8 @@ impl kyubi_core::RecordKind for DocumentRecord {
             Self::DocumentLinked { .. } => "DocumentLinked",
             Self::RegisterDecision { .. } => "RegisterDecision",
             Self::RegisterPackKept { .. } => "RegisterPackKept",
+            Self::ItemDeclared(_) => "ItemDeclared",
+            Self::DeclarationClosed { .. } => "DeclarationClosed",
         }
     }
     fn encode_body(&self, enc: &mut Encoder) {
@@ -453,6 +473,15 @@ impl kyubi_core::RecordKind for DocumentRecord {
             } => {
                 enc.text(name).text(pack).text(by).i64(*at_ms);
             }
+            Self::ItemDeclared(declaration) => declaration.encode(enc),
+            Self::DeclarationClosed {
+                id,
+                version,
+                by,
+                at_ms,
+            } => {
+                enc.text(id).text(version).text(by).i64(*at_ms);
+            }
         }
     }
     fn decode_body(
@@ -543,6 +572,13 @@ impl kyubi_core::RecordKind for DocumentRecord {
                 by: dec.text()?.to_owned(),
                 at_ms: dec.i64()?,
             },
+            "ItemDeclared" => Self::ItemDeclared(declared::Declaration::decode(dec)?),
+            "DeclarationClosed" => Self::DeclarationClosed {
+                id: dec.text()?.to_owned(),
+                version: dec.text()?.to_owned(),
+                by: dec.text()?.to_owned(),
+                at_ms: dec.i64()?,
+            },
             _ => Self::DocumentDecision {
                 version: dec.text()?.to_owned(),
                 confirmed: dec.u8()? != 0,
@@ -618,6 +654,18 @@ impl kyubi_core::RecordKind for DocumentRecord {
                     });
                 if by.is_empty() || !well_formed {
                     return Err("a link names who made it and a level:… or kind:… folder".into());
+                }
+                version
+            }
+            Self::ItemDeclared(declaration) => {
+                declaration.check()?;
+                &declaration.version
+            }
+            Self::DeclarationClosed {
+                id, version, by, ..
+            } => {
+                if !declared::is_id(id) || by.is_empty() {
+                    return Err("a closed declaration names the declaration and who".into());
                 }
                 version
             }

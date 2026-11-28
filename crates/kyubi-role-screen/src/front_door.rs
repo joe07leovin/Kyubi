@@ -399,6 +399,12 @@ struct Prepared {
     /// The context engine and configured channels the import's check uses.
     context: kyubi_context::schema_pack::Engine,
     configured: Vec<kyubi_core::SourceChannel>,
+    /// The count of changes the open declarations were read at: a later count rebuilds.
+    declared_changes: u64,
+    /// What every mapped thing shares from the top, for placing a declared item.
+    shared: BTreeMap<String, String>,
+    /// The machines tags are mapped to, as an item link names a machine.
+    measured: std::collections::HashSet<String>,
 }
 
 /// A row a person still has to look at: not answered yet, or confirmed and waiting for a new
@@ -466,8 +472,8 @@ fn prepare(
     channels: kyubi_collector::channels::Channels,
     bytes: &[u8],
     base: String,
-    identity: api::Digest,
-    view: api::Digest,
+    (identity, view): (api::Digest, api::Digest),
+    said: &crate::front_door_documents::Said,
 ) -> anyhow::Result<Prepared> {
     let schema = channels.context.mapping_schema()?;
     let rows = if bytes.is_empty() {
@@ -531,8 +537,16 @@ fn prepare(
         }
     }
     let stored = kyubi_base::mapping_view::Stored { rows: rows.clone() };
-    let model =
+    let mut model =
         kyubi_base::model_show::Model::build(&stored, &configured, None, &channels.context)?;
+    // The tree is what the tags map to plus what the sources declared; where a declared item
+    // sits by default is under what the mapped machines share.
+    let shared = declared::shared(&model.nodes);
+    let mut named = declared::for_model(&said.declared, channels.ontology.as_ref());
+    named.extend(declared::matched(&model.nodes, &said.matched));
+    model.declare(&named);
+    let mut presence = HashMap::new();
+    declared::presence("", &model.nodes, &mut presence).map_err(|e| anyhow!("{e}"))?;
     let mut tree = HashMap::new();
     let mut paths = HashMap::new();
     flatten(None, "", &[], &model.nodes, &mut tree, &mut paths).map_err(|e| anyhow!("{e}"))?;
@@ -550,7 +564,13 @@ fn prepare(
             nodes.insert(node.id.clone(), (node.clone(), parent_node.clone()));
         }
     }
-    let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows);
+    let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows, &presence);
+    let measured = machines
+        .iter()
+        .filter(|machine| machine.presence != api::Presence::DeclaredOnly)
+        .filter_map(|machine| paths.get(&machine.node.id))
+        .map(|path| kyubi_documents::declared::owner(path))
+        .collect();
     let ontology = kyubi_collector::ontology::selected(channels.ontology.as_ref());
     let check = kyubi_context::mapping_ontology::check_ontology(&ontology, &rows);
     let words = check
@@ -590,6 +610,9 @@ fn prepare(
         bindings,
         nodes,
         paths,
+        declared_changes: said.changes,
+        shared,
+        measured,
     })
 }
 
@@ -1188,6 +1211,12 @@ impl Ports {
                         tracing::warn!("the points to name were not added: {e:#}");
                     }
                     let _ = ports.prepared();
+                    // A decision sealed before a stop whose declarations were not yet sealed is
+                    // completed now. Each declaration is dated and signed by its own
+                    // document's decision, so this start adds no claim of its own.
+                    if let Err(e) = ports.declare_items(ENGINE, (ports.now)().get()) {
+                        tracing::warn!("the documents' items were not brought in line: {e:?}");
+                    }
                 }
             })
             .context("cannot start the screens' mapping preparation")?;
@@ -1325,12 +1354,17 @@ impl Ports {
         let capture = revision::Capture::open(&self.config).map_err(unavailable_mapping)?;
         let folders = cached.as_ref().map_or(&[][..], |p| p.folders.as_slice());
         let view = capture.identity(folders).map_err(unavailable_mapping)?;
-        if let Some(found) = cached.as_ref().filter(|p| p.identity == view) {
+        let changes = self.documents.declared_changes()?;
+        if let Some(found) = cached
+            .as_ref()
+            .filter(|p| p.identity == view && p.declared_changes == changes)
+        {
             return Ok(found.clone());
         }
+        let said = self.documents.said()?;
         let fresh = Arc::new(
             capture
-                .build(&self.config, self.demo, folders, view)
+                .build(&self.config, self.demo, folders, view, &said)
                 .map_err(unavailable_mapping)?,
         );
         self.visit(fresh.rows.len());
@@ -3607,14 +3641,7 @@ impl api::Context for Ports {
                 .to_owned();
             return self
                 .submit(caller, api::Group::Context, move |me| {
-                    me.documents.decide(
-                        &version,
-                        confirmed,
-                        &by,
-                        view,
-                        (me.now)().get(),
-                        &me.filing_targets(),
-                    )
+                    me.decide_document(&version, confirmed, &by, view, (me.now)().get())
                 })
                 .await;
         }
@@ -3781,6 +3808,8 @@ mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
 pub(crate) use syntax::RuleNames;
+#[path = "front_door_declared.rs"]
+mod declared;
 #[path = "front_door_kinds.rs"]
 mod kinds;
 #[path = "front_door_links.rs"]

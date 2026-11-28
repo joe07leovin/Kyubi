@@ -128,6 +128,26 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
             }
         }
     }
+    // What the sources declared: machines the model holds whether or not a tag is mapped.
+    let documents = drawing_positions::read(config)?;
+    let mut declared_machines = Vec::new();
+    for declaration in documents.iter().flat_map(|d| d.declared()) {
+        let kind = declaration
+            .concept
+            .and_then(|concept| channels.ontology.as_ref()?.equipment_class(concept))
+            .map(str::to_owned);
+        owners
+            .entry(declaration.place.clone())
+            .or_insert_with(|| kyubi_documents::declared::owner(&declaration.place));
+        declared_machines.push((
+            declaration
+                .place
+                .iter()
+                .map(|(_, segment)| segment.clone())
+                .collect::<Vec<_>>(),
+            kind,
+        ));
+    }
     let limit = kyubi_collector::settings::effective(config)?
         .runtime
         .runtime_input_max_bytes
@@ -196,8 +216,9 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
         signals,
         Vec::new(),
     )
-    .with_relations(relations)
     .with_kinds(&kinds)
+    .with_declared(declared_machines)
+    .with_relations(relations)
     .with_parents(parents);
     for edge in &mut views.relations {
         if let Some(link) = declared.get(&edge.kind) {
@@ -230,7 +251,9 @@ pub fn views(config: &Path) -> anyhow::Result<Views> {
         .flat_map(|d| d.ontology.properties())
         .filter_map(|p| Some((p.name.clone(), p.semantic_role.clone()?)))
         .collect();
-    drawing_positions::read(config, &mut views)?;
+    if let Some(documents) = &documents {
+        drawing_positions::project(documents, &mut views);
+    }
     Ok(views)
 }
 

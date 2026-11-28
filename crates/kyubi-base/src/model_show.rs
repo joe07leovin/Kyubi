@@ -1,4 +1,7 @@
-//! Read-only model projection over the active context, with no built-in hierarchy.
+//! Read-only model projection over the active context, with no built-in hierarchy. The tree is
+//! everything a source declared plus everything the tags map to; a node can be in one or both.
+//! What declared a thing (a drawing, a program, a list) is not known here: a declaration is an
+//! identity, a place and a type.
 use crate::{cli::ModelShowArgs, mapping_view::Stored};
 use kyubi_context::{mapping_rules::RawMappingRow, schema_pack::Engine};
 use kyubi_context_contract::context::{ContextResolver, Level};
@@ -28,6 +31,40 @@ pub struct Node {
     pub details: Vec<String>,
     /// The levels below, by segment.
     pub children: BTreeMap<String, Node>,
+    /// The declarations that say this thing exists, by identity; empty when only tags do.
+    #[serde(skip)]
+    pub declared: Vec<String>,
+}
+/// How a thing of the model is known: by what was declared, by what is measured, or both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Presence {
+    /// A source declared it and tags are mapped to it.
+    Measured,
+    /// A source declared it and no tag is mapped to it: known, not measured.
+    DeclaredOnly,
+    /// Tags are mapped to it and no source declared it.
+    Undeclared,
+}
+impl Node {
+    /// How this thing is known.
+    pub fn presence(&self) -> Presence {
+        match (self.declared.is_empty(), self.bindings.is_empty()) {
+            (true, _) => Presence::Undeclared,
+            (false, true) => Presence::DeclaredOnly,
+            (false, false) => Presence::Measured,
+        }
+    }
+}
+/// One thing a source declared: its identity, its place from the top (level and segment
+/// pairs, the last one the thing itself) and its type when the source's word named one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declared {
+    /// The declaration's identity.
+    pub id: String,
+    /// Where it sits.
+    pub place: Vec<(String, String)>,
+    /// Its type, as the mapping names types.
+    pub class: Option<String>,
 }
 /// The plant tree of the current mapping and the tags left out of it.
 #[derive(Default, Serialize)]
@@ -141,6 +178,29 @@ impl Model {
             }
         }
         Ok(model)
+    }
+    /// Add what the sources declared. A declared thing whose place a mapping row also names
+    /// is the same node (the node's identity is its path), now known both ways; one that no
+    /// row names is a node with no tag under it. A declaration with no place adds nothing.
+    pub fn declare<'a>(&mut self, declared: impl IntoIterator<Item = &'a Declared>) {
+        for item in declared {
+            let mut children = &mut self.nodes;
+            for (at, (level, segment)) in item.place.iter().enumerate() {
+                let node = children
+                    .entry(format!("{level} {segment}"))
+                    .or_insert_with(|| Node {
+                        level: (level.clone(), segment.clone()),
+                        ..Node::default()
+                    });
+                if at + 1 == item.place.len() {
+                    node.declared.push(item.id.clone());
+                    if node.class.as_deref().is_none_or(str::is_empty) {
+                        node.class.clone_from(&item.class);
+                    }
+                }
+                children = &mut node.children;
+            }
+        }
     }
     fn unmapped(&self) -> usize {
         self.declined + self.not_sure + self.not_in_mapping
@@ -277,6 +337,163 @@ mod tests {
         let mut out = Vec::new();
         render(&model, true, &mut out).unwrap();
         assert!(serde_json::from_slice::<serde_json::Value>(&out).unwrap()["nodes"].is_object());
+    }
+    fn declared(id: &str, place: &[(&str, &str)], class: Option<&str>) -> Declared {
+        Declared {
+            id: id.into(),
+            place: place
+                .iter()
+                .map(|(level, segment)| ((*level).to_owned(), (*segment).to_owned()))
+                .collect(),
+            class: class.map(str::to_owned),
+        }
+    }
+    fn at<'a>(model: &'a Model, path: &[&str]) -> &'a Node {
+        let mut nodes = &model.nodes;
+        let mut found = None;
+        for key in path {
+            let node = nodes.get(*key).unwrap();
+            nodes = &node.children;
+            found = Some(node);
+        }
+        found.unwrap()
+    }
+    /// A shape with a site, a group and a machine level, written as a pack's rows resolve.
+    fn row(site: &str, group: &str, machine: &str, signal: &str) -> RawMappingRow {
+        RawMappingRow {
+            device: format!("site {site}"),
+            address: format!("{group}/{machine}/{signal}"),
+            status: "confirmed".into(),
+            ..Default::default()
+        }
+    }
+    #[test]
+    fn the_tree_is_what_was_declared_plus_what_is_mapped_and_says_which() {
+        let engine = Engine::empty(std::num::NonZeroUsize::new(100000).unwrap());
+        // With no schema a row is one node: its source and address stand for its path.
+        let stored = Stored {
+            rows: vec![row("a", "hall", "p-1", "speed")],
+        };
+        let mapped = ("site a", "hall/p-1/speed");
+        let both = declared("i1", &[mapped], Some("pump"));
+        let only = declared("i2", &[("site a", "hall/p-2")], Some("tank"));
+        let nowhere = declared("i3", &[], None);
+        let before = Model::build(&stored, &[], None, &engine).unwrap();
+        assert_eq!(
+            at(&before, &["site a hall/p-1/speed"]).presence(),
+            Presence::Undeclared
+        );
+        let mut model = Model::build(&stored, &[], None, &engine).unwrap();
+        model.declare([&both, &only, &nowhere]);
+        assert_eq!(model.nodes.len(), 2);
+        let node = at(&model, &["site a hall/p-1/speed"]);
+        assert_eq!(node.presence(), Presence::Measured);
+        assert_eq!(node.declared, ["i1"]);
+        let node = at(&model, &["site a hall/p-2"]);
+        assert_eq!(node.presence(), Presence::DeclaredOnly);
+        assert_eq!(node.class.as_deref(), Some("tank"));
+        assert!(node.bindings.is_empty() && node.details.is_empty());
+        // The counts of unmapped tags are about tags: a declaration changes none of them.
+        assert_eq!(model.unmapped(), before.unmapped());
+    }
+    #[test]
+    fn a_declared_thing_then_mapped_is_the_same_node_at_the_same_place() {
+        let engine = Engine::empty(std::num::NonZeroUsize::new(100000).unwrap());
+        let place = [("site a", "hall/p-9")];
+        let item = declared("i9", &place, Some("pump"));
+        let mut first = Model::build(&Stored { rows: vec![] }, &[], None, &engine).unwrap();
+        first.declare([&item]);
+        let key: Vec<String> = first.nodes.keys().cloned().collect();
+        assert_eq!(at(&first, &[&key[0]]).presence(), Presence::DeclaredOnly);
+        // A tag is mapped to that place later.
+        let stored = Stored {
+            rows: vec![RawMappingRow {
+                device: "site a".into(),
+                address: "hall/p-9".into(),
+                status: "confirmed".into(),
+                ..Default::default()
+            }],
+        };
+        let mut second = Model::build(&stored, &[], None, &engine).unwrap();
+        second.declare([&item]);
+        assert_eq!(second.nodes.keys().cloned().collect::<Vec<_>>(), key);
+        let node = at(&second, &[&key[0]]);
+        assert_eq!(node.presence(), Presence::Measured);
+        assert_eq!(
+            (node.declared.as_slice(), node.bindings.len()),
+            (&["i9".to_owned()][..], 1)
+        );
+        // The declared type stands where the mapping gives none.
+        assert_eq!(node.class.as_deref(), Some("pump"));
+    }
+    #[test]
+    fn five_thousand_declared_machines_and_twenty_thousand_tags_make_one_tree() {
+        let engine = Engine::empty(std::num::NonZeroUsize::new(100000).unwrap());
+        let (machines, tags) = (5_000_usize, 20_000_usize);
+        // Four tags on each machine; the first thousand machines are declared too, and four
+        // thousand more are declared with no tag at all.
+        let stored = Stored {
+            rows: (0..tags)
+                .map(|n| RawMappingRow {
+                    device: "site a".into(),
+                    address: format!("hall/m-{:05}", n / 4),
+                    signal_property: format!("s{}", n % 4),
+                    status: "confirmed".into(),
+                    ..Default::default()
+                })
+                .collect(),
+        };
+        let items: Vec<Declared> = (0..machines)
+            .map(|n| {
+                let name = format!("hall/m-{:05}", if n < 1_000 { n } else { n + 10_000 });
+                declared(&format!("i{n}"), &[("site a", name.as_str())], None)
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        let mut model = Model::build(&stored, &[], None, &engine).unwrap();
+        let built = started.elapsed();
+        let started = std::time::Instant::now();
+        model.declare(&items);
+        let merged = started.elapsed();
+        let count = |presence| {
+            model
+                .nodes
+                .values()
+                .filter(|node| node.presence() == presence)
+                .count()
+        };
+        assert_eq!(model.nodes.len(), 9_000);
+        assert_eq!(
+            (
+                count(Presence::Measured),
+                count(Presence::DeclaredOnly),
+                count(Presence::Undeclared)
+            ),
+            (1_000, 4_000, 4_000)
+        );
+        let bound: usize = model.nodes.values().map(|node| node.bindings.len()).sum();
+        assert_eq!(bound, tags);
+        let held: usize = model
+            .nodes
+            .iter()
+            .map(|(key, node)| {
+                std::mem::size_of::<Node>()
+                    + key.len()
+                    + node.declared.iter().map(String::len).sum::<usize>()
+                    + node
+                        .bindings
+                        .iter()
+                        .chain(&node.detail_bindings)
+                        .map(|(d, a)| d.len() + a.len() + 48)
+                        .sum::<usize>()
+                    + node.details.iter().map(|d| d.len() + 24).sum::<usize>()
+            })
+            .sum();
+        eprintln!(
+            "merged tree load: {tags} tags built in {built:?}, {machines} declared items merged \
+             in {merged:?}, {} nodes, about {held} bytes held",
+            model.nodes.len()
+        );
     }
     #[test]
     fn empty_model_gives_a_next_action() {
