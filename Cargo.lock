@@ -2899,6 +2899,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-decisions"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-documents"
 version = "0.1.0"
 dependencies = [

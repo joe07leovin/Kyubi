@@ -178,7 +178,7 @@ const GENERIC: [&str; 19] = [
 ];
 /// What the protocol layer and the codec crates may build on.
 const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
-const NEW: [&str; 32] = [
+const NEW: [&str; 33] = [
     "kyubi-register-map",
     "kyubi-promotion",
     // The published message's one home (MQTT output, schema preview).
@@ -193,6 +193,8 @@ const NEW: [&str; 32] = [
     "kyubi-data-sql",
     "kyubi-templates",
     "kyubi-generator",
+    // One answer to anything Kyubi proposes (docs/designs/decision-engine.md).
+    "kyubi-decisions",
     "kyubi-health",
     "kyubi-profiler",
     "kyubi-trend",
@@ -1023,6 +1025,12 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     // The template language stands alone: no Kyubi crate, no file or network access.
     assert_eq!(
         normal_workspace_deps(ws["kyubi-templates"], &ws),
+        BTreeSet::new()
+    );
+    // The decision engine stands alone: it names no feature, opens no log, and every feature
+    // reaches it with its own proposals.
+    assert_eq!(
+        normal_workspace_deps(ws["kyubi-decisions"], &ws),
         BTreeSet::new()
     );
     // The sandbox is infrastructure: it parses nothing itself and knows no document format.
