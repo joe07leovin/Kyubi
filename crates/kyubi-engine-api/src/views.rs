@@ -1003,6 +1003,17 @@ pub enum MappingEdit {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         evidence: String,
     },
+    /// Set one machine's kind: every tag of the machine gets it, confirmed, and it reaches every
+    /// output (a SQL output's view per kind).
+    SetKind {
+        /// The machine (a model node).
+        machine: Name,
+        /// The kind, one the packs define.
+        kind: String,
+        /// Evidence kind, from the view's list; empty when the view lists none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        evidence: String,
+    },
     /// Answer Yes for every tag of one machine whose proposal is sure.
     ConfirmSure {
         /// The machine, as the view names it.
@@ -3472,6 +3483,70 @@ pub struct DocumentView {
     pub decision: Option<DocumentDecisionView>,
     /// The view a confirm or decline is reviewed on; a stale view is refused.
     pub digest: Digest,
+}
+
+/// The kinds Kyubi proposes for machines from their evidence, waiting for a person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineKindProposalsView {
+    /// The proposals and the machines nothing decides yet, at most the page.
+    pub items: Vec<KindProposalView>,
+    /// Machines with a proposed kind (shown or not).
+    pub total: u64,
+    /// Machines nothing decides yet (shown or not).
+    pub undecided: u64,
+    /// Site rules proposed from confirmed kinds, waiting for a person.
+    #[serde(default)]
+    pub rules: Vec<KindRuleProposalView>,
+    /// The mapping view a kind is set on (`MappingEdit::SetKind`).
+    pub view: Digest,
+    /// What a decline or a rule decision is decided on (`kinds.decline.<machine>`,
+    /// `kinds.rule.confirm.<code>`, `kinds.rule.decline.<code>`).
+    pub digest: Digest,
+}
+
+/// A site rule Kyubi proposes from confirmed kinds: names starting `contains` are `kind` here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindRuleProposalView {
+    /// The letter code.
+    pub contains: String,
+    /// The kind.
+    pub kind: String,
+    /// The machines it comes from (their kinds were confirmed).
+    pub from: Vec<String>,
+}
+
+/// One machine's proposed kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindProposalView {
+    /// The machine.
+    pub machine: PlantNode,
+    /// Its kind now, when it has one.
+    pub now: Option<String>,
+    /// The kind proposed; none when nothing decides it.
+    pub best: Option<KindScoreView>,
+    /// The next best kind.
+    pub runner_up: Option<KindScoreView>,
+    /// The evidence that decided it: `documents`, `site_rules`, `measures` or `names`.
+    pub won_by: Option<String>,
+    /// What stronger evidence overruled, in plain words.
+    pub overruled: Vec<String>,
+    /// What would decide it, when nothing does.
+    pub would_decide: Option<String>,
+}
+
+/// A kind with how sure and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindScoreView {
+    /// The kind.
+    pub kind: String,
+    /// How sure, in percent.
+    pub percent: u8,
+    /// Why, strongest evidence first.
+    pub reasons: Vec<String>,
 }
 
 /// One kept document as a file a person reads (Model › From drawings › a PLC file): the file and
