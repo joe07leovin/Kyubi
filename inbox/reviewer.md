@@ -833,3 +833,9 @@ Earlier passing d75c3a8d is superseded; the new branch-added FlowSketch failed t
 37-file diff, no manifest changes. Full affected result passed on the older base, 90 crates. Integration refresh requested.
 ## COMPLETE second-database 1705035f refused on main/runner fault
 Untouched Modbus and MQTT conformance paths failed disconnected/open and socket-address checks. NEXT in adapters and reviewer outboxes; queue retained.
+
+## START reconcile signed Languages screen and shared fixture status
+## COMPLETE Languages screen dae21259 test receipt verified; visual review pending
+Earlier ebd4dfa7 superseded. Six screen files changed, no manifest changes. Verified current receipt with 78 browser cases and the five LanguageTermBrowser tests. UX has yet to file COMPLETE after checking the refreshed desktop/phone captures. Queue retained.
+## RESULT second-database socket investigation
+Confirmed address-in-use and address-unavailable on the failing run; current socket counts do not establish the historical cause. Asked adapters to refile against current main for verification.
