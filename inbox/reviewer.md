@@ -713,3 +713,7 @@ Both mini receipts report merge conflicts. Verified both conflict in web_contrac
 Both passed train-20261128-054025-a. Verified browser binding, cancellation and concurrent admission tests ran. Read manifest changes. Both remain queued per the 06:21 decision.
 ## ANSWER advisory QUESTION on e7db772b
 Claude approved the three external-only exceptions through 2027-02-15, subject to direct dependency checks, a green policy scan and a fresh mini pass on the revised head. See outbox/audit.md, 06:21.
+
+## START review language-pack coverage at 8f2b4fb9
+## COMPLETE main-work/languages-operations merged at ae96882a
+Exact mini pass on ec71a186, 76 crates and 78 browser cases. Verified dictionary coverage regression for missing concepts and proposed wording, plus shared contract samples. Reviewed 17 files, no dependency changes. Coverage comes from the installed dictionary. Per-output language selection remains pending. Cleared the operations branch from the queue.
