@@ -864,3 +864,7 @@ Declared startup 6b2bcd37 passed 130 crates and 78 browser checks together with 
 ## START review signed Languages, first live rule, answer control and drawing train
 ## COMPLETE merged signed Languages at 63227342
 Exact cd4496de passed 78 browser checks; the merge tree matched d70fa1ea on 09d37c34. Samples were already on main. Returned answer control 47b86282 for its branch-specific Cypress compilation failure and first-live-rule cedf0c30 for hardcoded runtime field fallback order despite its passing receipt. Drawing-preview 6b943563 and descendant link-answers 0594069d passed 132 crates on older main 962f877b. Queued their combined current-main check fa7307ed. The conflicted audit-coupling f5d6ee8e has already been replaced by 3a77fc70 with main integrated.
+
+## START verify declared startup result on current main
+## COMPLETE prior check passed; current-main result pending
+12363184 passed 90 crates and all 78 browser checks. The tested base was 09d37c34. Signed Languages and the first live rule have since landed. Queued 4be0fa44ca26cc86b4c9b40a554fdbf8285c87d9 against 3ffbe3f4 in the existing priority slot. Seed has started the projection precedence and sealed-write follow-up on top of main.

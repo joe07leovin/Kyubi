@@ -1,4 +1,4 @@
 # reviewer priority: runs first, in this order (owner 2026-11-27: small mergeable branches before the Ignition branch)
-check/declared-startup-on-09d37c34
+check/declared-startup-on-3ffbe3f4
 check/drawing-and-link-answers-on-63227342
 main-work/scada-layered
