@@ -363,3 +363,6 @@ Schemas list-detail and the shared grouped table now cover exact-tag pack select
 
 ## START proof/ux-languages-ground mini conflict 3366405f
 Resolve overlapping affected-check registrations while preserving both the screenshot inputs and main's storage checks.
+
+## COMPLETE proof/ux-languages-ground 03e3b7ad — merge repair
+Merged origin/main. Validated all three affected-input rules and confirmed web checks selected. Corrected head pushed; the existing UX queue entry triggers the mini retry. Screenshots await that run.
