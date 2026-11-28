@@ -19,7 +19,12 @@ fn selected_company_hint_and_contradiction_go_through_configuration_admission() 
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let temp = tempfile::tempdir().unwrap();
     let packs = temp.path().join("dictionary");
-    std::fs::create_dir(&packs).unwrap();
+    std::fs::create_dir_all(packs.join("languages")).unwrap();
+    std::fs::copy(
+        root.join("context/dictionary/languages/en.toml"),
+        packs.join("languages/en.toml"),
+    )
+    .unwrap();
     std::fs::copy(
         root.join("context/dictionary/ont-001.toml"),
         packs.join("sample.toml"),

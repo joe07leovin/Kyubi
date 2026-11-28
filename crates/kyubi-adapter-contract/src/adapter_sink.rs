@@ -431,6 +431,7 @@ fn from_host_wire(bytes: &[u8]) -> Result<Envelope, &'static str> {
     let record =
         kyubi_core::Record::from_bytes(bytes.get(5..end).ok_or(INVALID)?).map_err(|_| INVALID)?;
     let sealed = Envelope::from_wire(bytes.get(end..).ok_or(INVALID)?).map_err(|_| INVALID)?;
+    kyubi_observation_contract::validate(&record).map_err(|_| "invalid observation evidence")?;
     Ok(sealed.opened(record))
 }
 
@@ -461,6 +462,8 @@ pub fn with_opened(
             .ok_or("opened record names no envelope of the batch")?;
         let record = kyubi_core::Record::from_bytes(&item.record)
             .map_err(|_| "opened record does not decode")?;
+        kyubi_observation_contract::validate(&record)
+            .map_err(|_| "invalid observation evidence")?;
         *envelope = envelope.opened(record);
     }
     Ok(envelopes)

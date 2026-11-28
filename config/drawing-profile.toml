@@ -1,0 +1,22 @@
+# The source attribute whose value identifies an SVG item when drawings are paired.
+svg_id = "id"
+unit = "px"
+# Maximum geometric comparisons per drawing, including label and endpoint searches.
+comparisons = 1000000
+label_distance = 8
+[labels]
+pump = "machine"
+tank = "machine"
+pressure = "instrument"
+[styles]
+[svg]
+svg = "group"
+g = "group"
+rect = "box"
+circle = "circle"
+ellipse = "ellipse"
+polyline = "line"
+line = "segment"
+text = "label"
+title = "description"
+desc = "description"

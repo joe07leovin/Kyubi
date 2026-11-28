@@ -24,6 +24,12 @@ why = "the Ask provider files a site copies into its settings (tutorial 030)"
 only = ["ask-*"]
 
 [[folders]]
+path = "config"
+why = "learning packs: what the Learning screen can learn on a site that names no folder of its own"
+# Only the packs: the settings files in config/ are a site's own, written beside its configuration.
+only = ["learning"]
+
+[[folders]]
 path = "generate"
 why = "generator packs and limits: kyubi generate set, generate import"
 

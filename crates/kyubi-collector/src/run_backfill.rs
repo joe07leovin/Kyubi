@@ -52,10 +52,10 @@ impl Recent {
 
     /// Remembers a sealed record, if it is a reading with a source time.
     pub fn note(&self, record: &Record) {
-        let Record::RawPayload(reading) = record else {
+        let Ok(Some(reading)) = kyubi_observation_contract::latest(record) else {
             return;
         };
-        let Some(key) = DedupeKey::of(reading) else {
+        let Some(key) = DedupeKey::of(&reading) else {
             return;
         };
         let mut keys = self.keys.lock().unwrap_or_else(PoisonError::into_inner);
@@ -91,9 +91,11 @@ fn in_span(t: TimestampMs, span: TimeSpan) -> bool {
 /// The time a record says it happened, for finding a place in the log.
 fn record_time(record: &Record) -> Option<TimestampMs> {
     match record {
-        Record::RawPayload(reading) => Some(reading.t_wall),
         Record::DataGap(gap) => Some(gap.detected_at),
-        _ => None,
+        _ => kyubi_observation_contract::latest(record)
+            .ok()
+            .flatten()
+            .map(|reading| reading.t_wall),
     }
 }
 
@@ -160,8 +162,8 @@ impl StoredReadings for StoredWindow {
                     return HashSet::new();
                 }
             };
-            if let Record::RawPayload(reading) = envelope.record()
-                && let Some(key) = DedupeKey::of(reading)
+            if let Ok(Some(reading)) = kyubi_observation_contract::latest(envelope.record())
+                && let Some(key) = DedupeKey::of(&reading)
             {
                 let candidate = (reading.channel.id(), key);
                 if candidates.contains(&candidate) {
@@ -192,9 +194,9 @@ impl StoredReadings for StoredWindow {
                     break;
                 }
             };
-            if let Record::RawPayload(reading) = envelope.record()
+            if let Ok(Some(reading)) = kyubi_observation_contract::latest(envelope.record())
                 && reading.channel.id() == *channel
-                && let Some(key) = DedupeKey::of(reading)
+                && let Some(key) = DedupeKey::of(&reading)
                 && in_span(key.t_origin(), span)
             {
                 found.insert(key);
@@ -932,5 +934,62 @@ mod tests {
             "the first good reading closes the whole interval once"
         );
         writer.close().await.unwrap();
+    }
+    #[tokio::test]
+    async fn reporting_recovery_finds_exact_last_observation_after_disk_reopen_without_guessing_keys()
+     {
+        for compression in [None, Some(3)] {
+            let dir = tempfile::tempdir().unwrap();
+            let config = WalConfig::builder(
+                dir.path(),
+                LogId::raw(EdgeId::new("fixture").unwrap()),
+                LogMode::Sealing,
+                Arc::new(RecordingAlarms::new()),
+            )
+            .plaintext("disposable recovery fixture")
+            .compression(compression)
+            .build()
+            .unwrap();
+            let mut wal = WalWriter::<Sealing>::open(config.clone()).await.unwrap();
+            let receipt =
+                kyubi_observation_contract::testing::receipt(reading(200, 200, 2, None), 5);
+            let record = Record::of(&receipt).unwrap();
+            wal.append(vec![
+                Record::RawPayload(reading(100, 100, 1, None)),
+                record.clone(),
+            ])
+            .await
+            .unwrap();
+            wal.close().await.unwrap();
+            let span = TimeSpan {
+                start: TimestampMs::new(199),
+                end: TimestampMs::new(201),
+            };
+            let key = history_key(200, 2);
+            let recent = Arc::new(Recent::default());
+            assert!(recent.keys_in_since(&channel().id(), span, None).is_empty());
+            let stored = StoredWindow {
+                reader: WalReader::open_detached(config).unwrap(),
+                recent: recent.clone(),
+                since: None,
+            };
+            assert_eq!(
+                stored.keys_in(&channel().id(), span).await,
+                HashSet::from([key.clone()])
+            );
+            let last = (channel().id(), key.clone());
+            let not_retained = (channel().id(), history_key(150, 2));
+            let candidates = HashSet::from([last.clone(), not_retained]);
+            assert_eq!(
+                stored.confirmed_keys(&candidates).await,
+                HashSet::from([last])
+            );
+            assert_eq!(record_time(&record), Some(TimestampMs::new(200)));
+            recent.note(&record);
+            assert_eq!(
+                recent.keys_in_since(&channel().id(), span, None),
+                HashSet::from([key])
+            );
+        }
     }
 }

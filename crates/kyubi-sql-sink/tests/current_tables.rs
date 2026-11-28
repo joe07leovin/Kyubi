@@ -101,6 +101,7 @@ fn plan() -> SqlPlan {
 fn row(context: Snapshot, position: &str) -> kyubi_sql_sink::Row {
     let evidence = kyubi_context_contract::testing::evidence();
     kyubi_sql_sink::Row {
+        folded: false,
         site: "fixture".into(),
         site_name: None,
         log_name: "fixture".into(),

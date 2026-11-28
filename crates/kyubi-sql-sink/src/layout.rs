@@ -573,6 +573,7 @@ mod tests {
         readable.value_bool = None;
         readable.value_text = None;
         Row {
+            folded: false,
             site: log.edge.to_string(),
             site_name: None,
             context: None,

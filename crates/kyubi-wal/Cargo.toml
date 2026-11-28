@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-wal"
-description = "Append-only, hash-chained write-ahead log (LogStore and RowReader adapter)."
+description = "Append-only, hash-chained write-ahead log (LogStore and RowReader adapter), using bounded Zstandard compression before encryption."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,8 @@ publish.workspace = true
 test-support = []
 
 [dependencies]
+kyubi-observation-contract.workspace = true
+zstd.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-fs.workspace = true
 async-trait.workspace = true
