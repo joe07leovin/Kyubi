@@ -218,10 +218,13 @@ impl Screens {
 }
 
 /// The door's settings when `kyubi run` should open it: `front-door.toml` beside the
-/// configuration with `enabled = true`; only this computer's own address, login required.
+/// configuration with `enabled = true`; login always required. On this computer's own address
+/// it is plain; on any other address it is encrypted (`[tls]`) and someone must be able to
+/// sign in: a token identity, or the admin the first run made on this computer.
 ///
 /// # Errors
-/// The file is not valid, or it is enabled for another address or without login.
+/// The file is not valid, it is enabled without login, or for another address without
+/// encryption or before anyone can sign in.
 pub(crate) fn door_settings(
     config: &Path,
 ) -> anyhow::Result<Option<kyubi_front_door::settings::Settings>> {
@@ -236,11 +239,36 @@ pub(crate) fn door_settings(
     if !settings.enabled {
         return Ok(None);
     }
-    if !settings.bind.ip().is_loopback() || !settings.login_required {
+    if !settings.login_required {
         return Err(anyhow!(
-            "{}: the web front door opens only on this computer's own address (127.0.0.1) and with login_required = true",
+            "{}: the web front door needs login_required = true",
             path.display()
         ));
+    }
+    if !settings.bind.ip().is_loopback() {
+        if settings.tls.is_none() {
+            return Err(anyhow!(
+                "{}: an address other than this computer's own (127.0.0.1) needs encryption: add [tls] with certificate and private_key_reference, or bind 127.0.0.1",
+                path.display()
+            ));
+        }
+        settings
+            .validate()
+            .map_err(|e| anyhow!("{}: {e}", path.display()))?;
+        // The browser set-up (a one-time code, no login yet) is never offered to other
+        // computers: the first admin is made on this one.
+        let admin_made = || {
+            matches!(
+                crate::first_run::first_run(config).step(),
+                Ok(kyubi_security::first_run::Step::Done)
+            )
+        };
+        if settings.identities.is_empty() && !admin_made() {
+            return Err(anyhow!(
+                "{}: make the first admin on this computer first (bind 127.0.0.1, `kyubi first-run start`), then open the door to other computers",
+                path.display()
+            ));
+        }
     }
     Ok(Some(settings))
 }
@@ -3626,5 +3654,83 @@ mod reading_parts_tests {
             ),
             ["DUB", "PK1", "P101", "SPD"]
         );
+    }
+}
+
+#[cfg(test)]
+mod door_address_tests {
+    use super::door_settings;
+
+    const TLS: &str =
+        "\n[tls]\ncertificate = \"door.pem\"\nprivate_key_reference = \"env:KYUBI_DOOR_KEY\"\n\n";
+
+    /// The shipped door settings with `bind` replaced and `more` put before the first table,
+    /// with or without its token identities, in a folder of its own.
+    fn site(bind: &str, more: &str, identities: bool) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let shipped = include_str!("../../../config/front-door.toml");
+        let mut text = String::new();
+        let mut skipping = false;
+        for line in shipped.lines() {
+            let line_start = line.trim_start();
+            if line_start.starts_with("[[identities]]") {
+                skipping = !identities;
+            } else if line_start.starts_with('[') {
+                skipping = false;
+            }
+            if skipping {
+                continue;
+            }
+            if line.starts_with("bind") {
+                text.push_str(&format!("bind = \"{bind}\"\n"));
+            } else if line.starts_with("enabled") {
+                text.push_str("enabled = true\n");
+            } else {
+                text.push_str(line);
+                text.push('\n');
+            }
+        }
+        let top = text.find("\n[").map_or(text.len(), |at| at + 1);
+        text.insert_str(top, more);
+        if !identities {
+            text.insert_str(top, "identities = []\n");
+        }
+        std::fs::write(dir.path().join("front-door.toml"), text).unwrap_or_else(|e| panic!("{e}"));
+        let config = dir.path().join("kyubi.toml");
+        (dir, config)
+    }
+
+    fn refusal(config: &std::path::Path) -> String {
+        door_settings(config)
+            .err()
+            .map(|e| format!("{e:#}"))
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn another_computer_reaches_the_door_only_encrypted_and_only_once_someone_can_sign_in() {
+        // This computer's own address: as before, plain and signed in.
+        let (_keep, config) = site("127.0.0.1:9470", "", true);
+        assert!(
+            door_settings(&config)
+                .unwrap_or_else(|e| panic!("{e:#}"))
+                .is_some()
+        );
+        // Every address, no encryption: refused, saying what to add.
+        let (_keep, config) = site("0.0.0.0:9470", "", true);
+        let refused = refusal(&config);
+        assert!(refused.contains("needs encryption"), "{refused}");
+        // Encrypted and a token identity: opens.
+        let (_keep, config) = site("0.0.0.0:9470", TLS, true);
+        assert!(
+            door_settings(&config)
+                .unwrap_or_else(|e| panic!("{e:#}"))
+                .is_some()
+        );
+        // Encrypted, but nobody can sign in yet (no identity, no admin made on this box): the
+        // browser set-up is never offered to other computers.
+        let (_keep, config) = site("0.0.0.0:9470", TLS, false);
+        let refused = refusal(&config);
+        assert!(refused.contains("first admin"), "{refused}");
     }
 }
