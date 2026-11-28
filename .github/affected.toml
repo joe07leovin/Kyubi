@@ -322,6 +322,11 @@ reason = "How the screens draw a document: sizes and the arrangement, read by th
 crates = ["kyubi-role-screen"]
 
 [[inputs]]
+paths = ["context/decisions/*"]
+reason = "What a person can answer to each kind of proposal, read by the decision engine."
+crates = ["kyubi-decisions"]
+
+[[inputs]]
 paths = ["context/bench/*"]
 reason = "Context scoring fixtures, including held-out data."
 crates = ["kyubi-context-bench"]

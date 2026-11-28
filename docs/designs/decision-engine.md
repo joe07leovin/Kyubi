@@ -54,6 +54,27 @@ reasons and trust, not tags or drawings.
   review port already does for languages).
 - **One inbox.** Decisions lists every waiting proposal from every proposer, filtered by kind.
 
+## What an answer may change (owner 2026-11-28)
+The plant model is a knowledge graph: things and links, each a seed number, each with its source,
+version, signer and time. Three layers, and an answer reaches only two of them:
+- the model of this plant: what answers are for;
+- trust weights of the rules and sources that propose: moved by reason, one step per answer;
+- the ontology (what a pump is, what it must have): never moved by an answer. Only an explicit
+  "this source's word means that concept" or "a new site concept" writes to it, at the site layer,
+  and a shared pack changes only by promotion (several independent sites, a reviewer).
+
+## Wrong answers, on purpose or by mistake
+- Every answer is signed, never deleted, reversed by a later answer; the review binds it to what
+  the person saw.
+- A kind of proposal can require a second person's approval (the review port's setting).
+- An answer moves one rule's trust by one step; it never removes a rule or a word.
+- Answers are checked against the plant's own data: a "feeds" between two machines whose flows
+  never move together, a "tank" with no level, a type whose must-have signals never arrive, are
+  shown as disagreements on the answer, with the evidence.
+- Each person's answers have a track record (how often a later answer or the data reversed them);
+  it weighs their answers in trust and is shown beside a disputed one. It never hides an answer.
+- Who may answer which kind of proposal is a role setting per kind.
+
 ## How features change
 A feature stops owning its yes/no. It registers as a proposer (its subject kind, its answers,
 its reason list, how to apply Yes and Instead) and keeps only applying. Existing sealed records
