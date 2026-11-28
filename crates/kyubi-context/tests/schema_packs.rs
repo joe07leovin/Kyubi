@@ -488,3 +488,87 @@ fn a_tag_confirmed_where_kyubi_proposed_it_is_in_the_plant_model() {
     row.status = "suggested".into();
     assert!(build(&row).rows().is_empty());
 }
+
+/// A machine the model holds without a tag is placed by the pack that places a mapping row:
+/// under what the site was set up with (or what the plant's machines share), in the group, and
+/// spelled so that a row naming the same place and machine resolves to the same path.
+#[test]
+fn a_declared_item_is_placed_by_the_pack_where_a_row_of_the_same_names_would_be() {
+    use kyubi_context_contract::context::ContextResolver as _;
+    use std::collections::BTreeMap;
+    let engine = catalog()
+        .select(&Selection {
+            packs: vec!["isa95".into()],
+            defaults: [("site".into(), "Example Plant".into())].into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let place = engine
+        .declared_place(&BTreeMap::new(), "filter-hall.dexpi.xml", "P-311")
+        .unwrap();
+    let owner = engine.pack.owner_level.clone().unwrap();
+    assert_eq!(place.last().unwrap().id, owner);
+    let fields = BTreeMap::from([
+        ("area".to_owned(), "filter-hall.dexpi.xml".to_owned()),
+        ("equipment".to_owned(), "P-311".to_owned()),
+        ("signal".to_owned(), "speed".to_owned()),
+    ]);
+    let row = engine.resolve(&fields, "raw").unwrap();
+    assert_eq!(&row.path.components()[..place.len()], place.as_slice());
+    // What the site was set up with stands, whatever the mapped machines happen to share.
+    let shared = BTreeMap::from([
+        (place[0].id.clone(), "Other Works".to_owned()),
+        (place[1].id.clone(), "Only Area".to_owned()),
+    ]);
+    assert_eq!(
+        engine
+            .declared_place(&shared, "filter-hall.dexpi.xml", "P-311")
+            .unwrap(),
+        place
+    );
+    // A site that was never named in set-up: its level takes what every mapped machine
+    // shares, and no further down (one area in the plant is not where every drawing goes).
+    let unnamed = catalog().select(&selection("isa95")).unwrap();
+    let under = unnamed.declared_place(&shared, "group", "P-311").unwrap();
+    assert_eq!(
+        under.iter().map(|l| l.segment.as_str()).collect::<Vec<_>>(),
+        ["other-works", "group", "p-311"]
+    );
+    // Nothing set up and nothing mapped: the levels that must be filled take the group's name.
+    let place = unnamed
+        .declared_place(&BTreeMap::new(), "group", "P-311")
+        .unwrap();
+    assert!(place.len() >= 3 && place[0].segment == place[1].segment);
+    // Hostile names never reach the tree as written: the pack's own segment rule rewrites
+    // them into its pattern or refuses them, as it does for a mapping row.
+    let most = engine.pack.segment.as_ref().unwrap().max_bytes.get();
+    for bad in [
+        "a/b",
+        "x\u{0}y",
+        "../../etc",
+        "'; DROP TABLE asset;--",
+        &"n".repeat(100_000),
+    ] {
+        if let Ok(place) = engine.declared_place(&BTreeMap::new(), "group", bad) {
+            let written = &place.last().unwrap().segment;
+            assert!(
+                written.len() <= most
+                    && written
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+                "{written:.40}"
+            );
+        }
+    }
+    assert!(
+        engine
+            .declared_place(&BTreeMap::new(), "group", "")
+            .is_err()
+    );
+    // No schema, no machine level: nothing is placed by guess.
+    assert!(
+        Engine::empty(budget())
+            .declared_place(&BTreeMap::new(), "group", "P-311")
+            .is_err()
+    );
+}

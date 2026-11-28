@@ -850,7 +850,7 @@ fn machines_follow_the_selected_owner_level_and_parent_without_measure_leaves() 
         row("press-b", "D:3"),
     ];
     let bindings = HashMap::from([(owner.id.clone(), vec![0, 1, 2])]);
-    let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows);
+    let machines = views::machine_inventory(&nodes, &channels, &bindings, &rows, &HashMap::new());
     assert_eq!(machines.len(), 1);
     assert_eq!(
         machines[0].sources,
@@ -861,7 +861,9 @@ fn machines_follow_the_selected_owner_level_and_parent_without_measure_leaves() 
     assert_eq!(machines[0].kind.as_deref(), Some("press"));
     assert_eq!(machines[0].schema, channels.context.pack.id);
     channels.context.pack.owner_level = None;
-    assert!(views::machine_inventory(&nodes, &channels, &bindings, &rows).is_empty());
+    assert!(
+        views::machine_inventory(&nodes, &channels, &bindings, &rows, &HashMap::new()).is_empty()
+    );
 }
 
 #[test]
@@ -2109,6 +2111,8 @@ fn trend_history_is_answered_from_the_sealed_log_and_hostile_queries_are_refused
 
 #[path = "front_door_ask_setup_tests.rs"]
 mod ask_setup_tests;
+#[path = "front_door_declared_tests.rs"]
+mod declared_tests;
 #[path = "front_door_packages_tests.rs"]
 mod packages_tests;
 #[path = "front_door_rules_tests.rs"]

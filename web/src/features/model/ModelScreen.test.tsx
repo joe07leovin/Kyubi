@@ -55,6 +55,22 @@ describe('ModelScreen', () => {
     expect(screen.queryByRole('button', { name: /^Names/u })).toBeNull();
   });
 
+  it('lists a machine a drawing declared with how it is known, by the engine\'s code', async () => {
+    const [mapped] = machines.page.items;
+    if (mapped === undefined) { throw new Error('the sample holds a machine'); }
+    const declared = { ...mapped, node: { ...mapped.node, id: 'm2', label: 't-302', measures: 0, children: 0 }, place: 'filter-hall', kind: null, requirements: [], sources: [], presence: 'declared_only' as const };
+    const loose = { ...mapped, node: { ...mapped.node, id: 'm3', label: 'Press 2' }, presence: 'undeclared' as const };
+    const { node } = withEngine({ 'look:unsure': ok(unsure([])), 'look:machines': ok({ ...machines, total: 3, places: 2, page: { items: [mapped, declared, loose], next: null } }) }, <ModelScreen />);
+    render(node);
+    const row = (name: string) => screen.findByRole('button', { name: m.select(name) });
+    expect((await row('t-302')).textContent).toContain(m.presence.declared_only());
+    expect((await row('t-302')).textContent).not.toContain(en.r2.measures(0));
+    expect((await row('Press 1')).textContent).toContain(en.r2.measures(1));
+    expect((await row('Press 1')).textContent).not.toContain(m.presence.undeclared(''));
+    expect((await row('Press 2')).textContent).toContain(m.presence.undeclared(en.r2.measures(1)));
+    expect(screen.getByText('filter-hall')).toBeTruthy();
+  });
+
   it('keeps Plant, Ontology and drawing regions, and shows no invented binding', async () => {
     const child = { ...plant, page: { next: null, items: [{ measures: 1, id: 'm1', level: null, label: 'oil temperature', class: null, children: 0 }] } };
     const { node } = withEngine({ 'look:unsure': ok(unsure([])), 'look:plant': (body) => ({ status: 200, body: body.parent === null ? plant : child }) }, <ModelScreen />);

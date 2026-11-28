@@ -42,3 +42,21 @@ seal_retry_max_ms = 300000
 searches = 2
 # Maximum UTF-8 bytes of a passage-search question; document-service restart.
 search_bytes = 4096
+
+# Declared items: an item of a confirmed document that no machine of the plant was matched to
+# is in the model because the document says so (docs/designs/declared-items.md).
+[declared]
+# Most open declarations held. The target plant is 5,000 machines; four times that leaves room
+# for several sources naming their own items before a person joins them. Beyond it an item is
+# refused and counted, never dropped silently.
+items = 20000
+# Closed declarations the read side keeps to show what a withdrawn source had declared. The
+# log keeps every one; this only bounds memory.
+closed = 2000
+# Longest item name or source identifier, in bytes. Plant tags are a few characters; a longer
+# one is a damaged or hostile file and is refused, never cut.
+name_bytes = 128
+# Where an item sits when its source gives no place: under the site, in a group with this
+# name, until a person moves it. {document} is the document's name. Which levels are the
+# site's and which one is the machine come from the schema pack, never from here.
+group = "{document}"
