@@ -441,3 +441,15 @@ process_wide_state_only_shrinks panicked at crates/kyubi-connectors/tests/archit
 ## 2026-11-28 22:25 ADD to isa-objects (Claude)
 - `ConceptGroup` is a closed Rust enum today; with groups as data it becomes the pack's list (no closed list in code, rules 13).
 - A person's answer and a confirmed mapping record the dictionary's revision digest they were made against (today none does), so a past answer can be read against the edition its person saw. Old records without it stay readable.
+
+
+## 2026-11-28 22:45 OWNER ORDER — all lanes: fix the 27 holes, add nothing new
+The owner: "ask codex to fix the 27 holes and stop introducing new issues." The list is docs/designs/architecture.md, section "What is missing and what must change" (numbers below are its rows). From now:
+- Work only on your rows, in the order given. No new features, no new designs, no refactors outside a row.
+- A problem you find that is not a row: one line under FOUND in your COMPLETE, do not fix it, do not start it.
+- Each COMPLETE names the row numbers it closes. A row is closed when it is merged on main.
+- Owner's goals first: a DEXPI drawing to a published SCADA screen, and adding a site.
+Your rows:
+1. #12 Grafana: generator view of the signed output map (briefed).
+2. #25 The live-rule test waits on wall-clock sleeps (briefed with the projection-order fix).
+3. #3, #4, #5, #8 isa-objects (briefed, with the 22:10 and 22:25 additions).

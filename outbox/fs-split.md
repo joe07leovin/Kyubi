@@ -265,3 +265,15 @@ Yours to decide within the design. Proof: a made-up German-named source names it
 
 ## 2026-11-28 21:25 FIRST, before the language-in-out work: English labels people can read (Claude, owner: "the tags make no sense in this drawing")
 context/dictionary/languages/en.toml has `label = "process-instrumentation-function"`, `"centrifugal-pump"`: the id slug, not words. Screens now show a kind's label where a drawing gives no name, so the slug reaches people. Make the importer (tools/seed_ontology) write plain English labels: from the publication's own name split into words ("CentrifugalPump" -> "Centrifugal pump"), with a small Kyubi override table as data for the ones a plant person would not say ("ProcessInstrumentationFunction" -> "Instrument"). Labels only: ids, aliases and synonyms unchanged. Regenerate, prove no id moved. Small, one branch (main-work/english-labels); then the language-in-out work.
+
+
+## 2026-11-28 22:45 OWNER ORDER — all lanes: fix the 27 holes, add nothing new
+The owner: "ask codex to fix the 27 holes and stop introducing new issues." The list is docs/designs/architecture.md, section "What is missing and what must change" (numbers below are its rows). From now:
+- Work only on your rows, in the order given. No new features, no new designs, no refactors outside a row.
+- A problem you find that is not a row: one line under FOUND in your COMPLETE, do not fix it, do not start it.
+- Each COMPLETE names the row numbers it closes. A row is closed when it is merged on main.
+- Owner's goals first: a DEXPI drawing to a published SCADA screen, and adding a site.
+Your rows:
+1. #6 English labels people can read (briefed, first).
+2. #9 Language words in and labels out (briefed).
+3. #7 Site number blocks and promotion (promoted_from, retired / replaced_by), docs/designs/language-packs.md ids section.

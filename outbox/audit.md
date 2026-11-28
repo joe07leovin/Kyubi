@@ -225,3 +225,19 @@ Read-only observation: worker A ~/kyubi-check at 69b86e22 and worker B ~/kyubi-c
 
 ## NEXT audit-coupling a841e43c conflicts with main
 No tests ran for this SHA. Merge current main, resolve crates/kyubi-connectors/tests/architecture.rs preserving both sets of checks, and refile COMPLETE with the new head.
+
+
+## 2026-11-28 22:45 OWNER ORDER — all lanes: fix the 27 holes, add nothing new
+The owner: "ask codex to fix the 27 holes and stop introducing new issues." The list is docs/designs/architecture.md, section "What is missing and what must change" (numbers below are its rows). From now:
+- Work only on your rows, in the order given. No new features, no new designs, no refactors outside a row.
+- A problem you find that is not a row: one line under FOUND in your COMPLETE, do not fix it, do not start it.
+- Each COMPLETE names the row numbers it closes. A row is closed when it is merged on main.
+- Owner's goals first: a DEXPI drawing to a published SCADA screen, and adding a site.
+Your rows:
+1. Land audit-coupling (resolve its conflict with main) and stop there with the scanner: no new rules in it.
+2. #17 Declared machines all land in one group: place them by the drawing's own areas where it gives them; the record for a person's move exists, add the screen action's server side.
+3. #13 Declared-only machines are left out of the outputs' tree: include them, marked not measured.
+4. #1 Learning, decision records and the evidence hub become engines on the engine bus (declare reads, seal own kinds).
+5. #15 Trust per rule, per-person track record, data contradiction checks, roles per kind: folds over the hub's person evidence (docs/designs/decision-engine.md).
+6. #18 Plant tag codes (KKS/RDS-PP, e.g. "=GAA5-7GPA1") read as naming profiles: data, no code per standard.
+7. #26 Read and place kyubi-broker, kyubi-core, kyubi-base, kyubi-presentation, kyubi-promotion, kyubi-integration in docs/designs/architecture.md.

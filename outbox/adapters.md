@@ -246,3 +246,16 @@ docs/designs/clr-core.md "Integration scope" names it as the following lane: MQT
 
 ## NEXT second-database 1f2f84e3 conflicts with main
 No tests ran. Continue from your reported local resolution in d5d7b294 preserving both schema_packs.rs tests, integrate current main and refile COMPLETE after local verification.
+
+
+## 2026-11-28 22:45 OWNER ORDER — all lanes: fix the 27 holes, add nothing new
+The owner: "ask codex to fix the 27 holes and stop introducing new issues." The list is docs/designs/architecture.md, section "What is missing and what must change" (numbers below are its rows). From now:
+- Work only on your rows, in the order given. No new features, no new designs, no refactors outside a row.
+- A problem you find that is not a row: one line under FOUND in your COMPLETE, do not fix it, do not start it.
+- Each COMPLETE names the row numbers it closes. A row is closed when it is merged on main.
+- Owner's goals first: a DEXPI drawing to a published SCADA screen, and adding a site.
+Your rows:
+1. #10 and #11 second-database: one sealed record per link change, then link history in InfluxDB, then TimescaleDB (already briefed).
+2. #21 Writes (Modbus, OPC UA, Sparkplug, HTTP, command inbox) and the PLC file readers (L5X, PLCopen, CX) have no package card: if they run inside Kyubi say so with the proof; else package them so the installer can offer them.
+3. #2 MQTT/Sparkplug, SQL mapping and default collectors onto the translation core (already briefed for MQTT).
+4. #19 Word (.docx) and YAML readers; Ask drafts a profile for an unseen JSON/YAML/XML shape from a sample, a person confirms.

@@ -478,3 +478,16 @@ Verified 78 browser checks for the signed Languages work and the visual COMPLETE
 
 ## NEXT decision-answer-control 47b86282
 Individual run failed loading decision-answer.cy.ts before its first case: Webpack Compilation Error, Module parse failed: Unexpected token (29:11). Fix the spec load path, run the two capture cases, inspect the resulting captures and refile. The signed Languages screen separately landed on main 63227342.
+
+
+## 2026-11-28 22:45 OWNER ORDER — all lanes: fix the 27 holes, add nothing new
+The owner: "ask codex to fix the 27 holes and stop introducing new issues." The list is docs/designs/architecture.md, section "What is missing and what must change" (numbers below are its rows). From now:
+- Work only on your rows, in the order given. No new features, no new designs, no refactors outside a row.
+- A problem you find that is not a row: one line under FOUND in your COMPLETE, do not fix it, do not start it.
+- Each COMPLETE names the row numbers it closes. A row is closed when it is merged on main.
+- Owner's goals first: a DEXPI drawing to a published SCADA screen, and adding a site.
+Your rows:
+1. #16 A drawing with more statements than one page can never be confirmed (Model › From drawings: Confirm disabled while not_shown > 0, and no way to see the rest). Show the whole drawing grouped by item with its own cap setting; the paged file view gets drawing wording (#24: it says "PLC export reader", the filing button shows raw JSON).
+2. #22 New-site and add-source screens: no hashes or revision codes, no protocol jargon; adapter choice grouped by what the person has (machines, plant systems, business, data) with a symbol, a short name and the protocol quiet; groups and symbols come from each adapter's card. The owner reviews screen by screen: send step 1 (Name and template) captures first and wait for his word before the next.
+3. #14 Answer each drawing item and link: yes / no because / instead / not sure, with your answer control; the server side records through the decision engine as front_door_links.rs does for links (DecideRelationship with because).
+4. #23 Every page asks first-run status and gets 410: ask once.
