@@ -876,3 +876,7 @@ Verified prospective merge tree equals the mini tree b675e5e3 on 3ffbe3f4. All 1
 ## START review new train, UX and coupling receipts
 ## COMPLETE audit-coupling 3a77fc70 refused; returned both diagnostics to audit
 The candidate changed the benchmark CLI and path scanner; both failed on the mini. Both live workers now run the shared network gate; worker A waited during B's test phase. Drawing preview, link answers and layered SCADA already merged on main at af76e6fa, 7d5fee83 and 31329b49. UX 40aad9c8 passed all 80 browser cases; visual proof commit 171eda0d remains queued for its exact receipt.
+
+## START review declared items 987df692
+## COMPLETE merged 987df692 as 38624366222b1f0a0f06c76a4db49ba9abe9f397
+The exact current-main check passed 90 crates and all 78 browser cases. Verified the merge tree equals the tested tree on 31329b49. No manifest changes; declaration limits and default grouping come from document settings, and the document engine obtains placement through the Placing interface. Cleared the completed queue request.
