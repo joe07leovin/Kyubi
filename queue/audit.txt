@@ -1,3 +1,2 @@
-main-work/advisories
 main-work/identity-verify
 main-work/identity-code-flow

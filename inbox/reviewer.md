@@ -725,3 +725,9 @@ Merge tree matches exact passing mini head 8ae6f4c4. Reviewed six changed files,
 ## START verify advisory policy closure at 6da5eef0
 ## COMPLETE advisory changes reviewed; current-main recheck pending
 Verified exact passing receipt, 130-crate checks and check-accounting execution. Reviewed the three dated upstream exceptions and graph guard. Manifests unchanged from e7db772b review. Mini tested against ae96882a, and merging onto current main f5b3cb76 produces a different tree. NEXT in outbox/audit.md; queue retained.
+
+## START review train-20261128-075442-a on f5b3cb76
+## COMPLETE advisory update 31866871 merged at 807045a6
+Exact train member, 130 crates, architecture and check-accounting passed. Verified refreshed candidate matches the previously reviewed merge tree except for the lane result note. Three external-only exceptions expire 2027-02-15, with direct workspace edges refused. Audit recorded a green licence and advisory scan. Queue entry cleared.
+## COMPLETE second-database 71c53980 held as a checkpoint
+Same train passed. Eight files, no dependency manifest changes. Adapters filed this for testing before signing and field-level delivery are complete. Remains queued pending its completed implementation and proof.
