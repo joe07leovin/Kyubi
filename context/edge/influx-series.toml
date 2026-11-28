@@ -18,6 +18,30 @@ name = "tag.kind"
 type = "text"
 from = "kind"
 [[field]]
+name = "tag.area"
+type = "text"
+from = "area"
+[[field]]
+name = "tag.unit"
+type = "text"
+from = "unit"
+[[field]]
+name = "tag.point_id"
+type = "ref"
+from = "point_id"
+[[field]]
+name = "tag.machine_id"
+type = "ref"
+from = "machine_id"
+[[field]]
+name = "tag.measure"
+type = "text"
+from = "measure"
+[[field]]
+name = "tag.sort"
+type = "text"
+from = "sort"
+[[field]]
 name = "field.value"
 type = "number"
 from = "value"

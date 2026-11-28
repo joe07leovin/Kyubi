@@ -83,3 +83,23 @@ type = "text"
 name = "related"
 group = "relationship"
 type = "ref"
+
+[[part]]
+name = "point_id"
+group = "reading"
+type = "ref"
+
+[[part]]
+name = "machine_id"
+group = "tree"
+type = "ref"
+
+[[part]]
+name = "measure"
+group = "reading"
+type = "text"
+
+[[part]]
+name = "sort"
+group = "reading"
+type = "text"
