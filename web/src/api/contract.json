@@ -552,6 +552,9 @@
         "acceptance": null,
         "accepted": null,
         "base_label": "centrifugal-pump",
+        "candidate_digests": [
+          "5a1b0eeeba07f6e60f069b2b561526a2ca1862bca66ab8645fc58ea4d038abf2"
+        ],
         "candidates": [
           {
             "base": false,
@@ -575,7 +578,8 @@
         "id": 20
       }
     ],
-    "next": null
+    "next": null,
+    "revision": "62f59488588f56fb93b47fcc556cf64d078d303182f332beb9a20089e2b2c3e8"
   },
   "language_terms_query": {
     "after": null,

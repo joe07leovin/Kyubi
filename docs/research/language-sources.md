@@ -2,9 +2,9 @@
 
 ## Scope and measurement
 
-The pinned importer finds labels for 51 of 416 German terms and 41 Portuguese terms. Following Wikidata’s external QUDT identifiers raises the **identifier-backed** union to **63 German and 60 Portuguese**. Searching additional sources by English name gives a reviewer candidates for a further **123 German and 120 Portuguese** terms. The remaining **99 German and 105 Portuguese** terms have no candidate in this survey. None of these counts indicates approval to use a translation at a plant.
+The pinned importer finds labels for 51 of 416 German terms and 41 Portuguese terms. Following Wikidata’s external QUDT identifiers raises the **identifier-backed** union to **63 German and 60 Portuguese**. Searching additional sources by English name gives a reviewer candidates for a further **123 German and 120 Portuguese** terms. The remaining **230 German and 236 Portuguese** terms have no candidate in this survey. None of these counts indicates approval to use a translation at a plant.
 
-Each coverage cell counts distinct Kyubi terms in the order **equipment kinds / signal meanings / units**, against 150 / 79 / 56. Each source counts a term once per language, prioritizing a shared ID over a name match. The [match inventory](language-source-matches.json) records origin identifiers, revision or dictionary keys where available, and the join used. It contains no source translations.
+Each coverage cell counts distinct Kyubi terms in the order **equipment kinds / signal meanings / units**, against 281 / 79 / 56. Each source counts a term once per language, prioritizing a shared ID over a name match. The [match inventory](language-source-matches.json) records origin identifiers, revision or dictionary keys where available, and the join used. It contains no source translations.
 
 | Source | Scope and language evidence | Redistribution in Kyubi | Fetch and identity | German (kinds / meanings / units) | Portuguese (kinds / meanings / units) |
 | --- | --- | --- | --- | --- | --- |

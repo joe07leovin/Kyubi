@@ -52,7 +52,7 @@ export function LanguageTerms({ language, rows, busy, onReviewGroup }: {
     rows={rows} rowKey={(row) => String(row.id)}
     details={(row) => expanded(row.id) ? <TermDetail key={language + String(row.id)} language={language} id={row.id} /> : null}
     columns={[
-      { key: 'term', header: t.columns.term, cell: (row) => <><button type="button" className="linkish" aria-expanded={expanded(row.id)} onClick={() => { setOpen(expanded(row.id) ? null : { language, id: row.id }); }}>{row.term}</button><small className="language-term-id">{t.termId(row.kind, row.id)}</small></> },
+      { key: 'term', header: t.columns.term, cell: (row) => <><button type="button" className="linkish" aria-expanded={expanded(row.id)} onClick={() => { setOpen(expanded(row.id) ? null : { language, id: row.id }); }}>{row.term}</button><small className="language-term-id">{row.kind}</small></> },
       { key: 'wording', header: t.columns.wording, cell: (row) => row.wording },
       { key: 'confidence', header: t.columns.confidence, cell: (row) => t.groups[row.group] },
       { key: 'evidence', header: t.columns.evidence, cell: (row) => row.evidence },

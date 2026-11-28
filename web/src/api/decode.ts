@@ -860,7 +860,7 @@ export const languagePacksView = object<LanguagePacksView>({
   })),
 });
 const languageWording = object<NonNullable<LanguageTermView['wording']>>({
-  group: languageGroup, label: text, synonyms: list(text), base: flag,
+  group: languageGroup, label: text, synonyms: list(text), base: flag, back: absent<string | undefined>(text, undefined),
   provenance: list(object<NonNullable<LanguageTermView['wording']>['provenance'][number]>({
     source: text, source_id: text, version: nullable(text), licence: text,
   })),
@@ -871,8 +871,8 @@ export const languageTermView = object<LanguageTermView>({
 });
 
 export const languageTermsPage = object<LanguageTermsPage>({
-  next: nullable(count), items: list(object<LanguageReviewRow>({
-    id: count, group: languageGroup, base_label: text, candidates: list(languageWording),
+  revision: text, next: nullable(count), items: list(object<LanguageReviewRow>({
+    id: count, group: languageGroup, base_label: text, candidates: list(languageWording), candidate_digests: list(text),
     confidence: oneOf(['sure', 'likely', 'unknown']), accepted: nullable(languageWording),
     acceptance: nullable(object<NonNullable<LanguageReviewRow['acceptance']>>({ by: text, at_ms: count })),
   })),
