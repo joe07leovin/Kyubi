@@ -967,6 +967,7 @@
             "measures": 1
           },
           "place": "Packaging",
+          "presence": "measured",
           "requirements": [
             "press must have temperature"
           ],
@@ -974,6 +975,23 @@
           "sources": [
             "press-1"
           ]
+        },
+        {
+          "kind": null,
+          "last": null,
+          "node": {
+            "children": 0,
+            "class": null,
+            "id": "n2",
+            "label": "t-302",
+            "level": "custom-owner",
+            "measures": 0
+          },
+          "place": "filter-hall",
+          "presence": "declared_only",
+          "requirements": [],
+          "schema": "company-schema",
+          "sources": []
         }
       ],
       "next": null

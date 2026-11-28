@@ -215,6 +215,45 @@ fn item_matches<'a>(
         .collect()
 }
 
+/// One thing a document names as its own: a source element with an identifier and a name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Item<'a> {
+    /// The source's identifier for it within the document version.
+    pub id: &'a str,
+    /// Its name as the source wrote it.
+    pub name: &'a str,
+    /// The source's own word for what it is (empty when it gives none).
+    pub word: &'a str,
+    /// The reader whose words these are.
+    pub reader: &'a str,
+}
+
+/// A document's items in source order, each identifier once, and the identifiers the document
+/// uses for more than one item (which one is meant is unknown, so none of them is an item).
+pub fn items(kept: &Kept) -> (Vec<Item<'_>>, BTreeSet<&str>) {
+    let mut seen = BTreeSet::new();
+    let mut ambiguous = BTreeSet::new();
+    let mut found = Vec::new();
+    for finding in &kept.findings {
+        if matches!(finding.kind.as_str(), "machine" | "instrument")
+            && let Some(id) = finding.item.as_deref().filter(|id| !id.is_empty())
+        {
+            if seen.insert(id) {
+                found.push(Item {
+                    id,
+                    name: &finding.subject,
+                    word: &finding.value,
+                    reader: &finding.how,
+                });
+            } else {
+                ambiguous.insert(id);
+            }
+        }
+    }
+    found.retain(|item| !ambiguous.contains(item.id));
+    (found, ambiguous)
+}
+
 /// Machine paths explicitly accepted for unique source items in this document version.
 /// Source labels are suggestions during review; only sealed item links resolve here.
 pub fn confirmed_item_owners(kept: &Kept) -> std::collections::BTreeMap<String, String> {
@@ -222,16 +261,8 @@ pub fn confirmed_item_owners(kept: &Kept) -> std::collections::BTreeMap<String, 
     if !kept.decision.as_ref().is_some_and(|decision| decision.0) {
         return owners;
     }
-    let mut ids = BTreeSet::new();
+    let ids: BTreeSet<&str> = items(kept).0.into_iter().map(|item| item.id).collect();
     let mut ambiguous = BTreeSet::new();
-    for finding in &kept.findings {
-        if matches!(finding.kind.as_str(), "machine" | "instrument")
-            && let Some(id) = finding.item.as_deref()
-            && !ids.insert(id)
-        {
-            ambiguous.insert(id.to_owned());
-        }
-    }
     for link in &kept.links {
         if let Some(value) = link.strip_prefix("item-machine:")
             && let Ok([id, owner]) = serde_json::from_str::<[String; 2]>(value)
@@ -343,6 +374,17 @@ mod tests {
             proposed_ids(&drawing, std::slice::from_ref(&owner)),
             [r#"item-machine:["feed","area/t-10"]"#]
         );
+        // The same item in any other kind of document is matched the same way: what a
+        // document is does not decide whether its items are machines of the plant.
+        for kind in [Kind::Drawing, Kind::Pid, Kind::Plc] {
+            let mut other = drawing.clone();
+            other.kind = kind;
+            assert_eq!(
+                proposed_ids(&other, std::slice::from_ref(&owner)),
+                [r#"item-machine:["feed","area/t-10"]"#],
+                "{kind:?}"
+            );
+        }
         let duplicate = ("drawing-owner:other/t-10".into(), "T-10".into());
         assert!(proposed_ids(&drawing, &[owner.clone(), duplicate]).is_empty());
         let mut other = drawing.findings[0].clone();
