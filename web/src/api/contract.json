@@ -482,6 +482,31 @@
       "records": 0
     }
   ],
+  "language_term": {
+    "id": 20,
+    "language": "de",
+    "wording": {
+      "base": false,
+      "group": "equipment_class",
+      "label": "Kreiselpumpe",
+      "provenance": [
+        {
+          "licence": "CC0-1.0",
+          "source": "Wikidata",
+          "source_id": "Q627111",
+          "version": "2545005845"
+        }
+      ],
+      "synonyms": [
+        "Zentrifugalpumpe"
+      ]
+    }
+  },
+  "language_term_query": {
+    "id": 20,
+    "language": "de",
+    "operation": "language_term"
+  },
   "learning": {
     "packs": [
       {

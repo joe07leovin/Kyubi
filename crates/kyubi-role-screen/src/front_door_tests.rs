@@ -4332,6 +4332,29 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
     check(view);
 }
 
+#[test]
+fn language_term_returns_the_exact_candidate_and_its_evidence() {
+    let dir = TempDir::new().unwrap();
+    let ports = ports(&stored_prefill(dir.path()));
+    let expected: api::LanguageTermView =
+        serde_json::from_str(include_str!("../../../testdata/language-term.json")).unwrap();
+    for (tag, wording) in [
+        (expected.language.as_str(), expected.wording.as_ref()),
+        ("de-DE", None),
+    ] {
+        let query = api::LookQuery::LanguageTerm {
+            language: tag.into(),
+            id: expected.id,
+        };
+        let api::LookReply::LanguageTerm(reply) = ports.look_now(query, budget()).unwrap() else {
+            panic!("expected language term")
+        };
+        assert_eq!(reply.language, tag);
+        assert_eq!(reply.id, expected.id);
+        assert_eq!(reply.wording.as_ref(), wording);
+    }
+}
+
 /// Site › Tags on Sparkplug-style names (EXAMPLE values) with the naming and dictionary
 /// packs: each position comes preselected at the level Kyubi proposes, with its
 /// reason and confidence, and the measure position's values carry the dictionary's measure
@@ -5345,23 +5368,19 @@ fn with_jobs(config: &Path, jobs: usize) {
 
 /// Keep the normal submission path, but let this fixture decide when audit sealing answers.
 fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, mpsc::Receiver<AccessEntry>) {
-    let mut door = Arc::try_unwrap(ports(config))
-        .unwrap_or_else(|_| panic!("the disposable ports must have one strong owner"));
-    let (queue, entries) = mpsc::sync_channel(door.screens.jobs.get());
-    let previous = std::mem::replace(
-        &mut door.access,
-        AccessLog {
+    let capacity = Screens::load(config).unwrap().jobs.get();
+    let mut entries = None;
+    let door = Ports::start_with_access(&context(config), pinned, true, |_, _, _| {
+        let (queue, receiver) = mpsc::sync_channel(capacity);
+        entries = Some(receiver);
+        Ok(AccessLog {
             queue: Some(queue),
             thread: None,
             closed: Mutex::new(None),
-        },
-    );
-    drop(previous);
-    let door = Arc::new_cyclic(move |me| {
-        door.me = me.clone();
-        door
-    });
-    (door, entries)
+        })
+    })
+    .unwrap();
+    (door, entries.unwrap())
 }
 
 async fn poll_submission_to_pending<T>(

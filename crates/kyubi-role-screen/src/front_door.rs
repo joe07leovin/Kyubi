@@ -375,6 +375,7 @@ struct Prepared {
     folders: Vec<std::path::PathBuf>,
     /// The site's dictionary, for what Site › Tags reads in a value.
     ontology: kyubi_context::mapping_ontology::Ontology,
+    dictionary: Option<kyubi_context::dictionary_pack::Dictionary>,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -564,6 +565,7 @@ fn prepare(
     Ok(Prepared {
         identity,
         folders: channels.pack_folders(config),
+        dictionary: channels.ontology,
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
@@ -1058,6 +1060,16 @@ impl Ports {
         now: Clock,
         demo: bool,
     ) -> anyhow::Result<Arc<Self>> {
+        Self::start_with_access(context, now, demo, AccessLog::start)
+    }
+
+    /// Construct the access port before workers can borrow the completed front door.
+    fn start_with_access(
+        context: &kyubi_base::role::Context,
+        now: Clock,
+        demo: bool,
+        access: impl FnOnce(PathBuf, kyubi_core::EdgeId, usize) -> anyhow::Result<AccessLog>,
+    ) -> anyhow::Result<Arc<Self>> {
         let (config, owners) = (context.config.as_path(), &context.owners);
         let screens = Screens::load(config)?;
         let channels = kyubi_collector::workspace::load(config)?;
@@ -1072,7 +1084,7 @@ impl Ports {
             )?,
             now,
         )?;
-        let access = AccessLog::start(
+        let access = access(
             kyubi_collector::state::dir(config).join("access-log"),
             edge,
             screens.audit_queue.get(),
@@ -2388,6 +2400,39 @@ impl Ports {
                 state: api::HealthState::Healthy,
                 at_ms: (self.now)().get(),
             })),
+            Q::LanguageTerm { language, id } => {
+                use kyubi_context::dictionary_pack::ConceptGroup;
+                let prepared = self.prepared()?;
+                let wording = prepared
+                    .dictionary
+                    .as_ref()
+                    .and_then(|d| d.wording(&language, id))
+                    .map(|w| api::LanguageWording {
+                        group: match w.group {
+                            ConceptGroup::EquipmentClass => api::LanguageTermGroup::EquipmentClass,
+                            ConceptGroup::SignalProperty => api::LanguageTermGroup::SignalProperty,
+                            ConceptGroup::Unit => api::LanguageTermGroup::Unit,
+                        },
+                        label: w.label.clone(),
+                        synonyms: w.synonyms.clone(),
+                        base: w.base,
+                        provenance: w
+                            .provenance
+                            .iter()
+                            .map(|s| api::LanguageEvidence {
+                                source: s.source.clone(),
+                                source_id: s.source_id.clone(),
+                                version: s.version.clone(),
+                                licence: s.licence.clone(),
+                            })
+                            .collect(),
+                    });
+                Ok(R::LanguageTerm(api::LanguageTermView {
+                    language,
+                    id,
+                    wording,
+                }))
+            }
             Q::OutputContracts {} => self.contracts_view().map(R::OutputContracts),
             Q::SourceContracts {} => self.source_contracts_view().map(R::SourceContracts),
             Q::SourceCameIn { source } => self.came_in_view(&source).map(R::SourceCameIn),

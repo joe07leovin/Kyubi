@@ -80,6 +80,10 @@ describe('the engine contract', () => {
     expect(documents.documents[0]?.findings[0]?.page).toBe(2);
     expect(documents.passages[0]?.page).toBe(2);
     expect(documents.documents[0]?.decision?.confirmed).toBe(true);
+    const term = d.decode(d.languageTermView, contract.language_term);
+    expect(contract.language_term_query).toEqual({ operation: 'language_term', language: term.language, id: term.id });
+    expect(term.wording?.provenance[0]?.source_id).toBe('Q627111');
+    expect(term.wording?.base).toBe(false);
     const contracts = d.decode(d.outputContractsView, contract.output_contracts);
     expect(contracts.outputs.map((o) => o.fit.state)).toEqual(['loses', 'unknown', 'cant_take', 'takes_everything']);
     expect(contracts.outputs[0]?.contract?.cite).toBe('example-db@2');
