@@ -396,3 +396,6 @@ Open #/model?tab=languages&language=de for the exact-tag read. The table uses c0
 
 ## START main-work/kind-proposals — refresh c955c4b3 against main
 Preserve the proposal reads together with current document and contract changes.
+
+## COMPLETE main-work/kind-proposals 98e09a5e — merge repair
+Merged main, preserving both document methods, both Rust test groups and all JSON fixture keys. Formatting, web typecheck, changed-file lint and 31 focused Vitest tests passed. Rust compilation/tests and Cypress await the mini; the local cache dry run refused during active Cargo work. Pushed the head to both origin and the mini's bare repo and refiled queue/ux.txt.
