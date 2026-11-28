@@ -4,7 +4,7 @@
 //! side fails one of the two tests. `KYUBI_WRITE_CONTRACT=1` rewrites the file after a
 //! deliberate change.
 #![allow(clippy::unwrap_used)]
-// One json! literal holds a sample of every view; it is deeper than the default limit.
+// The nested screen samples need more expansion depth than the default.
 #![recursion_limit = "256"]
 use kyubi_engine_api::*;
 use std::{collections::BTreeMap, num::NonZeroUsize};
@@ -610,6 +610,8 @@ fn samples() -> serde_json::Value {
             matching: 2_506,
             next: Some(50),
         },
+    });
+    let mut review_samples = serde_json::json!({
         "machine_kind_proposals": MachineKindProposalsView {
             items: vec![
                 KindProposalView {
@@ -757,6 +759,11 @@ fn samples() -> serde_json::Value {
         ],
     });
     // Ask's setup and uploads, beside the rest (one json! call has a recursion limit).
+    samples
+        .as_object_mut()
+        .unwrap()
+        .append(review_samples.as_object_mut().unwrap());
+
     samples["ask_setup"] = serde_json::json!(AskSetupView {
         view: digest(),
         provider: AskProvider::Off,
