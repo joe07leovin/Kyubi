@@ -247,3 +247,9 @@ logs = ["any"]
 code = 37
 name = "NamesConfirmed"
 owner = "kyubi-context"
+
+[[kind]]
+code = 39
+name = "ModelEdition"
+owner = "kyubi-context-contract"
+logs = ["definitions"]
