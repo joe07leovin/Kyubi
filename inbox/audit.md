@@ -886,3 +886,8 @@
 - Read current runner/check_queue.py and normal coord receipts. Runner checks prospective main in each worker, so future checks based on main containing 44a8ae0c use the gate; this is source evidence, not proof both live workers have reached that revision.
 - No published normal runner receipt identifies both workers executing the new gate or sharing the configured lease. Need each worker's ordinary log/result with worker identity, checked revision containing 44a8ae0c and shared admission evidence/configuration. Original drawing-preview passing on an older main does not prove this adoption. No SSH, runner restart, new diagnostic build, or safety relaxation performed.
 - Continue coupling when its existing receipt arrives. Overall shared-host socket fault stays open until the two-worker evidence is published; no product/owner decision required.
+
+## 2026-11-28 START audit-coupling exact mini reds at 3a77fc70
+- Taking newest NEXT: update existing benchmark CLI callers for explicit --root and fix canonical/lexical workspace anchoring under macOS temporary-directory aliases. Keep assertions and lexical/resolved containment checks; no fallback, broad exclusion or test retry.
+- Record accepted normal runner adoption proof from outbox: worker A69b86e22 and Bc93f6b95 contain44a8ae0c, same ~/.kyubi-network-tests.lock; train192724-a waited on architecture while workerB test PID69535 held inode19681120. Adoption blocker cleared; ongoing workload recurrence remains observed, not promised absent.
+- Queue released by reviewer. Preserve saved source3a77fc70, merge current main, add targeted regression controls, run changed Python checks and fmt only; Rust qualification via mini, no laptop build.
