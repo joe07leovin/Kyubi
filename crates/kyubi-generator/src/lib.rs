@@ -367,6 +367,11 @@ impl Pack {
             }
             context.insert("outputs".into(), Value::Object(roles));
         }
+        for view in ["area_signals", "kind_signals"] {
+            if self.views.contains_key(view) {
+                context.insert(view.into(), model.grouped_signals(view));
+            }
+        }
         if self.views.contains_key("process_machines") {
             context.insert(
                 "process_machines".into(),
@@ -546,7 +551,10 @@ impl Pack {
                     if !plain_out(&out, limits.name_chars) {
                         return Err(fail!("generated path exceeds pack limits"));
                     }
-                    let scope = serde_json::json!({"item": item, "values": context["values"]});
+                    let mut scope = serde_json::json!({"item": item, "values": context["values"]});
+                    if let Some(outputs) = context.get("outputs") {
+                        scope["outputs"] = outputs.clone();
+                    }
                     emit(out, template, &scope)?;
                 }
             } else {

@@ -1323,3 +1323,58 @@ fn a_declared_machine_with_no_signals_is_in_the_views_and_every_shipped_pack_wri
         assert!(!files.is_empty(), "{name}");
     }
 }
+
+#[test]
+fn repeated_files_keep_the_selected_output_and_distinguish_area_from_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = write_pack(
+        dir.path(),
+        r#"
+name = "grouped"
+version = "1"
+licence = "MIT"
+description = "area and kind readings"
+output_roles = ["measurement"]
+[views]
+outputs = 1
+area_signals = 1
+kind_signals = 1
+[[file]]
+template = "group.json"
+out = "dashboard.json"
+each = "area_signals"
+[[file]]
+template = "group.json"
+out = "dashboard.json"
+each = "kind_signals"
+"#,
+        &[(
+            "group.json",
+            r#"{"group":{{json item}}, "measurement":{{outputs.measurement}}}"#,
+        )],
+    );
+    let pack = Pack::load(&folder, limits()).unwrap();
+    let mut views = demo().with_kinds(
+        &[(
+            "press-shop/line-1/oven-1".into(),
+            "press-shop/line-1".into(),
+        )]
+        .into(),
+    );
+    views.outputs = Some([("measurement".into(), "site_samples".into())].into());
+    let (_, files) = pack.generate(&views, 0, limits()).unwrap();
+    let groups: std::collections::BTreeMap<String, usize> = files
+        .iter()
+        .map(|(_, bytes)| {
+            let file: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+            assert_eq!(file["measurement"], "site_samples");
+            let group = &file["group"];
+            (
+                group["id"].as_str().unwrap().to_owned(),
+                group["signals"].as_array().unwrap().len(),
+            )
+        })
+        .collect();
+    assert_eq!(groups["area_signals/press-shop/line-1"], 3);
+    assert_eq!(groups["kind_signals/press-shop/line-1"], 1);
+}
