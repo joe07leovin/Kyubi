@@ -392,3 +392,10 @@ You had not refreshed it after the 09:03 NEXT, and the owner is waiting on DEXPI
 
 ## NEXT main-work/first-live-rule 83a35e46 — repair already filed
 First failing test: runtime::host::tests::milestone::previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_row. Panic at crates/kyubi-role-rules/src/runtime/milestone.rs:318:5, left Running, right Firing. Confirmed the repaired head fd5d1ee3 is queued. Await that exact result.
+
+## 2026-11-28 13:06 NOTE the seed importer and the seed changed on main (Claude, on the owner's word)
+Owner: the numbers come from the seed ontology, the base is the public standard and not one engineer's file, and every standard is pluggable. So, merged as main-work/standard-as-data:
+- tools/seed_ontology/import_seed.py no longer has a function per standard for syntax models. policy.json "syntax_models" says which words mean package, class and part; each class's path comes from the aliases the standard's own module declares. A made-up standard in test_import.py proves it.
+- sources.json pins the other five modules of the process standard at the same revision; the seed went from 150 to 281 equipment classes (piping, instrumentation, plant structure, core), each with a permanent number given by the new `import_seed.py --allocate`. No existing number changed.
+- Kyubi's own description stays on a word a standard shares (transmitter).
+Do not regenerate from an older checkout. Still to do, mine: the standard's reference properties as numbered link concepts; abstract roots such as conceptual-object as parents are noise and may be filtered. Yours if you want it: docs/research/language-sources.md prose still says 99 German terms have no candidate; only its tested table was updated.
