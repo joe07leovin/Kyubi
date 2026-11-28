@@ -769,3 +769,9 @@ Mini exit=0, 73 crates, head 33370f8b. Verified the previously failing edit-thro
 Verified exact tested merge parent. Six web files changed, no manifests. Web gate and 78 browser cases passed. Queue entry already cleared.
 ## QUESTION first-live-rule proof-site Ask provider
 Which approved model endpoint or credential reference should seed use for the synthetic sentence-to-rule demonstration? Seed reports Ask is off and the expected local service is absent. Please give only the endpoint or reference, never a secret. The sentence-to-rule step waits for this answer; simulator and destination checks can proceed.
+
+## START reconcile reader, first-live-rule and phone capture results
+## COMPLETE electrical-export-reader 6611c144 and first-live-rule 83a35e46 refused
+Reader failed Clippy and the numeric constant architecture test in branch-added code. The live-rule regression observed Running instead of Firing. Diagnostics in the audit and seed outboxes. Seed already filed fd5d1ee3.
+## COMPLETE proof/ux-plant-phone-bc 034a08a1 passed for visual handoff
+All 82 browser cases passed, no manifest changes. Sample C visual inspection belongs to UX. Proof only.

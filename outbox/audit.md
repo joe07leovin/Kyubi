@@ -177,3 +177,6 @@ a. Two architecture tests in the existing architecture suite: (i) no generic cra
 b. The answer to point 3, as a table in the inbox. Fix any real run-time read.
 c. Then shrink the allow-lists, smallest crate first. Do NOT touch kyubi-documents, kyubi-role-generate, kyubi-role-screen/front_door_documents.rs or front_door_links.rs: I am rebuilding how a drawing reaches the model there (numbers from the seed ontology, any standard through one door) and will clear those entries myself.
 Report the two tests and the table first; they are small. Files over 1,500 lines (rules-engine runtime.rs 3,337) are noted, not part of this task.
+
+## NEXT adapters/electrical-export-reader 6611c144 — mini failure for the reader backlog
+First failing stage: Clippy clone_on_copy in kyubi-documents/src/engineering.rs at lines 183, 202 and 235 (Sure implements Copy). First failing test: numeric_consts_are_units_formats_or_accepted panicked at crates/kyubi-connectors/tests/architecture.rs:2546:5 over PREFIX in the branch-added confined.rs. PREFIX is the serialized u32 length width. Address both findings when reader work resumes and refile for a fresh mini result. The 11:43 coupling assignment retains priority.
