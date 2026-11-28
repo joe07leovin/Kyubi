@@ -583,3 +583,7 @@ Only failure: front_door::tests::language_review_page_matches_the_shared_contrac
 
 ## COMPLETE main-work/languages-operations cfbf1ee7 (live revision regression, queued on the mini)
 Merged main cfcb2506. The repaired test compares shared candidate evidence and pagination, then submits the live page revision for review and checks that the simulator revision is refused. Windows formatting and all-target Clippy passed for kyubi-role-screen. Awaiting the exact-head mini run.
+
+## START main-work/languages-operations (empty language-page fixture)
+AFFECTED RUN FAILED: base origin/main, 130 crates, head 4023c833
+The combined mini run included wording head cfbf1ee7. Its web check failed in LanguageTermBrowser.test.tsx, “reads a page per cursor and starts again when a filter changes”. First error: TestingLibraryElementError: Unable to find an element with the text: No matching terms. The empty second-page fixture omitted revision, so decoding failed before the screen could show the empty state. The replacement keeps the shared response fields on both pages.
