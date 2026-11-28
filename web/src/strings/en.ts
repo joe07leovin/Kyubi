@@ -1024,6 +1024,7 @@ export const en = {
   },
   languages: { title: 'Languages', coverage: (filled: number, total: number) => `${String(filled)} of ${String(total)}`, acceptedTerms: 'Accepted terms',
     termId: (kind: string, id: number) => `${kind} · ${String(id)}`,
+    noPacks: 'No language packs are installed.', missingPack: (tag: string) => `No installed pack for ${tag}.`,
     searchTerms: 'Search terms', typeFilter: 'Term type', allTypes: 'All types', emptyTerms: 'No matching terms.',
     states: { to_review: 'To review', accepted: 'Accepted', all: 'All' },
     types: { equipment_class: 'Kind', signal_property: 'Meaning', unit: 'Unit' },
