@@ -1021,7 +1021,7 @@ export interface LanguagePackSummary {
     readonly proposed: number;
   }[];
 }
-export interface LanguagePacksView { readonly packs: readonly LanguagePackSummary[] }
+export interface LanguagePacksView { readonly fallback: { readonly order: readonly ('output' | 'site' | 'dictionary' | 'alias')[]; readonly site_language: string | null }; readonly base_language: string | null; readonly revision: string; readonly packs: readonly LanguagePackSummary[] }
 
 export interface LanguageTermsQuery {
   readonly language: string;
@@ -1055,6 +1055,7 @@ export interface ReviewedLanguageCandidate {
 }
 
 export type LanguageDecision =
+  | { readonly operation: 'language_add'; readonly language: string }
   | { readonly operation: 'language_accept' | 'language_refuse'; readonly language: string; readonly row: ReviewedLanguageCandidate }
   | { readonly operation: 'language_accept_group'; readonly language: string; readonly rows: readonly ReviewedLanguageCandidate[] }
   | { readonly operation: 'language_set_wording'; readonly back?: string; readonly language: string; readonly id: number; readonly label: string; readonly synonyms: readonly string[] };

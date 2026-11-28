@@ -4566,6 +4566,73 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
 }
 
 #[test]
+fn registered_language_is_empty_after_restart_and_keeps_the_base_fallback() {
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    let catalog = |door: &Ports| {
+        let api::LookReply::LanguagePacks(view) = door
+            .look_now(api::LookQuery::LanguagePacks {}, budget())
+            .unwrap()
+        else {
+            panic!("expected catalog")
+        };
+        view
+    };
+    let who = person("translator");
+    {
+        let door = ports(&config);
+        let before = catalog(&door);
+        let change = api::ContextChange {
+            resource: api::ContextResource::Model,
+            candidate: api::Artifact {
+                id: api::Name::new("languages").unwrap(),
+                digest: before.revision,
+            },
+            edit: None,
+            register: None,
+            relationship: None,
+            language: Some(api::LanguageDecision::LanguageAdd {
+                language: "de-CH".into(),
+            }),
+        };
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let ready = review(&door, &who, change.clone()).await.unwrap();
+                assert_eq!(catalog(&door), before);
+                let job = api::Context::apply(
+                    door.as_ref(),
+                    &who,
+                    api::Apply {
+                        digest: ready,
+                        approvals: vec![],
+                    },
+                )
+                .await
+                .unwrap();
+                wait_job(&door, &who, &job).await;
+                assert!(matches!(
+                    review(&door, &who, change).await,
+                    Err(api::Error::Conflict)
+                ));
+            });
+    }
+    let door = ports(&config);
+    let after = catalog(&door);
+    assert_eq!(after.base_language.as_deref(), Some("en"));
+    let registered = after.packs.iter().find(|p| p.language == "de-CH").unwrap();
+    assert!(!registered.coverage.is_empty());
+    assert!(
+        registered
+            .coverage
+            .iter()
+            .all(|c| c.total > 0 && c.accepted == 0 && c.proposed == 0)
+    );
+}
+
+#[test]
 fn language_review_page_matches_the_shared_contract() {
     let dir = TempDir::new().unwrap();
     let ports = ports(&stored_prefill(dir.path()));

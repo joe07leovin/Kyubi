@@ -10,6 +10,9 @@ use std::{
 #[serde(deny_unknown_fields)]
 struct Contents {
     decisions: Vec<api::SiteWordingDecision>,
+    /// Dictionary-wide registrations, stored separately from each tag's wording decisions.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    registrations: std::collections::BTreeMap<String, api::WordingAcceptance>,
 }
 
 pub(crate) struct SiteLanguage {
@@ -65,6 +68,30 @@ impl SiteLanguage {
 
     pub(crate) fn append(mut self, change: api::SiteWordingDecision) -> Result<(), api::Error> {
         self.contents.decisions.push(change);
+        self.save()
+    }
+
+    pub(crate) fn registered(&self) -> impl Iterator<Item = &str> {
+        self.contents.registrations.keys().map(String::as_str)
+    }
+
+    pub(crate) fn register(
+        mut self,
+        language: String,
+        signed: api::WordingAcceptance,
+    ) -> Result<(), api::Error> {
+        if self
+            .contents
+            .registrations
+            .insert(language, signed)
+            .is_some()
+        {
+            return Err(api::Error::Conflict);
+        }
+        self.save()
+    }
+
+    fn save(self) -> Result<(), api::Error> {
         let text = toml::to_string(&self.contents).map_err(|_| api::Error::Unavailable)?;
         if text.len() > self.limit.get() {
             return Err(api::Error::Budget);
@@ -94,6 +121,33 @@ impl SiteLanguage {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+    #[test]
+    fn registering_a_tag_survives_restart_and_rejects_stale_or_duplicate_registration() {
+        let root = tempfile::tempdir().unwrap();
+        let limit = NonZeroUsize::new(8192).unwrap();
+        let base = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+        let catalog = || SiteLanguage::load(root.path(), "plant", "", base, limit).unwrap();
+        let signed = api::WordingAcceptance {
+            by: "translator".into(),
+            at_ms: 27,
+        };
+        let stale = catalog();
+        catalog().register("de-CH".into(), signed.clone()).unwrap();
+        assert!(matches!(
+            stale.register("pt-BR".into(), signed.clone()),
+            Err(api::Error::Conflict)
+        ));
+        assert!(matches!(
+            catalog().register("de-CH".into(), signed.clone()),
+            Err(api::Error::Conflict)
+        ));
+        catalog().register("pt-BR".into(), signed).unwrap();
+        assert_eq!(
+            catalog().registered().collect::<Vec<_>>(),
+            ["de-CH", "pt-BR"]
+        );
+    }
+
     #[test]
     fn restart_recovers_the_signed_change_only_for_its_dictionary_and_tag() {
         let root = tempfile::tempdir().unwrap();

@@ -127,6 +127,8 @@ pub struct Dictionary {
     /// Permanent numeric identities declared by the selected packs.
     pub concept_ids: ConceptIds,
     wordings: base_language::Wordings,
+    /// Base language declared by the highest selected layer that supplies one.
+    pub base_language: Option<String>,
     /// Selected wording directories contributing to the captured dictionary.
     pub language_folders: BTreeSet<std::path::PathBuf>,
     /// Representation data from the last selected layer that declares a folder.
@@ -147,6 +149,7 @@ impl Default for Dictionary {
         Self {
             concept_ids: ConceptIds::default(),
             wordings: BTreeMap::new(),
+            base_language: None,
             language_folders: BTreeSet::new(),
             representation_folder: None,
             id: String::new(),
@@ -177,11 +180,20 @@ pub struct WordingCoverage {
 impl Dictionary {
     /// Coverage for each exact tag, without rendering fallbacks or counting synonyms as terms.
     pub fn language_coverage(&self) -> BTreeMap<&str, BTreeMap<ConceptGroup, WordingCoverage>> {
+        self.coverage_with_site_languages(std::iter::empty())
+    }
+
+    /// Include locally registered languages even while they have no accepted words.
+    pub fn coverage_with_site_languages<'a>(
+        &'a self,
+        registered: impl Iterator<Item = &'a str>,
+    ) -> BTreeMap<&'a str, BTreeMap<ConceptGroup, WordingCoverage>> {
         let mut totals = BTreeMap::<ConceptGroup, WordingCoverage>::new();
         for (_, group, _) in self.concept_ids.after(None) {
             totals.entry(group).or_default().total += 1;
         }
-        self.wordings
+        let mut coverage: BTreeMap<_, _> = self
+            .wordings
             .iter()
             .map(|(tag, rows)| {
                 let mut groups = totals.clone();
@@ -195,7 +207,11 @@ impl Dictionary {
                 }
                 (tag.as_str(), groups)
             })
-            .collect()
+            .collect();
+        for tag in registered {
+            coverage.entry(tag).or_insert_with(|| totals.clone());
+        }
+        coverage
     }
 
     /// Base wording of a concept in the selected layers, when one was declared.
@@ -245,6 +261,11 @@ impl Dictionary {
     /// Read the exact tagged wording; an untranslated concept has no row.
     pub fn wording(&self, language: &str, id: NonZeroU32) -> Option<&Wording> {
         self.wordings.get(language)?.get(&id)
+    }
+
+    /// Tags as declared, including installed tables that have no words yet.
+    pub fn language_tags(&self) -> impl Iterator<Item = &str> {
+        self.wordings.keys().map(String::as_str)
     }
 
     /// Reuse regular-file discovery and the shared total byte budget. Empty selects nothing.
@@ -300,6 +321,9 @@ impl Dictionary {
             }
             base_language::apply(directory, pack, &mut remaining, &mut result.wordings)
                 .map_err(|e| format!("{source}: {e}"))?;
+            if let Some(tag) = &pack.base_language {
+                result.base_language = Some(tag.clone());
+            }
             if let Some(folder) = &pack.language_folder {
                 result.language_folders.insert(directory.join(folder));
             }
