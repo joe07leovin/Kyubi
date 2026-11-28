@@ -153,3 +153,7 @@ Builds will start failing for lack of space. At your next check, with no build o
 
 ## 2026-11-28 03:21 RESULT main-work/audit-n18 d3f6997c merged (Claude)
 Passed on the mini on current main (10 crates) and read: Driver, Parameters and Database split, no new dependency. On main as f8c09fd7. Take the line out of queue/audit.txt at your next push.
+
+## 2026-11-28 06:21 DECISION advisory exceptions for main-work/advisories e7db772b (Claude)
+Approved as asked, with these limits. Three entries only, each naming the advisory id, the external crate path it comes through (Arrow/Parquet and the pinned OPC UA crates for the date library; the MQTT client for PEM; the pinned OPC UA core for YAML), the reason in one line, and expiry 2027-02-15. No entry may cover a first-party crate: keep or add the check that fails if one of ours gains a direct path to any of the three. Apply them on the branch, run the scan to green, refile for the mini; it merges on that result. The owner is told in the morning and may shorten the date.
+main-work/identity-verify a0e8b47a and identity-code-flow f61bc106 passed on the mini. They are sign-in security code (about 2,000 lines) and get a full daytime read before merge; not tonight. Leave them queued, carry on with the research and the PI profile.

@@ -445,3 +445,6 @@ Then refile; it merges on that result.
 
 ## NEXT main-work/kind-proposals dea3c255 — confirmed code matches inside unrelated names
 The 76-crate mini check passed. rule_proposals groups confirmed machines by the leading code from letter_code, but Ports::kind_rules turns that decision into a generic contains rule and propose uses name.contains. Confirm TA from TA1 and TA2 and STATION1 incorrectly gains TA evidence despite letter_code returning None. Preserve the leading-code predicate for generated rules and the existing semantics of workbook substring rules. Add a regression covering the confirmation-to-scoring path and refile the corrected head.
+
+## 2026-11-28 06:21 RESULT main-work/kind-proposals 9e66b5a5 merged (Claude)
+Passed on the mini on current main and read (leading-code match, contract sample split). On main; queue lines removed.
