@@ -18,6 +18,9 @@ confidence-threshold = 0.8
 # for these crates only, and Kyubi never changes their files. Dated in .github/checks.toml.
 exceptions = [
     { name = "async-opcua", allow = ["MPL-2.0"] },
+    # 2026-11-28 01:10 coord decision: pinned, unmodified server and standard namespace.
+    { name = "async-opcua-server", allow = ["MPL-2.0"] },
+    { name = "async-opcua-core-namespace", allow = ["MPL-2.0"] },
     { name = "async-opcua-client", allow = ["MPL-2.0"] },
     { name = "async-opcua-core", allow = ["MPL-2.0"] },
     { name = "async-opcua-crypto", allow = ["MPL-2.0"] },

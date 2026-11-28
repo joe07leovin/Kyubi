@@ -1679,12 +1679,13 @@ duckdb = "2.0.0"
 pillow = "12.3.0"
 
 [[exceptions]]
+# 2026-11-28 01:10 coord decision extends this exception to the two named server crates.
 name = "MPL-2.0 for the OPC UA library"
-reason = "async-opcua and its six sub-crates are MPL-2.0. Owner decision 2026-11-15, left to the reviewer: allowed for these crates only, on the condition that Kyubi never edits or patches their files (no fork, no vendored copy with changes). Commercial use is allowed; MPL only obliges publishing changes to its own files. PLC4X (Apache-2.0) stays the fallback for a customer who refuses MPL. Review again by the expiry date."
+reason = "async-opcua and its eight named sub-crates are MPL-2.0. Owner decision 2026-11-15, left to the reviewer: allowed for these crates only, on the condition that Kyubi never edits or patches their files (no fork, no vendored copy with changes). Commercial use is allowed; MPL only obliges publishing changes to its own files. PLC4X (Apache-2.0) stays the fallback for a customer who refuses MPL. Review again by the expiry date."
 added = "2026-11-15"
 expires = "2027-05-15"
 scope = "licence"
-crates = ["async-opcua", "async-opcua-client", "async-opcua-core", "async-opcua-crypto", "async-opcua-macros", "async-opcua-nodes", "async-opcua-types"]
+crates = ["async-opcua", "async-opcua-server", "async-opcua-core-namespace", "async-opcua-client", "async-opcua-core", "async-opcua-crypto", "async-opcua-macros", "async-opcua-nodes", "async-opcua-types"]
 licences = ["MPL-2.0"]
 
 [[exceptions]]
