@@ -650,3 +650,6 @@ The mini completed in 15.0 minutes with exit 1. The first dictionary failure and
 
 ## PUSHED row 6 — main-work/english-labels f05afa6b
 Merged main 59175b43 and pushed the label collision repair. Windows formatting and all-target Clippy passed for kyubi-context and kyubi-role-screen. The mini recheck will exercise the production dictionary loader on the regenerated English pack, including the original failing collector test and the legacy synonym comparison. Holding COMPLETE until the loader check passes.
+
+## STATUS row 6 — production dictionary loader passed at f05afa6b
+The running three-branch mini check includes f05afa6b. The original collector regression (a_childs_suggestion_loses_its_parents_prefix), selected_base_language_supplies_synonyms_and_must_fit_the_dictionary_budget and sample_preserves_every_legacy_term_rule_and_mapping_warning all passed. The train also reported shared_layers_have_no_adapter_knowledge at crates/kyubi-core/tests/adapter_agnostic.rs:109:5, citing PostgreSQL fixtures in front_door_setup_tests.rs, outside this branch's diff. Awaiting the runner's final receipt and any isolated recheck. Row 9's public fold API request is noted.
