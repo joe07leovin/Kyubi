@@ -257,3 +257,94 @@ fn a_week_of_captured_ticks_reproduces_the_database_evidence_after_redelivery() 
         .unwrap();
     assert_eq!(after, stored);
 }
+
+#[test]
+fn previewed_rule_fires_on_a_new_reading_and_its_screen_time_identifies_the_sql_row() {
+    use kyubi_rules_contract::rules::ResultTruth;
+
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let case = examples().remove(0);
+    let file = runtime
+        .block_on(crate::rules_ask::tests::tank_draft(
+            case.sentence,
+            case.id,
+            case.when,
+            case.condition,
+        ))
+        .unwrap();
+    let writing = kyubi_collector::definitions_log::Writing::definitions(&config);
+    let book = crate::book::Kept;
+    raw_log(
+        &config,
+        vec![snapshot(), reading(T0 + 1000, 90), reading(T0 + 2000, 20)],
+    );
+    let (id, version) = book
+        .propose(&writing, "engineer", case.sentence, &file, T0 + 2000)
+        .unwrap();
+    let draft = book.rule(&config, &id).unwrap();
+    assert_eq!(draft.rule.state, api::RuleState::Draft);
+    assert_eq!(draft.would_have_fired.unwrap().at_ms, vec![T0 + 1000]);
+
+    let request = api::RuleChangeRequest {
+        resource: api::RuleResource::Rule,
+        candidate: api::Artifact {
+            id: api::Name::new(id.as_str()).unwrap(),
+            digest: draft.view,
+        },
+        change: api::RuleChange::Send { version },
+    };
+    book.record(&writing, "supervisor", &request, T0 + 3000)
+        .unwrap();
+    let settings = Settings::shipped();
+    let page = settings.reads.page();
+    let mut host = runtime
+        .block_on(Running::open(&config, &owners(), settings))
+        .unwrap();
+    runtime.block_on(host.step(T0 + 4000)).unwrap();
+    let fresh = T0 + 5000;
+    raw_log(&config, vec![reading(fresh, 95)]);
+    runtime.block_on(host.step(fresh)).unwrap();
+    runtime.block_on(host.step(fresh + 1000)).unwrap();
+    let screen = book.rule(&config, &id).unwrap();
+    assert_eq!(screen.rule.state, api::RuleState::Firing);
+    let since = screen.rule.since_ms.unwrap();
+    assert!(since >= fresh);
+    let log = LogId {
+        edge: host.raw.edge.clone(),
+        kind: LogKind::Rules,
+    };
+    let rows = host.rules.rows_since_blocking(None, page).unwrap();
+    let fired = rows
+        .iter()
+        .find(|row| {
+            matches!(
+                row.record().open::<RulesRecord>().transpose().unwrap(),
+                Some(RulesRecord::RuleResult(result)) if result.rule_id.as_str() == id.as_str()
+                    && result.truth == ResultTruth::True && result.event_time == since
+            )
+        })
+        .expect("sealed firing shown on the Rules screen");
+    let key = kyubi_sql_sink::Row::from_envelope(&log, fired).unwrap();
+    let path = dir.path().join("evidence.sqlite");
+    let mut database = Database(rusqlite::Connection::open(&path).unwrap());
+    runtime.block_on(database.prepare()).unwrap();
+    runtime
+        .block_on(kyubi_sql_sink::deliver(&mut database, &log, rows))
+        .unwrap();
+    drop(database);
+    let stored: String = rusqlite::Connection::open(path)
+        .unwrap()
+        .query_row(
+            "SELECT bytes FROM evidence WHERE log=? AND position=?",
+            rusqlite::params![key.log, key.position],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(stored, key.evidence);
+    runtime.block_on(host.close()).unwrap();
+}
