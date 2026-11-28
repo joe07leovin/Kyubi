@@ -4,7 +4,7 @@ use kyubi_adapter_contract::connection_setup::SetupDraft;
 use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
 use kyubi_sql_sink::{
-    Connect, Database, Row, credential, failure,
+    Connect, Driver, Row, credential, failure,
     profile::{HttpPlan, SqlPlan},
 };
 use std::collections::BTreeMap;
@@ -107,7 +107,7 @@ impl HttpDatabase {
     }
 }
 #[async_trait]
-impl Database for HttpDatabase {
+impl Driver for HttpDatabase {
     async fn statement(&mut self, sql: &str) -> Result<(), Error> {
         self.send(sql, None).await
     }
@@ -125,19 +125,6 @@ impl Database for HttpDatabase {
     async fn statement_row(&mut self, sql: &str, row: &Row) -> Result<(), Error> {
         self.send(sql, Some(row)).await
     }
-    async fn prepare(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    async fn begin(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    async fn put(&mut self, _: &Row) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    async fn commit(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    async fn rollback(&mut self) {}
 }
 
 #[cfg(test)]
