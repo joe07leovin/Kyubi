@@ -375,3 +375,6 @@ Mini 03e3b7ad passed all 93 browser tests. Published four Languages and four tra
 
 ## BLOCKED UX cache trim — 0 bytes freed
 The prescribed dry run refused because Cargo is active. The only target in the UX checkout pair belongs to the active shared kyubi-ux-compact checkout. Defer the trim until idle; no rebuild started.
+
+## COMPLETE UX cache trim retry — 0 bytes freed
+The guarded dry run and live trim both succeeded in kyubi-ux-compact. Both reported 756,975,888 bytes before and after, with no files selected for eviction. The earlier Cargo blocker has cleared. The screen pass is waiting for owner feedback.
