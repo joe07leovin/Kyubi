@@ -378,6 +378,8 @@ pub enum LookQuery {
     },
     /// Screen numbers from the engine's settings.
     Screens {},
+    /// Bounded wording review table for one exact language.
+    LanguageTerms(crate::LanguageTermsQuery),
     /// Wording and evidence for one permanent concept in an exact language.
     LanguageTerm {
         /// Language tag, as stored.
@@ -646,6 +648,7 @@ impl LookQuery {
             | Self::Documents { limit, .. }
             | Self::DocumentFile { limit, .. }
             | Self::RegisterMap { limit } => Some(*limit),
+            Self::LanguageTerms(query) => Some(query.limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
             Self::Trend { .. }
@@ -760,6 +763,8 @@ pub enum LookReply {
     OutputContracts(crate::OutputContractsView),
     /// Wording and evidence for one exact language and concept.
     LanguageTerm(crate::LanguageTermView),
+    /// Filtered wording review rows.
+    LanguageTerms(crate::LanguageTermsPage),
     /// Every source's inbound contract.
     SourceContracts(crate::SourceContractsView),
     /// What came in from one source.
@@ -857,6 +862,7 @@ impl LookReply {
                 | (LookQuery::Alarms { .. }, Self::Alarms(_))
                 | (LookQuery::ReadLog { .. }, Self::Log(_))
                 | (LookQuery::Screens {}, Self::Screens(_))
+                | (LookQuery::LanguageTerms(_), Self::LanguageTerms(_))
                 | (LookQuery::LanguageTerm { .. }, Self::LanguageTerm(_))
                 | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
                 | (LookQuery::SourceContracts {}, Self::SourceContracts(_))
@@ -950,6 +956,7 @@ impl LookReply {
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::DocumentFile(v) => v.findings.len().max(v.machines.len()),
+            Self::LanguageTerms(v) => v.items.len(),
             Self::LanguageTerm(v) => v
                 .wording
                 .as_ref()
