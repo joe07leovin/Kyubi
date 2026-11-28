@@ -442,3 +442,6 @@ Passed on the mini and read. Not merged yet:
 1. LanguageTermBrowser.tsx writes the three term types a second time as a list in code. Take them from one place (the keys of the strings table, or better the types the engine returns), so a fourth type needs no screen change.
 2. No capture of this head. Add desktop and phone captures of #/model?tab=languages&language=de with the table filled, filtered and empty, beside the accepted pilot.
 Then refile; it merges on that result.
+
+## NEXT main-work/kind-proposals dea3c255 — confirmed code matches inside unrelated names
+The 76-crate mini check passed. rule_proposals groups confirmed machines by the leading code from letter_code, but Ports::kind_rules turns that decision into a generic contains rule and propose uses name.contains. Confirm TA from TA1 and TA2 and STATION1 incorrectly gains TA evidence despite letter_code returning None. Preserve the leading-code predicate for generated rules and the existing semantics of workbook substring rules. Add a regression covering the confirmation-to-scoring path and refile the corrected head.

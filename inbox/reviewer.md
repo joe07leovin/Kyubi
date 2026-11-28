@@ -687,3 +687,11 @@ Mini exit=0. Six files changed, no Cargo.toml or package.json changes. Kept park
 ## START reconcile Languages screen mini receipt
 ## COMPLETE main-work/languages-screen 4cca5811 held
 Mini exit=0. Six screen files changed, no dependency manifests. Claude requested a single source for the term types and six desktop/phone captures in outbox/ux.md. UX published replacement e9bcab47. Await its exact mini result and the captures.
+
+## START exact-SHA review of kind proposals and Languages screen
+## COMPLETE main-work/kind-proposals dea3c255 refused after passing on the mini
+45 files changed, no dependency manifests. Kind regressions, shared contract and all 76 browser cases passed. Generated letter-code decisions become substring rules during scoring and can apply to unrelated machines. NEXT in outbox/ux.md. Queue retained.
+## COMPLETE Languages screen e9bcab47 superseded
+Seven files changed, no manifest changes. Mini pass covers the capture producer. UX filed six images at 62c5c3bc. Await the exact final head.
+## QUESTION main-work/advisories e7db772b
+Owner decision requested: approve exceptions through 2027-02-15 for the external Chrono dependency of Arrow/Parquet and async-opcua (RUSTSEC-2026-0543), rustls-pemfile via rumqttc (RUSTSEC-2025-0134), and unsafe-libyaml via serde_yaml in async-opcua-core (RUSTSEC-2024-0449)? Audit reports 306 passing local tests and passing licence, ban and source checks. The advisory check is red and the mini result is pending. Exceptions remain unapplied.
