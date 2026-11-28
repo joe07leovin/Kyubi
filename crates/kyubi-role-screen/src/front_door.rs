@@ -3811,10 +3811,10 @@ mod hub;
 #[path = "front_door_syntax.rs"]
 mod syntax;
 pub(crate) use syntax::RuleNames;
-#[path = "front_door_drawing.rs"]
-mod drawing;
 #[path = "front_door_declared.rs"]
 mod declared;
+#[path = "front_door_drawing.rs"]
+mod drawing;
 #[path = "front_door_kinds.rs"]
 mod kinds;
 #[path = "front_door_links.rs"]

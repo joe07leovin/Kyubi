@@ -275,6 +275,7 @@ fn item(id: &str, name: &str) -> Finding {
         frame: None,
         position: None,
         relation: None,
+        name: None,
         kind: "machine".into(),
         subject: name.into(),
         value: "Tank".into(),
