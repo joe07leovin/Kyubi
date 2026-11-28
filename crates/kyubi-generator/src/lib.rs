@@ -351,7 +351,7 @@ impl Pack {
                     .get_mut("process_machines")
                     .and_then(Value::as_array_mut)
                 {
-                    data.reading_format.signals(machines);
+                    data.reading_format.signals(machines)?;
                 }
                 context.insert(
                     "reading_format".into(),

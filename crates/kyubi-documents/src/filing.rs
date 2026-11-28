@@ -178,6 +178,10 @@ pub fn confirmed_item_owners(kept: &Kept) -> std::collections::BTreeMap<String, 
     owners
 }
 
+/// The item positions recorded by a drawing, including legacy text-encoded geometry.
+pub fn positions(drawing: &Kept) -> impl Iterator<Item = &crate::Finding> {
+    drawing.findings.iter().filter(|f| f.kind == "position")
+}
 /// Position findings in the drawing whose own source ID occurs in the paired model.
 pub struct DrawingPositions<'a> {
     /// Matched drawing findings, in source order.
@@ -208,15 +212,11 @@ pub fn drawing_positions<'a>(model: &Kept, drawing: &'a Kept) -> Option<DrawingP
             ambiguous.insert(id);
         }
     }
-    let (resolved, unresolved) = drawing
-        .findings
-        .iter()
-        .filter(|f| f.kind == "position")
-        .partition(|f| {
-            f.item
-                .as_deref()
-                .is_some_and(|id| items.contains(id) && !ambiguous.contains(id))
-        });
+    let (resolved, unresolved) = positions(drawing).partition(|f| {
+        f.item
+            .as_deref()
+            .is_some_and(|id| items.contains(id) && !ambiguous.contains(id))
+    });
     Some(DrawingPositions {
         resolved,
         unresolved,

@@ -158,8 +158,8 @@ mod tests {
             ("area/b".into(), point(68000, 97000)),
         ]);
         let context = json!({"process_machines":[{"id":"area/a"},{"id":"area/b"},{"id":"area/c"}],
-            "relations":[{"from":"area/a","to":"area/b","kind":"feeds"}],
-            "values":{"drawing_span":640,"connections":{"feeds":{"width":"2"}}}});
+            "relations":[{"from":"area/a","to":"area/b","kind":"example_relation"}],
+            "values":{"drawing_span":640,"connections":{"example_relation":{"width":"2"}}}});
         let context = context.as_object().unwrap();
         let grid = Grid {
             column: 226,

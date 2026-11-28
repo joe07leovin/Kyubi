@@ -106,23 +106,27 @@ pub(crate) struct ReadingFormat {
     fill_member: BTreeMap<String, String>,
 }
 
+#[derive(Deserialize)]
+struct SignalDisplayFields<'a> {
+    measure: Option<&'a str>,
+    leaf: &'a str,
+    low: Option<f64>,
+    high: Option<f64>,
+}
+
 impl ReadingFormat {
-    pub(crate) fn signals(&self, machines: &mut [Value]) {
+    pub(crate) fn signals(&self, machines: &mut [Value]) -> Result<(), Error> {
         for machine in machines {
             let kind = machine["kind"].as_str().unwrap_or_default();
             let states = self.states.get(kind);
             let fill = self.fill_member.get(kind);
             if let Some(signals) = machine["signals"].as_array_mut() {
                 for signal in signals {
-                    let meaning = signal["measure"]
-                        .as_str()
-                        .or_else(|| signal["leaf"].as_str())
-                        .unwrap_or_default();
+                    let fields = SignalDisplayFields::deserialize(&*signal)
+                        .map_err(|e| fail!("invalid generated signal: {e}"))?;
+                    let meaning = fields.measure.unwrap_or(fields.leaf);
                     let labels = states.and_then(|members| members.get(meaning));
-                    let ranged = signal["low"]
-                        .as_f64()
-                        .zip(signal["high"].as_f64())
-                        .is_some_and(|(lo, hi)| lo < hi);
+                    let ranged = fields.low.zip(fields.high).is_some_and(|(lo, hi)| lo < hi);
                     let draws_fill = ranged && fill.is_some_and(|member| member == meaning);
                     signal["has_state_words"] = json!(labels.is_some());
                     signal["show_value"] = json!(labels.is_none());
@@ -134,6 +138,7 @@ impl ReadingFormat {
                 }
             }
         }
+        Ok(())
     }
 }
 

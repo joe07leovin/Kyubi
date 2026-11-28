@@ -92,7 +92,7 @@ pub(super) fn project(documents: &Documents, model: &mut Views) {
         }
         points(
             doc,
-            doc.findings.iter().filter(|f| f.kind == "position"),
+            kyubi_documents::filing::positions(doc),
             &bindings,
             &mut result,
         );
