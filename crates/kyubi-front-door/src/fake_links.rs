@@ -49,6 +49,11 @@ fn node(id: &str) -> Result<PlantNode, Error> {
     })
 }
 
+/// A simulated machine's node.
+pub(crate) fn plant_node(id: &str) -> Option<PlantNode> {
+    node(id).ok()
+}
+
 /// The simulated machine of a program's instance name (`FEED_PUMP` is feed-pump), with its
 /// live tags as the screens show them.
 pub(crate) fn plant_machine(instance: &str) -> Option<(PlantNode, Vec<String>)> {

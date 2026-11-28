@@ -94,48 +94,46 @@ pub fn table(value: &str) -> Result<&str, Error> {
     }
     Ok(value)
 }
-/// Small transaction port: implementations must compare replayed evidence exactly.
+/// Transaction port consumed by the shared delivery coordinator.
+/// Implementations compare replayed evidence exactly. Raw SQL drivers implement [`Driver`]
+/// instead; only a reviewed [`profile::Planned`] session supplies these operations.
+///
+/// An incomplete transaction cannot compile (this compiled before the split):
+/// ```compile_fail
+/// use kyubi_sql_sink::Database;
+/// struct Incomplete;
+/// #[async_trait::async_trait]
+/// impl Database for Incomplete {}
+/// ```
+/// Rollback is required too; it cannot silently inherit a no-op:
+/// ```compile_fail
+/// use kyubi_sql_sink::{Database, Row};
+/// use kyubi_sink_process::Error;
+/// struct MissingRollback;
+/// #[async_trait::async_trait]
+/// impl Database for MissingRollback {
+///     async fn prepare(&mut self) -> Result<(), Error> { Ok(()) }
+///     async fn begin(&mut self) -> Result<(), Error> { Ok(()) }
+///     async fn put(&mut self, _: &Row) -> Result<(), Error> { Ok(()) }
+///     async fn commit(&mut self) -> Result<(), Error> { Ok(()) }
+/// }
+/// ```
 #[async_trait]
 pub trait Database: Send {
     /// Prepare row-dependent schema before the batch transaction (DDL may commit implicitly).
     async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
         Ok(())
     }
-    /// Execute a profile-owned statement over this existing session.
-    async fn statement(&mut self, _sql: &str) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
-    /// Read one scalar from a profile-owned query over this existing session.
-    async fn scalar(&mut self, _sql: &str) -> Result<Option<String>, Error> {
-        Err(Error::Protocol)
-    }
-    /// Whether this driver sends values as bound parameters.
-    fn binds(&self) -> bool {
-        false
-    }
-    /// A statement whose values travel as parameters, never inside its text.
-    async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
-        if params.is_empty() {
-            self.statement(sql).await
-        } else {
-            Err(Error::Protocol)
-        }
-    }
-    /// One scalar from a query whose values travel as parameters.
-    async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
-        if params.is_empty() {
-            self.scalar(sql).await
-        } else {
-            Err(Error::Protocol)
-        }
-    }
-    /// A row-bearing statement; HTTP transports can send the row separately.
-    async fn statement_row(&mut self, sql: &str, _row: &Row) -> Result<(), Error> {
-        self.statement(sql).await
-    }
     /// Create the reviewed table if absent, preserving all existing rows.
-    async fn prepare(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
+    async fn prepare(&mut self) -> Result<(), Error>;
+    /// Optional catalog inspection through the reviewed row session; no raw SQL escapes here.
+    async fn describe(
+        &mut self,
+        _only: &[String],
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        Err(Error::Detail(
+            "this output cannot describe its target".into(),
+        ))
     }
     /// What landed in the readings table, newest first, at most `limit`.
     async fn arrived(
@@ -174,22 +172,62 @@ pub trait Database: Send {
         Ok(())
     }
     /// Begin one transaction.
-    async fn begin(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
+    async fn begin(&mut self) -> Result<(), Error>;
     /// Insert or verify an identical existing row, never overwrite conflicting evidence.
-    async fn put(&mut self, _row: &Row) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
+    async fn put(&mut self, row: &Row) -> Result<(), Error>;
     /// Return only after the database confirms commit.
-    async fn commit(&mut self) -> Result<(), Error> {
-        Err(Error::Protocol)
-    }
+    async fn commit(&mut self) -> Result<(), Error>;
     /// Abort failed work; a disconnected session must be discarded by its owner.
-    async fn rollback(&mut self) {}
+    async fn rollback(&mut self);
     /// Whether this error means the far side will never accept the row (profile data).
     fn refused(&self, _error: &Error) -> bool {
         false
+    }
+}
+/// Optional parameter transport. Both operations are required before it can be advertised.
+#[async_trait]
+pub trait Parameters: Send {
+    /// Execute with values carried separately from statement text.
+    async fn execute_bound(&mut self, sql: &str, params: &[Param]) -> Result<(), Error>;
+    /// Query with values carried separately from statement text.
+    async fn query_bound(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error>;
+}
+/// Raw SQL session, independent of row storage and transaction coordination.
+#[async_trait]
+pub trait Driver: Send {
+    /// Execute a profile-owned statement over this existing session.
+    async fn statement(&mut self, sql: &str) -> Result<(), Error>;
+    /// Read one scalar from a profile-owned query over this existing session.
+    async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error>;
+    /// Explicit optional capability; returning a port requires implementing its operations.
+    fn parameters(&mut self) -> Option<&mut dyn Parameters> {
+        None
+    }
+    /// Dispatch bound values only through the declared parameter port.
+    async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
+        if params.is_empty() {
+            self.statement(sql).await
+        } else {
+            self.parameters()
+                .ok_or(Error::Protocol)?
+                .execute_bound(sql, params)
+                .await
+        }
+    }
+    /// Dispatch a scalar query through its declared transport.
+    async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+        if params.is_empty() {
+            self.scalar(sql).await
+        } else {
+            self.parameters()
+                .ok_or(Error::Protocol)?
+                .query_bound(sql, params)
+                .await
+        }
+    }
+    /// A row-bearing statement; HTTP transports can send the row separately.
+    async fn statement_row(&mut self, sql: &str, _row: &Row) -> Result<(), Error> {
+        self.statement(sql).await
     }
 }
 /// A far-side answer with its own code; the driver reports it, profile data classifies it.
@@ -458,16 +496,14 @@ pub fn credential<'a>(
 }
 /// Database transport opening and peer evidence belong to the driver.
 #[async_trait]
-pub trait Connect: Database + Sized + 'static {
+pub trait Connect: Driver + Sized + 'static {
     /// Establish the same transport with profile-owned session/version choices.
     async fn connect_profile(
-        _settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
-        _credentials: &kyubi_credentials::CredentialValues,
-        _plan: &profile::SqlPlan,
-    ) -> Result<(Self, String), Error> {
-        Err(Error::Protocol)
-    }
-    /// Establish authenticated session and return actual peer version evidence.
+        settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+        credentials: &kyubi_credentials::CredentialValues,
+        plan: &profile::SqlPlan,
+    ) -> Result<(Self, String), Error>;
+    /// Open a transport without a profile (not a row transaction).
     async fn connect(
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
         credentials: &kyubi_credentials::CredentialValues,
@@ -537,21 +573,20 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         let plan = self
             .profile
             .clone()
-            .or(self.documents.sql_plan().map_err(failure)?);
-        if let Some(plan) = plan {
-            layout.definitions(&plan.types)?;
-            crate::context_layout::prepare(
-                &layout,
-                settings.values.get("table").ok_or(Error::Protocol)?,
-                &plan,
-            )?;
-            if let Some(field) = plan.http.as_ref().and_then(|h| h.evidence_field.as_ref())
-                && layout.column.iter().any(|c| &c.name == field)
-            {
-                return Err(Error::Detail(
-                    "Layout: column shadows sealed evidence".into(),
-                ));
-            }
+            .or(self.documents.sql_plan().map_err(failure)?)
+            .ok_or_else(|| Error::Detail("SQL destination requires a reviewed SQL plan".into()))?;
+        layout.definitions(&plan.types)?;
+        crate::context_layout::prepare(
+            &layout,
+            settings.values.get("table").ok_or(Error::Protocol)?,
+            &plan,
+        )?;
+        if let Some(field) = plan.http.as_ref().and_then(|h| h.evidence_field.as_ref())
+            && layout.column.iter().any(|c| &c.name == field)
+        {
+            return Err(Error::Detail(
+                "Layout: column shadows sealed evidence".into(),
+            ));
         }
         Ok(())
     }
@@ -568,23 +603,16 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         if self.profile.is_none() {
             self.profile = self.documents.sql_plan().map_err(failure)?;
         }
-        let (database, version) = if let Some(plan) = &self.profile {
-            D::connect_profile(&settings, &credentials, plan)
-                .await
-                .map_err(|error| Error::Detail(format!("Destination connection: {error}")))?
-        } else {
-            D::connect(&settings, &credentials).await?
-        };
-        let version = if let Some(plan) = &self.profile {
-            plan.version(&version)?
-        } else {
-            version
-        };
-        let mut database: Box<dyn Database> = if let Some(plan) = &self.profile {
-            Box::new(profile::Planned::new(database, plan.clone(), &settings)?)
-        } else {
-            Box::new(database)
-        };
+        let plan = self
+            .profile
+            .as_ref()
+            .ok_or_else(|| Error::Detail("SQL destination requires a reviewed SQL plan".into()))?;
+        let (driver, version) = D::connect_profile(&settings, &credentials, plan)
+            .await
+            .map_err(|error| Error::Detail(format!("Destination connection: {error}")))?;
+        let version = plan.version(&version)?;
+        let mut database: Box<dyn Database> =
+            Box::new(profile::Planned::new(driver, plan.clone(), &settings)?);
         let compatibility = self.documents.compatibility().map_err(Error::Detail)?;
         self.peers = compatibility
             .speaks
@@ -612,12 +640,11 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         &mut self,
         only: Vec<String>,
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
-        let plan = self
-            .profile
-            .clone()
-            .ok_or_else(|| Error::Detail("this output cannot describe its target".into()))?;
-        let database = self.database.as_mut().ok_or(Error::Io)?;
-        existing::describe(database.as_mut(), &plan, &only).await
+        self.database
+            .as_mut()
+            .ok_or(Error::Io)?
+            .describe(&only)
+            .await
     }
     async fn arrived(
         &mut self,

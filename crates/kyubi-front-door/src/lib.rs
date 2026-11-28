@@ -29,6 +29,10 @@ mod fake_contracts;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_data;
 #[cfg(any(test, feature = "test-support"))]
+mod fake_kinds;
+#[cfg(any(test, feature = "test-support"))]
+mod fake_language;
+#[cfg(any(test, feature = "test-support"))]
 mod fake_links;
 #[cfg(any(test, feature = "test-support"))]
 mod fake_packages;

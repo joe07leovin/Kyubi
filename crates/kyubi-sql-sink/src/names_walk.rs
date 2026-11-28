@@ -5,7 +5,7 @@
 //! second contract in the same database writes under its suffixed names beside the first;
 //! hostile or reserved names are refused before anything runs. EXAMPLE data only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stderr)]
-use crate::{Connect, Database, Documents, deliver_named, profile::Planned};
+use crate::{Connect, Database, Documents, Driver, deliver_named, profile::Planned};
 use kyubi_adapter_contract::{adapter_sink::MappedLine, connection_setup::SetupDraft};
 use kyubi_credentials::CredentialValues;
 
@@ -31,7 +31,7 @@ pub fn tables(prefix: &str, suffix: &str) -> Vec<MappedLine> {
     out
 }
 
-async fn count<D: Database + ?Sized>(db: &mut D, table: &str, filter: &str) -> u64 {
+async fn count<D: Driver + ?Sized>(db: &mut D, table: &str, filter: &str) -> u64 {
     db.scalar(&format!("SELECT COUNT(*) FROM {table}{filter}"))
         .await
         .unwrap()
@@ -41,7 +41,7 @@ async fn count<D: Database + ?Sized>(db: &mut D, table: &str, filter: &str) -> u
         .unwrap()
 }
 
-async fn listed<D: Database + ?Sized>(db: &mut D, plan: &crate::profile::SqlPlan) -> Vec<String> {
+async fn listed<D: Driver + ?Sized>(db: &mut D, plan: &crate::profile::SqlPlan) -> Vec<String> {
     let text = db
         .query(plan.catalog_tables.as_deref().unwrap(), &[])
         .await

@@ -272,6 +272,12 @@
       "machine": "Press 1"
     },
     {
+      "edit": "set_kind",
+      "evidence": "drawing",
+      "kind": "pump",
+      "machine": "n1"
+    },
+    {
       "edit": "reject",
       "reason": "not on this machine",
       "tag": {
@@ -482,6 +488,39 @@
       "records": 0
     }
   ],
+  "kind_decline": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "kinds.decline.n1"
+    },
+    "resource": "model"
+  },
+  "kind_rule_confirm": {
+    "candidate": {
+      "digest": "abababababababababababababababababababababababababababababababab",
+      "id": "kinds.rule.confirm.TAC"
+    },
+    "resource": "model"
+  },
+  "language_packs": {
+    "packs": [
+      {
+        "coverage": [
+          {
+            "accepted": 0,
+            "group": "equipment_class",
+            "proposed": 2,
+            "total": 3
+          }
+        ],
+        "language": "de",
+        "outputs": []
+      }
+    ]
+  },
+  "language_packs_query": {
+    "operation": "language_packs"
+  },
   "language_term": {
     "id": 20,
     "language": "de",
@@ -506,6 +545,46 @@
     "id": 20,
     "language": "de",
     "operation": "language_term"
+  },
+  "language_terms": {
+    "items": [
+      {
+        "acceptance": null,
+        "accepted": null,
+        "base_label": "centrifugal-pump",
+        "candidates": [
+          {
+            "base": false,
+            "group": "equipment_class",
+            "label": "Kreiselpumpe",
+            "provenance": [
+              {
+                "licence": "CC0-1.0",
+                "source": "Wikidata",
+                "source_id": "Q627111",
+                "version": "2545005845"
+              }
+            ],
+            "synonyms": [
+              "Zentrifugalpumpe"
+            ]
+          }
+        ],
+        "confidence": "sure",
+        "group": "equipment_class",
+        "id": 20
+      }
+    ],
+    "next": null
+  },
+  "language_terms_query": {
+    "after": null,
+    "group": "equipment_class",
+    "language": "de",
+    "limit": 1,
+    "operation": "language_terms",
+    "search": "zentrifugalpumpe",
+    "state": "to_review"
   },
   "learning": {
     "packs": [
@@ -744,6 +823,77 @@
     "relation": "feeds",
     "to": "n5",
     "why": "the line was cut"
+  },
+  "machine_kind_proposals": {
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "items": [
+      {
+        "best": {
+          "kind": "pump",
+          "percent": 92,
+          "reasons": [
+            "LINE-A-program.xml types it PumpCtrl (PUMPS, line 7)",
+            "it has flow and pressure"
+          ]
+        },
+        "machine": {
+          "children": 0,
+          "class": "tank",
+          "id": "n1",
+          "label": "P-101",
+          "level": "equipment",
+          "measures": 3
+        },
+        "now": "tank",
+        "overruled": [
+          "site rule \"P is a tank here\" (confirmed on this site)"
+        ],
+        "runner_up": {
+          "kind": "tank",
+          "percent": 31,
+          "reasons": [
+            "it has no level a tank must have"
+          ]
+        },
+        "won_by": "documents",
+        "would_decide": null
+      },
+      {
+        "best": null,
+        "machine": {
+          "children": 0,
+          "class": null,
+          "id": "n7",
+          "label": "M-8",
+          "level": "equipment",
+          "measures": 1
+        },
+        "now": null,
+        "overruled": [],
+        "runner_up": {
+          "kind": "drive",
+          "percent": 26,
+          "reasons": [
+            "it has frequency"
+          ]
+        },
+        "won_by": null,
+        "would_decide": "drive or agitator: a speed signal would decide it"
+      }
+    ],
+    "rules": [
+      {
+        "contains": "TAC",
+        "from": [
+          "TAC1",
+          "TAC2"
+        ],
+        "kind": "drive"
+      }
+    ],
+    "total": 1,
+    "undecided": 1,
+    "view": "abababababababababababababababababababababababababababababababab"
   },
   "machines": {
     "page": {
@@ -1166,6 +1316,10 @@
       "version": "abababababababababababababababababababababababababababababababab"
     },
     {
+      "limit": 1,
+      "operation": "machine_kind_proposals"
+    },
+    {
       "operation": "sources"
     },
     {
@@ -1322,7 +1476,8 @@
     "rule_test_invalid",
     "rule_names_unknown",
     "span_invalid",
-    "no_data_keys"
+    "no_data_keys",
+    "kind_unknown"
   ],
   "refusal": {
     "code": "required_level_empty",

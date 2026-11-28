@@ -41,6 +41,8 @@ const andList = (items: readonly string[]) => (items.length <= 1 ? items.join(''
 const DOCUMENT_KINDS: Readonly<Record<string, string>> = { dexpi: 'DEXPI', datasheet: 'Datasheet', logbook: 'Logbook', pid: 'P&ID', plc: 'PLC program' };
 const FINDING_KINDS: Readonly<Record<string, string>> = { machine: 'machine', instrument: 'instrument', connection: 'connects to', on: 'sits on', type: 'type', range: 'range', alarm: 'alarm', unit: 'unit', event: 'event', tag: 'tag', meaning: 'means', constant: 'constant', limit: 'limit', relationship: 'depends on' };
 const DOCUMENT_READERS: Readonly<Record<string, string>> = { dexpi: 'stated by the DEXPI model', rules: 'read from the text', ask: 'read by Ask, quote checked on the page', logbook: 'a dated logbook line', pid: 'a label on the drawing', annotation: 'a note a person added to the page' };
+/** Which evidence decided a proposed kind, by the engine's code. */
+const KIND_WON_BY: Readonly<Record<string, string>> = { documents: 'a document decides it', site_rules: 'a site rule decides it', measures: 'its signals decide it', names: 'its names decide it' };
 const SURE_WORDS: Readonly<Record<string, string>> = { high: 'high', medium: 'medium', low: 'low' };
 
 /** Why a relationship was not proposed, by the engine's refusal word. */
@@ -347,7 +349,12 @@ export const en = {
       machines: (n: number) => `Machines this file describes · ${count(n)}`,
       machinesMore: (n: number) => `${plural(n, 'machine', 'machines')} more not shown`,
       noMachines: 'The program declares no machine: no function block of a machine kind.',
-      columns: { machine: 'Machine', type: 'Type in the file', sits: 'Sits in', tags: 'Explains live tags' },
+      columns: { machine: 'Machine', type: 'Type in the file', sits: 'Sits in', tags: 'Explains live tags', kind: 'Kind' },
+      kindProposed: (kind: string, percent: number) => `${kind} proposed, ${count(percent)}% sure`,
+      kindIs: (kind: string) => `${kind}, confirmed`,
+      noKind: 'no kind yet',
+      kindNotInPlant: 'once it is in the plant',
+      decideKind: 'Decide', decideKindOf: (machine: string) => `Decide the kind of ${machine} in Decisions`,
       inPlant: 'a machine in the plant',
       notInPlant: 'not in the plant yet',
       ofTags: (explained: number, total: number) => `${count(explained)} of its ${plural(total, 'tag', 'tags')}`,
@@ -551,7 +558,7 @@ export const en = {
   decisions: {
     writeWaiting: 'Writes waiting for approval', reviewWrite: 'Review write',
     proposedTag: 'Tag awaiting kind review', observedField: 'Vocabulary field',
-    filters: 'What to decide', all: 'All', kinds: { names: 'Names', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
+    filters: 'What to decide', all: 'All', kinds: { names: 'Names', kinds: 'Kinds', rules: 'Rules', relationships: 'Relationships', ontology: 'Ontology', writes: 'Writes', learning: 'Learning' },
     columns: { what: 'What', proposes: 'Kyubi proposes', sure: 'Sure', action: 'Your answer' },
     names: 'Names', noMachine: 'No machine yet', notSure: 'not sure',
     /** What a person can do when the naming pattern does not place a part of the name. */
@@ -576,6 +583,25 @@ export const en = {
     checked: 'How these were checked', choose: 'Choose one',
     changeTitle: (tag: string) => `Change ${tag}?`, rulesWaiting: (n: number) => `${plural(n, 'rule change', 'rule changes')} waiting for approval`,
     openRule: 'Open', ruleKind: 'Rules', empty: 'Nothing waits for a decision.',
+    kindKind: 'Kinds',
+    kindsWaiting: (n: number) => `${plural(n, 'machine kind waits', 'machine kinds wait')} for a person`,
+    proposes: (kind: string, percent: number) => `Kyubi proposes ${kind}, ${count(percent)}% sure`,
+    kindNow: (kind: string) => `now ${kind}`,
+    wonBy: KIND_WON_BY,
+    against: (what: readonly string[]) => `Goes against: ${what.join('; ')}`,
+    next: (kind: string, percent: number) => `next: ${kind}, ${count(percent)}%`,
+    undecided: 'Not decided yet',
+    setKind: (kind: string) => `Set ${kind}`, setKindOf: (machine: string, kind: string) => `Set ${machine} to ${kind}`,
+    declineKindOf: (machine: string, kind: string) => `Decline ${kind} for ${machine}`,
+    kindTitle: (machine: string, kind: string) => `Set ${machine} to ${kind}?`,
+    kindBody: 'Every signal of the machine gets this kind, confirmed and recorded with how it was checked; every output gets it (a SQL output keeps a view per kind).',
+    kindDeclined: 'Declined. Kyubi proposes it again only when new evidence comes.',
+    rulesWaitingKinds: (n: number) => `${plural(n, 'site rule', 'site rules')} from confirmed kinds`,
+    kindRule: (code: string, kind: string) => `Names starting ${code} are ${kind} here`,
+    kindRuleFrom: (from: readonly string[]) => `From the kinds confirmed for ${from.join(', ')}; the naming standard reads it otherwise. Once confirmed, it counts as evidence, with who confirmed it and when.`,
+    confirmRuleOf: (code: string, kind: string) => `Confirm: names starting ${code} are ${kind} here`,
+    declineRuleOf: (code: string, kind: string) => `Decline: names starting ${code} are ${kind} here`,
+    ruleDone: 'Recorded with your name and the time.',
   },
   setup: {
     savedRevision: 'Saved draft revision', activeRevision: 'Active collection revision',
@@ -998,6 +1024,10 @@ export const en = {
   },
   languages: { title: 'Languages', coverage: (filled: number, total: number) => `${String(filled)} of ${String(total)}`, acceptedTerms: 'Accepted terms',
     termId: (kind: string, id: number) => `${kind} · ${String(id)}`,
+    noPacks: 'No language packs are installed.', missingPack: (tag: string) => `No installed pack for ${tag}.`,
+    searchTerms: 'Search terms', typeFilter: 'Term type', allTypes: 'All types', emptyTerms: 'No matching terms.',
+    states: { to_review: 'To review', accepted: 'Accepted', all: 'All' },
+    types: { equipment_class: 'Kind', signal_property: 'Meaning', unit: 'Unit' },
     synonyms: 'Synonyms', missingWording: (language: string) => `No wording in ${language} for this term.`,
     terms: 'Language terms', groups: { sure: 'Sure', likely: 'Likely', unknown: 'Unknown', accepted: 'Accepted', refused: 'Refused' },
     columns: { term: 'Term', wording: 'Wording', evidence: 'Evidence', actions: 'Actions' },
@@ -1042,6 +1072,9 @@ export const en = {
       refers: (column: string, entity: string) => `${column} → ${entity}`,
       broader: 'Broader classes', evidencedKinds: 'Kinds matched by site tags',
       databaseHelp: 'Written by any SQL output using the model layout; history kept as that output chooses.',
+      kindViews: (output: string, views: readonly string[]) => `${output} keeps a view per kind: ${views.join(', ')}`,
+      inKindView: (machine: string, view: string) => `${machine} is in ${view}`,
+      noKindView: (machine: string) => `${machine} has no kind yet, so it is in no kind view.`,
     },
     context: 'Context',
     measures: 'Measures',

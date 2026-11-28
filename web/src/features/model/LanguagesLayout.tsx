@@ -26,7 +26,7 @@ export function LanguagesLayout({ packs, selectedTag, onSelect, detail }: Props)
         <button type="button" className="language-pack" key={tag}
           aria-pressed={tag === selectedTag} onClick={() => { onSelect(tag); }}>
           <strong>{tag}</strong><span className="language-coverage">{t.coverage(filled, total)}</span>
-          <small>{use}</small>
+          {use !== '' && <small>{use}</small>}
           {total > 0 && <meter min={0} max={total} value={filled} aria-label={t.acceptedTerms} />}
         </button>
       ))}</div>

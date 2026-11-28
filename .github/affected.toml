@@ -298,7 +298,7 @@ reason = "Grammar packs and naming profiles feed the syntax engine and configure
 crates = ["kyubi-syntax", "kyubi-front-door", "kyubi-role-screen"]
 
 [[inputs]]
-paths = ["testdata/language-term.json"]
+paths = ["testdata/language-term.json", "testdata/language-table.json"]
 reason = "Wording evidence fixture shared by the engine wire contract and the simulated plant."
 crates = ["kyubi-engine-api", "kyubi-front-door"]
 

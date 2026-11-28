@@ -56,6 +56,8 @@ impl Serialize for Look<'_> {
             LookReply::Lag(value) => value.serialize(s),
             LookReply::Log(value) => value.serialize(s),
             LookReply::Screens(value) => value.serialize(s),
+            LookReply::LanguagePacks(value) => value.serialize(s),
+            LookReply::LanguageTerms(value) => value.serialize(s),
             LookReply::LanguageTerm(value) => value.serialize(s),
             LookReply::OutputContracts(value) => value.serialize(s),
             LookReply::SourceContracts(value) => value.serialize(s),
@@ -99,6 +101,7 @@ impl Serialize for Look<'_> {
             LookReply::Writes(value) => value.serialize(s),
             LookReply::Documents(value) => value.serialize(s),
             LookReply::DocumentFile(value) => value.serialize(s),
+            LookReply::MachineKindProposals(value) => value.serialize(s),
             LookReply::Alarms(value) => {
                 let mut m = s.serialize_map(Some(2))?;
                 m.serialize_entry("items", &Alarms(&value.items))?;

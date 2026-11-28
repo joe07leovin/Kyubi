@@ -16,3 +16,12 @@ The four pilot thumbnails show the warm-white ground and toolbar polish. Mini pr
 **Regional lookup requirement.** Store accepted wording by numeric concept ID and full language tag. Resolve the exact tag, then its base language, then the site default. For example, use pt-PT → pt → en when English is the default. The mock shows *Caudal* for Portugal and *Vazão* for Brazil. Sibling regional packs keep their own wording.
 
 Open a thumbnail for the full-page mini capture. The HTML versions support interaction; refreshing restores their sample data. The notes page includes the source and output language examples.
+
+## Working table and accepted pilot
+
+The working German table reads from the disposable engine at `#/model?tab=languages&language=de`. The filtered view searches for *Zentrifugalpumpe*. The empty view shows a search with no matches. Mini revision `e9bcab47` passed all three states at both viewport sizes.
+
+| View | Accepted pilot | Filled | Filtered | Empty |
+|---|---|---|---|---|
+| Desktop | [![Desktop accepted pilot](model-languages-pilot.review-1366x768-light.png)](model-languages-pilot.review-1366x768-light.png) | [![Desktop filled table](model-languages.built-filled-1366x768-light.png)](model-languages.built-filled-1366x768-light.png) | [![Desktop filtered table](model-languages.built-filtered-1366x768-light.png)](model-languages.built-filtered-1366x768-light.png) | [![Desktop empty table](model-languages.built-empty-1366x768-light.png)](model-languages.built-empty-1366x768-light.png) |
+| Phone | [![Phone accepted pilot](model-languages-pilot.review-390x844-light.png)](model-languages-pilot.review-390x844-light.png) | [![Phone filled table](model-languages.built-filled-390x844-light.png)](model-languages.built-filled-390x844-light.png) | [![Phone filtered table](model-languages.built-filtered-390x844-light.png)](model-languages.built-filtered-390x844-light.png) | [![Phone empty table](model-languages.built-empty-390x844-light.png)](model-languages.built-empty-390x844-light.png) |
