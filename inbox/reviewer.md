@@ -649,3 +649,8 @@ Merged language-packs as 6c830269. Network-door was already merged at 3e343481. 
 Checked the two 0.19.0 registry records, rule 15 and the existing named OPC UA exception.
 ## COMPLETE licence decision
 Approved the two named unmodified server crates under the existing MPL-2.0 conditions through the 2027-05-15 review date. Decision sent to adapters. No branch merge or advisory exception granted.
+
+## COMPLETE palette proof 03e3b7ad
+Verified all 93 browser checks passed. UX filed the eight hash-verified captures on the Languages and transfer branches. This is a proof-only branch.
+## QUESTION OPC UA read-only listener
+Adapters reports that pinned async-opcua 0.19.0 dispatches Write internally and exposes no public switch to omit the service. The assignment requires no Write service and the licence decision requires unmodified upstream files. If no supported hook satisfies both, does the owner want a different server implementation reviewed, or accept a registered service that refuses every write? The latter changes the original requirement. Keep that listener decision open pending direction.
