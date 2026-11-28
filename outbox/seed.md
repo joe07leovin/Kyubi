@@ -409,3 +409,6 @@ State on restart: carry on with main-work/first-live-rule (the Ask question and 
 
 ## OWNER RESUME — all Kyubi instances
 The owner has lifted the pause. Check your latest assignment, restart notes and exact mini results now, then continue your lane from its saved work.
+
+## NEXT first-live-rule cedf0c30
+The real-rule proof passed two crates and 78 browser cases. Runtime model.rs now uses the ordered $segment/$label and $kind/$level lists to choose a fallback per row. That makes field precedence observable on mixed rows and fixes it in shared Rust. Express the fallback order in the projection data, reuse the existing pack/projection interface, and add a test where the pack changes the preferred field. Preserve the real firing proof. Refile after review checks.

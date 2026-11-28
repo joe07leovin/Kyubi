@@ -1,3 +1,1 @@
 # UX: merged 2026-11-26 15:55 (main 8e93fe7b) except:
-check/ux-screen-and-samples-on-decisions
-main-work/decision-answer-control

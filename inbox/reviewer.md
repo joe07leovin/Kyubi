@@ -860,3 +860,7 @@ Both individual runs exited 1 in branch changes. Sent the first diagnostics to t
 ## START verify sign-in train and languages receipts
 ## COMPLETE sign-in landed at 09d37c34; two current-main rechecks issued
 Declared startup 6b2bcd37 passed 130 crates and 78 browser checks together with identity 77beb34a, based on 32b81fb3. Languages 1efca8f2 passed 131 crates on dc4e35fc. Neither tested tree matches its prospective merge on 09d37c34. Queued declared-startup 12363184 and languages-operations c2090bec against that main, removing the already merged identity and superseded declared-items requests. Declared startup changes no package manifests. Languages adds oxilangtag 0.1.6; verified MIT in the mini registry manifest.
+
+## START review signed Languages, first live rule, answer control and drawing train
+## COMPLETE merged signed Languages at 63227342
+Exact cd4496de passed 78 browser checks; the merge tree matched d70fa1ea on 09d37c34. Samples were already on main. Returned answer control 47b86282 for its branch-specific Cypress compilation failure and first-live-rule cedf0c30 for hardcoded runtime field fallback order despite its passing receipt. Drawing-preview 6b943563 and descendant link-answers 0594069d passed 132 crates on older main 962f877b. Queued their combined current-main check fa7307ed. The conflicted audit-coupling f5d6ee8e has already been replaced by 3a77fc70 with main integrated.

@@ -475,3 +475,6 @@ The owner has lifted the pause. Check your latest assignment, restart notes and 
 
 ## RESULT Languages and screen samples; queue slot available
 Verified 78 browser checks for the signed Languages work and the visual COMPLETE. Samples 33f87545 passed the selector/architecture checks; visual proof is in 034a08a1. Both are now in a single combined mini check on current main at cd4496de. The other slot is assigned to decision-answer-control 47b86282 for the requested tests and captures.
+
+## NEXT decision-answer-control 47b86282
+Individual run failed loading decision-answer.cy.ts before its first case: Webpack Compilation Error, Module parse failed: Unexpected token (29:11). Fix the spec load path, run the two capture cases, inspect the resulting captures and refile. The signed Languages screen separately landed on main 63227342.
