@@ -698,7 +698,11 @@ export type ChainCheck = { readonly state: 'empty' } | { readonly state: 'holds'
 export interface KeptKind { readonly kind: string; readonly records: number }
 export interface KeptView { readonly records: number; readonly kinds: readonly KeptKind[]; readonly head: { readonly id: number; readonly hash: string } | null; readonly check: ChainCheck }
 
-export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[]; readonly sources: readonly string[]; readonly last: ReadingView | null }
+/** How a machine is known, as the engine's code: a source declared it and tags are mapped to
+ * it; a source declared it and nothing measures it; tags are mapped to it and no source
+ * declared it. The words shown for each are in the strings file. */
+export type Presence = 'measured' | 'declared_only' | 'undeclared';
+export interface MachineView { readonly node: PlantNode; readonly place: string; readonly schema: string; readonly kind: string | null; readonly requirements: readonly string[]; readonly sources: readonly string[]; readonly last: ReadingView | null; readonly presence: Presence }
 export interface MachinesView { readonly view: string; readonly total: number; readonly places: number; readonly page: Page<MachineView> }
 
 // ---- Rules (v27 rules.html), served by the front door from the rules role's rule book;

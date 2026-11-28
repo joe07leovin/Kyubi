@@ -71,6 +71,25 @@ pub struct Settings {
     /// The longest wait between tries, ms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seal_retry_max_ms: Option<std::num::NonZeroU64>,
+    /// Declared items: their limits and where one sits when its source gives no place. A
+    /// site's copy written before this table takes the shipped one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared: Option<Declared>,
+}
+
+/// The bounds and the default place of declared items (`[declared]`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Declared {
+    /// Most open declarations held; an item beyond it is refused and counted.
+    pub items: usize,
+    /// Closed declarations the read side keeps to show (the log keeps every one).
+    pub closed: usize,
+    /// Longest item name or source identifier, in bytes; a longer one is refused, never cut.
+    pub name_bytes: usize,
+    /// The name of the group an item sits in when its source gives no place; `{document}` is
+    /// the document's name.
+    pub group: String,
 }
 
 impl Settings {
@@ -82,6 +101,9 @@ impl Settings {
         let shipped = Self::parse(include_str!("../../../config/documents.toml"))?;
         if shipped.seal_retry_first_ms.is_none() || shipped.seal_retry_max_ms.is_none() {
             return Err("the shipped settings name the seal retry waits".into());
+        }
+        if shipped.declared.is_none() {
+            return Err("the shipped settings name the declared items' bounds".into());
         }
         Ok(shipped)
     }
@@ -130,6 +152,19 @@ impl Settings {
         ))
     }
 
+    /// The declared items' bounds and default place: this copy's, else the shipped ones.
+    ///
+    /// # Errors
+    /// The shipped settings are not valid (a build fault).
+    pub fn declared(&self) -> Result<Declared, String> {
+        match &self.declared {
+            Some(own) => Ok(own.clone()),
+            None => Self::shipped()?
+                .declared
+                .ok_or_else(|| "the shipped settings name the declared items' bounds".into()),
+        }
+    }
+
     /// Settings from a file's text.
     ///
     /// # Errors
@@ -148,6 +183,11 @@ impl Settings {
         }
         if settings.dims == 0 || settings.passage_chars == 0 {
             return Err("dims and passage_chars must be above zero".into());
+        }
+        if let Some(declared) = &settings.declared
+            && (declared.name_bytes == 0 || declared.group.trim().is_empty())
+        {
+            return Err("declared: name_bytes is above zero and group is not empty".into());
         }
         if crate::index::embedder(&settings).is_none() {
             return Err(format!("embedding: no model named {}", settings.embedding));

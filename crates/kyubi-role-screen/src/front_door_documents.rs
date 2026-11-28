@@ -330,8 +330,20 @@ struct Wait {
     next: std::time::Instant,
 }
 
-/// A record to seal, and where to say whether it was.
-type Seal = (DocumentRecord, mpsc::SyncSender<bool>);
+/// What the confirmed documents say exists, read at one count of changes.
+#[derive(Debug, Default)]
+pub(crate) struct Said {
+    /// The count of changes it was read at.
+    pub(crate) changes: u64,
+    /// The open declarations.
+    pub(crate) declared: Vec<kyubi_documents::declared::Declaration>,
+    /// Items matched to a machine of the plant: the item's identity and the machine as its
+    /// link names it.
+    pub(crate) matched: Vec<(String, String)>,
+}
+
+/// Records to seal in one append, and where to say whether they were.
+type Seal = (Vec<DocumentRecord>, mpsc::SyncSender<bool>);
 
 /// The owner-captured queue is also the path used by document decisions.
 fn seal_channel(settings: &Settings) -> (mpsc::SyncSender<Seal>, mpsc::Receiver<Seal>) {
@@ -577,27 +589,26 @@ impl DocumentSide {
                         }
                         drop(side);
                         match seals.recv_timeout(refresh) {
-                            Ok((record, done)) => {
+                            Ok((records, done)) => {
                                 let sealed = match rebuild.writer(&mut wal).await {
-                                    Some(writer) => {
-                                        match seal_all(writer, std::slice::from_ref(&record)).await
-                                        {
-                                            Ok(()) => true,
-                                            Err(why) => {
-                                                tracing::warn!(
-                                                    "a document record could not be sealed: {why}"
-                                                );
-                                                false
-                                            }
+                                    Some(writer) => match seal_all(writer, &records).await {
+                                        Ok(()) => true,
+                                        Err(why) => {
+                                            tracing::warn!(
+                                                "a document record could not be sealed: {why}"
+                                            );
+                                            false
                                         }
-                                    }
+                                    },
                                     None => false,
                                 };
                                 if sealed
                                     && let Some(side) = worker.upgrade()
                                     && let Ok(mut shared) = side.shared.write()
                                 {
-                                    shared.documents.take(record);
+                                    for record in records {
+                                        shared.documents.take(record);
+                                    }
                                 }
                                 let _ = done.send(sealed);
                             }
@@ -1194,15 +1205,73 @@ impl DocumentSide {
                     at_ms,
                 });
         for record in std::iter::once(record).chain(links) {
-            let (done, sealed) = mpsc::sync_channel(1);
-            self.seal
-                .as_ref()
-                .ok_or(api::Error::TryLater)?
-                .try_send((record, done))
-                .map_err(|_| api::Error::TryLater)?;
-            if !sealed.recv().unwrap_or(false) {
-                return Err(api::Error::AuditUnavailable);
-            }
+            self.sealed(vec![record])?;
+        }
+        Ok(())
+    }
+
+    /// Seal `records` in one append through the engine's queue and wait until they are in
+    /// the log and in the read side.
+    fn sealed(&self, records: Vec<DocumentRecord>) -> Result<(), api::Error> {
+        let (done, sealed) = mpsc::sync_channel(1);
+        self.seal
+            .as_ref()
+            .ok_or(api::Error::TryLater)?
+            .try_send((records, done))
+            .map_err(|_| api::Error::TryLater)?;
+        if !sealed.recv().unwrap_or(false) {
+            return Err(api::Error::AuditUnavailable);
+        }
+        Ok(())
+    }
+
+    /// How many times what the documents say exists changed (cheap: asked before each look).
+    pub(crate) fn declared_changes(&self) -> Result<u64, api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        Ok(shared.documents.declared_changes())
+    }
+
+    /// What the confirmed documents say exists, read at one count of changes.
+    pub(crate) fn said(&self) -> Result<Said, api::Error> {
+        let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+        Ok(Said {
+            changes: shared.documents.declared_changes(),
+            declared: shared.documents.declared().cloned().collect(),
+            matched: shared.documents.matched(),
+        })
+    }
+
+    /// Bring the declared items in line with the confirmed documents and seal what that
+    /// takes, in appends within the log's limits. What is refused is said once, with the
+    /// first reason; a name is logged escaped, never as written.
+    pub(crate) fn declare(
+        &self,
+        placing: &dyn kyubi_documents::declared::Placing,
+        by: &str,
+        at_ms: i64,
+    ) -> Result<(), api::Error> {
+        let limits = self.settings.declared().map_err(|why| {
+            tracing::warn!("the declared items' settings cannot be read: {why}");
+            api::Error::Unavailable
+        })?;
+        let outcome = {
+            let shared = self.shared.read().map_err(|_| api::Error::Unavailable)?;
+            shared.documents.reconcile(&limits, placing, by, at_ms)
+        };
+        if let Some(first) = outcome.refused.first() {
+            tracing::warn!(
+                refused = outcome.refused.len(),
+                item = ?first.item,
+                "items of confirmed documents are not declared: {}",
+                first.why
+            );
+        }
+        let batches = batches(&self.batch, outcome.records).map_err(|why| {
+            tracing::warn!("declarations cannot be sealed: {why}");
+            api::Error::InvalidRequest
+        })?;
+        for batch in batches {
+            self.sealed(batch)?;
         }
         Ok(())
     }
@@ -1341,16 +1410,7 @@ impl DocumentSide {
                 }
             }
         };
-        let (done, sealed) = mpsc::sync_channel(1);
-        self.seal
-            .as_ref()
-            .ok_or(api::Error::TryLater)?
-            .try_send((record, done))
-            .map_err(|_| api::Error::TryLater)?;
-        if !sealed.recv().unwrap_or(false) {
-            return Err(api::Error::AuditUnavailable);
-        }
-        Ok(())
+        self.sealed(vec![record])
     }
 
     /// One kept version as the list shows it, with at most `limit` findings.
@@ -1708,6 +1768,31 @@ fn fits(batch: &BatchPolicy, records: &[DocumentRecord]) -> Result<(), String> {
     Ok(())
 }
 
+/// `records` in order, cut into appends the log takes: at most its records and bytes each.
+fn batches(
+    batch: &BatchPolicy,
+    records: Vec<DocumentRecord>,
+) -> Result<Vec<Vec<DocumentRecord>>, String> {
+    fits(batch, &records)?;
+    let mut out: Vec<Vec<DocumentRecord>> = Vec::new();
+    let mut bytes = 0;
+    for record in records {
+        let sealed = Record::of(&record).map_err(|e| format!("a record is not valid: {e}"))?;
+        let framed = kyubi_wal::framed_len(&sealed);
+        match out.last_mut() {
+            Some(last) if last.len() < batch.max_records && bytes + framed <= batch.max_bytes => {
+                bytes += framed;
+                last.push(record);
+            }
+            _ => {
+                bytes = framed;
+                out.push(vec![record]);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Seal a few records in one append (a person's decision): its reason when it cannot be.
 async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> Result<(), String> {
     let records = records
@@ -1733,13 +1818,13 @@ mod queue_policy_tests {
         let event = |n| {
             let (done, _reply) = mpsc::sync_channel(1);
             (
-                DocumentRecord::DocumentDecision {
+                vec![DocumentRecord::DocumentDecision {
                     version: "11".repeat(32),
                     confirmed: true,
                     by: "fixture".into(),
                     at_ms: n,
                     findings: 0,
-                },
+                }],
                 done,
             )
         };
@@ -1750,8 +1835,11 @@ mod queue_policy_tests {
             Err(mpsc::TrySendError::Full(_))
         ));
         for n in [1, 2] {
-            let (record, _) = receive.recv().unwrap();
-            assert!(matches!(record, DocumentRecord::DocumentDecision { at_ms, .. } if at_ms == n));
+            let (records, _) = receive.recv().unwrap();
+            assert!(matches!(
+                records.as_slice(),
+                [DocumentRecord::DocumentDecision { at_ms, .. }] if *at_ms == n
+            ));
         }
         send.try_send(event(3)).unwrap();
         drop(receive);
@@ -1759,6 +1847,40 @@ mod queue_policy_tests {
             send.try_send(event(4)),
             Err(mpsc::TrySendError::Disconnected(_))
         ));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod batches_tests {
+    use super::*;
+    #[test]
+    fn many_records_are_cut_into_appends_within_the_logs_limits_and_stay_in_order() {
+        let records: Vec<_> = (0..8)
+            .map(|n| DocumentRecord::DocumentDecision {
+                version: "11".repeat(32),
+                confirmed: true,
+                by: "fixture".into(),
+                at_ms: n,
+                findings: 0,
+            })
+            .collect();
+        let one = kyubi_wal::framed_len(&Record::of(&records[0]).unwrap());
+        let policy = |max_records, max_bytes| BatchPolicy {
+            max_records,
+            max_bytes,
+            max_wait: Duration::ZERO,
+        };
+        let sizes = |cut: &[Vec<DocumentRecord>]| cut.iter().map(Vec::len).collect::<Vec<_>>();
+        let by_count = batches(&policy(3, 100 * one), records.clone()).unwrap();
+        assert_eq!(sizes(&by_count), [3, 3, 2]);
+        assert_eq!(by_count.concat(), records);
+        let by_bytes = batches(&policy(100, 2 * one), records.clone()).unwrap();
+        assert_eq!(sizes(&by_bytes), [2, 2, 2, 2]);
+        assert_eq!(by_bytes.concat(), records);
+        // One that the log can never take is refused before anything is sealed.
+        assert!(batches(&policy(100, one - 1), records).is_err());
+        assert!(batches(&policy(3, one), Vec::new()).unwrap().is_empty());
     }
 }
 

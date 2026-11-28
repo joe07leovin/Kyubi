@@ -1217,6 +1217,18 @@ pub struct MeasuresView {
     pub page: Page<MeasureView>,
 }
 
+/// How a machine is known. A code, never a word shown: the screens label it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Presence {
+    /// A source declared it and tags are mapped to it.
+    Measured,
+    /// A source declared it and no tag is mapped to it: known, not measured.
+    DeclaredOnly,
+    /// Tags are mapped to it and no source declared it.
+    Undeclared,
+}
+
 /// A schema-declared owning machine, with dictionary evidence, never a guessed tree level.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1237,6 +1249,8 @@ pub struct MachineView {
     /// Its newest reading among its signals, if any is tracked.
     #[serde(default)]
     pub last: Option<ReadingView>,
+    /// How it is known: declared by a source, measured by tags, or both.
+    pub presence: Presence,
 }
 /// Bounded owner inventory, grouped by its supplied place labels in the UI.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

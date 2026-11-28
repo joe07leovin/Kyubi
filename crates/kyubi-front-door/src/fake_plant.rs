@@ -967,6 +967,7 @@ impl Plant {
                         requirements: vec!["press must have temperature".into()],
                         sources: vec![DEVICE.into()],
                         last: None,
+                        presence: Presence::Undeclared,
                     }]
                 };
                 Ok(LookReply::Machines(MachinesView {
@@ -1228,6 +1229,7 @@ impl Plant {
                             requirements: vec!["press must have temperature".into()],
                             sources: vec![DEVICE.into()],
                             last: None,
+                            presence: Presence::Undeclared,
                         })
                     }),
                     view: Self::view(&state),

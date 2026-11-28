@@ -828,6 +828,87 @@ impl Engine {
         engine.mapping_schema()?;
         Ok(engine)
     }
+    /// One level's segment as the pack writes it: `raw` through the pack's segment rule.
+    fn segment(&self, key: &str, raw: &str) -> Result<String, ContextError> {
+        let rule = self
+            .pack
+            .segment
+            .as_ref()
+            .ok_or_else(|| invalid("segment", "segment rule unavailable"))?;
+        let matcher = self
+            .matcher
+            .as_ref()
+            .ok_or_else(|| invalid("segment", "segment matcher unavailable"))?;
+        let segment = if rule.slug {
+            self.naming
+                .normalize_field(key, raw, rule.max_bytes.get())
+                .ok_or_else(|| invalid(key, "cannot normalize component"))?
+        } else {
+            raw.to_owned()
+        };
+        if segment.len() > rule.max_bytes.get() || !matcher.is_match(&segment) {
+            return Err(invalid(key, "invalid hierarchy component"));
+        }
+        Ok(segment)
+    }
+    /// Where a thing the model holds without a tag sits when nothing says: the path to a
+    /// machine named `item`, written by this pack as a mapping row's would be. A level takes
+    /// the value the site was set up with (its default). A level with none, from the top down
+    /// to the site (the level whose field the pack's card names as the site's), takes what
+    /// `shared` gives it: what the plant's mapped machines agree on. Any other level that
+    /// must be filled takes `group`; one that may be empty stays empty; the machine level (the
+    /// pack's owner) takes `item`.
+    ///
+    /// # Errors
+    /// The pack has no machine level, or its segment rule refuses one of the names.
+    pub fn declared_place(
+        &self,
+        shared: &BTreeMap<String, String>,
+        group: &str,
+        item: &str,
+    ) -> Result<Vec<Level>, ContextError> {
+        let owner = self
+            .pack
+            .owner_level
+            .as_deref()
+            .ok_or_else(|| invalid("owner_level", "the schema names no machine level"))?;
+        let levels = self.pack.levels.as_deref().unwrap_or_default();
+        let field = |level: &'_ LevelRule| level.field.clone().unwrap_or_else(|| level.id.clone());
+        let site = self.pack.card.as_ref().map(|card| card.site_field.as_str());
+        // How many levels from the top belong to the site: up to the one the card names.
+        let kept = levels
+            .iter()
+            .position(|level| Some(field(level).as_str()) == site)
+            .map_or(0, |at| at + 1);
+        let mut path = Vec::new();
+        for (at, level) in levels.iter().enumerate() {
+            let key = field(level);
+            let plain = |value: &&String| !value.trim().is_empty();
+            let given = self.defaults.get(&key).filter(plain).or_else(|| {
+                (at < kept)
+                    .then(|| shared.get(&level.id))
+                    .flatten()
+                    .filter(plain)
+            });
+            let raw = if level.id == owner {
+                item
+            } else if let Some(given) = given {
+                given
+            } else if level.optional {
+                continue;
+            } else {
+                group
+            };
+            path.push(Level {
+                id: level.id.clone(),
+                segment: self.segment(&key, raw)?,
+            });
+            if level.id == owner {
+                return Ok(path);
+            }
+        }
+        Err(invalid("owner_level", "the schema names no machine level"))
+    }
     /// The selected pack's place levels, top first, as its data declares them: each level's
     /// field, the words people use for it, whether a resolved tag needs it, and whether every
     /// tag has its own value (a column) or the site has one value for all (asked in set-up).
@@ -1021,15 +1102,6 @@ impl ContextResolver for Engine {
         let mut values = self.defaults.clone();
         values.extend(fields.clone());
         values.insert("address".into(), address.into());
-        let rule = self
-            .pack
-            .segment
-            .as_ref()
-            .ok_or_else(|| invalid("segment", "segment rule unavailable"))?;
-        let matcher = self
-            .matcher
-            .as_ref()
-            .ok_or_else(|| invalid("segment", "segment matcher unavailable"))?;
         let mut path = Vec::new();
         let mut normalized = BTreeMap::new();
         let mut topic = self
@@ -1052,16 +1124,7 @@ impl ContextResolver for Engine {
                 }
                 continue;
             };
-            let segment = if rule.slug {
-                self.naming
-                    .normalize_field(key, raw, rule.max_bytes.get())
-                    .ok_or_else(|| invalid(key, "cannot normalize component"))?
-            } else {
-                raw.clone()
-            };
-            if segment.len() > rule.max_bytes.get() || !matcher.is_match(&segment) {
-                return Err(invalid(key, "invalid hierarchy component"));
-            }
+            let segment = self.segment(key, raw)?;
             normalized.insert(level.id.clone(), segment.clone());
             path.push(Level {
                 id: level.id.clone(),
