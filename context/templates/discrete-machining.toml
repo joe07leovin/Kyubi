@@ -2,7 +2,7 @@
 # editable in the set-up form. Reviewed by a plant engineer before it ships.
 id = "discrete-machining"
 label = "Discrete machining"
-description = "MTConnect machine tools: spindles, axes, programs and part counts."
+description = "Machine tools, spindles and part counts"
 schema = "isa95"
 naming = "industrial"
 ontology = "ONT-001"

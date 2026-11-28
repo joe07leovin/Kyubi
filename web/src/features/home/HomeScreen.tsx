@@ -46,7 +46,7 @@ export function HomeScreen() {
     const affected = output === undefined ? [...stopped.map((source) => en.r3.affected(source.source, source.cause ?? en.sources.state[source.state])), ...o.outputs.filter((item) => outputNode(item) === 'stopped').map((item) => en.r3.affected(item.id, item.cause ?? r.stopped)), ...held.map((item) => en.r3.affected(item.id, item.cause ?? r.held))] : [en.list([output.id, output.cause ?? r.flowStates[outputNode(output)]])];
     const sites = flow.columns.find((column) => column.id === 'sites')?.nodes.length ?? 0;
     return <>
-      <ScreenHeader title={r.allSites} sub={r.siteSummary(sites, faults, warningCount)} actions={<a className="btn-2" href="#/setup">{en.setup.newSite}</a>} />
+      <ScreenHeader title={r.allSites} sub={r.siteSummary(sites, faults, warningCount)} actions={<a className="btn-2" href="#/setup?start=site">{en.setup.newSite}</a>} />
       {banner}
       <ListDetail variant="overview" list={<>
         <Panel title={h.map} fold={mapFold} actions={<p className="help">{en.r3.pickSite}</p>}><div className="panel-body"><FlowMap columns={flow.columns} links={flow.links} selected={selected || `site:${o.site?.id ?? o.collector}`} onSelect={setSelected}></FlowMap></div></Panel>

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { en } from '../../strings/en';
 import { engineFor } from '../../test/fakeEngine';
 import contract from '../../api/contract.json';
-import { Tags } from './Tags';
+import { Tags } from '../../app/TagReview';
 
 const TAGS = 2_000;
 const PAGE = 100; // config/screens.toml page_items

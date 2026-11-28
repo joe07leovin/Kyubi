@@ -3,7 +3,7 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "DNP3"
 icon = ["M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z"]
-tags = ["Plant", "Poll", "DNP3"]
+tags = ["Plant systems", "Plant", "Poll", "DNP3"]
 # One line for the first run's "Choose what to connect".
 description = "Reads field stations in water, power and energy sites."
 

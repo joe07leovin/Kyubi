@@ -25,7 +25,7 @@ import { en } from '../../strings/en';
 import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
 import { Writes } from './Writes';
-import { Tags } from './Tags';
+import { Tags } from '../../app/TagReview';
 import { useConceptLabels } from '../../app/Concept';
 
 const t = en.site;

@@ -1,5 +1,5 @@
 import contract from '../api/contract.json';
-import { Tags } from '../features/site/Tags';
+import { Tags } from './TagReview';
 import { Words } from './Naming';
 // Every panel that shows engine data, in each state it can be in: loading, empty, refused,
 // no answer, full, and old (stale). One table, so a new panel adds a row, not a new test file.

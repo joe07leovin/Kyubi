@@ -3,7 +3,7 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "SQL Server"
 icon = ["M3 4.5c0-1.1 2.2-2 5-2s5 .9 5 2v7c0 1.1-2.2 2-5 2s-5-.9-5-2z", "M3 4.5c0 1.1 2.2 2 5 2s5-.9 5-2", "M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"]
-tags = ["Output", "SQL", "SQL Server"]
+tags = ["Databases and streams", "Output", "SQL", "SQL Server"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi writes readings into a SQL Server table."
 

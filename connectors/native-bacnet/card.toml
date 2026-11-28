@@ -3,7 +3,7 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "BACnet"
 icon = ["M3 14V3h6v11", "M9 7h4v7", "M5 5h2", "M5 8h2", "M5 11h2", "M1.5 14h13"]
-tags = ["Plant", "Poll", "BACnet"]
+tags = ["Plant systems", "Plant", "Poll", "BACnet"]
 # One line for the first run's "Choose what to connect".
 description = "Reads building and plant controllers on the network."
 

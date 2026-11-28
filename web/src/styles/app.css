@@ -653,7 +653,7 @@ caption { padding: var(--space-2) 0; }
 
 /* Set up a site (v27 setup.html): the step list at the left, one thin rule, the current step at
    the right; Back at the left of its foot and the way on at the right. */
-.setup { display: grid; grid-template-columns: var(--progress-width) minmax(0, 1fr); align-items: stretch; flex: 1; min-height: 0; }
+.setup { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; min-width: 0; }
 .step-list { padding-right: var(--space-4); border-right: var(--rule) solid var(--border-subtle); }
 .step-list ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .step-item { display: grid; grid-template-columns: var(--space-4) minmax(0, 1fr); column-gap: var(--space-2); align-items: center; width: 100%; padding: var(--space-2) 0; border: 0; border-bottom: var(--rule) solid var(--border-subtle); background: transparent; color: inherit; font: inherit; text-align: start; }
@@ -1726,3 +1726,9 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
   .band { grid-template-columns: var(--mark) minmax(0, 1fr) auto; }
   .band .fault-actions { grid-column: 2 / -1; grid-row: 2; flex-wrap: wrap; }
 }
+.setup .step-list { padding: 0; border: 0; }
+.setup .step-list ol { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); }
+.setup .step-item { display: flex; gap: var(--space-1); border: 0; padding: var(--space-1) var(--space-2); }
+.setup .step-list .s { display: none; }
+.setup .step-list [aria-current="step"] { background: var(--bg-selected); }
+.setup .step-page { padding: 0; }

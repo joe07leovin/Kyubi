@@ -15,13 +15,19 @@ import { ConnectionStep } from './ConnectionStep';
 import { NameStep } from './NameStep';
 import { SchemaStep } from './SchemaStep';
 import { SignStep } from './SignStep';
-import { TagsStep } from './TagsStep';
-import { StepPage } from './StepPage';
+import { Tags } from '../../app/TagReview';
+import { StepFoot, StepPage } from './StepPage';
 import { STEPS, chosen, currentStep, firstOpen as openOf, missing, type StepId } from './steps';
 
+import { SiteEntry } from './SiteEntry';
 const t = en.setup;
 
 export function SetupScreen() {
+  const [start] = useUrlState('start');
+  return start === 'site' || start === 'join' ? <SiteEntry join={start === 'join'} /> : <SetupDraftScreen />;
+}
+
+function SetupDraftScreen() {
   const [polled, reload] = usePoll((client, signal) => client.setupDraft(signal), 'setup_draft');
   // The last draft read stays on screen while a read of it is refused or not answered: the
   // steps (and a connection's open panel, with its buttons) are not drawn again from nothing
@@ -100,7 +106,7 @@ function Steps({ view, typed, onType, reload }: {
       case 'schema':
         return <SchemaStep view={view} reload={reload} back={back} onDone={onDone} label={label} />;
       case 'tags':
-        return <TagsStep />;
+        return <><Tags /><StepFoot back={back} label={label} disabled={false} onGo={onDone} /></>;
       case 'sign':
         return <SignStep view={view} reload={reload} back={back} onChange={(s) => { goTo(s); }} />;
       case 'sources':

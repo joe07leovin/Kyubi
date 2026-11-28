@@ -3,7 +3,7 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "InfluxDB"
 icon = ["M2 13.5h12", "M2.5 11l3-4l3 2l3.5-5.5"]
-tags = ["Output", "InfluxDB"]
+tags = ["Databases and streams", "Output", "InfluxDB"]
 # One line for the first run's "Choose what to connect".
 description = "Kyubi writes readings into InfluxDB."
 
