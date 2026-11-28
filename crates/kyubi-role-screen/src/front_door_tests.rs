@@ -167,6 +167,7 @@ fn change(view: api::Digest, edit: api::MappingEdit) -> api::ContextChange {
         },
         edit: Some(edit),
         relationship: None,
+        language: None,
         register: None,
     }
 }
@@ -2236,6 +2237,7 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
             },
             edit: None,
             relationship: None,
+            language: None,
             register: None,
         };
         run(async {
@@ -2648,6 +2650,7 @@ fn one_upload_flow_files_a_document_where_it_belongs_and_takes_over_ask_attachme
         },
         edit: None,
         relationship: None,
+        language: None,
         register: None,
     };
     run(async {
@@ -3805,6 +3808,7 @@ fn link_change(digest: api::Digest, change: api::RelationshipChange) -> api::Con
         },
         edit: None,
         relationship: Some(change),
+        language: None,
         register: None,
     }
 }
@@ -4244,6 +4248,7 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
         },
         edit: None,
         relationship: None,
+        language: None,
         register,
     };
     run(async {
@@ -5823,6 +5828,7 @@ fn decline_kind(door: &Ports, digest: api::Digest, machine: &api::Name) -> Resul
                 },
                 edit: None,
                 relationship: None,
+                language: None,
                 register: None,
             },
         )
@@ -5933,6 +5939,7 @@ fn decide_kind_rule(
                 },
                 edit: None,
                 relationship: None,
+                language: None,
                 register: None,
             },
         )

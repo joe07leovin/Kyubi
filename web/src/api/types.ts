@@ -1034,15 +1034,27 @@ export interface LanguageReviewRow {
   readonly group: NonNullable<LanguageTermView['wording']>['group'];
   readonly base_label: string;
   readonly candidates: readonly NonNullable<LanguageTermView['wording']>[];
+  readonly candidate_digests: readonly string[];
   readonly confidence: 'sure' | 'likely' | 'unknown';
   readonly accepted: LanguageTermView['wording'];
   readonly acceptance: { readonly by: string; readonly at_ms: number } | null;
 }
 
 export interface LanguageTermsPage {
+  readonly revision: string;
   readonly items: readonly LanguageReviewRow[];
   readonly next: number | null;
 }
+
+export interface ReviewedLanguageCandidate {
+  readonly id: number;
+  readonly digest: string;
+}
+
+export type LanguageDecision =
+  | { readonly operation: 'language_accept' | 'language_refuse'; readonly language: string; readonly row: ReviewedLanguageCandidate }
+  | { readonly operation: 'language_accept_group'; readonly language: string; readonly rows: readonly ReviewedLanguageCandidate[] }
+  | { readonly operation: 'language_set_wording'; readonly language: string; readonly id: number; readonly label: string; readonly synonyms: readonly string[] };
 
 export interface LanguageTermView {
   readonly language: string;

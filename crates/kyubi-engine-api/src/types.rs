@@ -1121,6 +1121,9 @@ pub struct ContextChange {
     /// A changed register (`registers.change.<id>`): its name and point as the person set them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub register: Option<RegisterEdit>,
+    /// Wording decision on the selected dictionary revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<crate::LanguageDecision>,
 }
 /// A relation between two machines: proposed by a person (it waits as a decision), then
 /// approved (sealed as a confirmed relation in the context hub, with who) or turned down.
@@ -1186,6 +1189,23 @@ pub enum RegisterDecision {
     },
 }
 impl ContextChange {
+    /// Distinguish a language change from other signed model changes and reject mixed payloads.
+    pub fn language_decision(&self) -> Result<Option<&crate::LanguageDecision>, Error> {
+        let is_dictionary = self.candidate.id.as_str() == "languages";
+        match (&self.language, is_dictionary) {
+            (None, false) => Ok(None),
+            (Some(decision), true)
+                if self.resource == ContextResource::Model
+                    && self.edit.is_none()
+                    && self.register.is_none()
+                    && self.relationship.is_none() =>
+            {
+                Ok(Some(decision))
+            }
+            _ => Err(Error::InvalidRequest),
+        }
+    }
+
     /// A register-map change: a prepared Model candidate named `registers.confirm.<id>`,
     /// `registers.change.<id>`, `registers.decline.<id>` (`<id>` is `<version>.<line>`) or
     /// `registers.keep-pack.<name>`.
@@ -1362,6 +1382,7 @@ mod register_decision_tests {
             },
             edit: None,
             relationship: None,
+            language: None,
             register: None,
         }
     }

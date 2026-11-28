@@ -67,6 +67,8 @@ pub struct LanguageReviewRow {
     pub base_label: String,
     /// Proposed wordings with their own evidence.
     pub candidates: Vec<LanguageWording>,
+    /// Exact review digests in the same order as the displayed candidates.
+    pub candidate_digests: Vec<crate::Digest>,
     /// Confidence across proposals.
     pub confidence: WordingConfidence,
     /// Active wording in the exact requested language, when present.
@@ -79,13 +81,42 @@ pub struct LanguageReviewRow {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LanguageTermsPage {
+    /// Revision used as the candidate digest for a signed wording change.
+    pub revision: crate::Digest,
     /// Rows matching the request.
     pub items: Vec<LanguageReviewRow>,
     /// Exclusive cursor for the next page with the same filters.
     pub next: Option<NonZeroU32>,
 }
 
+impl crate::LanguageTermView {
+    /// Content revision for an ordered snapshot of exact-language wordings.
+    pub fn revision(rows: &[Self]) -> Result<crate::Digest, crate::Error> {
+        use sha2::{Digest as _, Sha256};
+        let bytes = serde_json::to_vec(rows).map_err(|_| crate::Error::Unavailable)?;
+        Ok(crate::Digest(kyubi_core::Hash32::from_bytes(
+            Sha256::digest(bytes).into(),
+        )))
+    }
+}
+
 impl LanguageReviewRow {
+    /// Resolve a decision against the proposals currently visible for this exact tag.
+    pub fn reviewed_wording(
+        &self,
+        language: &str,
+        reviewed: &ReviewedLanguageCandidate,
+    ) -> Result<&LanguageWording, crate::Error> {
+        if self.id == reviewed.id {
+            for candidate in &self.candidates {
+                if candidate.review_candidate(language, self.id)? == *reviewed {
+                    return Ok(candidate);
+                }
+            }
+        }
+        Err(crate::Error::Conflict)
+    }
+
     /// Review state of the shipped wording before any signed site override.
     pub fn from_pack(
         id: NonZeroU32,
@@ -110,6 +141,7 @@ impl LanguageReviewRow {
             group,
             base_label,
             candidates,
+            candidate_digests: Vec::new(),
             confidence,
             accepted,
             acceptance: None,
@@ -121,8 +153,9 @@ impl LanguageTermsPage {
     /// Apply the same filter and continuation behavior in both doors.
     pub fn filtered(
         query: &LanguageTermsQuery,
+        revision: crate::Digest,
         rows: impl Iterator<Item = LanguageReviewRow>,
-    ) -> Self {
+    ) -> Result<Self, crate::Error> {
         let search = query.search.as_deref().unwrap_or("").trim().to_lowercase();
         let matching = rows.filter(|r| {
             query.after.is_none_or(|after| r.id > after)
@@ -140,11 +173,26 @@ impl LanguageTermsPage {
                             .any(|text| text.to_lowercase().contains(&search))
                     }))
         });
-        Self::collect(matching, query.limit)
+        let mut page = Self::collect(matching, query.limit, revision);
+        for row in &mut page.items {
+            row.candidate_digests = row
+                .candidates
+                .iter()
+                .map(|w| {
+                    w.review_candidate(&query.language, row.id)
+                        .map(|r| r.digest)
+                })
+                .collect::<Result<_, _>>()?;
+        }
+        Ok(page)
     }
 
     /// Collect at most one page from a filtered, ID-ordered iterator, probing one extra match.
-    pub fn collect(rows: impl Iterator<Item = LanguageReviewRow>, limit: NonZeroUsize) -> Self {
+    fn collect(
+        rows: impl Iterator<Item = LanguageReviewRow>,
+        limit: NonZeroUsize,
+        revision: crate::Digest,
+    ) -> Self {
         let mut rows = rows;
         let items: Vec<_> = rows.by_ref().take(limit.get()).collect();
         let next = if rows.next().is_some() {
@@ -152,12 +200,17 @@ impl LanguageTermsPage {
         } else {
             None
         };
-        Self { items, next }
+        Self {
+            items,
+            next,
+            revision,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used)]
     use super::*;
     use std::cell::Cell;
 
@@ -176,7 +229,12 @@ mod tests {
             after: None,
             limit: NonZeroUsize::MIN,
         };
-        let page = LanguageTermsPage::filtered(&query, rows);
+        let page = LanguageTermsPage::filtered(
+            &query,
+            crate::Digest(kyubi_core::Hash32::from_bytes([0; 32])),
+            rows,
+        )
+        .unwrap();
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.next, Some(NonZeroU32::MIN));
         assert_eq!(visited.get(), 2);
@@ -215,4 +273,397 @@ pub struct LanguageGroupCoverage {
     pub accepted: usize,
     /// Concepts with a proposed wording awaiting review.
     pub proposed: usize,
+}
+
+/// Wording changes submitted to the existing context review/apply capability.
+/// The enclosing candidate digest binds the selected dictionary revision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LanguageDecision {
+    /// Accept one exact candidate from the review table.
+    LanguageAccept {
+        /// Exact language tag.
+        language: String,
+        /// Reviewed concept and candidate evidence.
+        row: ReviewedLanguageCandidate,
+    },
+    /// Refuse one candidate without removing any previously accepted wording.
+    LanguageRefuse {
+        /// Exact language tag.
+        language: String,
+        /// Reviewed concept and candidate evidence.
+        row: ReviewedLanguageCandidate,
+    },
+    /// Accept the exact candidates presented together for review.
+    LanguageAcceptGroup {
+        /// Exact language tag.
+        language: String,
+        /// Each reviewed row, ordered by permanent ID.
+        rows: Vec<ReviewedLanguageCandidate>,
+    },
+    /// Supply a person's own wording for one concept.
+    LanguageSetWording {
+        /// Exact language tag.
+        language: String,
+        /// Permanent concept ID.
+        id: NonZeroU32,
+        /// Wording to review and sign.
+        label: String,
+        /// Additional forms included in the same signed change.
+        synonyms: Vec<String>,
+    },
+}
+
+impl LanguageWording {
+    /// Stable review token covering the exact tag, ID, text, synonyms and all evidence.
+    pub fn review_candidate(
+        &self,
+        language: &str,
+        id: NonZeroU32,
+    ) -> Result<ReviewedLanguageCandidate, crate::Error> {
+        use sha2::{Digest as _, Sha256};
+        let payload = serde_json::to_vec(&("language-candidate-v1", language, id, self))
+            .map_err(|_| crate::Error::InvalidRequest)?;
+        let digest = kyubi_core::Hash32::from_bytes(Sha256::digest(payload).into());
+        Ok(ReviewedLanguageCandidate {
+            id,
+            digest: crate::Digest(digest),
+        })
+    }
+}
+
+/// Identifies the exact proposed wording and evidence that a person reviewed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewedLanguageCandidate {
+    /// Permanent concept number.
+    pub id: NonZeroU32,
+    /// Digest of the proposed wording and its evidence as reviewed.
+    pub digest: crate::Digest,
+}
+
+impl LanguageDecision {
+    /// Resolve the entire selection against one dictionary revision before recording any change.
+    /// The caller supplies the exact-language row lookup for that revision.
+    pub fn resolve(
+        &self,
+        budget: crate::ReadBudget,
+        mut lookup: impl FnMut(NonZeroU32) -> Option<LanguageReviewRow>,
+    ) -> Result<Vec<ResolvedWording>, crate::Error> {
+        self.validate(budget)?;
+        let mut reviewed = |row: &ReviewedLanguageCandidate| {
+            let current = lookup(row.id).ok_or(crate::Error::Conflict)?;
+            let wording = current.reviewed_wording(self.language(), row)?.clone();
+            Ok(ResolvedWording {
+                id: row.id,
+                wording,
+            })
+        };
+        match self {
+            Self::LanguageAccept { row, .. } | Self::LanguageRefuse { row, .. } => {
+                Ok(vec![reviewed(row)?])
+            }
+            Self::LanguageAcceptGroup { rows, .. } => rows.iter().map(reviewed).collect(),
+            Self::LanguageSetWording {
+                id,
+                label,
+                synonyms,
+                ..
+            } => {
+                let row = lookup(*id)
+                    .filter(|r| r.id == *id)
+                    .ok_or(crate::Error::Conflict)?;
+                Ok(vec![ResolvedWording {
+                    id: *id,
+                    wording: LanguageWording {
+                        group: row.group,
+                        base: false,
+                        label: label.clone(),
+                        synonyms: synonyms.clone(),
+                        provenance: Vec::new(),
+                    },
+                }])
+            }
+        }
+    }
+
+    /// Exact dictionary tag whose wording will change.
+    pub fn language(&self) -> &str {
+        match self {
+            Self::LanguageAccept { language, .. }
+            | Self::LanguageRefuse { language, .. }
+            | Self::LanguageAcceptGroup { language, .. }
+            | Self::LanguageSetWording { language, .. } => language,
+        }
+    }
+
+    /// Check the bounded request before looking up or storing any reviewed row.
+    pub fn validate(&self, budget: crate::ReadBudget) -> Result<(), crate::Error> {
+        let tag = self.language();
+        if tag.len() > budget.bytes.get() {
+            return Err(crate::Error::Budget);
+        }
+        if !tag
+            .split('-')
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric()))
+        {
+            return Err(crate::Error::InvalidRequest);
+        }
+        match self {
+            Self::LanguageAccept { .. } | Self::LanguageRefuse { .. } => Ok(()),
+            Self::LanguageAcceptGroup { rows, .. } => {
+                if rows.len() > budget.items.get() {
+                    return Err(crate::Error::Budget);
+                }
+                if rows.is_empty() || !rows.windows(2).all(|pair| pair[0].id < pair[1].id) {
+                    return Err(crate::Error::InvalidRequest);
+                }
+                Ok(())
+            }
+            Self::LanguageSetWording {
+                label, synonyms, ..
+            } => {
+                if synonyms.len() >= budget.items.get() {
+                    return Err(crate::Error::Budget);
+                }
+                let mut remaining = budget.bytes.get() - tag.len();
+                let mut distinct = std::collections::BTreeSet::new();
+                for form in std::iter::once(label).chain(synonyms) {
+                    remaining = remaining
+                        .checked_sub(form.len())
+                        .ok_or(crate::Error::Budget)?;
+                    if form.is_empty()
+                        || form.trim() != form
+                        || form.chars().any(char::is_control)
+                        || !distinct.insert(form)
+                    {
+                        return Err(crate::Error::InvalidRequest);
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Exact wording and evidence preserved when a site decision is recorded.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolvedWording {
+    /// Permanent concept ID.
+    pub id: NonZeroU32,
+    /// Wording presented to the signer or entered by them.
+    pub wording: LanguageWording,
+}
+
+/// A recorded wording decision, including the evidence that was present at review.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SiteWordingDecision {
+    /// Exact language selected at review.
+    pub language: String,
+    /// The person identified by the signed change and its application time.
+    pub signed: WordingAcceptance,
+    /// A refusal suppresses only the exact reviewed wording and evidence.
+    pub refused: bool,
+    /// Resolved concepts from the same atomic change, sorted by permanent ID.
+    pub rows: Vec<ResolvedWording>,
+}
+
+impl SiteWordingDecision {
+    /// Project a recorded decision onto the current dictionary, before filtering and paging.
+    pub fn project(&self, language: &str, row: &mut LanguageReviewRow) {
+        if self.language != language {
+            return;
+        }
+        let Ok(index) = self.rows.binary_search_by_key(&row.id, |r| r.id) else {
+            return;
+        };
+        let wording = &self.rows[index].wording;
+        row.candidates.retain(|candidate| candidate != wording);
+        row.candidate_digests.clear();
+        if !self.refused {
+            row.accepted = Some(wording.clone());
+            row.acceptance = Some(self.signed.clone());
+        }
+        row.confidence = if row.accepted.is_some() {
+            WordingConfidence::Sure
+        } else {
+            match row.candidates.as_slice() {
+                [one] if one.provenance.iter().any(|p| !p.source_id.is_empty()) => {
+                    WordingConfidence::Sure
+                }
+                [_] => WordingConfidence::Likely,
+                _ => WordingConfidence::Unknown,
+            }
+        };
+    }
+}
+
+#[cfg(test)]
+mod decision_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use crate::{Digest, Error, ReadBudget};
+    use kyubi_core::Hash32;
+
+    #[test]
+    fn reviewed_candidate_binds_the_wording_evidence_tag_and_concept() {
+        let mut wording = LanguageWording {
+            group: LanguageTermGroup::EquipmentClass,
+            label: "Behälter".into(),
+            synonyms: vec![],
+            base: false,
+            provenance: vec![crate::LanguageEvidence {
+                source: "Site glossary".into(),
+                source_id: "T1".into(),
+                version: None,
+                licence: "site".into(),
+            }],
+        };
+        let id = NonZeroU32::MIN;
+        let token = |w: &LanguageWording, tag, id| w.review_candidate(tag, id).unwrap().digest;
+        let original = token(&wording, "de", id);
+        assert_eq!(original, token(&wording.clone(), "de", id));
+        assert_ne!(original, token(&wording, "de-CH", id));
+        assert_ne!(original, token(&wording, "de", id.saturating_add(1)));
+        wording.provenance[0].version = Some("2".into());
+        let revised = token(&wording, "de", id);
+        assert_ne!(original, revised);
+        wording.synonyms.push("Tank".into());
+        let with_synonym = token(&wording, "de", id);
+        assert_ne!(revised, with_synonym);
+        wording.label = "Speicher".into();
+        assert_ne!(with_synonym, token(&wording, "de", id));
+        let reviewed = wording.review_candidate("de", id).unwrap();
+        let mut row =
+            LanguageReviewRow::from_pack(id, wording.group, "Tank".into(), Some(wording.clone()));
+        assert_eq!(row.reviewed_wording("de", &reviewed).unwrap(), &wording);
+        assert!(matches!(
+            row.reviewed_wording("de-CH", &reviewed),
+            Err(Error::Conflict)
+        ));
+        row.candidates[0].provenance.clear();
+        assert!(matches!(
+            row.reviewed_wording("de", &reviewed),
+            Err(Error::Conflict)
+        ));
+        row.candidates.clear();
+        assert!(matches!(
+            row.reviewed_wording("de", &reviewed),
+            Err(Error::Conflict)
+        ));
+    }
+
+    #[test]
+    fn group_review_requires_a_bounded_nonempty_ordered_selection() {
+        let budget = ReadBudget {
+            items: NonZeroUsize::MIN.saturating_add(1),
+            bytes: NonZeroUsize::MIN.saturating_add(255),
+            calls: NonZeroUsize::MIN,
+        };
+        let row = |id| ReviewedLanguageCandidate {
+            id,
+            digest: Digest(Hash32::from_bytes([1; 32])),
+        };
+        let one = NonZeroU32::MIN;
+        let two = one.saturating_add(1);
+        let validate = |rows| {
+            LanguageDecision::LanguageAcceptGroup {
+                language: "de-CH".into(),
+                rows,
+            }
+            .validate(budget)
+        };
+        assert!(validate(vec![row(one), row(two)]).is_ok());
+        assert!(matches!(validate(vec![]), Err(Error::InvalidRequest)));
+        assert!(matches!(
+            validate(vec![row(one), row(one)]),
+            Err(Error::InvalidRequest)
+        ));
+        assert!(matches!(
+            validate(vec![row(two), row(one)]),
+            Err(Error::InvalidRequest)
+        ));
+        assert!(matches!(
+            validate(vec![row(one), row(two), row(two)]),
+            Err(Error::Budget)
+        ));
+    }
+
+    #[test]
+    fn refusal_preserves_signed_wording_and_a_revised_proposal() {
+        let id = NonZeroU32::MIN;
+        let proposal = LanguageWording {
+            group: LanguageTermGroup::Unit,
+            base: false,
+            label: "Stunde".into(),
+            synonyms: vec![],
+            provenance: vec![],
+        };
+        let mut row =
+            LanguageReviewRow::from_pack(id, proposal.group, "hour".into(), Some(proposal.clone()));
+        let mut revised = proposal.clone();
+        revised.synonyms.push("h".into());
+        let signed = WordingAcceptance {
+            by: "translator".into(),
+            at_ms: 42,
+        };
+        let mut decision = SiteWordingDecision {
+            language: "de".into(),
+            signed: signed.clone(),
+            refused: false,
+            rows: vec![ResolvedWording {
+                id,
+                wording: revised.clone(),
+            }],
+        };
+        decision.project("de", &mut row);
+        row.candidates.push(revised.clone());
+        decision.rows[0].wording = proposal;
+        decision.refused = true;
+        decision.project("de-CH", &mut row);
+        assert_eq!(row.candidates.len(), 2);
+        decision.project("de", &mut row);
+        assert_eq!(row.candidates, [revised.clone()]);
+        assert_eq!(row.accepted, Some(revised));
+        assert_eq!(row.acceptance, Some(signed));
+    }
+
+    #[test]
+    fn group_resolution_requires_every_reviewed_row_to_still_match() {
+        let budget = ReadBudget {
+            items: NonZeroUsize::MIN.saturating_add(1),
+            bytes: NonZeroUsize::MIN.saturating_add(255),
+            calls: NonZeroUsize::MIN,
+        };
+        let wording = LanguageWording {
+            group: LanguageTermGroup::Unit,
+            base: false,
+            label: "Stunde".into(),
+            synonyms: vec![],
+            provenance: vec![],
+        };
+        let one = NonZeroU32::MIN;
+        let two = one.saturating_add(1);
+        let decision = LanguageDecision::LanguageAcceptGroup {
+            language: "de".into(),
+            rows: [one, two]
+                .into_iter()
+                .map(|id| wording.review_candidate("de", id).unwrap())
+                .collect(),
+        };
+        let lookup = |id| {
+            LanguageReviewRow::from_pack(id, wording.group, "hour".into(), Some(wording.clone()))
+        };
+        let resolved = decision.resolve(budget, |id| Some(lookup(id))).unwrap();
+        assert_eq!(
+            resolved.iter().map(|r| r.id).collect::<Vec<_>>(),
+            [one, two]
+        );
+        assert!(matches!(
+            decision.resolve(budget, |id| (id == one).then(|| lookup(id))),
+            Err(Error::Conflict)
+        ));
+    }
 }

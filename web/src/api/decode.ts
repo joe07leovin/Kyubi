@@ -868,8 +868,8 @@ export const languageTermView = object<LanguageTermView>({
 });
 
 export const languageTermsPage = object<LanguageTermsPage>({
-  next: nullable(count), items: list(object<LanguageReviewRow>({
-    id: count, group: languageGroup, base_label: text, candidates: list(languageWording),
+  revision: text, next: nullable(count), items: list(object<LanguageReviewRow>({
+    id: count, group: languageGroup, base_label: text, candidates: list(languageWording), candidate_digests: list(text),
     confidence: oneOf(['sure', 'likely', 'unknown']), accepted: nullable(languageWording),
     acceptance: nullable(object<NonNullable<LanguageReviewRow['acceptance']>>({ by: text, at_ms: count })),
   })),
