@@ -4,8 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Directed relation identified independently of display names or endpoint order in a file.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Link {
+    /// Stable identity of the source node.
     pub from: Hash32,
+    /// Numeric identity of the declared relationship kind.
     pub kind: u32,
+    /// Stable identity of the destination node.
     pub to: Hash32,
 }
 
@@ -21,9 +24,13 @@ pub fn kind_number(key: &str) -> u32 {
 /// One approved transition. Log position orders transitions with the same approval time.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModelEdition {
+    /// Wall-clock time of the relationship approval, in milliseconds.
     pub at: TimestampMs,
+    /// Identity of the predecessor edition.
     pub before: Hash32,
+    /// Identity of the edition produced by this approval.
     pub after: Hash32,
+    /// Directed links added (true) or removed (false) at this position.
     pub changes: BTreeMap<Link, bool>,
 }
 
@@ -139,6 +146,11 @@ kyubi_core::record_kind!(ModelEdition, "ModelEdition");
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "invalid fixture data must fail the test"
+    )]
     use super::*;
     #[test]
     fn rewiring_twice_in_one_second_replays_each_intermediate_state() {
