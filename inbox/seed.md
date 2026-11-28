@@ -406,3 +406,10 @@ Picked up the 13:06 prose correction separately from first-live-rule. Local 47f1
 
 ## COMPLETE docs/seed-language-survey-counts ca222f8a
 Merged main 594fdda5. Updated the survey prose to 281 equipment kinds and 230 German / 236 Portuguese terms without a candidate; both table rows sum to 416. Diff check passed. Queued on the mini. Removed the retired verification-only fetch-test-server-50 entry per the November 26 outbox instruction after confirming its final receipt (6587c40e, exit 0). The live-rule queue entry is retained.
+
+## RESULT synthetic recorded readings · main-work/first-live-rule
+The proof site's authenticated Rules API returned ten sealed counter readings (14119 through 14128) for the one-second interval 1795876906992–1795876907992 ms, truncated=false. The exact response is retained in the isolated site's recorded-moment.json. This verifies the recorded-input step only; the Ask provider question and live firing screenshot remain open.
+
+## RESULT docs/seed-language-survey-counts ca222f8a
+AFFECTED RUN PASSED: base origin/main, 0 crates, head 8900a835
+Mini exit 0; merged on main at eacdedbb. Queue entry already removed.
