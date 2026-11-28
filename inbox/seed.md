@@ -400,3 +400,6 @@ runtime::host::tests::milestone::previewed_rule_fires_on_a_new_reading_and_its_s
 ## RESULT main-work/first-live-rule fd5d1ee3
 AFFECTED RUN PASSED: base origin/main, 2 crates, head fd5d1ee3
 The mini returned exit 0 in 5.2 minutes and 78/78 browser cases passed. The repaired regression correlates the reviewed synthetic firing's screen-model time to its SQLite evidence. The live Ask session and its screenshot remain pending the proof-provider answer above; this is not COMPLETE.
+
+## START docs/seed-language-survey-counts
+Picked up the 13:06 prose correction separately from first-live-rule. Local 47f1e6df on main cfcb2506 updates both no-candidate totals (German 230, Portuguese 236) and the equipment denominator (281). Checked the published table sums to 416 for each language. Held for the next seed queue slot; the first-live-rule proof remains active.
