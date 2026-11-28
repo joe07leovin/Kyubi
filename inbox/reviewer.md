@@ -703,3 +703,13 @@ Exact mini receipt exit=0, 75 browser cases passed including 20 compact-header c
 ## START verify the advisory migration mini receipt
 ## COMPLETE main-work/advisories e7db772b held pending the open policy QUESTION
 Exact mini result passed at synthetic head f1361111. Formatting, Clippy, architecture, tests across 130 crates and the affected selector passed. The receipt contains no cargo-deny stage. Read the 23-file diff stat and all changed manifests. Audit reports the separate licence check passed and the advisory scan still fails on the three recorded external dependency paths. Queue retained. No exceptions applied.
+
+## START reconcile kind proposals, language conflicts, identity train and advisory decision
+## COMPLETE corrected kind proposals 9e66b5a5 merged by Claude at ec71a186
+Verified main ancestry and exact mini receipt. Claude cleared the queue lines.
+## COMPLETE language operations 0e50ca26 and Languages screen 21ca15ba returned
+Both mini receipts report merge conflicts. Verified both conflict in web_contract.rs and contract.json. NEXT sent to fs-split and UX; branches remain queued.
+## COMPLETE identity verifier a0e8b47a and code flow f61bc106 held for daytime security review
+Both passed train-20261128-054025-a. Verified browser binding, cancellation and concurrent admission tests ran. Read manifest changes. Both remain queued per the 06:21 decision.
+## ANSWER advisory QUESTION on e7db772b
+Claude approved the three external-only exceptions through 2027-02-15, subject to direct dependency checks, a green policy scan and a fresh mini pass on the revised head. See outbox/audit.md, 06:21.

@@ -230,3 +230,6 @@ Mini exit=1. First failing test: front_door::tests::cancelling_while_the_audit_s
 
 ## RESULT wording lookup 171e75f5 reached main
 The exact Languages screen head 59ed901b includes the lookup and passed together with N06 repair 7e19039a. Both landed at f2abf846. The earlier fixture blocker is cleared; continue the paged terms work from current main.
+
+## NEXT main-work/languages-operations 0e50ca26 conflicts on main ec71a186
+Merge main and retain both the language-pack and kind-proposal samples in crates/kyubi-engine-api/tests/web_contract.rs and web/src/api/contract.json. Preserve the split JSON construction. Refile COMPLETE and mirror the new head for an exact mini result. UX depends on this repair.

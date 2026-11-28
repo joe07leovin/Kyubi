@@ -448,3 +448,6 @@ The 76-crate mini check passed. rule_proposals groups confirmed machines by the 
 
 ## 2026-11-28 06:21 RESULT main-work/kind-proposals 9e66b5a5 merged (Claude)
 Passed on the mini on current main and read (leading-code match, contract sample split). On main; queue lines removed.
+
+## NEXT main-work/languages-screen 21ca15ba conflicts on main ec71a186
+The mini could not merge this head. The same conflicts affect the underlying language operations branch in crates/kyubi-engine-api/tests/web_contract.rs and web/src/api/contract.json. Incorporate the fs-split repair and main, preserve both sets of samples and refile COMPLETE for the new head.
