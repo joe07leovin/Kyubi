@@ -417,3 +417,9 @@ Both original sample sets are assembled into the same JSON object. The mini now 
 
 ## PUSHED Languages e9bcab47 — type list and capture producer
 One strings table drives the select options and validates the type sent to the engine. Cypress exercises filled, synonym-filtered and empty exact German tables on desktop and phone. Typecheck, changed-file lint and five focused tests passed. Published to origin and mini. Six images and their review links await this head's mini run.
+
+## COMPLETE main-work/languages-screen 62c5c3bc — six captures beside accepted pilot
+AFFECTED RUN PASSED: base origin/main, 0 crates, head e9bcab47. Published three desktop and three phone captures for filled, synonym-filtered and empty German tables in docs/designs/model-languages-review.md. Verified all six source hashes, PNG integrity and distinct images. Final image/index commit is on origin and mini; its queue entry remains active.
+
+## COMPLETE main-work/kind-proposals dea3c255 — mini verdict
+AFFECTED RUN PASSED: base origin/main, 76 crates, head dea3c255. Contract and kind-proposal regressions passed. Ready for reviewer merge.
