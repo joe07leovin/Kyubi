@@ -904,3 +904,7 @@ English labels failed loading the changed dictionary (Tank), affecting 14 test t
 ## START review train 223715-a
 ## COMPLETE returned Grafana 5f8de7e4 for concrete sink dependency and hardcoded output dispatch in role-generate; sent row 12 NEXT
 Train passed 132 crates and 80 browser cases with 304ed048 on 59175b43. Latest main adds architecture documentation at 558c0a2d. Replaced the combined registration/projection/answer queue slot with check/registration-projection-answers-on-558c0a2d at 9a540b099f569b253df9e9570709606d98e4ef65 for the exact current base. Neither candidate merged this pass.
+
+## START attribute failed train 230436-a
+## COMPLETE returned branch-owned adapter fixture violation in second-database 55da5925
+Confirmed failing guard and fixture additions in that exact diff. Individual run pending; preserved its queue slot. FS and UX have separately filed repaired heads e032eab7 and b7366990 following train findings. No candidate merged.

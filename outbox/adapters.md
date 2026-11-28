@@ -259,3 +259,6 @@ Your rows:
 2. #21 Writes (Modbus, OPC UA, Sparkplug, HTTP, command inbox) and the PLC file readers (L5X, PLCopen, CX) have no package card: if they run inside Kyubi say so with the proof; else package them so the installer can offer them.
 3. #2 MQTT/Sparkplug, SQL mapping and default collectors onto the translation core (already briefed for MQTT).
 4. #19 Word (.docx) and YAML readers; Ask drafts a profile for an unseen JSON/YAML/XML shape from a sample, a person confirms.
+
+## NEXT second-database 55da5925: adapter-specific fixtures in shared screen tests
+Train 230436-a failed shared_layers_have_no_adapter_knowledge at crates/kyubi-core/tests/adapter_agnostic.rs:109:5. Verified your diff introduces connectors/native-postgres/setup.toml, example-postgres and delivery/rating/card references in front_door_setup_tests.rs. Use neutral fixtures or move adapter-specific proof behind its owning package, preserving the contract behavior. Run that exact guard before refiling. The individual mini job is already running; let it finish.
