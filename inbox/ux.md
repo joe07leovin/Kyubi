@@ -511,3 +511,6 @@ Applied the approved operator-facing headings across all six steps. Cypress now 
 
 ## RECHECK row #22 main-work/add-a-site 94840ca8
 Verified the mini is running this exact revision in train-20261128-230436-a. The two entry choices now follow the approved card layout. Typecheck, changed-file lint and the invitation test passed locally. Awaiting the seven manual captures. Row #28 follows #22 and will reuse the shared fold per the latest NEXT. The outstanding Ask path on main accepts only connection, field and sentence; it cannot propose a whole draft.
+
+## PUSHED row #22 main-work/add-a-site b7366990 — mini repairs
+The combined run containing 94840ca8 finished red before Cypress. Fixed the SQL input card's seventh tag and the entry layout's pixel breakpoint. Verified card bounds across all shipped connectors and ran stylelint on the changed CSS. The picker now uses package card titles and puts the technical description under Details. Its 26 setup tests passed; the catalogue timing test initially exceeded 300 ms during concurrent work and all six passed in isolation. The existing queue tracks b7366990. The wider batch also reported dictionary, drawing and adapter-agnostic failures outside these edits. Whole-site Ask is in development locally; Rust clippy passed for its three affected crates.
