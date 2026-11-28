@@ -99,7 +99,14 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let base = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
         let load = |dictionary, tag| {
-            SiteLanguage::load(root.path(), dictionary, tag, base, NonZeroUsize::MAX).unwrap()
+            SiteLanguage::load(
+                root.path(),
+                dictionary,
+                tag,
+                base,
+                NonZeroUsize::new(8192).unwrap(),
+            )
+            .unwrap()
         };
         let site = load("plant", "de");
         let original = site.revision;

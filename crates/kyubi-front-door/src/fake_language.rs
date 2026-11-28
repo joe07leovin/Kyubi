@@ -182,6 +182,84 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
 
+    #[tokio::test]
+    async fn review_and_apply_bind_to_the_caller_and_publish_the_accepted_wording() {
+        let config = crate::fake::FakeSettings::bundled().unwrap();
+        let budget = ReadBudget {
+            calls: config.jobs,
+            bytes: config.cell_bytes,
+            items: config.page_items,
+        };
+        let engine = crate::fake::FakeEngine::new(config).unwrap();
+        let caller = Caller {
+            person: Some(Name::new("translator").unwrap()),
+            role: None,
+        };
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../../web/src/api/contract.json")).unwrap();
+        let query: LookQuery =
+            serde_json::from_value(fixture["language_terms_query"].clone()).unwrap();
+        let LookReply::LanguageTerms(page) =
+            engine.look(&caller, query.clone(), budget).await.unwrap()
+        else {
+            panic!("language page expected")
+        };
+        let row = &page.items[0];
+        let change = ContextChange {
+            resource: ContextResource::Model,
+            candidate: Artifact {
+                id: Name::new("languages").unwrap(),
+                digest: page.revision,
+            },
+            edit: None,
+            register: None,
+            relationship: None,
+            language: Some(LanguageDecision::LanguageAccept {
+                language: "de".into(),
+                row: ReviewedLanguageCandidate {
+                    id: row.id,
+                    digest: row.candidate_digests[0],
+                },
+            }),
+        };
+        let ReviewResult::Ready(review) = Context::review(engine.as_ref(), &caller, change.clone())
+            .await
+            .unwrap()
+        else {
+            panic!("ready review expected")
+        };
+        let apply = Apply {
+            digest: review.digest,
+            approvals: vec![],
+        };
+        assert!(
+            Context::apply(engine.as_ref(), &Caller::anonymous(), apply.clone())
+                .await
+                .is_err()
+        );
+        Context::apply(engine.as_ref(), &caller, apply)
+            .await
+            .unwrap();
+        assert!(matches!(
+            Context::review(engine.as_ref(), &caller, change).await,
+            Err(Error::Conflict)
+        ));
+        let LookQuery::LanguageTerms(mut accepted) = query else {
+            panic!("language query expected")
+        };
+        accepted.state = LanguageReviewFilter::Accepted;
+        let LookReply::LanguageTerms(after) = engine
+            .look(&caller, LookQuery::LanguageTerms(accepted), budget)
+            .await
+            .unwrap()
+        else {
+            panic!("language page expected")
+        };
+        assert_ne!(page.revision, after.revision);
+        assert_eq!(after.items[0].accepted.as_ref(), row.candidates.first());
+        assert_eq!(after.items[0].acceptance.as_ref().unwrap().by, "translator");
+    }
+
     #[test]
     fn page_matches_wire_fixture_and_resumes_without_repeating_rows() {
         let fixture: serde_json::Value =
