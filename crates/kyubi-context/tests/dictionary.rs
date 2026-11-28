@@ -54,6 +54,38 @@ fn language_coverage_counts_missing_concepts_and_separates_candidates() {
 }
 
 #[test]
+fn a_publications_own_word_names_its_concept_by_number_and_never_by_a_label() {
+    let d = sample();
+    let class = ConceptGroup::EquipmentClass;
+    let tank = d.concept_ids.id(class, "tank").unwrap();
+    assert_eq!(d.concept_named_by("DEXPI", "Tank"), Some((tank, class)));
+    // The publication's name is matched without regard to letter case; its word is exact.
+    assert_eq!(d.concept_named_by("dexpi", "Tank"), Some((tank, class)));
+    assert_eq!(d.concept_named_by("dexpi", "tank"), None);
+    // Every module of the standard resolves the same way: pipes, instruments, valves.
+    for word in [
+        "PipingNetworkSegment",
+        "ProcessInstrumentationFunction",
+        "OperatedValve",
+    ] {
+        assert!(d.concept_named_by("dexpi", word).is_some(), "{word}");
+    }
+    // Another publication's identifier finds its own concept, in its own group.
+    assert_eq!(
+        d.concept_named_by("qudt", "DEG_C").map(|found| found.1),
+        Some(ConceptGroup::Unit)
+    );
+    // Not this publication's word, a word it never published, and nothing at all.
+    assert_eq!(d.concept_named_by("qudt", "Tank"), None);
+    assert_eq!(d.concept_named_by("dexpi", "CustomSeparator"), None);
+    assert_eq!(d.concept_named_by("dexpi", ""), None);
+    assert_eq!(
+        Dictionary::default().concept_named_by("dexpi", "Tank"),
+        None
+    );
+}
+
+#[test]
 fn every_core_number_resolves_to_its_existing_name_and_back() {
     let canonical: serde_json::Value =
         serde_json::from_str(include_str!("../../../ontology/ont-001.json")).unwrap();

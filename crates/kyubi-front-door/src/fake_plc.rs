@@ -43,6 +43,7 @@ fn finding(kind: &str, subject: &str, value: &str, pou: &str, line: u32) -> Docu
         place: format!("{pou}, line {line}"),
         sure: "high".into(),
         how: READER.into(),
+        meaning: None,
     }
 }
 

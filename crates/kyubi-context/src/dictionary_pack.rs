@@ -196,6 +196,37 @@ impl Dictionary {
             .find(|row| row.base)
     }
 
+    /// The concept a publication's own word names: `source` is the publication as the
+    /// dictionary's sources name it (letter case aside) and `written` the last part of its
+    /// identifier there, which is how a file of that publication writes it. None when the
+    /// dictionary took nothing by that word from that publication, or took two concepts by it.
+    /// The answer is the number; no label in any language takes part.
+    pub fn concept_named_by(
+        &self,
+        source: &str,
+        written: &str,
+    ) -> Option<(NonZeroU32, ConceptGroup)> {
+        if written.is_empty() {
+            return None;
+        }
+        let last = |id: &str| id.rsplit(['.', '/', '#']).next().unwrap_or(id).to_owned();
+        let mut found = None;
+        for (id, row) in self.wordings.values().flatten().filter(|(_, row)| row.base) {
+            let names = row
+                .provenance
+                .iter()
+                .any(|p| p.source.eq_ignore_ascii_case(source) && last(&p.source_id) == written);
+            if names
+                && found
+                    .replace((*id, row.group))
+                    .is_some_and(|(other, _)| other != *id)
+            {
+                return None;
+            }
+        }
+        found
+    }
+
     /// Read the exact tagged wording; an untranslated concept has no row.
     pub fn wording(&self, language: &str, id: NonZeroU32) -> Option<&Wording> {
         self.wordings.get(language)?.get(&id)
