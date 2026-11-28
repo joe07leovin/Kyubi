@@ -485,6 +485,11 @@ checks = ["build-tools", "check-accounting", "checkout-bytes", "smoke-reporting"
 web = true
 
 [[inputs]]
+paths = ["docs/designs/add-a-site/*"]
+reason = "The owner-approved Add a site walkthrough (2026-11-28): a static page and its captures, documentation read by no crate."
+documentation = true
+
+[[inputs]]
 paths = ["docs/designs/generated-screen-samples/*"]
 reason = "Hand-made samples of generated plant screens, for the owner's review; static pages and their captures are documentation, read by no crate."
 documentation = true
