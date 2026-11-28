@@ -699,3 +699,7 @@ Owner decision requested: approve exceptions through 2027-02-15 for the external
 ## START review of final Languages screen 62c5c3bc
 ## COMPLETE main-work/languages-screen merged at cadf0baf
 Exact mini receipt exit=0, 75 browser cases passed including 20 compact-header cases. The type selector and validation use the same strings table. Six filled, synonym-filtered and empty captures for desktop and phone are indexed beside the accepted pilot. Reviewed 14 changed files, no new dependency or manifest change. Cleared the queue entry.
+
+## START verify the advisory migration mini receipt
+## COMPLETE main-work/advisories e7db772b held pending the open policy QUESTION
+Exact mini result passed at synthetic head f1361111. Formatting, Clippy, architecture, tests across 130 crates and the affected selector passed. The receipt contains no cargo-deny stage. Read the 23-file diff stat and all changed manifests. Audit reports the separate licence check passed and the advisory scan still fails on the three recorded external dependency paths. Queue retained. No exceptions applied.
