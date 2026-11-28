@@ -643,3 +643,7 @@ The mini recorded exit 0 in 26.5 minutes for the three-member integration train.
 
 ## STATUS row 6 — English label repair
 The running mini check of 3bcc0a91 exposed the loader inserting the English display label Tank as a synonym for the existing term tank. First panic: crates/kyubi-collector/src/ontology.rs:91:6, duplicate or invalid dictionary word Tank. Local repair 06de25b2 keeps display text in the language catalog and uses only declared synonyms in the legacy index. Added a dictionary regression. Formatting passed. The Windows Cargo slot is occupied; the repair will be queued after its checks.
+
+## RESULT row 6 — main-work/english-labels 3bcc0a91
+AFFECTED RUN FAILED: base origin/main, 72 crates, head ff5c4d05
+The mini completed in 15.0 minutes with exit 1. The first dictionary failure and its repair are recorded above. The repair now includes current main at branch head 6388b619. The shared Windows Cargo check is still occupied; an exact mini recheck is pending.
