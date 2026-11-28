@@ -198,7 +198,7 @@ impl Ports {
 
     /// The schema packs a site can keep its context in: every selectable pack in the configured
     /// schema folder, each with its levels and how a value is named, and which one is in use.
-    pub(super) fn setup_choices(
+    pub(crate) fn setup_choices(
         &self,
         budget: api::ReadBudget,
     ) -> Result<api::SetupChoices, api::Error> {

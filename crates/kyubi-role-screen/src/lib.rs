@@ -24,6 +24,7 @@ mod front_door_schema_ask;
 mod front_door_trend;
 mod plugins;
 mod presentation;
+mod site_setup_ask;
 
 use std::path::PathBuf;
 use std::sync::Arc;

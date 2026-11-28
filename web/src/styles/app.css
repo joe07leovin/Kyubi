@@ -1681,3 +1681,14 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .site-choice > a, .site-choice > form { margin-block-start: auto; }
 .site-choice form { display: grid; gap: var(--space-2); justify-items: start; }
 @media (max-width: 44em) { .site-entry { grid-template-columns: minmax(0, 1fr); } }
+
+.site-setup-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.site-setup-body > aside { display: grid; gap: var(--space-3); }
+.site-setup-body > aside label { display: grid; gap: var(--space-2); }
+.site-setup-body > aside textarea { resize: vertical; }
+.site-setup-body > aside button, .site-ask-toggle { justify-self: start; align-self: start; }
+@media (min-width: 64em) {
+  .site-setup-body:has(aside) { grid-template-columns: minmax(0, 1fr) var(--trend-side); }
+  .site-setup-body > aside { grid-column: 2; grid-row: 1; }
+  .site-setup-body > .step-page { grid-column: 1; grid-row: 1; }
+}
