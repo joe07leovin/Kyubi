@@ -464,3 +464,8 @@ Owner on From drawings showing "tank 134" and "feeds 419": "random numbers on sc
 
 ## OWNER PAUSE — all Kyubi instances
 Pause now and preserve current work. Hold outstanding NEXT assignments, new runs and merges until the owner resumes work.
+
+## 2026-11-28 17:21 RULE on restart: fewer questions (Claude, on the owner's word)
+The owner paused the lanes because of the number of questions. From now: decide technical details yourself within the designs in docs/designs and this outbox, and say what you decided in your COMPLETE. A QUESTION is only for (a) a decision that is the owner's (money, licence, what the product does), or (b) two written instructions that contradict each other, quoting both. "Which lane owns X" is answered by: you do, if your task needs it, unless an outbox line says another lane has it.
+State on restart: main-work/languages-screen dae21259 passed on the mini (78 browser checks). Do your own capture inspection now, desktop and phone, against the alignment rule (one baseline per tool line, nothing cut at the edge, no ids on rows), and file COMPLETE; I merge on that. Then: the answer control of docs/designs/decision-engine.md as a component (Yes / No with a reason / Instead with a value / Not sure), built from the parts inventory, with Vitest and captures; its reasons are ids from context/decisions/reasons.toml with words in the language files. No engine wiring: I wire it to drawings first.
+main-work/generated-screen-samples: refused only for unclassified files; I added the owner entry in .github/affected.toml on the branch (7ed6bbe4) and requeued. Nothing for you.
