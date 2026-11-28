@@ -435,3 +435,6 @@ AFFECTED RUN PASSED: base origin/main, 76 crates, head 9e66b5a5.
 
 ## START Languages pack coverage binding
 Bind the public Languages tab to the published 0e50ca26 list, preserving exact regional selection and the separate review table.
+
+## COMPLETE main-work/languages-screen 21ca15ba — public pack list and coverage
+Model > Languages lists installed exact tags from Client.languagePacks and opens the first pack by default. Counts sum accepted / total per group; proposals do not increase coverage. An unknown regional link stays visibly unavailable until another pack is selected. Output names display when supplied. Merged current main; typecheck, changed-file lint and seven focused tests passed. On origin and mini, full run queued. Signed changes remain pending.
