@@ -15,7 +15,7 @@ import type {
   AskProvider,
   AskSetupView,
   PackagesView,
-  LanguageTermsQuery, LanguageTermsPage, LanguageTermView,
+  LanguagePacksView, LanguageTermsQuery, LanguageTermsPage, LanguageTermView,
   OutputContractsView,
   SourceContractsView,
   SourceCameInView,
@@ -48,6 +48,7 @@ import type {
   WritesView,
   DocumentsView,
   DocumentFileView,
+  MachineKindProposalsView,
   DocumentUpload,
   DocumentUploaded,
   LearningView,
@@ -262,6 +263,29 @@ export class Client {
     return this.call('/v1/documents/upload', upload, (v) => d.decode(d.documentUploaded, v));
   }
 
+  /** The kinds Kyubi proposes for machines from their evidence. */
+  machineKindProposals(limit: number, signal: AbortSignal | null = null): Promise<MachineKindProposalsView> {
+    return this.look({ operation: 'machine_kind_proposals', limit }, d.machineKindProposalsView, signal);
+  }
+
+  /** Decline a machine's proposed kind, on the proposals it was shown on. */
+  reviewKindDecline(view: string, machine: string): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: `kinds.decline.${machine}`, digest: view } },
+      (v) => d.decode(d.reviewResult, v),
+    );
+  }
+
+  /** Confirm or decline a site rule proposed from confirmed kinds, on the proposals it was shown on. */
+  reviewKindRule(view: string, code: string, confirm: boolean): Promise<Review> {
+    return this.call(
+      '/v1/context/review',
+      { resource: 'model', candidate: { id: `kinds.rule.${confirm ? 'confirm' : 'decline'}.${code}`, digest: view } },
+      (v) => d.decode(d.reviewResult, v),
+    );
+  }
+
   /** The relations between machines waiting for a person. */
   kindProposals(signal: AbortSignal | null = null): Promise<KindProposalsView> {
     return this.look({ operation: 'kind_proposals' }, d.kindProposalsView, signal);
@@ -416,6 +440,9 @@ export class Client {
    * delivering code for the newest readings, nothing sent; asked on request, never polled. */
   outputPreview(output: string, lines: readonly PreviewLine[], signal: AbortSignal | null = null): Promise<OutputPreviewView> {
     return this.look({ operation: 'output_preview', output, lines }, d.outputPreviewView, signal);
+  }
+  languagePacks(signal: AbortSignal | null = null): Promise<LanguagePacksView> {
+    return this.look({ operation: 'language_packs' }, d.languagePacksView, signal);
   }
   languageTerms(query: LanguageTermsQuery, signal: AbortSignal | null = null): Promise<LanguageTermsPage> {
     return this.look({ operation: 'language_terms', ...query }, d.languageTermsPage, signal);

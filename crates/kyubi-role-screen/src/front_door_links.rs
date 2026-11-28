@@ -35,7 +35,7 @@ const CONFIRMED: &str = "confirmed";
 const REMOVED: &str = "removed";
 
 /// A machine's path as the hub names it: `level=segment` joined with `/`.
-fn key(path: &[(String, String)]) -> String {
+pub(super) fn key(path: &[(String, String)]) -> String {
     path.iter()
         .map(|(l, s)| format!("{l}={s}"))
         .collect::<Vec<_>>()
@@ -69,7 +69,7 @@ impl Ports {
         kyubi_collector::state::store(&self.config)
     }
 
-    fn read_limit(&self) -> usize {
+    pub(super) fn read_limit(&self) -> usize {
         kyubi_collector::settings::effective(&self.config)
             .map(|s| s.runtime.runtime_input_max_bytes.get())
             .unwrap_or(usize::MAX)

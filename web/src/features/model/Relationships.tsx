@@ -91,6 +91,11 @@ function Body({ view, open }: { readonly view: RelationshipsView; readonly open:
         <details className="rel-section rel-db">
           <summary>{t.database}</summary>
           <pre className="rule-file rel-tables">{view.tables.map((table) => t.table(table.entity, table.columns.map((c) => { const to = table.references.find(([col]) => col === c); return to === undefined ? c : t.refers(c, to[1]); }))).join('\n')}</pre>
+          {view.outputs.filter((o) => o.kind_views.length > 0).map((o) => <p key={o.id} className="help">{t.kindViews(o.id, o.kind_views.map(([, name]) => name))}</p>)}
+          {view.outputs.length === 0 ? null : (() => {
+            const mine = view.outputs.flatMap((o) => o.kind_views).find(([kind]) => kind === view.machine.class);
+            return <p>{mine === undefined ? t.noKindView(view.machine.label) : t.inKindView(view.machine.label, mine[1])}</p>;
+          })()}
           <p className="help">{t.databaseHelp}</p>
         </details>
       )}

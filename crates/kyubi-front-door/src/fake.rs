@@ -395,6 +395,7 @@ impl Look for FakeEngine {
             }
             // Slice-1 screen views of the simulated plant.
             LookQuery::Screens {}
+            | LookQuery::LanguagePacks {}
             | LookQuery::LanguageTerms(_)
             | LookQuery::LanguageTerm { .. }
             | LookQuery::OutputContracts {}
@@ -426,6 +427,7 @@ impl Look for FakeEngine {
             | LookQuery::Writes {}
             | LookQuery::Documents { .. }
             | LookQuery::DocumentFile { .. }
+            | LookQuery::MachineKindProposals { .. }
             | LookQuery::Learning {} => self.plant.look(&query, budget),
             LookQuery::AskSetup {} => self.ask.view().map(LookReply::AskSetup),
             LookQuery::Packages {} => self.packages.view().map(LookReply::Packages),

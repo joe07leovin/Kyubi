@@ -1,0 +1,36 @@
+# How Kyubi proposes a machine's kind (pack data; nothing here is in code). Each kind of evidence
+# has a weight; a machine's score for a kind is the weighted share of the evidence that points
+# at it. Behaviour reaches kinds through the measures it confirmed, so it has no term of its own.
+
+# The strongest evidence first. When a stronger kind of evidence names a kind, that kind is
+# proposed even if weaker evidence adds up to more, and the proposal says which evidence won
+# and what it overruled: a drawing or the PLC program outranks a name's letter code, and a site
+# rule a person confirmed is never silently overruled by a naming standard.
+rank = ["documents", "site_rules", "measures", "names"]
+
+[weights]
+# A drawing, a DEXPI model or the PLC program types the machine.
+documents = 2.0
+# A site rule a person confirmed ("TA = drive here").
+site_rules = 1.5
+# Its signals' measures against each kind's must / can / must-not rules.
+measures = 1.0
+# Its name and its tags' names: a kind's name, synonym or letter code.
+names = 0.6
+
+[decide]
+# Measures alone propose a kind only when it leads the runner-up by at least this share;
+# otherwise the proposal says what would decide it.
+margin = 0.15
+# A kind below this score is not proposed at all.
+min_score = 0.3
+# At most this many reasons per kind.
+reasons = 4
+
+# A letter code is the leading letters of a machine's name (TAC1 gives TAC), this long.
+# Confirming a machine's kind proposes a site rule for its code ("TAC is a drive here") when the
+# naming standard does not already read the code as that kind, and every machine with the code
+# has that kind. A person confirms the rule; until then it is no evidence.
+[letter_codes]
+min = 2
+max = 4

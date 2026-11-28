@@ -182,3 +182,37 @@ mod tests {
         assert_eq!(visited.get(), 2);
     }
 }
+
+/// Language tags installed for the selected dictionary.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguagePacksView {
+    /// Sorted by exact tag.
+    pub packs: Vec<LanguagePackSummary>,
+}
+
+/// Coverage in a language before applying display fallbacks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguagePackSummary {
+    /// Exact tag.
+    pub language: String,
+    /// Concept counts for each registered type.
+    pub coverage: Vec<LanguageGroupCoverage>,
+    /// Outputs explicitly configured to render this language.
+    pub outputs: Vec<String>,
+}
+
+/// Coverage of one concept type; a synonym does not add another concept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LanguageGroupCoverage {
+    /// Registered namespace.
+    pub group: LanguageTermGroup,
+    /// Registered concepts, including untranslated ones.
+    pub total: usize,
+    /// Concepts with active wording in this exact language.
+    pub accepted: usize,
+    /// Concepts with a proposed wording awaiting review.
+    pub proposed: usize,
+}
