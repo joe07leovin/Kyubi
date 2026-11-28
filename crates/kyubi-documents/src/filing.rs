@@ -468,10 +468,10 @@ mod tests {
         let mut linked = sheet.clone();
         linked.links = vec!["kind:datasheet".into()];
         assert_eq!(
-            proposed(&linked, &targets(), None, 32),
+            proposed(&linked, &targets(), None, 32, 0),
             vec!["machine:P-101"]
         );
-        assert_eq!(proposed(&sheet, &targets(), None, 1).len(), 1);
+        assert_eq!(proposed(&sheet, &targets(), None, 1, 0).len(), 1);
     }
 
     #[test]
