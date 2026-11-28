@@ -584,3 +584,9 @@
 - Change: measured protected audit output1.489GiB. A separate one-off cleanup policy derives cap4GiB from existing keep6 minus reserve2, retains3GiB from existing warm-build budget; checked-in settings and all guard/lock rules unchanged. Idle dry-run/apply reclaimed2274306136bytes (2.118GiB), restored all six advisory harnesses byte-identical and left6.940GiB free.
 - Tests: fmt remains PASS. Only unfinished Clippy/library/architecture work resumed in target/n06-fixture-resume.log under the existing floor monitor, same target/jobs/toolchain. No completed test suite repeated, no ignored/full-workspace gate.
 - Mini/next: no source push or COMPLETE yet. Keep first failure visible; qualify N06 once, then its mini handoff, N18 conflict and saved advisories. Source, WAL, credentials, logs and other lanes untouched.
+
+## 2026-11-28 COMPLETE main-work/n06-job-admission 7e19039a
+- Finding: startup's screens-prepare (and periodic rule watcher) can legitimately own Ports; the held-audit fixture incorrectly required Arc exclusivity and then recreated the Arc with old worker weak references.
+- Change: access-log constructor supplied before Arc/workers start; normal production factory, workers, both regression assertions and original jobs-sized channel retained. Main6c830269 integrated; three files only, no dependency/setting/execution/WAL change.
+- Tests: fmt PASS; all-target Clippy -D warnings PASS3m18s; library137/137 first-run PASS398.36s, both N06 regressions PASS; architecture59/59 PASS84.86s, zero ignored. Completed gate1551.6s/min5.442GiB; first dependency-build disk75 log retained, no passing stage repeated. Guarded cleanup reclaimed3549314513bytes total, exact advisory binaries/source/data/proofs preserved.
+- Mini/next: pushed7e19039a and queued on the mini for full affected/macOS proof; Linux/manual browser proof unclaimed, no UI changes. Next N18's real task-file merge conflict, then saved advisories; advisory exceptions remain unapplied.
