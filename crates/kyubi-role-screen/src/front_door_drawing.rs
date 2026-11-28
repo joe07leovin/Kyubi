@@ -172,27 +172,30 @@ impl Ports {
             .iter()
             .map(|node| {
                 let kind = kinds.get(node.id).cloned();
+                // What the item is, in the dictionary's words ("Centrifugal pump").
+                let said = kind.as_deref().and_then(|name| {
+                    let d = dictionary?;
+                    let id = d.concept_ids.id(ConceptGroup::EquipmentClass, name)?;
+                    d.base_wording(id).map(|w| w.label.clone())
+                });
+                let tag = names.get(node.id).copied().unwrap_or(node.id).to_owned();
+                // The item's own name first; a drawing that gives none shows what the item is,
+                // never a bare tag; the tag sits under it.
+                let name = own_names
+                    .get(node.id)
+                    .map(|n| (*n).to_owned())
+                    .or_else(|| said.clone())
+                    .unwrap_or_else(|| tag.clone());
                 api::DrawingNodeView {
                     item: node.id.to_owned(),
-                    name: own_names
-                        .get(node.id)
-                        .or_else(|| names.get(node.id))
-                        .copied()
-                        .unwrap_or(node.id)
-                        .to_owned(),
-                    tag: own_names
-                        .contains_key(node.id)
-                        .then(|| names.get(node.id).copied().unwrap_or(node.id).to_owned()),
+                    tag: (name != tag).then_some(tag),
+                    name,
                     x: node.x,
                     y: node.y,
                     symbol: symbols.as_ref().and_then(|pack| {
                         dictionary.and_then(|d| pack.symbol_for(kind.as_deref(), d))
                     }),
-                    kind: kind.and_then(|name| {
-                        let d = dictionary?;
-                        let id = d.concept_ids.id(ConceptGroup::EquipmentClass, &name)?;
-                        Some(d.base_wording(id).map_or(name, |w| w.label.clone()))
-                    }),
+                    kind: said.or(kind),
                 }
             })
             .collect();

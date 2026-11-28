@@ -224,6 +224,8 @@ struct Shared {
     proposed: usize,
     /// Path names an item's name must hold to be proposed for a machine (settings).
     item_name_parts: usize,
+    /// Most findings of one document shown at once (settings).
+    findings_shown: usize,
 }
 
 /// A file's own name: no folder, no control character, not empty, bounded.
@@ -514,6 +516,9 @@ impl DocumentSide {
                 hints: std::collections::BTreeMap::new(),
                 proposed: settings.proposed,
                 item_name_parts: settings.item_name_parts,
+                findings_shown: settings
+                    .findings_shown
+                    .map_or(settings.findings, std::num::NonZeroUsize::get),
             }),
             seal: Some(seal),
             thread: std::sync::Mutex::new(None),
@@ -1649,7 +1654,7 @@ impl DocumentSide {
         let documents = newest
             .iter()
             .take(limit)
-            .map(|k| Self::document_view(&shared, k, limit, targets))
+            .map(|k| Self::document_view(&shared, k, shared.findings_shown, targets))
             .collect();
         let passages = search
             .filter(|s| !s.trim().is_empty())

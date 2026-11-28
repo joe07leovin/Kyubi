@@ -112,4 +112,5 @@ Status: ASSIGNED = in a lane's brief; MINE = Claude is doing it; OPEN = nobody y
 | 24 | Screens | Paged document view says "PLC export reader" for drawings; filing button shows raw JSON | Wording per document kind | MINE (with 16) |
 | 25 | Tests | A rule test waits on wall-clock sleeps | Wait on the sealed acknowledgement | ASSIGNED (seed) |
 | 26 | Verification | Six crates placed by name only (broker, core, base, presentation, promotion, integration) | Read and place them | MINE |
+| 28 | Screens | The sentence box suggests site names by spelling only ("tank" never offers GAA3/MAA1) | Suggest by meaning: kind and place first, tag small | ASSIGNED (UX, after #22) |
 | 27 | Operations | GitHub CI out of free minutes; the mini is the only runner | Owner decision: pay CI or a second runner | OWNER |
