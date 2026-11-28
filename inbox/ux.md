@@ -508,3 +508,6 @@ FOUND: the central issues the one-time code, and the remote box uses it with its
 
 ## PUSHED row #22 main-work/add-a-site 2d59a267 — manual walkthrough capture coverage
 Applied the approved operator-facing headings across all six steps. Cypress now covers entry and Name plus How it is organised, Sources, Tag names, Outputs and Sign. The latter five use the engine contract's populated example draft with successful connection checks; the remaining reads use the disposable engine. Typecheck, lint and 13 navigation tests passed. Existing queue entry tracks this revision. Built-image inspection and whole-draft Ask are outstanding.
+
+## RECHECK row #22 main-work/add-a-site 94840ca8
+Verified the mini is running this exact revision in train-20261128-230436-a. The two entry choices now follow the approved card layout. Typecheck, changed-file lint and the invitation test passed locally. Awaiting the seven manual captures. Row #28 follows #22 and will reuse the shared fold per the latest NEXT. The outstanding Ask path on main accepts only connection, field and sentence; it cannot propose a whole draft.
