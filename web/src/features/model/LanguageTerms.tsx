@@ -15,6 +15,7 @@ interface TermRow {
   readonly group: Group;
   readonly wording: ReactNode;
   readonly evidence: ReactNode;
+  readonly candidateEvidence?: ReactNode;
   readonly actions?: ReactNode;
   readonly bulkEligible?: boolean;
 }
@@ -51,7 +52,7 @@ export function LanguageTerms({ language, rows, busy, onReviewGroup }: {
       onClick={() => { onReviewGroup(ids); }}>{t.reviewGroup(ids.length, group)}</Button>)}
   </div>}<Table density="compact" caption={<span className="sr-only">{t.terms}</span>}
     rows={rows} rowKey={(row) => String(row.id)}
-    details={(row) => expanded(row.id) ? <TermDetail key={language + String(row.id)} language={language} id={row.id} /> : null}
+    details={(row) => expanded(row.id) ? <>{row.candidateEvidence}<TermDetail key={language + String(row.id)} language={language} id={row.id} /></> : null}
     columns={[
       { key: 'term', header: t.columns.term, cell: (row) => <><button type="button" className="linkish" aria-expanded={expanded(row.id)} onClick={() => { setOpen(expanded(row.id) ? null : { language, id: row.id }); }}>{row.term}</button><small className="language-term-id">{row.kind}</small></> },
       { key: 'wording', header: t.columns.wording, cell: (row) => row.wording },

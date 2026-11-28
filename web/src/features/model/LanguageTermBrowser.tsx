@@ -30,7 +30,8 @@ function displayRow(row: LanguageReviewRow) {
   return { id: row.id, term: row.base_label, kind: t.types[row.group],
     group: row.accepted === null ? row.confidence : 'accepted' as const,
     wording: words.map((word) => word.label).join(' / '),
-    evidence: <>{evidence.map((value, i) => value && <div key={JSON.stringify([words[i], value])}>{value}</div>)}
+    candidateEvidence: row.accepted === null ? words.map((word, i) => evidence[i] && <p key={row.candidate_digests[i]}>{[word.label, evidence[i]].join(' · ')}</p>) : null,
+    evidence: <>{Array.from(new Set(words.flatMap((word) => word.provenance.map((source) => source.source)))).join(', ')}
       {attribution && <small>{[attribution.by, new Date(attribution.at_ms).toLocaleString()].join(' · ')}</small>}</> };
 }
 
