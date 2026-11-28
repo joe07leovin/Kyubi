@@ -322,6 +322,7 @@ export type LookQuery =
   | { readonly operation: 'signal_names'; readonly signal: SignalRef }
   | { readonly operation: 'ask_setup' }
   | { readonly operation: 'packages' }
+  | { readonly operation: 'language_packs' }
   | ({ readonly operation: 'language_terms' } & LanguageTermsQuery)
   | { readonly operation: 'language_term'; readonly language: string; readonly id: number }
   | { readonly operation: 'output_contracts' }
@@ -996,6 +997,18 @@ export interface OutputContractView {
   /** A topic or path template whose {part}s it always carries. */
   readonly template: string | null;
 }
+export interface LanguagePackSummary {
+  readonly language: string;
+  readonly outputs: readonly string[];
+  readonly coverage: readonly {
+    readonly group: LanguageReviewRow['group'];
+    readonly total: number;
+    readonly accepted: number;
+    readonly proposed: number;
+  }[];
+}
+export interface LanguagePacksView { readonly packs: readonly LanguagePackSummary[] }
+
 export interface LanguageTermsQuery {
   readonly language: string;
   readonly state: 'to_review' | 'accepted' | 'all';

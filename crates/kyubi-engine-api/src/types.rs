@@ -378,6 +378,8 @@ pub enum LookQuery {
     },
     /// Screen numbers from the engine's settings.
     Screens {},
+    /// Installed language packs and coverage by concept type.
+    LanguagePacks {},
     /// Bounded wording review table for one exact language.
     LanguageTerms(crate::LanguageTermsQuery),
     /// Wording and evidence for one permanent concept in an exact language.
@@ -662,6 +664,7 @@ impl LookQuery {
             | Self::Health {}
             | Self::Lag {}
             | Self::Screens {}
+            | Self::LanguagePacks {}
             | Self::LanguageTerm { .. }
             | Self::OutputContracts {}
             | Self::SourceContracts {}
@@ -765,6 +768,8 @@ pub enum LookReply {
     LanguageTerm(crate::LanguageTermView),
     /// Filtered wording review rows.
     LanguageTerms(crate::LanguageTermsPage),
+    /// Installed packs with exact wording coverage.
+    LanguagePacks(crate::LanguagePacksView),
     /// Every source's inbound contract.
     SourceContracts(crate::SourceContractsView),
     /// What came in from one source.
@@ -862,6 +867,7 @@ impl LookReply {
                 | (LookQuery::Alarms { .. }, Self::Alarms(_))
                 | (LookQuery::ReadLog { .. }, Self::Log(_))
                 | (LookQuery::Screens {}, Self::Screens(_))
+                | (LookQuery::LanguagePacks {}, Self::LanguagePacks(_))
                 | (LookQuery::LanguageTerms(_), Self::LanguageTerms(_))
                 | (LookQuery::LanguageTerm { .. }, Self::LanguageTerm(_))
                 | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
@@ -956,6 +962,7 @@ impl LookReply {
             Self::Packages(v) => v.bundled.len().max(v.last.len()),
             Self::Documents(v) => v.documents.len().max(v.passages.len()),
             Self::DocumentFile(v) => v.findings.len().max(v.machines.len()),
+            Self::LanguagePacks(v) => v.packs.len(),
             Self::LanguageTerms(v) => v.items.len(),
             Self::LanguageTerm(v) => v
                 .wording

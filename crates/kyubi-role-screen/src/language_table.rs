@@ -48,3 +48,24 @@ pub(crate) fn page(
     });
     api::LanguageTermsPage::filtered(query, rows)
 }
+
+pub(crate) fn packs(dictionary: Option<&Dictionary>) -> api::LanguagePacksView {
+    let packs = dictionary
+        .into_iter()
+        .flat_map(|d| d.language_coverage())
+        .map(|(tag, groups)| api::LanguagePackSummary {
+            language: tag.into(),
+            coverage: groups
+                .into_iter()
+                .map(|(g, c)| api::LanguageGroupCoverage {
+                    group: group(g),
+                    total: c.total,
+                    accepted: c.accepted,
+                    proposed: c.proposed,
+                })
+                .collect(),
+            outputs: Vec::new(),
+        })
+        .collect();
+    api::LanguagePacksView { packs }
+}

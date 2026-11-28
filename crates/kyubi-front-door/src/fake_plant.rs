@@ -636,6 +636,9 @@ impl Plant {
         let state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let at = self.settings.at_ms;
         match query {
+            LookQuery::LanguagePacks {} => {
+                Ok(LookReply::LanguagePacks(crate::fake_language::packs()?))
+            }
             LookQuery::LanguageTerms(query) => {
                 Ok(LookReply::LanguageTerms(crate::fake_language::page(query)?))
             }
