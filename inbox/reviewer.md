@@ -839,3 +839,6 @@ Untouched Modbus and MQTT conformance paths failed disconnected/open and socket-
 Earlier ebd4dfa7 superseded. Six screen files changed, no manifest changes. Verified current receipt with 78 browser cases and the five LanguageTermBrowser tests. UX has yet to file COMPLETE after checking the refreshed desktop/phone captures. Queue retained.
 ## RESULT second-database socket investigation
 Confirmed address-in-use and address-unavailable on the failing run; current socket counts do not establish the historical cause. Asked adapters to refile against current main for verification.
+
+## MINI-ONLY dispatch at owner request
+Builder and reviewer chats remain paused. Drawing engine a5ba30ce is running. Reissued declared-items 8f51d879 and database 1705035f against current main 32b81fb3 via check/declared-items-on-32b81fb3 and check/database-on-32b81fb3 so prior receipts are preserved. Queued the filed screen sample head 1be4592e in place of its completed capture producer. Existing queue slots reused. These are checks only.
