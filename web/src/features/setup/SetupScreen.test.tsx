@@ -303,7 +303,7 @@ it('previews a paragraph and marks the filled step until the operator checks it'
     '/v1/set-up/ask/site': ok({ id: 'example-draft' }),
     '/v1/set-up/ask/draft': ok({ sentence, state: 'ready', text: JSON.stringify(plan), provider: 'Example', elapsed_ms: 1, problem: null }),
   }), <SetupScreen />);
-  render(node);
+  const mounted = render(node);
   fireEvent.click(await screen.findByRole('button', { name: t.siteAsk.title }));
   fireEvent.change(screen.getByRole('textbox', { name: t.siteAsk.title }), { target: { value: sentence } });
   fireEvent.click(screen.getByRole('button', { name: t.siteAsk.draft }));
@@ -314,6 +314,9 @@ it('previews a paragraph and marks the filled step until the operator checks it'
   const marked = [t.step.name, t.siteAsk.from].join(' · ');
   expect(await within(list()).findByText(marked)).toBeTruthy();
   expect(screen.getByRole('textbox', { name: t.siteName })).toHaveProperty('value', plan.name);
+  mounted.unmount();
+  render(node);
+  expect(await within(await screen.findByRole('navigation', { name: t.steps })).findByText(marked)).toBeTruthy();
   fireEvent.click(go());
   await waitFor(() => { expect(within(list()).queryByText(marked)).toBeNull(); });
 });

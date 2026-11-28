@@ -61,6 +61,20 @@ function SetupDraftScreen() {
   </>;
 }
 
+const askReviewKey = 'kyubi.setup.ask-review.v1';
+
+function savedReviewSteps(revision: string): readonly StepId[] {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(askReviewKey) ?? 'null');
+    if (saved && typeof saved === 'object' && 'revision' in saved && saved.revision === revision
+      && 'steps' in saved && Array.isArray(saved.steps)) {
+      const steps: readonly unknown[] = saved.steps;
+      return STEPS.filter((step) => steps.includes(step));
+    }
+  } catch { /* Storage can be unavailable in a private tab. */ }
+  return [];
+}
+
 function Steps({ view, typed, onType, reload }: {
   readonly view: SetupDraftView;
   readonly typed: string | null;
@@ -70,7 +84,13 @@ function Steps({ view, typed, onType, reload }: {
   const canLeave = useContext(DraftCanLeave);
   const [asked, setStep] = useUrlState('step');
   const [showAsk, setShowAsk] = useState(false);
-  const [fromAsk, setFromAsk] = useState<readonly StepId[]>([]);
+  const [fromAsk, setFromAsk] = useState(() => savedReviewSteps(view.view));
+  useEffect(() => {
+    try {
+      if (fromAsk.length) { sessionStorage.setItem(askReviewKey, JSON.stringify({ revision: view.view, steps: fromAsk })); }
+      else { sessionStorage.removeItem(askReviewKey); }
+    } catch { /* Keep the marks in memory when the tab cannot save them. */ }
+  }, [fromAsk, view.view]);
   const draft = view.draft;
   const firstOpen = openOf(draft);
   const at = (s: StepId) => STEPS.indexOf(s);

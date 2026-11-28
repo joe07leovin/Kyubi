@@ -709,6 +709,7 @@ export const en = {
       tags: 'Kyubi read your tag names like this', outputs: 'Where should Kyubi send it?' },
     readyToStart: (site: string) => `${site} is ready to start`,
     reviewSetup: 'Review the site',
+    selectAdapter: (name: string) => ['Select', name].join(' '), select: 'Select', clearSelection: 'Clear', connectSelected: 'Connect',
     siteAsk: { title: 'Describe the plant', draft: 'Draft the set-up', apply: 'Fill in the set-up',
       drafting: 'Drafting the set-up…', drafted: (provider: string) => `Drafted by ${provider}`,
       from: 'from Ask', noChanges: 'These choices are already in the set-up.' },

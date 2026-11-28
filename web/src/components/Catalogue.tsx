@@ -37,6 +37,7 @@ export interface CatalogueItem {
 /** A row's own action (Sources: Add; installing: Install): rows then carry it and nothing is
  * ticked or picked. */
 export interface CatalogueAction {
+  readonly selection?: { checked: (id: string) => boolean | null; toggle: (id: string) => void };
   readonly label: (item: CatalogueItem) => string;
   readonly run: (id: string) => void;
   /** No action while one runs. */
@@ -266,6 +267,10 @@ function ActionRows({ label, items, size, action, details = false }: {
             <span className="pkg-top"><span className="pkg-title"><Truncate text={item.title} /></span>{details || !item.badge ? null : <small>{item.badge}</small>}</span>
             {details ? null : <span className="pkg-text" title={item.line}>{/\s/u.test(item.line.trim()) ? item.line : <Truncate text={item.line} />}</span>}
             {details ? <details><summary>{en.setup.setupDetails}</summary><p>{item.line}</p><small>{item.badge}</small><Tags words={item.words} /></details> : <Tags words={item.words} />}
+            {typeof action.selection?.checked(item.id) === 'boolean' && <label>
+              <input type="checkbox" checked={action.selection.checked(item.id) === true} disabled={action.busy}
+                aria-label={en.setup.selectAdapter(item.title)} onChange={() => { action.selection?.toggle(item.id); }} /> {en.setup.select}
+            </label>}
             <Button className="btn-2" busy={action.busy === true && action.running === item.id} disabled={action.busy === true} aria-expanded={action.open?.id === item.id} aria-label={`${action.label(item)} ${item.title}`} onClick={() => { action.run(item.id); }}>{action.label(item)}</Button>
           </li>,
           action.open?.id === item.id ? <li key={`${item.id}-open`} className="pkg-open">{action.open.panel}</li> : null,
