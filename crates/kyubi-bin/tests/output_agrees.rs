@@ -375,7 +375,16 @@ fn mqtt_json_publishes_the_payload_its_edge_schema_describes() {
         TopicRoot::new("kokonoe-meta").unwrap(),
     );
     let map = TopicMap::build(tree, points).unwrap();
-    let mut projection = KokonoeProjection::new(log, map, None);
+    // Each point's machine kind, as the publisher learns it from the model.
+    let mut projection = envelopes
+        .iter()
+        .filter_map(|e| match e.record() {
+            kyubi_core::Record::RawPayload(r) => Some(r.channel.id()),
+            _ => None,
+        })
+        .fold(KokonoeProjection::new(log, map, None), |p, channel| {
+            p.with_kind(channel, "pump")
+        });
     projection.map_lines(&lines).unwrap();
     let mut published = 0;
     for envelope in &envelopes {
@@ -392,7 +401,8 @@ fn mqtt_json_publishes_the_payload_its_edge_schema_describes() {
         }
     }
     assert!(published > 0, "no reading was published");
-    assert_never("mqtt", &schema, &["?"]);
+    // The JSON message carries no unit (kyubi-payload has none): a known gap, pinned here.
+    assert_never("mqtt", &schema, &["payload.unit"]);
 }
 
 #[path = "../../kyubi-context/tests/support/schema.rs"]
@@ -490,7 +500,9 @@ fn sparkplug_sends_typed_metrics_and_the_quality_a_scada_reads() {
         }
     }
     assert!(data > 0, "no data metric was sent");
-    assert_never("sparkplug", &schema, &["?"]);
+    // A template's name is sent only in the template shape (`[sparkplug] shape = "templates"`),
+    // not the flat one this case runs.
+    assert_never("sparkplug", &schema, &["template.name"]);
 }
 
 /// A Sparkplug B datatype code as the central type it reads as.

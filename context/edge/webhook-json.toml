@@ -45,7 +45,9 @@ required = true
 # Written as whole milliseconds since the epoch.
 described = "integer"
 [[field]]
-name = "readable.kind"
+# The machine's kind, under a name of its own: the body's `readable.kind` is the sealed record's
+# kind code (the readings layout's record-kind column), a different thing.
+name = "readable.machine_kind"
 object = "body"
 type = "text"
 from = "kind"
