@@ -116,3 +116,277 @@ fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_in_head
         assert_eq!(m.key, raw.channel.id().to_string(), "keyed by point");
     }
 }
+
+#[test]
+fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
+    let (schema, lines) = signed("native-influxdb");
+    let layout = kyubi_sql_sink::mapped::apply(
+        &readings_layout(&native_influxdb::DOCUMENTS.declaration().unwrap()),
+        &lines,
+    )
+    .unwrap();
+    let log = kyubi_core::testing::sample_log();
+    for envelope in readings() {
+        let row = kyubi_sql_sink::Row::from_envelope(&log, &envelope)
+            .unwrap()
+            .named(Some("Site"));
+        let body = layout.influx_lines(&row).unwrap();
+        for line in body.lines().filter(|l| !l.trim().is_empty()) {
+            assert_agrees("influxdb", &schema, &line_protocol(line));
+        }
+    }
+}
+
+/// Split `text` on `at` outside double quotes, keeping escapes.
+fn split_unquoted(text: &str, at: char) -> Vec<String> {
+    let mut out = Vec::new();
+    let (mut current, mut quoted, mut escaped) = (String::new(), false, false);
+    for c in text.chars() {
+        if escaped {
+            current.push(c);
+            escaped = false;
+        } else if c == '\\' {
+            current.push(c);
+            escaped = true;
+        } else if c == '"' {
+            current.push(c);
+            quoted = !quoted;
+        } else if c == at && !quoted {
+            out.push(std::mem::take(&mut current));
+        } else {
+            current.push(c);
+        }
+    }
+    out.push(current);
+    out
+}
+
+/// One line of InfluxDB line protocol read in its own terms: tags are text; a field is integer
+/// with the `i` or `u` suffix, text when quoted, a flag for t/f, else a number; the timestamp is
+/// integer nanoseconds.
+fn line_protocol(line: &str) -> agree::Found {
+    let parts = split_unquoted(line, ' ');
+    let mut found = agree::Found::new();
+    let mut head = parts[0].split(',');
+    head.next();
+    for tag in head {
+        if let Some((k, _)) = tag.split_once('=') {
+            found.insert(format!("tag.{k}"), "text".into());
+        }
+    }
+    if let Some(fields) = parts.get(1) {
+        for field in split_unquoted(fields, ',') {
+            let Some((k, v)) = field.split_once('=') else {
+                continue;
+            };
+            let kind = if v.starts_with('"') {
+                "text"
+            } else if v.ends_with('i') || v.ends_with('u') {
+                "integer"
+            } else if matches!(
+                v,
+                "t" | "f" | "true" | "false" | "T" | "F" | "TRUE" | "FALSE"
+            ) {
+                "flag"
+            } else {
+                "number"
+            };
+            found.insert(format!("field.{k}"), kind.into());
+        }
+    }
+    if parts.get(2).is_some_and(|t| t.parse::<i64>().is_ok()) {
+        found.insert("time".into(), "integer".into());
+    }
+    found
+}
+
+#[test]
+fn a_parquet_file_has_the_columns_and_types_its_edge_schema_describes() {
+    use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+    let (schema, lines) = signed("native-parquet");
+    let log = kyubi_core::testing::sample_log();
+    // The setting holds the signed lines as JSON (part and field). A folder and a bucket
+    // destination write these same bytes (one encoder, two places: native-parquet storage).
+    let setting = serde_json::to_string(
+        &lines
+            .iter()
+            .map(|l| serde_json::json!({"part": l.part, "field": l.field}))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    for lines in ["shipped", setting.as_str()] {
+        let bytes = native_parquet::file(&log.to_string(), &readings(), lines).unwrap();
+        let reader = ParquetRecordBatchReaderBuilder::try_new(bytes::Bytes::from(bytes)).unwrap();
+        let mut found = agree::Found::new();
+        for field in reader.schema().fields() {
+            let native = arrow_word(field.data_type());
+            let central = schema.native.get(native).unwrap_or_else(|| {
+                panic!("parquet writes `{native}`, a type the edge schema does not know")
+            });
+            found.insert(field.name().clone(), central.clone());
+        }
+        assert_agrees("parquet", &schema, &found);
+    }
+}
+
+/// The Parquet/Arrow physical type word the edge schema's `[native]` table names.
+fn arrow_word(kind: &arrow_schema::DataType) -> &'static str {
+    use arrow_schema::DataType as T;
+    match kind {
+        T::Utf8 | T::LargeUtf8 | T::Utf8View => "text",
+        T::UInt64 => "uint64",
+        T::UInt8 => "uint8",
+        T::Int64 => "int64",
+        T::Float64 => "double",
+        T::Boolean => "boolean",
+        T::Timestamp(..) => "timestamp",
+        T::Binary | T::LargeBinary | T::FixedSizeBinary(_) | T::BinaryView => "binary",
+        _ => "unknown",
+    }
+}
+
+#[test]
+fn mqtt_json_publishes_the_payload_its_edge_schema_describes() {
+    use kyubi_mqtt::{KokonoeProjection, PointPath, Projection, TopicMap, TopicRoot, TopicTree};
+    let (schema, lines) = signed("native-mqtt");
+    let log = kyubi_core::testing::sample_log();
+    let envelopes = readings();
+    let points = envelopes.iter().filter_map(|e| match e.record() {
+        kyubi_core::Record::RawPayload(r) => Some((
+            r.channel.id(),
+            PointPath::unmapped(&r.channel.device, &r.channel.address).unwrap(),
+        )),
+        _ => None,
+    });
+    let tree = TopicTree::new(
+        TopicRoot::new("kokonoe").unwrap(),
+        TopicRoot::new("kokonoe-meta").unwrap(),
+    );
+    let map = TopicMap::build(tree, points).unwrap();
+    let mut projection = KokonoeProjection::new(log, map, None);
+    projection.map_lines(&lines).unwrap();
+    let mut published = 0;
+    for envelope in &envelopes {
+        if let Projection::Publish(p) = projection.project(envelope) {
+            let body: serde_json::Value = serde_json::from_str(p.message.as_str()).unwrap();
+            // The message is the edge schema's `payload` object.
+            assert_agrees(
+                "mqtt",
+                &schema,
+                &agree::json(&serde_json::json!({ "payload": body })),
+            );
+            published += 1;
+        }
+    }
+    assert!(published > 0, "no reading was published");
+}
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+#[allow(dead_code)]
+mod schema_fixture;
+
+#[test]
+fn sparkplug_sends_typed_metrics_and_the_quality_a_scada_reads() {
+    use kyubi_mqtt::{BdSeq, PointPath, SparkplugFace, SparkplugId, SparkplugMap, SparkplugPoint};
+    let (schema, _) = signed("native-mqtt-sparkplug");
+    let log = kyubi_core::testing::sample_log();
+    let envelopes = readings();
+    let mut points: Vec<SparkplugPoint> = Vec::new();
+    for (n, e) in envelopes.iter().enumerate() {
+        if let kyubi_core::Record::RawPayload(r) = e.record()
+            && !points.iter().any(|p| p.channel == r.channel.id())
+        {
+            let s = |v: &str| v.to_owned();
+            points.push(SparkplugPoint {
+                channel: r.channel.id(),
+                point: PointPath::mapped(schema_fixture::resolved([
+                    s("ent"),
+                    s("site"),
+                    s("area"),
+                    s("unit"),
+                    format!("tk-{n}"),
+                    s("level"),
+                ])),
+                encoding: r.channel.encoding,
+                unit: Some(kyubi_core::UnitOfMeasure::new("m").unwrap()),
+            });
+        }
+    }
+    let map = SparkplugMap::build(
+        SparkplugId::new("site").unwrap(),
+        SparkplugId::new("edge01").unwrap(),
+        points,
+    )
+    .unwrap();
+    let layout = kyubi_mqtt::layout::Layout::default();
+    let mut face = SparkplugFace::new(log, map, None).with_layout(layout.clone());
+    let mut messages: Vec<_> = face
+        .birth(BdSeq::new(1), kyubi_core::TimestampMs::new(1_000))
+        .into_iter()
+        .map(|m| (m.topic, m.payload))
+        .collect();
+    messages.extend(
+        envelopes
+            .iter()
+            .filter_map(|e| face.data(e))
+            .map(|m| (m.topic, m.payload)),
+    );
+    let mut data = 0;
+    for (topic, payload) in messages {
+        let levels: Vec<&str> = topic.split('/').collect();
+        let [_, _group, kind, _node, rest @ ..] = levels.as_slice() else {
+            continue;
+        };
+        if !kind.contains("DATA") {
+            continue;
+        }
+        let proto = kyubi_mqtt::sparkplug_proto::to_proto(&payload);
+        for metric in &proto.metrics {
+            if metric.value.is_none() {
+                continue;
+            }
+            let mut found = agree::Found::new();
+            found.insert("group".into(), "text".into());
+            found.insert("edge_node".into(), "text".into());
+            if !rest.is_empty() {
+                found.insert("device".into(), "text".into());
+            }
+            found.insert(
+                "metric.value".into(),
+                datatype(metric.datatype.unwrap()).into(),
+            );
+            if metric.timestamp.is_some() {
+                found.insert("metric.timestamp".into(), "integer".into());
+            }
+            let props = metric.properties.clone().unwrap_or_default();
+            for (key, value) in props.keys.iter().zip(&props.values) {
+                let central = datatype(value.r#type.unwrap());
+                if *key == layout.sparkplug_quality.property {
+                    found.insert("metric.quality".into(), central.into());
+                    assert_eq!(value.r#type, Some(3), "quality is an Int32 a SCADA reads");
+                } else if Some(key) == layout.keys.get("unit") {
+                    found.insert("metric.unit".into(), central.into());
+                }
+            }
+            assert!(
+                found.contains_key("metric.quality"),
+                "{topic}: no quality property"
+            );
+            assert_agrees("sparkplug", &schema, &found);
+            data += 1;
+        }
+    }
+    assert!(data > 0, "no data metric was sent");
+}
+
+/// A Sparkplug B datatype code as the central type it reads as.
+fn datatype(code: u32) -> &'static str {
+    match code {
+        1..=8 => "integer",
+        9 | 10 => "number",
+        11 => "flag",
+        13 => "time",
+        12 | 14 | 15 => "text",
+        _ => "unknown",
+    }
+}

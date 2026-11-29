@@ -19,6 +19,83 @@ pub struct Layout {
     /// Shared quality table; absent keeps the centrally owned shipped table.
     #[serde(skip)]
     pub quality: kyubi_presentation::QualityWords,
+    /// How a Sparkplug metric carries quality: the Sparkplug language's first quality rule (the
+    /// one its reader prefers), read the other way: property name and the Int32 code per class.
+    #[serde(skip)]
+    pub sparkplug_quality: SparkplugQuality,
+}
+
+/// The Sparkplug quality property: its name and the Int32 code each quality class is sent as.
+/// Read from the Sparkplug language (connectors/native-mqtt-in/languages/sparkplug-b.json), the
+/// same table its reader turns codes back into classes with; never a second copy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SparkplugQuality {
+    /// The property's name (`Quality`).
+    pub property: String,
+    /// Class code (good 1, uncertain 2, bad 3) to the code sent.
+    pub codes: BTreeMap<u8, i32>,
+}
+impl Default for SparkplugQuality {
+    fn default() -> Self {
+        #[allow(
+            clippy::expect_used,
+            reason = "shipped Sparkplug language validated by package tests"
+        )]
+        Self::from_language(include_str!(
+            "../../../connectors/native-mqtt-in/languages/sparkplug-b.json"
+        ))
+        .expect("valid shipped Sparkplug quality rule")
+    }
+}
+impl SparkplugQuality {
+    /// The first quality rule of a Sparkplug language whose values are numbers, reversed.
+    ///
+    /// # Errors
+    /// No such rule, a code that is no Int32, or a class without exactly one code.
+    pub fn from_language(text: &str) -> Result<Self, String> {
+        #[derive(serde::Deserialize)]
+        struct Rule {
+            property: String,
+            table: BTreeMap<String, u8>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Language {
+            #[serde(default)]
+            quality: Vec<Rule>,
+        }
+        let language: Language =
+            serde_json::from_str(text).map_err(|e| format!("Sparkplug language: {e}"))?;
+        let rule = language
+            .quality
+            .into_iter()
+            .find(|r| r.table.keys().all(|k| k.parse::<i32>().is_ok()))
+            .ok_or("the Sparkplug language has no numeric quality rule")?;
+        let mut codes = BTreeMap::new();
+        for (code, class) in rule.table {
+            let code: i32 = code.parse().map_err(|_| "quality code is no Int32")?;
+            if codes.insert(class, code).is_some() {
+                return Err(format!("quality class {class} has two codes"));
+            }
+        }
+        for class in [
+            kyubi_core::QualityClass::Good,
+            kyubi_core::QualityClass::Uncertain,
+            kyubi_core::QualityClass::Bad,
+        ] {
+            if !codes.contains_key(&class.code()) {
+                return Err(format!("quality class {} has no code", class.code()));
+            }
+        }
+        Ok(Self {
+            property: rule.property,
+            codes,
+        })
+    }
+    /// The code `class` is sent as.
+    #[must_use]
+    pub fn code(&self, class: kyubi_core::QualityClass) -> Option<i32> {
+        self.codes.get(&class.code()).copied()
+    }
 }
 impl Default for Layout {
     fn default() -> Self {
@@ -56,6 +133,11 @@ impl Layout {
             "quality-words.toml",
             include_str!("../../../config/quality-words.toml"),
         )?;
+        layout.sparkplug_quality =
+            SparkplugQuality::from_language(&kyubi_sink_process::data::text(
+                "sparkplug-language.json",
+                include_str!("../../../connectors/native-mqtt-in/languages/sparkplug-b.json"),
+            )?)?;
         layout.validate()?;
         Ok(layout)
     }

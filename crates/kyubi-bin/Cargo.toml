@@ -69,6 +69,12 @@ kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 native-postgres = { path = "../native-postgres" }
 native-webhook = { path = "../native-webhook" }
 kyubi-kafka = { path = "../kyubi-kafka" }
+native-influxdb = { path = "../native-influxdb" }
+native-parquet = { path = "../native-parquet" }
+kyubi-mqtt = { path = "../kyubi-mqtt" }
+parquet = { version = "60.2", default-features = false, features = ["arrow"] }
+arrow-schema = "60.1"
+bytes.workspace = true
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
 kyubi-output-mapping.workspace = true
 tokio-postgres = "0.7"

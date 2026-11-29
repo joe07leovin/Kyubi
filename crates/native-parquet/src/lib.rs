@@ -119,6 +119,16 @@ struct Line {
     field: String,
 }
 
+/// The one Parquet file this output writes for `rows` of `log` under `lines` (the signed
+/// mapping lines as the `mapping_lines` setting holds them, or `shipped`): the same encoder a
+/// folder and a bucket destination write, so the agreement test reads exactly what lands.
+///
+/// # Errors
+/// The lines are refused, or the rows do not encode.
+pub fn file(log: &str, rows: &[kyubi_core::Envelope], lines: &str) -> Result<Vec<u8>> {
+    part::encode(log, None, rows, &layout(lines)?, rows.len())
+}
+
 fn layout(lines: &str) -> Result<Layout> {
     let edge: Edge = toml::from_str(include_str!("../../../context/edge/parquet-readings.toml"))?;
     let mut layout = Layout::default();

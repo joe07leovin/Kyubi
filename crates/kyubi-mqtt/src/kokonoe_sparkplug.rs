@@ -721,8 +721,8 @@ impl SparkplugFace {
     ) -> Vec<Property> {
         let mut props = vec![
             prop(
-                self.layout.key("quality"),
-                PropertyValue::String(Some(self.layout.quality.word(quality).to_owned())),
+                self.layout.sparkplug_quality.property.clone(),
+                PropertyValue::Int32(self.layout.sparkplug_quality.code(quality)),
             ),
             prop(
                 self.layout.key("status"),
@@ -768,8 +768,8 @@ impl SparkplugFace {
             value: None,
             properties: vec![
                 prop(
-                    self.layout.key("quality"),
-                    PropertyValue::String(Some(self.layout.quality.bad.clone())),
+                    self.layout.sparkplug_quality.property.clone(),
+                    PropertyValue::Int32(self.layout.sparkplug_quality.code(QualityClass::Bad)),
                 ),
                 prop(
                     self.layout.key("unit"),

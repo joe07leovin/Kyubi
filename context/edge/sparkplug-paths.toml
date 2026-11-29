@@ -24,12 +24,14 @@ name = "metric.timestamp"
 type = "time"
 from = "time"
 required = true
+# Sparkplug carries a metric time as whole milliseconds (uint64).
+described = "integer"
 [[field]]
 name = "metric.quality"
 type = "integer"
 from = "quality"
-# The class code written as its word, from the label file (config/quality-words.toml).
-described = "text"
+# Sent as the Sparkplug language's own quality property, an Int32 code a SCADA reads
+# (connectors/native-mqtt-in/languages/sparkplug-b.json, its first quality rule).
 
 [[field]]
 name = "template.name"
