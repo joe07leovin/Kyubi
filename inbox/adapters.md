@@ -286,3 +286,5 @@ Replaced the package-specific fixture with neutral card and setup data. The exac
 
 ## 2026-11-29 02:10 START second-database bd1c8f9f merge repair
 Reconciling drawing pipes with ordered link approvals after the mini reported a merge conflict before testing.
+
+03:00 recheck. The restart regression saw the first of 19 pipes before background recovery finished. At bd6219ff its wait observes the complete count and retains the assertions for no pending proposals and idempotent restart. The exact test and required local gates are running. The plant signed-output-map fault is the next priority after this active repair, ahead of the remaining database history work.
