@@ -121,7 +121,7 @@ def run_programs(programs: list[dict], dirs: dict[str, pathlib.Path], versions: 
     return not failed
 
 
-def tests_step(affected: set[str], dirs: dict[str, pathlib.Path], versions: dict[str, str],
+def tests_step(affected: set[str], dirs: dict[str, pathlib.Path],
                also: frozenset = frozenset()) -> bool:
     title = "tests"
     print(f"== {title}: one workspace build, {len(affected)} packages' test programs run", flush=True)
@@ -131,6 +131,7 @@ def tests_step(affected: set[str], dirs: dict[str, pathlib.Path], versions: dict
             if programs is None:
                 print(f"== {title}: FAILED (build)", flush=True)
                 return False
+            _, _, versions = workspace_packages()
             ok = run_programs(programs, dirs, versions)
             # Doc tests: the same workspace feature set, so no second copy of any library.
             ok = subprocess.run(["cargo", "test", "--locked", "--workspace", "--doc"],
@@ -204,7 +205,7 @@ def main() -> int:
         print("AFFECTED RUN REFUSED: unfinished merge in " + ", ".join(unmerged))
         return 2
     files = args.path if args.path else changed_files(args.base)
-    dirs, dependents, versions = workspace_packages()
+    dirs, dependents = workspace()
     try:
         selected, policy = selection(files, dirs)
     except (SelectionError, OSError, ValueError, TypeError, KeyError) as error:
@@ -244,7 +245,7 @@ def main() -> int:
                                        "--", "-D", "warnings"]))
     if packages:
         # The architecture tests are in kyubi-connectors' test programs, built with the rest.
-        results.append(tests_step(set(affected), dirs, versions,
+        results.append(tests_step(set(affected), dirs,
                                   frozenset({("kyubi-connectors", "architecture")})))
     else:
         results.append(step("architecture", ["cargo", "test", "--locked", "--workspace",

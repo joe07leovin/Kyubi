@@ -323,7 +323,8 @@ class Driver(unittest.TestCase):
              mock.patch.object(affected, "changed_files", return_value=["fixture"]), \
              mock.patch.object(affected, "workspace", return_value=({}, {})), \
              mock.patch.object(affected, "selection", return_value=(Selection(checks={"fixture"}), policy)), \
-             mock.patch.dict(affected.BUDGET, clean_if_low=lambda **_: None), \
+             mock.patch.dict(affected.BUDGET, clean_if_low=lambda **_: None,
+                             room_short=lambda **_: None), \
              mock.patch.object(affected, "step", side_effect=fake_step), \
              contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(affected.main(), 1)
