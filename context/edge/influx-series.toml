@@ -5,6 +5,15 @@ directions = ["out"]
 style = "series"
 template = "{signal}"
 
+# The bucket's own type names (connectors/native-influxdb/describe.toml asks for them), read as
+# central types. Tags are always strings.
+[native]
+"double" = "number"
+"long" = "integer"
+"unsignedlong" = "integer"
+"boolean" = "flag"
+"string" = "text"
+
 [[field]]
 name = "tag.site"
 type = "text"

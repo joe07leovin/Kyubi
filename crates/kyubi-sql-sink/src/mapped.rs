@@ -51,6 +51,48 @@ pub(crate) fn column_in<'a>(
     Ok(column(layout, &parts()?, line))
 }
 
+/// Where one mapped line lands in line protocol: a tag or a field, under which key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfluxKey {
+    /// The line's output field (`field.value`, `tag.site`).
+    pub field: String,
+    /// Written as a tag (always a string), else as a field.
+    pub tag: bool,
+    /// The key it is written under.
+    pub key: String,
+    /// The type it is written as: what the bucket must hold for this key.
+    pub written: crate::layout::Type,
+}
+
+/// Where each of `lines` lands when `layout` is written under them ([`apply`]): the same
+/// columns the delivery writes, so a describe answers for exactly what is sent.
+///
+/// # Errors
+/// As [`apply`], or the central fields do not read.
+pub fn influx_keys(layout: &Layout, lines: &[MappedLine]) -> Result<Vec<InfluxKey>, Error> {
+    let applied = apply(layout, lines)?;
+    let parts = parts()?;
+    let mut out = Vec::new();
+    for line in lines {
+        let Some(fields) = parts.get(&line.part) else {
+            continue;
+        };
+        if let Some(c) = applied
+            .column
+            .iter()
+            .find(|c| c.point.is_none() && fields.contains(&c.field))
+        {
+            out.push(InfluxKey {
+                field: line.field.clone(),
+                tag: c.tag,
+                key: c.influx_name.clone().unwrap_or_else(|| c.name.clone()),
+                written: c.data_type,
+            });
+        }
+    }
+    Ok(out)
+}
+
 /// What happens to a column carrying a central part that no line maps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unmapped {
