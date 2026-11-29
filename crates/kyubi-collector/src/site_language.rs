@@ -1,0 +1,257 @@
+//! Signed site wording changes for one dictionary and exact language.
+use kyubi_engine_api as api;
+use sha2::{Digest as _, Sha256};
+use std::{
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+};
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct Contents {
+    decisions: Vec<api::SiteWordingDecision>,
+}
+
+/// One version of the signed wording decisions for a dictionary and language.
+pub struct SiteLanguage {
+    path: PathBuf,
+    contents: Contents,
+    limit: NonZeroUsize,
+    file_digest: [u8; 32],
+    /// Revision checked when applying a reviewed change.
+    pub revision: api::Digest,
+}
+
+fn location(
+    state_dir: &Path,
+    dictionary: &str,
+    language: &str,
+) -> Result<([u8; 32], PathBuf), api::Error> {
+    let scope = serde_json::to_vec(&(dictionary, language)).map_err(|_| api::Error::Unavailable)?;
+    let digest = Sha256::digest(scope);
+    let name = kyubi_fs::hex::encode(&digest);
+    let path = state_dir
+        .join("language-decisions")
+        .join(format!("{name}.toml"));
+    Ok((digest.into(), path))
+}
+
+fn read(path: &Path, limit: NonZeroUsize) -> Result<(Vec<u8>, Contents), api::Error> {
+    let (bytes, contents) = match kyubi_fs::read_bounded(path, limit) {
+        Ok(bytes) => {
+            let contents =
+                toml::from_str(std::str::from_utf8(&bytes).map_err(|_| api::Error::Unavailable)?)
+                    .map_err(|_| api::Error::Unavailable)?;
+            (bytes, contents)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Vec::new(), Contents::default()),
+        Err(_) => return Err(api::Error::Unavailable),
+    };
+    Ok((bytes, contents))
+}
+
+/// Apply signed site wording to a freshly loaded pack for source naming and output labels.
+///
+/// # Errors
+/// An unreadable decision file prevents using a partial site vocabulary.
+pub fn apply_words(
+    dictionary: &mut kyubi_context::dictionary_pack::Dictionary,
+    state: &Path,
+    limit: NonZeroUsize,
+) -> Result<(), api::Error> {
+    let tags: Vec<_> = dictionary
+        .language_coverage()
+        .into_keys()
+        .map(str::to_owned)
+        .collect();
+    let mut accepted = Vec::new();
+    for tag in tags {
+        let (_, path) = location(state, &dictionary.id, &tag)?;
+        let (_, contents) = read(&path, limit)?;
+        if contents.decisions.is_empty() {
+            continue;
+        }
+        let decisions = super::language_words::Decisions::for_language(&tag, &contents.decisions);
+        let words: Vec<_> = dictionary
+            .concept_ids
+            .after(None)
+            .filter_map(|(id, _, _)| {
+                let wording =
+                    super::language_words::exact(dictionary, &tag, id, &decisions)?.accepted?;
+                Some((id, wording.label, wording.synonyms))
+            })
+            .collect();
+        accepted.push((tag, words));
+    }
+    for (tag, words) in accepted {
+        dictionary.set_accepted_words(&tag, words);
+    }
+    Ok(())
+}
+
+impl SiteLanguage {
+    /// Open the current decisions and bind their revision to the model being reviewed.
+    ///
+    /// # Errors
+    /// Returns an error if the bounded file cannot be read or decoded.
+    pub fn load(
+        state_dir: &Path,
+        dictionary: &str,
+        language: &str,
+        base: api::Digest,
+        limit: NonZeroUsize,
+    ) -> Result<Self, api::Error> {
+        let (scope, path) = location(state_dir, dictionary, language)?;
+        let (bytes, contents) = read(&path, limit)?;
+        let mut hash = Sha256::new();
+        hash.update(base.0.as_bytes());
+        hash.update(scope);
+        let file_digest = Sha256::digest(&bytes).into();
+        hash.update(bytes);
+        let revision = api::Digest(kyubi_core::Hash32::from_bytes(hash.finalize().into()));
+        Ok(Self {
+            path,
+            contents,
+            limit,
+            file_digest,
+            revision,
+        })
+    }
+    /// Decisions in signed order.
+    pub fn decisions(&self) -> &[api::SiteWordingDecision] {
+        &self.contents.decisions
+    }
+
+    /// Append one reviewed change under the file lease.
+    ///
+    /// # Errors
+    /// Refuses a stale revision, a busy writer, or a file exceeding the site budget.
+    pub fn append(mut self, change: api::SiteWordingDecision) -> Result<(), api::Error> {
+        self.contents.decisions.push(change);
+        let text = toml::to_string(&self.contents).map_err(|_| api::Error::Unavailable)?;
+        if text.len() > self.limit.get() {
+            return Err(api::Error::Budget);
+        }
+        let parent = self.path.parent().ok_or(api::Error::Unavailable)?;
+        std::fs::create_dir_all(parent).map_err(|_| api::Error::Unavailable)?;
+        let _lease = kyubi_fs::FileLease::acquire(&self.path).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::WouldBlock {
+                api::Error::TryLater
+            } else {
+                api::Error::Unavailable
+            }
+        })?;
+        let current = match kyubi_fs::read_bounded(&self.path, self.limit) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(_) => return Err(api::Error::Unavailable),
+        };
+        if <[u8; 32]>::from(Sha256::digest(current)) != self.file_digest {
+            return Err(api::Error::Conflict);
+        }
+        kyubi_fs::save(&self.path, text.as_bytes()).map_err(|_| api::Error::Unavailable)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    #[test]
+    fn signed_site_word_is_available_for_both_naming_and_labels_after_reload() {
+        use kyubi_context::dictionary_pack::ConceptGroup;
+        use kyubi_context_contract::LabelSource;
+
+        let state = tempfile::tempdir().unwrap();
+        let mut pack = crate::ontology::test_dictionary();
+        let id = pack
+            .concept_ids
+            .id(ConceptGroup::EquipmentClass, "centrifugal-pump")
+            .unwrap();
+        let tag = "de";
+        let label = "Werkspumpe";
+        let synonym = "Umlaufpumpe";
+        let limit = NonZeroUsize::new(8192).unwrap();
+        assert!(pack.concepts_for_word(tag, synonym).is_none());
+        assert!(
+            pack.label(id, Some(tag), None, &[LabelSource::Output])
+                .is_none()
+        );
+        let base = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+        let site = SiteLanguage::load(state.path(), &pack.id, tag, base, limit).unwrap();
+        site.append(api::SiteWordingDecision {
+            language: tag.into(),
+            refused: false,
+            signed: api::WordingAcceptance {
+                by: "operator".into(),
+                at_ms: 17,
+            },
+            rows: vec![api::ResolvedWording {
+                id,
+                wording: api::LanguageWording {
+                    group: api::LanguageTermGroup::EquipmentClass,
+                    label: label.into(),
+                    synonyms: vec![synonym.into()],
+                    back: None,
+                    base: false,
+                    provenance: vec![],
+                },
+            }],
+        })
+        .unwrap();
+        apply_words(&mut pack, state.path(), limit).unwrap();
+        assert!(pack.concepts_for_word(tag, synonym).unwrap().contains(&id));
+        assert_eq!(
+            pack.label(id, Some(tag), None, &[LabelSource::Output]),
+            Some((label, LabelSource::Output))
+        );
+    }
+
+    #[test]
+    fn restart_recovers_the_signed_change_only_for_its_dictionary_and_tag() {
+        let root = tempfile::tempdir().unwrap();
+        let base = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+        let load = |dictionary, tag| {
+            SiteLanguage::load(
+                root.path(),
+                dictionary,
+                tag,
+                base,
+                NonZeroUsize::new(8192).unwrap(),
+            )
+            .unwrap()
+        };
+        let site = load("plant", "de");
+        let original = site.revision;
+        let change = api::SiteWordingDecision {
+            language: "de".into(),
+            refused: false,
+            signed: api::WordingAcceptance {
+                by: "operator".into(),
+                at_ms: 17,
+            },
+            rows: vec![api::ResolvedWording {
+                id: std::num::NonZeroU32::MIN,
+                wording: api::LanguageWording {
+                    group: api::LanguageTermGroup::Unit,
+                    label: "Stunde".into(),
+                    synonyms: vec![],
+                    back: None,
+                    base: false,
+                    provenance: vec![],
+                },
+            }],
+        };
+        let concurrent = load("plant", "de");
+        site.append(change.clone()).unwrap();
+        assert!(matches!(
+            concurrent.append(change.clone()),
+            Err(api::Error::Conflict)
+        ));
+        let reopened = load("plant", "de");
+        assert_ne!(reopened.revision, original);
+        assert_eq!(reopened.decisions(), &[change]);
+        assert!(load("plant", "de-CH").decisions().is_empty());
+        assert!(load("other", "de").decisions().is_empty());
+    }
+}
