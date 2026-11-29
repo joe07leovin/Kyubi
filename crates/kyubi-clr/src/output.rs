@@ -281,6 +281,9 @@ pub enum JsonRule {
 pub struct ValueRules {
     /// Large integers (JSON-like formats only).
     pub large_integers: LargeIntegers,
+    /// With `large_integers = "text"`: integers beyond ±2^bits are written as text (53 for
+    /// readers that keep IEEE doubles, as JavaScript does).
+    pub safe_integer_bits: u32,
     /// Opaque bytes.
     pub bytes: BytesRule,
     /// JSON values.
@@ -636,8 +639,6 @@ impl MetricList {
     }
 }
 
-const SAFE_INTEGER: u64 = 1 << 53;
-
 fn bytes_text(rule: BytesRule, bytes: &[u8]) -> Result<String, Refused> {
     match rule {
         BytesRule::Base64 => Ok(base64(bytes)),
@@ -704,6 +705,12 @@ fn part_cell(record: &OutputRecord, part: Part, rules: &ValueRules) -> Result<Ce
     })
 }
 
+/// The largest integer written as a number under `large_integers = "text"`.
+fn safe(rules: &ValueRules) -> u64 {
+    1u64.checked_shl(rules.safe_integer_bits)
+        .unwrap_or(u64::MAX)
+}
+
 fn write_json_cell(out: &mut Vec<u8>, cell: &Cell, rules: &ValueRules) {
     let quote = |out: &mut Vec<u8>, s: &str| {
         // serde_json escapes exactly; writing a &str never fails.
@@ -714,14 +721,14 @@ fn write_json_cell(out: &mut Vec<u8>, cell: &Cell, rules: &ValueRules) {
         Cell::Bool(true) => out.extend_from_slice(b"true"),
         Cell::Bool(false) => out.extend_from_slice(b"false"),
         Cell::I64(x) => {
-            if rules.large_integers == LargeIntegers::Text && x.unsigned_abs() > SAFE_INTEGER {
+            if rules.large_integers == LargeIntegers::Text && x.unsigned_abs() > safe(rules) {
                 quote(out, &x.to_string());
             } else {
                 out.extend_from_slice(x.to_string().as_bytes());
             }
         }
         Cell::U64(x) => {
-            if rules.large_integers == LargeIntegers::Text && *x > SAFE_INTEGER {
+            if rules.large_integers == LargeIntegers::Text && *x > safe(rules) {
                 quote(out, &x.to_string());
             } else {
                 out.extend_from_slice(x.to_string().as_bytes());
@@ -885,11 +892,7 @@ fn kind_name_static(kind: &str) -> &'static str {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    let mut s = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        let _ = write!(s, "{b:02x}");
-    }
-    s
+    kyubi_fs::hex::encode(bytes)
 }
 
 fn base64(bytes: &[u8]) -> String {

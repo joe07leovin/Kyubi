@@ -6,6 +6,7 @@ family = "json"
 
 [values]
 large_integers = "text"
+safe_integer_bits = 53
 bytes = "base64"
 json = "embed"
 

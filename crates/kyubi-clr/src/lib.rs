@@ -8,10 +8,10 @@ pub mod influx_line;
 pub mod labels;
 /// Fixed-layout binary values as profile data.
 pub mod layout;
-/// Language profiles and codec port.
-pub mod profile;
 /// The outbound half: output records, write profiles and the three sealed output forms.
 pub mod output;
+/// Language profiles and codec port.
+pub mod profile;
 /// Shared adapter conformance and performance proof.
 pub mod proof;
 /// Ordered sealed publication boundary.

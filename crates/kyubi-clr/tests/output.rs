@@ -243,23 +243,51 @@ fn hostile_profiles_and_oversized_records_are_refused_within_their_bounds() {
     let fields: String = (0..65)
         .map(|i| format!("[[field]]\nname = \"f{i}\"\npart = \"site\"\n"))
         .collect();
-    let head = "id = \"x\"\nversion = 1\nlabel = \"x\"\nfamily = \"json\"\n[values]\nlarge_integers = \"text\"\nbytes = \"hex\"\njson = \"text\"\n";
-    assert!(
-        Compiled::load(format!("{head}{fields}").as_bytes(), limits()).is_err(),
-        "too many fields"
+    let head = "id = \"x\"
+version = 1
+label = \"x\"
+family = \"json\"
+[values]
+large_integers = \"text\"
+safe_integer_bits = 53
+bytes = \"hex\"
+json = \"text\"
+";
+    // The head alone with one field is a valid profile: each refusal below is for its own reason.
+    let one = format!(
+        "{head}[[field]]
+name = \"a\"
+part = \"site\"
+"
     );
-    let deep = format!("{head}[[field]]\nname = \"a.b.c.d.e\"\npart = \"site\"\n");
-    assert!(
-        Compiled::load(deep.as_bytes(), limits()).is_err(),
-        "too deep"
+    assert!(Compiled::load(one.as_bytes(), limits()).is_ok());
+    assert!(matches!(
+        Compiled::load(format!("{head}{fields}").as_bytes(), limits()),
+        Err(kyubi_clr::Error::Budget("write profile fields"))
+    ));
+    let deep = format!(
+        "{head}[[field]]
+name = \"a.b.c.d.e\"
+part = \"site\"
+"
     );
+    assert!(matches!(
+        Compiled::load(deep.as_bytes(), limits()),
+        Err(kyubi_clr::Error::Budget("write profile nesting"))
+    ));
     let twice = format!(
-        "{head}[[field]]\nname = \"a\"\npart = \"site\"\n[[field]]\nname = \"a.b\"\npart = \"site\"\n"
+        "{head}[[field]]
+name = \"a\"
+part = \"site\"
+[[field]]
+name = \"a.b\"
+part = \"site\"
+"
     );
-    assert!(
-        Compiled::load(twice.as_bytes(), limits()).is_err(),
-        "a value and an object"
-    );
+    assert!(matches!(
+        Compiled::load(twice.as_bytes(), limits()),
+        Err(kyubi_clr::Error::Collision(_))
+    ));
     let small = Compiled::load(
         std::fs::read(
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
