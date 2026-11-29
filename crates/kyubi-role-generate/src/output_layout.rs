@@ -3,7 +3,6 @@
 use anyhow::{Context, Result, ensure};
 use kyubi_adapter_contract::adapter::ResourceKind;
 use kyubi_collector::output_contracts;
-use kyubi_sql_sink::{layout::Layout, mapped};
 use std::{collections::BTreeMap, path::Path};
 
 pub(super) fn roles(
@@ -54,47 +53,19 @@ pub(super) fn roles(
         schema.cite() == contract.base,
         "signed map's edge schema version changed"
     );
-    let setup = &launch.connection.settings;
-    let layout = Layout::selected_from_launch(setup, &launch.data_environment)?;
-    let lines = output_contracts::mapped_lines(&contract);
-    match schema.style.as_str() {
-        "series" => {
-            let mut roles = mapped::apply(&layout, &lines)?.influx_roles()?;
-            // After a pivot both tags and fields are addressable as columns.
-            for (role, tag, field) in [
-                ("point", "tag_point", "field_point"),
-                ("source", "tag_device", "field_device"),
-            ] {
-                if let Some(name) = roles.get(tag).or_else(|| roles.get(field)).cloned() {
-                    roles.insert(role.into(), name);
-                }
-            }
-            if !roles.contains_key("source") {
-                let mut devices = BTreeMap::new();
-                for signal in signals {
-                    if let Some(previous) = devices.insert(&signal.address, &signal.device) {
-                        ensure!(
-                            previous == &signal.device,
-                            "output {output} has no source column to distinguish devices sharing address {}",
-                            signal.address
-                        );
-                    }
-                }
-            }
-            let bucket = setup
-                .values
-                .get("bucket")
-                .context("selected output has no readings bucket")?;
-            roles.insert("bucket".into(), bucket.clone());
-            Ok(roles)
-        }
-        "tables" => {
-            let table = setup
-                .values
-                .get("table")
-                .context("selected output has no evidence table")?;
-            Ok(mapped::reshape(&layout, &lines, mapped::Unmapped::Keep)?.sql_roles(table)?)
-        }
-        style => anyhow::bail!("output schema style {style} has no readable query layout"),
-    }
+    let mut devices = BTreeMap::new();
+    let shared_addresses = signals.iter().any(|signal| {
+        devices
+            .insert(&signal.address, &signal.device)
+            .is_some_and(|previous| previous != &signal.device)
+    });
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(kyubi_collector::run_kokonoe::query_roles(
+            config,
+            launch,
+            output_contracts::mapped_lines(&contract),
+            shared_addresses,
+        ))
 }

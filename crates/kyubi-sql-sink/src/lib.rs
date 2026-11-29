@@ -544,6 +544,24 @@ impl<'a, D> Sql<'a, D> {
 }
 #[async_trait]
 impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
+    fn query_roles(
+        &self,
+        settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        _shared_addresses: bool,
+    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        let plan = self
+            .profile
+            .clone()
+            .or(self.documents.sql_plan().map_err(failure)?)
+            .ok_or_else(|| Error::Detail("SQL destination requires a reviewed SQL plan".into()))?;
+        let (names, columns) = names::Names::split(lines, &plan)?;
+        let proposal = layout::Layout::selected(settings)?;
+        let layout = mapped::reshape(&proposal, &columns, mapped::Unmapped::Keep)?;
+        let table = settings.values.get("table").ok_or(Error::Protocol)?;
+        names.apply(&layout, None).sql_roles(table)
+    }
+
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         if let Some(plan) = &self.profile {
             plan.record_versions()

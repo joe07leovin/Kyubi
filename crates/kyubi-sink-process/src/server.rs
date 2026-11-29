@@ -92,6 +92,17 @@ pub trait Backend: Send {
             "this output cannot show what it will send without sending it".into(),
         ))
     }
+    /// Resolve the effective signed query layout offline, before opening a destination.
+    fn query_roles(
+        &self,
+        _settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        _shared_addresses: bool,
+    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        Err(Error::Detail(
+            "this output does not expose query roles".into(),
+        ))
+    }
     /// Release resources on explicit close, protocol failure or parent EOF.
     async fn close(&mut self) -> Result<(), Error>;
 }
@@ -181,6 +192,13 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                             Outcome::Opened {}
                         })
                 }
+                Operation::QueryRoles {
+                    settings,
+                    lines,
+                    shared_addresses,
+                } if !opened => backend
+                    .query_roles(&settings, &lines, shared_addresses)
+                    .map(|names| Outcome::QueryRoles { names }),
                 Operation::Describe { only } if opened => backend
                     .describe(only)
                     .await

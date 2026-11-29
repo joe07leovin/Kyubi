@@ -465,7 +465,63 @@ pub fn host<'a>(
     admission: Arc<kyubi_process::Admission>,
     owners: &kyubi_core::KindOwners,
 ) -> Result<(kyubi_sink_process::Host, DeliveryPolicy)> {
-    let writer = writer.into();
+    let mut credentials = kyubi_credentials::CredentialValues::new();
+    for field in &launch.package.manifest.credentials {
+        if let Some(reference) = launch
+            .connection
+            .settings
+            .values
+            .get(&field.field)
+            .filter(|value| !value.is_empty())
+        {
+            provider.validate(reference)?;
+            credentials.insert(
+                field.field.clone(),
+                provider.resolve(reference, field.value_max_bytes)?,
+            );
+        }
+    }
+    let (configuration, ceiling) =
+        host_configuration(writer.into(), launch, credentials, root, mappings)?;
+    let policy = configuration.policy.clone();
+    Ok((
+        kyubi_sink_process::Host::new(configuration, &ceiling, admission, owners)?,
+        policy,
+    ))
+}
+
+/// Ask the installed package for query names without resolving credentials or opening its target.
+pub async fn query_roles(
+    config: &Path,
+    launch: kyubi_config::installed_sources::Launch,
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    shared_addresses: bool,
+) -> Result<std::collections::BTreeMap<String, String>> {
+    let policy = crate::settings::effective(config)?;
+    let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
+    let admission = Arc::new(kyubi_process::Admission::new(
+        policy.runtime.max_source_workers,
+    )?);
+    let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
+    let (configuration, ceiling) =
+        host_configuration((&edge).into(), launch, Default::default(), &root, vec![])?;
+    Ok(kyubi_sink_process::Host::offline_query(
+        configuration,
+        &ceiling,
+        admission,
+        lines,
+        shared_addresses,
+    )
+    .await?)
+}
+
+fn host_configuration(
+    writer: Writer<'_>,
+    launch: kyubi_config::installed_sources::Launch,
+    credentials: kyubi_credentials::CredentialValues,
+    root: &Path,
+    mappings: Vec<MappingRow>,
+) -> Result<(kyubi_sink_process::Configuration, DeliveryPolicy)> {
     let manifest = &launch.package.manifest;
     ensure!(
         manifest.resources == ResourceKind::Sink
@@ -484,22 +540,6 @@ pub fn host<'a>(
         .setup
         .validate_draft_details(&launch.connection.settings)
         .map_err(anyhow::Error::msg)?;
-    let mut credentials = kyubi_credentials::CredentialValues::new();
-    for field in &manifest.credentials {
-        if let Some(reference) = launch
-            .connection
-            .settings
-            .values
-            .get(&field.field)
-            .filter(|value| !value.is_empty())
-        {
-            provider.validate(reference)?;
-            credentials.insert(
-                field.field.clone(),
-                provider.resolve(reference, field.value_max_bytes)?,
-            );
-        }
-    }
     let identity = namespace(&launch)?;
     let directory = kyubi_process::fingerprint_directory(&root.join("packages"), &identity)?;
     let mut environment =
@@ -525,7 +565,7 @@ pub fn host<'a>(
             name.into(),
         );
     }
-    let host = kyubi_sink_process::Host::new(
+    Ok((
         kyubi_sink_process::Configuration {
             package: launch.package,
             process: kyubi_process::ProcessSpec {
@@ -533,16 +573,13 @@ pub fn host<'a>(
                 arguments: launch.arguments,
                 environment,
             },
-            policy: delivery.clone(),
+            policy: delivery,
             settings: launch.connection.settings,
             mappings,
             credentials,
         },
-        &ceiling,
-        admission,
-        owners,
-    )?;
-    Ok((host, delivery))
+        ceiling,
+    ))
 }
 /// Per-destination shutdown evidence; protocol details stay inside the package.
 pub struct Report {

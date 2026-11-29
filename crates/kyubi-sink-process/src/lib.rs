@@ -333,31 +333,8 @@ impl Host {
         admission: Arc<Admission>,
         owners: &kyubi_core::KindOwners,
     ) -> Result<Self, Error> {
-        configuration
-            .policy
-            .within(ceiling)
-            .map_err(|_| Error::Protocol)?;
-        let manifest = &configuration.package.manifest;
-        let gates = Gates::new(manifest, owners)?;
-        manifest
-            .compatibility
-            .check_selection(&configuration.settings)
-            .map_err(|error| Error::Detail(error.to_string()))?;
-        manifest
-            .validate_credentials()
-            .map_err(|_| Error::Protocol)?;
-        if manifest.resources != kyubi_adapter_contract::adapter::ResourceKind::Sink
-            || manifest.contract != kyubi_adapter_contract::adapter_sink::CONTRACT
-            || manifest.sink.as_ref().map(|s| &s.policy) != Some(&configuration.policy)
-        {
-            return Err(Error::Protocol);
-        }
-        manifest
-            .setup
-            .validate_draft_details(&configuration.settings)
-            .map_err(|_| Error::Protocol)?;
         let mut expected = std::collections::BTreeSet::new();
-        for requirement in &manifest.credentials {
+        for requirement in &configuration.package.manifest.credentials {
             if configuration
                 .settings
                 .values
@@ -383,6 +360,51 @@ impl Host {
             return Err(Error::Protocol);
         }
 
+        Self::configured(configuration, ceiling, admission, owners)
+    }
+
+    /// Resolve names locally from a reviewed package. The uncredentialed host is private
+    /// to this operation and cannot open a delivery session.
+    pub async fn offline_query(
+        configuration: Configuration,
+        ceiling: &DeliveryPolicy,
+        admission: Arc<Admission>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        shared_addresses: bool,
+    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        let host = Self::configured(configuration, ceiling, admission, &Default::default())?;
+        host.query_roles(lines, shared_addresses).await
+    }
+
+    fn configured(
+        configuration: Configuration,
+        ceiling: &DeliveryPolicy,
+        admission: Arc<Admission>,
+        owners: &kyubi_core::KindOwners,
+    ) -> Result<Self, Error> {
+        configuration
+            .policy
+            .within(ceiling)
+            .map_err(|_| Error::Protocol)?;
+        let manifest = &configuration.package.manifest;
+        let gates = Gates::new(manifest, owners)?;
+        manifest
+            .compatibility
+            .check_selection(&configuration.settings)
+            .map_err(|error| Error::Detail(error.to_string()))?;
+        manifest
+            .validate_credentials()
+            .map_err(|_| Error::Protocol)?;
+        if manifest.resources != kyubi_adapter_contract::adapter::ResourceKind::Sink
+            || manifest.contract != kyubi_adapter_contract::adapter_sink::CONTRACT
+            || manifest.sink.as_ref().map(|s| &s.policy) != Some(&configuration.policy)
+        {
+            return Err(Error::Protocol);
+        }
+        manifest
+            .setup
+            .validate_draft_details(&configuration.settings)
+            .map_err(|_| Error::Protocol)?;
         if !configuration.process.executable.is_absolute() {
             return Err(Error::Protocol);
         }
@@ -398,6 +420,42 @@ impl Host {
     pub fn keeping(mut self, bytes: std::num::NonZeroUsize) -> Self {
         self.kept = Some(bytes);
         self
+    }
+    /// Read physical query names from the selected package without opening its destination.
+    pub async fn query_roles(
+        &self,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        shared_addresses: bool,
+    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        if !self
+            .configuration
+            .package
+            .manifest
+            .sink
+            .as_ref()
+            .is_some_and(|declaration| {
+                declaration
+                    .capabilities
+                    .contains(&kyubi_adapter_contract::adapter_sink::Capability::QueryRoles)
+            })
+        {
+            return Err(Error::Detail(
+                "this installed output does not expose query roles".into(),
+            ));
+        }
+        let mut session = self.spawn(None)?;
+        let operation = Operation::QueryRoles {
+            settings: self.configuration.settings.clone(),
+            lines,
+            shared_addresses,
+        };
+        let names = match session.exchange(operation, None).await {
+            Ok(Outcome::QueryRoles { names }) => names,
+            Ok(_) => return Err(Error::Protocol),
+            Err(error) => return Err(session.explained(error).await),
+        };
+        session.close().await?;
+        Ok(names)
     }
     /// Validate using the same reviewed artifact without delivering or altering progress.
     pub async fn validate(&self) -> Result<(), Error> {

@@ -1316,6 +1316,9 @@ fn command_with_context(
         // delivering code without sending it: a planned table its rows, a package without a
         // plan its own body.
         kyubi_sink_process::package::enable_preview(&mut m)?;
+        if profile.is_some() || docs.sql_plan()?.is_some() {
+            kyubi_sink_process::package::enable_query_roles(&mut m)?;
+        }
         // A table read back by its profile's query, or a package without one (it keeps
         // copies of what it sent).
         if docs

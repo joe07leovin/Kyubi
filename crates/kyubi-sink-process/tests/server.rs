@@ -26,6 +26,20 @@ struct Native {
 }
 #[async_trait]
 impl Backend for Native {
+    fn query_roles(
+        &self,
+        settings: &SetupDraft,
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        shared_addresses: bool,
+    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        assert!(!self.opened);
+        assert_eq!(settings.adapter, "fixture");
+        assert!(shared_addresses);
+        Ok(lines
+            .iter()
+            .map(|line| (line.part.clone(), line.field.clone()))
+            .collect())
+    }
     async fn validate(&mut self, _: SetupDraft) -> Result<(), Error> {
         Ok(())
     }
@@ -137,12 +151,16 @@ async fn native_server_accepts_private_open_and_correlated_lifecycle_without_ech
     let mut input = BufReader::new(input);
     let settings = serde_json::json!({"adapter":"fixture", "values":{"token":"fixture:token"}});
     let operations = [
+        serde_json::json!({"op":"query_roles","settings":settings,"lines":[{"part":"reading","field":"unusual_column"}],"shared_addresses":true}),
         serde_json::json!({"op":"validate", "settings":settings}),
         serde_json::json!({"op":"open", "log":kyubi_core::testing::sample_log().to_string(), "settings":settings, "mappings":[], "credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}}),
         serde_json::json!({"op":"maintain"}),
         serde_json::json!({"op":"close"}),
     ];
     let outcomes = [
+        Outcome::QueryRoles {
+            names: [("reading".to_owned(), "unusual_column".to_owned())].into(),
+        },
         Outcome::Valid {},
         Outcome::Opened {},
         Outcome::Maintained {},

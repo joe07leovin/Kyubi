@@ -104,3 +104,14 @@ pub fn enable_preview(manifest: &mut AdapterManifest) -> Result<(), String> {
         .insert(kyubi_adapter_contract::adapter_sink::Capability::Preview);
     Ok(())
 }
+
+/// Declare offline lookup of query roles from signed delivery lines.
+pub fn enable_query_roles(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_adapter_contract::adapter_sink::Capability::QueryRoles);
+    Ok(())
+}
