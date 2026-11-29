@@ -704,3 +704,6 @@ Local 82b2051d uses accepted words from the signed source languages to propose e
 
 ## STATUS row 9 — refreshing live outputs
 Local 92f461b6 includes signed output language selections, wording files and the fallback policy in runtime change detection. A delivery session that observes a changed label language holds the next batch for the refreshed mapping. A contract edit that keeps its language leaves the label revision unchanged. Windows collector all-target Clippy passed. Naming comparison coverage, end-to-end regression and mini execution remain open.
+
+## STATUS row 9 — naming comparisons
+Local 468403b1 carries the base pack’s fold profile into its terms and applies it when matching part names, synonyms and prefixes in mapping evidence. The regression combines a full-width letter, a German substitution and a configured separator. Windows all-target Clippy passed for kyubi-context. The combined end-to-end regression and mini run remain open.
