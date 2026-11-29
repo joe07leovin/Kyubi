@@ -664,3 +664,6 @@ Mini train 20261128-235721-a includes e032eab7 and reviewer branch 9a540b09. All
 ## RESULT row 6 — main-work/english-labels e032eab7
 AFFECTED RUN PASSED: base origin/main, 90 crates, head fc70857c
 Standalone mini run for branch revision e032eab7 exited 0 in 24.5 minutes, including the production dictionary loader, site pack projection, drawing labels and shared web contract. Ready for reviewer merge. If combined with the registration branch, refresh the additional catalog revision noted above. Row 6 remains open until it lands on main.
+
+## START main-work/registration-catalog-revision
+Following up reviewer candidate 9a540b09 on current main after row 6 landed. Refreshing the catalog fixture from the combined language table. The existing reviewer job continues.
