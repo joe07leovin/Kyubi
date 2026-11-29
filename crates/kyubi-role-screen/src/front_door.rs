@@ -75,7 +75,7 @@ pub(crate) struct Screens {
     pub audit_queue: NonZeroUsize,
     /// Name the mapping history records for a change made on a page.
     pub change_file: String,
-    /// The reason kept with tags whose placing was undone (Site â€º Tags).
+    /// The reason kept with tags whose placing was undone (Site › Tags).
     pub placing_undone: String,
     /// Largest package card file read (its picture and tags).
     pub card_bytes: NonZeroUsize,
@@ -373,7 +373,7 @@ struct Prepared {
     identity: api::Digest,
     /// The pack folders its configuration reads (part of its identity).
     folders: Vec<std::path::PathBuf>,
-    /// The site's dictionary, for what Site â€º Tags reads in a value.
+    /// The site's dictionary, for what Site › Tags reads in a value.
     ontology: kyubi_context::mapping_ontology::Ontology,
     dictionary: Option<kyubi_context::dictionary_pack::Dictionary>,
     view: api::Digest,

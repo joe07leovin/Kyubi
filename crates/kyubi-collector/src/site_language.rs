@@ -89,6 +89,73 @@ pub fn apply_words(
     Ok(())
 }
 
+/// Fallback policy shared by outputs that display dictionary concepts.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LabelPolicy {
+    order: Vec<kyubi_context_contract::LabelSource>,
+    site_language: Option<String>,
+}
+
+impl LabelPolicy {
+    /// Read the site override or the shipped fallback order.
+    ///
+    /// # Errors
+    /// Refuses an unreadable or malformed policy.
+    pub fn for_config(config: &Path, limit: NonZeroUsize) -> anyhow::Result<Self> {
+        #[derive(serde::Deserialize)]
+        struct ScreenSettings {
+            label_fallback: Option<LabelPolicy>,
+        }
+        let path = config.with_file_name("screens.toml");
+        let site = match kyubi_fs::read_bounded(&path, limit) {
+            Ok(bytes) => {
+                toml::from_str::<ScreenSettings>(std::str::from_utf8(&bytes)?)?.label_fallback
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.into()),
+        };
+        match site {
+            Some(policy) => Ok(policy),
+            None => Ok(serde_json::from_str(include_str!(
+                "../../../config/label-fallback.json"
+            ))?),
+        }
+    }
+
+    /// Resolve a concept by its stable alias using the signed output and site preferences.
+    pub fn label(
+        &self,
+        dictionary: &kyubi_context::dictionary_pack::Dictionary,
+        group: kyubi_context::dictionary_pack::ConceptGroup,
+        alias: &str,
+        output: Option<&str>,
+    ) -> Option<kyubi_context_contract::RenderedLabel> {
+        let id = dictionary.concept_ids.id(group, alias)?;
+        let (text, source) =
+            dictionary.label(id, output, self.site_language.as_deref(), &self.order)?;
+        Some(kyubi_context_contract::RenderedLabel {
+            text: text.to_owned(),
+            source,
+        })
+    }
+
+    /// Resolve the confirmed measurement for a generated signal.
+    pub fn measure(
+        &self,
+        dictionary: &kyubi_context::dictionary_pack::Dictionary,
+        alias: &str,
+        output: Option<&str>,
+    ) -> Option<kyubi_context_contract::RenderedLabel> {
+        self.label(
+            dictionary,
+            kyubi_context::dictionary_pack::ConceptGroup::SignalProperty,
+            alias,
+            output,
+        )
+    }
+}
+
 impl SiteLanguage {
     /// Open the current decisions and bind their revision to the model being reviewed.
     ///

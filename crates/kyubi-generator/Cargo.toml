@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+kyubi-context-contract.workspace = true
 kyubi-context.workspace = true
 # Where things sit and how ties run: the drawing engine decides, the packs only render.
 kyubi-drawing.workspace = true

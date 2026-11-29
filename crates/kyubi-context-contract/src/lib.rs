@@ -30,6 +30,14 @@ pub enum LabelSource {
     /// Permanent concept alias.
     Alias,
 }
+/// Human-facing wording and the fallback step that supplied it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RenderedLabel {
+    /// Wording shown to the reader.
+    pub text: String,
+    /// Why this wording was selected.
+    pub source: LabelSource,
+}
 #[cfg(feature = "test-support")]
 pub mod testing;
 
