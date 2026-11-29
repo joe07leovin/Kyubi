@@ -251,12 +251,18 @@ impl Pinned {
         );
         let ceiling: DeliveryPolicy =
             kyubi_config::input::parse_toml(kyubi_config::installed_sinks::DEFAULTS)?;
-        // The contracts cache is rebuilt from the definitions log, their master copy.
-        if let Err(e) = crate::output_contracts::rebuild(
-            &self.path,
-            &root.join(crate::output_contracts::FOLDER),
-        ) {
-            tracing::warn!("the contracts cache was not rebuilt from the definitions log: {e:#}");
+        // The contracts cache is rebuilt from the definitions log, their master copy; what it
+        // leaves out is said, and each such output is held with its reason below.
+        let contracts = crate::output_contracts::Store::at(&self.path, &root);
+        match crate::output_contracts::rebuild(&contracts) {
+            Ok(left) => {
+                for (what, why) in left {
+                    tracing::warn!("contracts cache: {what}: {why}");
+                }
+            }
+            Err(e) => tracing::warn!(
+                "the contracts cache was not rebuilt from the definitions log: {e:#}"
+            ),
         }
         let mut held = Vec::new();
         let mut held_faces = Vec::new();
@@ -298,8 +304,8 @@ impl Pinned {
                     (host_policy.clone(), store.clone(), observer.clone());
                 let (memory, ceiling) = (memory.clone(), ceiling.clone());
                 // The output's signed mapping contract, checked against the target before each batch.
-                let contract = crate::output_contracts::check(&root, &id)?;
-                let state = root.clone();
+                let contract = crate::output_contracts::check(&contracts, &id)?;
+                let state = contracts.clone();
                 let output = id.clone();
                 let updates: Arc<kyubi_sink_process::ContractUpdate> = Arc::new(move |current| {
                     crate::output_contracts::newer(&state, &output, current)

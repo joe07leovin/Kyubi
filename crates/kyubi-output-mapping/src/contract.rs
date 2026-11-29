@@ -92,6 +92,16 @@ pub struct Resign {
     pub retyped: Vec<Retyped>,
 }
 
+impl Resign {
+    /// Whether this re-sign must wait for a new versioned target: a field's type changes and
+    /// the newer schema's target keeps one type per field once made (`settings`'
+    /// `fixed_type_styles`, a database table that exists). Other targets re-sign normally.
+    #[must_use]
+    pub fn needs_new_target(&self, new: &EdgeSchema, settings: &Settings) -> bool {
+        !self.retyped.is_empty() && settings.fixed_type_styles.iter().any(|s| *s == new.style)
+    }
+}
+
 /// One field whose type on the target changes between the version signed and the newer one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Retyped {

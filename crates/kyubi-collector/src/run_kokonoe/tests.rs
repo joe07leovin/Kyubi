@@ -376,12 +376,13 @@ async fn one_output_that_cannot_start_is_held_with_why_and_the_others_deliver() 
         .settings
         .values
         .insert("endpoint".into(), "x".repeat(300));
-    // A contract signed on a version this build no longer reads.
-    let contracts = root.join("delivery").join(crate::output_contracts::FOLDER);
+    // A contract file the definitions log does not hold (written by hand, or signed before
+    // contracts were sealed): never trusted.
+    let contracts = crate::output_contracts::Store::at(&path, &root.join("delivery")).folder();
     std::fs::create_dir_all(&contracts).unwrap();
     std::fs::write(
         contracts.join("contract.json"),
-        r#"{"output":"contract","version":1,"base":"no-such-schema@1","line":[]}"#,
+        r#"{"output":"contract","version":1,"base":"sql-context@2","line":[]}"#,
     )
     .unwrap();
     let (prepared, receipt, metrics) = prepare(
@@ -396,7 +397,7 @@ async fn one_output_that_cannot_start_is_held_with_why_and_the_others_deliver() 
         "{held:#?}"
     );
     assert!(
-        held["contract"].contains("contract of contract cannot be checked"),
+        held["contract"].contains("not in the definitions log"),
         "{held:?}"
     );
     assert!(held["credential"].contains("credential"), "{held:?}");

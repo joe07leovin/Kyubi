@@ -1358,11 +1358,14 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
     let mut contract =
         kyubi_output_mapping::Contract::propose("example-db", schema, &central, None);
     contract.version = 1;
-    let folder = kyubi_collector::output_contracts::folder(&config);
-    std::fs::create_dir_all(&folder).unwrap();
-    kyubi_fs::save(
-        &folder.join("example-db.json"),
-        &serde_json::to_vec(&contract).unwrap(),
+    // Signed as the front door signs: sealed in the definitions log, then cached.
+    kyubi_collector::output_contracts::seal_signed(
+        &kyubi_collector::definitions_log::Writing::definitions(&config),
+        &kyubi_collector::output_contracts::Store::of(&config),
+        &contract,
+        schema,
+        "anna",
+        1,
     )
     .unwrap();
     let view = |ports: &Ports| match ports

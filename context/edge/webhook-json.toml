@@ -62,3 +62,6 @@ each = "reading"
 # The version this one replaces (kept in retired/): a contract on it is re-signed onto this one.
 [[replaces]]
 base = "webhook-json@1"
+# This version's fields were first shipped under webhook-json@1 for a few hours (2026-11-29,
+# without a new version): a contract pinned to that content resolves here.
+shipped = ["8c7ac1357d0ae10caddaa074edf13968161bf9387f49630cfd6795bd24fbec2f"]

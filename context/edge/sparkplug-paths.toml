@@ -81,3 +81,6 @@ each = "reading"
 # The version this one replaces (kept in retired/): a contract on it is re-signed onto this one.
 [[replaces]]
 base = "sparkplug-paths@3"
+# This version's fields were first shipped under sparkplug-paths@3 for a few hours (2026-11-29,
+# without a new version): a contract pinned to that content resolves here.
+shipped = ["f3a390acda62656651fc8351b7c184fe59915b396e061a60dc10db7226ca2e44"]

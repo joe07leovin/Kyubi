@@ -49,29 +49,50 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
    canonical fingerprint is recorded in `crates/kyubi-output-mapping/released.toml`; a changed or
    unrecorded version fails the build (`tests/released.rs`). The newer version names what it
    replaces (`[[replaces]] base`, with a field map when names moved).
-2. **A contract cites the exact schema it was signed on**: `base = "<id>@<version>#<sha256>"`, the
+2. **Content shipped under an old name by mistake.** On 2026-11-29 six schemas (influx-series,
+   kafka-json, parquet-readings, uns-isa95, webhook-json, sparkplug-paths) shipped changed fields
+   for a few hours under their old version. The old version keeps the content released first
+   (what a site signed). The later content is recorded as its own fingerprint in the newer
+   version's `[[replaces]] shipped`, so a contract pinned to it resolves to that newer version. A
+   contract naming the old version without a fingerprint is read as the content released first.
+3. **A contract cites the exact schema it was signed on**: `base = "<id>@<version>#<sha256>"`, the
    fingerprint of the schema's canonical (parsed) form, never the file's bytes. Its digest covers
    it. A schema whose content differs from the fingerprint is refused.
-3. **The definitions log is the master copy**, as for rules: every signed contract version is an
-   `OutputContractSigned` record and the schema it was signed on an `EdgeSchemaFrozen` record. The
-   contracts folder (`<state>/kokonoe/output-contracts/`, with `schemas/<sha256>.json`) is a cache,
-   rebuilt from the log at start and written on signing. A contract file the log does not hold
-   (signed before this) is read as before and goes into the log at its next signing.
-4. **One output that cannot start is held with why**: a contract that does not resolve, a schema
+4. **The definitions log is the master copy**, as for rules: every signed contract version is an
+   `OutputContractSigned` record and the schema it was signed on an `EdgeSchemaFrozen` record.
+   Versions come from the log, one signer at a time (the log's writer lock): a version that is not
+   the next is refused (review again), the same contract signed twice seals once, and any other
+   content takes the next version, so no two contents ever share `output@N`. A record stays
+   readable by later builds: write limits apply when it is written, never when it is read, and a
+   frozen schema is checked over its stored bytes. Replay goes page by page
+   (`log_page_records`); a version out of order, a `before` that is not the version it follows,
+   or a record this build cannot read holds only its output, with why.
+5. **The cache is never trusted.** `<state>/kokonoe/output-contracts/` (with `schemas/<sha256>.json`)
+   is rebuilt from the log at start: a damaged or differing file is replaced, one output that
+   cannot be written does not stop the others, and what is left out is said. A host takes a new
+   contract only as the log seals it (the cache is repaired from the log when it differs); a
+   contract file the log does not hold is refused with "re-sign it". A contract signed before
+   contracts were sealed is such a file: it is held until signed again.
+6. **One output that cannot start is held with why**: a contract that does not resolve, a schema
    that does not read, a missing credential, settings the package refuses. Reading and every
    other output run. The library loads every schema it can; one that does not read is listed with
-   why and holds only the contracts citing it ("re-sign on <newer>").
-5. **Re-signing** a contract on a replaced version proposes the newer version's lines (field map
-   applied, lines with no place listed). If a field's type changes on a table that exists, the
-   re-sign is refused until a versioned table can take it (hole 46). Any earlier signed version can
-   be signed again through review (`SetupEdit::ContractVersion`), pinning the site to it; never
-   silently.
-6. **A line written to the layout's own column** is one whose part is the edge field's own `from`;
-   one whose part the layout draws no column for is refused at review and at delivery, never
-   skipped.
-7. **Git**: contracts and their schemas go out with the rules through the one exporter (`kyubi rules
-   export`). Nothing imports from Git yet, for rules or contracts: a change arriving from Git as a
-   proposal is not built.
+   why and holds only the contracts citing it ("re-sign on <newer>"). A held output is tried again
+   when the outputs are started again (a restart, or an applied change that reloads them); it is
+   not retried on a timer of its own (listed in docs/designs/architecture.md).
+7. **Re-signing** a contract on a replaced version proposes the newer version's lines (field map
+   applied); the lines with no place are shown with the proposal (`OutputContractView.dropped`),
+   never dropped silently. Where the newer schema's target keeps one type per field once made
+   (`fixed_type_styles`, a database table that exists), a field whose type changes makes the
+   re-sign wait for a versioned table (hole 46); topics, series, paths and cards re-sign normally.
+   Any earlier signed version can be signed again through review (`SetupEdit::ContractVersion`),
+   pinning the site to it; never silently.
+8. **A line written to the layout's own column** is one whose part is the edge field's own `from`.
+   One whose part the layout draws no column for is refused when the package reads its lines
+   (describe, will-send and delivery), never skipped. Review (in the mapping engine, which knows
+   no layout) does not refuse it yet; listed as a gap.
+9. **Git**: contracts and their schemas go out with the rules through the one exporter (`kyubi rules
+   export`); one that cannot go out is said and never stops the rules. Nothing imports from Git
+   yet, for rules or contracts: a change arriving from Git as a proposal is not built.
 
 ## Not covered here (checked, left)
 

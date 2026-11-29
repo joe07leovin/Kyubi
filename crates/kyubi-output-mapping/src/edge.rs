@@ -651,6 +651,16 @@ impl Library {
     pub fn resolve(&self, base: &str) -> Result<&EdgeSchema, Refused> {
         let cited = Cited::parse(base)?;
         let cite = cited.cite();
+        // Content released under this name by mistake resolves to the version that holds it.
+        if let Some(signed) = cited.fingerprint
+            && let Some(holder) = self.schemas.values().find(|s| {
+                s.replaces
+                    .iter()
+                    .any(|r| r.base == cite && r.shipped.iter().any(|f| f == signed))
+            })
+        {
+            return Ok(holder);
+        }
         let Some(schema) = self.version(cited.id, cited.version) else {
             let newest = self
                 .successor(base)
@@ -673,14 +683,6 @@ impl Library {
         if let Some(signed) = cited.fingerprint
             && signed != schema.fingerprint()
         {
-            // Content released under this name by mistake resolves to the version that holds it.
-            if let Some(holder) = self.schemas.values().find(|s| {
-                s.replaces
-                    .iter()
-                    .any(|r| r.base == cite && r.shipped.iter().any(|f| f == signed))
-            }) {
-                return Ok(holder);
-            }
             return Err(Refused::new(format!(
                 "edge schema {cite} is not the one signed on (its content changed)"
             )));

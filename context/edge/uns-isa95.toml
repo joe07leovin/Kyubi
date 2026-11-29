@@ -38,3 +38,6 @@ each = "reading"
 # The version this one replaces (kept in retired/): a contract on it is re-signed onto this one.
 [[replaces]]
 base = "uns-isa95@1"
+# This version's fields were first shipped under uns-isa95@1 for a few hours (2026-11-29,
+# without a new version): a contract pinned to that content resolves here.
+shipped = ["777cd652b2f88c56a3abb995ce489c09cea2edab9208963c081f35a2457763f4"]

@@ -684,12 +684,13 @@ fn samples() -> serde_json::Value {
             objects: vec![MapObject { name: "reading".into(), title: "Readings".into(), each: Some("reading".into()), note: None }, MapObject { name: "area".into(), title: "Areas".into(), each: Some("area".into()), note: None }, MapObject { name: "work".into(), title: "Work orders".into(), each: None, note: Some("Filled by the write policy.".into()) }],
             schema: Some("PostgreSQL context tables".into()),
             template: None,
+            dropped: vec![ContractLine { part: "unit".into(), field: "reading.unit".into(), by: "proposed".into() }],
         }, OutputContractView {
-            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()),
+            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()), dropped: vec![],
         }, OutputContractView {
-            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
+            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None, dropped: vec![],
         }, OutputContractView {
-            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
+            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None, dropped: vec![],
         }] },
         "source_contracts_query": LookQuery::SourceContracts {},
         "source_contracts": SourceContractsView { sources: vec![SourceContractView {

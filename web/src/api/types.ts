@@ -1021,6 +1021,8 @@ export interface OutputContractView {
   readonly schema: string | null;
   /** A topic or path template whose {part}s it always carries. */
   readonly template: string | null;
+  /** Lines of the signed contract the proposal has no place for (a re-sign onto a newer schema). */
+  readonly dropped: readonly ContractLine[];
 }
 export interface LanguagePackSummary {
   readonly language: string;

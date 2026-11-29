@@ -49,3 +49,6 @@ each = "reading"
 # The version this one replaces (kept in retired/): a contract on it is re-signed onto this one.
 [[replaces]]
 base = "influx-series@1"
+# This version's fields were first shipped under influx-series@1 for a few hours (2026-11-29,
+# without a new version): a contract pinned to that content resolves here.
+shipped = ["a40e53cdf2783974d3a5af2443e639e63f9772eb909902d179d54fb89ac04021"]

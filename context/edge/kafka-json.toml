@@ -62,3 +62,6 @@ each = "reading"
 # The version this one replaces (kept in retired/): a contract on it is re-signed onto this one.
 [[replaces]]
 base = "kafka-json@1"
+# This version's fields were first shipped under kafka-json@1 for a few hours (2026-11-29,
+# without a new version): a contract pinned to that content resolves here.
+shipped = ["969eb6d3c00ef3c4876728ef5379b7f6b1430deb2c7542d076320834c7fe4815"]

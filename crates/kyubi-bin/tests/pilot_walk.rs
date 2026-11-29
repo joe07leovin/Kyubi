@@ -212,19 +212,21 @@ fn sign_as_setup_does(state: &Path) -> Contract {
     )
     .unwrap();
     let log = kyubi_collector::definitions_log::Writing::definitions(&config);
+    // Sealed pinned to the exact schema it was signed on.
     kyubi_collector::output_contracts::seal_signed(
         &log,
-        &state.join(kyubi_collector::output_contracts::FOLDER),
+        &store(state),
         &contract,
         schema,
-        None,
         "pilot-walk",
         1,
     )
-    .unwrap();
-    // Sealed pinned to the exact schema it was signed on.
-    contract.base = schema.pin();
-    contract
+    .unwrap()
+}
+
+/// The walk's contracts: its configuration (definitions log) and its delivery state.
+fn store(state: &Path) -> kyubi_collector::output_contracts::Store {
+    kyubi_collector::output_contracts::Store::at(&state.join("channels.toml"), state)
 }
 
 /// The readings the output wrote: how many, and the type the table holds quality and source
@@ -296,11 +298,11 @@ async fn plant_values_reach_postgresql_under_the_contract_the_setup_signs() {
     let contract = tokio::task::spawn_blocking(move || sign_as_setup_does(&signing))
         .await
         .unwrap();
-    let check = kyubi_collector::output_contracts::check(state.path(), OUTPUT)
+    let check = kyubi_collector::output_contracts::check(&store(state.path()), OUTPUT)
         .unwrap()
         .expect("a signed contract gives the host a check");
     assert_eq!(check.cite(), contract.cite());
-    let root = state.path().to_path_buf();
+    let root = store(state.path());
     let updates: Arc<kyubi_sink_process::ContractUpdate> = Arc::new(move |current| {
         kyubi_collector::output_contracts::newer(&root, OUTPUT, current)
             .map_err(|e| format!("contract of {OUTPUT} cannot be checked: {e:#}"))

@@ -40,6 +40,10 @@ pub struct OutputContractView {
     /// The topic or path template whose `{part}`s are central parts it always carries.
     #[serde(default)]
     pub template: Option<String>,
+    /// Lines of the signed contract the proposal has no place for (a re-sign onto a newer
+    /// edge schema version): shown before signing, never dropped silently.
+    #[serde(default)]
+    pub dropped: Vec<ContractLine>,
 }
 
 /// One of the target's own objects (a table, a card class, a topic, a message body).

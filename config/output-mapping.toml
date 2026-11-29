@@ -14,6 +14,10 @@ describe_every_ms = 300000
 log_page_records = 4096
 # Bytes of the name of who signed a contract, as its sealed record carries it.
 max_by_bytes = 256
+# Edge schema styles whose target keeps one type per field once made (a database table): a
+# re-sign that changes a field's type there waits for a new versioned target (hole 46). Topics,
+# series, paths and cards take the new type with the next message.
+fixed_type_styles = ["tables"]
 
 [arrived]
 # What arrived: payloads or rows shown by default, and the most one page may ask for.

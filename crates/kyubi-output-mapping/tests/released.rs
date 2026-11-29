@@ -37,10 +37,19 @@ fn shipped() -> Vec<(PathBuf, EdgeSchema)> {
 #[test]
 fn a_released_edge_schema_version_never_changes() {
     let record = Path::new(env!("CARGO_MANIFEST_DIR")).join("released.toml");
-    let found: BTreeMap<String, String> = shipped()
+    let mut found: BTreeMap<String, String> = shipped()
         .iter()
         .map(|(_, s)| (s.cite(), s.fingerprint()))
         .collect();
+    // Content released under a version's name by mistake: its own fingerprint, recorded with
+    // the version that holds it.
+    for (_, schema) in shipped() {
+        for replaced in &schema.replaces {
+            for fingerprint in &replaced.shipped {
+                found.insert(format!("{}#{fingerprint}", replaced.base), schema.cite());
+            }
+        }
+    }
     if std::env::var_os("KYUBI_WRITE_RELEASED").is_some() {
         let mut text = String::from(
             "# The canonical fingerprint of every released edge schema version (current and retired):\n\
@@ -112,4 +121,39 @@ fn every_retired_version_resolves_or_says_which_version_to_re_sign_on() {
             );
         }
     }
+}
+
+/// Two contents were shipped under one version's name (a change released without a new
+/// version): a contract naming the version without a fingerprint is read as the content
+/// released first (what a site signed); one pinned to the later content resolves to the
+/// version that holds it.
+#[test]
+fn content_shipped_under_an_old_name_resolves_to_the_version_that_holds_it() {
+    let central = Central::shipped().unwrap();
+    let settings = Settings::shipped().unwrap();
+    let library = Library::load(&edge(), &central, &settings).unwrap();
+    let mut checked = 0;
+    for (_, holder) in shipped() {
+        for replaced in &holder.replaces {
+            for fingerprint in &replaced.shipped {
+                let pinned = format!("{}#{fingerprint}", replaced.base);
+                let resolved = library.resolve(&pinned).unwrap();
+                assert_eq!(resolved.cite(), holder.cite(), "{pinned}");
+                // Without a fingerprint: the content released first, never the later one.
+                match library.resolve(&replaced.base) {
+                    Ok(first) => assert_ne!(&first.fingerprint(), fingerprint, "{}", replaced.base),
+                    Err(why) => assert!(why.to_string().contains("re-sign on"), "{why}"),
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert!(
+        checked > 0,
+        "no content shipped under an old name is recorded"
+    );
+    // A fingerprint that is neither the version nor recorded as shipped is refused.
+    let current = library.get("kafka-json").unwrap();
+    let forged = format!("{}#{}", current.cite(), "0".repeat(64));
+    assert!(library.resolve(&forged).is_err());
 }

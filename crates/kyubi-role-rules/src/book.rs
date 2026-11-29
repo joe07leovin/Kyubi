@@ -913,9 +913,18 @@ pub(crate) fn export(config: &Path, tree: &Path) -> anyhow::Result<()> {
     };
     let log = format!("{edge}/definitions");
     // Contracts and the schemas they were signed on go out with the rules, through the one
-    // exporter: same signed files, same key, same budget.
+    // exporter: same signed files, same key, same budget. A contract that cannot go out is
+    // said and left; it never stops the rules.
     let mut entries = book.promotion_entries(&log);
-    entries.extend(contract_entries(config, &log)?);
+    match contract_entries(config, &log) {
+        Ok((contracts, left)) => {
+            entries.extend(contracts);
+            for (output, why) in left {
+                println!("contract of {output} not exported: {why}");
+            }
+        }
+        Err(e) => println!("contracts not exported: {e:#}"),
+    }
     let done = kyubi_promotion::export::export(tree, entries, &key, budget)?;
     for path in &done.written {
         println!("wrote {path}");
@@ -931,10 +940,14 @@ pub(crate) fn export(config: &Path, tree: &Path) -> anyhow::Result<()> {
 }
 
 /// Every running output contract and the schema it was signed on, as promotion exports them.
+#[expect(
+    clippy::type_complexity,
+    reason = "the entries and what was left out, with why"
+)]
 fn contract_entries(
     config: &Path,
     log: &str,
-) -> anyhow::Result<Vec<kyubi_promotion::export::Entry>> {
+) -> anyhow::Result<(Vec<kyubi_promotion::export::Entry>, Vec<(String, String)>)> {
     let settings = kyubi_collector::output_contracts::mapping_settings()?;
     let sealed = |(record, chain): (u64, [u8; 32])| kyubi_promotion::file::Sealed {
         log: log.to_owned(),
@@ -942,7 +955,8 @@ fn contract_entries(
         chain: kyubi_fs::hex::encode(&chain),
     };
     let mut entries = Vec::new();
-    for running in kyubi_collector::output_contracts::replay(config, &settings)?.running() {
+    let (running, left) = kyubi_collector::output_contracts::replay(config, &settings)?.running();
+    for running in running {
         entries.push(kyubi_promotion::export::Entry {
             kind: kyubi_promotion::file::Kind::Contract,
             id: running.output.clone(),
@@ -958,7 +972,7 @@ fn contract_entries(
             sealed: sealed(running.schema_sealed),
         });
     }
-    Ok(entries)
+    Ok((entries, left))
 }
 
 /// A rule's change in plain words: its cards (For each, When, Only if, Do) before and after.

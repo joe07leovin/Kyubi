@@ -20,6 +20,10 @@ pub struct Settings {
     pub log_page_records: u32,
     /// Bytes of the name of who signed a contract, as its sealed record carries it.
     pub max_by_bytes: usize,
+    /// Edge schema styles whose target keeps one type per field once made (a database table):
+    /// a re-sign that changes a field's type there waits for a new versioned target (hole 46).
+    /// Every other style takes the new type with the next message.
+    pub fixed_type_styles: Vec<String>,
     /// What arrived.
     pub arrived: ArrivedSettings,
     /// Inbound: how a source's names are read and mapped in.
