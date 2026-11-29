@@ -1,5 +1,6 @@
-//! MQTT 5 packets, the subset this broker speaks, decoded from untrusted bytes within limits
-//! and encoded for its answers. Nothing here allocates more than the packet's declared length,
+//! MQTT 3.1.1 and 5 packets, the subset this broker speaks, decoded from untrusted bytes within
+//! limits and encoded for its answers, each in the version its session's CONNECT chose (plant
+//! equipment and SCADA mostly speak 3.1.1: docs/designs/interop.md). Nothing here allocates more than the packet's declared length,
 //! and that length is refused above `max_packet_bytes` before any of it is read.
 //!
 //! Packets a client sends: CONNECT, PUBLISH, PUBACK, SUBSCRIBE, UNSUBSCRIBE, PINGREQ,
@@ -77,6 +78,34 @@ pub struct Limits {
     pub max_topic_bytes: usize,
     /// Most filters in one SUBSCRIBE or UNSUBSCRIBE.
     pub max_filters: usize,
+}
+
+/// The protocol a session speaks, set by its CONNECT (protocol level 4 or 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Version {
+    /// MQTT 3.1.1: no properties, CONNACK and SUBACK return codes, no server DISCONNECT.
+    V311,
+    /// MQTT 5.
+    V5,
+}
+
+impl Version {
+    fn properties(self) -> bool {
+        matches!(self, Self::V5)
+    }
+}
+
+/// A CONNECT's will: published by the broker when the session ends without DISCONNECT.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Will {
+    /// Its topic.
+    pub topic: String,
+    /// Its payload.
+    pub payload: Vec<u8>,
+    /// Its QoS (2 is refused by the session).
+    pub qos: u8,
+    /// Kept as the topic's retained state.
+    pub retain: bool,
 }
 
 /// Why bytes are not a packet this broker takes: the reason code and words for the client.
@@ -184,8 +213,10 @@ pub struct Connect {
     pub keep_alive: u16,
     /// Clean start.
     pub clean_start: bool,
-    /// A will was set (this broker refuses wills).
-    pub will: bool,
+    /// Its will, if one was set.
+    pub will: Option<Will>,
+    /// The version it speaks.
+    pub version: Version,
     /// User name.
     pub username: Option<String>,
     /// Password (bytes, never logged).
@@ -357,11 +388,17 @@ fn byte_at(bytes: &[u8], at: &mut usize) -> Result<u8, Refusal> {
     Ok(b)
 }
 
-/// Decode one whole packet (from [`frame`]).
+/// Decode one whole packet (from [`frame`]) of a session speaking `version`; a CONNECT sets the
+/// version itself.
 ///
 /// # Errors
 /// A malformed packet, or one this broker does not take, with its reason.
-pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbound, Refusal> {
+pub fn decode(
+    packet: &[u8],
+    body_start: usize,
+    limits: &Limits,
+    version: Version,
+) -> Result<Inbound, Refusal> {
     let first = packet[0];
     let (kind, flags) = (first >> 4, first & 0x0F);
     let body = packet;
@@ -373,28 +410,54 @@ pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbou
             }
             let name = text(body, &mut at)?;
             let level = byte_at(body, &mut at)?;
-            if name != "MQTT" || level != 5 {
-                return Err(refuse(
-                    Reason::UnsupportedProtocolVersion.code(),
-                    "this broker speaks MQTT 5 only",
-                ));
-            }
+            let version = match (name.as_str(), level) {
+                ("MQTT", 4) => Version::V311,
+                ("MQTT", 5) => Version::V5,
+                _ => {
+                    return Err(refuse(
+                        Reason::UnsupportedProtocolVersion.code(),
+                        "this broker speaks MQTT 3.1.1 and 5",
+                    ));
+                }
+            };
             let connect_flags = byte_at(body, &mut at)?;
             if connect_flags & 0x01 != 0 {
                 return Err(malformed("CONNECT with the reserved flag set"));
             }
             let keep_alive = u16_at(body, &mut at)?;
-            let properties = properties(body, &mut at, limits)?;
+            let properties = if version.properties() {
+                properties(body, &mut at, limits)?
+            } else {
+                Vec::new()
+            };
             let client_id = text(body, &mut at)?;
-            let will = connect_flags & 0x04 != 0;
-            if will {
-                // Read past it so the packet is checked whole, then the session refuses it.
-                properties_skip(body, &mut at, limits)?;
-                text(body, &mut at)?;
-                binary(body, &mut at)?;
+            let will = if connect_flags & 0x04 != 0 {
+                if version.properties() {
+                    // A will's own properties (delay, expiry) are read, not used.
+                    properties_skip(body, &mut at, limits)?;
+                }
+                let topic = text(body, &mut at)?;
+                if topic.is_empty() || topic.len() > limits.max_topic_bytes {
+                    return Err(refuse(
+                        Reason::TopicNameInvalid.code(),
+                        "a will topic that is empty or too long",
+                    ));
+                }
+                let qos = (connect_flags >> 3) & 0x03;
+                if qos == 3 {
+                    return Err(malformed("will QoS 3"));
+                }
+                Some(Will {
+                    topic,
+                    payload: binary(body, &mut at)?,
+                    qos,
+                    retain: connect_flags & 0x20 != 0,
+                })
             } else if connect_flags & 0x38 != 0 {
                 return Err(malformed("will QoS or retain without a will"));
-            }
+            } else {
+                None
+            };
             let username = (connect_flags & 0x80 != 0)
                 .then(|| text(body, &mut at))
                 .transpose()?;
@@ -406,6 +469,7 @@ pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbou
                 keep_alive,
                 clean_start: connect_flags & 0x02 != 0,
                 will,
+                version,
                 username,
                 password,
                 properties,
@@ -427,7 +491,11 @@ pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbou
             if id == Some(0) {
                 return Err(malformed("PUBLISH with packet identifier 0"));
             }
-            let properties = properties(body, &mut at, limits)?;
+            let properties = if version.properties() {
+                properties(body, &mut at, limits)?
+            } else {
+                Vec::new()
+            };
             Inbound::Publish(Publish {
                 topic,
                 qos,
@@ -462,7 +530,11 @@ pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbou
             if id == 0 {
                 return Err(malformed("packet identifier 0"));
             }
-            let properties = properties(body, &mut at, limits)?;
+            let properties = if version.properties() {
+                properties(body, &mut at, limits)?
+            } else {
+                Vec::new()
+            };
             if properties
                 .iter()
                 .any(|p| matches!(p, Property::SubscriptionId(_)))
@@ -492,7 +564,9 @@ pub fn decode(packet: &[u8], body_start: usize, limits: &Limits) -> Result<Inbou
                 } else {
                     0
                 };
-                if kind == 8 && (options & 0xC0 != 0 || options & 0x03 == 3) {
+                // 3.1.1 has only the requested QoS there; 5 adds options in the middle bits.
+                let reserved = if version.properties() { 0xC0 } else { 0xFC };
+                if kind == 8 && (options & reserved != 0 || options & 0x03 == 3) {
                     return Err(malformed("subscription options with reserved bits"));
                 }
                 filters.push((filter, options & 0x03));
@@ -684,17 +758,36 @@ fn put_properties(out: &mut Vec<u8>, properties: &[Property]) {
     out.extend_from_slice(&p);
 }
 
-/// Encode a packet the broker sends.
-pub fn encode(packet: &Outbound) -> Vec<u8> {
+/// A CONNACK reason as an MQTT 3.1.1 return code (3.1.1 has six; anything else is "server
+/// unavailable").
+fn v311_connack(code: u8) -> u8 {
+    match code {
+        0x00 => 0,
+        0x84 => 1,
+        0x85 => 2,
+        0x86 => 4,
+        0x87 => 5,
+        _ => 3,
+    }
+}
+
+/// Encode a packet the broker sends, in the session's version. In 3.1.1 a server sends no
+/// DISCONNECT: that packet encodes to nothing and the session just closes.
+pub fn encode(packet: &Outbound, version: Version) -> Vec<u8> {
+    let v5 = version.properties();
     let (first, body) = match packet {
         Outbound::ConnAck {
             session_present,
             code,
             properties,
         } => {
-            let mut b = vec![u8::from(*session_present), *code];
-            put_properties(&mut b, properties);
-            (0x20, b)
+            if v5 {
+                let mut b = vec![u8::from(*session_present), *code];
+                put_properties(&mut b, properties);
+                (0x20, b)
+            } else {
+                (0x20, vec![u8::from(*session_present), v311_connack(*code)])
+            }
         }
         Outbound::Publish(p) => {
             let mut b = Vec::new();
@@ -702,33 +795,48 @@ pub fn encode(packet: &Outbound) -> Vec<u8> {
             if let Some(id) = p.id {
                 b.extend_from_slice(&id.to_be_bytes());
             }
-            put_properties(&mut b, &p.properties);
+            if v5 {
+                put_properties(&mut b, &p.properties);
+            }
             b.extend_from_slice(&p.payload);
             let flags = (u8::from(p.dup) << 3) | (p.qos << 1) | u8::from(p.retain);
             (0x30 | flags, b)
         }
         Outbound::PubAck { id, code, words } => {
             let mut b = id.to_be_bytes().to_vec();
-            b.push(*code);
-            let props: Vec<Property> = words.iter().cloned().map(Property::ReasonString).collect();
-            put_properties(&mut b, &props);
+            if v5 {
+                b.push(*code);
+                let props: Vec<Property> =
+                    words.iter().cloned().map(Property::ReasonString).collect();
+                put_properties(&mut b, &props);
+            }
             (0x40, b)
         }
         Outbound::SubAck { id, codes, words } => {
             let mut b = id.to_be_bytes().to_vec();
-            let props: Vec<Property> = words.iter().cloned().map(Property::ReasonString).collect();
-            put_properties(&mut b, &props);
-            b.extend_from_slice(codes);
+            if v5 {
+                let props: Vec<Property> =
+                    words.iter().cloned().map(Property::ReasonString).collect();
+                put_properties(&mut b, &props);
+                b.extend_from_slice(codes);
+            } else {
+                b.extend(codes.iter().map(|c| if *c >= 0x80 { 0x80 } else { *c }));
+            }
             (0x90, b)
         }
         Outbound::UnsubAck { id, codes } => {
             let mut b = id.to_be_bytes().to_vec();
-            put_properties(&mut b, &[]);
-            b.extend_from_slice(codes);
+            if v5 {
+                put_properties(&mut b, &[]);
+                b.extend_from_slice(codes);
+            }
             (0xB0, b)
         }
         Outbound::PingResp => (0xD0, Vec::new()),
         Outbound::Disconnect { code, words } => {
+            if !v5 {
+                return Vec::new();
+            }
             let mut b = vec![*code];
             let props: Vec<Property> = words.iter().cloned().map(Property::ReasonString).collect();
             put_properties(&mut b, &props);

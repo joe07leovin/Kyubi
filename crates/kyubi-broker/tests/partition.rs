@@ -212,6 +212,9 @@ fn broker_settings(dir: &Path, listen: &str) -> Settings {
             connect_ms: 2_000,
             keep_alive_s: 30,
             longest_lease_ms: TTL_MS,
+            client_id_bytes: 256,
+            retained_topics: 64,
+            retained_bytes: 65_536,
         },
         users: vec![user("box-a"), user("box-b")],
         leases: vec![LeaseName {
