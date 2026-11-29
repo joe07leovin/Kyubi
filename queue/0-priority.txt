@@ -2,4 +2,3 @@
 main-work/write-ownership
 main-work/thesaurus
 main-work/setup-compact
-main-work/hole-42
