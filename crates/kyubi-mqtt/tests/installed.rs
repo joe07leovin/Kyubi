@@ -363,7 +363,8 @@ async fn the_answer_a_screen_gets_is_what_each_format_publishes() {
                         })
                 }
             };
-            assert!(published, "{point:?} is not what was published");
+            let topics: Vec<&String> = messages.iter().map(|(t, _, _)| t).collect();
+            assert!(published, "{point:?} is not what was published: {topics:?}");
         }
     }
 }

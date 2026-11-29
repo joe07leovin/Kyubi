@@ -92,8 +92,24 @@ pub fn reshape_columns(
     let parts = parts()?;
     let mut carried: BTreeMap<Field, &str> = BTreeMap::new();
     for line in lines {
-        let Some(fields) = parts.get(&line.part) else {
-            continue;
+        // A line the edge schema draws onto the layout's own column (`layout_column`) is written
+        // where the layout has it, or not at all when this layout has no column for its part
+        // (the edge schema says which table carries it). A line that names its own column must
+        // name a part this layout carries: anything else is refused, naming the part and field.
+        let carried_by_layout = parts.get(&line.part).filter(|fields| {
+            layout
+                .column
+                .iter()
+                .any(|column| fields.contains(&column.field))
+        });
+        let Some(fields) = carried_by_layout else {
+            if line.layout_column {
+                continue;
+            }
+            return Err(Error::Detail(format!(
+                "layout cannot carry mapped part {} for {}",
+                line.part, line.field
+            )));
         };
         if line.layout_column {
             // Written where the layout draws it: the layout's own column, never renamed.
