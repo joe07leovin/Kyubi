@@ -1,11 +1,21 @@
 # Output fit and mapping
 
-Owner-approved feature. One page: what each output can carry, how Kyubi's model maps onto it, whether
-it fits, and what actually landed. Built (output-mapping engine, merged 2026-11-27).
+Owner-approved design (2026-11-25). Part of it is built; the table below says which, checked
+against the code on 2026-11-29. The rest of the page is the design, not a description of the code.
 
-Since then: a Kyubi-made table has one drawing, the output's layout, and the edge schema agrees
-with it (docs/designs/output-tables.md, hole 42); `postgres-context` is now `sql-context` (one field
-set, a native type per dialect); quality is the class code at the centre, its word a label.
+| Built | Not built (hole) |
+|---|---|
+| The fixed central schema (`crates/kyubi-output-mapping/central.toml`) | Sealing a contract change in the log (who, digest before and after, fit); today it is a file plus a log line (in the screens build, main-work/setup-compact) |
+| The edge-schema library (`context/edge/*.toml`, plain TOML with a version) | Signed edge schemas (53) |
+| Card `[target]` with `accepts` and `style`, `edge_schema` at the card's top level | The contract name reaching the receiver in rows or payloads (50) |
+| Contract JSON (`base = "<id>@<version>"`, version, losses, direction, `[[table]]`; digest computed) | Describe for Kafka, InfluxDB, webhook and Parquet: today the host holds them (49) |
+| Review, apply and the fit check | Decisions entries for a broken contract or a loss (Re-map / Restore, Map it / Accept) (51) |
+| The drift gate before each batch, "contract broken: ..." pausing only that output, in order (SQL and MQTT describe their targets) | An openMAINT output profile, and a test where a removed class pauses delivery (52) |
+| "What arrived" paging (`config/output-mapping.toml`) | Per-table row reads in "What arrived" |
+
+Columns of a table Kyubi makes are drawn once, by the output's layout:
+[output-tables.md](output-tables.md). How a package describes its target and translates logical fields
+to physical ones: [output-map-gate.md](output-map-gate.md).
 
 ## 1. What an output can carry (card data)
 
@@ -14,29 +24,19 @@ the vocabulary (`reading`, `has_part`, `is_a`, `kind`, `current`, relationship n
 ontology pack, never from a list in code. The screens and the fit check read the card, nothing else.
 
 ```toml
-# connectors/native-postgres/card.toml (SQL)
-[target]
-accepts = ["reading", "current", "kind", "has_part", "relationship"]
-style   = "tables"                        # tables | topic | path | series (from the sink contract)
-[[target.fields]]                         # proposed by the layout; the owner can change lines
-name = "reading.value"     ; type = "double"     ; from = "value"
-name = "reading.unit"      ; type = "text"       ; from = "unit"
-name = "reading.time"      ; type = "timestamptz"; from = "time"
-name = "machine.parent_id" ; type = "fk"         ; from = "has_part.parent"
+# connectors/native-postgres/card.toml (as built)
+edge_schema = "sql-context"          # the default edge schema; the owner can swap it
 
-# connectors/native-mqtt/card.toml (MQTT)
 [target]
-accepts  = ["reading", "kind"]             # no tree: a topic carries one value
-style    = "topic"
-topic    = "{group}/{site}/{area}/{machine}/{signal}"
-[[target.fields]]
-name = "payload.value" ; from = "value"
-name = "payload.unit"  ; from = "unit"
-name = "payload.time"  ; from = "time"
+accepts = ["tree", "reading", "current", "kind", "has_part", "relationship"]
+style   = "tables"                   # tables | topic | path | series | cards
 ```
 
-Adapters in scope: Postgres, MySQL, SQL Server, Timescale (tables); MQTT (topic); webhook (path);
-Kafka (topic plus key); Influx (series: measurement, tags, fields).
+The fields and their columns are not in the card: they come from the edge schema and, for a table
+Kyubi makes, from the output's layout (output-tables.md).
+
+Cards with `[target]` today: PostgreSQL, MySQL, MariaDB, SQL Server, TimescaleDB (tables); MQTT and
+Sparkplug (topic); Kafka (topic plus key); webhook (path); InfluxDB (series); Parquet (path).
 
 ## 2. Mapping, Kyubi to output
 
