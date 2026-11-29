@@ -401,9 +401,6 @@ async fn one_output_that_cannot_start_is_held_with_why_and_the_others_deliver() 
     );
     assert!(held["credential"].contains("credential"), "{held:?}");
     assert!(!held["profile"].is_empty());
-    let probe = metrics.face("probe");
-    probe.link(kyubi_adapter_contract::operations::LinkState::Closed);
-    eprintln!("PROBE faces {:?}", metrics.faces().iter().map(|(f, _)| f.clone()).collect::<Vec<_>>());
     // Each held output says why where the Outputs screen reads it.
     for id in held.keys() {
         assert!(
@@ -411,12 +408,7 @@ async fn one_output_that_cannot_start_is_held_with_why_and_the_others_deliver() 
                 .faces()
                 .iter()
                 .any(|(face, sample)| face == id && sample.diagnostic.is_some()),
-            "{id} shows no reason: {:?}",
-            metrics
-                .faces()
-                .iter()
-                .map(|(f, s)| (f.clone(), s.diagnostic.clone(), s.state))
-                .collect::<Vec<_>>()
+            "{id} shows no reason"
         );
     }
     // The healthy output delivers everything, alone.

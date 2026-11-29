@@ -39,6 +39,8 @@ pub struct Prepared {
     root: PathBuf,
     bound: Duration,
     held: Vec<(String, String)>,
+    /// Each held output's status, kept while the outputs run so the screen shows why.
+    held_faces: Vec<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
 }
 impl Prepared {
     /// The outputs that could not start, each with why (an unreadable contract, a schema that
@@ -257,6 +259,7 @@ impl Pinned {
             tracing::warn!("the contracts cache was not rebuilt from the definitions log: {e:#}");
         }
         let mut held = Vec::new();
+        let mut held_faces = Vec::new();
         for launch in launches {
             let id = launch.connection.id.clone();
             let observer = self.metrics.as_ref().map(|metrics| metrics.face(&id));
@@ -347,6 +350,7 @@ impl Pinned {
                             cause: cause.clone(),
                         },
                     );
+                    held_faces.push(observer.clone());
                 }
                 held.push((id, cause));
             }
@@ -357,6 +361,7 @@ impl Pinned {
             root,
             bound,
             held,
+            held_faces,
         })
     }
 }
@@ -601,6 +606,8 @@ pub struct KokonoeTasks {
         tokio::task::AbortHandle,
     )>,
     bound: Duration,
+    /// The held outputs' status, shown for as long as the outputs run.
+    _held: Vec<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
 }
 impl KokonoeTasks {
     /// In-process delivery shares the verified writer's synced head and growing
@@ -662,6 +669,7 @@ impl KokonoeTasks {
             stop,
             tasks,
             bound: prepared.bound,
+            _held: prepared.held_faces,
         }
     }
     /// Stop every task within the bound and collect what each says.
