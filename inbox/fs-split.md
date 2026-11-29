@@ -692,3 +692,6 @@ At local checkpoint 74229b4a the LanguagePacks read lists installed outputs by t
 
 ## STATUS row 9 — signed wording for output readers
 Local e25a268b exposes the same signed site vocabulary used in source naming to output readers. The existing decision paths, revision calculation and write lease are preserved. A regression covering a signed synonym for input and a signed label for output compiles on Windows; execution waits for the mini. The generator and SQL output still need to call the shared lookup. When the registration candidate lands, carry its catalog additions into the shared decision store.
+
+## STATUS row 9 — generated handbook
+Local checkpoint 6e2b1dc5 reads the label language from the same signed contract used to resolve the selected output layout. The generator carries each resolved measure label and its fallback source. The site handbook prints the label beside the confirmed alias. Windows all-target Clippy passed for collector, generator and generate role; the handbook regression awaits the mini. SQL rendering and end-to-end proof remain open.
