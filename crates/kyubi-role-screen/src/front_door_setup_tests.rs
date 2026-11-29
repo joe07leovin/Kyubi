@@ -1362,8 +1362,12 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
     kyubi_collector::output_contracts::seal_signed(
         &kyubi_collector::definitions_log::Writing::definitions(&config),
         &kyubi_collector::output_contracts::Store::of(&config),
-        &contract,
-        schema,
+        &[kyubi_collector::output_contracts::Signing {
+            contract: &contract,
+            schema,
+            reviewed: None,
+            recovers: None,
+        }],
         "anna",
         1,
     )

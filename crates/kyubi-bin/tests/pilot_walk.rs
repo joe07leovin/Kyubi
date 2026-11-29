@@ -216,12 +216,17 @@ fn sign_as_setup_does(state: &Path) -> Contract {
     kyubi_collector::output_contracts::seal_signed(
         &log,
         &store(state),
-        &contract,
-        schema,
+        &[kyubi_collector::output_contracts::Signing {
+            contract: &contract,
+            schema,
+            reviewed: None,
+            recovers: None,
+        }],
         "pilot-walk",
         1,
     )
     .unwrap()
+    .remove(0)
 }
 
 /// The walk's contracts: its configuration (definitions log) and its delivery state.

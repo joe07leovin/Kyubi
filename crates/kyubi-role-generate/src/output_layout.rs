@@ -33,14 +33,14 @@ pub(super) fn roles(
     .context("selected output is unavailable")?;
     let (library, settings) = output_contracts::library()?;
     let store = output_contracts::Store::of(config);
-    let contract = output_contracts::signed(&store, output, &settings)?
+    let contract = output_contracts::signed(&store, output)?
         .with_context(|| format!("output {output} has no signed map"))?;
     ensure!(
         contract.output == output && contract.direction.is_out() && contract.version > 0,
         "invalid signed map for {output}"
     );
     // The exact schema the map was signed on (frozen at signing), never the newest by name.
-    let schema = &output_contracts::schema_of(&store, &library, &settings, &contract.base)
+    let schema = &output_contracts::schema_of(&store, &library, &contract.base)
         .context("signed map's edge schema is unavailable")?;
     let setup = &launch.connection.settings;
     let layout = Layout::selected_from_launch(setup, &launch.data_environment)?;

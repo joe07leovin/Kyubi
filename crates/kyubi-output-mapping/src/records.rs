@@ -132,6 +132,9 @@ pub struct OutputContractSigned {
     pub by: String,
     /// When, in milliseconds since 1970.
     pub at_ms: i64,
+    /// Why this version is signed over versions that did not replay (the output was held):
+    /// it follows the last version that did, and the output runs again from it.
+    pub recovers: Option<String>,
 }
 
 impl OutputContractSigned {
@@ -144,6 +147,7 @@ impl OutputContractSigned {
             before,
             by: by.into(),
             at_ms,
+            recovers: None,
         }
     }
 
@@ -177,6 +181,10 @@ impl kyubi_core::RecordKind for OutputContractSigned {
             None => enc.option_tag(false),
         };
         enc.text(&self.by).i64(self.at_ms);
+        match &self.recovers {
+            Some(why) => enc.option_tag(true).text(why),
+            None => enc.option_tag(false),
+        };
     }
     fn decode_body(_: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         // Read as written (see the module note); what it holds is checked where it is used.
@@ -186,11 +194,19 @@ impl kyubi_core::RecordKind for OutputContractSigned {
         } else {
             None
         };
+        let by = dec.text()?.to_owned();
+        let at_ms = dec.i64()?;
+        let recovers = if dec.option_tag()? {
+            Some(dec.text()?.to_owned())
+        } else {
+            None
+        };
         Ok(Self {
             canonical,
             before,
-            by: dec.text()?.to_owned(),
-            at_ms: dec.i64()?,
+            by,
+            at_ms,
+            recovers,
         })
     }
 }

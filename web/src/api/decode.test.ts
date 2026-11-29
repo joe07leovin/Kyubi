@@ -96,6 +96,10 @@ describe('the engine contract', () => {
     const contracts = d.decode(d.outputContractsView, contract.output_contracts);
     expect(contracts.outputs.map((o) => o.fit.state)).toEqual(['loses', 'unknown', 'cant_take', 'takes_everything']);
     expect(contracts.outputs[0]?.contract?.cite).toBe('example-db@2');
+    // A re-sign's lines with no place, and why it could not be moved: never dropped silently.
+    expect(contracts.outputs[0]?.dropped.map((l) => l.field)).toEqual(['reading.unit']);
+    expect(contracts.outputs[0]?.dropped_why).toContain('re-sign on');
+    expect(contracts.outputs[1]?.dropped).toEqual([]);
     expect(contract.output_contracts_query).toEqual({ operation: 'output_contracts' });
     const sources = d.decode(d.sourceContractsView, contract.source_contracts);
     expect(sources.sources.map((s) => s.verdict.state)).toEqual(['some_wait', 'not_signed']);

@@ -1023,6 +1023,8 @@ export interface OutputContractView {
   readonly template: string | null;
   /** Lines of the signed contract the proposal has no place for (a re-sign onto a newer schema). */
   readonly dropped: readonly ContractLine[];
+  /** Why the signed contract could not be moved onto the newer schema, when it could not. */
+  readonly dropped_why: string | null;
 }
 export interface LanguagePackSummary {
   readonly language: string;

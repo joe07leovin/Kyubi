@@ -59,6 +59,7 @@ pub fn output_view(
 ) -> api::OutputContractView {
     api::OutputContractView {
         dropped: Vec::new(),
+        dropped_why: None,
         output: output.into(),
         contract: contract.map(contract_view),
         fit: fit_view(fit),

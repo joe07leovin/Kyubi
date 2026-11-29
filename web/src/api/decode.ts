@@ -903,6 +903,7 @@ export const outputContractsView = object<OutputContractsView>({
     schema: absent(nullable(text), null),
     template: absent(nullable(text), null),
     dropped: absent(list(object<ContractLine>({ part: text, field: text, by: text })), []),
+    dropped_why: absent(nullable(text), null),
   })),
 });
 export const outputPreviewView = object<OutputPreviewView>({

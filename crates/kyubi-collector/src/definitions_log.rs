@@ -39,6 +39,8 @@ impl Writing {
 
     /// Run `change` (its check and the records it makes) while no other change of this log
     /// runs, and seal the records it returns; `unavailable` says a log that cannot be written.
+    /// "No other change" holds across every handle of this log in this process and across
+    /// processes: an OS file lock beside the log is held from the check to the durable append.
     ///
     /// # Errors
     /// What `change` refuses, or `unavailable` when the log cannot be written.
@@ -53,6 +55,11 @@ impl Writing {
                 self.kind.as_str()
             )));
         };
+        // One writer for this log on this machine, whichever handle or process asks.
+        let _writer = std::fs::create_dir_all(self.folder.parent().unwrap_or(&self.folder))
+            .and_then(|()| kyubi_fs::FileLease::wait(&self.folder))
+            .with_context(|| format!("the {} log's writer lock", self.kind.as_str()))
+            .map_err(unavailable)?;
         let (records, value) = change()?;
         // A change that seals nothing (already sealed) writes nothing.
         if !records.is_empty() {
@@ -99,6 +106,19 @@ pub fn read(config: &Path, page: Limit) -> Result<Vec<Envelope>> {
 pub fn for_each_page(
     config: &Path,
     page: Limit,
+    each: impl FnMut(&[Envelope]) -> Result<bool>,
+) -> Result<()> {
+    for_each_page_after(config, None, page, each)
+}
+
+/// [`for_each_page`], starting after record `after` (the records a reader has already seen).
+///
+/// # Errors
+/// The log cannot be opened or read, or `each` fails.
+pub fn for_each_page_after(
+    config: &Path,
+    after: Option<kyubi_core::SeqId>,
+    page: Limit,
     mut each: impl FnMut(&[Envelope]) -> Result<bool>,
 ) -> Result<()> {
     let folder = dir(config);
@@ -108,7 +128,7 @@ pub fn for_each_page(
     let kind = LogKind::Definitions;
     let reader = WalReader::open_detached(wal_at(config, folder, kind)?)
         .with_context(|| format!("cannot open the {} log", kind.as_str()))?;
-    let mut after = None;
+    let mut after = after;
     loop {
         let batch = reader.rows_since_blocking(after, page)?;
         let Some(last) = batch.last() else { break };

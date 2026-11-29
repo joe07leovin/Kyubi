@@ -685,12 +685,13 @@ fn samples() -> serde_json::Value {
             schema: Some("PostgreSQL context tables".into()),
             template: None,
             dropped: vec![ContractLine { part: "unit".into(), field: "reading.unit".into(), by: "proposed".into() }],
+            dropped_why: Some("postgres-context@1 does not read under this version of Kyubi: re-sign on sql-context@2".into()),
         }, OutputContractView {
-            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()), dropped: vec![],
+            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()), dropped: vec![], dropped_why: None,
         }, OutputContractView {
-            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None, dropped: vec![],
+            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None, dropped: vec![], dropped_why: None,
         }, OutputContractView {
-            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None, dropped: vec![],
+            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None, dropped: vec![], dropped_why: None,
         }] },
         "source_contracts_query": LookQuery::SourceContracts {},
         "source_contracts": SourceContractsView { sources: vec![SourceContractView {

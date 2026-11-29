@@ -16,9 +16,32 @@ pub(crate) struct OutputFit {
     pub fit: Fit,
     /// The contract to keep; none for an output whose card says nothing about what it carries.
     pub contract: Option<Contract>,
-    /// Lines of the signed contract a re-sign onto a newer schema has no place for: shown with
-    /// the proposal, never dropped silently.
+    /// Lines of the signed contract the proposal has no place for: shown with it, never dropped
+    /// silently.
     pub dropped: Vec<kyubi_output_mapping::Line>,
+    /// Why the signed contract could not be moved onto the newer schema (so Kyubi proposes
+    /// afresh), when it could not.
+    pub dropped_why: Option<String>,
+    /// The digest of the version in force this fit was made against: a sign is refused as
+    /// stale when another one was signed meanwhile.
+    pub reviewed: Option<String>,
+    /// Why the output is held, when it is: this signing is its way out, recorded with it.
+    pub recovers: Option<String>,
+}
+
+impl OutputFit {
+    /// A fit with no contract to keep.
+    pub(crate) fn none(output: &str, fit: Fit) -> Self {
+        Self {
+            output: output.to_owned(),
+            fit,
+            contract: None,
+            dropped: Vec::new(),
+            dropped_why: None,
+            reviewed: None,
+            recovers: None,
+        }
+    }
 }
 
 impl OutputFit {
@@ -93,78 +116,73 @@ impl Ports {
                 .map_err(|e| format!("{}: {e}", output.id))?
                 .flatten();
             let Some(target) = target else {
-                out.push(OutputFit {
-                    output: output.id.clone(),
-                    fit: Fit::Unknown,
-                    contract: None,
-                    dropped: Vec::new(),
-                });
+                out.push(OutputFit::none(&output.id, Fit::Unknown));
                 continue;
             };
             let schema = library
                 .get(&target.edge_schema)
                 .ok_or_else(|| format!("{}: no edge schema {}", output.id, target.edge_schema))?;
-            let before =
-                match kyubi_collector::output_contracts::signed(&store, &output.id, &settings) {
-                    Ok(before) => before,
-                    Err(e) => {
-                        // Its signed versions do not replay: held, with why, never re-signed over.
-                        out.push(OutputFit {
-                            output: output.id.clone(),
-                            fit: Fit::CantTake(format!("{e:#}")),
-                            contract: None,
-                            dropped: Vec::new(),
-                        });
-                        continue;
-                    }
-                };
-            if before.is_none() && untouched(output, &running) {
+            let before = kyubi_collector::output_contracts::signed(&store, &output.id)
+                .map_err(|e| format!("{e:#}"))?;
+            // Held: its versions after `before` do not replay; signing again over `before` is
+            // the way out, with this reason recorded.
+            let recovers = kyubi_collector::output_contracts::held(&store, &output.id)
+                .map_err(|e| format!("{e:#}"))?;
+            if before.is_none() && recovers.is_none() && untouched(output, &running) {
                 // It keeps delivering as it did; its first map is signed on its own page.
-                out.push(OutputFit {
-                    output: output.id.clone(),
-                    fit: Fit::Unknown,
-                    contract: None,
-                    dropped: Vec::new(),
-                });
+                out.push(OutputFit::none(&output.id, Fit::Unknown));
                 continue;
             }
             // A contract on an older version this one replaces is moved onto it line by line
-            // (a proposal the person signs); one Kyubi cannot read any more starts afresh.
-            let resigned = before
+            // (a proposal the person signs); one that cannot be moved starts afresh, with why,
+            // and the person's own lines are shown as dropped.
+            let next = kyubi_collector::output_contracts::next_version(&store, &output.id)
+                .map_err(|e| format!("{e:#}"))?;
+            let moved = before
                 .as_ref()
                 .filter(|c| !schema.is_cited_by(&c.base))
-                .and_then(|c| {
-                    let old = kyubi_collector::output_contracts::schema_of(
-                        &store, &library, &settings, &c.base,
-                    )
-                    .ok()?;
-                    let mut r = c.resign(&old, schema, &central).ok()?;
-                    r.contract.version = c.version.saturating_add(1);
-                    Some(r)
-                });
+                .map(|c| resign_onto(&store, &library, &central, c, schema, next));
+            let (resigned, why_not) = match moved {
+                Some(Ok(r)) => (Some(r), None),
+                Some(Err(why)) => (None, Some(why)),
+                None => (None, None),
+            };
             // A field whose type changes cannot be taken by a target that keeps one type per
-            // field once made (a table that exists): that re-sign waits for a new versioned
-            // table (hole 46), said, never applied in place. Other targets re-sign normally.
+            // field once made (fixed_type_styles: a database table): that re-sign waits for a
+            // new versioned table (hole 46), said, never applied in place.
             let waits = resigned
                 .as_ref()
                 .filter(|r| r.needs_new_target(schema, &settings))
                 .map(|r| r.retyped.clone())
                 .unwrap_or_default();
-            let dropped = resigned
+            let dropped_lines = resigned
                 .as_ref()
                 .map(|r| r.dropped.clone())
                 .unwrap_or_default();
-            let contract = match (before, resigned) {
-                (Some(c), _) if schema.is_cited_by(&c.base) => c,
-                (_, Some(resigned)) => resigned.contract,
+            let reviewed = before.as_ref().map(Contract::digest);
+            let (contract, dropped) = match (before, resigned) {
+                (Some(c), _) if schema.is_cited_by(&c.base) && recovers.is_none() => {
+                    (c, Vec::new())
+                }
+                (_, Some(resigned)) => (resigned.contract, dropped_lines),
                 (previous, None) => {
                     // Readable table names; a suffix only where another output in the same
                     // database already holds the name (earlier in this draft, or signed).
                     let taken = shared_names(draft, &output.id, &out, &store, &settings)?;
                     let mut c = Contract::propose(&output.id, schema, &central, None)
                         .clear_of(&taken, &settings);
-                    c.version = previous.map_or(1, |p| p.version.saturating_add(1));
-                    c
+                    c.version = next;
+                    // What the person had that the fresh proposal does not carry.
+                    let lost = previous
+                        .map(|p| {
+                            p.line
+                                .iter()
+                                .filter(|l| !c.line.contains(l))
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    (c, lost)
                 }
             };
             let found = if waits.is_empty() {
@@ -185,6 +203,9 @@ impl Ports {
                 fit: found,
                 contract: Some(contract),
                 dropped,
+                dropped_why: why_not,
+                reviewed,
+                recovers,
             });
         }
         Ok(out)
@@ -270,13 +291,12 @@ impl Ports {
         let (library, settings) =
             kyubi_collector::output_contracts::library().map_err(|_| api::Error::Unavailable)?;
         let store = kyubi_collector::output_contracts::Store::of(&self.config);
-        let base = kyubi_collector::output_contracts::signed(&store, output, &settings)
+        let base = kyubi_collector::output_contracts::signed(&store, output)
             .map_err(|_| api::Error::Unavailable)?
             .or_else(|| shown.contract.clone())
             .ok_or(api::Error::NotFound)?;
-        let schema =
-            &kyubi_collector::output_contracts::schema_of(&store, &library, &settings, &base.base)
-                .map_err(|_| api::Error::Unavailable)?;
+        let schema = &kyubi_collector::output_contracts::schema_of(&store, &library, &base.base)
+            .map_err(|_| api::Error::Unavailable)?;
         let contract = kyubi_output_mapping::unsigned(&base, lines, schema, &central, &settings)
             .map_err(|e| {
                 tracing::info!("Will send at {output} refused: {e}");
@@ -399,27 +419,30 @@ impl Ports {
         .ok();
         let mut outputs = Vec::new();
         for f in &fits {
-            let (signed, held_why) =
-                match kyubi_collector::output_contracts::signed(&store, &f.output, &settings) {
-                    Ok(signed) => (signed, None),
-                    Err(e) => (None, Some(format!("{e:#}"))),
-                };
-            // Signed on a version a newer one replaces: the re-sign proposal, shown with the
-            // lines it has no place for.
-            let resign = signed
-                .as_ref()
-                .and_then(|c| resign_of(&store, &library, &settings, &central, c));
-            let schema = signed.as_ref().or(f.contract.as_ref()).and_then(|c| {
-                kyubi_collector::output_contracts::schema_of(&store, &library, &settings, &c.base)
-                    .ok()
+            let signed = kyubi_collector::output_contracts::signed(&store, &f.output)
+                .map_err(|_| api::Error::Unavailable)?;
+            let held_why = kyubi_collector::output_contracts::held(&store, &f.output)
+                .map_err(|_| api::Error::Unavailable)?;
+            // Moving onto a newer schema (a re-sign, or a fresh proposal where it cannot be
+            // moved), or signing again over a held output: the set-up fit's contract is the
+            // proposal, shown with the lines it has no place for and why.
+            let moving = match (&signed, &f.contract) {
+                (Some(s), Some(p)) => p.base != s.base || held_why.is_some(),
+                _ => false,
+            };
+            let shown = if moving {
+                f.contract.as_ref()
+            } else {
+                signed.as_ref().or(f.contract.as_ref())
+            };
+            let schema = shown.and_then(|c| {
+                kyubi_collector::output_contracts::schema_of(&store, &library, &c.base).ok()
             });
-            let schema = resign.as_ref().map(|(_, newer)| newer).or(schema.as_ref());
+            let schema = schema.as_ref();
             // The model grew: a fresh proposal maps lines the signed contract does not, or names
             // tables it does not (an output signed before names keeps its own until signed).
             let proposal = match (&signed, schema) {
-                (Some(_), Some(_)) if resign.is_some() => {
-                    resign.as_ref().map(|(r, _)| r.contract.clone())
-                }
+                (Some(_), Some(_)) if moving => f.contract.clone(),
                 (Some(signed), Some(schema)) => {
                     let taken = shared_names(&draft, &f.output, &[], &store, &settings)
                         .map_err(|_| api::Error::Unavailable)?;
@@ -449,9 +472,8 @@ impl Ports {
                 schema,
                 &central,
             );
-            view.dropped = resign
-                .as_ref()
-                .map_or(f.dropped.as_slice(), |(r, _)| r.dropped.as_slice())
+            view.dropped = f
+                .dropped
                 .iter()
                 .map(|l| api::ContractLine {
                     part: l.part.clone(),
@@ -459,6 +481,7 @@ impl Ports {
                     by: l.by.clone(),
                 })
                 .collect();
+            view.dropped_why.clone_from(&f.dropped_why);
             outputs.push(view);
         }
         Ok(api::OutputContractsView { outputs })
@@ -504,14 +527,15 @@ impl Ports {
         let (library, settings) =
             kyubi_collector::output_contracts::library().map_err(|_| api::Error::Unavailable)?;
         let store = kyubi_collector::output_contracts::Store::of(&self.config);
-        let current = kyubi_collector::output_contracts::signed(&store, output, &settings)
+        let current = kyubi_collector::output_contracts::signed(&store, output)
             .map_err(|_| api::Error::Unavailable)?
             .ok_or(api::Error::NotFound)?;
         // An earlier version signed again: its own lines and the exact schema it was signed on,
         // from the definitions log (the master copy).
         let again = match earlier {
             Some(version) => Some(
-                kyubi_collector::output_contracts::replay(&self.config, &settings)
+                store
+                    .sealed()
                     .map_err(|_| api::Error::Unavailable)?
                     .version(output, version)
                     .cloned()
@@ -522,7 +546,6 @@ impl Ports {
         let schema = kyubi_collector::output_contracts::schema_of(
             &store,
             &library,
-            &settings,
             again.as_ref().map_or(&current.base, |c| &c.base),
         )
         .map_err(|e| {
@@ -531,19 +554,27 @@ impl Ports {
         })?;
         // Kyubi's proposal for a contract on a version a newer one replaces is the re-sign onto
         // it, refused while it would change a column type on a table that exists (hole 46).
-        let resign = (again.is_none() && line.is_none() && table.is_none() && many.is_none())
-            .then(|| resign_of(&store, &library, &settings, &central, &current))
-            .flatten();
-        if let Some((r, newer)) = &resign
-            && r.needs_new_target(newer, &settings)
+        let proposing = again.is_none() && line.is_none() && table.is_none() && many.is_none();
+        let newer = library
+            .successor(&current.base)
+            .filter(|n| proposing && !n.is_cited_by(&current.base))
+            .cloned();
+        let next = kyubi_collector::output_contracts::next_version(&store, output)
+            .map_err(|_| api::Error::Unavailable)?;
+        let resign = newer
+            .as_ref()
+            .map(|n| resign_onto(&store, &library, &central, &current, n, next));
+        if let (Some(Ok(r)), Some(n)) = (&resign, &newer)
+            && r.needs_new_target(n, &settings)
         {
             tracing::info!(
                 "re-sign of {output} onto {} waits for a versioned table",
-                newer.cite()
+                n.cite()
             );
             return Err(api::Error::Conflict);
         }
-        let schema = resign.as_ref().map_or(&schema, |(_, newer)| newer);
+        let resign = resign.and_then(Result::ok);
+        let schema = newer.as_ref().unwrap_or(&schema);
         let (_, draft) = self.setup_draft()?;
         let taken = shared_names(&draft, output, &[], &store, &settings)
             .map_err(|_| api::Error::Unavailable)?;
@@ -563,7 +594,7 @@ impl Ports {
             (None, None) => {
                 let shown = shown.proposal.as_ref().ok_or(api::Error::Conflict)?;
                 let mut p = match &resign {
-                    Some((r, _)) => r.contract.clone(),
+                    Some(r) => r.contract.clone(),
                     None => proposed(output, &current, schema, &central, &taken, &settings),
                 };
                 if kyubi_output_mapping::contract_view(&p).digest != shown.digest {
@@ -609,6 +640,11 @@ impl Ports {
                 fit: found,
                 contract: Some(applied),
                 dropped: Vec::new(),
+                dropped_why: None,
+                // Reviewed against the version read above; a sign meanwhile makes it stale.
+                reviewed: Some(current.digest()),
+                recovers: kyubi_collector::output_contracts::held(&store, output)
+                    .map_err(|_| api::Error::Unavailable)?,
             }],
             by,
             &self.definitions,
@@ -643,28 +679,26 @@ impl Ports {
     }
 }
 
-/// A signed contract on a version a newer one replaces, moved onto it line by line: the re-sign
-/// proposal (the next version) and the newer schema. None when it is on the current version, or
-/// its own version no longer reads (Kyubi proposes afresh then).
-fn resign_of(
+/// A signed contract moved onto `newer` line by line, as version `next`: the re-sign proposal.
+///
+/// # Errors
+/// Why it cannot be moved (its own version no longer reads, or `newer` does not replace it):
+/// Kyubi proposes afresh then, and says why.
+fn resign_onto(
     store: &kyubi_collector::output_contracts::Store,
     library: &kyubi_output_mapping::Library,
-    settings: &kyubi_output_mapping::Settings,
     central: &Central,
     signed: &Contract,
-) -> Option<(
-    kyubi_output_mapping::Resign,
-    kyubi_output_mapping::EdgeSchema,
-)> {
-    let newer = library.successor(&signed.base)?.clone();
-    if newer.is_cited_by(&signed.base) {
-        return None;
-    }
-    let old = kyubi_collector::output_contracts::schema_of(store, library, settings, &signed.base)
-        .ok()?;
-    let mut r = signed.resign(&old, &newer, central).ok()?;
-    r.contract.version = signed.version.saturating_add(1);
-    Some((r, newer))
+    newer: &kyubi_output_mapping::EdgeSchema,
+    next: u32,
+) -> Result<kyubi_output_mapping::Resign, String> {
+    let old = kyubi_collector::output_contracts::schema_of(store, library, &signed.base)
+        .map_err(|e| format!("{e:#}"))?;
+    let mut r = signed
+        .resign(&old, newer, central)
+        .map_err(|e| e.to_string())?;
+    r.contract.version = next;
+    Ok(r)
 }
 
 /// An output this draft leaves as it runs: it was running already and the person did not open
@@ -721,9 +755,8 @@ fn shared_names(
             .and_then(|f| f.contract.clone())
         {
             held.push(c);
-        } else if let Some(c) =
-            kyubi_collector::output_contracts::signed(store, &other.id, settings)
-                .map_err(|e| format!("{e:#}"))?
+        } else if let Some(c) = kyubi_collector::output_contracts::signed(store, &other.id)
+            .map_err(|e| format!("{e:#}"))?
         {
             held.push(c);
         }
@@ -731,58 +764,58 @@ fn shared_names(
     Ok(kyubi_output_mapping::taken(&held))
 }
 
-/// Keep each output's contract: sealed in the definitions log `log` with the exact schema it is
-/// signed on (the master copy; versions come from the log, one signer at a time), then cached
-/// where its host reads it, with the loss the signer accepted recorded in it. A contract equal to
-/// the one in force is not signed again; any other content takes the next version.
+/// Keep the contracts of a sign, all or none: each is pinned to the exact schema it is signed
+/// on, reviewed against the version in force its fit was made on (a sign meanwhile makes it
+/// stale: nothing of this sign is kept), and sealed in the definitions log `log` in one append
+/// (the log gives each its version number), then cached where its host reads it. A held output
+/// is signed over its last good version, its reason recorded. A contract equal to the one in
+/// force is not signed again.
 pub(crate) fn keep(
     store: &kyubi_collector::output_contracts::Store,
-    settings: &kyubi_output_mapping::Settings,
+    _settings: &kyubi_output_mapping::Settings,
     fits: &[OutputFit],
     by: &str,
     log: &kyubi_collector::definitions_log::Writing,
     at_ms: i64,
 ) -> Result<(), String> {
-    let mut library = None;
-    for f in fits {
-        let Some(contract) = &f.contract else {
+    let wanted: Vec<&OutputFit> = fits.iter().filter(|f| f.contract.is_some()).collect();
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let (library, _) =
+        kyubi_collector::output_contracts::library().map_err(|e| format!("{e:#}"))?;
+    let mut prepared = Vec::new();
+    for f in &wanted {
+        let Some(proposed) = &f.contract else {
             continue;
         };
-        let mut contract = contract.clone();
+        let mut contract = proposed.clone();
         if let Fit::Loses(parts) = &f.fit {
             contract.losses = parts.clone();
         }
-        if library.is_none() {
-            let (loaded, _) =
-                kyubi_collector::output_contracts::library().map_err(|e| format!("{e:#}"))?;
-            library = Some(loaded);
-        }
-        let Some(library) = library.as_ref() else {
-            continue;
-        };
-        let schema =
-            kyubi_collector::output_contracts::schema_of(store, library, settings, &contract.base)
-                .map_err(|e| format!("the contract of {} was not kept: {e:#}", f.output))?;
-        // Signed pinned to the exact schema: compared and sealed in that form.
+        let schema = kyubi_collector::output_contracts::schema_of(store, &library, &contract.base)
+            .map_err(|e| format!("nothing kept: the contract of {} {e:#}", f.output))?;
         contract.base = schema.pin();
-        let before = kyubi_collector::output_contracts::signed(store, &f.output, settings)
-            .map_err(|e| format!("{e:#}"))?;
-        if before
-            .as_ref()
-            .is_some_and(|b| b.digest() == contract.digest())
-        {
-            continue;
-        }
-        // Another content is always the next version: never two contents under one version.
-        contract.version = before.as_ref().map_or(1, |b| b.version.saturating_add(1));
-        let sealed = kyubi_collector::output_contracts::seal_signed(
-            log, store, &contract, &schema, by, at_ms,
+        prepared.push((contract, schema, *f));
+    }
+    let signings: Vec<_> = prepared
+        .iter()
+        .map(
+            |(contract, schema, f)| kyubi_collector::output_contracts::Signing {
+                contract,
+                schema,
+                reviewed: f.reviewed.clone(),
+                recovers: f.recovers.clone(),
+            },
         )
-        .map_err(|e| format!("the contract of {} was not kept: {e:#}", f.output))?;
+        .collect();
+    let sealed = kyubi_collector::output_contracts::seal_signed(log, store, &signings, by, at_ms)
+        .map_err(|e| format!("nothing of this sign was kept: {e:#}"))?;
+    for (contract, (_, _, f)) in sealed.iter().zip(&prepared) {
         tracing::info!(
             "contract {} signed by {by}: {} ({})",
-            sealed.cite(),
-            sealed.digest(),
+            contract.cite(),
+            contract.digest(),
             f.line()
         );
     }
@@ -856,6 +889,9 @@ state_dir = {:?}
             fit: Fit::Loses(["relationship".to_owned()].into()),
             contract: Some(contract),
             dropped: Vec::new(),
+            dropped_why: None,
+            reviewed: None,
+            recovers: None,
         };
         assert_eq!(loses.line(), "test-db: loses relationship");
         keep(
@@ -867,7 +903,7 @@ state_dir = {:?}
             1,
         )
         .unwrap();
-        let kept = kyubi_collector::output_contracts::signed(&store, "test-db", &settings)
+        let kept = kyubi_collector::output_contracts::signed(&store, "test-db")
             .unwrap()
             .unwrap();
         assert_eq!(kept.losses, ["relationship".to_owned()].into());
@@ -902,6 +938,9 @@ state_dir = {:?}
             fit: Fit::Unknown,
             contract: None,
             dropped: Vec::new(),
+            dropped_why: None,
+            reviewed: None,
+            recovers: None,
         };
         keep(&store, &settings, &[unknown], "alice", &log, 2).unwrap();
         assert!(!folder.join("other.json").exists());
@@ -914,6 +953,9 @@ state_dir = {:?}
             fit: Fit::CantTake("needs reading.value; none mapped".into()),
             contract: None,
             dropped: Vec::new(),
+            dropped_why: None,
+            reviewed: None,
+            recovers: None,
         };
         assert_eq!(
             f.line(),

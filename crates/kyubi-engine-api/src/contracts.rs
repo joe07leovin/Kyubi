@@ -44,6 +44,10 @@ pub struct OutputContractView {
     /// edge schema version): shown before signing, never dropped silently.
     #[serde(default)]
     pub dropped: Vec<ContractLine>,
+    /// Why the signed contract could not be moved onto the newer schema (Kyubi proposes afresh,
+    /// and the person's lines it does not carry are in `dropped`), when it could not.
+    #[serde(default)]
+    pub dropped_why: Option<String>,
 }
 
 /// One of the target's own objects (a table, a card class, a topic, a message body).

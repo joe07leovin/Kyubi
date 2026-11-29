@@ -62,20 +62,25 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
    `OutputContractSigned` record (kind 40) and the schema it was signed on an `EdgeSchemaFrozen`
    record (kind 39); kind 41 is reserved for the stored answer a generated screen is made from.
    Signing goes through `output_contracts::seal_signed`; the contract in force for an output is
-   `output_contracts::signed` (both in kyubi-collector), the only two doors.
-   Versions come from the log, one signer at a time (the log's writer lock): a version that is not
-   the next is refused (review again), the same contract signed twice seals once, and any other
-   content takes the next version, so no two contents ever share `output@N`. A record stays
-   readable by later builds: write limits apply when it is written, never when it is read, and a
-   frozen schema is checked over its stored bytes. Replay goes page by page
-   (`log_page_records`); a version out of order, a `before` that is not the version it follows,
-   or a record this build cannot read holds only its output, with why.
+   `output_contracts::signed` (both in kyubi-collector), the only two doors. One signer at a time:
+   the log's writer takes an OS file lock beside the log (`definitions.lock`) held from reading the
+   version in force to the durable append, for every handle in every process on the machine. A
+   signing carries the version its review was made on; when another was signed meanwhile it is
+   refused as stale (review again). The log gives the version number (one past every number the
+   output used), the same contract signed twice seals once, and a sign of several outputs is all
+   or none (one append). A record stays readable by later builds: write limits apply when it is
+   written, never when it is read, and a frozen schema is checked over its stored bytes. A store
+   replays the log once, then reads only new records (`log_page_records` a page). A version out of
+   order, a `before` that is not the version in force, or a record this build cannot read holds
+   only its output, with why; versions accepted before it stay in force for the screens.
 5. **The cache is never trusted.** `<state>/kokonoe/output-contracts/` (with `schemas/<sha256>.json`)
    is rebuilt from the log at start: a damaged or differing file is replaced, one output that
    cannot be written does not stop the others, and what is left out is said. A host takes a new
    contract only as the log seals it (the cache is repaired from the log when it differs); a
-   contract file the log does not hold is refused with "re-sign it". A contract signed before
-   contracts were sealed is such a file: it is held until signed again.
+   contract file the log does not hold is moved aside (`not-in-log/`), said once, and its output
+   refused with "re-sign it" until it is signed. A contract signed before contracts were sealed is
+   such a file. The screens and the generator take a contract's schema as hosts do: the one the
+   log froze.
 6. **One output that cannot start is held with why**: a contract that does not resolve, a schema
    that does not read, a missing credential, settings the package refuses. Reading and every
    other output run. The library loads every schema it can; one that does not read is listed with
@@ -83,18 +88,27 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
    when the outputs are started again (a restart, or an applied change that reloads them); it is
    not retried on a timer of its own (listed in docs/designs/architecture.md).
 7. **Re-signing** a contract on a replaced version proposes the newer version's lines (field map
-   applied); the lines with no place are shown with the proposal (`OutputContractView.dropped`),
-   never dropped silently. Where the newer schema's target keeps one type per field once made
-   (`fixed_type_styles`, a database table that exists), a field whose type changes makes the
-   re-sign wait for a versioned table (hole 46); topics, series, paths and cards re-sign normally.
-   Any earlier signed version can be signed again through review (`SetupEdit::ContractVersion`),
-   pinning the site to it; never silently.
+   applied). The lines with no place, and why a contract could not be moved at all (Kyubi then
+   proposes afresh and the person's lines it does not carry are listed), travel with the proposal
+   in the engine API (`OutputContractView.dropped`, `dropped_why`), never dropped silently. No web
+   screen shows output contracts yet (the map screen is not built), so a person sees them only
+   through the API until it is (listed in docs/designs/architecture.md). Where the newer schema's
+   style is one of `fixed_type_styles` (a database table), a field whose type changes makes the
+   re-sign wait for a versioned table (hole 46); whether the table exists is not checked, the style
+   decides. Topics, series, paths and cards re-sign normally. Any earlier signed version can be
+   signed again through review (`SetupEdit::ContractVersion`), pinning the site to it; never
+   silently. A held output is signed again over its last version that replayed, the reason
+   recorded with the new version (`recovers`): that is its way out.
 8. **A line written to the layout's own column** is one whose part is the edge field's own `from`.
    One whose part the layout draws no column for is refused when the package reads its lines
    (describe, will-send and delivery), never skipped. Review (in the mapping engine, which knows
    no layout) does not refuse it yet; listed as a gap.
 9. **Git**: contracts and their schemas go out with the rules through the one exporter (`kyubi rules
-   export`); one that cannot go out is said and never stops the rules. Nothing imports from Git
+   export`), as the bytes they were sealed as, the schema under `<id>.v<version>.<fingerprint>`
+   so two contents under one version never share a file; one that cannot go out is said and never
+   stops the rules. The released fingerprints of the six new versions changed once more on this
+   branch before merging (their `[[replaces]] shipped` entries were added); nothing was signed on
+   the earlier values. Nothing imports from Git
    yet, for rules or contracts: a change arriving from Git as a proposal is not built.
 
 ## Not covered here (checked, left)
