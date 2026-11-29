@@ -4035,6 +4035,58 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
 }
 
 #[test]
+fn confirming_a_drawing_approves_its_pipes_as_the_confirmers_own_claims() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
+    let machines = ports.prepared().unwrap().machines.clone();
+    let (a, b) = (&machines[0].node, &machines[1].node);
+    let xml = format!(
+        "<PlantModel><Equipment ID='a' TagName='{}'/><Equipment ID='b' TagName='{}'/><Connection ID='out' FromID='a' ToID='b'/><Connection ID='return' FromID='b' ToID='a'/></PlantModel>",
+        a.label, b.label
+    );
+    let version = run(ports.upload(
+        &person("engineer"),
+        api::DocumentUpload {
+            name: "example.dexpi.xml".into(),
+            kind: Some("dexpi".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(xml.as_bytes()),
+        },
+    ))
+    .unwrap()
+    .version;
+    let doc = shown(&ports, &version);
+    // Confirmed through the screen's decision: the drawing's two connections are approved
+    // with it, by the person who confirmed it; none waits on its own.
+    ports
+        .decide_document(&version, true, "engineer", doc.digest, 1234)
+        .unwrap();
+    assert_eq!(ports.confirmed_links().unwrap().len(), 2);
+    assert_eq!(link_proposals(&ports).total, 0);
+    let claims: Vec<String> = ports
+        .hub_links()
+        .unwrap()
+        .into_iter()
+        .map(|(_, value)| value)
+        .collect();
+    assert_eq!(claims, vec!["confirmed".to_owned(); 2]);
+    // Confirming again approves nothing twice.
+    assert_eq!(
+        ports
+            .approve_drawn_links(&version, "engineer", 1235)
+            .unwrap(),
+        0
+    );
+    assert_eq!(ports.confirmed_links().unwrap().len(), 2);
+    stop(ports);
+}
+
+#[test]
 fn filed_connections_wait_for_individual_relationship_decisions() {
     use api::Uploads as _;
     use base64::Engine as _;

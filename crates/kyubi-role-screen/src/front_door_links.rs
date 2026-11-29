@@ -29,6 +29,9 @@ struct Proposal {
     /// A removal of a confirmed relation, not an addition.
     #[serde(default)]
     remove: bool,
+    /// The document version a drawing's tie comes from: confirming that version approves it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    document: Option<String>,
 }
 
 /// The hub's value for a relation a person confirmed, for one a person removed, and for a
@@ -250,6 +253,7 @@ fn document_proposals(
                     by: f.how.clone(),
                     at_ms: doc.at_ms,
                     remove: false,
+                    document: Some(version.clone()),
                 });
             }
         }
@@ -304,6 +308,95 @@ impl Ports {
             bytes,
             reviewed: saved.reviewed,
         })
+    }
+
+    /// Write the relations the hub holds as confirmed where the collector and the outputs read
+    /// them: the hub is the record, this file its readable copy.
+    fn keep_confirmed(&self) -> Result<(), api::Error> {
+        let confirmed: Vec<ConfirmedLink> = self
+            .hub_links()?
+            .into_iter()
+            .filter(|(_, value)| value == CONFIRMED)
+            .filter_map(|(id, _)| {
+                let mut parts = id.splitn(3, '\t');
+                let (relation, a, b) = (parts.next()?, parts.next()?, parts.next()?);
+                Some(ConfirmedLink {
+                    relation: relation.to_owned(),
+                    from: unkey(a)?,
+                    to: unkey(b)?,
+                })
+            })
+            .collect();
+        kyubi_collector::context_links::write(&self.links_store(), &confirmed).map_err(|e| {
+            tracing::warn!("the confirmed relations could not be kept: {e:#}");
+            api::Error::Unavailable
+        })
+    }
+
+    /// A person confirmed a drawing: its ties are what the engineer drew, so each is sealed as
+    /// that person's claim, exactly as approving it on its own would. A tie someone already
+    /// turned down stays turned down (it is reviewed, so it is not listed again). Returns how
+    /// many were approved.
+    pub(super) fn approve_drawn_links(
+        &self,
+        version: &str,
+        by: &str,
+        now: i64,
+    ) -> Result<usize, api::Error> {
+        let p = self.prepared()?;
+        let mut approved = 0;
+        // The list is bounded per read; approved ties leave it, so each pass reaches the next.
+        loop {
+            let LinkReview {
+                pending,
+                mut reviewed,
+                ..
+            } = self.proposals(&p)?;
+            let (drawn, manual): (Vec<_>, Vec<_>) = pending
+                .into_iter()
+                .partition(|x| x.document.as_deref() == Some(version));
+            if drawn.is_empty() {
+                break;
+            }
+            self.hub_submit_all(
+                drawn
+                    .iter()
+                    .map(|tie| Evidence {
+                        subject: subject(&tie.relation, &tie.from, &tie.to),
+                        claim: ClaimKind::Relation,
+                        value: CONFIRMED.to_owned(),
+                        source: Source::Person,
+                        weight: 1.0,
+                        reasons: vec![
+                            tie.why.clone(),
+                            format!("proposed by {}", tie.by),
+                            "confirmed with its drawing".to_owned(),
+                        ],
+                        at_ms: now,
+                        by: Some(by.to_owned()),
+                    })
+                    .collect(),
+            )?;
+            approved += drawn.len();
+            reviewed.extend(drawn.into_iter().map(|tie| tie.id));
+            let manual: Vec<_> = manual
+                .into_iter()
+                .filter(|proposal| !proposal.id.starts_with('d'))
+                .collect();
+            let text = serde_json::to_vec_pretty(&SavedProposals { manual, reviewed })
+                .map_err(|_| api::Error::Unavailable)?;
+            if text.len() > self.read_limit() {
+                return Err(api::Error::Budget);
+            }
+            kyubi_collector::files::save(&self.proposals_file(), &text).map_err(|e| {
+                tracing::warn!("the waiting relations could not be kept: {e:#}");
+                api::Error::Unavailable
+            })?;
+        }
+        if approved > 0 {
+            self.keep_confirmed()?;
+        }
+        Ok(approved)
     }
 
     /// The confirmed relations, as the collector reads them.
@@ -661,6 +754,7 @@ impl Ports {
                     by: by.to_owned(),
                     at_ms: now,
                     remove,
+                    document: None,
                 });
             }
             api::RelationshipChange::DecideRelationship {
@@ -719,26 +813,7 @@ impl Ports {
                 at_ms: now,
                 by: Some(by.to_owned()),
             }])?;
-            let confirmed: Vec<ConfirmedLink> = self
-                .hub_links()?
-                .into_iter()
-                .filter(|(_, value)| value == CONFIRMED)
-                .filter_map(|(id, _)| {
-                    let mut parts = id.splitn(3, '\t');
-                    let (relation, a, b) = (parts.next()?, parts.next()?, parts.next()?);
-                    Some(ConfirmedLink {
-                        relation: relation.to_owned(),
-                        from: unkey(a)?,
-                        to: unkey(b)?,
-                    })
-                })
-                .collect();
-            kyubi_collector::context_links::write(&self.links_store(), &confirmed).map_err(
-                |e| {
-                    tracing::warn!("the confirmed relations could not be kept: {e:#}");
-                    api::Error::Unavailable
-                },
-            )?;
+            self.keep_confirmed()?;
         }
         kyubi_collector::files::save(&self.proposals_file(), &text).map_err(|e| {
             tracing::warn!("the waiting relations could not be kept: {e:#}");
