@@ -388,6 +388,12 @@ pub fn seal_signed(
 fn cache(store: &Store, contract: &Contract, schema: &EdgeSchema) -> Result<()> {
     std::fs::create_dir_all(store.schemas())?;
     cache_schema(store, schema)?;
+    let settings = Settings::shipped().map_err(anyhow::Error::msg)?;
+    if matches!(cached(store, &contract.output, &settings), Ok(Some(c)) if c.digest() == contract.digest() && c.version == contract.version)
+    {
+        // Holds exactly this version already: not written again.
+        return Ok(());
+    }
     kyubi_fs::save(
         &store.file(&contract.output),
         &serde_json::to_vec_pretty(contract)?,
