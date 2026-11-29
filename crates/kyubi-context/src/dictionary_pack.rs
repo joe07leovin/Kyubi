@@ -354,6 +354,72 @@ impl Dictionary {
         })
     }
 
+    /// Thesaurus 1c (docs/designs/thesaurus.md): in each row's `equipment_class` and
+    /// `signal_property`, a meaning typed in any installed language (an accepted label or
+    /// synonym, the key itself, or `#number`) becomes its frozen key. A word that names more than
+    /// one meaning of the group is left as typed and said, never guessed; an unknown word is
+    /// left for the check to propose.
+    pub fn word_keys(&self, rows: &mut [crate::mapping_rules::RawMappingRow]) -> Vec<String> {
+        let mut said = Vec::new();
+        for row in rows.iter_mut() {
+            let at = row.row;
+            for (group, cell) in [
+                (ConceptGroup::EquipmentClass, &mut row.equipment_class),
+                (ConceptGroup::SignalProperty, &mut row.signal_property),
+            ] {
+                let word = cell.trim();
+                if word.is_empty() || self.concept_ids.id(group, word).is_some() {
+                    continue;
+                }
+                let named = |id: NonZeroU32| {
+                    self.concept_ids
+                        .name(id)
+                        .filter(|(g, _)| *g == group)
+                        .map(|(_, key)| key.to_owned())
+                };
+                if let Some(number) = word.strip_prefix('#') {
+                    match number
+                        .parse()
+                        .ok()
+                        .and_then(NonZeroU32::new)
+                        .and_then(named)
+                    {
+                        Some(key) => *cell = key,
+                        None => {
+                            said.push(format!("row {at}: {word} is not a meaning of this kind"))
+                        }
+                    }
+                    continue;
+                }
+                let found: BTreeSet<NonZeroU32> = self
+                    .names_by_language
+                    .keys()
+                    .filter_map(|tag| self.concepts_for_word(tag, word))
+                    .flatten()
+                    .copied()
+                    .filter(|&id| named(id).is_some())
+                    .collect();
+                match found.len() {
+                    0 => {}
+                    1 => {
+                        if let Some(key) = found.first().copied().and_then(named) {
+                            *cell = key;
+                        }
+                    }
+                    _ => said.push(format!(
+                        "row {at}: \"{word}\" names {}: write the one meant (its word or #number)",
+                        found
+                            .iter()
+                            .map(|id| format!("#{id}"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )),
+                }
+            }
+        }
+        said
+    }
+
     /// Check 2: words of `language` that name meanings in more than one group, with those
     /// meanings. Allowed; whoever uses such a word asks which meaning, never guesses.
     pub fn ambiguous_words(&self, language: &str) -> Vec<(&str, Vec<NonZeroU32>)> {
