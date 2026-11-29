@@ -481,15 +481,13 @@ pub fn host<'a>(
             );
         }
     }
-    host_with_values(
-        writer.into(),
-        launch,
-        credentials,
-        root,
-        mappings,
-        admission,
-        owners,
-    )
+    let (configuration, ceiling) =
+        host_configuration(writer.into(), launch, credentials, root, mappings)?;
+    let policy = configuration.policy.clone();
+    Ok((
+        kyubi_sink_process::Host::new(configuration, &ceiling, admission, owners)?,
+        policy,
+    ))
 }
 
 /// Ask the installed package for query names without resolving credentials or opening its target.
@@ -505,27 +503,25 @@ pub async fn query_roles(
         policy.runtime.max_source_workers,
     )?);
     let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
-    let (host, _) = host_with_values(
-        (&edge).into(),
-        launch,
-        Default::default(),
-        &root,
-        vec![],
+    let (configuration, ceiling) =
+        host_configuration((&edge).into(), launch, Default::default(), &root, vec![])?;
+    Ok(kyubi_sink_process::Host::offline_query(
+        configuration,
+        &ceiling,
         admission,
-        &Default::default(),
-    )?;
-    Ok(host.query_roles(lines, shared_addresses).await?)
+        lines,
+        shared_addresses,
+    )
+    .await?)
 }
 
-fn host_with_values(
+fn host_configuration(
     writer: Writer<'_>,
     launch: kyubi_config::installed_sources::Launch,
     credentials: kyubi_credentials::CredentialValues,
     root: &Path,
     mappings: Vec<MappingRow>,
-    admission: Arc<kyubi_process::Admission>,
-    owners: &kyubi_core::KindOwners,
-) -> Result<(kyubi_sink_process::Host, DeliveryPolicy)> {
+) -> Result<(kyubi_sink_process::Configuration, DeliveryPolicy)> {
     let manifest = &launch.package.manifest;
     ensure!(
         manifest.resources == ResourceKind::Sink
@@ -569,7 +565,7 @@ fn host_with_values(
             name.into(),
         );
     }
-    let host = kyubi_sink_process::Host::new(
+    Ok((
         kyubi_sink_process::Configuration {
             package: launch.package,
             process: kyubi_process::ProcessSpec {
@@ -577,16 +573,13 @@ fn host_with_values(
                 arguments: launch.arguments,
                 environment,
             },
-            policy: delivery.clone(),
+            policy: delivery,
             settings: launch.connection.settings,
             mappings,
             credentials,
         },
-        &ceiling,
-        admission,
-        owners,
-    )?;
-    Ok((host, delivery))
+        ceiling,
+    ))
 }
 /// Per-destination shutdown evidence; protocol details stay inside the package.
 pub struct Report {
