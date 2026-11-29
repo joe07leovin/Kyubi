@@ -3348,6 +3348,20 @@
       "viewer"
     ]
   },
+  "words": {
+    "language": "de",
+    "words": [
+      {
+        "group": "equipment_class",
+        "id": 20,
+        "key": "centrifugal-pump",
+        "label": "Kreiselpumpe"
+      }
+    ]
+  },
+  "words_query": {
+    "operation": "words"
+  },
   "write_changes": [
     {
       "candidate": {
