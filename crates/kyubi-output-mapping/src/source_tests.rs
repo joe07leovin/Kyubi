@@ -591,7 +591,10 @@ fn propose_sign_drift_and_change_a_line_as_the_screens_do() {
     let stale = source_edit(
         None,
         Some(&p),
-        &SourceEdit::Proposal { digest: "00" },
+        &SourceEdit::Proposal {
+            languages: None,
+            digest: "00",
+        },
         "a person",
         &central,
         &settings,
@@ -601,6 +604,7 @@ fn propose_sign_drift_and_change_a_line_as_the_screens_do() {
         None,
         Some(&p),
         &SourceEdit::Proposal {
+            languages: Some(&["de".into(), "en".into()]),
             digest: &shown.digest,
         },
         "a person",
@@ -608,6 +612,10 @@ fn propose_sign_drift_and_change_a_line_as_the_screens_do() {
         &settings,
     )
     .unwrap();
+    assert_eq!(signed.contract.languages, ["de", "en"]);
+    let mut reversed = signed.contract.clone();
+    reversed.languages.reverse();
+    assert_ne!(reversed.digest(), signed.contract.digest());
     assert_eq!(
         (signed.contract.cite(), change.before),
         ("plant-mqtt@1".to_owned(), None)
@@ -643,6 +651,7 @@ fn propose_sign_drift_and_change_a_line_as_the_screens_do() {
         Some(&signed),
         Some(&again),
         &SourceEdit::Proposal {
+            languages: None,
             digest: &shown.digest,
         },
         "a person",
@@ -651,6 +660,8 @@ fn propose_sign_drift_and_change_a_line_as_the_screens_do() {
     )
     .unwrap();
     let view = source_view("plant-mqtt", Some(&v2), None, &tags, &central, &settings);
+    assert_eq!(v2.contract.languages, signed.contract.languages);
+    assert_eq!(view.contract.as_ref().unwrap().languages, ["de", "en"]);
     assert_eq!((view.broken_total, view.placed), (1, 9));
     assert_eq!(
         view.verdict,

@@ -798,6 +798,8 @@ export const packagesView = object<PackagesView>({
 export const uploadView = object<UploadView>({ digest: text, name: text, media_type: text, bytes: count, by: text, at_ms: count });
 
 const contractView = object<ContractView>({
+  languages: optionalTerms,
+  language: (value, path) => value === undefined ? undefined : text(value, path),
   cite: text, base: text, digest: text, losses: list(text),
   lines: list(object<ContractLine>({ part: text, field: text, by: text })),
   // Absent from an engine older than table names: none named.

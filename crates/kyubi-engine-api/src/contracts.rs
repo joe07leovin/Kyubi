@@ -62,6 +62,12 @@ pub struct MapObject {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContractView {
+    /// The confirmed source languages, in the order naming consults them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
+    /// The preferred output label language, when selected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// `output@version`, carried by every delivery batch.
     pub cite: String,
     /// The edge schema it maps to, `id@version`.

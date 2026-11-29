@@ -238,6 +238,8 @@ mod tests {
         let contract = Contract {
             output: "x".into(),
             direction: kyubi_output_mapping::Direction::Out,
+            languages: Vec::new(),
+            language: None,
             version: 1,
             base: "no-such-schema@1".into(),
             losses: BTreeSet::new(),

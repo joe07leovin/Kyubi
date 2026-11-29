@@ -37,6 +37,74 @@ fn sample() -> Dictionary {
     .unwrap()
 }
 #[test]
+fn language_name_parts_resolve_published_labels_and_synonyms_in_the_selected_language() {
+    let mut dictionary = sample();
+    let id = dictionary
+        .concept_ids
+        .id(ConceptGroup::EquipmentClass, "centrifugal-pump")
+        .unwrap();
+    assert!(dictionary.concepts_for_word("de", "Kreiselpumpe").is_none());
+    let candidate = dictionary.wording("de", id).unwrap();
+    dictionary.set_accepted_words(
+        "de",
+        [(id, candidate.label.clone(), candidate.synonyms.clone())],
+    );
+    for (tag, part) in [
+        ("de", "KREISELPUMPE"),
+        ("de", "zentrifugalpumpe"),
+        ("en", "centrifugal_pump"),
+    ] {
+        assert!(
+            dictionary
+                .concepts_for_word(tag, part)
+                .is_some_and(|ids| ids.contains(&id))
+        );
+    }
+    assert!(dictionary.concepts_for_word("en", "Kreiselpumpe").is_none());
+    let source = ["en".to_owned(), "de".to_owned()];
+    let (language, matches) = dictionary.source_word(&source, "Kreiselpumpe").unwrap();
+    assert_eq!(language, "de");
+    assert!(matches.contains(&id));
+    let (total, hits) =
+        dictionary.language_shares(["Kreiselpumpe", "Zentrifugalpumpe", "unlisted-part", " "]);
+    assert_eq!(total, 3);
+    assert_eq!(hits["de"], 2);
+    assert_eq!(hits["en"], 0);
+}
+
+#[test]
+fn output_labels_follow_configured_order_and_only_use_accepted_translations() {
+    use kyubi_context_contract::LabelSource::{Alias, Dictionary, Output, Site};
+    let mut dictionary = sample();
+    let id = dictionary
+        .concept_ids
+        .id(ConceptGroup::EquipmentClass, "centrifugal-pump")
+        .unwrap();
+    let order = [Output, Site, Dictionary, Alias];
+    assert_eq!(
+        dictionary.label(id, Some("pt"), Some("en"), &order),
+        Some(("Centrifugal pump", Site))
+    );
+    let candidate = dictionary.wording("pt", id).unwrap();
+    dictionary.set_accepted_words(
+        "pt",
+        [(id, candidate.label.clone(), candidate.synonyms.clone())],
+    );
+    assert_eq!(
+        dictionary.label(id, Some("pt"), Some("en"), &order),
+        Some(("Bomba centrífuga", Output))
+    );
+    assert_eq!(
+        dictionary.label(id, None, None, &order),
+        Some(("Centrifugal pump", Dictionary))
+    );
+    assert_eq!(
+        dictionary.label(id, Some("pt"), None, &[Alias, Output]),
+        Some(("centrifugal-pump", Alias))
+    );
+}
+
+#[test]
 fn language_coverage_counts_missing_concepts_and_separates_candidates() {
     let dictionary = sample();
     let coverage = dictionary.language_coverage();

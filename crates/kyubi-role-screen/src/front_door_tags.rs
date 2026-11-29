@@ -53,7 +53,8 @@ impl Ports {
                 );
             }
         }
-        let waits = self.contract_waits(p);
+        drop(points);
+        let evidence = self.source_name_evidence(p);
         Ok(p.rows
             .iter()
             .filter(|row| MappingStatus::parse(&row.status) != Some(MappingStatus::Ignore))
@@ -86,7 +87,8 @@ impl Ports {
                     held: if placed {
                         None
                     } else {
-                        waits
+                        evidence
+                            .waits
                             .get(&(row.device.clone(), row.address.clone()))
                             .cloned()
                     },
@@ -100,7 +102,18 @@ impl Ports {
                     why: if placed {
                         String::new()
                     } else {
-                        row.reason.clone()
+                        std::iter::once(row.reason.as_str())
+                            .filter(|s| !s.is_empty())
+                            .chain(
+                                evidence
+                                    .words
+                                    .get(&(row.device.clone(), row.address.clone()))
+                                    .into_iter()
+                                    .flatten()
+                                    .map(String::as_str),
+                            )
+                            .collect::<Vec<_>>()
+                            .join("; ")
                     },
                     last,
                     at_ms,
@@ -257,7 +270,7 @@ impl Ports {
                     return Err(api::Reason::ValueNotPlain.into());
                 }
                 // A tag its source's signed contract does not read waits: never placed here.
-                let waits = self.contract_waits(p);
+                let waits = self.source_name_evidence(p).waits;
                 let held =
                     |r: &RawMappingRow| waits.contains_key(&(r.device.clone(), r.address.clone()));
                 let chosen: Vec<usize> = if tags.is_empty() {

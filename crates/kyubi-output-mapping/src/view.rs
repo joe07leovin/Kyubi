@@ -7,6 +7,8 @@ use kyubi_engine_api as api;
 #[must_use]
 pub fn contract_view(contract: &Contract) -> api::ContractView {
     api::ContractView {
+        languages: contract.languages.clone(),
+        language: contract.language.clone(),
         cite: contract.cite(),
         base: contract.base.clone(),
         digest: contract.digest(),
@@ -218,6 +220,7 @@ pub fn source_proposal(
     }
     lines.sort();
     let mut contract = fresh.contract.clone();
+    contract.languages.clone_from(&signed.contract.languages);
     contract.line = lines;
     let mut now = signed.contract.line.clone();
     now.sort();
@@ -403,6 +406,8 @@ pub enum SourceEdit<'a> {
     Proposal {
         /// The digest as shown.
         digest: &'a str,
+        /// Exact language order confirmed with the proposal; absent keeps the order shown.
+        languages: Option<&'a [String]>,
     },
 }
 
@@ -446,12 +451,16 @@ pub fn source_edit(
             }
             (s.schema.clone(), with_lines(&s.contract, lines, by))
         }
-        SourceEdit::Proposal { digest } => {
+        SourceEdit::Proposal { digest, languages } => {
             let p = proposal.ok_or(SourceEditError::Missing)?;
             if p.contract.digest() != *digest {
                 return Err(SourceEditError::Stale);
             }
-            (p.schema.clone(), p.contract.clone())
+            let mut next = p.contract.clone();
+            if let Some(languages) = languages {
+                next.languages = languages.to_vec();
+            }
+            (p.schema.clone(), next)
         }
     };
     let reviewed = Contract::review(current, next, &schema, central, settings)

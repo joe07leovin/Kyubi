@@ -12,6 +12,7 @@ use std::{
 struct Language {
     language: String,
     dictionary: String,
+    fold: Option<crate::Fold>,
     #[serde(default)]
     equipment_classes: Vec<Label>,
     #[serde(default)]
@@ -137,6 +138,7 @@ pub(super) fn apply(
     pack: &mut Pack,
     remaining: &mut usize,
     catalog: &mut Wordings,
+    folds: &mut BTreeMap<String, crate::Fold>,
 ) -> Result<(), String> {
     let (folder, tag) = match (&pack.language_folder, &pack.base_language) {
         (None, None) => return Ok(()),
@@ -161,6 +163,14 @@ pub(super) fn apply(
         }
         let base = language.language == *tag;
         found_base |= base;
+        if let Some(profile) = language.fold {
+            if profile.replace.iter().any(|(from, _)| from.is_empty())
+                || profile.separators.iter().any(String::is_empty)
+            {
+                return Err(format!("{}: empty fold pattern", path.display()));
+            }
+            folds.insert(language.language.clone(), profile);
+        }
         let rows = catalog.entry(language.language).or_default();
         let mut seen = std::collections::BTreeSet::new();
         let mut record = |group,

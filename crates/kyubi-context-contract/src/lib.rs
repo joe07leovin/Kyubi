@@ -17,6 +17,19 @@ pub mod context_audit;
 pub mod context_rows;
 /// Evidence for the context hub and its decisions.
 pub mod evidence;
+/// Sources a renderer may consult for the label of a permanent concept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LabelSource {
+    /// Accepted wording in the output's requested language.
+    Output,
+    /// Accepted wording in the site's configured language.
+    Site,
+    /// Wording from the selected dictionary's base file.
+    Dictionary,
+    /// Permanent concept alias.
+    Alias,
+}
 #[cfg(feature = "test-support")]
 pub mod testing;
 

@@ -904,6 +904,7 @@ impl Ports {
             api::SetupEdit::ContractLine { .. }
                 | api::SetupEdit::ContractLines { .. }
                 | api::SetupEdit::ContractProposal { .. }
+                | api::SetupEdit::ContractLanguage { .. }
                 | api::SetupEdit::ContractTable { .. }
         ) {
             // A contract change is checked against the contract in force when it is applied
@@ -912,6 +913,7 @@ impl Ports {
                 api::SetupEdit::ContractLine { output, .. }
                 | api::SetupEdit::ContractLines { output, .. }
                 | api::SetupEdit::ContractProposal { output }
+                | api::SetupEdit::ContractLanguage { output, .. }
                 | api::SetupEdit::ContractTable { output, .. } => output,
                 _ => unreachable!("matched above"),
             };
@@ -988,6 +990,7 @@ impl Ports {
             api::SetupEdit::ContractLine { .. }
                 | api::SetupEdit::ContractLines { .. }
                 | api::SetupEdit::ContractProposal { .. }
+                | api::SetupEdit::ContractLanguage { .. }
                 | api::SetupEdit::ContractTable { .. }
         ) {
             return self.change_contract(edit, person.as_str());

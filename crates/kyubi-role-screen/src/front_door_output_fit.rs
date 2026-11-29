@@ -390,21 +390,12 @@ impl Ports {
         edit: &api::SetupEdit,
         by: &str,
     ) -> Result<(), api::Error> {
-        let (output, line, table, many) = match edit {
-            api::SetupEdit::ContractLine {
-                output,
-                field,
-                part,
-            } => (output, Some((field.as_str(), part.as_deref())), None, None),
-            api::SetupEdit::ContractLines { output, lines } => {
-                (output, None, None, Some(lines.as_slice()))
-            }
-            api::SetupEdit::ContractProposal { output } => (output, None, None, None),
-            api::SetupEdit::ContractTable {
-                output,
-                table,
-                name,
-            } => (output, None, Some((table.as_str(), name.as_str())), None),
+        let output = match edit {
+            api::SetupEdit::ContractLine { output, .. }
+            | api::SetupEdit::ContractLines { output, .. }
+            | api::SetupEdit::ContractTable { output, .. }
+            | api::SetupEdit::ContractLanguage { output, .. }
+            | api::SetupEdit::ContractProposal { output } => output,
             _ => return Err(api::Error::InvalidRequest),
         };
         let view = self.contracts_view()?;
@@ -430,19 +421,25 @@ impl Ports {
         let (_, draft) = self.setup_draft()?;
         let taken = shared_names(&draft, output, &[], &folder, &settings)
             .map_err(|_| api::Error::Unavailable)?;
-        let proposed = match (line, table) {
-            (Some((field, part)), _) => kyubi_output_mapping::with_line(&current, field, part, by),
-            (None, Some((role, name))) => {
-                kyubi_output_mapping::with_table(&current, role, name, by)
+        let proposed = match edit {
+            api::SetupEdit::ContractLine { field, part, .. } => {
+                kyubi_output_mapping::with_line(&current, field, part.as_deref(), by)
             }
-            (None, None) if many.is_some() => {
-                let changes = many.unwrap_or_default();
-                if changes.is_empty() || changes.len() > settings.max_lines {
+            api::SetupEdit::ContractTable { table, name, .. } => {
+                kyubi_output_mapping::with_table(&current, table, name, by)
+            }
+            api::SetupEdit::ContractLanguage { language, .. } => {
+                let mut next = current.clone();
+                next.language.clone_from(language);
+                next
+            }
+            api::SetupEdit::ContractLines { lines, .. } => {
+                if lines.is_empty() || lines.len() > settings.max_lines {
                     return Err(api::Error::InvalidRequest);
                 }
-                kyubi_output_mapping::with_lines(&current, changes, by)
+                kyubi_output_mapping::with_lines(&current, lines, by)
             }
-            (None, None) => {
+            api::SetupEdit::ContractProposal { .. } => {
                 let shown = shown.proposal.as_ref().ok_or(api::Error::Conflict)?;
                 let mut p = proposed(output, &current, schema, &central, &taken, &settings);
                 if kyubi_output_mapping::contract_view(&p).digest != shown.digest {
@@ -451,6 +448,7 @@ impl Ports {
                 p.losses = current.losses.clone();
                 p
             }
+            _ => return Err(api::Error::InvalidRequest),
         };
         // A name another contract in the same database holds is refused, never shared.
         proposed.clash(&taken).map_err(|e| {
@@ -529,6 +527,7 @@ fn proposed(
     settings: &kyubi_output_mapping::Settings,
 ) -> Contract {
     let mut p = Contract::propose(output, schema, central, None).clear_of(taken, settings);
+    p.language.clone_from(&signed.language);
     p.version = signed.version.saturating_add(1);
     for t in &mut p.table {
         if let Some(kept) = signed.table.iter().find(|s| s.role == t.role) {
@@ -645,6 +644,8 @@ mod tests {
         let contract = Contract {
             output: "test-db".into(),
             direction: kyubi_output_mapping::Direction::Out,
+            languages: Vec::new(),
+            language: None,
             version: 1,
             base: "postgres-context@1".into(),
             losses: BTreeSet::new(),

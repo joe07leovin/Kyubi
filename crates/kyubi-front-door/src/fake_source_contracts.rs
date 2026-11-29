@@ -90,6 +90,7 @@ impl Default for Sources {
                     None,
                     Some(&p),
                     &SourceEdit::Proposal {
+                        languages: None,
                         digest: &p.contract.digest(),
                     },
                     SIGNER,
@@ -213,9 +214,17 @@ impl Sources {
             SetupEdit::SourceContractLines { source, lines } => {
                 (source, SourceEdit::Lines { lines })
             }
-            SetupEdit::SourceContractProposal { source, digest } => {
-                (source, SourceEdit::Proposal { digest })
-            }
+            SetupEdit::SourceContractProposal {
+                source,
+                digest,
+                languages,
+            } => (
+                source,
+                SourceEdit::Proposal {
+                    digest,
+                    languages: languages.as_deref(),
+                },
+            ),
             _ => return Err(Error::InvalidRequest),
         };
         let all = sources(items, pattern, &library, &settings);
@@ -380,6 +389,7 @@ mod tests {
         // A person signs the PLC's proposal exactly as shown; a stale digest is refused.
         let plc_name = plc.source.clone();
         let stale = SetupEdit::SourceContractProposal {
+            languages: None,
             source: plc_name.clone(),
             digest: "00".into(),
         };
@@ -388,6 +398,7 @@ mod tests {
             Err(Error::Conflict)
         );
         let sign = SetupEdit::SourceContractProposal {
+            languages: None,
             source: plc_name.clone(),
             digest: proposal.digest.clone(),
         };

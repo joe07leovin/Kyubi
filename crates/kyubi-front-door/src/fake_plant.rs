@@ -2873,6 +2873,7 @@ impl Plant {
             SetupEdit::ContractLine { .. }
             | SetupEdit::ContractLines { .. }
             | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractLanguage { .. }
             | SetupEdit::ContractTable { .. } => {}
             SetupEdit::SourceContractLine { source, .. }
             | SetupEdit::SourceContractLines { source, .. }
@@ -3008,6 +3009,10 @@ impl Plant {
                     part,
                 } => {
                     state.contracts.line(output, field, part.as_deref());
+                    state.setup.clone()
+                }
+                SetupEdit::ContractLanguage { output, language } => {
+                    state.contracts.language(output, language.as_deref())?;
                     state.setup.clone()
                 }
                 SetupEdit::ContractTable {

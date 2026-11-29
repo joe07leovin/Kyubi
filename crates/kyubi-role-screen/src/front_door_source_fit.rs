@@ -14,6 +14,12 @@ struct One {
     card: Option<String>,
 }
 
+#[derive(Default)]
+pub(super) struct SourceNameEvidence {
+    pub(super) waits: BTreeMap<(String, String), String>,
+    pub(super) words: BTreeMap<(String, String), Vec<String>>,
+}
+
 impl Ports {
     /// The edge schema each configured source's card names, by source.
     fn source_cards(&self, library: &Library, settings: &Settings) -> BTreeMap<String, String> {
@@ -96,9 +102,10 @@ impl Ports {
         one: &One,
         signed: Option<&Signed>,
         pattern: Option<&api::NamePattern>,
+        dictionary: Option<&kyubi_context::dictionary_pack::Dictionary>,
         (central, library, settings): (&Central, &Library, &Settings),
     ) -> Option<kyubi_output_mapping::SourceProposal> {
-        kyubi_output_mapping::propose_for(
+        let mut proposal = kyubi_output_mapping::propose_for(
             &one.source,
             &one.tags,
             one.card.as_deref().and_then(|id| library.get(id)),
@@ -107,7 +114,29 @@ impl Ports {
             signed,
             central,
             settings,
-        )
+        )?;
+        if signed.is_none()
+            && let Some(dictionary) = dictionary
+            && let Ok(reader) = kyubi_output_mapping::Inbound::new(
+                &proposal.contract,
+                &proposal.schema,
+                central,
+                settings,
+            )
+        {
+            let parts = one
+                .tags
+                .iter()
+                .filter(|tag| tag.name.len() <= settings.source.max_name_bytes)
+                .flat_map(|tag| reader.segments(&tag.name))
+                .filter_map(|(text, field)| field.map(|_| text));
+            let (_, hits) = dictionary.language_shares(parts);
+            let mut matched: Vec<_> = hits.into_iter().filter(|(_, count)| *count > 0).collect();
+            matched.sort_by_key(|(tag, count)| (std::cmp::Reverse(*count), *tag));
+            proposal.contract.languages =
+                matched.into_iter().map(|(tag, _)| tag.to_owned()).collect();
+        }
+        Some(proposal)
     }
 
     /// Every source's inbound contract as the screens show it.
@@ -129,6 +158,7 @@ impl Ports {
                 &one,
                 signed.as_ref(),
                 pattern.as_ref(),
+                p.dictionary.as_ref(),
                 (&central, &library, &settings),
             );
             sources.push(kyubi_output_mapping::source_view(
@@ -191,6 +221,7 @@ impl Ports {
                     one,
                     signed.as_ref(),
                     pattern.as_ref(),
+                    p.dictionary.as_ref(),
                     (&central, &library, &settings),
                 )
             });
@@ -254,9 +285,17 @@ impl Ports {
             api::SetupEdit::SourceContractLines { source, lines } => {
                 (source, SourceEdit::Lines { lines })
             }
-            api::SetupEdit::SourceContractProposal { source, digest } => {
-                (source, SourceEdit::Proposal { digest })
-            }
+            api::SetupEdit::SourceContractProposal {
+                source,
+                digest,
+                languages,
+            } => (
+                source,
+                SourceEdit::Proposal {
+                    digest,
+                    languages: languages.as_deref(),
+                },
+            ),
             _ => return Err(api::Error::InvalidRequest),
         };
         let central = Central::shipped().map_err(|_| api::Error::Unavailable)?;
@@ -276,6 +315,7 @@ impl Ports {
             &one,
             current.as_ref(),
             pattern.as_ref(),
+            p.dictionary.as_ref(),
             (&central, &library, &settings),
         );
         let (signed, change) = kyubi_output_mapping::source_edit(
@@ -333,16 +373,16 @@ impl Ports {
 
     /// The tags (device, address) a signed inbound contract does not read: placing by the
     /// pattern leaves them waiting, never mis-placed.
-    pub(super) fn contract_waits(&self, p: &Prepared) -> BTreeMap<(String, String), String> {
+    pub(super) fn source_name_evidence(&self, p: &Prepared) -> SourceNameEvidence {
         let (Ok(central), Ok((_, settings))) = (
             Central::shipped(),
             kyubi_collector::output_contracts::library(),
         ) else {
-            return BTreeMap::new();
+            return SourceNameEvidence::default();
         };
         let folder = kyubi_collector::source_contracts::folder(&self.config);
         let mut signed: BTreeMap<&str, Option<Signed>> = BTreeMap::new();
-        let mut out = BTreeMap::new();
+        let mut out = SourceNameEvidence::default();
         for row in &p.rows {
             let record = signed.entry(row.device.as_str()).or_insert_with(|| {
                 kyubi_collector::source_contracts::signed(&folder, &row.device, &settings)
@@ -358,9 +398,33 @@ impl Ports {
                 &record.schema,
                 &central,
                 &settings,
-            ) && let kyubi_output_mapping::Placed::Waits(why) = inbound.place(row.source_name())
-            {
-                out.insert((row.device.clone(), row.address.clone()), why);
+            ) {
+                let name = row.source_name();
+                if let kyubi_output_mapping::Placed::Waits(why) = inbound.place(name) {
+                    out.waits
+                        .insert((row.device.clone(), row.address.clone()), why);
+                }
+                if record.contract.languages.is_empty() || !is_unsure(row) {
+                    continue;
+                }
+                if let Some(dictionary) = &p.dictionary {
+                    let mut reasons = Vec::new();
+                    for (word, field) in inbound.segments(name) {
+                        if field.is_some()
+                            && let Some((tag, ids)) =
+                                dictionary.source_word(&record.contract.languages, &word)
+                            && ids.len() == 1
+                            && let Some((_, alias)) =
+                                ids.first().and_then(|id| dictionary.concept_ids.name(*id))
+                        {
+                            reasons.push(format!("matched {word:?} ({tag}) -> {alias}"));
+                        }
+                    }
+                    if !reasons.is_empty() {
+                        out.words
+                            .insert((row.device.clone(), row.address.clone()), reasons);
+                    }
+                }
             }
         }
         out

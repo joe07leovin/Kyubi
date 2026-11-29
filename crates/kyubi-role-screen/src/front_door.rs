@@ -582,10 +582,41 @@ fn prepare(
         })
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
+    let folders = channels.pack_folders(config);
+    let mut dictionary = channels.ontology;
+    if let Some(d) = &mut dictionary {
+        let state = kyubi_collector::state::dir(config);
+        let limit = kyubi_collector::settings::effective(config)?
+            .runtime
+            .operations_max_bytes;
+        let tags: Vec<_> = d
+            .language_coverage()
+            .into_keys()
+            .map(str::to_owned)
+            .collect();
+        for tag in tags {
+            let site =
+                crate::site_language::SiteLanguage::load(&state, &d.id, &tag, identity, limit)
+                    .map_err(|e| anyhow!("{e}"))?;
+            if site.decisions().is_empty() {
+                continue;
+            }
+            let decisions = crate::language_table::Decisions::for_language(&tag, site.decisions());
+            let active: Vec<_> = d
+                .concept_ids
+                .after(None)
+                .filter_map(|(id, _, _)| {
+                    let wording = crate::language_table::exact(d, &tag, id, &decisions)?.accepted?;
+                    Some((id, wording.label, wording.synonyms))
+                })
+                .collect();
+            d.set_accepted_words(&tag, active);
+        }
+    }
     Ok(Prepared {
         identity,
-        folders: channels.pack_folders(config),
-        dictionary: channels.ontology,
+        folders,
+        dictionary,
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
@@ -3617,7 +3648,12 @@ impl api::Context for Ports {
             return self
                 .submit(caller, api::Group::Context, move |me| {
                     let (site, change) = me.language_change(revision, &decision, &person)?;
-                    site.append(change)
+                    site.append(change)?;
+                    me.prepared
+                        .lock()
+                        .map_err(|_| api::Error::Unavailable)?
+                        .take();
+                    Ok(())
                 })
                 .await;
         }
