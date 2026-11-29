@@ -87,6 +87,11 @@ struct PackFile {
     version: String,
     licence: String,
     description: String,
+    /// Roles required from the selected output layout.
+    #[serde(default)]
+    output_roles: Vec<String>,
+    #[serde(default)]
+    optional_output_roles: Vec<String>,
     /// View name → the version the pack reads.
     views: BTreeMap<String, u32>,
     #[serde(default, rename = "map")]
@@ -155,6 +160,8 @@ pub struct Pack {
     pub cites: Vec<String>,
     views: BTreeMap<String, u32>,
     maps: Vec<MapSpec>,
+    output_roles: Vec<String>,
+    optional_output_roles: Vec<String>,
     values: BTreeMap<String, toml::Value>,
     grid: Option<diagram::Grid>,
     import: Option<import::Spec>,
@@ -208,6 +215,15 @@ impl Pack {
         }
         if !kyubi_templates::is_identifier(&declared.name, limits.name_chars) {
             return Err(fail!("pack name {:?} is not a plain name", declared.name));
+        }
+        if declared.views.contains_key("outputs") == declared.output_roles.is_empty() {
+            return Err(fail!(
+                "pack {} must declare the outputs view and its required roles together",
+                declared.name
+            ));
+        }
+        if !declared.optional_output_roles.is_empty() && !declared.views.contains_key("outputs") {
+            return Err(fail!("optional output roles require the outputs view"));
         }
         for (view, version) in &declared.views {
             match views::VERSIONS.iter().find(|(name, _)| name == view) {
@@ -323,6 +339,8 @@ impl Pack {
             cites: declared.cites,
             views: declared.views,
             maps: declared.maps,
+            output_roles: declared.output_roles,
+            optional_output_roles: declared.optional_output_roles,
             values: declared.values,
             grid: declared.grid,
             import: declared.import,
@@ -336,6 +354,35 @@ impl Pack {
         let mut context = Map::new();
         for view in self.views.keys() {
             context.insert(view.clone(), all.get(view).cloned().unwrap_or(Value::Null));
+        }
+        if self.views.contains_key("outputs") {
+            let names = model.outputs.as_ref().ok_or_else(|| {
+                fail!(
+                    "pack {} needs a selected output with a verified layout",
+                    self.name
+                )
+            })?;
+            let mut roles = Map::new();
+            for role in &self.output_roles {
+                let name = names
+                    .get(role)
+                    .filter(|name| !name.is_empty())
+                    .ok_or_else(|| {
+                        fail!("selected output has no physical name for required role {role}")
+                    })?;
+                roles.insert(role.clone(), Value::String(name.clone()));
+            }
+            for role in &self.optional_output_roles {
+                if let Some(name) = names.get(role).filter(|name| !name.is_empty()) {
+                    roles.insert(role.clone(), Value::String(name.clone()));
+                }
+            }
+            context.insert("outputs".into(), Value::Object(roles));
+        }
+        for view in ["area_signals", "kind_signals"] {
+            if self.views.contains_key(view) {
+                context.insert(view.into(), model.grouped_signals(view));
+            }
         }
         if self.views.contains_key("process_machines") {
             context.insert(
@@ -516,7 +563,10 @@ impl Pack {
                     if !plain_out(&out, limits.name_chars) {
                         return Err(fail!("generated path exceeds pack limits"));
                     }
-                    let scope = serde_json::json!({"item": item, "values": context["values"]});
+                    let mut scope = serde_json::json!({"item": item, "values": context["values"]});
+                    if let Some(outputs) = context.get("outputs") {
+                        scope["outputs"] = outputs.clone();
+                    }
                     emit(out, template, &scope)?;
                 }
             } else {

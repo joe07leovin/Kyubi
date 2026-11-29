@@ -10,8 +10,11 @@ use std::collections::BTreeMap;
 /// Each view and its version.
 pub const VERSIONS: &[(&str, u32)] = &[
     ("site", 1),
+    ("outputs", 1),
     ("display_names", 1),
     ("machines", 1),
+    ("area_signals", 1),
+    ("kind_signals", 1),
     ("process_machines", 1),
     ("process_areas", 1),
     ("machine_kinds", 1),
@@ -153,6 +156,8 @@ pub struct DrawingPoint {
 /// Every view of one site, as one model position.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Views {
+    /// Physical names by role from the selected output. Absent until its layout is verified.
+    pub outputs: Option<BTreeMap<String, String>>,
     /// Drawing points indexed by the explicitly confirmed machine path.
     #[serde(skip)]
     pub drawing_points: BTreeMap<String, DrawingPoint>,
@@ -234,6 +239,7 @@ impl Views {
             })
             .collect();
         let mut views = Self {
+            outputs: None,
             drawing_points: BTreeMap::new(),
             display_names: BTreeMap::new(),
             representation_folder: None,
@@ -370,6 +376,24 @@ impl Views {
             }
         }
         ordered
+    }
+
+    /// Signals grouped by their immediate process area or confirmed machine kind.
+    /// Prefix the id with the grouping so identical area and kind labels remain distinct.
+    pub(crate) fn grouped_signals(&self, view: &str) -> Value {
+        let mut groups: BTreeMap<&str, Vec<&Signal>> = BTreeMap::new();
+        for machine in &self.machines {
+            let key = match view {
+                "kind_signals" => machine.kind.as_deref(),
+                _ => machine.id.rsplit_once('/').map(|(area, _)| area),
+            };
+            if let Some(key) = key {
+                groups.entry(key).or_default().extend(&machine.signals);
+            }
+        }
+        Value::Array(groups.into_iter().map(|(name, signals)| {
+            serde_json::json!({"id": format!("{view}/{name}"), "name": name, "signals": signals})
+        }).collect())
     }
 
     /// The views as the template context's values.
