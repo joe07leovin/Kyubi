@@ -288,7 +288,7 @@ async fn the_webhook_posts_the_body_its_edge_schema_describes() {
     settings
         .values
         .insert("endpoint".into(), "http://127.0.0.1:9/in".into());
-    settings.values.remove("schema");
+    settings.values.insert("schema".into(), String::new());
     let mut native = native_webhook::Native::default();
     native
         .open(log.clone(), settings, Vec::new(), token())
