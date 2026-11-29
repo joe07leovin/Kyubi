@@ -274,6 +274,7 @@ async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
 }
 
 /// The sealed record's position a message carries (header `kyubi-position`).
+#[allow(clippy::expect_used, reason = "a test reads what it sent")]
 fn position<M: rdkafka::message::Message>(message: &M) -> u64 {
     use rdkafka::message::Headers;
     let headers = message

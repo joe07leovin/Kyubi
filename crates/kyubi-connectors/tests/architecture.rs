@@ -561,7 +561,10 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
             allowed.insert(SECURITY.into());
         }
         if adapter == "kyubi-kafka" {
-            allowed.extend([SINK.into(), SINK_CONTEXT.into()]);
+            // A reading goes out as the JSON body its edge schema describes, written by the one
+            // readings layout every native destination package writes from (webhook, InfluxDB):
+            // SINK_DATA, which every package may use (hole 47).
+            allowed.extend([SINK.into(), SINK_CONTEXT.into(), SINK_DATA.into()]);
         }
         if adapter == "kyubi-tui" {
             // The draft is saved through the one safe-save (R2).

@@ -779,6 +779,11 @@ file = "kyubi-sparkplug/src/proto.rs"
 reason = "Sparkplug B datatype code"
 
 [[accepted]]
+name = "INT32"
+file = "kyubi-sparkplug/src/proto.rs"
+reason = "Sparkplug B datatype code"
+
+[[accepted]]
 name = "UINT32"
 file = "kyubi-sparkplug/src/proto.rs"
 reason = "Sparkplug B datatype code"
