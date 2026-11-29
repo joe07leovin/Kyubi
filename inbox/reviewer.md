@@ -920,3 +920,7 @@ Verified the exact mini receipt: two affected crates passed, no browser run. Cha
 ## START review Ask ID casing 6d3c0e70
 ## COMPLETE withheld Ask merge after architecture admission expired
 Exit 1 is from the shared runner on main. The architecture suite did not start, and there was no failing test or panic. Verified the rule-ID regression passed. Existing queue tracks the newer head 7eaa1d44. English label and registration train reported a catalog fixture revision mismatch; awaiting individual results before attributing it to a lane.
+
+## START review English labels e032eab7, row 6
+## COMPLETE merged row 6 at fee56925a74c5ee966919c0ff36d479dbfaa5104
+Standalone mini on 39bbbfe1 passed 90 crates and 78 browser cases; prospective tree identical to fc70857c. No manifest changes; English overrides are policy data. Parsed English dictionary entries with labels excluded match in every remaining field. Removed completed queue entry. Registration integration needs the catalog revision refreshed when combined with row 6.
