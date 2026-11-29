@@ -917,7 +917,7 @@ async fn an_edge_expression_cannot_read_an_unapproved_site_setting() {
 async fn a_rule_id_in_capital_letters_is_written_in_one_case_not_refused() {
     let rule = tank_draft(
         "Flag tank TK-201 above 80 degrees Celsius",
-        "Hot-TK-201",
+        "Hot TK_201.",
         json!({"on_change":["input_1"]}),
         "input_1 > 80",
     )
@@ -925,5 +925,6 @@ async fn a_rule_id_in_capital_letters_is_written_in_one_case_not_refused() {
     .unwrap();
     let text = String::from_utf8(rule).unwrap();
     assert!(text.contains("hot-tk-201"), "{text}");
-    assert!(!text.contains("Hot-TK-201"), "{text}");
+    assert!(text.contains("rules/hot-tk-201.test.yaml"), "{text}");
+    assert!(!text.contains("Hot TK_201."), "{text}");
 }
