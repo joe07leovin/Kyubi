@@ -311,16 +311,8 @@ fn legacy_pack_loads_and_duplicate_numeric_identity_is_refused() {
                     None => {}
                 }
             }
-            if let Some(toml::Value::Table(hints)) = entry.get_mut("advisory") {
-                if let Some(broader) = hints.remove("broader") {
-                    hints.insert("parent".into(), name(&broader).into());
-                }
-                for field in ["parts", "can_have"] {
-                    if let Some(toml::Value::Array(targets)) = hints.get_mut(field) {
-                        *targets = targets.iter().map(|t| name(t).into()).collect();
-                    }
-                }
-            }
+            // Hints from public sources exist only by number: the comparison leaves them out.
+            entry.remove("advisory");
         }
     }
     pack.as_table_mut()
@@ -352,7 +344,13 @@ fn legacy_pack_loads_and_duplicate_numeric_identity_is_refused() {
     let dir = dictionary_fixture();
     let path = dir.path().join("pack.toml");
     let load = || Dictionary::load(dir.path(), &["ONT-001".into()], budget());
-    std::fs::write(&path, SAMPLE).unwrap();
+    let mut numbered: toml::Value = toml::from_str(SAMPLE).unwrap();
+    for table in ["equipment_classes", "signal_properties"] {
+        for entry in numbered[table].as_array_mut().unwrap() {
+            entry.as_table_mut().unwrap().remove("advisory");
+        }
+    }
+    std::fs::write(&path, toml::to_string(&numbered).unwrap()).unwrap();
     let original = load().unwrap();
     std::fs::remove_file(dir.path().join("languages/en.toml")).unwrap();
     std::fs::remove_dir(dir.path().join("languages")).unwrap();
