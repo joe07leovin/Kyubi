@@ -427,7 +427,7 @@ impl Compiled {
         }
         let canonical = serde_json::to_vec(&profile)
             .map_err(|_| Error::Document("write profile does not serialise"))?;
-        let digest = hex(&Sha256::digest(&canonical));
+        let digest = kyubi_fs::hex::encode(&Sha256::digest(&canonical));
         Ok(Self {
             profile,
             digest,
@@ -642,7 +642,7 @@ impl MetricList {
 fn bytes_text(rule: BytesRule, bytes: &[u8]) -> Result<String, Refused> {
     match rule {
         BytesRule::Base64 => Ok(base64(bytes)),
-        BytesRule::Hex => Ok(hex(bytes)),
+        BytesRule::Hex => Ok(kyubi_fs::hex::encode(bytes)),
         BytesRule::Refuse => Err(Refused::Kind("bytes")),
     }
 }
@@ -889,10 +889,6 @@ fn kind_name_static(kind: &str) -> &'static str {
         "bytes",
     ];
     KINDS.into_iter().find(|k| *k == kind).unwrap_or("unknown")
-}
-
-fn hex(bytes: &[u8]) -> String {
-    kyubi_fs::hex::encode(bytes)
 }
 
 fn base64(bytes: &[u8]) -> String {
