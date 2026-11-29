@@ -16,6 +16,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { Table } from '../../components/Table';
 import { Truncate } from '../../components/Truncate';
 import { en } from '../../strings/en';
+import { useConceptLabels } from '../../app/Concept';
 
 const t = en.documents.file;
 
@@ -118,7 +119,7 @@ function MachinesSection({ view }: { readonly view: DocumentFileView }) {
       </span>;
     }
     if (p?.would_decide != null) { return <small className="help">{p.would_decide}</small>; }
-    return m.machine.class === null ? <span className="help">{t.noKind}</span> : <span>{t.kindIs(m.machine.class)}</span>;
+    return m.machine.class === null ? <span className="help">{t.noKind}</span> : <span>{t.kindIs(label(m.machine.class))}</span>;
   };
   return (
     <section aria-labelledby="doc-machines">

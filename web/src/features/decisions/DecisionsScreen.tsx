@@ -21,6 +21,7 @@ import { TabPanel } from '../../components/TabPanel';
 import type { Tab } from '../../components/ViewTabs';
 import { en } from '../../strings/en';
 import { queryKeys } from '../../api/queryKeys';
+import { useConceptLabels } from '../../app/Concept';
 
 const d = en.decisions;
 type Filter = 'all' | 'names' | 'kinds' | 'rules' | 'relationships' | 'ontology' | 'writes' | 'learning';
@@ -85,12 +86,12 @@ export function DecisionsScreen() {
           <tr className="decision-group"><th colSpan={3} scope="colgroup"><span className="kind">{d.kindKind}</span><strong>{d.rulesWaitingKinds(waitingKinds.rules.length)}</strong></th></tr>
           {waitingKinds.rules.map((r) => (
             <tr key={r.contains}>
-              <td><strong>{d.kindRule(r.contains, r.kind)}</strong></td>
+              <td><strong>{d.kindRule(r.contains, label(r.kind))}</strong></td>
               <td className="help">{d.kindRuleFrom(r.from)}</td>
               <td className="end">
                 <span className="acts">
-                  <button type="button" className="btn-2" aria-label={d.declineRuleOf(r.contains, r.kind)} disabled={kindDecide.busy} onClick={() => { kindDecide.run(() => client.reviewKindRule(waitingKinds.digest, r.contains, false), d.ruleDone); }}>{en.documents.decline}</button>
-                  <button type="button" className="btn-2" aria-label={d.confirmRuleOf(r.contains, r.kind)} disabled={kindDecide.busy} onClick={() => { kindDecide.run(() => client.reviewKindRule(waitingKinds.digest, r.contains, true), d.ruleDone); }}>{en.model.confirm}</button>
+                  <button type="button" className="btn-2" aria-label={d.declineRuleOf(r.contains, label(r.kind))} disabled={kindDecide.busy} onClick={() => { kindDecide.run(() => client.reviewKindRule(waitingKinds.digest, r.contains, false), d.ruleDone); }}>{en.documents.decline}</button>
+                  <button type="button" className="btn-2" aria-label={d.confirmRuleOf(r.contains, label(r.kind))} disabled={kindDecide.busy} onClick={() => { kindDecide.run(() => client.reviewKindRule(waitingKinds.digest, r.contains, true), d.ruleDone); }}>{en.model.confirm}</button>
                 </span>
               </td>
             </tr>
@@ -249,7 +250,7 @@ function KindsWaiting({ view, busy, onSet, onDecline }: {
               <td className="help">
                 {best === null ? p.would_decide : en.list([...best.reasons, ...(p.won_by === null ? [] : [d.wonBy[p.won_by] ?? p.won_by])])}
                 {p.overruled.length === 0 ? null : <span className="line">{d.against(p.overruled)}</span>}
-                {p.runner_up === null || best === null ? null : <span className="line">{d.next(p.runner_up.kind, p.runner_up.percent)}</span>}
+                {p.runner_up === null || best === null ? null : <span className="line">{d.next(label(p.runner_up.kind), p.runner_up.percent)}</span>}
               </td>
               <td className="end">
                 {best === null ? null : (
