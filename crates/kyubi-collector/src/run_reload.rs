@@ -1550,6 +1550,13 @@ log_dir={:?}
         let bytes = std::fs::read(held.mapping).unwrap();
         let mut collection = crate::workspace::capture(&watch.config, &watch.store).unwrap();
         collection.version = 2;
+        // Each connection keeps its retained catalogue: what it selects, for a new one.
+        for connection in &installed.connections {
+            collection
+                .source_catalog
+                .entry(connection.id.clone())
+                .or_insert_with(|| connection.channels.clone());
+        }
         collection.installed = Some(installed);
         let name = crate::mapping_bundle::stage_revision(
             &watch.store,
