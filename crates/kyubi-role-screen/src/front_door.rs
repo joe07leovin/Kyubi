@@ -3010,6 +3010,21 @@ impl Ports {
         let rows = decision.resolve(budget, |id| {
             kyubi_collector::language_words::exact(dictionary, language, id, &current)
         })?;
+        // Check 1 (docs/designs/thesaurus.md): a signed word never takes a word another meaning
+        // of the same kind already has in this language.
+        let refusing = matches!(decision, api::LanguageDecision::LanguageRefuse { .. });
+        if !refusing
+            && rows.iter().any(|row| {
+                let spellings: Vec<String> = std::iter::once(row.wording.label.clone())
+                    .chain(row.wording.synonyms.iter().cloned())
+                    .collect();
+                dictionary
+                    .word_taken(language, row.id, &spellings)
+                    .is_some()
+            })
+        {
+            return Err(api::Error::Refused(api::Reason::WordTaken));
+        }
         Ok((
             site,
             api::SiteWordingDecision {
