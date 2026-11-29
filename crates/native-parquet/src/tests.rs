@@ -302,8 +302,10 @@ async fn signed_bucket_resumes_after_partial_upload() {
     );
 }
 
-/// "Describe yourself" for a folder archive (hole 49): a writable folder answers, every mapped
-/// field as this output's own (unchecked); a folder that is gone or read-only is said.
+/// "Describe yourself" for a folder archive (hole 49): a writable folder answers each line its
+/// columns really carry (as unchecked); a line naming a column it does not write (it takes its
+/// setup's lines, not the contract's) is left unanswered, so the check says it is gone; a
+/// folder that is gone or read-only is said.
 #[tokio::test]
 async fn a_folder_archive_describes_as_unchecked_and_a_missing_or_read_only_folder_is_said() {
     let dir = tempfile::tempdir().unwrap();
@@ -315,22 +317,25 @@ async fn a_folder_archive_describes_as_unchecked_and_a_missing_or_read_only_fold
             layout_column: false,
         },
         MappedLine {
-            part: "unit".into(),
-            field: "reading.unit".into(),
+            part: "quality".into(),
+            field: "quality".into(),
+            layout_column: false,
+        },
+        // A contract renaming a column its setup does not: not written, so not claimed.
+        MappedLine {
+            part: "signal".into(),
+            field: "point_name".into(),
             layout_column: false,
         },
     ]);
-    let got = native.describe(vec!["reading".into()]).await.unwrap();
+    let got = native.describe(Vec::new()).await.unwrap();
     assert_eq!(
         got,
         [
             DescribedField::self_made("pressure"),
-            DescribedField::self_made("reading.unit"),
+            DescribedField::self_made("quality"),
         ]
     );
-    // Asked about nothing it maps in a container: only the field outside any container.
-    let none = native.describe(Vec::new()).await.unwrap();
-    assert_eq!(none, [DescribedField::self_made("pressure")]);
     let writable = fs::metadata(dir.path()).unwrap().permissions();
     let mut readonly = writable.clone();
     readonly.set_readonly(true);

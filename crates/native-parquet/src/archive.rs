@@ -42,6 +42,8 @@ pub(crate) struct Archive {
     pub window_ms: i64,
     pub file_bytes: usize,
     pub layout: Layout,
+    /// What the layout really writes: each central part with the column name holding it.
+    pub written: std::collections::BTreeSet<(String, String)>,
     pub policy: Policy,
 }
 

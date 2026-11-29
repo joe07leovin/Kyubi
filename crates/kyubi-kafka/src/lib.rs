@@ -261,8 +261,10 @@ impl Backend for Producer {
         kyubi_sink_context::speaks()
     }
     /// (a) The topic is there, with partitions, and this login may see it (a refusal comes
-    /// back as the topic's own error). (b) Its records are this output's own: each mapped
-    /// field is answered as unchecked.
+    /// back as the topic's own error). (b) Its records are this output's own: a mapped field is
+    /// answered (as unchecked) only where the body it really sends carries that part under that
+    /// name. It does not take the contract's lines, so a line naming another field is not
+    /// honoured, and is left unanswered: the check says it is gone.
     async fn describe(
         &mut self,
         only: Vec<String>,
@@ -271,8 +273,11 @@ impl Backend for Producer {
             format!("topic {topic} does not exist, or this login cannot see it")
         })
         .await?;
+        let emitted =
+            kyubi_sql_sink::mapped::emitted(self.readings.as_ref().ok_or(Error::Protocol)?)?;
         Ok(
             kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
+                .filter(|l| emitted.contains(&(l.part.clone(), l.field.clone())))
                 .map(|l| {
                     kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
                 })

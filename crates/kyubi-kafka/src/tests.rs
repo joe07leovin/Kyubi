@@ -363,7 +363,7 @@ async fn every_record_kind_encodes_and_an_oversize_message_is_refused() {
 /// the cluster no longer has is said, naming it, not taken for an empty answer.
 #[tokio::test]
 async fn describe_checks_the_topic_and_answers_its_fields_as_unchecked() {
-    use kyubi_adapter_contract::adapter_sink::{DescribedField, MappedLine};
+    use kyubi_adapter_contract::adapter_sink::MappedLine;
     let cluster = MockCluster::new(1).unwrap();
     cluster.create_topic("evidence", 1, 1).unwrap();
     let declaration = declaration().unwrap();
@@ -387,26 +387,35 @@ async fn describe_checks_the_topic_and_answers_its_fields_as_unchecked() {
         .open(sample_log(), settings, vec![], CredentialValues::new())
         .await
         .unwrap();
-    backend.lines(vec![
-        MappedLine {
-            part: "value".into(),
-            field: "readable.value".into(),
-            layout_column: false,
-        },
-        MappedLine {
-            part: "signal".into(),
-            field: "readable.point".into(),
-            layout_column: false,
-        },
-    ]);
-    let got = backend.describe(vec!["readable".into()]).await.unwrap();
-    assert_eq!(
-        got,
-        [
-            DescribedField::self_made("readable.value"),
-            DescribedField::self_made("readable.point"),
-        ]
+    // The body it sends carries each part where its layout puts it; it does not take the
+    // contract's lines, so a map renaming one does not pass: the renamed line is unanswered.
+    let readings = backend.readings.as_ref().unwrap();
+    let carried: Vec<(String, String)> = kyubi_sql_sink::mapped::emitted(readings)
+        .unwrap()
+        .into_iter()
+        .filter(|(part, _)| part == "value" || part == "signal")
+        .collect();
+    assert!(!carried.is_empty());
+    backend.lines(
+        carried
+            .iter()
+            .map(|(part, field)| MappedLine {
+                part: part.clone(),
+                field: field.clone(),
+                layout_column: false,
+            })
+            .chain([MappedLine {
+                part: "unit".into(),
+                field: "readable.measured_in".into(),
+                layout_column: false,
+            }])
+            .collect(),
     );
+    let got = backend.describe(vec!["readable".into()]).await.unwrap();
+    let answered: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
+    assert!(!answered.contains(&"readable.measured_in"), "{answered:?}");
+    assert_eq!(got.len(), carried.len(), "{got:?}");
+    assert!(got.iter().all(|f| f.source == kyubi_adapter_contract::adapter_sink::DescribedSource::SelfMade));
     // Not asked about the container: nothing to answer.
     assert!(backend.describe(Vec::new()).await.unwrap().is_empty());
     cluster

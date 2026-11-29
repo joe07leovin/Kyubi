@@ -128,6 +128,32 @@ pub fn manifest(
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
     Ok(manifest)
 }
+
+/// What the Sparkplug publisher writes for each central part, as its edge schema says
+/// (`context/edge/sparkplug-paths.toml`, the fields with a `from` part; the agreement tests of
+/// hole 47 hold the publisher to it): the only lines a Sparkplug describe answers, since it does
+/// not take the contract's lines.
+///
+/// # Errors
+/// The shipped edge schema does not read.
+fn sparkplug_writes() -> Result<std::collections::BTreeSet<(String, String)>, Error> {
+    #[derive(serde::Deserialize)]
+    struct Edge {
+        field: Vec<Field>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Field {
+        name: String,
+        from: Option<String>,
+    }
+    let edge: Edge = toml::from_str(include_str!("../../../context/edge/sparkplug-paths.toml"))
+        .map_err(|e| Error::Detail(format!("sparkplug-paths.toml does not read: {e}")))?;
+    Ok(edge
+        .field
+        .into_iter()
+        .filter_map(|f| Some((f.from?, f.name)))
+        .collect())
+}
 enum Publisher<T: KokonoeTransport> {
     Json(Box<KokonoePublisher<T, KokonoeProjection>>),
     Sparkplug(Box<SparkplugPublisher<T>>),
@@ -609,18 +635,27 @@ impl<T: KokonoeTransport> Backend for Package<T> {
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
     }
-    /// The target as this output makes it: a broker keeps no schema, so every topic and
-    /// payload field (JSON or Sparkplug) is made by the publisher from the signed map. Each
-    /// mapped field of the asked containers, and each one outside any container, is answered
-    /// as this output's own: shown unchecked, never as the target's description.
+    /// The target as this output makes it: a broker keeps no schema, so a field is the
+    /// publisher's own, answered as unchecked, never as the target's description. JSON writes
+    /// from the contract's lines, so each asked line is answered. Sparkplug does not take them
+    /// (its metric shape is fixed): only a line naming a field it really writes for that part
+    /// ([`sparkplug_writes`]) is answered; another is left unanswered, so the check says it is
+    /// gone rather than claim a rename the publisher ignores.
     async fn describe(
         &mut self,
         only: Vec<String>,
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        let writes = match self.format {
+            Format::Json => None,
+            Format::Sparkplug => Some(sparkplug_writes()?),
+        };
         Ok(
             kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
-                // A broker keeps no schema: every field is the publisher's own, so it is shown as
-                // unchecked, never as a description of the target.
+                .filter(|l| {
+                    writes
+                        .as_ref()
+                        .is_none_or(|w| w.contains(&(l.part.clone(), l.field.clone())))
+                })
                 .map(|l| {
                     kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
                 })
