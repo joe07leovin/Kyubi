@@ -52,7 +52,12 @@ fn held_keys_report_their_type_and_missing_ones_are_created_never_gone() {
         ),
     ]);
     let only = ["tag".to_owned(), "field".to_owned()];
-    let got = described(keys(), &only, &tags, &fields);
+    let time = [MappedLine {
+        part: "time".into(),
+        field: "time".into(),
+        layout_column: false,
+    }];
+    let got = described(&time, keys(), &only, &tags, &fields);
     assert_eq!(
         got,
         [
@@ -61,10 +66,12 @@ fn held_keys_report_their_type_and_missing_ones_are_created_never_gone() {
             DescribedField::target("field.value", "double"),
             DescribedField::target("field.quality", "string"),
             DescribedField::created("field.unit"),
+            // The point's own time: no container the bucket describes, so unchecked.
+            DescribedField::self_made("time"),
         ]
     );
     // Only the asked containers are answered.
-    let tags_only = described(keys(), &["tag".to_owned()], &tags, &fields);
+    let tags_only = described(&[], keys(), &["tag".to_owned()], &tags, &fields);
     assert!(tags_only.iter().all(|f| f.name.starts_with("tag.")));
     assert!(
         got.iter()

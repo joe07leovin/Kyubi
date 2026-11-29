@@ -120,10 +120,11 @@ pub fn manifest(
     // take them yet, so it is not sent them. Both show what they will send.
     if matches!(format, Format::Json) {
         kyubi_sink_process::package::enable_mapped(&mut manifest)?;
-        // Its topics and payloads are Kyubi's own: it describes them from the signed map
-        // (docs/designs/output-map-gate.md, decision 4).
-        kyubi_sink_process::package::enable_describe(&mut manifest)?;
     }
+    // Both formats' topics and payloads are Kyubi's own on a broker that keeps no schema: each
+    // answers "describe yourself" from the signed map, as unchecked, so a signed contract is
+    // delivered under (docs/designs/output-map-gate.md, decision 4), never held for want of it.
+    kyubi_sink_process::package::enable_describe(&mut manifest)?;
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
     Ok(manifest)
 }
@@ -608,26 +609,25 @@ impl<T: KokonoeTransport> Backend for Package<T> {
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
     }
-    /// The target as this output makes it: every topic and payload field is created by the
-    /// publisher from the signed map, so each mapped field of the asked containers is there,
-    /// with no native type of its own (a broker has no schema to drift from).
+    /// The target as this output makes it: a broker keeps no schema, so every topic and
+    /// payload field (JSON or Sparkplug) is made by the publisher from the signed map. Each
+    /// mapped field of the asked containers, and each one outside any container, is answered
+    /// as this output's own: shown unchecked, never as the target's description.
     async fn describe(
         &mut self,
         only: Vec<String>,
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
-        if !matches!(self.format, Format::Json) {
-            return Err(Error::Detail(
-                "this output cannot describe its target".into(),
-            ));
-        }
+        let outside: std::collections::BTreeSet<String> =
+            kyubi_adapter_contract::adapter_sink::outside_containers(&self.lines).collect();
         Ok(self
             .lines
             .iter()
             .filter(|l| !l.part.starts_with("table:") && !l.part.starts_with("renamed:"))
             .filter(|l| {
-                l.field
-                    .split_once('.')
-                    .is_some_and(|(container, _)| only.iter().any(|o| o == container))
+                outside.contains(&l.field)
+                    || l.field
+                        .split_once('.')
+                        .is_some_and(|(container, _)| only.iter().any(|o| o == container))
             })
             // A broker keeps no schema: every field is the publisher's own, so it is shown as
             // unchecked, never as a description of the target.

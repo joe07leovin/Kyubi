@@ -396,6 +396,17 @@ impl DescribedField {
     }
 }
 
+/// The mapped fields outside any container (`time`, `point`): the host asks the target only
+/// about containers, yet checks every line, so a package answers these itself. Table-name
+/// lines (`table:`, `renamed:`) are no fields.
+pub fn outside_containers(lines: &[MappedLine]) -> impl Iterator<Item = String> + '_ {
+    lines
+        .iter()
+        .filter(|l| !l.part.starts_with("table:") && !l.part.starts_with("renamed:"))
+        .filter(|l| !l.field.contains('.'))
+        .map(|l| l.field.clone())
+}
+
 /// Where a described field's answer comes from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

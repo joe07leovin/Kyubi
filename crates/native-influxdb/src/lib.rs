@@ -144,8 +144,11 @@ fn flux_type(written: kyubi_sql_sink::layout::Type) -> &'static str {
 
 /// The bucket as it holds the keys `keys` land under: a key it holds reports the type it
 /// holds (any type other than the one written is reported, so the check sees the conflict);
-/// a key it does not hold yet is created by the next write. Tags are always strings.
+/// a key it does not hold yet is created by the next write. Tags are always strings. A mapped
+/// field outside any container (the point's own time) is not something the bucket describes:
+/// it is this output's own, shown unchecked.
 fn described(
+    lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
     keys: Vec<kyubi_sql_sink::mapped::InfluxKey>,
     only: &[String],
     tags: &std::collections::BTreeSet<String>,
@@ -178,6 +181,10 @@ fn described(
                 None => DescribedField::created(k.field),
             }
         })
+        .chain(
+            kyubi_adapter_contract::adapter_sink::outside_containers(lines)
+                .map(DescribedField::self_made),
+        )
         .collect()
 }
 /// Owned HTTP write session. Fixed epoch requires an infinite-retention bucket.
@@ -351,7 +358,7 @@ impl Backend for Native {
             self.layout.as_ref().ok_or(Error::Protocol)?,
             &self.lines,
         )?;
-        Ok(described(keys, &only, &tags, &fields))
+        Ok(described(&self.lines, keys, &only, &tags, &fields))
     }
     async fn preview(
         &mut self,
