@@ -695,3 +695,6 @@ Local e25a268b exposes the same signed site vocabulary used in source naming to 
 
 ## STATUS row 9 — generated handbook
 Local checkpoint 6e2b1dc5 reads the label language from the same signed contract used to resolve the selected output layout. The generator carries each resolved measure label and its fallback source. The site handbook prints the label beside the confirmed alias. Windows all-target Clippy passed for collector, generator and generate role; the handbook regression awaits the mini. SQL rendering and end-to-end proof remain open.
+
+## STATUS row 9 — SQL context readings
+Local ddb79c5e resolves each channel's measurement label from its signed output contract when preparing delivery. The SQL context layout writes measure_label and measure_label_source, and preview uses the same channel lookup. Windows all-target Clippy passed for collector, SQL sink and native Postgres. Refreshing an already running session after a language change, inbound naming and end-to-end mini proof remain open.
