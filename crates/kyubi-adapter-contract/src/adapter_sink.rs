@@ -127,6 +127,9 @@ pub struct MappingRow {
     pub fields: BTreeMap<String, String>,
 }
 
+/// Mapping field holding the resolved measurement label and its fallback source as JSON.
+pub const MEASURE_LABEL: &str = "measure_label";
+
 impl MappingRow {
     /// Decode the neutral canonical identity without interpreting a native address.
     ///

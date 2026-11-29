@@ -30,6 +30,9 @@ impl kyubi_sink_process::ContractCheck for Check {
     fn cite(&self) -> String {
         self.contract.cite()
     }
+    fn language(&self) -> Option<&str> {
+        self.contract.language.as_deref()
+    }
     fn lines(&self) -> Vec<kyubi_adapter_contract::adapter_sink::MappedLine> {
         mapped_lines(&self.contract)
     }

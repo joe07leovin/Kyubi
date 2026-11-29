@@ -241,6 +241,7 @@ impl Pinned {
         );
         let ceiling: DeliveryPolicy =
             kyubi_config::input::parse_toml(kyubi_config::installed_sinks::DEFAULTS)?;
+        let mut vocabulary = None;
         for launch in launches {
             let id = launch.connection.id.clone();
             let store = Arc::new(positions(&root));
@@ -250,6 +251,37 @@ impl Pinned {
             let host_policy =
                 kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
                     .context("destination-host settings are invalid")?;
+            let contract = crate::output_contracts::check(&root, &id)
+                .with_context(|| format!("output {id}: mapping contract"))?;
+            let mut rows = schemas.rows(&id, &mappings)?;
+            if let (Some(signed), Some(dictionary)) = (&contract, &self.channels.ontology) {
+                if vocabulary.is_none() {
+                    let budget = settings.runtime.operations_max_bytes;
+                    let policy = crate::site_language::LabelPolicy::for_config(&self.path, budget)?;
+                    let mut dictionary = dictionary.clone();
+                    crate::site_language::apply_words(
+                        &mut dictionary,
+                        &crate::state::dir(&self.path),
+                        budget,
+                    )
+                    .map_err(|e| anyhow::anyhow!("{e}"))?;
+                    vocabulary = Some((dictionary, policy));
+                }
+                if let Some((dictionary, policy)) = &vocabulary {
+                    for row in &mut rows {
+                        if let Some(label) = row
+                            .fields
+                            .get("measure")
+                            .and_then(|alias| policy.measure(dictionary, alias, signed.language()))
+                        {
+                            row.fields.insert(
+                                kyubi_adapter_contract::adapter_sink::MEASURE_LABEL.into(),
+                                serde_json::to_string(&label)?,
+                            );
+                        }
+                    }
+                }
+            }
             let (host, policy) = host(
                 Writer {
                     edge: &self.edge,
@@ -258,7 +290,7 @@ impl Pinned {
                 launch,
                 provider,
                 &root,
-                schemas.rows(&id, &mappings)?,
+                rows,
                 admission.clone(),
                 &self.owners,
             )?;
@@ -274,8 +306,7 @@ impl Pinned {
                 (host_policy.clone(), store.clone(), observer.clone());
             let (memory, ceiling) = (memory.clone(), ceiling.clone());
             // The output's signed mapping contract, checked against the target before each batch.
-            let contract = crate::output_contracts::check(&root, &id)
-                .with_context(|| format!("output {id}: mapping contract"))?;
+
             let state = root.clone();
             let output = id.clone();
             let updates: Arc<kyubi_sink_process::ContractUpdate> = Arc::new(move |current| {
@@ -343,6 +374,9 @@ fn mapping_rows(
                 }
                 if let Some(unit) = &mapping.uom {
                     fields.insert("uom".into(), unit.to_string());
+                }
+                if let Some(alias) = &mapping.measure {
+                    fields.insert("measure".into(), alias.clone());
                 }
                 fields.extend(kyubi_context::engineering::row_fields(context, mapping));
             }
