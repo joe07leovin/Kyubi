@@ -13,7 +13,9 @@
 //! Every later step of the pilot flow (live values through the broker, the generated screen, a
 //! write) joins this walk; a merge keeps it passing. EXAMPLE data only.
 //!
-//! Needs a PostgreSQL bin folder: `KYUBI_TEST_POSTGRES_BIN`, else one under /usr/lib/postgresql.
+//! Needs a PostgreSQL bin folder (holding `initdb`): `KYUBI_TEST_POSTGRES_BIN`, else the one on
+//! PATH, else a usual install folder of this platform; and Python (`KYUBI_TEST_PLUGIN_PYTHON`,
+//! else `python3` or `python` on PATH). Windows, Linux and macOS alike.
 //! Run: cargo test -p kyubi-bin --test pilot_walk -- --ignored --nocapture
 #![allow(
     clippy::unwrap_used,
@@ -50,16 +52,52 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// A PostgreSQL bin folder: the one named, else an installed major under /usr/lib/postgresql.
+/// `name` as this platform names a program.
+fn program(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
+/// The first folder on PATH holding `name`.
+fn on_path(name: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?).find(|dir| dir.join(program(name)).is_file())
+}
+
+/// A PostgreSQL bin folder: the one named, else the one on PATH, else the newest under a usual
+/// install folder of this platform (each holding versioned installs).
 fn postgres_bin() -> Option<PathBuf> {
     if let Some(bin) = std::env::var_os("KYUBI_TEST_POSTGRES_BIN") {
         return Some(PathBuf::from(bin));
     }
-    std::fs::read_dir("/usr/lib/postgresql")
-        .ok()?
-        .flatten()
-        .map(|e| e.path().join("bin"))
-        .find(|p| p.join("initdb").exists())
+    if let Some(bin) = on_path("initdb") {
+        return Some(bin);
+    }
+    let roots: &[(&str, &str)] = &[
+        ("/usr/lib/postgresql", "bin"),
+        ("/opt/homebrew/opt", "bin"),
+        ("/usr/local/opt", "bin"),
+        ("/Applications/Postgres.app/Contents/Versions", "bin"),
+        ("C:\\Program Files\\PostgreSQL", "bin"),
+    ];
+    let mut found: Vec<PathBuf> = roots
+        .iter()
+        .filter_map(|(root, bin)| Some((std::fs::read_dir(root).ok()?, *bin)))
+        .flat_map(|(entries, bin)| entries.flatten().map(move |e| e.path().join(bin)))
+        .filter(|p| p.join(program("initdb")).is_file())
+        .collect();
+    found.sort();
+    found.pop()
+}
+
+/// The Python the server helper runs on.
+fn python() -> PathBuf {
+    std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+        .map(PathBuf::from)
+        .or_else(|| {
+            ["python3", "python"]
+                .into_iter()
+                .find_map(|name| on_path(name).map(|dir| dir.join(program(name))))
+        })
+        .expect("no Python: set KYUBI_TEST_PLUGIN_PYTHON")
 }
 
 fn start() -> (Server, u16) {
@@ -71,8 +109,7 @@ fn start() -> (Server, u16) {
         .local_addr()
         .unwrap()
         .port();
-    let python = std::env::var("KYUBI_TEST_PLUGIN_PYTHON").unwrap_or_else(|_| "python3".into());
-    let mut child = Command::new(python)
+    let mut child = Command::new(python())
         .arg(repo().join("connectors/native-postgres/real_server.py"))
         .arg(&bin)
         .arg(port.to_string())
@@ -151,7 +188,8 @@ impl DeliveryFactory for Factory {
 
 /// The contract as the set-up sign makes it for a first-time output (`output_fits` then
 /// `keep_contracts`): the package's card names its edge schema, Kyubi proposes the lines, and
-/// version 1 is kept where the host reads it.
+/// version 1 is sealed in the site's definitions log with the exact schema, then cached where
+/// the host reads it.
 fn sign_as_setup_does(state: &Path) -> Contract {
     let central = Central::shipped().unwrap();
     let (library, settings) = kyubi_collector::output_contracts::library().unwrap();
@@ -164,14 +202,63 @@ fn sign_as_setup_does(state: &Path) -> Contract {
     let mut contract = Contract::propose(OUTPUT, schema, &central, None)
         .clear_of(&std::collections::BTreeMap::new(), &settings);
     contract.version = 1;
-    let folder = state.join(kyubi_collector::output_contracts::FOLDER);
-    std::fs::create_dir_all(&folder).unwrap();
-    kyubi_fs::save(
-        &folder.join(format!("{OUTPUT}.json")),
-        &serde_json::to_vec_pretty(&contract).unwrap(),
+    let config = state.join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid = \"pilot-walk\"\nstate_dir = {:?}\n",
+            state.join("site")
+        ),
     )
     .unwrap();
+    let log = kyubi_collector::definitions_log::Writing::definitions(&config);
+    kyubi_collector::output_contracts::seal_signed(
+        &log,
+        &state.join(kyubi_collector::output_contracts::FOLDER),
+        &contract,
+        schema,
+        None,
+        "pilot-walk",
+        1,
+    )
+    .unwrap();
+    // Sealed pinned to the exact schema it was signed on.
+    contract.base = schema.pin();
     contract
+}
+
+/// The readings the output wrote: how many, and the type the table holds quality and source
+/// time as (the layout draws `quality` as the class code and the time as whole milliseconds).
+async fn readings(client: &tokio_postgres::Client, table: &str) -> (i64, String, String, i64) {
+    let column = |name: &'static str| {
+        let table = table.to_owned();
+        async move {
+            client
+                .query_one(
+                    "SELECT data_type::text FROM information_schema.columns WHERE table_name = $1 AND column_name = $2",
+                    &[&table, &name],
+                )
+                .await
+                .unwrap_or_else(|e| panic!("{table} has no column {name}: {e}"))
+                .get::<_, String>(0)
+        }
+    };
+    let quality = column("quality").await;
+    let time = column("source_time_ms").await;
+    let count: i64 = client
+        .query_one(&format!("SELECT count(*) FROM \"{table}\""), &[])
+        .await
+        .unwrap()
+        .get(0);
+    let timed: i64 = client
+        .query_one(
+            &format!("SELECT count(*) FROM \"{table}\" WHERE source_time_ms IS NOT NULL"),
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    (count, quality, time, timed)
 }
 
 /// Rows in every table the output made.
@@ -258,16 +345,19 @@ async fn plant_values_reach_postgresql_under_the_contract_the_setup_signs() {
     .unwrap();
     let task = tokio::spawn(connection);
     let landed = rows(&client).await;
+    let (count, quality, time, timed) = readings(&client, "kyubi_evidence_context_readings").await;
     task.abort();
     assert_eq!(
         sink.position().map(SeqId::get),
         Some(5),
         "every sealed value delivered"
     );
-    assert!(
-        landed.iter().any(|(_, n)| *n > 0),
-        "no rows reached PostgreSQL: {landed:?}"
-    );
+    // Every sealed reading is one readings row, quality as the class code (an integer, as the
+    // contract the set-up signed says) and every row carrying its source time.
+    assert_eq!(count, 5, "readings rows: {count}, every table: {landed:?}");
+    assert_eq!(quality, "integer", "quality is held as {quality}");
+    assert_eq!(time, "bigint", "the source time is held as {time}");
+    assert_eq!(timed, count, "a reading without its source time");
     println!(
         "pilot walk step 1: 5 sealed values reached PostgreSQL under {}: {landed:?}",
         contract.cite()

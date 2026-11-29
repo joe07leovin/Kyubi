@@ -15,6 +15,10 @@ pub enum Kind {
     Formula,
     /// A grammar.
     Grammar,
+    /// An output's signed mapping contract.
+    Contract,
+    /// An edge schema a contract was signed on (frozen, as signed).
+    Schema,
 }
 
 impl Kind {
@@ -25,6 +29,8 @@ impl Kind {
             Self::Pack => "pack",
             Self::Formula => "formula",
             Self::Grammar => "grammar",
+            Self::Contract => "contract",
+            Self::Schema => "schema",
         }
     }
 }

@@ -1,3 +1,9 @@
 bytes = 65536
 shipped = "shipped"
 context = "context"
+
+# The layout file each selection above draws its table from (shipped with the program). A test
+# checks this table names exactly the files the program draws, so the agreement check reads it.
+[files]
+shipped = "default.toml"
+context = "context.toml"

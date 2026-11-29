@@ -543,6 +543,8 @@ export type SetupEdit =
   | { readonly edit: 'contract_lines'; readonly output: string; readonly lines: readonly LineChange[] }
   /** Sign the contract change Kyubi proposes for an output because the model grew. */
   | { readonly edit: 'contract_proposal'; readonly output: string }
+  /** Sign an earlier signed version of an output's contract again (pins the site to it). */
+  | { readonly edit: 'contract_version'; readonly output: string; readonly version: number }
   /** Rename one table of a signed SQL output's contract (reviewed, applied, sealed; rows kept). */
   | { readonly edit: 'contract_table'; readonly output: string; readonly table: string; readonly name: string }
   /** Map one source field (or `level=name`) into a central part (or `part=name`), or unmap it. */

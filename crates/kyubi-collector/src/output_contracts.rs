@@ -152,6 +152,14 @@ pub fn newer(
     })))
 }
 
+/// The mapping settings shipped with the program.
+///
+/// # Errors
+/// They do not read.
+pub fn mapping_settings() -> Result<Settings> {
+    Settings::shipped().map_err(anyhow::Error::msg)
+}
+
 /// The exact edge schema a contract's `base` was signed on: the one frozen beside the
 /// contracts at signing when the base carries a fingerprint, else the library's kept version
 /// (current or retired). `state` holds the contracts folder ([`FOLDER`]).
@@ -254,6 +262,65 @@ pub struct Signed {
     pub contracts: std::collections::BTreeMap<String, Vec<Contract>>,
     /// Each frozen schema by fingerprint.
     pub schemas: std::collections::BTreeMap<String, EdgeSchema>,
+    /// Where each was sealed (record and chain hash): `contract:<output>@<version>` and
+    /// `schema:<fingerprint>`.
+    pub sealed: std::collections::BTreeMap<String, (u64, [u8; 32])>,
+}
+
+/// One running contract and the schema it was signed on, as the definitions exporter writes them
+/// (the same signed files as rules: `kyubi rules export`).
+#[derive(Debug, Clone)]
+pub struct Running {
+    /// The output.
+    pub output: String,
+    /// The contract's version.
+    pub version: u32,
+    /// The contract, canonical JSON.
+    pub contract: String,
+    /// Where the contract version was sealed.
+    pub contract_sealed: (u64, [u8; 32]),
+    /// The schema's export name (`<id>.v<version>`, a plain name) and version.
+    pub schema: (String, u32),
+    /// The schema, canonical JSON.
+    pub schema_canonical: String,
+    /// Where the schema was sealed.
+    pub schema_sealed: (u64, [u8; 32]),
+}
+
+impl Signed {
+    /// The running (latest) version of every output with the schema it was signed on.
+    #[must_use]
+    pub fn running(&self) -> Vec<Running> {
+        let mut out = Vec::new();
+        for (output, versions) in &self.contracts {
+            let Some(latest) = versions.last() else {
+                continue;
+            };
+            let Some(fingerprint) = Cited::parse(&latest.base).ok().and_then(|c| c.fingerprint)
+            else {
+                continue;
+            };
+            let (Some(schema), Some(contract_sealed), Some(schema_sealed)) = (
+                self.schemas.get(fingerprint),
+                self.sealed
+                    .get(&format!("contract:{output}@{}", latest.version))
+                    .copied(),
+                self.sealed.get(&format!("schema:{fingerprint}")).copied(),
+            ) else {
+                continue;
+            };
+            out.push(Running {
+                output: output.clone(),
+                version: latest.version,
+                contract: serde_json::to_string(latest).unwrap_or_default(),
+                contract_sealed,
+                schema: (format!("{}.v{}", schema.id, schema.version), schema.version),
+                schema_canonical: serde_json::to_string(schema).unwrap_or_default(),
+                schema_sealed,
+            });
+        }
+        out
+    }
 }
 
 impl Signed {
@@ -281,11 +348,19 @@ pub fn replay(config: &Path, settings: &Settings) -> Result<Signed> {
         if let Some(frozen) = row.record().open::<EdgeSchemaFrozen>() {
             let frozen = frozen.map_err(|e| anyhow::anyhow!("a frozen schema is damaged: {e}"))?;
             let schema = frozen.schema().map_err(anyhow::Error::msg)?;
+            signed
+                .sealed
+                .entry(format!("schema:{}", frozen.fingerprint))
+                .or_insert((row.id().get(), *row.hash().as_bytes()));
             signed.schemas.insert(frozen.fingerprint, schema);
         } else if let Some(version) = row.record().open::<OutputContractSigned>() {
             let version =
                 version.map_err(|e| anyhow::anyhow!("a signed contract is damaged: {e}"))?;
             let contract = version.contract().map_err(anyhow::Error::msg)?;
+            signed.sealed.insert(
+                format!("contract:{}@{}", contract.output, contract.version),
+                (row.id().get(), *row.hash().as_bytes()),
+            );
             signed
                 .contracts
                 .entry(contract.output.clone())
@@ -305,6 +380,15 @@ pub fn replay(config: &Path, settings: &Settings) -> Result<Signed> {
 pub fn rebuild(config: &Path, contracts: &Path) -> Result<()> {
     let settings = Settings::shipped().map_err(anyhow::Error::msg)?;
     let signed = replay(config, &settings)?;
+    // Every schema a version was signed on, so an earlier version can be signed again.
+    let schemas = contracts.join(SCHEMAS);
+    for (fingerprint, schema) in &signed.schemas {
+        let path = schemas.join(format!("{fingerprint}.json"));
+        if !path.exists() {
+            std::fs::create_dir_all(&schemas)?;
+            kyubi_fs::save(&path, &serde_json::to_vec_pretty(schema)?)?;
+        }
+    }
     for versions in signed.contracts.values() {
         let Some(latest) = versions.last() else {
             continue;
@@ -430,6 +514,114 @@ mod tests {
             why.starts_with("contract broken:") && why.contains(&gone.name),
             "{why}"
         );
+    }
+
+    /// The definitions log is the master copy: sign v1, sign v2 on another schema, sign v1
+    /// again; the output runs under v1's lines and v1's exact schema, also after the cache is
+    /// lost and rebuilt from the log.
+    #[test]
+    fn an_earlier_signed_version_signed_again_runs_with_its_own_schema_from_the_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("channels.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[edge]
+id = \"edge-test\"
+state_dir = {:?}
+",
+                dir.path().join("state")
+            ),
+        )
+        .unwrap();
+        let log = crate::definitions_log::Writing::definitions(&config);
+        let state = dir.path().join("delivery");
+        let contracts = state.join(FOLDER);
+        let central = Central::shipped().unwrap();
+        let (library, settings) = library().unwrap();
+        let one = library.get("sql-context").unwrap().clone();
+        // Another schema the output was signed on later (not in the shipped library at all).
+        let mut two = one.clone();
+        two.version = one.version + 100;
+        two.title = format!("{} (later)", one.title);
+        two.field.retain(|f| f.name != "reading.unit");
+        let mut v1 = Contract::propose("db", &one, &central, None);
+        v1.version = 1;
+        seal_signed(&log, &contracts, &v1, &one, None, "anna", 1).unwrap();
+        let mut v2 = Contract::propose("db", &two, &central, None);
+        v2.version = 2;
+        seal_signed(&log, &contracts, &v2, &two, Some(v1.digest()), "anna", 2).unwrap();
+        let running = check(&state, "db").unwrap().unwrap();
+        assert_eq!(running.cite(), "db@2");
+        // v1 proposed again through review and signed: version 3, v1's lines and base.
+        let sealed = replay(&config, &settings).unwrap();
+        let again = sealed.version("db", 1).unwrap().clone();
+        let earlier = schema_of(&state, &library, &settings, &again.base).unwrap();
+        let reviewed = Contract::review(Some(&v2), again, &earlier, &central, &settings).unwrap();
+        let (v3, _) = Contract::apply(Some(&v2), reviewed, "anna").unwrap();
+        seal_signed(
+            &log,
+            &contracts,
+            &v3,
+            &earlier,
+            Some(v2.digest()),
+            "anna",
+            3,
+        )
+        .unwrap();
+        for rebuilt in [false, true] {
+            if rebuilt {
+                // The cache is only a cache: lost, it is rebuilt from the log.
+                std::fs::remove_dir_all(&contracts).unwrap();
+                rebuild(&config, &contracts).unwrap();
+            }
+            let running = check(&state, "db").unwrap().unwrap();
+            assert_eq!(running.cite(), "db@3");
+            assert_eq!(running.lines(), mapped_lines(&v1, &one));
+            // A target as v1's schema draws it takes the batches; v2's alone would not.
+            let fields: Vec<DescribedField> = v1
+                .line
+                .iter()
+                .map(|l| DescribedField {
+                    name: l.field.clone(),
+                    native: one
+                        .native
+                        .iter()
+                        .find(|(_, k)| k.as_str() == one.field(&l.field).unwrap().described())
+                        .map(|(n, _)| n.clone())
+                        .unwrap(),
+                })
+                .collect();
+            assert_eq!(running.check(&fields), Ok(()));
+        }
+        // Three versions, oldest first, each pinned to its schema.
+        let sealed = replay(&config, &settings).unwrap();
+        let versions = &sealed.contracts["db"];
+        assert_eq!(
+            versions.iter().map(|c| c.version).collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+        assert_eq!(versions[2].base, one.pin());
+        assert_eq!(sealed.schemas.len(), 2);
+    }
+
+    /// A contract signed on a released version this build keeps but cannot read is held with
+    /// the version to re-sign on; a contract on a schema whose content changed is refused.
+    #[test]
+    fn a_retired_or_changed_schema_holds_only_its_contract_with_why() {
+        let (library, settings) = library().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let why = schema_of(dir.path(), &library, &settings, "postgres-context@1")
+            .unwrap_err()
+            .to_string();
+        assert!(why.contains("re-sign on sql-context@"), "{why}");
+        let current = library.get("sql-context").unwrap();
+        let forged = format!("{}#{}", current.cite(), "0".repeat(64));
+        let why = schema_of(dir.path(), &library, &settings, &forged)
+            .unwrap_err()
+            .to_string();
+        assert!(why.contains("content changed"), "{why}");
+        assert!(schema_of(dir.path(), &library, &settings, &current.pin()).is_ok());
     }
 
     #[test]

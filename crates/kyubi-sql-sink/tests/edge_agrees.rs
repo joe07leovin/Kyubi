@@ -29,13 +29,23 @@ fn reported(declared: &str) -> String {
     base.trim_end_matches(" not null").trim().to_owned()
 }
 
-/// The readings layouts the program ships and creates its own table from: the two a set-up
-/// chooses between (`layouts/policy.toml`, read by `Layout::selected`). The others in the
-/// folder are a site-owned layout (described as the site's table is, never drawn by Kyubi) and
-/// test fixtures.
+/// The readings layouts the program ships and creates its own table from: the files the layout
+/// policy names (`layouts/policy.toml` `[files]`, checked against what the program draws). The
+/// others in the folder are a site-owned layout (described as the site's table is, never drawn
+/// by Kyubi) and test fixtures.
 fn kyubi_made_layouts() -> Vec<(String, Value)> {
     let dir = repo().join("crates/kyubi-sql-sink/layouts");
-    ["default.toml", "context.toml"]
+    let policy = read(&dir.join("policy.toml"));
+    let files: Vec<String> = policy
+        .get("files")
+        .and_then(Value::as_table)
+        .expect("the layout policy names its files")
+        .values()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    assert!(!files.is_empty(), "the layout policy names no file");
+    files
         .into_iter()
         .map(|name| {
             let layout = read(&dir.join(name));
@@ -46,9 +56,37 @@ fn kyubi_made_layouts() -> Vec<(String, Value)> {
                     .unwrap_or(false),
                 "{name} is a shipped layout Kyubi draws"
             );
-            (name.to_owned(), layout)
+            (name.clone(), layout)
         })
         .collect()
+}
+
+/// The SQL types a package writes: its own `sql.toml`, or, for a profile over another package
+/// (`profile.toml` `base`), the base's types with the profile's `[sql.types]` over them. None:
+/// the package writes no SQL.
+fn dialect(package: &Path) -> Option<(PathBuf, toml::map::Map<String, Value>)> {
+    let own = package.join("sql.toml");
+    if own.exists() {
+        let types = read(&own).get("types").and_then(Value::as_table).cloned()?;
+        return Some((own, types));
+    }
+    let profile = package.join("profile.toml");
+    if !profile.exists() {
+        return None;
+    }
+    let profile_value = read(&profile);
+    let base = text(&profile_value, "base")?;
+    let (_, mut types) = dialect(&repo().join("connectors").join(base))?;
+    if let Some(over) = profile_value
+        .get("sql")
+        .and_then(|s| s.get("types"))
+        .and_then(Value::as_table)
+    {
+        for (k, v) in over {
+            types.insert(k.clone(), v.clone());
+        }
+    }
+    Some((profile, types))
 }
 
 #[test]
@@ -58,10 +96,11 @@ fn every_sql_dialect_writes_what_its_edge_schema_says_column_by_column() {
     )
     .unwrap();
     let mut checked = 0;
+    let mut packages = Vec::new();
     for entry in std::fs::read_dir(repo().join("connectors")).unwrap() {
         let package = entry.unwrap().path();
-        let (card, dialect) = (package.join("card.toml"), package.join("sql.toml"));
-        if !card.exists() || !dialect.exists() {
+        let card = package.join("card.toml");
+        if !card.exists() {
             continue;
         }
         let Some(edge_id) = read(&card)
@@ -73,9 +112,18 @@ fn every_sql_dialect_writes_what_its_edge_schema_says_column_by_column() {
             continue;
         };
         let edge = read(&repo().join("context/edge").join(format!("{edge_id}.toml")));
+        if text(&edge, "style") != Some("tables") {
+            continue;
+        }
+        // Every package whose card names a tables edge schema writes SQL: its types are found.
+        let (dialect, types) = dialect(&package).unwrap_or_else(|| {
+            panic!(
+                "{} names {edge_id} but no SQL types are found (sql.toml, or a profile's base)",
+                package.display()
+            )
+        });
         let native = edge.get("native").and_then(Value::as_table).unwrap();
-        let types = read(&dialect);
-        let types = types.get("types").and_then(Value::as_table).unwrap();
+        packages.push(package.display().to_string());
         for (layout_name, layout) in kyubi_made_layouts() {
             let columns = layout.get("column").and_then(Value::as_array).unwrap();
             for field in edge.get("field").and_then(Value::as_array).unwrap() {
@@ -91,6 +139,13 @@ fn every_sql_dialect_writes_what_its_edge_schema_says_column_by_column() {
                     .iter()
                     .find(|c| text(c, "field").is_some_and(|f| carried.iter().any(|x| x == f)));
                 let Some(carrier) = carrier else {
+                    // No readings column carries it (an entity table's field): it may not claim
+                    // the layout's own column it does not have.
+                    assert_ne!(
+                        field.get("layout_column").and_then(Value::as_bool),
+                        Some(true),
+                        "{edge_id} {name}: says layout_column, but {layout_name} draws no column for its part"
+                    );
                     continue;
                 };
                 let column = text(carrier, "name").unwrap();
@@ -128,4 +183,8 @@ fn every_sql_dialect_writes_what_its_edge_schema_says_column_by_column() {
         }
     }
     assert!(checked > 0, "no SQL dialect was checked");
+    assert!(
+        packages.len() > 1,
+        "only {packages:?} write SQL from an edge schema"
+    );
 }

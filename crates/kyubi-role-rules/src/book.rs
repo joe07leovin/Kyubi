@@ -911,12 +911,12 @@ pub(crate) fn export(config: &Path, tree: &Path) -> anyhow::Result<()> {
         files: bounds.files.get(),
         bytes: bounds.bytes.get(),
     };
-    let done = kyubi_promotion::export::export(
-        tree,
-        book.promotion_entries(&format!("{edge}/definitions")),
-        &key,
-        budget,
-    )?;
+    let log = format!("{edge}/definitions");
+    // Contracts and the schemas they were signed on go out with the rules, through the one
+    // exporter: same signed files, same key, same budget.
+    let mut entries = book.promotion_entries(&log);
+    entries.extend(contract_entries(config, &log)?);
+    let done = kyubi_promotion::export::export(tree, entries, &key, budget)?;
     for path in &done.written {
         println!("wrote {path}");
     }
@@ -928,6 +928,37 @@ pub(crate) fn export(config: &Path, tree: &Path) -> anyhow::Result<()> {
         kyubi_fs::hex::encode(&public)
     );
     Ok(())
+}
+
+/// Every running output contract and the schema it was signed on, as promotion exports them.
+fn contract_entries(
+    config: &Path,
+    log: &str,
+) -> anyhow::Result<Vec<kyubi_promotion::export::Entry>> {
+    let settings = kyubi_collector::output_contracts::mapping_settings()?;
+    let sealed = |(record, chain): (u64, [u8; 32])| kyubi_promotion::file::Sealed {
+        log: log.to_owned(),
+        record,
+        chain: kyubi_fs::hex::encode(&chain),
+    };
+    let mut entries = Vec::new();
+    for running in kyubi_collector::output_contracts::replay(config, &settings)?.running() {
+        entries.push(kyubi_promotion::export::Entry {
+            kind: kyubi_promotion::file::Kind::Contract,
+            id: running.output.clone(),
+            version: running.version,
+            canonical: running.contract,
+            sealed: sealed(running.contract_sealed),
+        });
+        entries.push(kyubi_promotion::export::Entry {
+            kind: kyubi_promotion::file::Kind::Schema,
+            id: running.schema.0,
+            version: running.schema.1,
+            canonical: running.schema_canonical,
+            sealed: sealed(running.schema_sealed),
+        });
+    }
+    Ok(entries)
 }
 
 /// A rule's change in plain words: its cards (For each, When, Only if, Do) before and after.

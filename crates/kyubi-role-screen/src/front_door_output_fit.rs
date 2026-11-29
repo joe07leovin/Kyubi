@@ -261,9 +261,13 @@ impl Ports {
         .map_err(|_| api::Error::Unavailable)?
         .or_else(|| shown.contract.clone())
         .ok_or(api::Error::NotFound)?;
-        let schema = library
-            .get(base.base.split('@').next().unwrap_or_default())
-            .ok_or(api::Error::Unavailable)?;
+        let schema = &kyubi_collector::output_contracts::schema_of(
+            folder.parent().unwrap_or(&folder),
+            &library,
+            &settings,
+            &base.base,
+        )
+        .map_err(|_| api::Error::Unavailable)?;
         let contract = kyubi_output_mapping::unsigned(&base, lines, schema, &central, &settings)
             .map_err(|e| {
                 tracing::info!("Will send at {output} refused: {e}");
@@ -446,6 +450,7 @@ impl Ports {
         edit: &api::SetupEdit,
         by: &str,
     ) -> Result<(), api::Error> {
+        let mut earlier = None;
         let (output, line, table, many) = match edit {
             api::SetupEdit::ContractLine {
                 output,
@@ -456,6 +461,10 @@ impl Ports {
                 (output, None, None, Some(lines.as_slice()))
             }
             api::SetupEdit::ContractProposal { output } => (output, None, None, None),
+            api::SetupEdit::ContractVersion { output, version } => {
+                earlier = Some(*version);
+                (output, None, None, None)
+            }
             api::SetupEdit::ContractTable {
                 output,
                 table,
@@ -480,11 +489,23 @@ impl Ports {
         )
         .map_err(|_| api::Error::Unavailable)?
         .ok_or(api::Error::NotFound)?;
+        // An earlier version signed again: its own lines and the exact schema it was signed on,
+        // from the definitions log (the master copy).
+        let again = match earlier {
+            Some(version) => Some(
+                kyubi_collector::output_contracts::replay(&self.config, &settings)
+                    .map_err(|_| api::Error::Unavailable)?
+                    .version(output, version)
+                    .cloned()
+                    .ok_or(api::Error::NotFound)?,
+            ),
+            None => None,
+        };
         let schema = kyubi_collector::output_contracts::schema_of(
             folder.parent().unwrap_or(&folder),
             &library,
             &settings,
-            &current.base,
+            again.as_ref().map_or(&current.base, |c| &c.base),
         )
         .map_err(|e| {
             tracing::info!("contract of {output} cannot be changed: {e:#}");
@@ -495,6 +516,7 @@ impl Ports {
         let taken = shared_names(&draft, output, &[], &folder, &settings)
             .map_err(|_| api::Error::Unavailable)?;
         let proposed = match (line, table) {
+            _ if again.is_some() => again.clone().ok_or(api::Error::NotFound)?,
             (Some((field, part)), _) => kyubi_output_mapping::with_line(&current, field, part, by),
             (None, Some((role, name))) => {
                 kyubi_output_mapping::with_table(&current, role, name, by)

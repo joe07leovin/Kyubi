@@ -535,6 +535,7 @@ fn samples() -> serde_json::Value {
             SetupEdit::ContractLine { output: "example-db".into(), field: "reading.unit".into(), part: None },
             SetupEdit::ContractLines { output: "example-db".into(), lines: vec![LineChange { field: "area.name".into(), part: Some("area".into()) }, LineChange { field: "reading.unit".into(), part: None }] },
             SetupEdit::ContractProposal { output: "example-db".into() },
+            SetupEdit::ContractVersion { output: "example-db".into(), version: 1 },
             SetupEdit::SourceContractLine { source: "example-plc".into(), field: "device".into(), part: Some("machine".into()) },
             SetupEdit::SourceContractLine { source: "example-plc".into(), field: "device=D7".into(), part: Some("machine=P-101".into()) },
             SetupEdit::SourceContractLines { source: "example-plc".into(), lines: vec![LineChange { field: "line".into(), part: Some("machine".into()) }, LineChange { field: "device".into(), part: None }] },

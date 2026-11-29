@@ -62,6 +62,12 @@ command = ["{python}", "-m", "unittest", "tools.test_repeat_load"]
 [checks.sbom]
 command = ["{python}", "-m", "unittest", "tools.tests.test_sbom"]
 
+# The pilot flow, end to end on a real PostgreSQL (crates/kyubi-bin/tests/pilot_walk.rs): the
+# server and Python are found from KYUBI_TEST_POSTGRES_BIN / KYUBI_TEST_PLUGIN_PYTHON, else PATH,
+# else a usual install folder (Windows, Linux, macOS). A change on its path keeps it passing.
+[checks.pilot-walk]
+command = ["cargo", "test", "--locked", "-p", "kyubi-bin", "--test", "pilot_walk", "--", "--ignored"]
+
 [checks.brand]
 command = ["{python}", "-m", "unittest", "tools.tests.test_brand_images"]
 
@@ -466,6 +472,23 @@ paths = ["connectors/*/card.toml"]
 reason = "Connector cards describe installed packages, screen presentation and the groups accepted by mapping."
 crates = ["kyubi-role-screen", "kyubi-output-mapping"]
 checks = ["package", "package-adapters"]
+
+[[inputs]]
+paths = [
+  "context/edge/*",
+  "config/output-mapping.toml",
+  "connectors/native-postgres/*",
+  "crates/kyubi-output-mapping/*",
+  "crates/kyubi-collector/src/output_contracts.rs",
+  "crates/kyubi-collector/src/run_kokonoe.rs",
+  "crates/kyubi-collector/src/definitions_log.rs",
+  "crates/kyubi-sql-sink/*",
+  "crates/native-postgres/*",
+  "crates/kyubi-sink-process/*",
+  "crates/kyubi-bin/tests/pilot_walk.rs",
+]
+reason = "The pilot walk's path: contracts, their schemas and the PostgreSQL output, end to end."
+checks = ["pilot-walk"]
 
 [[inputs]]
 paths = ["context/edge/*"]

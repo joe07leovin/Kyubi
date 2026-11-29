@@ -2873,6 +2873,7 @@ impl Plant {
             SetupEdit::ContractLine { .. }
             | SetupEdit::ContractLines { .. }
             | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractVersion { .. }
             | SetupEdit::ContractTable { .. } => {}
             SetupEdit::SourceContractLine { source, .. }
             | SetupEdit::SourceContractLines { source, .. }
@@ -3026,6 +3027,11 @@ impl Plant {
                     state.setup.clone()
                 }
                 SetupEdit::ContractProposal { output } => {
+                    state.contracts.proposal(output);
+                    state.setup.clone()
+                }
+                // An earlier version signed again: one more version, as any signing.
+                SetupEdit::ContractVersion { output, .. } => {
                     state.contracts.proposal(output);
                     state.setup.clone()
                 }

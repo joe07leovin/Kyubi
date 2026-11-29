@@ -70,8 +70,8 @@ impl Edits {
             .ok_or(Error::NotFound)?;
         let contract = shown.contract.as_ref().ok_or(Error::NotFound)?;
         let schema = library
-            .get(contract.base.split('@').next().unwrap_or_default())
-            .ok_or(Error::Unavailable)?;
+            .resolve(&contract.base)
+            .map_err(|_| Error::Unavailable)?;
         let lines: Vec<_> = contract
             .lines
             .iter()
@@ -262,8 +262,8 @@ pub(crate) fn preview(
         .ok_or(Error::NotFound)?;
     let base = shown.contract.as_ref().ok_or(Error::NotFound)?;
     let schema = library
-        .get(base.base.split('@').next().unwrap_or_default())
-        .ok_or(Error::Unavailable)?;
+        .resolve(&base.base)
+        .map_err(|_| Error::Unavailable)?;
     let proposed = Contract::propose(output, schema, &central, None);
     let contract = kyubi_output_mapping::unsigned(&proposed, lines, schema, &central, &settings)
         .map_err(|_| Error::InvalidRequest)?;

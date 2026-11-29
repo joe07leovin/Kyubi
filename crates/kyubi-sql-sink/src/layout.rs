@@ -667,6 +667,39 @@ mod tests {
         }
     }
     #[test]
+    fn the_policy_names_exactly_the_layout_files_the_program_draws() {
+        let policy: toml::Value = toml::from_str(include_str!("../layouts/policy.toml")).unwrap();
+        let files = policy.get("files").and_then(toml::Value::as_table).unwrap();
+        for (selection, drawn) in [
+            ("shipped", include_str!("../layouts/default.toml")),
+            ("context", include_str!("../layouts/context.toml")),
+        ] {
+            let name = policy.get(selection).and_then(toml::Value::as_str).unwrap();
+            let file = files.get(name).and_then(toml::Value::as_str).unwrap();
+            let text = std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("layouts")
+                    .join(file),
+            )
+            .unwrap();
+            assert_eq!(
+                text.replace(
+                    "
+", "
+"
+                ),
+                drawn.replace(
+                    "
+", "
+"
+                ),
+                "{selection}"
+            );
+        }
+        assert_eq!(files.len(), 2, "a layout file the program does not draw");
+    }
+
+    #[test]
     fn shipped_names_and_webhook_shape_match_the_existing_schema() {
         let l = Layout::parse(SHIPPED).unwrap();
         let r = row();

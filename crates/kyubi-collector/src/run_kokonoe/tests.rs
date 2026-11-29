@@ -60,23 +60,42 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
             id: "upgrade-fixture".into(),
             label: "Upgrade fixture".into(),
             description: "Disposable delivery qualification".into(),
-            fields: vec![SetupField {
-                essential: None,
-                draft: None,
-                id: "endpoint".into(),
-                label: "Endpoint".into(),
-                help: "Disposable fixture endpoint".into(),
-                required: true,
-                max_bytes: 256.try_into().unwrap(),
-                kind: SetupValueKind::Text,
-                default: Some("fixture://destination".into()),
-                apply: None,
-            }],
+            fields: vec![
+                SetupField {
+                    essential: None,
+                    draft: None,
+                    id: "endpoint".into(),
+                    label: "Endpoint".into(),
+                    help: "Disposable fixture endpoint".into(),
+                    required: true,
+                    max_bytes: 256.try_into().unwrap(),
+                    kind: SetupValueKind::Text,
+                    default: Some("fixture://destination".into()),
+                    apply: None,
+                },
+                // An optional login reference: resolved only when an output sets it.
+                SetupField {
+                    essential: None,
+                    draft: None,
+                    id: "token".into(),
+                    label: "Token reference".into(),
+                    help: "Optional reference".into(),
+                    required: false,
+                    max_bytes: 128.try_into().unwrap(),
+                    kind: SetupValueKind::Reference,
+                    default: None,
+                    apply: None,
+                },
+            ],
             actions: vec![],
         },
         delivery,
         serde_json::from_str(include_str!("../../../../testdata/source-rating.json")).unwrap(),
-        vec![],
+        vec![kyubi_credentials::CredentialDeclaration {
+            field: "token".into(),
+            purpose: kyubi_credentials::CredentialPurpose::Token,
+            value_max_bytes: 64.try_into().unwrap(),
+        }],
         vec!["fixture-delivery".into()],
         Default::default(),
     )
@@ -121,13 +140,13 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
 
 fn prepare(
     root: &Path,
-    destination: InstalledConnection,
+    destinations: Vec<InstalledConnection>,
     runtime: &RuntimeProfile,
 ) -> (Prepared, PathBuf, Arc<crate::ops_metrics::Metrics>) {
     let path = root.join("channels.toml");
     let mut channels = Channels::load(&path).unwrap();
     channels.installed = InstalledSources {
-        connections: vec![destination.clone()],
+        connections: destinations.clone(),
         runtimes: vec![runtime.clone()],
         submitted: String::new(),
     };
@@ -139,9 +158,13 @@ fn prepare(
         policy.packages.executable_bytes,
     )
     .unwrap();
+    let delivering = launches
+        .iter()
+        .find(|l| l.connection.id == "destination")
+        .unwrap();
     let outer = kyubi_process::fingerprint_directory(
         &root.join("delivery/packages"),
-        &namespace(&launches[0]).unwrap(),
+        &namespace(delivering).unwrap(),
     )
     .unwrap();
     let receipt = kyubi_process::fingerprint_directory(&outer, &sample_log().genesis().to_string())
@@ -151,7 +174,7 @@ fn prepare(
         crate::engine_ports::system_clock(),
     ));
     let prepared = Pinned::capture(
-        &vec![destination],
+        &destinations,
         &channels,
         &[],
         &sample_log().edge,
@@ -245,7 +268,7 @@ async fn upgrade(root: &Path) {
     let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
     wal.append(sample_records(1..5)).await.unwrap();
     let first = install(root, "1.0.0");
-    let (prepared, old_receipt, metrics) = prepare(root, first.clone(), &runtime);
+    let (prepared, old_receipt, metrics) = prepare(root, vec![first.clone()], &runtime);
     deliver(
         prepared,
         &wal.reader(),
@@ -263,7 +286,7 @@ async fn upgrade(root: &Path) {
     wal.append(sample_records(5..7)).await.unwrap();
     let upgraded = install(root, "2.0.0");
     assert_ne!(upgraded.digest, first.digest);
-    let (prepared, new_receipt, metrics) = prepare(root, upgraded, &runtime);
+    let (prepared, new_receipt, metrics) = prepare(root, vec![upgraded], &runtime);
     assert_ne!(
         old_receipt, new_receipt,
         "package-owned state remains pin-specific"
@@ -295,6 +318,104 @@ async fn upgrade(root: &Path) {
         positions.load("destination", wal.reader().log()).unwrap(),
         Some(SeqId::new(6).unwrap())
     );
+    wal.close().await.unwrap();
+}
+
+/// One output that cannot start (an unreadable contract, a missing credential, settings the
+/// package refuses) is held with why; the healthy output beside them delivers (hole 41).
+#[tokio::test]
+async fn one_output_that_cannot_start_is_held_with_why_and_the_others_deliver() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let path = root.join("channels.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "[edge]\nid='held-fixture'\nstate_dir={:?}\n",
+            root.join("state")
+        ),
+    )
+    .unwrap();
+    let executable = PathBuf::from(std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap());
+    let runtime = RuntimeProfile {
+        id: "fixture-python".into(),
+        sha256: kyubi_config::installed_sources::fingerprint(
+            &executable,
+            crate::settings::bootstrap().packages.executable_bytes,
+        )
+        .unwrap(),
+        executable: executable.to_str().unwrap().into(),
+        arguments: vec!["{artifact}".into()],
+    };
+    let config = WalConfig::builder(
+        root.join("wal"),
+        sample_log(),
+        LogMode::Sealing,
+        Arc::new(RecordingAlarms::default()),
+    )
+    .plaintext("test fixture")
+    .build()
+    .unwrap();
+    let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
+    wal.append(sample_records(1..4)).await.unwrap();
+    let healthy = install(root, "1.0.0");
+    let named = |id: &str| InstalledConnection {
+        id: id.into(),
+        ..healthy.clone()
+    };
+    let mut credential = named("credential");
+    credential
+        .settings
+        .values
+        .insert("token".into(), "env:KYUBI_TEST_NO_SUCH_SECRET_HELD".into());
+    let mut profile = named("profile");
+    profile
+        .settings
+        .values
+        .insert("endpoint".into(), "x".repeat(300));
+    // A contract signed on a version this build no longer reads.
+    let contracts = root.join("delivery").join(crate::output_contracts::FOLDER);
+    std::fs::create_dir_all(&contracts).unwrap();
+    std::fs::write(
+        contracts.join("contract.json"),
+        r#"{"output":"contract","version":1,"base":"no-such-schema@1","line":[]}"#,
+    )
+    .unwrap();
+    let (prepared, receipt, metrics) = prepare(
+        root,
+        vec![healthy, named("contract"), credential, profile],
+        &runtime,
+    );
+    let held: BTreeMap<String, String> = prepared.held().iter().cloned().collect();
+    assert_eq!(
+        held.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["contract", "credential", "profile"]
+    );
+    assert!(
+        held["contract"].contains("contract of contract cannot be checked"),
+        "{held:?}"
+    );
+    assert!(held["credential"].contains("credential"), "{held:?}");
+    assert!(!held["profile"].is_empty());
+    // Each held output says why where the Outputs screen reads it.
+    for id in held.keys() {
+        assert!(
+            metrics
+                .faces()
+                .iter()
+                .any(|(face, sample)| face == id && sample.diagnostic.is_some()),
+            "{id} shows no reason"
+        );
+    }
+    // The healthy output delivers everything, alone.
+    deliver(
+        prepared,
+        &wal.reader(),
+        &metrics,
+        SeqId::new(3).unwrap(),
+        &receipt,
+    )
+    .await;
     wal.close().await.unwrap();
 }
 

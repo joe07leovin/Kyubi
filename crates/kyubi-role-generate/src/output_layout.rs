@@ -43,17 +43,14 @@ pub(super) fn roles(
         contract.output == output && contract.direction.is_out() && contract.version > 0,
         "invalid signed map for {output}"
     );
-    let (id, _) = contract
-        .base
-        .rsplit_once('@')
-        .context("signed map has no schema version")?;
-    let schema = library
-        .get(id)
-        .context("signed map's edge schema is unavailable")?;
-    ensure!(
-        schema.cite() == contract.base,
-        "signed map's edge schema version changed"
-    );
+    // The exact schema the map was signed on (frozen at signing), never the newest by name.
+    let schema = &output_contracts::schema_of(
+        folder.parent().context("invalid contract folder")?,
+        &library,
+        &settings,
+        &contract.base,
+    )
+    .context("signed map's edge schema is unavailable")?;
     let setup = &launch.connection.settings;
     let layout = Layout::selected_from_launch(setup, &launch.data_environment)?;
     let lines = output_contracts::mapped_lines(&contract, schema);

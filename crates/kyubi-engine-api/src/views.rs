@@ -1643,6 +1643,15 @@ pub enum SetupEdit {
         /// The output.
         output: String,
     },
+    /// Sign an earlier signed version of `output`'s contract again (with the exact schema it was
+    /// signed on): the site is pinned to it until a newer one is signed. Engine work: reviewed
+    /// against the contract in force and applied as its next version, never silently.
+    ContractVersion {
+        /// The output.
+        output: String,
+        /// The earlier version to sign again.
+        version: u32,
+    },
     /// Change one line of a source's signed inbound contract: `part` now takes the source
     /// `field` (a level of its names, or `level=name` for one confirmed name), or none to unmap
     /// it. Engine work: reviewed against the contract in force, applied as its next version.
@@ -2232,6 +2241,7 @@ impl SetupDraft {
             SetupEdit::ContractLine { .. }
             | SetupEdit::ContractLines { .. }
             | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractVersion { .. }
             | SetupEdit::ContractTable { .. }
             | SetupEdit::SourceContractLine { .. }
             | SetupEdit::SourceContractLines { .. }
@@ -2289,6 +2299,7 @@ impl SetupDraft {
             | SetupEdit::ContractLine { .. }
             | SetupEdit::ContractLines { .. }
             | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractVersion { .. }
             | SetupEdit::SourceContractLine { .. }
             | SetupEdit::SourceContractLines { .. }
             | SetupEdit::SourceContractProposal { .. }
