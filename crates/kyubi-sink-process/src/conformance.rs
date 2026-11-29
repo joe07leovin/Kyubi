@@ -2533,7 +2533,9 @@ mod clock_tests {
 
 /// "Describe yourself" held to what the package really does (hole 49), run by every output
 /// package's tests against its own (opened) backend: the manifest declares describe; the line
-/// it really writes (`written`) is answered; a line naming a field it never writes is not
+/// it really writes (`written`) is answered, alone; with a second line for the same part, a
+/// package that takes the contract's lines answers the part under one of the two (its body holds
+/// a part once) and any other package still answers `written`; a line naming a field it never writes is not
 /// answered by a package that does not take the contract's lines (no `mapped` capability), so
 /// a blanket "everything is mine" answer fails here; nothing is answered that was not asked,
 /// and no field twice. Leaves the backend holding `written` and the never-written line.
@@ -2575,18 +2577,29 @@ pub async fn describe_claims_only_what_is_written(
         alone.iter().any(|f| f.name == written.field),
         "the line it writes is answered: {alone:?}"
     );
-    // With a second line for the same part under a field it never writes. A package that takes
-    // the contract's lines may write the part there instead (a reshaped body holds a part once).
+    // With a second line for the same part under a field it never writes. A package that does
+    // not take the contract's lines still writes the part where it did: that line is answered.
+    // A package that takes the lines writes the part from them, so it is answered under one of
+    // the two: a body reshaped by the lines holds a part once (the last line for it wins, the
+    // shared renderer `kyubi_sql_sink::mapped::reshape`), so the first may truly be gone.
     backend.lines(vec![written.clone(), never.clone()]);
     let got = backend
         .describe(only)
         .await
         .expect("an open package answers describe");
     let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
-    assert!(
-        takes_lines || names.contains(&written.field.as_str()),
-        "the line it writes is answered: {names:?}"
-    );
+    if takes_lines {
+        assert!(
+            names.contains(&written.field.as_str()) || names.contains(&never.field.as_str()),
+            "a package that takes the contract's lines answers the part under a line for it: \
+             {names:?}"
+        );
+    } else {
+        assert!(
+            names.contains(&written.field.as_str()),
+            "the line it writes is answered: {names:?}"
+        );
+    }
     if !takes_lines {
         assert!(
             !names.contains(&never.field.as_str()),

@@ -526,6 +526,19 @@ async fn describe_checks_the_topic_and_answers_the_fields_its_lines_shape() {
         vec!["readable".into()],
     )
     .await;
+    // The shared check left two lines for the signal: the body holds it under the last one
+    // only, so a true answer names that one and not `readable.tag`. A check demanding the first
+    // line here would fail this package for answering what its body really holds.
+    let got = backend.describe(vec!["readable".into()]).await.unwrap();
+    let answered: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(answered, ["readable.kyubi_never_written"], "{got:?}");
+    let body: serde_json::Value =
+        serde_json::from_slice(&delivered(&backend, &envelopes).unwrap()[0].body).unwrap();
+    assert!(
+        body["readable"].get("kyubi_never_written").is_some(),
+        "{body}"
+    );
+    assert!(body["readable"].get("tag").is_none(), "{body}");
     // Not asked about the container: nothing to answer.
     assert!(backend.describe(Vec::new()).await.unwrap().is_empty());
     backend.lines(vec![line("signal", "readable.not a column")]);
