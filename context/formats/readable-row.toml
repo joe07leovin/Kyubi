@@ -1,0 +1,42 @@
+# Named typed cells for schema-bound targets (SQL, Parquet, InfluxDB): the target's own driver
+# writes each cell; the column a cell goes to is the layout's (docs/designs/output-tables.md).
+id = "readable-row"
+version = 1
+label = "Readable row"
+family = "row"
+
+[values]
+large_integers = "number"
+bytes = "hex"
+json = "text"
+
+[[field]]
+name = "point"
+part = "point"
+[[field]]
+name = "point_id"
+part = "point_id"
+[[field]]
+name = "value"
+part = "value"
+[[field]]
+name = "value_kind"
+part = "value_kind"
+[[field]]
+name = "quality"
+part = "quality"
+[[field]]
+name = "unit"
+part = "unit"
+[[field]]
+name = "source_time_ms"
+part = "source_time"
+[[field]]
+name = "observed_time_ms"
+part = "observed_time"
+[[field]]
+name = "contract"
+part = "contract"
+[[field]]
+name = "contract_version"
+part = "contract_version"

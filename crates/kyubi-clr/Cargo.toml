@@ -9,11 +9,15 @@ description = "Bounded declarative translation using serde, csv, the influxdb-li
 kyubi-adapter-contract.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-core.workspace = true
+# Reading a record's observation to write it out (output.rs): a core-family contract.
+kyubi-observation-contract.workspace = true
 kyubi-context.workspace = true
 kyubi-process.workspace = true
 kyubi-fs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Write profiles are TOML data (output.rs).
+toml.workspace = true
 csv.workspace = true
 sha2.workspace = true
 thiserror.workspace = true

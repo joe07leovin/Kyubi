@@ -10,6 +10,8 @@ pub mod labels;
 pub mod layout;
 /// Language profiles and codec port.
 pub mod profile;
+/// The outbound half: output records, write profiles and the three sealed output forms.
+pub mod output;
 /// Shared adapter conformance and performance proof.
 pub mod proof;
 /// Ordered sealed publication boundary.

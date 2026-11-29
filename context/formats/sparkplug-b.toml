@@ -1,0 +1,41 @@
+# Sparkplug B metric values (the session protocol, births and sequence numbers stay in the
+# Sparkplug code). Datatype codes and quality values are the Sparkplug B specification's.
+id = "sparkplug-b"
+version = 1
+label = "Sparkplug B"
+family = "sparkplug"
+
+[values]
+large_integers = "number"
+bytes = "base64"
+json = "text"
+
+[sparkplug]
+int32 = 3
+quality_property = "Quality"
+
+[sparkplug.datatypes]
+i8 = 1
+i16 = 2
+i32 = 3
+i64 = 4
+u8 = 5
+u16 = 6
+u32 = 7
+u64 = 8
+f32 = 9
+f64 = 10
+bool = 11
+text = 12
+json = 12
+bytes = 17
+
+# Quality class code (1 good, 2 uncertain, 3 bad) → Sparkplug Quality property value.
+[sparkplug.quality]
+1 = 192
+2 = 64
+3 = 0
+
+[[field]]
+name = "value"
+part = "value"

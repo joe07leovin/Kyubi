@@ -1,0 +1,47 @@
+# The readable JSON body (Kafka, webhook, MQTT JSON): the reading and its context fields.
+id = "readable-json"
+version = 1
+label = "Readable JSON"
+family = "json"
+
+[values]
+large_integers = "text"
+bytes = "base64"
+json = "embed"
+
+[[field]]
+name = "readable.point"
+part = "point"
+[[field]]
+name = "readable.point_id"
+part = "point_id"
+[[field]]
+name = "readable.device"
+part = "device"
+[[field]]
+name = "readable.value"
+part = "value"
+[[field]]
+name = "readable.value_kind"
+part = "value_kind"
+[[field]]
+name = "readable.quality"
+part = "quality"
+[[field]]
+name = "readable.unit"
+part = "unit"
+[[field]]
+name = "readable.time"
+part = "time"
+[[field]]
+name = "site"
+part = "site"
+[[field]]
+name = "position"
+part = "position"
+[[field]]
+name = "contract"
+part = "contract"
+[[field]]
+name = "contract_version"
+part = "contract_version"
