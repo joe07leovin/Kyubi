@@ -1316,3 +1316,48 @@ fn a_company_pack_writes_its_rules_in_its_own_language() {
     assert!(rule("pump").contains(&(ExpectationEffect::Allowed, "acceleration".into())));
     assert!(rule("centrifuge").contains(&(ExpectationEffect::Required, "duration".into())));
 }
+
+/// Frozen keys (docs/designs/thesaurus.md): every key in the shipped dictionary is the one the
+/// permanent registry gave its number, and every registered number is still in the dictionary.
+/// Renaming a key, or giving it another number, fails here; only labels change.
+#[test]
+fn every_key_is_frozen_to_its_registered_number() {
+    let registry: toml::Value =
+        toml::from_str(include_str!("../../../ontology/id-ranges.toml")).unwrap();
+    let pack = registry["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["dictionary"].as_str() == Some("ONT-001"))
+        .unwrap();
+    let dictionary = sample();
+    for (table, group) in [
+        ("equipment_classes", ConceptGroup::EquipmentClass),
+        ("signal_properties", ConceptGroup::SignalProperty),
+        ("units", ConceptGroup::Unit),
+        ("link_kinds", ConceptGroup::LinkKind),
+    ] {
+        let registered = pack["entries"][table].as_table().unwrap();
+        for (key, number) in registered {
+            let number = u32::try_from(number.as_integer().unwrap()).unwrap();
+            assert_eq!(
+                dictionary
+                    .concept_ids
+                    .id(group, key)
+                    .map(std::num::NonZeroU32::get),
+                Some(number),
+                "{table}: the registry gives {key} #{number}; the dictionary must keep that key and number"
+            );
+        }
+        let shipped = dictionary
+            .concept_ids
+            .after(None)
+            .filter(|(_, g, _)| *g == group)
+            .count();
+        assert_eq!(
+            shipped,
+            registered.len(),
+            "{table}: a key the registry does not hold"
+        );
+    }
+}
