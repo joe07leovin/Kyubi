@@ -1354,7 +1354,7 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
     .unwrap();
     let central = kyubi_output_mapping::Central::shipped().unwrap();
     let (library, _) = kyubi_collector::output_contracts::library().unwrap();
-    let schema = library.get("postgres-context").unwrap();
+    let schema = library.get("sql-context").unwrap();
     let mut contract =
         kyubi_output_mapping::Contract::propose("example-db", schema, &central, None);
     contract.version = 1;

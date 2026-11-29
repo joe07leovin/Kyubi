@@ -495,12 +495,12 @@ fn hostile_inbound_contracts_are_refused_whole() {
     assert!(Contract::review(None, big, &p.schema, &central, &settings).is_err());
     // An inbound contract against an outbound-only schema is refused.
     let mut wrong = p.contract.clone();
-    wrong.base = library.get("postgres-context").unwrap().cite();
+    wrong.base = library.get("sql-context").unwrap().cite();
     assert!(
         Contract::review(
             None,
             wrong,
-            library.get("postgres-context").unwrap(),
+            library.get("sql-context").unwrap(),
             &central,
             &settings
         )

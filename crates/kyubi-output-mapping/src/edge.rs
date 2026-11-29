@@ -50,6 +50,17 @@ pub struct EdgeField {
     /// meaning, not by name); absent when it is not one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guess: Option<String>,
+    /// For a target Kyubi makes itself: the field is written to the column the output's own
+    /// layout gives its part (the layout is the one drawing of the table,
+    /// docs/designs/output-tables.md), never to a column named after the field. False: the
+    /// column is named after the field (a field a person names).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub layout_column: bool,
+    /// The central type the target's own description reads as, when it differs from `type`
+    /// because of how the target holds it: a time written as whole milliseconds describes as
+    /// `integer`; a coded part written as its label describes as `text`. Absent: `type`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub described: Option<String>,
 }
 
 impl EdgeField {
@@ -57,6 +68,11 @@ impl EdgeField {
     #[must_use]
     pub fn faces(&self, direction: Direction) -> bool {
         self.direction.is_none_or(|d| d == direction)
+    }
+    /// The central type the target describes this field as ([`EdgeField::described`]).
+    #[must_use]
+    pub fn described(&self) -> &str {
+        self.described.as_deref().unwrap_or(&self.kind)
     }
     /// The target object it belongs to, if its schema names objects.
     #[must_use]
@@ -134,7 +150,7 @@ pub struct EdgeTable {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeSchema {
-    /// Its id (`postgres-context`, `sparkplug-paths`).
+    /// Its id (`sql-context`, `sparkplug-paths`).
     pub id: String,
     /// Its version; a change to its fields is a new version.
     pub version: u32,
@@ -235,10 +251,12 @@ impl EdgeSchema {
             if !names.insert(f.name.as_str()) {
                 return Err(Refused::new(format!("edge schema {id}: {} twice", f.name)));
             }
-            if !central.has_type(&f.kind) {
+            if !central.has_type(&f.kind) || !central.has_type(f.described()) {
                 return Err(Refused::new(format!(
-                    "edge schema {id}: {} has an unknown type {}",
-                    f.name, f.kind
+                    "edge schema {id}: {} has an unknown type {} (described as {})",
+                    f.name,
+                    f.kind,
+                    f.described()
                 )));
             }
             if let Some(from) = &f.from {

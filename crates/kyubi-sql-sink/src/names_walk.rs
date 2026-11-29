@@ -13,6 +13,7 @@ fn line(part: &str, field: &str) -> MappedLine {
     MappedLine {
         part: part.into(),
         field: field.into(),
+        layout_column: false,
     }
 }
 

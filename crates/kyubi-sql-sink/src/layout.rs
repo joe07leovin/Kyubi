@@ -796,6 +796,7 @@ mod tests {
             &[MappedLine {
                 part: "signal".into(),
                 field: "reading.transducer".into(),
+                layout_column: false,
             }],
         )
         .unwrap();
