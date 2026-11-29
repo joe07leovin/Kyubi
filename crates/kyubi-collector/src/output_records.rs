@@ -433,4 +433,84 @@ mod tests {
             assert_eq!(changed.stale(&now), Some(why));
         }
     }
+
+    /// A site whose definitions log seals its maps and answers (`[edge]` only).
+    pub(crate) fn site() -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("channels.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[edge]
+id = \"edge-test\"
+state_dir = {:?}
+",
+                dir.path().join("state")
+            ),
+        )
+        .unwrap();
+        (dir, config)
+    }
+
+    /// Hostile input on a real site's log: a map file never sealed, a map file edited after
+    /// sealing, and a cached answer edited after sealing are each refused with why; the sealed
+    /// ones are used.
+    #[test]
+    fn only_the_sealed_map_and_the_sealed_answer_are_trusted() {
+        let (_dir, config) = site();
+        let central = kyubi_output_mapping::Central::shipped().unwrap();
+        let (library, settings) = crate::output_contracts::library().unwrap();
+        let schema = library.get("postgres-context").unwrap();
+        let mut contract = kyubi_output_mapping::Contract::propose("db", schema, &central, None);
+        contract.version = 1;
+        let folder = crate::output_contracts::folder(&config);
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("db.json");
+        let put = |c: &kyubi_output_mapping::Contract| {
+            kyubi_fs::save(&file, &serde_json::to_vec(c).unwrap()).unwrap();
+        };
+        put(&contract);
+        let why = format!(
+            "{:#}",
+            crate::output_contracts::verified(&config, "db", &settings).unwrap_err()
+        );
+        assert!(why.contains("no sealed record"), "{why}");
+        let log = crate::definitions_log::Writing::definitions(&config);
+        seal_signed(&log, &contract, "anna").unwrap();
+        assert_eq!(
+            crate::output_contracts::verified(&config, "db", &settings)
+                .unwrap()
+                .unwrap(),
+            contract
+        );
+        let mut edited = contract.clone();
+        edited.line.pop();
+        put(&edited);
+        let why = format!(
+            "{:#}",
+            crate::output_contracts::verified(&config, "db", &settings).unwrap_err()
+        );
+        assert!(why.contains("differs from its sealed record"), "{why}");
+        // The answer: sealed, then its cache edited by hand.
+        let answer = ScreenAnswer {
+            names: [("table".to_owned(), "readings".to_owned())].into(),
+            ..Default::default()
+        };
+        let sealed = make("db", key(), &answer, settings.max_bytes).unwrap();
+        seal_answer(&log, &folder, &sealed).unwrap();
+        let (made_from, read) = verified_answer(&config, &folder, "db", settings.max_bytes)
+            .unwrap()
+            .unwrap();
+        assert_eq!((made_from, read), (key(), answer));
+        kyubi_fs::save(
+            &cache_path(&folder, "db"),
+            br#"{"names":{"table":"elsewhere"}}"#,
+        )
+        .unwrap();
+        let why = format!(
+            "{:#}",
+            verified_answer(&config, &folder, "db", settings.max_bytes).unwrap_err()
+        );
+        assert!(why.contains("changed outside Kyubi"), "{why}");
+    }
 }

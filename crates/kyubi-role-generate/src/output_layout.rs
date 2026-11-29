@@ -139,3 +139,72 @@ pub(super) fn roles(
         language: contract.language,
     })
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// A host without the output's package (another site, the cloud copy) generates from the
+    /// sealed answer while it still holds; once the map is signed again it is refused as made
+    /// from an older map, never used.
+    #[test]
+    fn a_host_without_the_package_generates_from_the_sealed_answer_until_it_is_stale() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("channels.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[edge]\nid = \"edge-test\"\nstate_dir = {:?}\n",
+                dir.path().join("state")
+            ),
+        )
+        .unwrap();
+        let central = kyubi_output_mapping::Central::shipped().unwrap();
+        let (library, settings) = output_contracts::library().unwrap();
+        let schema = library.get("postgres-context").unwrap();
+        let mut contract = kyubi_output_mapping::Contract::propose("db", schema, &central, None);
+        contract.version = 1;
+        let folder = output_contracts::folder(&config);
+        std::fs::create_dir_all(&folder).unwrap();
+        let log = kyubi_collector::definitions_log::Writing::definitions(&config);
+        let sign = |c: &kyubi_output_mapping::Contract| {
+            output_records::seal_signed(&log, c, "anna").unwrap();
+            kyubi_fs::save(&folder.join("db.json"), &serde_json::to_vec(c).unwrap()).unwrap();
+        };
+        sign(&contract);
+        // No package here and nothing sealed: refused with what to do.
+        let why = format!(
+            "{:#}",
+            roles(&config, Default::default(), "db", &[]).err().unwrap()
+        );
+        assert!(why.contains("no screen answer is sealed"), "{why}");
+        let mapping = kyubi_collector::run_kokonoe::delivery_mappings(&config)
+            .map(|rows| output_records::digest_of(&rows).unwrap())
+            .unwrap_or_else(|_| "made where it is installed".into());
+        let made_from = MadeFrom {
+            map: contract.digest(),
+            settings: "settings at the site".into(),
+            mapping,
+            package: "package at the site".into(),
+        };
+        let answer = ScreenAnswer {
+            names: [("table".to_owned(), "readings".to_owned())].into(),
+            ..Default::default()
+        };
+        let sealed =
+            output_records::make("db", made_from.clone(), &answer, settings.max_bytes).unwrap();
+        output_records::seal_answer(&log, &folder, &sealed).unwrap();
+        let answered = roles(&config, Default::default(), "db", &[]).unwrap();
+        assert_eq!((answered.answer, answered.made_from), (answer, made_from));
+        // The map is signed again: the sealed answer is stale and refused.
+        contract.version = 2;
+        contract.line.pop();
+        sign(&contract);
+        let why = format!(
+            "{:#}",
+            roles(&config, Default::default(), "db", &[]).err().unwrap()
+        );
+        assert!(why.contains("made from an older map"), "{why}");
+    }
+}

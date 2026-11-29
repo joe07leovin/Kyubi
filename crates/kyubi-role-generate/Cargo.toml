@@ -23,6 +23,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+kyubi-output-mapping.workspace = true
 tempfile.workspace = true
 
 [lints]
