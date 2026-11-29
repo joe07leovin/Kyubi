@@ -186,6 +186,7 @@ fn start_broker(binary: &Path, folder: &Path, listen: &str) -> (Process, String)
              [limits]\nmax_packet_bytes = 8192\nconnections = 32\nmax_topic_bytes = 128\n\
              max_filters = 4\nmax_properties = 16\nsubscriptions = 8\noutbox = 32\ninflight = 8\n\
              packets_per_second = 100\nconnect_ms = 2000\nkeep_alive_s = 30\nlongest_lease_ms = {TTL_MS}\n\
+             client_id_bytes = 64\nretained_topics = 64\nretained_bytes = 65536\n\
              {}{}[[leases]]\nname = 'example-writer'\n",
             folder.join("state").display(),
             user("box-a"),
