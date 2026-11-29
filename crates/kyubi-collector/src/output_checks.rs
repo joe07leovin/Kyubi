@@ -303,10 +303,10 @@ mod tests {
         let removed = sources(vec![plc.clone(), lake.clone()]);
         let checked = admitted(&removed, Some(&current), None);
         assert!(checked.connections.contains(&lake));
-        assert_eq!(
+        assert!(matches!(
             checked.validate(admission),
             Err(kyubi_adapter_contract::installed_sources::SourceConfigError::MissingRuntime)
-        );
+        ));
         let mut edited = runtime("r");
         edited.arguments = vec!["-I".into(), "{artifact}".into()];
         let edited = InstalledSources {
