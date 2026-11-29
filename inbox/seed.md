@@ -458,3 +458,6 @@ Added the Grafana dashboard pack and a regression against the renamed measuremen
 
 ## PUSHED row 12 adapters/grafana-pack 5f8de7e4
 Merged main 588d5532. Published the selected-output generator view and area/kind Grafana pack, including device filtering for shared addresses and regressions for renamed columns, changed package bytes, missing roles and quoted query values. Formatting for all five changed crates, locked offline metadata and diff checks passed. Pushed and mirrored for the mini; queue entry added. Affected result and two live Grafana captures pending. Row 12 remains open.
+
+## PUSHED row 12 adapters/grafana-pack e2a89c34
+The generator asks the selected installed output for query roles over its bounded process protocol. The SQL and InfluxDB adapters derive their names from the signed lines and their own reviewed layouts. The generator has no SQL sink dependency or series/tables dispatch. Added a protocol regression that returns renamed fields before the destination is opened. Merged main 39bbbfe1, checked formatting, locked metadata and diff, pushed and mirrored. Queued on the mini. The isolated Grafana 11.3.1 instance is healthy on mini loopback; live datasource verification and both captures remain pending.
