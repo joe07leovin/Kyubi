@@ -3138,6 +3138,7 @@ dependencies = [
  "kyubi-strict",
  "kyubi-templates",
  "proc-macro2",
+ "quote",
  "regex",
  "serde",
  "serde_json",

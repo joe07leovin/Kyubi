@@ -104,14 +104,21 @@ fn forbidden(root: &Path) -> BTreeSet<String> {
     words
 }
 
-fn scan(tokens: TokenStream, forbidden: &BTreeSet<String>, hits: &mut BTreeSet<String>) {
+fn scan(
+    tokens: TokenStream,
+    forbidden: &BTreeSet<String>,
+    hits: &mut BTreeSet<String>,
+    insensitive: bool,
+) {
     for token in tokens {
         match token {
-            TokenTree::Group(g) => scan(g.stream(), forbidden, hits),
+            TokenTree::Group(g) => scan(g.stream(), forbidden, hits, insensitive),
             TokenTree::Literal(l) => {
                 if let Ok(lit) = syn::parse_str::<syn::LitStr>(&l.to_string()) {
                     let value = lit.value();
-                    if forbidden.contains(&value) {
+                    if forbidden.contains(&value)
+                        || (insensitive && forbidden.contains(&value.to_lowercase()))
+                    {
                         hits.insert(value);
                     }
                 }
@@ -139,11 +146,110 @@ fn generator_source_has_no_pack_vocabulary_literals() {
             fs::read_to_string(p).unwrap().parse().unwrap(),
             &words,
             &mut hits,
+            false,
         );
         assert!(
             hits.is_empty(),
             "{} contains pack literals {hits:?}",
             p.display()
         );
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct LanguageScopes {
+    scope: Vec<LanguageScope>,
+}
+#[derive(serde::Deserialize)]
+struct LanguageScope {
+    file: String,
+    functions: BTreeSet<String>,
+    reason: String,
+}
+
+fn language_vocabulary(root: &Path) -> BTreeSet<String> {
+    let mut words = BTreeSet::new();
+    let mut paths = Vec::new();
+    files(&root.join("context/dictionary"), &mut paths);
+    for path in paths
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+    {
+        let document: toml::Value = toml::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+        let Some(tag) = document.get("language").and_then(toml::Value::as_str) else {
+            continue;
+        };
+        words.insert(tag.to_lowercase());
+        for row in document
+            .as_table()
+            .unwrap()
+            .values()
+            .filter_map(toml::Value::as_array)
+            .flatten()
+        {
+            let spellings = ["label", "display", "back"]
+                .into_iter()
+                .filter_map(|key| row.get(key)?.as_str())
+                .chain(
+                    row.get("synonyms")
+                        .and_then(toml::Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(toml::Value::as_str),
+                );
+            for spelling in spellings {
+                words.extend(
+                    std::iter::once(spelling)
+                        .chain(spelling.split(|c: char| !c.is_alphabetic()))
+                        .filter(|w| w.chars().count() >= 3)
+                        .map(str::to_lowercase),
+                );
+            }
+        }
+    }
+    assert!(!words.is_empty());
+    words
+}
+
+#[test]
+fn naming_and_label_selection_have_no_language_vocabulary_literals() {
+    use quote::ToTokens;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let words = language_vocabulary(&root);
+    let settings: LanguageScopes =
+        toml::from_str(include_str!("language-architecture.toml")).unwrap();
+    assert!(!settings.scope.is_empty());
+    for scope in settings.scope {
+        assert!(!scope.reason.trim().is_empty());
+        let source = syn::parse_file(&fs::read_to_string(root.join(&scope.file)).unwrap()).unwrap();
+        let mut checked = BTreeSet::new();
+        let mut check = |name: &syn::Ident, block: &syn::Block| {
+            let name = name.to_string();
+            if scope.functions.contains(&name) {
+                let mut hits = BTreeSet::new();
+                scan(block.to_token_stream(), &words, &mut hits, true);
+                assert!(
+                    hits.is_empty(),
+                    "{}::{name}: {hits:?} ({})",
+                    scope.file,
+                    scope.reason
+                );
+                checked.insert(name);
+            }
+        };
+        for item in source.items {
+            match item {
+                syn::Item::Fn(f) => check(&f.sig.ident, &f.block),
+                syn::Item::Impl(i) => {
+                    for member in i.items {
+                        if let syn::ImplItem::Fn(f) = member {
+                            check(&f.sig.ident, &f.block);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(checked, scope.functions, "stale scope in {}", scope.file);
     }
 }
