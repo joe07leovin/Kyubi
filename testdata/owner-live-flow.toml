@@ -18,6 +18,9 @@ packets_per_second = 50
 connect_ms = 2000
 keep_alive_s = 30
 longest_lease_ms = 3000
+client_id_bytes = 256
+retained_topics = 64
+retained_bytes = 65536
 [[broker.users]]
 name = "owner-flow"
 password = "example:owner-flow-password"

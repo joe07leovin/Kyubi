@@ -594,3 +594,14 @@ Local proof: two changed runner controls PASS0.012s (mocked subprocess controls 
 Integration: main a931cb41 merged at d5d872d2, conflict-free; all12 incoming paths retained from main, no broker implementation edited by audit.
 Runner prerequisite filed on coord: real Mosquitto executable/password/publish tools via PATH or existing KYUBI_E2E_* variables; existing real TLS harness/OpenSSL retained. No fake broker, skip, wider timeout, ignored test or weakened assertion.
 Handoff: same branch/queue slot, one repaired revision for normal mini qualification. No laptop compile/test/Clippy or new target. Tutorial unchanged: owner-flow-checks.md; exact native and three real-flow outcomes still owed.
+
+
+## Result — owner-flow fixture admission repairs (2026-11-29)
+Status: repaired candidate, native proof pending; not BUILT and no row closed.
+Exact evidence: combined train044958-a at74bf4360 compiled both flows; live failed fixture deserialization (client_id_bytes missing), drawing failed4 mapping validations, site could not find Mosquitto; dependency guard PASS. Neither failure proves a broker transport or FUXA rendering fault.
+Broker fixture: declare current mandatory client_id_bytes, retained_topics and retained_bytes in testdata; production limits/defaults unchanged.
+Mapping cause: config_in/stored_prefill persisted no sources; the screen's demo preparation supplies its catalogue only in memory. The independent generator loads the persisted empty source catalogue, so each confirmed row has an unconfigured address.
+Mapping repair: only the new flow persists the same full demo catalogue before importing. Existing plant/drawing fixture delegates to the unchanged body; other tests retain their original configurations. Negative control prints each original address refusal; positive control checks confirmed rows against persisted source declarations. All generator, machine, glyph, pipe and import-file assertions remain unchanged.
+Local proof: both changed Rust roots fmt --check and git diff --check PASS; no local compile/test/Clippy or unchanged Python/version-suite repeats. Exact negative/positive mapping runtime diagnostics and all3 flow passes remain owed on mini.
+Integration: current origin/main a931cb41 already included at d5d872d2; no new merge needed. Queued individual74bf4360 checks preserved; repaired revision uses the same branch and queue slot.
+Runner prerequisite: real Mosquitto tools still missing; coordfda9fc69 repeats the documented PATH/KYUBI_E2E_MOSQUITTO* setup for reviewer. No fake partner, skipped test, assertion relaxation or deadline change. Tutorial owner-flow-checks.md unchanged.

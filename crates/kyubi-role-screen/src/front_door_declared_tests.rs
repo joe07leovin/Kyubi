@@ -53,7 +53,10 @@ fn named<'a>(machines: &'a [api::MachineView], label: &str) -> &'a api::MachineV
 /// A plant with two mapped machines, and the drawing: its 24 invented items plus those two
 /// machines under their own names, tied by one more pipe.
 fn plant_and_drawing(dir: &Path) -> (Arc<Ports>, Vec<api::MachineView>, String) {
-    let config = stored_prefill(dir);
+    plant_and_drawing_with_config(stored_prefill(dir))
+}
+
+fn plant_and_drawing_with_config(config: PathBuf) -> (Arc<Ports>, Vec<api::MachineView>, String) {
     crate::ask_setup::data_keys(&config);
     let ports = ports(&config);
     confirm_two_machines(&ports);
@@ -584,9 +587,82 @@ fn a_drawing_confirmed_before_its_pipes_were_approved_with_it_has_them_approved_
 /// sees all its machines and pipes and emits their real FUXA files.
 #[test]
 fn owner_flow_drawing_confirm_machines_pipes_and_fuxa_set() {
+    use kyubi_adapter_contract::{
+        adapter_source::{WireChannel, WireProtocol},
+        connection_setup::SetupDraft,
+        installed_sources::InstalledConnection,
+    };
     let dir = TempDir::new().unwrap();
-    let (ports, before, version) = plant_and_drawing(dir.path());
-    let config = ports.config.clone();
+    let config = config_in(dir.path());
+    let channels = kyubi_collector::workspace::load(&config).unwrap();
+    assert!(kyubi_collector::workspace::sources(&channels).is_empty());
+    let catalog = kyubi_base::mapping_import::configured_channels(&channels, true).unwrap();
+    let first = catalog.first().unwrap();
+    // The screen's demo mode alone does not configure a source for an independent reader.
+    // Persist the same complete catalogue before importing; no demo exception in the generator.
+    let source = InstalledConnection {
+        resource: Default::default(),
+        id: first.device.to_string(),
+        adapter: first.adapter.clone(),
+        version: "1.0.0".into(),
+        digest: "ab".repeat(32),
+        runtime: None,
+        enabled: true,
+        settings: SetupDraft {
+            adapter: first.adapter.clone(),
+            values: BTreeMap::new(),
+        },
+        channels: catalog
+            .iter()
+            .map(|channel| WireChannel {
+                protocol: WireProtocol {
+                    namespace: channel.adapter.clone(),
+                },
+                address: channel.address.to_string(),
+                encoding: channel.encoding.name().into(),
+                settings: BTreeMap::new(),
+            })
+            .collect(),
+        policy: kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS).unwrap(),
+    };
+    let mut document: toml::Value =
+        toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    document.as_table_mut().unwrap().insert(
+        "source".into(),
+        toml::Value::try_from(vec![source]).unwrap(),
+    );
+    std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
+    let config = stored_prefill_with(dir.path(), config);
+    let (ports, before, version) = plant_and_drawing_with_config(config.clone());
+    let prepared = ports.prepared().unwrap();
+    let confirmed: Vec<_> = prepared
+        .rows
+        .iter()
+        .filter(|row| {
+            kyubi_context::mapping_rules::MappingStatus::parse(&row.status)
+                == Some(kyubi_context::mapping_rules::MappingStatus::Confirmed)
+        })
+        .cloned()
+        .collect();
+    // Diagnose the original four problems without accepting orphaned mappings: with the
+    // old empty catalogue each confirmed row fails only for its unconfigured address.
+    let missing =
+        kyubi_context::context_mapping::check(&prepared.context, &[], &confirmed).unwrap_err();
+    assert_eq!(missing.len(), confirmed.len(), "{missing:?}");
+    assert!(
+        missing.iter().all(|problem| matches!(&problem.kind,
+        kyubi_context::mapping_rules::MappingProblemKind::Context { field, reason }
+            if field == "address" && reason == "channel is not configured")),
+        "{missing:?}"
+    );
+    eprintln!("original unconfigured-catalogue mapping problems: {missing:?}");
+    let channels = kyubi_collector::workspace::load(&config).unwrap();
+    let checked = kyubi_context::context_mapping::check(
+        &channels.context,
+        &kyubi_collector::workspace::sources(&channels),
+        &confirmed,
+    );
+    assert!(checked.is_ok(), "configured test site mapping: {checked:?}");
     assert_eq!(
         kyubi_role_generate::views(&config).unwrap().machines.len(),
         before.len()
