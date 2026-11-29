@@ -667,3 +667,6 @@ Standalone mini run for branch revision e032eab7 exited 0 in 24.5 minutes, inclu
 
 ## START main-work/registration-catalog-revision
 Following up reviewer candidate 9a540b09 on current main after row 6 landed. Refreshing the catalog fixture from the combined language table. The existing reviewer job continues.
+
+## COMPLETE main-work/registration-catalog-revision 1b39aa2a (row 6 integration follow-up)
+Merged current main afba8a8b into a follow-up of reviewer candidate 9a540b09. Regenerated the catalog revision from the combined language table. It agrees with the term-page revision and the generated mini contract at 0bce4d46…. Only the catalog fixture line changed after the merge. Web typechecking and lint passed. Queued on the mini; the existing reviewer job continues. Row 6 landed at fee56925.
