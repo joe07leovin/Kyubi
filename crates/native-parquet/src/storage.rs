@@ -183,6 +183,47 @@ impl Destination {
         })))
     }
 
+    /// Whether this archive can be written now, said in plain words when it cannot: a folder
+    /// archive's parent is a folder this process may write into; a bucket answers for these
+    /// keys. Nothing is written.
+    pub async fn reachable(&self) -> Result<()> {
+        match self {
+            Self::Folder(dir) => {
+                let parent = dir.parent().ok_or("The archive folder has no parent")?;
+                let meta = std::fs::metadata(parent).map_err(|e| {
+                    format!("the archive folder {} cannot be read: {e}", parent.display())
+                })?;
+                if !meta.is_dir() {
+                    return Err(format!("{} is not a folder", parent.display()).into());
+                }
+                if meta.permissions().readonly() {
+                    return Err(format!("the archive folder {} is read-only", parent.display()).into());
+                }
+                Ok(())
+            }
+            Self::Bucket(b) => {
+                let action = b.bucket.head_bucket(Some(b.credentials()?));
+                let res = b.send(b.client.head(action.sign(b.timeout))).await?;
+                match res.status() {
+                    s if s.is_success() => Ok(()),
+                    StatusCode::NOT_FOUND => {
+                        Err(format!("bucket {} does not exist", b.bucket.name()).into())
+                    }
+                    StatusCode::FORBIDDEN => Err(format!(
+                        "these keys may not use bucket {}",
+                        b.bucket.name()
+                    )
+                    .into()),
+                    other => Err(format!(
+                        "bucket {} answered {other}",
+                        b.bucket.name()
+                    )
+                    .into()),
+                }
+            }
+        }
+    }
+
     pub fn lock(&self) -> Result<Option<kyubi_fs::FileLease>> {
         match self {
             Self::Folder(dir) => {

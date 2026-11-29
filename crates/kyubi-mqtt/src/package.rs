@@ -617,18 +617,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         &mut self,
         only: Vec<String>,
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
-        let outside: std::collections::BTreeSet<String> =
-            kyubi_adapter_contract::adapter_sink::outside_containers(&self.lines).collect();
-        Ok(self
-            .lines
-            .iter()
-            .filter(|l| !l.part.starts_with("table:") && !l.part.starts_with("renamed:"))
-            .filter(|l| {
-                outside.contains(&l.field)
-                    || l.field
-                        .split_once('.')
-                        .is_some_and(|(container, _)| only.iter().any(|o| o == container))
-            })
+        Ok(kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
             // A broker keeps no schema: every field is the publisher's own, so it is shown as
             // unchecked, never as a description of the target.
             .map(|l| {

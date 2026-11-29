@@ -99,6 +99,12 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         vec![policy()?.namespace],
         compatibility()?,
     )
+    .and_then(|mut manifest| {
+        // It answers "describe yourself" for its contract check: the folder or bucket must be
+        // there and writable; the files are its own, so their columns are shown unchecked.
+        kyubi_sink_process::package::enable_describe(&mut manifest)?;
+        Ok(manifest)
+    })
 }
 
 #[derive(Deserialize)]
@@ -225,7 +231,7 @@ fn configure(
 }
 
 #[derive(Default)]
-struct Native(Option<Archive>);
+struct Native(Option<Archive>, Vec<MappedLine>);
 #[async_trait]
 impl Backend for Native {
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
@@ -258,6 +264,24 @@ impl Backend for Native {
                 Err(other) => Error::Detail(other.to_string()),
             })?;
         Ok(through)
+    }
+    fn lines(&mut self, lines: Vec<MappedLine>) {
+        self.1 = lines;
+    }
+    /// (a) The folder or bucket is there and may be written. (b) Every mapped field of the
+    /// asked containers, and each outside any container: the files are this output's own, so
+    /// each is answered as unchecked (a declared catalog schema is not read yet).
+    async fn describe(&mut self, only: Vec<String>) -> Result<Vec<DescribedField>, Error> {
+        self.0
+            .as_ref()
+            .ok_or(Error::Protocol)?
+            .destination
+            .reachable()
+            .await
+            .map_err(|e| Error::Detail(e.to_string()))?;
+        Ok(asked(&self.1, &only)
+            .map(|l| DescribedField::self_made(l.field.clone()))
+            .collect())
     }
     async fn close(&mut self) -> Result<(), Error> {
         self.0 = None;

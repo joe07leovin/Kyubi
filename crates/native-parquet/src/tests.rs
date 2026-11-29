@@ -301,3 +301,90 @@ async fn signed_bucket_resumes_after_partial_upload() {
             .is_err()
     );
 }
+
+/// "Describe yourself" for a folder archive (hole 49): a writable folder answers, every mapped
+/// field as this output's own (unchecked); a folder that is gone or read-only is said.
+#[tokio::test]
+async fn a_folder_archive_describes_as_unchecked_and_a_missing_or_read_only_folder_is_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut native = Native(Some(archive(&draft(dir.path()))), Vec::new());
+    native.lines(vec![
+        MappedLine {
+            part: "value".into(),
+            field: "pressure".into(),
+            layout_column: false,
+        },
+        MappedLine {
+            part: "unit".into(),
+            field: "reading.unit".into(),
+            layout_column: false,
+        },
+    ]);
+    let got = native.describe(vec!["reading".into()]).await.unwrap();
+    assert_eq!(
+        got,
+        [
+            DescribedField::self_made("pressure"),
+            DescribedField::self_made("reading.unit"),
+        ]
+    );
+    // Asked about nothing it maps in a container: only the field outside any container.
+    let none = native.describe(Vec::new()).await.unwrap();
+    assert_eq!(none, [DescribedField::self_made("pressure")]);
+    let mut readonly = fs::metadata(dir.path()).unwrap().permissions();
+    readonly.set_readonly(true);
+    fs::set_permissions(dir.path(), readonly.clone()).unwrap();
+    let said = native.describe(Vec::new()).await.unwrap_err().to_string();
+    readonly.set_readonly(false);
+    fs::set_permissions(dir.path(), readonly).unwrap();
+    assert!(said.contains("read-only"), "{said}");
+    let gone = dir.path().join("gone");
+    let mut native = Native(Some(archive(&draft(&gone))), Vec::new());
+    let said = native.describe(Vec::new()).await.unwrap_err().to_string();
+    assert!(said.contains("cannot be read"), "{said}");
+}
+
+/// "Describe yourself" for a bucket archive: the bucket answers HEAD for these keys; a bucket
+/// that is gone, or that these keys may not use, is said. The answerer speaks only HEAD on
+/// the bucket (the S3 double in tests/bucket.py serves objects, not buckets).
+#[tokio::test]
+async fn a_bucket_archive_asks_its_bucket_and_says_gone_or_forbidden() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let answer = std::sync::Arc::new(std::sync::Mutex::new("200 OK"));
+    let status = answer.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let status = *status.lock().unwrap();
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                let mut buf = [0u8; 4096];
+                while !String::from_utf8_lossy(&request).contains("\r\n\r\n") {
+                    let n = socket.read(&mut buf).await.unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&buf[..n]);
+                }
+                let text = String::from_utf8_lossy(&request).to_string();
+                assert!(text.starts_with("HEAD /plant"), "{text}");
+                assert!(text.contains("X-Amz-Signature") || text.contains("x-amz-signature"));
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            });
+        }
+    });
+    let root = tempfile::tempdir().unwrap();
+    let mut native = Native(Some(bucket_archive(root.path(), &port)), Vec::new());
+    assert!(native.describe(Vec::new()).await.unwrap().is_empty());
+    *answer.lock().unwrap() = "404 Not Found";
+    let said = native.describe(Vec::new()).await.unwrap_err().to_string();
+    assert!(said.contains("bucket plant does not exist"), "{said}");
+    *answer.lock().unwrap() = "403 Forbidden";
+    let said = native.describe(Vec::new()).await.unwrap_err().to_string();
+    assert!(said.contains("may not use bucket plant"), "{said}");
+}

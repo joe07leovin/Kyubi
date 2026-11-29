@@ -407,6 +407,21 @@ pub fn outside_containers(lines: &[MappedLine]) -> impl Iterator<Item = String> 
         .map(|l| l.field.clone())
 }
 
+/// The lines a package answers "describe yourself" for: each mapped field of the asked
+/// containers (`only`), and each outside any container ([`outside_containers`]).
+pub fn asked<'a>(
+    lines: &'a [MappedLine],
+    only: &'a [String],
+) -> impl Iterator<Item = &'a MappedLine> + 'a {
+    lines
+        .iter()
+        .filter(|l| !l.part.starts_with("table:") && !l.part.starts_with("renamed:"))
+        .filter(move |l| match l.field.split_once('.') {
+            None => true,
+            Some((container, _)) => only.iter().any(|o| o == container),
+        })
+}
+
 /// Where a described field's answer comes from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
