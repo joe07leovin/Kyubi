@@ -52,3 +52,25 @@ per-box writer identity; decision 5).
 - A box that lost the lease (partition) cannot send; its generation is refused where fenced.
 - No read-back within the bound: the write is a fault on the screen, not a success.
 - The simulator profile refuses a plant address.
+
+## Who may approve: signed approvals (hole 63, 2026-11-29)
+An approval was an unsigned inbox file naming its approver; anything that could write the
+folder could approve. Now every approval, refusal, person's request and kill-switch clear is a
+signature from a security key named in the signed approval policy, checked by the gateway
+(docs/command-gateway.md, "Signed approvals and the kill switch"). The re-check at send sits
+beside compare-before-write: a command approved under a policy that has since changed, or by
+someone whose key or role was withdrawn, is cancelled (`ApprovalWithdrawn`) and approved again.
+
+Built (main-work/hole-63, gateway piece): the policy chain sealed in the write log, assertion
+and registration checks with `ring` and a bounded CBOR reader, the signed request digest, the
+two-person rule as data, replay by command id, withdrawal at send, the kill switch derived from
+sealed records (engage free, clear signed and bound to the engage it clears), recovery by the
+derived recovery key, rate-limited. Tested with a software security key: forged approval,
+other value, stranger's key, replay, revoked between approval and send, forged request, MQTT
+approval, policy rollback, tampered policy, recovery, replayed clear after a new engage, and the
+standby refusing another box's signature.
+
+Still to build (front door piece): key registration and admin enrolment screens (fingerprint
+confirmed on first use), the approval ceremony in the browser, the site host name and local CA
+for the front door's TLS with an IP-only browser refused, the SSO link at registration, and the
+recovery notice on every screen.

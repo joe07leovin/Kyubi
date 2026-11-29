@@ -100,6 +100,7 @@ impl Ports {
             actor: person.as_str().to_owned(),
             action: action.into(),
             body,
+            assertion: None,
         };
         let command_id = command.body["id"].as_str().map(str::to_owned);
         let mut reviewed = self.pend(key, caller, api::Group::Act, Work::Write { command, key })?;

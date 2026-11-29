@@ -1,5 +1,5 @@
 //! The installed intake package through the gateway's own path: reviewed
-//! install, the pinned resolver and the intake-v1 pipe.
+//! install, the pinned resolver and the intake-v2 pipe.
 #![allow(clippy::unwrap_used)]
 use kyubi_adapter_contract::adapter_write::IntakeOpen;
 use kyubi_write_process::host::{IntakeEvent, OpenError, PackageIntake};

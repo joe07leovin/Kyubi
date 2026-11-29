@@ -500,6 +500,9 @@ pub enum CommandRefusal {
     TargetBusy = 19,
     /// An approver looked at the request and refused it.
     RefusedByApprover = 20,
+    /// Between approval and sending, an approver's key or role was withdrawn or the signed
+    /// approval policy changed: approve again under the policy in force.
+    ApprovalWithdrawn = 21,
 }
 impl CommandRefusal {
     /// Stable canonical code.
@@ -529,6 +532,7 @@ impl CommandRefusal {
             18 => Self::ObservationUnusable,
             19 => Self::TargetBusy,
             20 => Self::RefusedByApprover,
+            21 => Self::ApprovalWithdrawn,
             _ => return None,
         })
     }

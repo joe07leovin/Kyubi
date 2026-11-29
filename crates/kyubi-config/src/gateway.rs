@@ -18,6 +18,10 @@ pub struct WritePoint {
     pub endpoint: String,
     /// The point's address at the device.
     pub address: String,
+    /// The unit the point's values are in, when it declares one; shown with the value and part
+    /// of what an approver signs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
     /// What the point holds: a payload encoding's name (`i16be`, `u32be`, `f32be`, `bool`…);
     /// `i16be` when not given. Its values, limits and read-back follow it.
     #[serde(default = "default_datatype")]
@@ -99,6 +103,9 @@ pub struct Declared {
 
 /// The file, in the gateway's policy archive (`<write_dir>.policies`), naming the policy in force.
 pub const CURRENT_POLICY: &str = "current";
+
+/// The file, beside [`CURRENT_POLICY`], naming the signed approval policy in force (hex digest).
+pub const CURRENT_APPROVAL: &str = "current-approval";
 
 /// The digest of the policy the gateway runs now, as it wrote it at its last start.
 pub fn current_policy(write_dir: &Path) -> Option<String> {

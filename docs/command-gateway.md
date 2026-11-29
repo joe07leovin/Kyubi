@@ -180,7 +180,7 @@ fresh matching normal-source reading can reconcile the claim. There is no
 manual force-release or distributed fencing in this profile. Historical
 approval alone is data, never an execution permit.
 
-There are 1–64 allowlisted targets, 1–32 requesters and 1–32 separate approvers,
+There are 1–64 allowlisted targets, the people the signed approval policy names,
 10,000 retained command IDs without eviction, 64 inbound deliveries and one
 worker queue slot per target. Intake is limited to 20 messages/second/principal;
 dispatch review allows at most 10/second/gateway and 4/second/target. Excess is
@@ -195,6 +195,62 @@ maximum write window, then becomes Uncertain. SIGINT/SIGTERM stop intake and let
 owned bounded workers finish, close the audit WAL and leave outstanding claims
 for replay. Filesystem flush latency is not a real-time shutdown guarantee.
 
+## Signed approvals and the kill switch (hole 63)
+
+Nothing on the box can approve a write. The trust root is the admins' own security
+keys. The gateway's `approval_policy` file is a signed approval policy (JSON): the
+people, their keys (credential id and public key), who may ask, who may approve
+which class of points, how many distinct approvers each class needs, the quorum of
+admins that signs the next version, the recovery key's public half and the
+weaker-tier setting. It is valid only with signatures from that quorum over its
+canonical digest. Each version names the previous one's digest; the gateway seals
+each version it takes in its write log and takes only exactly the next one, at the
+start and whenever the file changes. An unsigned, wrongly signed, older or skipped
+policy stops the start (`refusing to start: ...`); a changed file that is not the
+next valid version is said once and not taken. The gateway configuration no longer
+names requesters or approvers.
+
+- **What is signed.** A request, approval or refusal is a WebAuthn assertion over
+  the digest of the sealed request: target, value as sealed, encoding, unit,
+  requester, issue and expiry times, command id, the gateway policy digest and the
+  approval policy digest. The gateway checks it with `ring`: client data
+  `webauthn.get` for the site's https origin over exactly that challenge, the site's
+  host name hash, user present and PIN verified, not a synced passkey, the
+  signature with the registered ES256 or Ed25519 key, and a counter that must rise
+  once it was ever non-zero (a key that always reports 0 is sealed as "no counter").
+  Every verified signature is sealed (`ApprovalTrust` records) before the review it
+  allows; a refused one is sealed as a refusal with its reason.
+- **Transports carry, never vouch.** A delivery and an inbox command carry the
+  signature (`intake-v2`); an approval without a verified one is refused. The MQTT
+  intake carries none, so a broker principal can only ask. Rules and command-line
+  tools are `unsigned_requesters` in the signed policy: they may ask, never approve.
+- **Two-person rule.** A class needing N approvers waits for N distinct people under
+  the policy in force; the requester never counts.
+- **Replay.** The command id is the nonce: a decided command answers a replayed
+  approval with its old receipt and nothing new; the same person twice is refused.
+  A standby verifies against its own sealed policy and its own requests, so a
+  signature for another box's request is refused there.
+- **At send.** With compare-before-write, an approved command still waiting is sent
+  only while its approval holds: same approval policy, every approver's key and role
+  still in it. Otherwise it is cancelled as `Rechecked(ApprovalWithdrawn)`.
+- **Kill switch from records.** The first start seals an engage. Engaging needs no
+  signature: the kill-switch file saying anything but `off` (missing or unreadable
+  too), or an `engage-kill` command, seals an engage. Clearing is an admin's signed
+  `clear-kill` naming the digest of the engage record in force (as many distinct
+  admins as `kill_clear_approvals`); a clear for an earlier engage clears nothing.
+  The file can no longer clear. Hardwired emergency stops are outside Kyubi and
+  never wait on it.
+- **Recovery.** A recovery policy version is signed by the Ed25519 key derived from
+  the site's recovery key (only its public half is in the policy); it enrols exactly
+  one admin key (which signs too), sets the quorum to 1 with a sealed reason, and is
+  taken at most once per `recovery.min_interval_ms`. It stays open until an admin
+  acknowledges it with their key.
+
+Not built yet: the front door's key registration, admin enrolment (trust on first
+use with the fingerprint shown) and approval ceremony in the browser, the site host
+name and local CA for its TLS, and the screens. Until they are, the screens' write
+requests and approvals are refused by the gateway (unsigned).
+
 ## Security and production limits
 
 This is explicitly a **loopback simulator profile**, not a plant-write release.
@@ -205,7 +261,8 @@ uncertainty resolution and hardware power-loss qualification remain separate
 work. Do not forward the simulator or demo broker to a plant network.
 
 MQTT actors come from topic paths constrained by the generated broker username
-ACLs; payload actor claims are forbidden. This assumes those ACLs are installed
+ACLs; payload actor claims are forbidden. A topic's actor is only a label: it can ask,
+never approve (approvals are signatures, above). This assumes those ACLs are installed
 and unchanged. Each requester can write only its own request topic; operator-b
 can write approvals; the reader can publish telemetry but no commands. The demo
 operator owns all local credentials; this demonstrates separate principals, not

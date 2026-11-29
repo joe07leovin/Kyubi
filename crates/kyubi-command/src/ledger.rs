@@ -8,6 +8,14 @@ use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, RecordRef};
 use kyubi_core::{ChannelId, TimestampMs};
 use std::collections::HashMap;
 
+/// Records another owner seals in the same Write log as the commands (an approval trust, say):
+/// the ledger hands each envelope it does not own to them first, so they replay in log order
+/// and are checked again as they are read back. Injected by the composition root.
+pub trait SideRecords: Send {
+    /// `None` when the envelope is not one of these records; else whether it holds (an error
+    /// stops the replay: the log is not to be believed).
+    fn take(&mut self, envelope: &Envelope) -> Option<Result<(), &'static str>>;
+}
 /// Bounded retained command identities; no automatic eviction or unsafe replay.
 #[derive(Debug, Clone, Copy)]
 pub struct LedgerLimits {
@@ -72,9 +80,14 @@ pub(crate) struct Ledger {
     pub(crate) entries: HashMap<CommandId, Entry>,
     pub(crate) active: HashMap<ChannelId, CommandId>,
     limits: LedgerLimits,
+    side: Option<Box<dyn SideRecords>>,
 }
 impl Ledger {
-    pub(crate) fn new(log: LogId, limits: LedgerLimits) -> Result<Self, CoordinatorError> {
+    pub(crate) fn new(
+        log: LogId,
+        limits: LedgerLimits,
+        side: Option<Box<dyn SideRecords>>,
+    ) -> Result<Self, CoordinatorError> {
         if log.kind != LogKind::Write {
             return Err(CoordinatorError::InvalidHistory(
                 "command coordinator requires a Write log",
@@ -86,6 +99,7 @@ impl Ledger {
             entries: HashMap::new(),
             active: HashMap::new(),
             limits,
+            side,
         })
     }
     pub(crate) fn admission(
@@ -106,6 +120,11 @@ impl Ledger {
     pub(crate) fn apply(&mut self, envelope: &Envelope) -> Result<(), CoordinatorError> {
         let next = crate::journal::next_head(&self.log, self.head, envelope)?;
         let unreadable = || CoordinatorError::InvalidHistory("unreadable command record");
+        if let Some(taken) = self.side.as_mut().and_then(|side| side.take(envelope)) {
+            taken.map_err(CoordinatorError::InvalidHistory)?;
+            self.head = Some(next);
+            return Ok(());
+        }
         if let Some(event) = envelope.open::<CommandExecutionRecord>() {
             self.execution(envelope, &event.map_err(|_| unreadable())?)?;
             self.head = Some(next);
