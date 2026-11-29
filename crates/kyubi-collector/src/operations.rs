@@ -746,12 +746,12 @@ mod tests {
         // A cause longer than the bound, with line breaks, is shortened: the snapshot stays
         // readable, so every other output's status still reaches the screens.
         let mut long = snapshot.clone();
-        long.faces[0].diagnostic = Some(format!(
+        long.sources[0].diagnostic = Some(format!(
             "contract broken:\n{}",
             "`area.name` is gone; ".repeat(60)
         ));
         let read = decode(&encode(&long)).unwrap();
-        let shown = read.faces[0].diagnostic.as_deref().unwrap();
+        let shown = read.sources[0].diagnostic.as_deref().unwrap();
         assert!(shown.len() <= STATUS_TEXT_BYTES, "{}", shown.len());
         assert!(shown.starts_with("contract broken: `area.name`"));
         assert!(shown.ends_with('…'));
