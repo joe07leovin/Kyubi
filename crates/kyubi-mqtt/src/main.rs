@@ -133,6 +133,35 @@ impl Backend for Native {
         self.package = Some(package);
         Ok(())
     }
+    // Every capability the manifest declares reaches the package: the map's lines, its target
+    // description and previews were declared but dropped here before 2026-11-29.
+    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
+        if let Some(package) = self.package.as_mut() {
+            package.lines(lines);
+        }
+    }
+    async fn describe(
+        &mut self,
+        only: Vec<String>,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        self.package
+            .as_mut()
+            .ok_or(Error::Protocol)?
+            .describe(only)
+            .await
+    }
+    async fn preview(
+        &mut self,
+        envelopes: Vec<Envelope>,
+        lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
+        self.package
+            .as_mut()
+            .ok_or(Error::Protocol)?
+            .preview(envelopes, lines, limit)
+            .await
+    }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         self.package
             .as_mut()
