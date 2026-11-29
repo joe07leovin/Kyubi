@@ -29,6 +29,23 @@ simulator profile, not a plant-write release". This is what a pilot write needs.
 5. **The production profile** (TLS, writer identity per box, no anonymous sessions) is the only
    profile allowed off loopback; the simulator profile refuses a non-loopback address.
 
+## State (2026-11-29 night)
+What already existed, read in the code: a write goes only to a target on the signed allowlist
+(each target exact, with range, step and rate limits); a fresh, good reading is required; a
+second person approves (never the requester); a kill switch; one command per target at a time;
+the write counts only when a read-back shows the value (else it stays awaiting read-back); the
+simulator profile is loopback only. So decision 1's "default not writable, Kyubi's tags signed"
+is the allowlist, and decision 4 is the read-back.
+
+Built tonight (main-work/write-ownership, in the queue): **compare before write** (decision 2).
+A write is sent only if the target still holds the value it was approved against; another
+writer in between cancels it with `ChangedSinceApproval` and the person decides again. Tested.
+
+Still to build: an **other-writer detector** (a reading of a Kyubi-owned target changing while
+Kyubi has no command in flight marks it contended and blocks writes until a person re-signs
+ownership); **fencing to the PLC** per protocol (decision 3); the **production profile** (TLS,
+per-box writer identity; decision 5).
+
 ## Tests
 - A write to a `scada`-owned or unowned tag is refused with its reason.
 - Another system changes the tag between approval and send: refused, returned to the person.
