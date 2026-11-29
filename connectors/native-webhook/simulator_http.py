@@ -14,5 +14,17 @@ async def request(reader, limit):
 
 
 async def reply(writer, status, body=b''):
-    writer.write(f'HTTP/1.1 {status} Fixture\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n'.encode()+body)
+    writer.write(f'HTTP/1.1 {status} Fixture\r\nContent-Length: {len(body)}\r\n\r\n'.encode()+body)
     await writer.drain()
+
+
+def keep_alive(one):
+    """One connection, many requests, until the client closes it (HTTP/1.1 persistent
+    connections, as a real server keeps them). A client's pooled connection is reused, so a test
+    run no longer leaves one closed connection per request waiting in the system: about 22,000
+    from one webhook conformance run, more than the ~16,000 local ports macOS has for new
+    connections, which made the next tests fail with "Can't assign requested address"."""
+    async def handle(reader, writer, *rest):
+        while not reader.at_eof():
+            await one(reader, writer, *rest)
+    return handle

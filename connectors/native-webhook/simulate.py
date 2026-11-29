@@ -47,4 +47,4 @@ async def handle(reader, writer, store, version, limit):
 
 
 if __name__ == '__main__':
-    asyncio.run(COMMON['serve'](handle, __file__))
+    asyncio.run(COMMON['serve'](HTTP['keep_alive'](handle), __file__))

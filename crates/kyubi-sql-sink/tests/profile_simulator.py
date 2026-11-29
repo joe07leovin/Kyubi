@@ -63,6 +63,6 @@ def main():
         # The base codec binds values with its own copy of the shared helpers; share the trace switch.
         codec['COMMON']['bind'].__globals__['TRACE']=COMMON['bind'].__globals__['TRACE']
         handle=codec['handle']
-    asyncio.run(COMMON['serve'](handle,folder/'fixture'))
+    asyncio.run(COMMON['serve'](HTTP['keep_alive'](handle),folder/'fixture'))
 
 if __name__=='__main__':main()
