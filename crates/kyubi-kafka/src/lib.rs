@@ -126,8 +126,6 @@ pub struct Producer {
     diagnostics: QuietContext,
     /// Bytes of a binary record "Will send" shows in hex (`connection.toml`).
     preview_bytes: usize,
-    /// The signed contract's lines, answered by "describe yourself".
-    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
 }
 impl Producer {
     /// Capture the same budgets emitted in the package manifest.
@@ -146,7 +144,6 @@ impl Producer {
             context_ready: false,
             diagnostics: QuietContext::default(),
             preview_bytes: 0,
-            lines: Vec::new(),
         }
     }
     fn config(
@@ -256,9 +253,6 @@ impl Backend for Producer {
     }
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         kyubi_sink_context::speaks()
-    }
-    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
-        self.lines = lines;
     }
     /// (a) The topic is there, with partitions, and this login may see it (a refusal comes
     /// back as the topic's own error). (b) Its records are this output's own: each mapped
