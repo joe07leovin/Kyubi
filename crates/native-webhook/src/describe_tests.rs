@@ -30,6 +30,39 @@ fn the_schema_must_be_on_the_endpoints_own_host_and_name_a_body_schema() {
     assert!(schema_address("https://receiver.example/o.json#a", &endpoint_url()).is_err());
 }
 
+fn limits(max_ref_depth: usize, max_nesting: usize, max_fields: usize) -> DescribeLimits {
+    DescribeLimits {
+        max_bytes: std::num::NonZeroUsize::new(1 << 20).unwrap(),
+        max_ref_depth,
+        max_nesting,
+        max_fields,
+    }
+}
+
+/// A schema whose ten properties each hold the schema itself grows tenfold per level: it is
+/// refused at the property cap, never walked to its end (10 + 100 + 1000 + 10000 at depth 4).
+#[test]
+fn a_self_referencing_schema_of_ten_properties_is_refused_at_the_property_cap() {
+    let properties: serde_json::Map<String, serde_json::Value> = (0..10)
+        .map(|i| {
+            (
+                format!("p{i}"),
+                serde_json::json!({"$ref": "#/components/schemas/Self"}),
+            )
+        })
+        .collect();
+    let document = serde_json::json!({"components": {"schemas": {
+        "Self": {"properties": properties}
+    }}});
+    let shipped = describe_limits().unwrap();
+    let said = body_properties(&document, "/components/schemas/Self", &shipped).unwrap_err();
+    assert!(said.to_string().contains("more than"), "{said}");
+    // Within the cap it is read, by level: 10 + 100 at nesting 1.
+    let read =
+        body_properties(&document, "/components/schemas/Self", &limits(16, 1, 2048)).unwrap();
+    assert_eq!(read.len(), 110);
+}
+
 #[test]
 fn references_are_followed_inside_the_document_only_and_never_without_end() {
     let document = serde_json::json!({
@@ -46,7 +79,12 @@ fn references_are_followed_inside_the_document_only_and_never_without_end() {
             "Remote": {"$ref": "https://elsewhere.example/s.json#/x"}
         }}
     });
-    let got = body_properties(&document, "/components/schemas/Reading", 4).unwrap();
+    let got = body_properties(
+        &document,
+        "/components/schemas/Reading",
+        &limits(4, 4, 2048),
+    )
+    .unwrap();
     assert_eq!(got["value"], "number");
     // Nested properties by their full path, through a reference.
     assert_eq!(got["readable"], "object");
@@ -55,16 +93,18 @@ fn references_are_followed_inside_the_document_only_and_never_without_end() {
     assert_eq!(got["context"], "object");
     // A type that holds itself (allowed in OpenAPI) is read only as deep as allowed, never
     // without end.
-    let tree = body_properties(&document, "/components/schemas/Tree", 2).unwrap();
+    let tree = body_properties(&document, "/components/schemas/Tree", &limits(4, 2, 2048)).unwrap();
     assert_eq!(
         tree.keys().map(String::as_str).collect::<Vec<_>>(),
         ["child", "child.child", "child.child.child"]
     );
-    let looped = body_properties(&document, "/components/schemas/Loop", 4).unwrap_err();
+    let looped =
+        body_properties(&document, "/components/schemas/Loop", &limits(4, 4, 2048)).unwrap_err();
     assert!(looped.to_string().contains("too deeply"), "{looped}");
-    let remote = body_properties(&document, "/components/schemas/Remote", 4).unwrap_err();
+    let remote =
+        body_properties(&document, "/components/schemas/Remote", &limits(4, 4, 2048)).unwrap_err();
     assert!(remote.to_string().contains("another document"), "{remote}");
-    assert!(body_properties(&document, "/nothing", 4).is_err());
+    assert!(body_properties(&document, "/nothing", &limits(4, 4, 2048)).is_err());
 }
 
 /// One HTTP exchange of the local receiver: the request's head.
@@ -185,4 +225,87 @@ async fn describe_reads_the_receivers_schema_keeps_it_by_etag_and_refuses_one_to
     huge.store(true, Ordering::SeqCst);
     let said = native.describe(vec!["readable".into()]).await.unwrap_err();
     assert!(said.to_string().contains("larger than"), "{said}");
+}
+
+/// A schema sent without a length and larger than the byte limit is cut off and refused while it
+/// is read; a "not modified" answer when nothing was kept is the receiver's fault, said, never
+/// taken for an empty schema.
+#[tokio::test]
+async fn an_unannounced_oversize_schema_and_a_not_modified_without_a_kept_one_are_refused() {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    use tokio::io::AsyncWriteExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // 0: chunked body over the limit; 1: 304 with no If-None-Match sent.
+    let mode = std::sync::Arc::new(AtomicU8::new(0));
+    let answer = mode.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mode = answer.load(Ordering::SeqCst);
+            tokio::spawn(async move {
+                let head = request_head(&mut socket).await;
+                if mode == 0 {
+                    socket
+                        .write_all(b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n")
+                        .await
+                        .unwrap();
+                    let chunk = vec![b' '; 64 * 1024];
+                    let limit = describe_limits().unwrap().max_bytes.get();
+                    for _ in 0..=(limit / chunk.len() + 1) {
+                        let frame = format!("{:x}\r\n", chunk.len());
+                        if socket.write_all(frame.as_bytes()).await.is_err()
+                            || socket.write_all(&chunk).await.is_err()
+                            || socket.write_all(b"\r\n").await.is_err()
+                        {
+                            return;
+                        }
+                    }
+                    let _ = socket.write_all(b"0\r\n\r\n").await;
+                } else {
+                    assert!(
+                        !head.to_ascii_lowercase().contains("if-none-match"),
+                        "{head}"
+                    );
+                    socket
+                        .write_all(b"HTTP/1.1 304 Not Modified\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                        .await
+                        .unwrap();
+                }
+            });
+        }
+    });
+    let base = format!("http://127.0.0.1:{port}");
+    let mut settings = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+    settings
+        .values
+        .insert("endpoint".into(), format!("{base}/in"));
+    settings.values.insert(
+        "schema".into(),
+        format!("{base}/openapi.json#/components/schemas/Reading"),
+    );
+    let mut credentials = CredentialValues::new();
+    credentials.insert(
+        "token".into(),
+        kyubi_credentials::SecretValue::new(
+            "secret-token".into(),
+            std::num::NonZeroUsize::new(64).unwrap(),
+        )
+        .unwrap(),
+    );
+    let mut native = Native::default();
+    native
+        .open(
+            kyubi_core::testing::sample_log(),
+            settings,
+            Vec::new(),
+            credentials,
+        )
+        .await
+        .unwrap();
+    let said = native.describe(Vec::new()).await.unwrap_err();
+    assert!(said.to_string().contains("larger than"), "{said}");
+    mode.store(1, Ordering::SeqCst);
+    let said = native.describe(Vec::new()).await.unwrap_err();
+    assert!(said.to_string().contains("304"), "{said}");
 }

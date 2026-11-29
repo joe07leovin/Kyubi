@@ -415,7 +415,10 @@ async fn describe_checks_the_topic_and_answers_its_fields_as_unchecked() {
     let answered: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
     assert!(!answered.contains(&"readable.measured_in"), "{answered:?}");
     assert_eq!(got.len(), carried.len(), "{got:?}");
-    assert!(got.iter().all(|f| f.source == kyubi_adapter_contract::adapter_sink::DescribedSource::SelfMade));
+    assert!(
+        got.iter()
+            .all(|f| f.source == kyubi_adapter_contract::adapter_sink::DescribedSource::SelfMade)
+    );
     // Not asked about the container: nothing to answer.
     assert!(backend.describe(Vec::new()).await.unwrap().is_empty());
     cluster

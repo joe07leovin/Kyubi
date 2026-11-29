@@ -8,3 +8,8 @@ max_bytes = 1048576
 # How many `$ref` steps inside the document are followed to the body's properties; a deeper or
 # looping chain is refused. A `$ref` to another document is refused, never fetched.
 max_ref_depth = 16
+# How many levels of nested properties are read (`readable.value` is one level down).
+max_nesting = 4
+# The most properties read in all, nested ones included: a schema holding itself many times
+# over (each level multiplying the last) is refused at this count, never walked without end.
+max_fields = 2048

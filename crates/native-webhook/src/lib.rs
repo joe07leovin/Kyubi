@@ -44,6 +44,8 @@ pub use kyubi_http_sink::{client, confirmed, endpoint};
 struct DescribeLimits {
     max_bytes: std::num::NonZeroUsize,
     max_ref_depth: usize,
+    max_nesting: usize,
+    max_fields: usize,
 }
 
 fn describe_limits() -> Result<DescribeLimits, Error> {
@@ -112,20 +114,22 @@ fn resolved<'a>(
 
 /// Every property of the body, nested ones by their full path (`readable.value`, as the edge
 /// schema names the field the body holds there), with its JSON type: read from an OpenAPI
-/// document at `pointer`. `$ref`s are followed inside the document only ([`resolved`]), and
-/// nesting is read at most `depth` levels deep. A property without a plain type is reported by
-/// what it is (`object`).
+/// document at `pointer`. `$ref`s are followed inside the document only, at most
+/// `max_ref_depth` steps each ([`resolved`]); nesting is read at most `max_nesting` levels
+/// deep; and at most `max_fields` properties are read in all, so a schema that holds itself many
+/// times over is refused, never walked without end. A property without a plain type is reported
+/// by what it is (`object`).
 fn body_properties(
     document: &serde_json::Value,
     pointer: &str,
-    depth: usize,
+    limits: &DescribeLimits,
 ) -> Result<std::collections::BTreeMap<String, String>, Error> {
     fn walk(
         document: &serde_json::Value,
         schema: &serde_json::Value,
         prefix: &str,
         level: usize,
-        depth: usize,
+        limits: &DescribeLimits,
         out: &mut std::collections::BTreeMap<String, String>,
     ) -> Result<(), Error> {
         let Some(properties) = schema
@@ -135,20 +139,26 @@ fn body_properties(
             return Ok(());
         };
         for (name, property) in properties {
-            let property = resolved(document, property, depth)?;
+            if out.len() >= limits.max_fields {
+                return Err(Error::Detail(format!(
+                    "the receiver's schema has more than {} properties",
+                    limits.max_fields
+                )));
+            }
+            let property = resolved(document, property, limits.max_ref_depth)?;
             let path = format!("{prefix}{name}");
             let kind = property
                 .get("type")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("object");
             out.insert(path.clone(), kind.to_owned());
-            if level < depth {
+            if level < limits.max_nesting {
                 walk(
                     document,
                     property,
                     &format!("{path}."),
                     level + 1,
-                    depth,
+                    limits,
                     out,
                 )?;
             }
@@ -158,14 +168,14 @@ fn body_properties(
     let body = document
         .pointer(pointer)
         .ok_or_else(|| Error::Detail(format!("the receiver's schema has nothing at #{pointer}")))?;
-    let body = resolved(document, body, depth)?;
+    let body = resolved(document, body, limits.max_ref_depth)?;
     if body.get("properties").is_none() {
         return Err(Error::Detail(
             "the receiver's body schema lists no properties".into(),
         ));
     }
     let mut out = std::collections::BTreeMap::new();
-    walk(document, body, "", 0, depth, &mut out)?;
+    walk(document, body, "", 0, limits, &mut out)?;
     Ok(out)
 }
 
@@ -353,7 +363,7 @@ impl Backend for Native {
             }
             let document: serde_json::Value = serde_json::from_slice(&body)
                 .map_err(|_| Error::Detail("the receiver's schema is not JSON".into()))?;
-            let properties = body_properties(&document, &pointer, limits.max_ref_depth)?;
+            let properties = body_properties(&document, &pointer, &limits)?;
             self.schema_cache = etag.map(|etag| (etag, properties.clone()));
             properties
         };
