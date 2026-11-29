@@ -232,12 +232,12 @@ function ModelsWaiting({ view, waiting }: { readonly view: string; readonly wait
 /** Machine kinds Kyubi proposes from evidence, each with why, which evidence decides it and what
  * it goes against; then machines nothing decides yet, with what would. */
 function KindsWaiting({ view, busy, onSet, onDecline }: {
-  const wordOf = useConceptLabels();
   readonly view: MachineKindProposalsView;
   readonly busy: boolean;
   readonly onSet: (proposal: KindProposalView, kind: string) => void;
   readonly onDecline: (proposal: KindProposalView) => void;
 }) {
+  const wordOf = useConceptLabels();
   return (
     <table className="decisions">
       <caption className="sr-only">{d.kindKind}</caption>
