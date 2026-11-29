@@ -1217,6 +1217,11 @@ impl Ports {
                     if let Err(e) = ports.declare_items(ENGINE, (ports.now)().get()) {
                         tracing::warn!("the documents' items were not brought in line: {e:?}");
                     }
+                    // A drawing confirmed before its pipes were approved with it has them
+                    // approved now, signed and dated by the person who confirmed it.
+                    if let Err(e) = ports.approve_confirmed_drawings() {
+                        tracing::warn!("the confirmed drawings' pipes were not approved: {e:?}");
+                    }
                 }
             })
             .context("cannot start the screens' mapping preparation")?;

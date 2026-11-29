@@ -4,7 +4,7 @@
     "language": "en",
     "wording": {
       "group": "equipment_class",
-      "label": "centrifugal-pump",
+      "label": "Centrifugal pump",
       "synonyms": [
         "centrifugal pump"
       ],
@@ -30,7 +30,7 @@
     "language": "en",
     "wording": {
       "group": "equipment_class",
-      "label": "centrifuge",
+      "label": "Centrifuge",
       "synonyms": [
         "cf",
         "centrifugal device",
@@ -64,7 +64,7 @@
     "language": "en",
     "wording": {
       "group": "equipment_class",
-      "label": "tank",
+      "label": "Tank",
       "synonyms": [
         "tk",
         "tnk"

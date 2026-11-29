@@ -113,4 +113,5 @@ Status: ASSIGNED = in a lane's brief; MINE = Claude is doing it; OPEN = nobody y
 | 25 | Tests | A rule test waits on wall-clock sleeps | Wait on the sealed acknowledgement | ASSIGNED (seed) |
 | 26 | Verification | Six crates placed by name only (broker, core, base, presentation, promotion, integration) | Read and place them | MINE |
 | 28 | Screens | The sentence box suggests site names by spelling only ("tank" never offers GAA3/MAA1) | Suggest by meaning: kind and place first, tag small | ASSIGNED (UX, after #22) |
+| 29 | Interop | Kyubi's publisher (MQTT 3.1.1, retained) and Kyubi's broker (MQTT 5 only) cannot talk; no test runs our parts together | docs/designs/interop.md: one table, interop tests, flow tests | MINE (broker), audit (flow tests) |
 | 27 | Operations | GitHub CI out of free minutes; the mini is the only runner | Owner decision: pay CI or a second runner | OWNER |

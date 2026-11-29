@@ -158,7 +158,13 @@ impl Ports {
     ) -> Result<(), api::Error> {
         self.documents
             .decide(version, confirmed, by, view, at_ms, &self.filing_targets())?;
-        self.declare_items(by, at_ms)
+        self.declare_items(by, at_ms)?;
+        if confirmed {
+            // The owner (2026-11-29): confirming a drawing approves what it draws, its pipes
+            // included; each is still the person's own sealed claim and can be removed alone.
+            self.approve_drawn_links(version, by, at_ms)?;
+        }
+        Ok(())
     }
 
     /// Bring the declared items in line with the confirmed documents. Without a model to
