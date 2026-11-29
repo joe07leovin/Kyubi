@@ -1211,6 +1211,106 @@ fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
+/// Whether `crate_dir`'s own tests run the shared check `check` (a function of the conformance
+/// kit): a test function cargo builds and runs (`#[test]` or `#[tokio::test]`, not
+/// `#[ignore]`d), in a file cargo compiles as a test (a test target under `tests/`, or a module a
+/// source file declares), awaits a call to it. Read from the parsed code, not its text: a
+/// comment, a string, a call left un-awaited or a test that never runs does not count.
+fn runs_shared_check(crate_dir: &std::path::Path, check: &str) -> bool {
+    use syn::visit::Visit;
+    struct Awaits<'a> {
+        check: &'a str,
+        found: bool,
+    }
+    impl<'ast> Visit<'ast> for Awaits<'_> {
+        fn visit_expr_await(&mut self, node: &'ast syn::ExprAwait) {
+            if let syn::Expr::Call(call) = &*node.base
+                && let syn::Expr::Path(path) = &*call.func
+                && path
+                    .path
+                    .segments
+                    .last()
+                    .is_some_and(|s| s.ident == self.check)
+            {
+                self.found = true;
+            }
+            syn::visit::visit_expr_await(self, node);
+        }
+    }
+    struct Tests<'a> {
+        check: &'a str,
+        found: bool,
+    }
+    impl<'ast> Visit<'ast> for Tests<'_> {
+        fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+            let named = |name: &str| {
+                node.attrs
+                    .iter()
+                    .any(|a| a.path().segments.last().is_some_and(|s| s.ident == name))
+            };
+            if named("test") && !named("ignore") {
+                let mut awaits = Awaits {
+                    check: self.check,
+                    found: false,
+                };
+                awaits.visit_block(&node.block);
+                self.found |= awaits.found;
+            }
+            syn::visit::visit_item_fn(self, node);
+        }
+    }
+    let parsed = |path: &std::path::Path| {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| syn::parse_file(&text).ok())
+    };
+    let mut sources = Vec::new();
+    if crate_dir.join("src").is_dir() {
+        rust_files(&crate_dir.join("src"), &mut sources);
+    }
+    // A source file is compiled only when a module item declares it.
+    let mut declared = BTreeSet::new();
+    for file in sources.iter().filter_map(|p| parsed(p)) {
+        struct Mods<'a>(&'a mut BTreeSet<String>);
+        impl<'ast> Visit<'ast> for Mods<'_> {
+            fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+                if node.content.is_none() {
+                    self.0.insert(node.ident.to_string());
+                }
+                syn::visit::visit_item_mod(self, node);
+            }
+        }
+        Mods(&mut declared).visit_file(&file);
+    }
+    let compiled = sources.into_iter().filter(|p| {
+        p.file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|stem| matches!(stem, "lib" | "main") || declared.contains(stem))
+    });
+    // Test targets: each file directly under tests/, and tests/<name>/main.rs.
+    let mut targets = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(crate_dir.join("tests")) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "rs") {
+                targets.push(path);
+            } else if path.join("main.rs").is_file() {
+                targets.push(path.join("main.rs"));
+            }
+        }
+    }
+    compiled.chain(targets).any(|path| {
+        parsed(&path).is_some_and(|file| {
+            let mut tests = Tests {
+                check,
+                found: false,
+            };
+            tests.visit_file(&file);
+            tests.found
+        })
+    })
+}
+
 /// Top-level modules of kyubi-core: `src/<name>.rs` files and `src/<name>/` folders.
 fn core_modules(meta: &Metadata) -> BTreeSet<String> {
     std::fs::read_dir(core_src(meta))
@@ -3485,17 +3585,10 @@ fn every_output_with_a_contract_describes_its_target() {
             // that does not take the contract's lines). A shared-SQL-runner package answers
             // from its database catalog, proven against a real server by its walks.
             if own {
-                let mut tests = Vec::new();
-                for dir in ["src", "tests"] {
-                    let path = root.join("crates").join(crate_name).join(dir);
-                    if path.is_dir() {
-                        rust_files(&path, &mut tests);
-                    }
-                }
-                let checked = tests.iter().any(|f| {
-                    std::fs::read_to_string(f)
-                        .is_ok_and(|t| t.contains("describe_claims_only_what_is_written("))
-                });
+                let checked = runs_shared_check(
+                    &root.join("crates").join(crate_name),
+                    "describe_claims_only_what_is_written",
+                );
                 if !checked {
                     unproven.push(format!(
                         "{} (crate {crate_name})",

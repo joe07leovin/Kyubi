@@ -284,7 +284,20 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
                 lines: lines.clone(),
             },
         ),
-        frame(3, Operation::Close {}),
+        // As the host asks before a batch: the containers the contract maps, with its lines.
+        frame(
+            3,
+            Operation::Describe {
+                only: lines
+                    .iter()
+                    .filter_map(|l| l.field.split_once('.').map(|(c, _)| c.to_owned()))
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect(),
+                lines: lines.clone(),
+            },
+        ),
+        frame(4, Operation::Close {}),
     ]
     .concat();
     let policy = kyubi_kafka::policy().unwrap();
@@ -303,6 +316,9 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
         "{:?}",
         replies[1].outcome
     );
+    let Outcome::Described { fields: described } = &replies[2].outcome else {
+        panic!("{:?}", replies[2].outcome)
+    };
     let landed = cluster.read("evidence", std::time::Duration::from_secs(10));
     assert_eq!(landed.len(), envelopes.len(), "one message per reading");
     for (m, envelope) in landed.iter().zip(&envelopes) {
@@ -329,6 +345,44 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
             format!("{}@{}", schema.id, schema.version)
         );
     }
+    // Describe and writer cannot drift: what `mapped::emitted` says the body shaped by the
+    // signed lines carries is what the encoded bodies hold, field for field (every emitted path
+    // is in a body; every body field the edge schema names is emitted), and the package's own
+    // describe answer is the signed lines whose field is one of them.
+    let held: std::collections::BTreeSet<String> = landed
+        .iter()
+        .flat_map(|m| agree::json(&serde_json::from_slice(&m.body).unwrap()).into_keys())
+        .collect();
+    let emitted: std::collections::BTreeSet<String> = kyubi_sql_sink::mapped::emitted(
+        &kyubi_sql_sink::mapped::apply(&readings_layout(&declaration), &lines).unwrap(),
+    )
+    .unwrap()
+    .into_iter()
+    .map(|(_, path)| path)
+    .collect();
+    assert!(
+        emitted.is_subset(&held),
+        "emitted names fields no body holds: {:?}",
+        emitted.difference(&held).collect::<Vec<_>>()
+    );
+    let named: std::collections::BTreeSet<String> = held
+        .iter()
+        .filter(|k| schema.field(k).is_some())
+        .cloned()
+        .collect();
+    assert!(
+        named.is_subset(&emitted),
+        "bodies hold mapped fields emitted does not name: {:?}",
+        named.difference(&emitted).collect::<Vec<_>>()
+    );
+    let answered: std::collections::BTreeSet<&str> =
+        described.iter().map(|f| f.name.as_str()).collect();
+    let expected: std::collections::BTreeSet<&str> = lines
+        .iter()
+        .map(|l| l.field.as_str())
+        .filter(|f| emitted.contains(*f))
+        .collect();
+    assert_eq!(answered, expected, "describe answers what the body holds");
     // The readings body carries no machine, kind or parent (the plant model goes out as context
     // documents) and no unit (a reading's record has none): known gaps, pinned here.
     assert_never(

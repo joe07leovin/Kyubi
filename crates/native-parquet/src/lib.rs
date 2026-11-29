@@ -280,7 +280,8 @@ impl Backend for Native {
     fn lines(&mut self, lines: Vec<MappedLine>) {
         self.1 = lines;
     }
-    /// (a) The folder or bucket is there and may be written. (b) Every mapped field of the
+    /// (a) The folder or bucket is there and may be written: a folder is proved by writing and
+    /// removing a probe file in it (`Destination::reachable`), a bucket by HEAD. (b) Every mapped field of the
     /// asked containers, and each outside any container: the files are this output's own, so
     /// each is answered as unchecked (a declared catalog schema is not read yet).
     async fn describe(&mut self, only: Vec<String>) -> Result<Vec<DescribedField>, Error> {

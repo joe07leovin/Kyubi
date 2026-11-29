@@ -39,7 +39,8 @@ architecture guard reads the cards and fails when one does not
 
 1. **Can it deliver.** The target is there and this login may use it: the SQL catalog answers;
    the InfluxDB bucket is listed for this token; the Parquet folder is made and takes and gives
-   up a probe file, or the bucket answers HEAD for these keys. A target that does not answer is retried like a
+   up a probe file (`.kyubi-probe-<process id>`, written and removed on every describe, so a
+   folder watcher sees it), or the bucket answers HEAD for these keys. A target that does not answer is retried like a
    failed delivery for `describe_patience_ms` (config/output-mapping.toml), then the output
    pauses with the reason (no person is needed for a blip; a silence is said).
 2. **The mapped fields, each with where its answer comes from** (`DescribedField.source`):
@@ -52,9 +53,12 @@ architecture guard reads the cards and fails when one does not
    A field outside any container (`time`, `point`) is answered too; the host asks only about
    containers but checks every line.
 3. **Only what the writer really writes.** A package that does not take the contract's lines
-   (no `mapped` capability: Kafka, Parquet, Sparkplug today) answers only the lines its writer
-   really honours (Kafka's readings layout, Parquet's setup lines, Sparkplug's metric fields);
-   a line naming another field is left unanswered, so the check says it is gone. Every package
+   (no `mapped` capability: Parquet, Sparkplug today) answers only the lines its writer really
+   honours (Parquet's setup lines, Sparkplug's metric fields, the quality under its renamed
+   property when an operator renamed it); a line naming another field is left unanswered, so
+   the check says it is gone. Kafka takes the lines (since hole 47) and answers from the body
+   they shape: `mapped::emitted` of its readings layout reshaped by them, the same paths the
+   encoded body holds (`crates/kyubi-bin/tests/output_agrees.rs` ties the two). Every package
    that answers describe itself runs `conformance::describe_claims_only_what_is_written` in its
    tests, and the architecture guard requires it.
 
@@ -78,7 +82,8 @@ Per output:
 - **Parquet folder and S3**: reachable and writable, then `self_made` for the columns its setup
   lines write.
 - **Kafka**: the topic exists with partitions and no error for this login; `self_made` for the
-  fields its readings body carries.
+  fields the body written from the signed lines carries; lines that cannot shape a body are
+  refused with the reason.
 
 Not built yet (hole 62 in docs/designs/architecture.md): Kafka's schema registry (with its own
 login, and its compatibility mode deciding drift), Kafka's `max.message.bytes` and write

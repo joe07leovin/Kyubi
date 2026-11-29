@@ -184,8 +184,10 @@ impl Destination {
     }
 
     /// Whether this archive can be written now, said in plain words when it cannot: a folder
-    /// archive is made (as a delivery makes it) and takes and gives up a probe file; a bucket
-    /// answers HEAD for these keys. No archive file is written.
+    /// archive is made (as a delivery makes it), and an empty probe file `.kyubi-probe-<process
+    /// id>` is written in it and removed again, so each describe leaves a brief file a folder
+    /// watcher sees come and go; a bucket answers HEAD for these keys. No archive file is
+    /// written.
     pub async fn reachable(&self) -> Result<()> {
         match self {
             Self::Folder(dir) => {

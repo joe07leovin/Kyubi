@@ -2536,7 +2536,7 @@ mod clock_tests {
 /// it really writes (`written`) is answered; a line naming a field it never writes is not
 /// answered by a package that does not take the contract's lines (no `mapped` capability), so
 /// a blanket "everything is mine" answer fails here; nothing is answered that was not asked,
-/// and no field twice.
+/// and no field twice. Leaves the backend holding `written` and the never-written line.
 ///
 /// # Panics
 /// When the package claims more, or other, than it writes.
@@ -2565,6 +2565,18 @@ pub async fn describe_claims_only_what_is_written(
         },
         layout_column: false,
     };
+    // The line it writes, alone: answered.
+    backend.lines(vec![written.clone()]);
+    let alone = backend
+        .describe(only.clone())
+        .await
+        .expect("an open package answers describe");
+    assert!(
+        alone.iter().any(|f| f.name == written.field),
+        "the line it writes is answered: {alone:?}"
+    );
+    // With a second line for the same part under a field it never writes. A package that takes
+    // the contract's lines may write the part there instead (a reshaped body holds a part once).
     backend.lines(vec![written.clone(), never.clone()]);
     let got = backend
         .describe(only)
@@ -2572,7 +2584,7 @@ pub async fn describe_claims_only_what_is_written(
         .expect("an open package answers describe");
     let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
     assert!(
-        names.contains(&written.field.as_str()),
+        takes_lines || names.contains(&written.field.as_str()),
         "the line it writes is answered: {names:?}"
     );
     if !takes_lines {

@@ -463,11 +463,13 @@ fn the_served_shape_is_the_edge_schema_the_body_is_written_in() {
 }
 
 /// "Describe yourself" (hole 49) against librdkafka's own mock cluster: the topic is there
-/// with partitions, so each mapped field is answered as this output's own (unchecked); a topic
-/// the cluster no longer has is said, naming it, not taken for an empty answer.
+/// with partitions, so each mapped field the body written from the contract's lines carries is
+/// answered as this output's own (unchecked), a renamed one under its new name; a part the body
+/// does not carry is unanswered; lines that cannot shape a body are refused with the reason; a
+/// topic the cluster no longer has is said, naming it, not taken for an empty answer.
 #[tokio::test]
-async fn describe_checks_the_topic_and_answers_its_fields_as_unchecked() {
-    use kyubi_adapter_contract::adapter_sink::MappedLine;
+async fn describe_checks_the_topic_and_answers_the_fields_its_lines_shape() {
+    use kyubi_adapter_contract::adapter_sink::{DescribedSource, MappedLine};
     let cluster = MockCluster::new(1).unwrap();
     cluster.create_topic("evidence", 1, 1).unwrap();
     let declaration = declaration().unwrap();
@@ -491,39 +493,27 @@ async fn describe_checks_the_topic_and_answers_its_fields_as_unchecked() {
         .open(sample_log(), settings, vec![], CredentialValues::new())
         .await
         .unwrap();
-    // The body it sends carries each part where its layout puts it; it does not take the
-    // contract's lines, so a map renaming one does not pass: the renamed line is unanswered.
-    let readings = backend.readings.as_ref().unwrap().as_ref().unwrap();
-    let carried: Vec<(String, String)> = kyubi_sql_sink::mapped::emitted(readings)
-        .unwrap()
-        .into_iter()
-        .filter(|(part, _)| part == "value" || part == "signal")
-        .collect();
-    assert!(!carried.is_empty());
-    backend.lines(
-        carried
-            .iter()
-            .map(|(part, field)| MappedLine {
-                part: part.clone(),
-                field: field.clone(),
-                layout_column: false,
-            })
-            .chain([MappedLine {
-                part: "unit".into(),
-                field: "readable.measured_in".into(),
-                layout_column: false,
-            }])
-            .collect(),
-    );
+    let line = |part: &str, field: &str| MappedLine {
+        part: part.into(),
+        field: field.into(),
+        layout_column: false,
+    };
+    // A renamed point is written, so answered under its new name; the readings layout has no
+    // unit column, so a unit line is written nowhere and left unanswered.
+    backend.lines(vec![
+        line("signal", "readable.tag"),
+        line("value", "readable.value"),
+        line("unit", "readable.measured_in"),
+    ]);
     let got = backend.describe(vec!["readable".into()]).await.unwrap();
     let answered: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
-    assert!(!answered.contains(&"readable.measured_in"), "{answered:?}");
-    assert_eq!(got.len(), carried.len(), "{got:?}");
-    assert!(
-        got.iter()
-            .all(|f| f.source == kyubi_adapter_contract::adapter_sink::DescribedSource::SelfMade)
-    );
-    let (part, field) = carried[0].clone();
+    assert_eq!(answered, ["readable.tag", "readable.value"], "{got:?}");
+    assert!(got.iter().all(|f| f.source == DescribedSource::SelfMade));
+    // And the body really holds them there.
+    let envelopes = sealed_chain(&sample_log(), 1);
+    let body: serde_json::Value =
+        serde_json::from_slice(&delivered(&backend, &envelopes).unwrap()[0].body).unwrap();
+    assert!(body["readable"].get("tag").is_some(), "{body}");
     kyubi_sink_process::conformance::describe_claims_only_what_is_written(
         &manifest(
             "kyubi-kafka".into(),
@@ -532,16 +522,19 @@ async fn describe_checks_the_topic_and_answers_its_fields_as_unchecked() {
         )
         .unwrap(),
         &mut backend,
-        MappedLine {
-            part,
-            field,
-            layout_column: false,
-        },
+        line("signal", "readable.tag"),
         vec!["readable".into()],
     )
     .await;
     // Not asked about the container: nothing to answer.
     assert!(backend.describe(Vec::new()).await.unwrap().is_empty());
+    backend.lines(vec![line("signal", "readable.not a column")]);
+    let refused = backend
+        .describe(vec!["readable".into()])
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("cannot shape"), "{refused}");
     cluster
         .topic_error(
             "evidence",

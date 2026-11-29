@@ -282,10 +282,10 @@ impl Backend for Producer {
         kyubi_sink_context::speaks()
     }
     /// (a) The topic is there, with partitions, and this login may see it (a refusal comes
-    /// back as the topic's own error). (b) Its records are this output's own: a mapped field is
-    /// answered (as unchecked) only where the body it really sends carries that part under that
-    /// name. It does not take the contract's lines, so a line naming another field is not
-    /// honoured, and is left unanswered: the check says it is gone.
+    /// back as the topic's own error). (b) Its records are this output's own: it writes from the
+    /// contract's lines, so a mapped field is answered (as unchecked) where the body the next
+    /// delivery writes, the readings layout reshaped by those lines, carries that part under
+    /// that path; lines that cannot shape a body are refused with the reason.
     async fn describe(
         &mut self,
         only: Vec<String>,
@@ -294,10 +294,11 @@ impl Backend for Producer {
             format!("topic {topic} does not exist, or this login cannot see it")
         })
         .await?;
-        // What a delivery writes: the host sends it no lines (it does not take them), so its
-        // readings layout as configured, not as the lines asked here would reshape it.
-        let emitted =
-            kyubi_sql_sink::mapped::emitted(self.reading_layout.as_ref().ok_or(Error::Protocol)?)?;
+        let readings = match self.readings.as_ref().ok_or(Error::Protocol)? {
+            Ok(readings) => readings,
+            Err(why) => return Err(Error::Detail(why.clone())),
+        };
+        let emitted = kyubi_sql_sink::mapped::emitted(readings)?;
         Ok(
             kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
                 .filter(|l| emitted.contains(&(l.part.clone(), l.field.clone())))
