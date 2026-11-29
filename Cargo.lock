@@ -2621,6 +2621,7 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-observation-contract",
  "kyubi-process",
  "serde",
  "serde_json",
@@ -2628,6 +2629,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "toml",
 ]
 
 [[package]]

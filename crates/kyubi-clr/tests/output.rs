@@ -200,15 +200,19 @@ fn a_profile_that_refuses_bytes_records_it_as_a_loss_and_a_form_mismatch_is_refu
 #[test]
 fn a_self_describing_sample_gives_its_own_value_like_every_other_output() {
     // Hole 58: the value is the sample's value, not the whole document.
-    let doc = Typed::Json(r#"{"value": 21.5, "unit": "°C", "quality": 1}"#.into());
-    let r = record(&doc);
-    if kyubi_adapter_contract::sample_reading::read(seal(&doc).1.as_bytes()).is_some() {
-        assert_eq!(r.value, Some(Typed::F64(21.5)));
-        assert_eq!(r.unit.as_deref(), Some("°C"));
-    } else {
-        // Not the sample shape: the JSON stays a JSON value.
-        assert_eq!(r.value, Some(doc));
-    }
+    let sample = Typed::Json(
+        r#"{"key": "tank/level", "value": 21.5, "unit": "°C", "time_ms": 900, "topic": "t"}"#
+            .into(),
+    );
+    assert!(kyubi_adapter_contract::sample_reading::read(seal(&sample).1.as_bytes()).is_some());
+    let r = record(&sample);
+    assert_eq!(r.value, Some(Typed::F64(21.5)));
+    assert_eq!(r.unit.as_deref(), Some("°C"));
+    // The source clock wins over the sample's own stamp when both exist.
+    assert_eq!(r.source_time_ms, Some(1000));
+    // Any other JSON stays a JSON value.
+    let other = Typed::Json(r#"{"not": "a sample"}"#.into());
+    assert_eq!(record(&other).value, Some(other));
 }
 
 #[test]
