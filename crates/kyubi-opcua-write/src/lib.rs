@@ -1,5 +1,9 @@
 //! Thin one-attempt OPC UA driver. Only this opt-in adapter may call Write.
-//! Demo mode is restricted to a loopback endpoint with explicit insecure consent.
+//! Two profiles (docs/designs/write-ownership.md, decision 5): the simulator profile, anonymous
+//! and unsecured, only on a literal loopback endpoint with explicit consent; and the production
+//! profile, the only one off loopback: a signed and encrypted session, the server
+//! certificate checked against the trust store, this box's own certificate, and a login that is
+//! not anonymous.
 #![allow(
     clippy::disallowed_types,
     reason = "opt-in write adapter owns its own session; never linked into the read process"
@@ -11,6 +15,7 @@ use kyubi_command_contract::write::{
     NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome,
 };
 use kyubi_core::{BoxFuture, SourceChannel};
+use kyubi_opcua_common::secure::{Identity, SecuredMode, WriteSecurity};
 use kyubi_opcua_common::{
     Namespaces, NodeAddress, native_sdk::SdkLimits, write_settings::WriteSettings,
 };
@@ -27,7 +32,22 @@ pub struct OpcUaWriteDriver {
     target: SourceChannel,
     pki: std::path::PathBuf,
     settings: WriteSettings,
+    profile: Profile,
 }
+/// How the session is opened.
+enum Profile {
+    /// Anonymous, mode None, loopback only.
+    Simulator,
+    /// Secured, with its login's resolved values for a user name login.
+    Production {
+        security: WriteSecurity,
+        login: Option<(String, String)>,
+    },
+}
+/// Production profile configuration failure.
+#[derive(Debug, thiserror::Error)]
+#[error("production write profile refused: {0}")]
+pub struct ProductionConfigError(String);
 /// Native driver configuration failure.
 #[derive(Debug, thiserror::Error)]
 #[error("write demo requires explicit consent, a canonical target and loopback opc.tcp endpoint")]
@@ -97,19 +117,106 @@ impl OpcUaWriteDriver {
             target,
             pki,
             settings,
+            profile: Profile::Simulator,
+        })
+    }
+    /// The production profile: a secured session to any `opc.tcp` host, with a login that is not
+    /// anonymous. `login` is the user name and password, resolved, for a user name login.
+    ///
+    /// # Errors
+    /// Invalid settings, an unusable endpoint or target, an anonymous login, or a user name login
+    /// without its values.
+    pub fn production(
+        endpoint: String,
+        target: SourceChannel,
+        settings: WriteSettings,
+        security: WriteSecurity,
+        login: Option<(String, String)>,
+    ) -> Result<Self, ProductionConfigError> {
+        let refuse = |why: &str| ProductionConfigError(why.to_owned());
+        settings.validate().map_err(ProductionConfigError)?;
+        if !endpoint.starts_with("opc.tcp://")
+            || kyubi_opcua_common::secure::endpoint_host(&endpoint).is_empty()
+        {
+            return Err(refuse("the endpoint must be opc.tcp://host:port"));
+        }
+        let address = target
+            .address
+            .as_str()
+            .parse::<NodeAddress>()
+            .map_err(|_| refuse("the target is not a canonical node address"))?;
+        if target.adapter != "opcua" || address.to_string() != target.address.as_str() {
+            return Err(refuse("the target is not a canonical OPC UA node"));
+        }
+        match (&security.identity, &login) {
+            (Identity::Anonymous, _) => return Err(refuse("an anonymous login")),
+            (Identity::UserName { .. }, None) => {
+                return Err(refuse("the user name login's values were not delivered"));
+            }
+            (Identity::X509 { .. }, Some(_)) => {
+                return Err(refuse("a certificate login takes no user name"));
+            }
+            _ => {}
+        }
+        Ok(Self {
+            endpoint,
+            target,
+            pki: security.pki_dir.clone(),
+            settings,
+            profile: Profile::Production { security, login },
         })
     }
     async fn once(&mut self, command: &NativeWrite) -> WriteOutcome {
         if command.target() != &self.target {
             return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
         }
+        let secured = match &self.profile {
+            Profile::Simulator => None,
+            Profile::Production { security, login } => {
+                // This box's own key pair must be there and valid: no session opens without it.
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+                if let Err(error) =
+                    kyubi_opcua_common::secure::valid_own_certificate(&security.pki_dir, now)
+                {
+                    eprintln!("write not sent: {error}");
+                    return WriteOutcome::NotSent(NotSentReason::NotConnected);
+                }
+                // `trusted/` and `rejected/`: without them every server certificate fails with
+                // an unexpected error, not a rejection.
+                if let Err(error) =
+                    opcua::crypto::CertificateStore::new(&security.pki_dir).ensure_pki_path()
+                {
+                    eprintln!("write not sent: certificate store: {error}");
+                    return WriteOutcome::NotSent(NotSentReason::NotConnected);
+                }
+                let token = match kyubi_opcua_common::secure::identity_token(
+                    &security.identity,
+                    login.as_ref().map(|(u, p)| (u.as_str(), p.as_str())),
+                ) {
+                    Ok(token) => token,
+                    Err(error) => {
+                        eprintln!("write not sent: {error}");
+                        return WriteOutcome::NotSent(NotSentReason::NotConnected);
+                    }
+                };
+                Some((security, token))
+            }
+        };
         let builder = ClientBuilder::new()
-            .application_name("Kyubi isolated write demo")
-            .application_uri("urn:kyubi:write-demo")
+            .application_name("Kyubi write")
+            .application_uri(if secured.is_some() {
+                "urn:kyubi:write"
+            } else {
+                "urn:kyubi:write-demo"
+            })
             .product_uri("urn:kyubi")
             .pki_dir(self.pki.clone())
             .create_sample_keypair(false)
-            .verify_server_certs(false)
+            // A secured session checks the server certificate; an unknown one is stored in
+            // rejected/ for a person, never trusted here.
+            .verify_server_certs(secured.is_some())
             .trust_server_certs(false)
             .session_retry_limit(0);
         let client = match self.settings.sdk.apply(builder).client() {
@@ -123,13 +230,45 @@ impl OpcUaWriteDriver {
             Ok(e) => e,
             Err(_) => return WriteOutcome::NotSent(NotSentReason::NotConnected),
         };
-        let Some(mut endpoint) = endpoints
-            .into_iter()
-            .find(|e| e.security_mode == MessageSecurityMode::None)
-        else {
-            return WriteOutcome::NotSent(NotSentReason::NotConnected);
+        let (endpoint, token) = match secured {
+            None => {
+                let Some(mut endpoint) = endpoints
+                    .into_iter()
+                    .find(|e| e.security_mode == MessageSecurityMode::None)
+                else {
+                    return WriteOutcome::NotSent(NotSentReason::NotConnected);
+                };
+                endpoint.endpoint_url = self.endpoint.clone().into();
+                (endpoint, IdentityToken::Anonymous)
+            }
+            Some((security, token)) => {
+                let mode = match security.mode {
+                    SecuredMode::SignAndEncrypt => MessageSecurityMode::SignAndEncrypt,
+                };
+                let chosen = kyubi_opcua_common::secure::select_endpoint(
+                    &endpoints,
+                    &self.endpoint,
+                    mode,
+                    Some(security.policy),
+                    &security.identity,
+                )
+                .and_then(|endpoint| {
+                    kyubi_opcua_common::secure::verify_server_certificate(
+                        &security.pki_dir,
+                        &endpoint,
+                        kyubi_opcua_common::secure::endpoint_host(&self.endpoint),
+                    )
+                    .map(|()| endpoint)
+                });
+                match chosen {
+                    Ok(endpoint) => (endpoint, token),
+                    Err(error) => {
+                        eprintln!("write not sent: {error}");
+                        return WriteOutcome::NotSent(NotSentReason::NotConnected);
+                    }
+                }
+            }
         };
-        endpoint.endpoint_url = self.endpoint.clone().into();
         let builder = match client
             .session_builder()
             .connect_to_endpoint_directly(endpoint)
@@ -138,7 +277,7 @@ impl OpcUaWriteDriver {
             Err(_) => return WriteOutcome::NotSent(NotSentReason::NotConnected),
         };
         let (session, events) = match builder
-            .user_identity_token(IdentityToken::Anonymous)
+            .user_identity_token(token)
             .build(client.certificate_store().clone())
         {
             Ok(x) => x,
@@ -313,6 +452,101 @@ mod tests {
                 false
             )
             .is_err()
+        );
+    }
+    fn secured(identity: &str) -> WriteSecurity {
+        WriteSecurity::from_document(&format!(
+            "[opcua_write_security]\nmode = 'sign_and_encrypt'\npki_dir = '{}'\n{identity}",
+            std::env::temp_dir()
+                .join("kyubi-write-pki")
+                .display()
+                .to_string()
+                .replace('\\', "/")
+        ))
+        .unwrap()
+    }
+    #[test]
+    fn production_profile_reaches_any_host_only_secured_and_signed_in() {
+        let user = "username = 'env:W_USER'\npassword = 'env:W_PASSWORD'\n";
+        let login = Some(("writer".to_owned(), "secret".to_owned()));
+        // A plant address: refused by the simulator profile, taken by the production profile.
+        let plant = "opc.tcp://10.0.0.1:4840";
+        assert!(OpcUaWriteDriver::demo(plant.into(), f::target(), "pki".into(), true).is_err());
+        let driver = OpcUaWriteDriver::production(
+            plant.into(),
+            f::target(),
+            WriteSettings::default(),
+            secured(user),
+            login.clone(),
+        )
+        .unwrap();
+        assert!(matches!(driver.profile, Profile::Production { .. }));
+        // A user name login without its values, a certificate login with one, a bad endpoint
+        // or target: refused.
+        for (endpoint, target, security, login) in [
+            (plant, f::target(), secured(user), None),
+            (
+                plant,
+                f::target(),
+                secured("user_cert = '/c'\nuser_key = '/k'\n"),
+                login.clone(),
+            ),
+            (
+                "http://10.0.0.1:4840",
+                f::target(),
+                secured(user),
+                login.clone(),
+            ),
+            (
+                plant,
+                kyubi_command_contract::testing::target(),
+                secured(user),
+                login.clone(),
+            ),
+        ] {
+            assert!(
+                OpcUaWriteDriver::production(
+                    endpoint.into(),
+                    target,
+                    WriteSettings::default(),
+                    security,
+                    login
+                )
+                .is_err()
+            );
+        }
+        // Anonymous never reaches the production profile.
+        let mut anonymous = secured(user);
+        anonymous.identity = Identity::Anonymous;
+        assert!(
+            OpcUaWriteDriver::production(
+                plant.into(),
+                f::target(),
+                WriteSettings::default(),
+                anonymous,
+                None
+            )
+            .is_err()
+        );
+    }
+    #[tokio::test]
+    async fn production_profile_without_its_own_certificate_sends_nothing() {
+        let pki = tempfile::tempdir().unwrap();
+        let mut security = secured("user_cert = '/c'\nuser_key = '/k'\n");
+        security.pki_dir = pki.path().to_owned();
+        let mut driver = OpcUaWriteDriver::production(
+            "opc.tcp://127.0.0.1:9".into(),
+            f::target(),
+            WriteSettings::default(),
+            security,
+            None,
+        )
+        .unwrap();
+        let request = f::request("no-cert");
+        let write = NativeWrite::from_request(&request, WriteTimeout::from_millis(500).unwrap());
+        assert_eq!(
+            driver.write(&write).await,
+            WriteOutcome::NotSent(NotSentReason::NotConnected)
         );
     }
     #[tokio::test(start_paused = true)]
