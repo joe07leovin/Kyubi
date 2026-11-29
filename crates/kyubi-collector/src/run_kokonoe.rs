@@ -208,8 +208,16 @@ impl Pinned {
         };
         for (id, why) in held {
             eprintln!("{id}: held, not started: {why}");
-            // The shipped waits: the site's own file may be what holds this output.
-            let host = kyubi_config::installed_sinks::destination_host(None, &id)
+            // The site's waits for this output; the shipped ones when the site's file is what
+            // holds it.
+            let site = site_settings(
+                &prepared.root,
+                kyubi_config::installed_sinks::DESTINATION_HOST_FILE,
+            )
+            .ok()
+            .flatten();
+            let host = kyubi_config::installed_sinks::destination_host(site.as_deref(), &id)
+                .or_else(|_| kyubi_config::installed_sinks::destination_host(None, &id))
                 .context("shipped destination-host settings are invalid")?;
             let observer = self.metrics.as_ref().map(|metrics| metrics.face(&id));
             let pinned = self.clone();
