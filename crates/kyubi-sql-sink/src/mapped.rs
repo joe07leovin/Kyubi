@@ -74,6 +74,31 @@ pub fn emitted(layout: &Layout) -> Result<std::collections::BTreeSet<(String, St
     Ok(out)
 }
 
+/// [`emitted`] for line protocol: each central part `layout` really writes, with the line field
+/// that names where a point holds it (`tag.<key>` for a tag, `field.<key>` for a field, the key
+/// the line protocol writes: [`Layout::influx_lines`]).
+///
+/// # Errors
+/// The central fields do not read.
+pub fn influx_emitted(
+    layout: &Layout,
+) -> Result<std::collections::BTreeSet<(String, String)>, Error> {
+    let parts = parts()?;
+    let mut out = std::collections::BTreeSet::new();
+    for (part, fields) in &parts {
+        for c in layout.column.iter().filter(|c| fields.contains(&c.field)) {
+            out.insert((part.clone(), influx_path(c)));
+        }
+    }
+    Ok(out)
+}
+
+/// The line field naming where line protocol holds column `c`: `tag.<key>` or `field.<key>`.
+fn influx_path(c: &crate::layout::Column) -> String {
+    let container = if c.tag { "tag" } else { "field" };
+    format!("{container}.{}", c.influx_name.as_ref().unwrap_or(&c.name))
+}
+
 /// Where one mapped line lands in line protocol: a tag or a field, under which key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InfluxKey {
@@ -88,7 +113,10 @@ pub struct InfluxKey {
 }
 
 /// Where each of `lines` lands when `layout` is written under them ([`apply`]): the same
-/// columns the delivery writes, so a describe answers for exactly what is sent.
+/// columns the delivery writes, so a describe answers for exactly what is sent. A line is
+/// answered only where the written body holds its part under that line's own field (the
+/// pairs [`influx_emitted`] names): of two lines for one part, the one the reshape overwrote
+/// is not.
 ///
 /// # Errors
 /// As [`apply`], or the central fields do not read.
@@ -100,13 +128,15 @@ pub fn influx_keys(layout: &Layout, lines: &[MappedLine]) -> Result<Vec<InfluxKe
         let Some(fields) = parts.get(&line.part) else {
             continue;
         };
-        // The column every reading writes this part to; a part written only for some points
-        // (a point's own projection) is answered by that column, rather than left as gone.
+        // The column every reading writes this part to, under this line's own field; a part
+        // written only for some points (a point's own projection) is answered by that column,
+        // rather than left as gone.
         let carrying = |general: bool| {
-            applied
-                .column
-                .iter()
-                .find(|c| c.point.is_none() == general && fields.contains(&c.field))
+            applied.column.iter().find(|c| {
+                c.point.is_none() == general
+                    && fields.contains(&c.field)
+                    && influx_path(c) == line.field
+            })
         };
         if let Some(c) = carrying(true).or_else(|| carrying(false)) {
             out.push(InfluxKey {

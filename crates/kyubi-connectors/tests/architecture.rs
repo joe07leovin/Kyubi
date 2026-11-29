@@ -1311,6 +1311,101 @@ fn runs_shared_check(crate_dir: &std::path::Path, check: &str) -> bool {
     })
 }
 
+/// The guard above says no to everything that is not a run of the check: fixture crates where
+/// the call sits only in a comment, only in a string, is made but not awaited, is awaited in an
+/// `#[ignore]`d test or in a plain function, or in a source file no module declares, are all
+/// rejected; the same call awaited in a test that runs is accepted, so the guard can say yes.
+#[test]
+fn the_shared_check_guard_rejects_what_does_not_run_the_check() {
+    const CHECK: &str = "describe_claims_only_what_is_written";
+    let call = format!("kyubi_sink_process::conformance::{CHECK}(&m, &mut b, line, only)");
+    // (name, file under the fixture crate, its text, accepted)
+    let cases = [
+        (
+            "comment",
+            "tests/describe.rs",
+            format!("#[tokio::test]\nasync fn t() {{\n    // {call}.await;\n}}\n"),
+            false,
+        ),
+        (
+            "doc comment",
+            "tests/describe.rs",
+            format!("/// {call}.await;\n#[tokio::test]\nasync fn t() {{}}\n"),
+            false,
+        ),
+        (
+            "string",
+            "tests/describe.rs",
+            format!(
+                "#[tokio::test]\nasync fn t() {{\n    let _ = {:?};\n}}\n",
+                format!("{call}.await")
+            ),
+            false,
+        ),
+        (
+            "not awaited",
+            "tests/describe.rs",
+            format!("#[tokio::test]\nasync fn t() {{\n    let _ = {call};\n}}\n"),
+            false,
+        ),
+        (
+            "ignored test",
+            "tests/describe.rs",
+            format!("#[tokio::test]\n#[ignore]\nasync fn t() {{\n    {call}.await;\n}}\n"),
+            false,
+        ),
+        (
+            "not a test",
+            "tests/describe.rs",
+            format!("async fn helper() {{\n    {call}.await;\n}}\n"),
+            false,
+        ),
+        (
+            "undeclared module",
+            "src/describe_tests.rs",
+            format!("#[tokio::test]\nasync fn t() {{\n    {call}.await;\n}}\n"),
+            false,
+        ),
+        (
+            "awaited in a test target",
+            "tests/describe.rs",
+            format!("#[tokio::test]\nasync fn t() {{\n    {call}.await;\n}}\n"),
+            true,
+        ),
+        (
+            "awaited in a declared test module",
+            "src/describe_tests.rs",
+            format!("#[test]\nfn t() {{\n    block_on(async {{ {call}.await }});\n}}\n"),
+            true,
+        ),
+    ];
+    let base = std::env::temp_dir().join(format!("kyubi-shared-check-guard-{}", std::process::id()));
+    for (n, (name, file, text, accepted)) in cases.iter().enumerate() {
+        let dir = base.join(n.to_string());
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("tests")).unwrap();
+        // The library declares its test module only in the case that says it is declared.
+        let lib = if name.contains("declared test module") {
+            "#[cfg(test)]\nmod describe_tests;\n"
+        } else {
+            "pub fn nothing() {}\n"
+        };
+        std::fs::write(dir.join("src/lib.rs"), lib).unwrap();
+        std::fs::write(dir.join(file), text).unwrap();
+        assert!(
+            syn::parse_file(text).is_ok(),
+            "fixture {name} is valid Rust, so only the guard's rule decides"
+        );
+        assert_eq!(
+            runs_shared_check(&dir, CHECK),
+            *accepted,
+            "fixture `{name}`:\n{text}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// Top-level modules of kyubi-core: `src/<name>.rs` files and `src/<name>/` folders.
 fn core_modules(meta: &Metadata) -> BTreeSet<String> {
     std::fs::read_dir(core_src(meta))
@@ -3581,8 +3676,9 @@ fn every_output_with_a_contract_describes_its_target() {
             }
             // Declaring is not doing: a package whose own code answers describe runs the
             // shared behaviour check in its tests (conformance::describe_claims_only_what_is_
-            // written: the written line answered, a never-written one not claimed by a package
-            // that does not take the contract's lines). A shared-SQL-runner package answers
+            // written: the written line answered; of two lines for one part, only the field the
+            // body really holds: the last line's for a package that takes the contract's lines,
+            // the written one for a package that does not). A shared-SQL-runner package answers
             // from its database catalog, proven against a real server by its walks.
             if own {
                 let checked = runs_shared_check(

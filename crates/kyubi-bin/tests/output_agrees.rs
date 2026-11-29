@@ -181,8 +181,88 @@ fn assert_never(output: &str, schema: &EdgeSchema, expected: &[&str]) {
     );
 }
 
-#[test]
-fn the_webhook_posts_the_body_its_edge_schema_describes() {
+/// Describe and writer cannot drift, both ways: what the shared renderer says the body shaped
+/// by the signed lines carries (`emitted`, pairs of part and field) is what the encoded bodies
+/// hold (`held`: every emitted field is in a body; every body field the edge schema names in a
+/// container is emitted), and the package's own describe answer (`answered`) is exactly the
+/// signed lines the body holds (a line whose pair is emitted, or a field outside any container
+/// the body holds), nothing more and nothing less.
+fn assert_tied(
+    output: &str,
+    schema: &EdgeSchema,
+    lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    emitted: &std::collections::BTreeSet<(String, String)>,
+    held: &std::collections::BTreeSet<String>,
+    answered: &[kyubi_adapter_contract::adapter_sink::DescribedField],
+) {
+    use std::collections::BTreeSet;
+    let paths: BTreeSet<&str> = emitted.iter().map(|(_, path)| path.as_str()).collect();
+    let held: BTreeSet<&str> = held.iter().map(String::as_str).collect();
+    assert!(
+        paths.is_subset(&held),
+        "{output}: emitted names fields no body holds: {:?}",
+        paths.difference(&held).collect::<Vec<_>>()
+    );
+    let named: BTreeSet<&str> = held
+        .iter()
+        .copied()
+        .filter(|k| k.contains('.') && schema.field(k).is_some())
+        .collect();
+    assert!(
+        named.is_subset(&paths),
+        "{output}: bodies hold mapped fields emitted does not name: {:?}",
+        named.difference(&paths).collect::<Vec<_>>()
+    );
+    let answered: Vec<&str> = answered.iter().map(|f| f.name.as_str()).collect();
+    let unique: BTreeSet<&str> = answered.iter().copied().collect();
+    assert_eq!(unique.len(), answered.len(), "{output}: a field answered twice");
+    let expected: BTreeSet<&str> = lines
+        .iter()
+        .filter(|l| {
+            if l.field.contains('.') {
+                emitted.contains(&(l.part.clone(), l.field.clone()))
+            } else {
+                held.contains(l.field.as_str())
+            }
+        })
+        .map(|l| l.field.as_str())
+        .collect();
+    assert!(
+        !expected.is_empty(),
+        "{output}: the signed lines shape a body holding nothing"
+    );
+    assert_eq!(
+        unique, expected,
+        "{output}: describe answers exactly what the body holds"
+    );
+}
+
+/// The containers the host asks about for `lines`, as it asks before a batch.
+fn containers(lines: &[kyubi_adapter_contract::adapter_sink::MappedLine]) -> Vec<String> {
+    lines
+        .iter()
+        .filter_map(|l| l.field.split_once('.').map(|(c, _)| c.to_owned()))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// A delivery token, as the host resolves one.
+fn token() -> kyubi_credentials::CredentialValues {
+    let mut credentials = kyubi_credentials::CredentialValues::new();
+    credentials.insert(
+        "token".into(),
+        kyubi_credentials::SecretValue::new(
+            "secret-token".into(),
+            std::num::NonZeroUsize::new(64).unwrap(),
+        )
+        .unwrap(),
+    );
+    credentials
+}
+
+#[tokio::test]
+async fn the_webhook_posts_the_body_its_edge_schema_describes() {
     let (schema, lines) = signed("native-webhook");
     let layout = kyubi_sql_sink::mapped::apply(
         &readings_layout(&native_webhook::DOCUMENTS.declaration().unwrap()),
@@ -190,10 +270,40 @@ fn the_webhook_posts_the_body_its_edge_schema_describes() {
     )
     .unwrap();
     let log = kyubi_core::testing::sample_log();
+    let mut held = std::collections::BTreeSet::new();
     for envelope in readings() {
         let body = native_webhook::body(&layout, &log, Some("Site"), &envelope).unwrap();
-        assert_agrees("webhook", &schema, &agree::json(&body));
+        let found = agree::json(&body);
+        held.extend(found.keys().cloned());
+        assert_agrees("webhook", &schema, &found);
     }
+    // The package's own describe, with no receiver schema named (its body is its own), asked
+    // as the host asks before a batch.
+    use kyubi_sink_process::server::Backend;
+    let mut settings = native_webhook::DOCUMENTS
+        .declaration()
+        .unwrap()
+        .initial_draft()
+        .unwrap();
+    settings
+        .values
+        .insert("endpoint".into(), "http://127.0.0.1:9/in".into());
+    settings.values.remove("schema");
+    let mut native = native_webhook::Native::default();
+    native
+        .open(log.clone(), settings, Vec::new(), token())
+        .await
+        .unwrap();
+    native.lines(lines.clone());
+    let answered = native.describe(containers(&lines)).await.unwrap();
+    assert_tied(
+        "webhook",
+        &schema,
+        &lines,
+        &kyubi_sql_sink::mapped::emitted(&layout).unwrap(),
+        &held,
+        &answered,
+    );
     // The readings body carries no machine, kind or parent (the plant model goes out as context
     // documents) and no unit (a reading's record has none): known gaps, pinned here.
     assert_never(
@@ -286,12 +396,7 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
         frame(
             3,
             Operation::Describe {
-                only: lines
-                    .iter()
-                    .filter_map(|l| l.field.split_once('.').map(|(c, _)| c.to_owned()))
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .into_iter()
-                    .collect(),
+                only: containers(&lines),
                 lines: lines.clone(),
             },
         ),
@@ -342,44 +447,21 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
             format!("{}@{}", schema.id, schema.version)
         );
     }
-    // Describe and writer cannot drift: what `mapped::emitted` says the body shaped by the
-    // signed lines carries is what the encoded bodies hold, field for field (every emitted path
-    // is in a body; every body field the edge schema names is emitted), and the package's own
-    // describe answer is the signed lines whose field is one of them.
     let held: std::collections::BTreeSet<String> = landed
         .iter()
         .flat_map(|m| agree::json(&serde_json::from_slice(&m.body).unwrap()).into_keys())
         .collect();
-    let emitted: std::collections::BTreeSet<String> = kyubi_sql_sink::mapped::emitted(
-        &kyubi_sql_sink::mapped::apply(&readings_layout(&declaration), &lines).unwrap(),
-    )
-    .unwrap()
-    .into_iter()
-    .map(|(_, path)| path)
-    .collect();
-    assert!(
-        emitted.is_subset(&held),
-        "emitted names fields no body holds: {:?}",
-        emitted.difference(&held).collect::<Vec<_>>()
+    assert_tied(
+        "kafka",
+        &schema,
+        &lines,
+        &kyubi_sql_sink::mapped::emitted(
+            &kyubi_sql_sink::mapped::apply(&readings_layout(&declaration), &lines).unwrap(),
+        )
+        .unwrap(),
+        &held,
+        described,
     );
-    let named: std::collections::BTreeSet<String> = held
-        .iter()
-        .filter(|k| schema.field(k).is_some())
-        .cloned()
-        .collect();
-    assert!(
-        named.is_subset(&emitted),
-        "bodies hold mapped fields emitted does not name: {:?}",
-        named.difference(&emitted).collect::<Vec<_>>()
-    );
-    let answered: std::collections::BTreeSet<&str> =
-        described.iter().map(|f| f.name.as_str()).collect();
-    let expected: std::collections::BTreeSet<&str> = lines
-        .iter()
-        .map(|l| l.field.as_str())
-        .filter(|f| emitted.contains(*f))
-        .collect();
-    assert_eq!(answered, expected, "describe answers what the body holds");
     // The readings body carries no machine, kind or parent (the plant model goes out as context
     // documents) and no unit (a reading's record has none): known gaps, pinned here.
     assert_never(
@@ -394,8 +476,8 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
     );
 }
 
-#[test]
-fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
+#[tokio::test]
+async fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
     let (schema, lines) = signed("native-influxdb");
     let layout = kyubi_sql_sink::mapped::apply(
         &readings_layout(&native_influxdb::DOCUMENTS.declaration().unwrap()),
@@ -403,18 +485,104 @@ fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
     )
     .unwrap();
     let log = kyubi_core::testing::sample_log();
+    let mut held = std::collections::BTreeSet::new();
+    let readings_measurement = format!("{},", layout.influx.measurement);
     for envelope in readings() {
         let row = kyubi_sql_sink::Row::from_envelope(&log, &envelope)
             .unwrap()
             .named(Some("Site"));
         let body = layout.influx_lines(&row).unwrap();
         for line in body.lines().filter(|l| !l.trim().is_empty()) {
-            assert_agrees("influxdb", &schema, &line_protocol(line));
+            let found = line_protocol(line);
+            // The readings' own measurement is the body the lines shape; the evidence line
+            // beside it carries the sealed record.
+            if line.starts_with(&readings_measurement) {
+                held.extend(found.keys().cloned());
+            }
+            assert_agrees("influxdb", &schema, &found);
         }
     }
+    // The package's own describe against a bucket stand-in (the bucket is there and holds no
+    // key yet): which keys it answers depends only on what the body holds.
+    use kyubi_sink_process::server::Backend;
+    let mut settings = native_influxdb::DOCUMENTS
+        .declaration()
+        .unwrap()
+        .initial_draft()
+        .unwrap();
+    settings
+        .values
+        .insert("endpoint".into(), format!("http://{}/", empty_bucket().await));
+    let mut native = native_influxdb::Native::default();
+    native
+        .open(log.clone(), settings, Vec::new(), token())
+        .await
+        .unwrap();
+    native.lines(lines.clone());
+    let answered = native.describe(containers(&lines)).await.unwrap();
+    assert_tied(
+        "influxdb",
+        &schema,
+        &lines,
+        &kyubi_sql_sink::mapped::influx_emitted(&layout).unwrap(),
+        &held,
+        &answered,
+    );
     // The machine and its kind are tags only under the layout that writes the plant model
     // (`layout = context`); the shipped default writes readings and evidence.
     assert_never("influxdb", &schema, &["tag.machine", "tag.kind"]);
+}
+
+/// A local InfluxDB stand-in for one bucket (`evidence`) that holds no tag or field key yet:
+/// the bucket list names it, and each Flux question about keys is answered with none.
+async fn empty_bucket() -> std::net::SocketAddr {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                let mut buf = [0u8; 4096];
+                let text = loop {
+                    let n = socket.read(&mut buf).await.unwrap();
+                    request.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&request).to_string();
+                    let Some(end) = text.find("\r\n\r\n") else {
+                        if n == 0 {
+                            break text;
+                        }
+                        continue;
+                    };
+                    let length = text[..end]
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap())
+                        })
+                        .unwrap_or(0);
+                    if request.len() >= end + 4 + length || n == 0 {
+                        break text;
+                    }
+                };
+                let body = if text.starts_with("GET /api/v2/buckets") {
+                    r#"{"buckets":[{"name":"evidence"}]}"#.to_owned()
+                } else if text.contains("measurementTagKeys") {
+                    ",result,table,_value\r\n".to_owned()
+                } else {
+                    ",result,table,_field,_value\r\n".to_owned()
+                };
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            });
+        }
+    });
+    at
 }
 
 /// Split `text` on `at` outside double quotes, keeping escapes.

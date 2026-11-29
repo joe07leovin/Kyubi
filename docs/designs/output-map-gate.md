@@ -56,11 +56,17 @@ architecture guard reads the cards and fails when one does not
    (no `mapped` capability: Parquet, Sparkplug today) answers only the lines its writer really
    honours (Parquet's setup lines, Sparkplug's metric fields, the quality under its renamed
    property when an operator renamed it); a line naming another field is left unanswered, so
-   the check says it is gone. Kafka takes the lines (since hole 47) and answers from the body
-   they shape: `mapped::emitted` of its readings layout reshaped by them, the same paths the
-   encoded body holds (`crates/kyubi-bin/tests/output_agrees.rs` ties the two). Every package
-   that answers describe itself runs `conformance::describe_claims_only_what_is_written` in its
-   tests, and the architecture guard requires it.
+   the check says it is gone. Kafka, webhook and InfluxDB take the lines and answer from the
+   body they shape: their readings layout reshaped by them (`mapped::apply`), read by
+   `mapped::emitted` (JSON paths) or `mapped::influx_emitted` (`tag.`/`field.` keys), the same
+   fields the encoded body holds. Of two lines for one part the body holds only the last, so
+   only the last is answered. `crates/kyubi-bin/tests/output_agrees.rs` ties emitted, the real
+   body's keys and the package's Describe answer, both ways, for all three. Every package that
+   answers describe itself runs `conformance::describe_claims_only_what_is_written` in its
+   tests (a package that takes lines must answer the last line's field for a part with two
+   lines and not the first; one that does not must answer the written line and not the
+   second), and the architecture guard requires it (its own negative self-test shows a call in
+   a comment, a string, un-awaited or in an ignored test is not counted).
 
 Per output:
 - **SQL**: the catalog (`catalog_columns` in each dialect's `sql.toml`); a Kyubi-made readings
@@ -69,14 +75,16 @@ Per output:
   measurement the readings are written to: its tag keys, and each field key with the type its
   newest value has (another measurement holding the key with another type is no break). A key
   held with a type other than the one written is reported, so the check sees the conflict. The
-  containers are the line-protocol kinds (`tag.`, `field.`). Paths are joined under the
+  containers are the line-protocol kinds (`tag.`, `field.`); a line is answered only where the
+  body holds its part under that line's own key and kind. Paths are joined under the
   endpoint, so a proxy prefix is kept.
 - **Webhook**: the receiver's own OpenAPI document when the setup's `schema` names one
   (`https://host/openapi.json#/components/schemas/Body`): only on the endpoint's own host and
   scheme, read with the delivery's token, at most `max_bytes`, `$ref`s followed inside the
   document only and at most `max_ref_depth` deep, nested properties read by full path at most
   `max_nesting` levels and `max_fields` in all, kept by ETag. A mapped field the schema lacks
-  is not answered, so the check says it is gone. Without a schema: `self_made`.
+  is not answered, so the check says it is gone. Without a schema: `self_made`. Either way
+  only the fields the body really holds are answered.
 - **MQTT JSON and Sparkplug**: `self_made` (a broker keeps no schema); Sparkplug only for the
   metric fields it writes.
 - **Parquet folder and S3**: reachable and writable, then `self_made` for the columns its setup

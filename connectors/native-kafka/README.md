@@ -23,7 +23,11 @@ the sealed record it came from in headers: `kyubi-log` (log identity), `kyubi-po
 position in the log) and `kyubi-hash` (its sealed hash), plus `kyubi-format`, the format its body
 is written in: `kafka-json@2` for a reading written from a signed mapping, `layout:<name>` for
 one written by the layout alone, the context capability's name and version for context messages.
-So a consumer tells bodies apart and checks each against the log. The key is the canonical
+So a consumer tells bodies apart and checks each against the log. `versions.json` declares
+only the shape it serves under a signed mapping (`serves`: `kafka-json@2`); the same topic also
+carries `layout:<name>` bodies, sent when no signed mapping gives lines, and the context topic
+carries context messages in the context format (the context capability's name and version, as
+in their `kyubi-format` header). A consumer reads `kyubi-format` before it reads a body. The key is the canonical
 channel identity (or log identity for non-channel evidence). A message larger than
 `max_message_bytes` (`connection.toml`), counted as Kafka counts it (key, header keys and values,
 body, and Kafka's own record and header fields), is refused plainly with its size and record,

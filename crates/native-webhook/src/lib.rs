@@ -293,16 +293,26 @@ impl Backend for Native {
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
     }
-    /// With the receiver's own schema named: each mapped field the body writes, as the schema
-    /// types it (a field the schema lacks is not answered, so the check says it is gone). With
-    /// none: each mapped field as this output's own body, unchecked.
+    /// Only the mapped fields the body really holds: the readings layout reshaped by the lines
+    /// (`kyubi_sql_sink::mapped::apply`, as delivery writes it), read by
+    /// `kyubi_sql_sink::mapped::emitted`. With the receiver's own schema named, each of them as
+    /// the schema types it (a field the schema lacks is not answered, so the check says it is
+    /// gone). With none: each of them as this output's own body, unchecked.
     async fn describe(
         &mut self,
         only: Vec<String>,
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
         use kyubi_adapter_contract::adapter_sink::{DescribedField, asked};
+        let emitted = kyubi_sql_sink::mapped::emitted(&kyubi_sql_sink::mapped::apply(
+            self.layout.as_ref().ok_or(Error::Protocol)?,
+            &self.lines,
+        )?)?;
+        let held: Vec<&kyubi_adapter_contract::adapter_sink::MappedLine> = asked(&self.lines, &only)
+            .filter(|l| emitted.contains(&(l.part.clone(), l.field.clone())))
+            .collect();
         let Some((document, pointer)) = self.schema.clone() else {
-            return Ok(asked(&self.lines, &only)
+            return Ok(held
+                .into_iter()
                 .map(|l| DescribedField::self_made(l.field.clone()))
                 .collect());
         };
@@ -367,7 +377,8 @@ impl Backend for Native {
             self.schema_cache = etag.map(|etag| (etag, properties.clone()));
             properties
         };
-        Ok(asked(&self.lines, &only)
+        Ok(held
+            .into_iter()
             .filter_map(|l| {
                 // The field is named by where the body holds it (`readable.value`): looked
                 // up by that full path in the receiver's body.
