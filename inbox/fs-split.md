@@ -701,3 +701,6 @@ Local ddb79c5e resolves each channel's measurement label from its signed output 
 
 ## STATUS row 9 — source naming
 Local 82b2051d uses accepted words from the signed source languages to propose equipment class and measure in the schema's configured columns. A word that names several concepts shows its matches and leaves the affected cell undecided. Placement keeps explicit edits. Each signed source reader is prepared once per scan. The German regression compiles under Windows all-target Clippy; the mini has yet to run it. Live SQL refresh and end-to-end proof remain open.
+
+## STATUS row 9 — refreshing live outputs
+Local 92f461b6 includes signed output language selections, wording files and the fallback policy in runtime change detection. A delivery session that observes a changed label language holds the next batch for the refreshed mapping. A contract edit that keeps its language leaves the label revision unchanged. Windows collector all-target Clippy passed. Naming comparison coverage, end-to-end regression and mini execution remain open.
