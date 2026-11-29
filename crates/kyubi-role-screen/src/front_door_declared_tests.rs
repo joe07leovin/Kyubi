@@ -692,32 +692,101 @@ fn owner_flow_drawing_confirm_machines_pipes_and_fuxa_set() {
     );
     let manifest: serde_json::Value =
         serde_json::from_slice(&std::fs::read(out.join("generated-set.json")).unwrap()).unwrap();
-    let mut edges = 0;
+    let expected_edges: BTreeSet<_> = model
+        .relations
+        .iter()
+        .map(|edge| (edge.from.clone(), edge.to.clone(), edge.kind.clone()))
+        .collect();
+    let mut rendered_edges = BTreeSet::new();
+    let mut rendered_machines = BTreeSet::new();
     let mut glyphs = 0;
     for file in manifest["files"].as_array().unwrap() {
         let relative = file["path"].as_str().unwrap();
         let path = out.join(relative);
-        if path.file_name().and_then(|name| name.to_str()) == Some("area.json") {
-            let area: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-            edges += area["edges"].as_array().unwrap().len();
+        if path.file_name().and_then(|name| name.to_str()) != Some("area.json") {
+            continue;
         }
-        if path.extension().and_then(|ext| ext.to_str()) == Some("svg") {
-            glyphs += std::fs::read_to_string(&path)
-                .unwrap()
-                .matches("<use ")
-                .count();
+        let area: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let svg = std::fs::read_to_string(path.with_extension("svg")).unwrap();
+        let members = area["machines"].as_array().unwrap();
+        // A machine appears in its own area and ancestor overview pages. Check every
+        // occurrence's SVG, then compare unique identities, not all-page glyph totals.
+        assert_eq!(svg.matches("<use ").count(), members.len(), "{relative}");
+        glyphs += members.len();
+        let mut page_machines = BTreeSet::new();
+        for machine in members {
+            let id = machine["id"].as_str().unwrap();
+            assert!(generated.contains(id), "unexpected rendered machine {id}");
+            assert!(
+                page_machines.insert(id),
+                "duplicate machine {id} in {relative}"
+            );
+            let xid = machine["xid"].as_str().unwrap();
+            let caption = format!("<tspan id=\"caption-{xid}\"/>");
+            assert_eq!(
+                svg.matches(caption.as_str()).count(),
+                1,
+                "{id} in {relative}"
+            );
+            let prefix = svg.split_once(caption.as_str()).unwrap().0;
+            let block = &prefix[prefix.rfind("<g transform=\"translate(").unwrap()..];
+            let glyph = machine["glyph"].as_str().unwrap();
+            assert!(
+                block.contains(&format!("<use xlink:href=\"#{glyph}\"")),
+                "machine {id} must have its own glyph in {relative}"
+            );
+            rendered_machines.insert(id.to_owned());
         }
+        let edges = area["edges"].as_array().unwrap();
+        let mut page_edges = BTreeSet::new();
+        for edge in edges {
+            let key = (
+                edge["from"].as_str().unwrap().to_owned(),
+                edge["to"].as_str().unwrap().to_owned(),
+                edge["kind"].as_str().unwrap().to_owned(),
+            );
+            assert!(
+                expected_edges.contains(&key),
+                "unexpected pipe {key:?} in {relative}"
+            );
+            assert!(
+                page_edges.insert(key.clone()),
+                "duplicate pipe {key:?} in {relative}"
+            );
+            rendered_edges.insert(key);
+        }
+        // Pipe elements precede machine groups and follow symbol definitions; do not count
+        // a symbol's internal paths. Overview pages legitimately show the same pipe again.
+        let routes = svg
+            .split_once("</defs>")
+            .unwrap()
+            .1
+            .split("<g transform=")
+            .next()
+            .unwrap();
+        assert_eq!(
+            routes.matches("<path ").count() + routes.matches("<polyline ").count(),
+            edges.len(),
+            "every pipe in {relative} must have its rendered path"
+        );
     }
     assert_eq!(
-        glyphs,
-        model.machines.len(),
-        "machines must be drawn, not just listed in metadata"
+        rendered_machines,
+        expected
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<BTreeSet<_>>(),
+        "every measured or declared-only machine must actually be drawn"
     );
     assert_eq!(
-        edges,
-        model.relations.len(),
+        rendered_edges, expected_edges,
         "every confirmed pipe must reach a generated process view"
+    );
+    eprintln!(
+        "FUXA: {} unique machines, {glyphs} page glyphs, {} unique pipes",
+        rendered_machines.len(),
+        rendered_edges.len()
     );
     assert!(
         out.join("project.sql").is_file(),

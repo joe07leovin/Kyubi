@@ -1,10 +1,7 @@
 //! A real source adapter over TCP, a real sealed WAL and publisher, our own broker,
 //! then a subscriber started after publishing. No fake broker, in-memory WAL or encoder.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-use kyubi_adapter_contract::{
-    adapter_source::{SourceOperation, SourceResult},
-    connection_setup::SetupDraft,
-};
+use kyubi_adapter_contract::adapter_source::{SourceOperation, SourceResult};
 use kyubi_broker::{Broker, settings::Settings};
 use kyubi_core::{
     ChannelAddress, DeviceId, LogStore, MonoNs, Payload, PayloadEncoding, QualityClass, RawReading,
@@ -18,7 +15,7 @@ use kyubi_mqtt::{
 };
 use kyubi_source_process::server::{Backend, RequestContext};
 use kyubi_wal::{LogMode, WalConfig, WalWriter};
-use std::{collections::BTreeMap, num::NonZeroUsize, sync::Arc, time::Duration};
+use std::{num::NonZeroUsize, sync::Arc, time::Duration};
 
 #[derive(serde::Deserialize)]
 struct Fixture {
@@ -41,6 +38,11 @@ async fn owner_flow_source_wal_publisher_own_broker_and_retained_subscriber() {
         source_policy.fixture_version,
     ));
     let declaration = template_source::declaration().unwrap();
+    let mut settings = declaration.initial_draft().unwrap();
+    settings
+        .values
+        .insert("endpoint".into(), endpoint.to_string());
+    declaration.validate_draft_details(&settings).unwrap();
     let selected = template_source::channel().unwrap();
     let mut source = template_source::Native::default();
     let context = || RequestContext {
@@ -53,10 +55,7 @@ async fn owner_flow_source_wal_publisher_own_broker_and_retained_subscriber() {
                 connection: "owner-source".into(),
                 resume: None,
                 purpose: Default::default(),
-                settings: SetupDraft {
-                    adapter: declaration.id.clone(),
-                    values: BTreeMap::from([("endpoint".into(), endpoint.to_string())]),
-                },
+                settings,
                 channels: vec![selected],
             },
             context(),

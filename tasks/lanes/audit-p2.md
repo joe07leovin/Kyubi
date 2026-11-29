@@ -605,3 +605,13 @@ Mapping repair: only the new flow persists the same full demo catalogue before i
 Local proof: both changed Rust roots fmt --check and git diff --check PASS; no local compile/test/Clippy or unchanged Python/version-suite repeats. Exact negative/positive mapping runtime diagnostics and all3 flow passes remain owed on mini.
 Integration: current origin/main a931cb41 already included at d5d872d2; no new merge needed. Queued individual74bf4360 checks preserved; repaired revision uses the same branch and queue slot.
 Runner prerequisite: real Mosquitto tools still missing; coordfda9fc69 repeats the documented PATH/KYUBI_E2E_MOSQUITTO* setup for reviewer. No fake partner, skipped test, assertion relaxation or deadline change. Tutorial owner-flow-checks.md unchanged.
+
+
+## Result — complete source draft and rendering membership proof (2026-11-29)
+Status: repaired candidate for fresh mini qualification; not BUILT, no row closed.
+Final1b04a1b9 receipt: individual exit1 after20min; first failing native test is unchanged main-owned lease_walk.rs213 empty broker readiness. Clippy, architecture, version ratchet and runner controls PASS. Both owned runtime failures confirmed; site/source/sign still stopped for missing Mosquitto, no flow success claimed.
+Source cause/fix: draft manually omitted the declared replay setting. Reuse the adapter's initial_draft (as its golden session does), override endpoint only, validate the complete declaration before actual Open. No production fallback or default changed.
+Drawing cause:76 counts rendered occurrences across area/ancestor overview pages and incident neighbors;26 counts distinct model machines. Pipes likewise occur on multiple pages. These are different units, not evidence of duplicated model assets.
+Drawing proof: every area's SVG has exactly its declared number of glyphs; each machine's unique caption/group contains its own glyph; page machine identities are unique and model-owned, and their union equals every model machine. Page pipe identities are unique/model-owned, each has a rendered SVG route count, and the union equals every confirmed model pipe. FUXA import-file assertion retained. No relaxed inequality, count exemption or changed generator/rendering code.
+Local: two Rust roots fmt --check and git diff --check PASS; no laptop native compilation/test/Clippy or repeated unchanged passing suites. Fresh runtime/machine/pipe receipts remain owed on mini.
+Integration: origin/main a931cb41 remains included at d5d872d2; no unrelated main fault edited. Final run observed before this refile, original receipts retained. Same branch/queue slot; real Mosquitto prerequisite remains filed with reviewer. Tutorial owner-flow-checks.md unchanged.
