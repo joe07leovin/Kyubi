@@ -302,3 +302,6 @@ Integrating ba37858b, rerunning lane checks and handing the actual lease walk to
 
 ## 10:55 COMPLETE main-work/second-database c8ac7244 (gateway fixture refile)
 Merged main ba37858b. Windows formatting, all-target Clippy, the shared-layer guard, architecture checks and all seven packages' test targets passed. The simulator logged WinError 64 during teardown; its suite exited 0. Pushed and queued on the mini in the existing slot. The actual gateway lease walk and final AFFECTED RUN result are pending. Rows #10/#11 remain open.
+
+## 12:10 START second-database HTTP simulator repair refile
+The individual mini log for c8ac7244 confirms the previously failing gateway lease walk passed. The run is still active. Incorporating main c10eecdf locally for the next submission; the existing run will finish.
