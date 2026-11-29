@@ -2541,6 +2541,23 @@ impl Ports {
                 }
                 Ok(R::LanguagePacks(view))
             }
+            Q::Words {} => {
+                let prepared = self.prepared()?;
+                let limit = kyubi_collector::settings::effective(&self.config)
+                    .map_err(|_| api::Error::Unavailable)?
+                    .runtime
+                    .operations_max_bytes;
+                let policy =
+                    kyubi_collector::site_language::LabelPolicy::for_config(&self.config, limit)
+                        .map_err(|_| api::Error::Unavailable)?;
+                Ok(R::Words(prepared.dictionary.as_ref().map_or_else(
+                    || api::WordsView {
+                        language: None,
+                        words: Vec::new(),
+                    },
+                    |dictionary| policy.words(dictionary),
+                )))
+            }
             Q::LanguageTerms(query) => {
                 let prepared = self.prepared()?;
                 let site = self.site_language(&prepared, &query.language)?;

@@ -4422,6 +4422,30 @@ pub enum LanguageTermGroup {
     LinkKind,
 }
 
+/// One meaning as a screen shows it (docs/designs/thesaurus.md).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WordView {
+    /// Permanent concept number.
+    pub id: std::num::NonZeroU32,
+    /// Which list it belongs to.
+    pub group: LanguageTermGroup,
+    /// Its frozen key, as other views carry it; never shown.
+    pub key: String,
+    /// What a person reads: the site's accepted word, else the dictionary's, else the key.
+    pub label: String,
+}
+
+/// Every meaning, labelled in the site's language: one place for every screen's labels.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WordsView {
+    /// The site's language the labels are in; none means the dictionary's own.
+    pub language: Option<String>,
+    /// Every meaning, by number.
+    pub words: Vec<WordView>,
+}
+
 /// Evidence for a wording.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

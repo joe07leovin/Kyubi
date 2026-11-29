@@ -1,0 +1,59 @@
+{
+  "language": null,
+  "words": [
+    {
+      "id": 20,
+      "group": "equipment_class",
+      "key": "centrifugal-pump",
+      "label": "Centrifugal pump"
+    },
+    {
+      "id": 21,
+      "group": "equipment_class",
+      "key": "centrifuge",
+      "label": "Centrifuge"
+    },
+    {
+      "id": 97,
+      "group": "equipment_class",
+      "key": "pump",
+      "label": "Pump"
+    },
+    {
+      "id": 134,
+      "group": "equipment_class",
+      "key": "tank",
+      "label": "Tank"
+    },
+    {
+      "id": 172,
+      "group": "signal_property",
+      "key": "flow",
+      "label": "Flow"
+    },
+    {
+      "id": 182,
+      "group": "signal_property",
+      "key": "level",
+      "label": "Level"
+    },
+    {
+      "id": 201,
+      "group": "signal_property",
+      "key": "pressure",
+      "label": "Pressure"
+    },
+    {
+      "id": 216,
+      "group": "signal_property",
+      "key": "speed",
+      "label": "Speed"
+    },
+    {
+      "id": 218,
+      "group": "signal_property",
+      "key": "temperature",
+      "label": "Temperature"
+    }
+  ]
+}
