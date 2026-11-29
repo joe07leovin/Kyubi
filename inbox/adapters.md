@@ -288,3 +288,6 @@ Replaced the package-specific fixture with neutral card and setup data. The exac
 Reconciling drawing pipes with ordered link approvals after the mini reported a merge conflict before testing.
 
 03:00 recheck. The restart regression saw the first of 19 pipes before background recovery finished. At bd6219ff its wait observes the complete count and retains the assertions for no pending proposals and idempotent restart. The exact test and required local gates are running. The plant signed-output-map fault is the next priority after this active repair, ahead of the remaining database history work.
+
+## 2026-11-29 03:50 COMPLETE main-work/second-database 4c0b6010 (drawing-pipe merge repair)
+Drawing confirmation seals each pipe in order. Restart recovery verified the full set of 19, zero waiting proposals and zero duplicate approvals on a second pass. Rustfmt, all-target Clippy, the exact adapter guard, architecture and all seven package test targets passed on Windows at bd6219ff. The final origin/main merge changed only four Markdown files. The simulator logged WinError 64 at teardown and the suite exited 0. Pushed and queued on the mini in the existing branch slot. Rows #10/#11 remain open; row 30 belongs to Claude.
