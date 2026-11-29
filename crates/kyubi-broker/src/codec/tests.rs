@@ -166,15 +166,15 @@ fn hostile_lengths_are_refused_before_anything_is_read() {
 
 #[test]
 fn what_this_broker_does_not_take_is_refused_with_its_reason() {
-    // MQTT 3.1.1.
+    // A protocol level that is neither 3.1.1 (4) nor 5.
     let mut old = connect(None, None);
-    old[8] = 4;
+    old[8] = 3;
     let refused = whole(&old).unwrap_err();
     assert_eq!(
         (refused.code, refused.words.as_str()),
         (
             Reason::UnsupportedProtocolVersion.code(),
-            "this broker speaks MQTT 5 only"
+            "this broker speaks MQTT 3.1.1 and 5"
         )
     );
     // QoS 2 (PUBREC/PUBREL/PUBCOMP).
