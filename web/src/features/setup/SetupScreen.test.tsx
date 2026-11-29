@@ -235,8 +235,11 @@ describe('SetupScreen', () => {
     render(node);
     expect(await screen.findByText(t.draftChanged(en.at24(AT, NOW)))).toBeTruthy();
     expect(page().textContent).toBe(at('schema'));
+    // Describing the plant is a way to start: not offered again on a later step.
+    expect(screen.queryByRole('button', { name: t.siteAsk.title })).toBeNull();
     fireEvent.click(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') }));
     const field = await screen.findByLabelText(t.siteName);
+    expect(screen.getByRole('button', { name: t.siteAsk.title })).toBeTruthy();
     expect(field).toHaveProperty('value', 'Cork packaging');
     // The same name again changes nothing in the engine.
     fireEvent.submit(field);
