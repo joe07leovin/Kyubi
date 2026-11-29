@@ -1,0 +1,10 @@
+# How this output asks its receiver what it takes, for the contract check before each batch
+# (docs/designs/output-map-gate.md, "Describe"). Only when the setup names the receiver's own
+# OpenAPI document (the "schema" setting): read with the delivery's own token, on the
+# endpoint's own host and scheme only, kept until the receiver says it changed (ETag).
+
+# The most bytes the document may hold; a larger one is refused before it is read.
+max_bytes = 1048576
+# How many `$ref` steps inside the document are followed to the body's properties; a deeper or
+# looping chain is refused. A `$ref` to another document is refused, never fetched.
+max_ref_depth = 16

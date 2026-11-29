@@ -1,0 +1,172 @@
+//! The receiver's own schema (hole 49): where it may be, how far its references are followed,
+//! and the whole describe against a local receiver.
+use super::*;
+use kyubi_adapter_contract::adapter_sink::{DescribedField, MappedLine};
+
+fn endpoint_url() -> reqwest::Url {
+    reqwest::Url::parse("https://receiver.example/in").unwrap()
+}
+
+#[test]
+fn the_schema_must_be_on_the_endpoints_own_host_and_name_a_body_schema() {
+    assert!(schema_address("", &endpoint_url()).unwrap().is_none());
+    let (document, pointer) = schema_address(
+        "https://receiver.example/openapi.json#/components/schemas/Reading",
+        &endpoint_url(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(document.path(), "/openapi.json");
+    assert_eq!(pointer, "/components/schemas/Reading");
+    for elsewhere in [
+        "https://other.example/openapi.json#/a",
+        "http://receiver.example/openapi.json#/a",
+        "https://receiver.example:8443/openapi.json#/a",
+    ] {
+        let said = schema_address(elsewhere, &endpoint_url()).unwrap_err();
+        assert!(said.to_string().contains("own host"), "{elsewhere}: {said}");
+    }
+    assert!(schema_address("https://receiver.example/openapi.json", &endpoint_url()).is_err());
+    assert!(schema_address("https://receiver.example/o.json#a", &endpoint_url()).is_err());
+}
+
+#[test]
+fn references_are_followed_inside_the_document_only_and_never_without_end() {
+    let document = serde_json::json!({
+        "components": {"schemas": {
+            "Reading": {"$ref": "#/components/schemas/Body"},
+            "Body": {"properties": {
+                "value": {"type": "number"},
+                "point": {"type": "string"},
+                "context": {"$ref": "#/components/schemas/Context"}
+            }},
+            "Loop": {"$ref": "#/components/schemas/Loop"},
+            "Remote": {"$ref": "https://elsewhere.example/s.json#/x"}
+        }}
+    });
+    let got = body_properties(&document, "/components/schemas/Reading", 4).unwrap();
+    assert_eq!(got["value"], "number");
+    assert_eq!(got["point"], "string");
+    assert_eq!(got["context"], "object");
+    let looped = body_properties(&document, "/components/schemas/Loop", 4).unwrap_err();
+    assert!(looped.to_string().contains("too deeply"), "{looped}");
+    let remote = body_properties(&document, "/components/schemas/Remote", 4).unwrap_err();
+    assert!(remote.to_string().contains("another document"), "{remote}");
+    assert!(body_properties(&document, "/nothing", 4).is_err());
+}
+
+/// One HTTP exchange of the local receiver: the request's head.
+async fn request_head(socket: &mut tokio::net::TcpStream) -> String {
+    use tokio::io::AsyncReadExt;
+    let mut request = Vec::new();
+    let mut buf = [0u8; 4096];
+    while !String::from_utf8_lossy(&request).contains("\r\n\r\n") {
+        let n = socket.read(&mut buf).await.unwrap();
+        if n == 0 {
+            break;
+        }
+        request.extend_from_slice(&buf[..n]);
+    }
+    String::from_utf8_lossy(&request).to_string()
+}
+
+/// The whole describe against a local receiver that serves its OpenAPI document with an ETag:
+/// the schema types each mapped field, a field it lacks is not answered (so the check says it
+/// is gone), the second read is answered "not modified" from the kept schema, and a document
+/// over the byte limit is refused before it is read.
+#[tokio::test]
+async fn describe_reads_the_receivers_schema_keeps_it_by_etag_and_refuses_one_too_large() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::AsyncWriteExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let reads = std::sync::Arc::new(AtomicUsize::new(0));
+    let huge = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (count, oversized) = (reads.clone(), huge.clone());
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let (count, oversized) = (count.clone(), oversized.clone());
+            tokio::spawn(async move {
+                let head = request_head(&mut socket).await;
+                assert!(head.starts_with("GET /openapi.json"), "{head}");
+                assert!(
+                    head.to_ascii_lowercase()
+                        .contains("authorization: bearer secret-token"),
+                    "{head}"
+                );
+                count.fetch_add(1, Ordering::SeqCst);
+                let reply = if oversized.load(Ordering::SeqCst) {
+                    format!(
+                        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                        describe_limits().unwrap().max_bytes.get() + 1
+                    )
+                } else if head.to_ascii_lowercase().contains("if-none-match: \"v1\"") {
+                    "HTTP/1.1 304 Not Modified\r\netag: \"v1\"\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_owned()
+                } else {
+                    let body = serde_json::json!({"components": {"schemas": {"Reading": {
+                        "properties": {"value": {"type": "number"}, "point": {"type": "string"}}
+                    }}}})
+                    .to_string();
+                    format!(
+                        "HTTP/1.1 200 OK\r\netag: \"v1\"\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                };
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            });
+        }
+    });
+    let base = format!("http://127.0.0.1:{port}");
+    let mut settings = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+    settings.values.insert("endpoint".into(), format!("{base}/in"));
+    settings.values.insert(
+        "schema".into(),
+        format!("{base}/openapi.json#/components/schemas/Reading"),
+    );
+    let mut credentials = CredentialValues::new();
+    credentials.insert(
+        "token".into(),
+        kyubi_credentials::SecretValue::new(
+            "secret-token".into(),
+            std::num::NonZeroUsize::new(64).unwrap(),
+        )
+        .unwrap(),
+    );
+    let mut native = Native::default();
+    native
+        .open(
+            kyubi_core::testing::sample_log(),
+            settings,
+            Vec::new(),
+            credentials,
+        )
+        .await
+        .unwrap();
+    let line = |part: &str, field: &str| MappedLine {
+        part: part.into(),
+        field: field.into(),
+        layout_column: false,
+    };
+    native.lines(vec![
+        line("value", "value"),
+        line("signal", "point"),
+        line("unit", "unit"),
+    ]);
+    let got = native.describe(Vec::new()).await.unwrap();
+    assert_eq!(
+        got,
+        [
+            DescribedField::target("value", "number"),
+            DescribedField::target("point", "string"),
+        ],
+        "unit is not in the receiver's schema: not answered, so the check says it is gone"
+    );
+    let again = native.describe(Vec::new()).await.unwrap();
+    assert_eq!(again, got, "answered from the kept schema");
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
+    native.schema_cache = None;
+    huge.store(true, Ordering::SeqCst);
+    let said = native.describe(Vec::new()).await.unwrap_err();
+    assert!(said.to_string().contains("larger than"), "{said}");
+}

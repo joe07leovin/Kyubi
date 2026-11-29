@@ -28,11 +28,108 @@ pub fn manifest(
     kyubi_sink_process::package::enable_mapped(&mut manifest)?;
     kyubi_sink_process::package::enable_arrived(&mut manifest)?;
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
+    // It answers "describe yourself": from the receiver's own schema when the setup names
+    // one, else as its own body (unchecked).
+    kyubi_sink_process::package::enable_describe(&mut manifest)?;
     kyubi_sink_context::enable(&mut manifest)?;
     Ok(manifest)
 }
 /// Shared HTTP family mechanics, also used by other HTTP destinations.
 pub use kyubi_http_sink::{client, confirmed, endpoint};
+
+/// How this output reads its receiver's schema (`connectors/native-webhook/describe.toml`).
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DescribeLimits {
+    max_bytes: std::num::NonZeroUsize,
+    max_ref_depth: usize,
+}
+
+fn describe_limits() -> Result<DescribeLimits, Error> {
+    toml::from_str(include_str!(
+        "../../../connectors/native-webhook/describe.toml"
+    ))
+    .map_err(failure)
+}
+
+/// The receiver's schema the setup names: the document's address (on the endpoint's own host
+/// and scheme, never another: a schema address cannot send the token elsewhere) and the JSON
+/// pointer to the body's schema inside it.
+fn schema_address(
+    setting: &str,
+    endpoint: &reqwest::Url,
+) -> Result<Option<(reqwest::Url, String)>, Error> {
+    let setting = setting.trim();
+    if setting.is_empty() {
+        return Ok(None);
+    }
+    let (document, pointer) = setting.split_once('#').ok_or_else(|| {
+        Error::Detail("the receiver's schema names no body schema after #".into())
+    })?;
+    let document = reqwest::Url::parse(document)
+        .map_err(|_| Error::Detail("the receiver's schema is not an address".into()))?;
+    if document.scheme() != endpoint.scheme()
+        || document.host_str() != endpoint.host_str()
+        || document.port_or_known_default() != endpoint.port_or_known_default()
+    {
+        return Err(Error::Detail(
+            "the receiver's schema must be on the endpoint's own host".into(),
+        ));
+    }
+    if !pointer.starts_with('/') {
+        return Err(Error::Detail(
+            "the receiver's schema names its body schema as a JSON pointer (#/...)".into(),
+        ));
+    }
+    Ok(Some((document, pointer.to_owned())))
+}
+
+/// The body's properties and their JSON types, read from an OpenAPI document at `pointer`:
+/// `$ref`s inside the document are followed at most `depth` steps; one to another document is
+/// refused. A property without a plain type is reported by what it is (`object`, `array`).
+fn body_properties(
+    document: &serde_json::Value,
+    pointer: &str,
+    depth: usize,
+) -> Result<std::collections::BTreeMap<String, String>, Error> {
+    let mut schema = document
+        .pointer(pointer)
+        .ok_or_else(|| Error::Detail(format!("the receiver's schema has nothing at #{pointer}")))?;
+    let mut steps = 0;
+    while let Some(target) = schema.get("$ref").and_then(serde_json::Value::as_str) {
+        steps += 1;
+        if steps > depth {
+            return Err(Error::Detail(
+                "the receiver's schema refers on too deeply (or in a loop)".into(),
+            ));
+        }
+        let local = target.strip_prefix('#').ok_or_else(|| {
+            Error::Detail("the receiver's schema refers to another document; not fetched".into())
+        })?;
+        schema = document.pointer(local).ok_or_else(|| {
+            Error::Detail(format!("the receiver's schema has nothing at #{local}"))
+        })?;
+    }
+    let properties = schema
+        .get("properties")
+        .and_then(serde_json::Value::as_object)
+        .ok_or_else(|| Error::Detail("the receiver's body schema lists no properties".into()))?;
+    Ok(properties
+        .iter()
+        .map(|(name, p)| {
+            let kind = p
+                .get("type")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(if p.get("$ref").is_some() {
+                    "object"
+                } else {
+                    ""
+                });
+            (name.clone(), kind.to_owned())
+        })
+        .collect())
+}
+
 /// Owned HTTP destination session.
 #[derive(Default)]
 pub struct Native {
@@ -48,6 +145,10 @@ pub struct Native {
     sent: Option<kyubi_sink_process::sent::Sent>,
     /// The site's signed name for readable rows (`site`); the box keeps its own field.
     site_name: Option<String>,
+    /// The receiver's own schema, when the setup names one: document address and pointer.
+    schema: Option<(reqwest::Url, String)>,
+    /// The last schema read and its ETag, kept until the receiver says it changed.
+    schema_cache: Option<(String, std::collections::BTreeMap<String, String>)>,
 }
 /// The one body this output posts for `envelope`, under `layout` already reshaped by the signed
 /// lines (`kyubi_sql_sink::mapped::apply`): delivery and its agreement test use it alike.
@@ -78,7 +179,8 @@ impl Backend for Native {
     }
     async fn validate(&mut self, s: SetupDraft) -> Result<(), Error> {
         DOCUMENTS.validate(&s)?;
-        endpoint(&s.values["endpoint"])?;
+        let url = endpoint(&s.values["endpoint"])?;
+        schema_address(s.values.get("schema").map_or("", String::as_str), &url)?;
         kyubi_sql_sink::layout::Layout::selected(&s)?;
         Ok(())
     }
@@ -93,7 +195,10 @@ impl Backend for Native {
         self.layout = Some(kyubi_sql_sink::layout::Layout::selected(&s)?);
         self.sent = kyubi_sink_process::sent::Sent::from_env()?;
         credential(&credentials, "token")?;
-        self.url = Some(endpoint(&s.values["endpoint"])?);
+        let url = endpoint(&s.values["endpoint"])?;
+        self.schema = schema_address(s.values.get("schema").map_or("", String::as_str), &url)?;
+        self.schema_cache = None;
+        self.url = Some(url);
         self.client = Some(client(&DOCUMENTS.delivery().map_err(failure)?)?);
         self.log = Some(log);
         self.site_name = kyubi_sql_sink::site_name();
@@ -138,6 +243,85 @@ impl Backend for Native {
     }
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
+    }
+    /// With the receiver's own schema named: each mapped field the body writes, as the schema
+    /// types it (a field the schema lacks is not answered, so the check says it is gone). With
+    /// none: each mapped field as this output's own body, unchecked.
+    async fn describe(
+        &mut self,
+        only: Vec<String>,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        use kyubi_adapter_contract::adapter_sink::{DescribedField, asked};
+        let Some((document, pointer)) = self.schema.clone() else {
+            return Ok(asked(&self.lines, &only)
+                .map(|l| DescribedField::self_made(l.field.clone()))
+                .collect());
+        };
+        let limits = describe_limits()?;
+        let mut request = self
+            .client
+            .as_ref()
+            .ok_or(Error::Io)?
+            .get(document)
+            .bearer_auth(credential(&self.credentials, "token")?)
+            .header("Accept", "application/json");
+        if let Some((etag, _)) = &self.schema_cache {
+            request = request.header("If-None-Match", etag);
+        }
+        let response = request
+            .send()
+            .await
+            .map_err(|e| Error::Detail(format!("the receiver's schema did not answer: {}", e.without_url())))?;
+        let properties = if response.status() == reqwest::StatusCode::NOT_MODIFIED
+            && let Some((_, properties)) = &self.schema_cache
+        {
+            properties.clone()
+        } else {
+            if !response.status().is_success() {
+                return Err(Error::Detail(format!(
+                    "the receiver's schema answered {}",
+                    response.status()
+                )));
+            }
+            let etag = response
+                .headers()
+                .get(reqwest::header::ETAG)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            if response
+                .content_length()
+                .is_some_and(|n| n > limits.max_bytes.get() as u64)
+            {
+                return Err(Error::Detail("the receiver's schema is larger than this output reads".into()));
+            }
+            let mut response = response;
+            let mut body = Vec::new();
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .map_err(|e| Error::Detail(e.without_url().to_string()))?
+            {
+                if chunk.len() > limits.max_bytes.get().saturating_sub(body.len()) {
+                    return Err(Error::Detail("the receiver's schema is larger than this output reads".into()));
+                }
+                body.extend_from_slice(&chunk);
+            }
+            let document: serde_json::Value = serde_json::from_slice(&body)
+                .map_err(|_| Error::Detail("the receiver's schema is not JSON".into()))?;
+            let properties = body_properties(&document, &pointer, limits.max_ref_depth)?;
+            self.schema_cache = etag.map(|etag| (etag, properties.clone()));
+            properties
+        };
+        Ok(asked(&self.lines, &only)
+            .filter_map(|l| {
+                // The body key a line writes: its field without a container (the column it
+                // names when the layout writes it).
+                let key = l.field.rsplit_once('.').map_or(l.field.as_str(), |(_, k)| k);
+                properties
+                    .get(key)
+                    .map(|kind| DescribedField::target(l.field.clone(), kind.clone()))
+            })
+            .collect())
     }
     async fn preview(
         &mut self,
@@ -187,3 +371,7 @@ impl Backend for Native {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod describe_tests;
