@@ -565,8 +565,9 @@ fn a_drawing_confirmed_before_its_pipes_were_approved_with_it_has_them_approved_
     stop(ports);
     let reopened = self::ports(&config);
     let mut links = reopened.confirmed_links().unwrap();
+    // Startup publishes each approved pipe in order. Wait for the final pipe.
     for _ in 0..1200 {
-        if !links.is_empty() {
+        if links.len() >= waiting.total as usize {
             break;
         }
         std::thread::sleep(Duration::from_millis(50));
