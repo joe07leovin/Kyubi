@@ -69,7 +69,7 @@ Per output:
 - **Parquet folder and S3**: reachable and writable, then `self_made` (its own files).
 - **Kafka**: the topic exists with partitions and no error for this login; fields `self_made`.
 
-Not built yet (listed in docs/designs/architecture.md): Kafka's schema registry (with its own
+Not built yet (hole 62 in docs/designs/architecture.md): Kafka's schema registry (with its own
 login, and its compatibility mode deciding drift), Kafka's `max.message.bytes` and write
 rights, InfluxDB 3 (SQL `information_schema`), a Parquet catalog schema, free disk space on a
 folder, and showing `unchecked` on a screen (the contract view carries it; no screen reads the

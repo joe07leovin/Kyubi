@@ -22,6 +22,13 @@
 //! Every message is QoS 1 (a
 //! deliberate deviation from the spec's QoS 0, so the position advances
 //! over `PUBACK`s) and never retained.
+//!
+//! Clocks: this publisher's rebirth pacing, stall detection and polls read tokio's monotonic
+//! clock (`tokio::time::Instant`, `sleep`, `timeout`), so a test pauses and steps it
+//! (`start_paused`) instead of waiting on the wall. Message timestamps are wall time in
+//! milliseconds since the epoch ([`SparkplugPublisher::with_clock`]), which Sparkplug carries.
+//! The real MQTT transport keeps its own connect and acknowledgement deadlines on the standard
+//! clock (`crate::transport`); they bound the network, not pacing.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
