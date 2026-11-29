@@ -113,6 +113,10 @@ pub struct Producer {
     reading_layout: Option<kyubi_sql_sink::layout::Layout>,
     /// The signed contract's lines the next delivery is written from.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    /// The readings layout reshaped by `lines`, made once per change of either.
+    readings: Option<kyubi_sql_sink::layout::Layout>,
+    /// The largest message this output sends (`connection.toml`); a bigger one is refused.
+    max_message_bytes: usize,
     /// The site's signed name for readable rows (`site`).
     site_name: Option<String>,
     /// Bound for one topic metadata lookup, fixed at Open.
@@ -136,6 +140,8 @@ impl Producer {
             context_layout: None,
             reading_layout: None,
             lines: Vec::new(),
+            readings: None,
+            max_message_bytes: 0,
             site_name: None,
             metadata_timeout: std::time::Duration::ZERO,
             context_ready: false,
@@ -234,8 +240,8 @@ impl Backend for Producer {
                 kyubi_sink_process::preview::push(
                     &mut pieces,
                     format!(
-                        "key {}\nheader kyubi-log: {log}\nheader kyubi-position: {}\nheader kyubi-hash: {}\n",
-                        m.key, m.position, m.hash
+                        "key {}\nheader kyubi-log: {log}\nheader kyubi-position: {}\nheader kyubi-hash: {}\nheader kyubi-format: {}\n",
+                        m.key, m.position, m.hash, m.format
                     ),
                 );
                 pieces.extend(kyubi_sink_process::preview::body(
@@ -265,6 +271,10 @@ impl Backend for Producer {
     }
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
+        self.readings = self
+            .reading_layout
+            .as_ref()
+            .and_then(|layout| kyubi_sql_sink::mapped::apply(layout, &self.lines).ok());
     }
     async fn open(
         &mut self,
@@ -291,6 +301,7 @@ impl Backend for Producer {
         struct ConnectionPolicy {
             metadata_timeout_ms: std::num::NonZeroU64,
             preview_bytes: std::num::NonZeroUsize,
+            max_message_bytes: std::num::NonZeroUsize,
         }
         let connection: ConnectionPolicy = kyubi_sink_process::data::toml(
             "connection.toml",
@@ -306,6 +317,7 @@ impl Backend for Producer {
                 .min(self.policy.ack_timeout_ms.get().div_ceil(2)),
         );
         self.preview_bytes = connection.preview_bytes.get();
+        self.max_message_bytes = connection.max_message_bytes.get();
         self.context_ready = false;
         self.require_topic(self.topic.clone(), |_| {
             "destination topic is missing".into()
@@ -314,7 +326,9 @@ impl Backend for Producer {
         self.context_layout = Some(kyubi_sink_context::publication::Layout::load(
             "layout.toml",
         )?);
-        self.reading_layout = Some(kyubi_sql_sink::layout::Layout::selected(&settings)?);
+        let reading_layout = kyubi_sql_sink::layout::Layout::selected(&settings)?;
+        self.readings = Some(kyubi_sql_sink::mapped::apply(&reading_layout, &self.lines)?);
+        self.reading_layout = Some(reading_layout);
         self.site_name = kyubi_sql_sink::site_name();
         self.log = Some(log);
         Ok(())
@@ -370,6 +384,10 @@ impl Backend for Producer {
                                 .insert(Header {
                                     key: "kyubi-hash",
                                     value: Some(m.hash.as_str()),
+                                })
+                                .insert(Header {
+                                    key: "kyubi-format",
+                                    value: Some(m.format.as_str()),
                                 }),
                         ),
                 )
@@ -403,10 +421,7 @@ impl Producer {
     /// delivering and for "Will send".
     fn records(&self, envelopes: &[Envelope]) -> Result<Vec<Message>, Error> {
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let readings = kyubi_sql_sink::mapped::apply(
-            self.reading_layout.as_ref().ok_or(Error::Protocol)?,
-            &self.lines,
-        )?;
+        let readings = self.readings.as_ref().ok_or(Error::Protocol)?;
         let mut records = Vec::new();
         for envelope in envelopes {
             if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
@@ -420,17 +435,30 @@ impl Producer {
                         body,
                         position: envelope.id().get(),
                         hash: envelope.hash().to_string(),
+                        format: context_format(),
                     },
                 ));
             } else {
                 records.push(reading(
-                    &readings,
+                    readings,
                     log,
                     self.site_name.as_deref(),
                     &self.topic,
                     envelope,
                 )?);
             }
+        }
+        if let Some(m) = records
+            .iter()
+            .find(|m| m.body.len() > self.max_message_bytes)
+        {
+            return Err(Error::Detail(format!(
+                "the message for record {} is {} bytes, more than this output sends ({} bytes, \
+                 connection.toml max_message_bytes)",
+                m.position,
+                m.body.len(),
+                self.max_message_bytes
+            )));
         }
         Ok(records)
     }
@@ -461,8 +489,50 @@ impl Producer {
     }
 }
 
-/// One message a delivery sends: where, its key, its body, and the sealed record it carries
-/// (position and hash, sent as headers so a consumer can check it against the log).
+/// The format a readings body is written in, sent as the `kyubi-format` header: the edge schema
+/// this output's card names and its version (`kafka-json@2`), read from that schema itself, so a
+/// consumer tells bodies apart and a new version is never mistaken for the old one.
+///
+/// # Errors
+/// The edge schema does not read.
+pub fn readings_format() -> Result<String, Error> {
+    #[derive(serde::Deserialize)]
+    struct Card {
+        edge_schema: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Edge {
+        id: String,
+        version: u32,
+    }
+    let card: Card = toml::from_str(include_str!("../../../connectors/native-kafka/card.toml"))
+        .map_err(|e| Error::Detail(format!("package card: {e}")))?;
+    let edge: Edge = toml::from_str(include_str!("../../../context/edge/kafka-json.toml"))
+        .map_err(|e| Error::Detail(format!("edge schema: {e}")))?;
+    if edge.id != card.edge_schema {
+        return Err(Error::Detail(format!(
+            "the card names edge schema {}, the package reads {}",
+            card.edge_schema, edge.id
+        )));
+    }
+    Ok(format!("{}@{}", edge.id, edge.version))
+}
+
+/// The format a context message is written in (`kyubi-format`): the context capability's own
+/// name and version.
+fn context_format() -> String {
+    kyubi_sink_context::speaks()
+        .first()
+        .map(|v| match &v.version {
+            Some(version) => format!("{}@{version}", v.label),
+            None => v.label.clone(),
+        })
+        .unwrap_or_default()
+}
+
+/// One message a delivery sends: where, its key, its body, the format it is written in, and the
+/// sealed record it carries (position and hash, sent as headers so a consumer can check it
+/// against the log).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     /// The topic.
@@ -475,6 +545,8 @@ pub struct Message {
     pub position: u64,
     /// The sealed record's hash.
     pub hash: String,
+    /// The format the body is written in (`kyubi-format` header).
+    pub format: String,
 }
 
 /// The message a reading (or any non-context record) is sent as: the JSON body the readings
@@ -506,6 +578,7 @@ pub fn reading(
         body,
         position: envelope.id().get(),
         hash: envelope.hash().to_string(),
+        format: readings_format()?,
     })
 }
 

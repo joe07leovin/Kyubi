@@ -292,3 +292,68 @@ async fn a_preview_shows_the_encoded_records_and_produces_nothing() {
     assert_eq!(backend.producer.as_ref().unwrap().in_flight_count(), 0);
     backend.close().await.unwrap();
 }
+
+/// Every record kind the log holds encodes through the one encoder: context snapshots as context
+/// messages, readings, gaps and any other record as JSON bodies with the sealed record in
+/// headers; a message over the cap is refused plainly, naming its record.
+#[tokio::test]
+async fn every_record_kind_encodes_and_an_oversize_message_is_refused() {
+    use kyubi_core::{DataGap, GapCause, Record, TimestampMs};
+    let stream = kyubi_sink_context::publication::Layout::load("layout.toml")
+        .unwrap()
+        .stream;
+    let cluster = MockCluster::new(1).unwrap();
+    cluster.create_topic("evidence", 1, 1).unwrap();
+    cluster.create_topic(&stream, 1, 1).unwrap();
+    let declaration = declaration().unwrap();
+    let mut settings = SetupDraft {
+        adapter: declaration.id,
+        values: declaration
+            .fields
+            .iter()
+            .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
+            .collect(),
+    };
+    settings.values.extend([
+        ("brokers".into(), cluster.bootstrap_servers()),
+        ("topic".into(), "evidence".into()),
+        ("security_protocol".into(), "plaintext".into()),
+    ]);
+    let mut backend = Producer::new(policy().unwrap());
+    backend
+        .open(sample_log(), settings, vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    // Context snapshots and readings, a gap, and records of other kinds, in one chain.
+    let mut chain = kyubi_core::Chain::new(sample_log());
+    let mut records: Vec<Record> = kyubi_context_contract::testing::evidence()
+        .iter()
+        .map(|e| e.record().clone())
+        .collect();
+    records.push(Record::DataGap(DataGap {
+        channel: kyubi_context_contract::testing::channel().id(),
+        cause: GapCause::Disconnected,
+        last_seen: TimestampMs::new(1_000),
+        detected_at: TimestampMs::new(2_000),
+    }));
+    records.extend(kyubi_core::testing::sample_records(1..4));
+    let envelopes: Vec<_> = records
+        .into_iter()
+        .map(|r| chain.append(r).unwrap())
+        .collect();
+    let messages = backend.records(&envelopes).unwrap();
+    for envelope in &envelopes {
+        let m = messages
+            .iter()
+            .find(|m| m.position == envelope.id().get())
+            .unwrap_or_else(|| panic!("record {} sent nothing", envelope.id().get()));
+        assert_eq!(m.hash, envelope.hash().to_string());
+        let body: serde_json::Value = serde_json::from_slice(&m.body).unwrap();
+        assert!(body.is_object(), "{body}");
+        assert!(!m.format.is_empty());
+    }
+    backend.max_message_bytes = 10;
+    let refused = backend.records(&envelopes).unwrap_err().to_string();
+    assert!(refused.contains("more than this output sends"), "{refused}");
+    backend.close().await.unwrap();
+}

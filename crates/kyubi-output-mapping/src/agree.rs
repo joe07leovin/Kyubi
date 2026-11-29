@@ -42,9 +42,9 @@ impl std::fmt::Display for Disagreement {
     }
 }
 
-/// Every disagreement between `found` and `schema`: a required field not written, or a written
-/// field whose type does not fit what the schema says it describes as. A field the schema has
-/// but this output does not carry for this record is not a disagreement unless required.
+/// Every disagreement between `found` (one record as written) and `schema`: a required field not
+/// written, or a written field whose type does not fit what the schema says it describes as.
+/// Which promised fields an output never writes is [`never`], over all the records it wrote.
 #[must_use]
 pub fn check(schema: &EdgeSchema, found: &Found) -> Vec<Disagreement> {
     let mut out = Vec::new();
@@ -67,6 +67,22 @@ pub fn check(schema: &EdgeSchema, found: &Found) -> Vec<Disagreement> {
     out
 }
 
+/// The fields `schema` promises outbound (a field mapped from a central part) that `written`
+/// (every field name an output wrote, over all its records) never holds.
+#[must_use]
+pub fn never<'a>(
+    schema: &'a EdgeSchema,
+    written: &std::collections::BTreeSet<String>,
+) -> Vec<&'a str> {
+    schema
+        .field
+        .iter()
+        .filter(|f| f.from.is_some() && f.faces(crate::Direction::Out))
+        .filter(|f| !written.contains(&f.name))
+        .map(|f| f.name.as_str())
+        .collect()
+}
+
 /// The central type a JSON value reads as; None for null (nothing written) and for a nested
 /// object or list (not a field's value).
 #[must_use]
@@ -81,9 +97,9 @@ pub fn json_type(value: &serde_json::Value) -> Option<&'static str> {
     }
 }
 
-/// A JSON body as [`Found`]: each key with a value, at the top level and inside its nested
-/// objects (a field named `payload.value` is the key `value` of the object `payload`, and a
-/// scoped writer puts fields under one object). A key found twice keeps its outermost value.
+/// A JSON body as [`Found`]: each key with a value under its full path (`payload.value` is the
+/// key `value` of the object `payload`). A nested key never stands for an outer one: a field is
+/// matched only where the body really holds it.
 #[must_use]
 pub fn json(body: &serde_json::Value) -> Found {
     fn walk(prefix: &str, value: &serde_json::Value, out: &mut Found, depth: usize) {
@@ -91,16 +107,15 @@ pub fn json(body: &serde_json::Value) -> Found {
             return;
         };
         for (key, item) in map {
-            let dotted = if prefix.is_empty() {
+            let path = if prefix.is_empty() {
                 key.clone()
             } else {
                 format!("{prefix}.{key}")
             };
             if let Some(kind) = json_type(item) {
-                out.entry(dotted).or_insert_with(|| kind.to_owned());
-                out.entry(key.clone()).or_insert_with(|| kind.to_owned());
+                out.insert(path, kind.to_owned());
             } else if depth < 4 {
-                walk(&dotted, item, out, depth + 1);
+                walk(&path, item, out, depth + 1);
             }
         }
     }

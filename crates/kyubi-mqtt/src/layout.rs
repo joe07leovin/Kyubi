@@ -26,7 +26,7 @@ pub struct Layout {
 }
 
 /// The Sparkplug quality property: its name and the Int32 code each quality class is sent as.
-/// Read from the Sparkplug language (connectors/native-mqtt-in/languages/sparkplug-b.json), the
+/// Read from the Sparkplug language (context/languages/sparkplug-b.json, shared data), the
 /// same table its reader turns codes back into classes with; never a second copy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SparkplugQuality {
@@ -41,10 +41,8 @@ impl Default for SparkplugQuality {
             clippy::expect_used,
             reason = "shipped Sparkplug language validated by package tests"
         )]
-        Self::from_language(include_str!(
-            "../../../connectors/native-mqtt-in/languages/sparkplug-b.json"
-        ))
-        .expect("valid shipped Sparkplug quality rule")
+        Self::from_language(include_str!("../../../context/languages/sparkplug-b.json"))
+            .expect("valid shipped Sparkplug quality rule")
     }
 }
 impl SparkplugQuality {
@@ -53,10 +51,35 @@ impl SparkplugQuality {
     /// # Errors
     /// No such rule, a code that is no Int32, or a class without exactly one code.
     pub fn from_language(text: &str) -> Result<Self, String> {
+        /// A quality table in the order the file lists it: the first code of a class is the
+        /// one sent (a reader may know several codes for one class, all of them legitimate).
+        struct Ordered(Vec<(String, u8)>);
+        impl<'de> serde::Deserialize<'de> for Ordered {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                struct Visit;
+                impl<'de> serde::de::Visitor<'de> for Visit {
+                    type Value = Ordered;
+                    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        f.write_str("a table of quality codes to classes")
+                    }
+                    fn visit_map<A: serde::de::MapAccess<'de>>(
+                        self,
+                        mut map: A,
+                    ) -> Result<Ordered, A::Error> {
+                        let mut out = Vec::new();
+                        while let Some(entry) = map.next_entry::<String, u8>()? {
+                            out.push(entry);
+                        }
+                        Ok(Ordered(out))
+                    }
+                }
+                d.deserialize_map(Visit)
+            }
+        }
         #[derive(serde::Deserialize)]
         struct Rule {
             property: String,
-            table: BTreeMap<String, u8>,
+            table: Ordered,
         }
         #[derive(serde::Deserialize)]
         struct Language {
@@ -68,14 +91,12 @@ impl SparkplugQuality {
         let rule = language
             .quality
             .into_iter()
-            .find(|r| r.table.keys().all(|k| k.parse::<i32>().is_ok()))
+            .find(|r| r.table.0.iter().all(|(k, _)| k.parse::<i32>().is_ok()))
             .ok_or("the Sparkplug language has no numeric quality rule")?;
         let mut codes = BTreeMap::new();
-        for (code, class) in rule.table {
+        for (code, class) in rule.table.0 {
             let code: i32 = code.parse().map_err(|_| "quality code is no Int32")?;
-            if codes.insert(class, code).is_some() {
-                return Err(format!("quality class {class} has two codes"));
-            }
+            codes.entry(class).or_insert(code);
         }
         for class in [
             kyubi_core::QualityClass::Good,
@@ -135,9 +156,19 @@ impl Layout {
         )?;
         layout.sparkplug_quality =
             SparkplugQuality::from_language(&kyubi_sink_process::data::text(
-                "sparkplug-language.json",
-                include_str!("../../../connectors/native-mqtt-in/languages/sparkplug-b.json"),
+                "sparkplug-b.json",
+                include_str!("../../../context/languages/sparkplug-b.json"),
             )?)?;
+        // An operator who renames the quality key renames it on every wire, Sparkplug included:
+        // their name replaces the language's property name; the codes stay the language's.
+        let shipped = Self::default();
+        if let Some(renamed) = layout
+            .keys
+            .get("quality")
+            .filter(|key| Some(*key) != shipped.keys.get("quality"))
+        {
+            layout.sparkplug_quality.property = renamed.clone();
+        }
         layout.validate()?;
         Ok(layout)
     }

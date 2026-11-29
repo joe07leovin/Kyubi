@@ -288,8 +288,11 @@ impl Contract {
             }
         }
         if self.base != schema.cite() {
+            // An edge schema's new version changes what its fields mean on the wire: a mapping
+            // signed for the old one is refused, never carried over, until a person signs it
+            // again (docs/designs/output-tables.md).
             return Err(Refused::new(format!(
-                "mapping for {}: made for {}, not {}",
+                "mapping for {}: made for {}, not {}; the edge schema changed, sign the mapping again",
                 self.output,
                 self.base,
                 schema.cite()

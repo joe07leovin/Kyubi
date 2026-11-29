@@ -2,3 +2,6 @@
 metadata_timeout_ms = 5000
 # Bytes of a sealed (binary) record "Will send" shows in hex; the rest is counted.
 preview_bytes = 32
+# The largest message this output sends, in bytes. A bigger one is refused with its size and
+# record, never cut; at or below the broker's own limit (Kafka message.max.bytes, 1 MB by default).
+max_message_bytes = 1000000

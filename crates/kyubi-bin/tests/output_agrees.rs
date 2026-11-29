@@ -51,36 +51,84 @@ fn readings_layout(
     kyubi_sql_sink::layout::Layout::selected(&draft).unwrap()
 }
 
-/// Sealed readings (and the plant model records around them) the encoders are run on.
+/// Sealed readings the encoders are run on: one per value type (signed, unsigned, floating,
+/// flag, text), each with a source quality, on channels of their own.
 fn readings() -> Vec<kyubi_core::Envelope> {
-    kyubi_context_contract::testing::evidence()
-        .into_iter()
-        .filter(|e| matches!(e.record(), kyubi_core::Record::RawPayload(_)))
-        .collect()
+    use kyubi_core::{
+        ChannelAddress, DeviceId, MonoNs, PayloadEncoding, QualityClass, RawReading, Record, RunId,
+        SourceChannel, SourceQuality, TimestampMs,
+    };
+    let mut chain = kyubi_core::Chain::new(kyubi_core::testing::sample_log());
+    [
+        (
+            "signed",
+            PayloadEncoding::I64Be,
+            (-7i64).to_be_bytes().to_vec(),
+            QualityClass::Good,
+        ),
+        (
+            "unsigned",
+            PayloadEncoding::U32Be,
+            7u32.to_be_bytes().to_vec(),
+            QualityClass::Good,
+        ),
+        (
+            "floating",
+            PayloadEncoding::F64Be,
+            2.5f64.to_be_bytes().to_vec(),
+            QualityClass::Uncertain,
+        ),
+        ("flag", PayloadEncoding::Bool, vec![1], QualityClass::Good),
+        (
+            "text",
+            PayloadEncoding::Utf8,
+            b"open".to_vec(),
+            QualityClass::Bad,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(n, (address, encoding, payload, class))| {
+        let at = 1_700_000_000_000 + i64::try_from(n).unwrap();
+        chain
+            .append(Record::RawPayload(RawReading {
+                channel: SourceChannel {
+                    device: DeviceId::new("plc").unwrap(),
+                    adapter: "fixture".into(),
+                    address: ChannelAddress::new(address).unwrap(),
+                    encoding,
+                },
+                payload: payload.into(),
+                run: RunId::new(1),
+                t_wall: TimestampMs::new(at + 5),
+                t_mono: MonoNs::new(0),
+                t_origin: Some(TimestampMs::new(at)),
+                source_id: None,
+                source_quality: Some(SourceQuality {
+                    class,
+                    native: Some(192),
+                }),
+                late: None,
+            }))
+            .unwrap()
+    })
+    .collect()
 }
 
-/// Every field each output wrote so far, for the "never written" line of the report.
+/// Every field each output wrote, over all its records.
 static WRITTEN: std::sync::Mutex<
     std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
 > = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-/// Print which of `schema`'s fields `output` has not written in any record so far: a field the
-/// edge schema promises that this writer does not carry (seen with `--nocapture`).
-fn never_written(output: &str, schema: &EdgeSchema, found: &agree::Found) {
-    let mut written = WRITTEN.lock().unwrap();
-    let seen = written.entry(output.to_owned()).or_default();
-    seen.extend(found.keys().cloned());
-    let missing: Vec<&str> = schema
-        .field
-        .iter()
-        .filter(|f| !seen.contains(&f.name))
-        .map(|f| f.name.as_str())
-        .collect();
-    println!("NEVER {output} {}: {missing:?}", schema.id);
-}
-
+/// One record as written: its types agree with the edge schema (a required field present, each
+/// written field of the type the schema says it describes as).
 fn assert_agrees(output: &str, schema: &EdgeSchema, found: &agree::Found) {
-    never_written(output, schema, found);
+    WRITTEN
+        .lock()
+        .unwrap()
+        .entry(output.to_owned())
+        .or_default()
+        .extend(found.keys().cloned());
     let wrong = agree::check(schema, found);
     assert!(
         wrong.is_empty(),
@@ -93,10 +141,22 @@ fn assert_agrees(output: &str, schema: &EdgeSchema, found: &agree::Found) {
             .collect::<Vec<_>>()
             .join("\n")
     );
-    // Something of the schema was written at all: an empty match proves nothing.
-    assert!(
-        schema.field.iter().any(|f| found.contains_key(&f.name)),
-        "{output}: none of {}'s fields is in what it wrote: {found:?}",
+}
+
+/// Over all its records, the fields `schema` promises that `output` never wrote are exactly
+/// `expected`: each one a known gap named where it is pinned, never a silent one.
+fn assert_never(output: &str, schema: &EdgeSchema, expected: &[&str]) {
+    let written = WRITTEN
+        .lock()
+        .unwrap()
+        .get(output)
+        .cloned()
+        .unwrap_or_default();
+    println!("WRITTEN {output}: {written:?}");
+    assert_eq!(
+        agree::never(schema, &written),
+        expected,
+        "{output} ({}): promised fields it never writes",
         schema.id
     );
 }
@@ -112,8 +172,10 @@ fn the_webhook_posts_the_body_its_edge_schema_describes() {
     let log = kyubi_core::testing::sample_log();
     for envelope in readings() {
         let body = native_webhook::body(&layout, &log, Some("Site"), &envelope).unwrap();
+        println!("BODY webhook {body}");
         assert_agrees("webhook", &schema, &agree::json(&body));
     }
+    assert_never("webhook", &schema, &["?"]);
 }
 
 #[test]
@@ -135,7 +197,10 @@ fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_in_head
             unreachable!()
         };
         assert_eq!(m.key, raw.channel.id().to_string(), "keyed by point");
+        assert_eq!(m.format, kyubi_kafka::readings_format().unwrap());
+        assert_eq!(m.format, format!("{}@{}", schema.id, schema.version));
     }
+    assert_never("kafka", &schema, &["?"]);
 }
 
 #[test]
@@ -153,9 +218,11 @@ fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
             .named(Some("Site"));
         let body = layout.influx_lines(&row).unwrap();
         for line in body.lines().filter(|l| !l.trim().is_empty()) {
+            println!("LINE influxdb {line}");
             assert_agrees("influxdb", &schema, &line_protocol(line));
         }
     }
+    assert_never("influxdb", &schema, &["?"]);
 }
 
 /// Split `text` on `at` outside double quotes, keeping escapes.
@@ -248,6 +315,7 @@ fn a_parquet_file_has_the_columns_and_types_its_edge_schema_describes() {
         }
         assert_agrees("parquet", &schema, &found);
     }
+    assert_never("parquet", &schema, &["?"]);
 }
 
 /// The Parquet/Arrow physical type word the edge schema's `[native]` table names.
@@ -300,6 +368,7 @@ fn mqtt_json_publishes_the_payload_its_edge_schema_describes() {
         }
     }
     assert!(published > 0, "no reading was published");
+    assert_never("mqtt", &schema, &["?"]);
 }
 
 #[path = "../../kyubi-context/tests/support/schema.rs"]
@@ -397,6 +466,7 @@ fn sparkplug_sends_typed_metrics_and_the_quality_a_scada_reads() {
         }
     }
     assert!(data > 0, "no data metric was sent");
+    assert_never("sparkplug", &schema, &["?"]);
 }
 
 /// A Sparkplug B datatype code as the central type it reads as.
