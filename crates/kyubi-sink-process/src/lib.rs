@@ -403,6 +403,7 @@ impl Host {
     pub async fn query_roles(
         &self,
         lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+        shared_addresses: bool,
     ) -> Result<std::collections::BTreeMap<String, String>, Error> {
         if !self
             .configuration
@@ -424,6 +425,7 @@ impl Host {
         let operation = Operation::QueryRoles {
             settings: self.configuration.settings.clone(),
             lines,
+            shared_addresses,
         };
         let result = match session.exchange(operation, None).await {
             Ok(Outcome::QueryRoles { names }) => Ok(names),

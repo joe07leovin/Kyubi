@@ -465,7 +465,67 @@ pub fn host<'a>(
     admission: Arc<kyubi_process::Admission>,
     owners: &kyubi_core::KindOwners,
 ) -> Result<(kyubi_sink_process::Host, DeliveryPolicy)> {
-    let writer = writer.into();
+    let mut credentials = kyubi_credentials::CredentialValues::new();
+    for field in &launch.package.manifest.credentials {
+        if let Some(reference) = launch
+            .connection
+            .settings
+            .values
+            .get(&field.field)
+            .filter(|value| !value.is_empty())
+        {
+            provider.validate(reference)?;
+            credentials.insert(
+                field.field.clone(),
+                provider.resolve(reference, field.value_max_bytes)?,
+            );
+        }
+    }
+    host_with_values(
+        writer.into(),
+        launch,
+        credentials,
+        root,
+        mappings,
+        admission,
+        owners,
+    )
+}
+
+/// Ask the installed package for query names without resolving credentials or opening its target.
+pub async fn query_roles(
+    config: &Path,
+    launch: kyubi_config::installed_sources::Launch,
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    shared_addresses: bool,
+) -> Result<std::collections::BTreeMap<String, String>> {
+    let policy = crate::settings::effective(config)?;
+    let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
+    let admission = Arc::new(kyubi_process::Admission::new(
+        policy.runtime.max_source_workers,
+    )?);
+    let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
+    let (host, _) = host_with_values(
+        (&edge).into(),
+        launch,
+        Default::default(),
+        &root,
+        vec![],
+        admission,
+        &Default::default(),
+    )?;
+    Ok(host.query_roles(lines, shared_addresses).await?)
+}
+
+fn host_with_values(
+    writer: Writer<'_>,
+    launch: kyubi_config::installed_sources::Launch,
+    credentials: kyubi_credentials::CredentialValues,
+    root: &Path,
+    mappings: Vec<MappingRow>,
+    admission: Arc<kyubi_process::Admission>,
+    owners: &kyubi_core::KindOwners,
+) -> Result<(kyubi_sink_process::Host, DeliveryPolicy)> {
     let manifest = &launch.package.manifest;
     ensure!(
         manifest.resources == ResourceKind::Sink
@@ -484,22 +544,6 @@ pub fn host<'a>(
         .setup
         .validate_draft_details(&launch.connection.settings)
         .map_err(anyhow::Error::msg)?;
-    let mut credentials = kyubi_credentials::CredentialValues::new();
-    for field in &manifest.credentials {
-        if let Some(reference) = launch
-            .connection
-            .settings
-            .values
-            .get(&field.field)
-            .filter(|value| !value.is_empty())
-        {
-            provider.validate(reference)?;
-            credentials.insert(
-                field.field.clone(),
-                provider.resolve(reference, field.value_max_bytes)?,
-            );
-        }
-    }
     let identity = namespace(&launch)?;
     let directory = kyubi_process::fingerprint_directory(&root.join("packages"), &identity)?;
     let mut environment =

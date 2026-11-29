@@ -3822,11 +3822,11 @@ dependencies = [
  "kyubi-documents",
  "kyubi-fs",
  "kyubi-generator",
- "kyubi-sql-sink",
  "kyubi-wal",
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

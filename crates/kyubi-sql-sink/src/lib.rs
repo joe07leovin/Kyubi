@@ -548,6 +548,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         &self,
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
         lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        _shared_addresses: bool,
     ) -> Result<std::collections::BTreeMap<String, String>, Error> {
         let plan = self
             .profile

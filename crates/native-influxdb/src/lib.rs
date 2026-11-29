@@ -63,6 +63,7 @@ impl Backend for Native {
         &self,
         settings: &SetupDraft,
         lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        shared_addresses: bool,
     ) -> Result<std::collections::BTreeMap<String, String>, Error> {
         let layout = kyubi_sql_sink::layout::Layout::selected(settings)?;
         let mut roles = kyubi_sql_sink::mapped::apply(&layout, lines)?.influx_roles()?;
@@ -74,6 +75,11 @@ impl Backend for Native {
             if let Some(name) = roles.get(tag).or_else(|| roles.get(field)).cloned() {
                 roles.insert(role.into(), name);
             }
+        }
+        if shared_addresses && !roles.contains_key("source") {
+            return Err(Error::Detail(
+                "this layout has no source column to distinguish shared point addresses".into(),
+            ));
         }
         let bucket = settings.values.get("bucket").ok_or(Error::Protocol)?;
         roles.insert("bucket".into(), bucket.clone());

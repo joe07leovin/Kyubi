@@ -236,6 +236,8 @@ pub enum Operation {
         settings: crate::connection_setup::SetupDraft,
         /// The active signed contract as supplied to delivery.
         lines: Vec<MappedLine>,
+        /// Whether two devices use the same point address.
+        shared_addresses: bool,
     },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
