@@ -20,21 +20,20 @@ use std::time::Duration;
 use futures_core::Stream;
 use kyubi_core::{EdgeId, TimestampMs};
 use opcua::client::{
-    ClientBuilder, HistoryReadAction, IdentityToken, OnSubscriptionNotificationCore, Password,
+    ClientBuilder, HistoryReadAction, IdentityToken, OnSubscriptionNotificationCore,
     SessionPollResult,
 };
-use opcua::crypto::{CertificateStore, SecurityPolicy, X509};
+use opcua::crypto::CertificateStore;
 use opcua::sync::RwLock;
 use opcua::types::{
     AttributeId, BrowseDescription, BrowsePath, BrowsePathResult, BrowseResult, ByteString,
     ContextOwned, DataValue, EndpointDescription, HistoryReadResult, HistoryReadValueId,
     MessageSecurityMode, MonitoredItemCreateRequest, MonitoredItemCreateResult, NodeId,
-    ReadRawModifiedDetails, ReadValueId, StatusCode, TimestampsToReturn, UserTokenType, VariableId,
-    Variant,
+    ReadRawModifiedDetails, ReadValueId, StatusCode, TimestampsToReturn, VariableId, Variant,
 };
 
 use super::certificate::{self, ClientCertificate};
-use super::config::{EndpointUrl, Identity, OpcUaDevice, Policy, PolicyChoice, Security};
+use super::config::{EndpointUrl, Identity, OpcUaDevice, Security};
 use super::history::{self, HistoryError, HistoryTransport, RawHistory, RawHistoryQuery};
 use super::insecure::{self, Insecure};
 use super::node::Namespaces;
@@ -816,7 +815,7 @@ fn identity_token(
 /// with its URL replaced by the configured one (ADR 0008, finding 5). The
 /// advertised URL is never used: behind port mapping its host or port is
 /// wrong. Without a configured policy, the strongest offered is taken
-/// ([`Policy::PREFERENCE`]).
+/// ([`kyubi_opcua_common::secure::Policy::PREFERENCE`]).
 fn select_endpoint(
     offered: &[EndpointDescription],
     url: &EndpointUrl,
@@ -969,8 +968,10 @@ mod tests {
         assert_eq!(actual["verify_server_certs"].as_bool(), Some(true));
     }
 
+    use super::super::config::Policy;
     use kyubi_core::PayloadEncoding;
-    use opcua::types::{UAString, UserTokenPolicy};
+    use opcua::crypto::SecurityPolicy;
+    use opcua::types::{UAString, UserTokenPolicy, UserTokenType};
 
     use super::*;
     use crate::opcua::OpcUaDeviceBuilder;
