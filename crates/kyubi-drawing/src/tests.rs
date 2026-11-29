@@ -41,6 +41,15 @@ fn a_placed_group_follows_its_sheet_and_moving_one_thing_moves_only_it() {
     let before = arrange(&things, &ties, SETTINGS).unwrap();
     assert_eq!((before.nodes[0].x, before.nodes[0].y), (105, 182));
     assert_eq!(before.unplaced, ["c"]);
+    // Not guessed into the picture, but drawn: in a row below the sheet.
+    let c = before.nodes.iter().find(|n| n.id == "c").unwrap();
+    assert_eq!(
+        (c.x, c.y),
+        (
+            SETTINGS.margin,
+            SETTINGS.margin + SETTINGS.span.unwrap() + SETTINGS.row
+        )
+    );
     assert_eq!(before.frame, Some(&("version".into(), "plan".into())));
     assert!(before.paths[0].elbow && !before.paths[0].detour);
     assert_eq!(before.paths[0].y2, 385);

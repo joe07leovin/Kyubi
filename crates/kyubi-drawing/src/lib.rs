@@ -148,13 +148,15 @@ pub struct Path {
 /// What was decided for one group.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Arranged<'a> {
-    /// Every placed thing, in the order given.
+    /// Every thing: those the sheet places, in the order given, then the unplaced ones in a row
+    /// below the sheet.
     pub nodes: Vec<Node<'a>>,
     /// Every tie whose two ends are placed, in the order given.
     pub paths: Vec<Path>,
     /// The sheet the group follows, when a source placed any of its things.
     pub frame: Option<&'a (String, String)>,
-    /// Things the group's sheet does not place: never guessed into the source's picture.
+    /// Things the group's sheet does not place: never guessed into the source's picture, but
+    /// still drawn, in a row below the sheet, so a screen shows every machine.
     pub unplaced: Vec<&'a str>,
 }
 
@@ -189,6 +191,24 @@ pub fn arrange<'a>(
         };
         positions.insert(thing.id, (x, y));
         nodes.push(Node { id: thing.id, x, y });
+    }
+    // Below the sheet (it spans `margin..margin + span`), one row: where an unplaced thing sits
+    // depends on no placed thing, so moving one placed thing still moves only that thing.
+    if frame.is_some() && !unplaced.is_empty() {
+        let span = settings
+            .span
+            .filter(|n| *n > 0)
+            .ok_or_else(|| refused("a filed drawing needs a positive drawing_span"))?;
+        let below = settings
+            .margin
+            .checked_add(span)
+            .and_then(|n| n.checked_add(settings.row))
+            .ok_or_else(|| refused("area height overflows grid"))?;
+        for (column, id) in unplaced.iter().enumerate() {
+            let (x, _) = row(column, settings)?;
+            positions.insert(id, (x, below));
+            nodes.push(Node { id, x, y: below });
+        }
     }
     let mut paths = Vec::new();
     for (index, tie) in ties.iter().enumerate() {
