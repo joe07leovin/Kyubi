@@ -51,5 +51,6 @@ export function useAttention() {
   const connection: Connection | null = state.kind === 'offline' ? 'offline'
     : site.kind !== 'ready' ? null
     : state.kind === 'stale' || isOld(site.data.sampled_ms, site.at, settings.stale_after_ms) ? 'stale' : 'live';
-  return { state, now, ready: site.kind === 'ready', connection };
+  // Ready once the held outputs are known too, so a first look never reads as a new fault.
+  return { state, now, ready: site.kind === 'ready' && contracts.kind !== 'loading', connection };
 }

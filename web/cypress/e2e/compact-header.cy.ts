@@ -173,7 +173,9 @@ describe('Shared compact header', () => {
       cy.get('html').should('have.attr', 'data-theme', theme);
       cy.get('.tags-placement table').should('be.visible');
       cy.get('.tags-pattern').should('not.have.attr', 'open');
-      cy.get('.tags-subject [data-primary]').should('have.length', 1);
+      // The simulator holds an output, so the fault banner's fix is the page's one primary (review 2026-11-29).
+      cy.get('main [data-primary]').filter(':visible').should('have.length', 1);
+      cy.get('.tags-subject [data-primary]').should('not.exist');
       cy.document().then((doc) => doc.fonts.ready);
       cy.screenshot(`site-tags.built-1366x768-${theme}`, { capture: 'viewport', overwrite: true });
     });
