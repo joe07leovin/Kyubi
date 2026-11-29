@@ -408,7 +408,12 @@ async fn one_output_that_cannot_start_is_held_with_why_and_the_others_deliver() 
                 .faces()
                 .iter()
                 .any(|(face, sample)| face == id && sample.diagnostic.is_some()),
-            "{id} shows no reason"
+            "{id} shows no reason: {:?}",
+            metrics
+                .faces()
+                .iter()
+                .map(|(f, s)| (f.clone(), s.diagnostic.clone(), s.state))
+                .collect::<Vec<_>>()
         );
     }
     // The healthy output delivers everything, alone.
