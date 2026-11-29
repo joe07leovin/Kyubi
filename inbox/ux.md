@@ -558,3 +558,6 @@ Integrating the upstream gateway fixture repair into the reviewed UX head. The m
 
 ## REFILE row #22 main-work/add-a-site 2aa4cd64 — queued on repaired main
 Merged ba37858b without conflicts, confirmed the previously checked web and UX Rust files are identical, and verified the merge diff. Pushed the exact revision to origin and the mini under the existing UX queue entry. Await the lease_walk result and the MQTT and webhook checks before clearing the merge hold.
+
+## START row #22 — persist Ask review steps with the saved draft
+2aa4cd64 passed the standalone mini run across 79 crates. Moving the review marks into the engine draft and extending the walkthrough to cover a fresh session and independent step confirmation.
