@@ -106,6 +106,10 @@ pub struct SqlPlan {
     /// `{readings}`. Empty: no view.
     #[serde(default)]
     pub readings_view: Vec<String>,
+    /// Statements dropping that view (over `{view}`) before a column it reads is widened in
+    /// place; the view is made again right after. Empty: no view to drop.
+    #[serde(default)]
+    pub readings_view_drop: Vec<String>,
     /// Rename a table, keeping its rows (`{from}`, `{to}`): how a signed contract's new table
     /// name is taken. Absent: such a contract is refused while the old table is there.
     #[serde(default)]
@@ -539,6 +543,14 @@ impl<D: Driver> Planned<D> {
         match crate::versions::decide(&wanted, &added, &found, &self.plan) {
             crate::versions::Change::Keep => Ok(None),
             crate::versions::Change::Widen(columns) => {
+                // A view reading the column holds its type: it is dropped first and made again
+                // once the table is ready (point_view).
+                if let Some(view) = self.view_name()? {
+                    let bindings = BTreeMap::from([("view".into(), view)]);
+                    for sql in self.plan.readings_view_drop.clone() {
+                        self.driver.statement(&render(&sql, &bindings)?).await?;
+                    }
+                }
                 for (column, data_type) in columns {
                     let bindings = BTreeMap::from([
                         ("readings".into(), readings.clone()),

@@ -41,6 +41,7 @@ readings_copy = "INSERT INTO {to} ({columns}) SELECT {selects} FROM {from} o WHE
 readings_cast = "CAST(o.{column} AS {type})"
 readings_match = "n.{column}=o.{column}"
 readings_view = ["DROP VIEW IF EXISTS {view}", "CREATE VIEW {view} AS SELECT * FROM {readings}"]
+readings_view_drop = ["DROP VIEW IF EXISTS {view}"]
 history_put = [1]
 
 # "What arrived": one readings row as JSON text, newest first (read-only).

@@ -155,7 +155,7 @@ async fn a_changed_column_type_gives_a_new_version_with_the_history_copied_and_t
     assert_eq!(count(&db, "example_v_readings").await, 3);
     // An older layout had written the time as text: the table no longer takes the layout.
     db.batch_execute(
-        "ALTER TABLE example_v_readings ALTER COLUMN source_time_ms TYPE TEXT USING source_time_ms::text",
+        "DROP VIEW example_v_readings_now; ALTER TABLE example_v_readings ALTER COLUMN source_time_ms TYPE TEXT USING source_time_ms::text",
     )
     .await
     .unwrap();
@@ -214,7 +214,7 @@ async fn a_safe_widening_is_done_in_place_and_a_nullable_column_left_behind_gets
         .unwrap();
     sink.close().await.unwrap();
     db.batch_execute(
-        "ALTER TABLE example_w_readings ALTER COLUMN source_time_ms TYPE INTEGER; ALTER TABLE example_w_readings ADD COLUMN legacy TEXT",
+        "DROP VIEW example_w_readings_now; ALTER TABLE example_w_readings ALTER COLUMN source_time_ms TYPE INTEGER; ALTER TABLE example_w_readings ADD COLUMN legacy TEXT; CREATE VIEW example_w_readings_now AS SELECT * FROM example_w_readings",
     )
     .await
     .unwrap();
@@ -259,7 +259,7 @@ async fn a_required_column_no_longer_written_or_an_unconvertible_value_is_said_a
     sink.close().await.unwrap();
     // A text time the new type cannot take, and a required column no longer written.
     db.batch_execute(
-        "ALTER TABLE example_x_readings ALTER COLUMN source_time_ms TYPE TEXT USING source_time_ms::text; \
+        "DROP VIEW example_x_readings_now; ALTER TABLE example_x_readings ALTER COLUMN source_time_ms TYPE TEXT USING source_time_ms::text; \
          UPDATE example_x_readings SET source_time_ms='not a time'; \
          ALTER TABLE example_x_readings ADD COLUMN legacy TEXT NOT NULL DEFAULT 'x'",
     )
