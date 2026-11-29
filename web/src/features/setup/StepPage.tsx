@@ -4,8 +4,9 @@ import { en } from '../../strings/en';
 
 const t = en.setup;
 
-/** The one thing on the right: where you are ("3 / 6 · Sources · in"), then the step itself. */
-export function StepPage({ title, headingText, children }: { readonly title: string; readonly headingText: string; readonly children: ReactNode }) {
+/** The step itself. Its heading is for screen readers (the step chip already says it) unless
+ * `shown`, where it says something the chips do not (the sign step: ready to start). */
+export function StepPage({ title, headingText, shown, children }: { readonly title: string; readonly headingText: string; readonly shown: boolean; readonly children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // A step opened after the page itself takes the focus, so the keyboard lands on it.
@@ -15,7 +16,7 @@ export function StepPage({ title, headingText, children }: { readonly title: str
   }, []);
   return (
     <section className="step-page" aria-label={title}>
-      <h2 ref={heading} className="step-title" tabIndex={-1}>{headingText}</h2>
+      <h2 ref={heading} className={shown ? 'step-title' : 'sr-only'} tabIndex={-1}>{headingText}</h2>
       {children}
     </section>
   );
