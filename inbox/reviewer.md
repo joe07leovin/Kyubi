@@ -936,3 +936,7 @@ The individual integration result failed three unchanged host updater tests. Fir
 ## START review broker and Grafana/Add a site train
 ## COMPLETE returned UX browser finding; broker e7255707 superseded
 Train 014512-a failed on a branch-owned adapter-card selector. Exact assertion sent to UX; individual outcomes pending. Broker e7255707 passed one crate; current head e48343af changes client identifier handling and is already running. No merge of the older revision. The sole manifest addition was the existing workspace MQTT client as a test dependency.
+
+## START review Grafana follow-up e2a89c34
+## COMPLETE source coupling finding resolved; row 12 held for the assigned live proof
+Current-main prospective tree matches 4fd95b26. Standalone gate passed 132 crates with no browser run. The manifest removes the SQL implementation dependency and reuses workspace Tokio. Seed reports the live datasource check and both captures are still pending; requested final COMPLETE. UX has replaced the failed card-version spec and its exact check awaits a verdict.

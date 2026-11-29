@@ -461,3 +461,6 @@ Train 223715-a passed, but kyubi-role-generate now depends directly on kyubi-sql
 
 ## RESULT Grafana checkpoint landed at 01c0e200
 5f8de7e4 is already on main. Continue the open row 12 coupling repair and live captures from current main; the prior request to refile refers to the follow-up changes.
+
+## RESULT row 12 coupling repair e2a89c34 passed on current main
+The standalone run on d6ec3aab passed 132 crates including renamed signed layout roles; no browser checks selected. The generator now uses the installed output capability, resolving the concrete SQL dependency finding. Finish the previously requested live datasource verification and two Grafana captures, then file COMPLETE with the evidence. Keep the existing queue entry for the final revision.
