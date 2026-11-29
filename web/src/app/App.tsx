@@ -1,7 +1,7 @@
 import { PageTabsHost } from '../components/TabPanel';
 import { isOld } from '../components/Age';
 import { Brand } from '../components/Brand';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Client, Refused, type Fetch } from '../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AskPanel, ASK_SETUP_HREF } from '../components/AskPanel';
@@ -73,6 +73,9 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   const preferences = useViewerPreferences();
   // A new box shows the first-run wizard; a box set up by it signs in with name and password.
   const [firstRun, setFirstRun] = useState<FirstRunState | 'checking'>('checking');
+  // Bumped to ask the box again (it refused this tab's session: it may have been reset).
+  const [asking, setAsking] = useState(0);
+  const askAgain = useCallback(() => { forgetFirstRun(); setFirstRun('checking'); setAsking((n) => n + 1); }, []);
 
   useEffect(() => {
     let live = true;
@@ -90,7 +93,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
     };
     ask();
     return () => { live = false; cancel(); };
-  }, [fetcher]);
+  }, [fetcher, asking]);
 
 
   useEffect(() => {
@@ -107,14 +110,14 @@ export function App({ fetcher, now = systemClock }: AppProps) {
         if (!live) { return; }
         if (error instanceof Refused && error.code === 'unauthorized') {
           remember(null);
-          forgetFirstRun();
+          askAgain();
           setHandoff(null);
         } else {
           setHandoff({ ...handoff, failed: true });
         }
       });
     return () => { live = false; };
-  }, [fetcher, handoff]);
+  }, [fetcher, handoff, askAgain]);
 
   const authenticate = (token: string) => {
     remember(token);
@@ -130,10 +133,10 @@ export function App({ fetcher, now = systemClock }: AppProps) {
             settings: session.settings,
             now,
             answered: () => undefined,
-            lost: () => undefined,
+            lost: askAgain,
             logout: () => { remember(null); cache.clear(); setSession(null); },
           },
-    [session, now, cache],
+    [session, now, cache, askAgain],
   );
 
   if (engine === null && (handoff !== null || firstRun === 'starting' || firstRun === 'checking')) {

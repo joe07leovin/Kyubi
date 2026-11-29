@@ -162,6 +162,13 @@ export async function finishFirstRun(token: string, fetcher: Fetch = defaultFetc
 }
 
 export async function signIn(name: string, password: string, fetcher: Fetch = defaultFetch): Promise<Signed> {
-  const value = await ok(fetcher, '/v1/login', { name, password }, null);
+  let value: unknown;
+  try {
+    value = await ok(fetcher, '/v1/login', { name, password }, null);
+  } catch (error) {
+    // Refused: the box may have been reset since it said set-up was over; ask it again next.
+    if (error instanceof FirstRunRefused) { forgetFirstRun(); }
+    throw error;
+  }
   return { token: field(value, 'token'), name: field(value, 'name') };
 }

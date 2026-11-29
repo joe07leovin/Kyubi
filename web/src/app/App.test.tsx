@@ -63,9 +63,11 @@ describe('App', () => {
   it('forgets the kept answer when the box refuses the remembered session', async () => {
     window.sessionStorage.setItem('kyubi.first-run.settled', 'finished');
     window.sessionStorage.setItem('kyubi.front-door', 'stale-token');
-    const fake = fakeEngine({ 'look:screens': refuse(401, 'unauthorized'), '/v1/first-run': refuse(410, 'finished') });
+    // The box was reset: it is in its wizard again, and the page shows it without a reload.
+    const fake = fakeEngine({ 'look:screens': refuse(401, 'unauthorized'), '/v1/first-run': ok({ step: 'admin', code_required: true }) });
     render(<App fetcher={fake.fetcher} now={() => NOW} />);
-    await waitFor(() => { expect(window.sessionStorage.getItem('kyubi.first-run.settled')).toBeNull(); });
+    expect(await screen.findByRole('heading', { name: en.firstRun.admin.title })).toBeTruthy();
+    expect(window.sessionStorage.getItem('kyubi.first-run.settled')).toBeNull();
   });
   it('shows no "Site not named" crumb while the site has no name yet (set-up names it when signed)', async () => {
     const unnamed = { ...sources, overview: { ...sources.overview, site: null } };

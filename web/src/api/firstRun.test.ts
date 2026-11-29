@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import bootstrap from './bootstrap.json';
-import { finishFirstRun, firstRunState, forgetFirstRun } from './firstRun';
+import { finishFirstRun, firstRunState, forgetFirstRun, signIn } from './firstRun';
 
 describe('first-run discovery', () => {
   afterEach(() => { vi.useRealTimers(); });
@@ -92,5 +92,13 @@ describe('first-run discovery', () => {
     const asked = vi.fn(() => Promise.resolve(Response.json({ step: 'recovery' })));
     await expect(firstRunState(asked)).resolves.toBe('recovery');
     expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused password sign-in forgets the kept answer, so the next page load asks again', async () => {
+    const answers = [new Response(null, { status: 410 }), Response.json({ error: 'wrong' }, { status: 401 }), Response.json({ step: 'admin' })];
+    const asked = vi.fn(() => Promise.resolve(answers.shift() ?? new Response(null, { status: 410 })));
+    await expect(firstRunState(asked)).resolves.toBe('finished');
+    await expect(signIn('anna', 'nope', asked)).rejects.toThrow();
+    await expect(firstRunState(asked)).resolves.toBe('admin');
   });
 });
