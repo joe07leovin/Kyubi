@@ -1,5 +1,5 @@
 id = "webhook-json"
-version = 1
+version = 2
 title = "JSON over a webhook"
 directions = ["out"]
 style = "path"
@@ -42,8 +42,11 @@ object = "body"
 type = "time"
 from = "time"
 required = true
+# Written as whole milliseconds since the epoch.
+described = "integer"
 [[field]]
-name = "kind"
+# The machine's kind. Its own name: the readings body's `kind` is the sealed record's kind code.
+name = "machine_kind"
 object = "body"
 type = "text"
 from = "kind"

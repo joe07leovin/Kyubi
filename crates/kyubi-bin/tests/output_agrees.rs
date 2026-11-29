@@ -59,7 +59,28 @@ fn readings() -> Vec<kyubi_core::Envelope> {
         .collect()
 }
 
+/// Every field each output wrote so far, for the "never written" line of the report.
+static WRITTEN: std::sync::Mutex<
+    std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Print which of `schema`'s fields `output` has not written in any record so far: a field the
+/// edge schema promises that this writer does not carry (seen with `--nocapture`).
+fn never_written(output: &str, schema: &EdgeSchema, found: &agree::Found) {
+    let mut written = WRITTEN.lock().unwrap();
+    let seen = written.entry(output.to_owned()).or_default();
+    seen.extend(found.keys().cloned());
+    let missing: Vec<&str> = schema
+        .field
+        .iter()
+        .filter(|f| !seen.contains(&f.name))
+        .map(|f| f.name.as_str())
+        .collect();
+    println!("NEVER {output} {}: {missing:?}", schema.id);
+}
+
 fn assert_agrees(output: &str, schema: &EdgeSchema, found: &agree::Found) {
+    never_written(output, schema, found);
     let wrong = agree::check(schema, found);
     assert!(
         wrong.is_empty(),

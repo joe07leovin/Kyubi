@@ -31,6 +31,8 @@ object = "stamp"
 type = "time"
 from = "time"
 required = true
+# The line's timestamp: whole nanoseconds since the epoch.
+described = "integer"
 
 # The target's own objects, in the order the map shows them (title, and what one is made for).
 [[object]]
