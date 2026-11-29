@@ -176,6 +176,37 @@ impl DataType {
             .filter_map(|datatype| Self::name_of(datatype.code()))
     }
 
+    /// The Kyubi value kind a value of this datatype carries (`i16`, `f64`, `bool`, `text`,
+    /// `bytes`, `time` for a date-time); `None` for a Template, which is never a value's datatype.
+    pub const fn carries(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Int8 => "i8",
+            Self::Int16 => "i16",
+            Self::Int32 => "i32",
+            Self::Int64 => "i64",
+            Self::UInt8 => "u8",
+            Self::UInt16 => "u16",
+            Self::UInt32 => "u32",
+            Self::UInt64 => "u64",
+            Self::Float => "f32",
+            Self::Double => "f64",
+            Self::Boolean => "bool",
+            Self::String => "text",
+            Self::DateTime => "time",
+            Self::Bytes => "bytes",
+            Self::Template => return None,
+        })
+    }
+
+    /// Each datatype a value is written as, by its specification name, with the value kind it
+    /// carries: what the composition root injects into the CLR's write profiles
+    /// (`kyubi_clr::output::Formats::with_sparkplug_datatypes`), checked when a profile loads.
+    pub fn value_kinds() -> impl Iterator<Item = (&'static str, &'static str)> {
+        Self::WRITTEN
+            .into_iter()
+            .filter_map(|datatype| Some((Self::name_of(datatype.code())?, datatype.carries()?)))
+    }
+
     /// The proto `DataType` code.
     pub const fn code(self) -> u32 {
         match self {
@@ -489,24 +520,14 @@ mod tests {
         assert!(DataType::from_name("File").is_none(), "read, never written");
     }
 
-    /// The Sparkplug write profile (context/formats/sparkplug-b.toml) names only datatypes this
-    /// codec writes: loaded through the CLR with the codec's own names, as the composition root
-    /// does.
+    // The shipped write profile loading under this table is proved where the table is injected:
+    // the MQTT output's composition root (kyubi-mqtt output_formats).
     #[test]
-    fn the_shipped_write_profile_loads_under_the_codecs_own_datatype_names() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_default();
-        let formats = kyubi_clr::output::Formats::new(
-            &read("config/output-formats.toml"),
-            &root.join("context/languages"),
-        )
-        .unwrap_or_else(|e| panic!("{e}"))
-        .with_sparkplug_datatypes(DataType::names());
-        let text = read("context/formats/sparkplug-b.toml");
-        assert!(formats.load(text.as_bytes()).is_ok());
-        // A name the codec does not write is refused when the profile loads.
-        let file = text.replace("time = \"DateTime\"", "time = \"File\"");
-        assert!(formats.load(file.as_bytes()).is_err());
+    fn every_value_datatype_carries_one_kind_and_a_template_none() {
+        assert_eq!(DataType::Template.carries(), None);
+        assert_eq!(DataType::value_kinds().count(), DataType::WRITTEN.len() - 1);
+        assert!(DataType::value_kinds().any(|p| p == ("DateTime", "time")));
+        assert!(DataType::value_kinds().any(|p| p == ("Boolean", "bool")));
     }
 
     #[test]

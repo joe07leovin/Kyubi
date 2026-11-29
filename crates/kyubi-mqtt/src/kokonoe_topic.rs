@@ -339,17 +339,10 @@ impl TopicMap {
     }
 }
 
-// MQTT topic syntax is a transport concern. Encode raw identities reversibly, never slug them.
+// MQTT topic syntax is this transport's rule (its addressing names `mqtt_topic`); the CLR holds
+// the one function. Raw identities are encoded reversibly, never slugged.
 fn escape(value: &str) -> String {
-    let mut out = String::new();
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
+    kyubi_clr::output::mqtt_topic_level(value)
 }
 
 #[cfg(test)]

@@ -2623,6 +2623,7 @@ dependencies = [
  "kyubi-fs",
  "kyubi-observation-contract",
  "kyubi-process",
+ "kyubi-sparkplug",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -3447,6 +3448,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
@@ -4138,7 +4140,6 @@ dependencies = [
 name = "kyubi-sparkplug"
 version = "0.1.0"
 dependencies = [
- "kyubi-clr",
  "kyubi-core",
  "prost",
  "thiserror 2.0.21",

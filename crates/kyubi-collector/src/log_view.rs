@@ -323,7 +323,7 @@ pub fn broken_pipe(error: &anyhow::Error) -> bool {
 }
 
 /// The names of channels: from the stored mapping where there is one, else the PLC's own.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Names {
     quality: Option<kyubi_presentation::QualityWords>,
     quality_error: Option<String>,
@@ -335,6 +335,20 @@ pub struct Names {
     channels: HashMap<ChannelId, SourceChannel>,
     /// The sources whose JSON payloads are sample documents.
     samples: Samples,
+}
+
+/// No names, and the shipped sample sources (read once here, held by the names).
+impl Default for Names {
+    fn default() -> Self {
+        Self {
+            quality: None,
+            quality_error: None,
+            mapped: HashMap::new(),
+            doubted: Default::default(),
+            channels: HashMap::new(),
+            samples: Samples::shipped(),
+        }
+    }
 }
 
 impl Names {
@@ -370,7 +384,7 @@ impl Names {
             mapped: HashMap::new(),
             doubted: Default::default(),
             channels: configured.iter().map(|c| (c.id(), c.clone())).collect(),
-            samples: Samples::default(),
+            samples: Samples::shipped(),
         };
         let quality = (|| -> anyhow::Result<kyubi_presentation::QualityWords> {
             let policy = crate::settings::effective(config)?;
@@ -940,7 +954,10 @@ impl Line {
 /// A scalar `value` of `encoding` as text and JSON; what is not a number, a flag or text is shown as
 /// hex (cut short if long).
 /// Reuses the CLI scalar decoder without allocating an unbounded text/JSON payload.
+/// `samples` are the sample sources the caller read once (`Sources::shipped`) and holds: the set
+/// the outputs read samples by, never parsed again per preview.
 pub fn payload_preview_with_policy(
+    samples: &Samples,
     channel: &SourceChannel,
     bytes: &[u8],
     policy: InspectionPolicy,
@@ -951,19 +968,12 @@ pub fn payload_preview_with_policy(
             bytes.len()
         );
     }
-    reading_value(&Samples::default(), channel, bytes, policy).text
+    reading_value(samples, channel, bytes, policy).text
 }
 
-/// The sources that seal sample documents: the shipped `sample-sources.toml`, the one rule the
-/// outputs read samples by too (`kyubi_adapter_contract::sample_reading::Sources`).
-#[derive(Debug, Clone)]
-struct Samples(kyubi_adapter_contract::sample_reading::Sources);
-
-impl Default for Samples {
-    fn default() -> Self {
-        Self(kyubi_adapter_contract::sample_reading::Sources::shipped())
-    }
-}
+/// The sources that seal sample documents (`sample-sources.toml`), the one set the outputs read
+/// samples by too.
+use kyubi_adapter_contract::sample_reading::Sources as Samples;
 
 /// A reading's value: a sample source's sample document as its typed value, anything else by
 /// its declared encoding.
@@ -974,7 +984,6 @@ fn reading_value(
     policy: InspectionPolicy,
 ) -> Value {
     samples
-        .0
         .read(channel, bytes)
         .and_then(sample_value)
         .unwrap_or_else(|| decode_value_with_policy(channel.encoding, bytes, policy))
@@ -1022,7 +1031,7 @@ fn sample_value(reading: kyubi_adapter_contract::sample_reading::Reading) -> Opt
 
 /// The unit a sample source's document carries, for a point with no mapped unit.
 fn sample_unit(samples: &Samples, channel: &SourceChannel, bytes: &[u8]) -> Option<String> {
-    samples.0.read(channel, bytes).and_then(|r| r.unit)
+    samples.read(channel, bytes).and_then(|r| r.unit)
 }
 
 fn decode_value_with_policy(
@@ -2062,8 +2071,14 @@ mod tests {
             ..Default::default()
         };
         let text = sample_channel("fixture", PayloadEncoding::Utf8);
-        assert!(payload_preview_with_policy(&text, b"abcd", policy).contains("large payload"));
-        assert_eq!(payload_preview_with_policy(&text, b"abc", policy), "abc");
+        assert!(
+            payload_preview_with_policy(&Samples::shipped(), &text, b"abcd", policy)
+                .contains("large payload")
+        );
+        assert_eq!(
+            payload_preview_with_policy(&Samples::shipped(), &text, b"abc", policy),
+            "abc"
+        );
         assert_eq!(
             decode_value_with_policy(PayloadEncoding::Bytes, &[1, 2, 3], policy).text,
             "0x0102... (3 bytes)"
@@ -2077,6 +2092,14 @@ mod tests {
             address: kyubi_core::ChannelAddress::new("a").unwrap(),
             encoding,
         }
+    }
+
+    /// The log view's names hold the shipped sample sources, the set every output's reader is
+    /// given: no empty default of their own.
+    #[test]
+    fn the_names_hold_the_shipped_sample_sources() {
+        assert_eq!(Names::default().samples, Samples::shipped());
+        assert_ne!(Names::default().samples, Samples::default());
     }
 
     /// Look shows a sample source's reading as its typed value and unit (from the DDATA-only
@@ -2094,7 +2117,7 @@ mod tests {
                 let payload = l.splitn(3, '\t').nth(2).unwrap().as_bytes();
                 assert!(
                     reading_value(
-                        &Samples::default(),
+                        &Samples::shipped(),
                         &other,
                         payload,
                         InspectionPolicy::default()
@@ -2104,7 +2127,7 @@ mod tests {
                     "not a sample source: the document as it is"
                 );
                 let v = reading_value(
-                    &Samples::default(),
+                    &Samples::shipped(),
                     &sampler,
                     payload,
                     InspectionPolicy::default(),
@@ -2123,13 +2146,13 @@ mod tests {
         );
         let doc = br#"{"key":"k","value":1.5,"unit":"degC","topic":"t"}"#;
         assert_eq!(
-            sample_unit(&Samples::default(), &sampler, doc).as_deref(),
+            sample_unit(&Samples::shipped(), &sampler, doc).as_deref(),
             Some("degC")
         );
-        assert_eq!(sample_unit(&Samples::default(), &other, doc), None);
+        assert_eq!(sample_unit(&Samples::shipped(), &other, doc), None);
         assert_eq!(
             reading_value(
-                &Samples::default(),
+                &Samples::shipped(),
                 &sampler,
                 br#"{"a":1}"#,
                 InspectionPolicy::default()

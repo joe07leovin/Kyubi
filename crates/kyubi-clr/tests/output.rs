@@ -6,14 +6,25 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use kyubi_adapter_contract::sample_reading::Sources;
+use kyubi_clr::Error;
 use kyubi_clr::output::{
-    AddressPart, Addressing, Cell, ColumnType, Compiled, ContractRef, Formats, OutputRecord, Part,
-    ReadContext, Refused, Role, Shape, encode_message, encode_metrics, encode_row,
-    typed_from_sealed,
+    AddressPart, Addressing, Cell, ColumnType, Compiled, ContractRef, Escape, Formats,
+    OutputRecord, Part, ReadContext, Refused, Role, Shape, encode_message, encode_metrics,
+    encode_row, kafka_topic_name, mqtt_topic_level, rest_path_segment, typed_from_sealed,
 };
 use kyubi_clr::seal::{Typed, seal};
 use kyubi_context_contract::context_rows::{Definition, Snapshot, Thing};
 use kyubi_core::*;
+
+/// A load refused for exactly `why`.
+#[track_caller]
+fn refused<T: std::fmt::Debug>(result: Result<T, Error>, why: &str) {
+    match result {
+        Err(Error::Document(m)) if m == why => {}
+        other => panic!("expected the document refused for {why:?}, got {other:?}"),
+    }
+}
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -37,16 +48,9 @@ fn formats_with(settings: &str, languages: &Path) -> Formats {
     Formats::new(settings, languages)
         .unwrap()
         .with_context_model(model())
-        .with_sparkplug_datatypes(CODEC_DATATYPES)
+        // The codec's own table, as the composition root injects it.
+        .with_sparkplug_datatypes(kyubi_sparkplug::DataType::value_kinds())
 }
-
-/// The names the Sparkplug codec writes, as the composition root injects them
-/// (`kyubi_sparkplug::DataType::names`; kyubi-sparkplug's own tests prove the
-/// shipped profile loads under the codec's own list).
-const CODEC_DATATYPES: [&str; 15] = [
-    "Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64", "Float", "Double",
-    "Boolean", "String", "DateTime", "Bytes", "Template",
-];
 
 fn formats() -> Formats {
     formats_with(&settings(), &root().join("context/languages"))
@@ -109,11 +113,25 @@ fn raw(value: &Typed, quality: Option<QualityClass>, adapter: &str) -> RawReadin
 }
 
 fn sealed_at(position: u64, record: Record) -> Envelope {
-    Envelope::seal(
-        SeqId::new(position).unwrap(),
-        Hash32::from_bytes([0; 32]),
-        record,
-    )
+    // A first record links to its log's genesis; the others' links are the chain's to check.
+    Envelope::seal(SeqId::new(position).unwrap(), log().genesis(), record)
+}
+
+/// The reader of `log()` with no sample sources.
+fn reader() -> ReadContext {
+    ReadContext::new(log(), Sources::default())
+}
+
+/// The reader of `log()` with the shipped sample sources (the set the log view holds too).
+fn samples() -> ReadContext {
+    ReadContext::new(log(), Sources::shipped())
+}
+
+/// A reader whose context in force is `snapshot`, sealed at `position` of `log()`.
+fn in_force(snapshot: &Snapshot, position: u64) -> ReadContext {
+    reader()
+        .with_snapshot(&log(), &sealed_at(position, Record::of(snapshot).unwrap()))
+        .unwrap()
 }
 
 fn sealed(record: Record) -> Envelope {
@@ -132,7 +150,7 @@ fn contract() -> ContractRef {
 }
 
 fn read_with(envelope: &Envelope, read: &mut ReadContext) -> OutputRecord {
-    OutputRecord::from_envelope(&log(), envelope, contract(), read).unwrap()
+    OutputRecord::from_envelope(envelope, contract(), read).unwrap()
 }
 
 fn reading_at(position: u64, value: &Typed, read: &mut ReadContext) -> OutputRecord {
@@ -149,7 +167,7 @@ fn record(value: &Typed) -> OutputRecord {
             Some(QualityClass::Good),
             "fixture",
         ))),
-        &mut ReadContext::new(),
+        &mut reader(),
     )
 }
 
@@ -165,7 +183,11 @@ fn site() -> String {
 }
 
 fn no_address() -> Addressing {
-    Addressing::default()
+    Addressing {
+        key: None,
+        topic: Vec::new(),
+        escape: Escape::MqttTopic,
+    }
 }
 
 fn json_body(value: &Typed) -> serde_json::Value {
@@ -237,9 +259,18 @@ fn every_sealed_value_reads_back_exactly_and_a_wrong_payload_is_refused() {
         // NaN is not equal to itself: compare the sealed bytes.
         assert_eq!(seal(&back), seal(&value), "{value:?}");
     }
-    assert!(typed_from_sealed(PayloadEncoding::U64Be, &[1, 2, 3]).is_err());
-    assert!(typed_from_sealed(PayloadEncoding::Bool, &[2]).is_err());
-    assert!(typed_from_sealed(PayloadEncoding::Utf8, &[0xff]).is_err());
+    assert!(matches!(
+        typed_from_sealed(PayloadEncoding::U64Be, &[1, 2, 3]),
+        Err(Error::Wire("payload width does not match its encoding"))
+    ));
+    assert!(matches!(
+        typed_from_sealed(PayloadEncoding::Bool, &[2]),
+        Err(Error::Wire("a boolean payload is 0 or 1"))
+    ));
+    assert!(matches!(
+        typed_from_sealed(PayloadEncoding::Utf8, &[0xff]),
+        Err(Error::Wire("text payload is not UTF-8"))
+    ));
 }
 
 #[test]
@@ -357,7 +388,10 @@ fn a_non_finite_number_is_no_value_in_json_and_recorded_as_a_loss_but_kept_where
     // A JSON profile cannot keep them.
     let keep =
         profile_text("readable-json").replace("non_finite = \"no_value\"", "non_finite = \"keep\"");
-    assert!(formats().load(keep.as_bytes()).is_err());
+    refused(
+        formats().load(keep.as_bytes()),
+        "JSON carries no non-finite numbers",
+    );
 }
 
 #[test]
@@ -450,7 +484,10 @@ fn a_bytes_column_is_declared_as_the_bytes_rule_writes_it() {
     let text = profile_text("readable-row");
     // Hex bytes into a bytes column: refused at load, never at the first record.
     let hex = text.replace("bytes = \"raw\"", "bytes = \"hex\"");
-    assert!(formats().load(hex.as_bytes()).is_err());
+    refused(
+        formats().load(hex.as_bytes()),
+        "a row value column's kind does not fit its type",
+    );
     let declared = hex.replace(
         "name = \"value_bytes\"\npart = \"value\"\ntype = \"bytes\"",
         "name = \"value_bytes\"\npart = \"value\"\ntype = \"text\"",
@@ -470,7 +507,10 @@ fn a_bytes_column_is_declared_as_the_bytes_rule_writes_it() {
         "name = \"value_bytes\"\npart = \"value\"\ntype = \"bytes\"",
         "name = \"value_bytes\"\npart = \"value\"\ntype = \"text\"",
     );
-    assert!(formats().load(raw_text.as_bytes()).is_err());
+    refused(
+        formats().load(raw_text.as_bytes()),
+        "a row value column's kind does not fit its type",
+    );
 }
 
 #[test]
@@ -509,10 +549,16 @@ fn a_sparkplug_profile_names_only_datatypes_the_codec_writes_and_refuses_what_it
     // `time = "DateTime"` loads because the codec writes DateTime; an unknown name does not.
     assert!(formats().load(text.as_bytes()).is_ok());
     let wrong = text.replace("time = \"DateTime\"", "time = \"Datetime\"");
-    assert!(formats().load(wrong.as_bytes()).is_err());
+    refused(
+        formats().load(wrong.as_bytes()),
+        "a Sparkplug datatype name is not one the codec writes",
+    );
     // Without the codec's names nothing is taken on trust.
     let bare = Formats::new(&settings(), &root().join("context/languages")).unwrap();
-    assert!(bare.load(text.as_bytes()).is_err());
+    refused(
+        bare.load(text.as_bytes()),
+        "a Sparkplug datatype name is not one the codec writes",
+    );
     let with = |field: &str| format!("{text}\n{field}");
     // The value is a metric, never a property.
     let value_property = text.replace("role = \"metric\"", "role = \"property\"");
@@ -527,12 +573,14 @@ fn a_sparkplug_profile_names_only_datatypes_the_codec_writes_and_refuses_what_it
         "[[field]]\nname = \"value\"\npart = \"value\"\nrole = \"metric\"",
         "[[field]]\nname = \"site\"\npart = \"site\"",
     );
-    assert!(formats().load(no_value.as_bytes()).is_err());
+    refused(
+        formats().load(no_value.as_bytes()),
+        "Sparkplug properties need the value metric they belong to",
+    );
     // The specification has no bytes property.
-    assert!(
-        formats()
-            .load(with("[[field]]\nname = \"evidence\"\npart = \"evidence\"\n").as_bytes())
-            .is_err()
+    refused(
+        formats().load(with("[[field]]\nname = \"evidence\"\npart = \"evidence\"\n").as_bytes()),
+        "a Sparkplug property carries no bytes",
     );
     // A property of its own natural type travels with the value metric.
     let site = formats()
@@ -560,10 +608,9 @@ fn a_sparkplug_profile_takes_its_quality_codes_from_the_language_only_and_its_fi
     // A language without a numeric quality rule is refused.
     let none = tempfile::tempdir().unwrap();
     std::fs::write(none.path().join("sparkplug-b.json"), r#"{"quality":[]}"#).unwrap();
-    assert!(
-        formats_with(&settings(), none.path())
-            .load(text.as_bytes())
-            .is_err()
+    refused(
+        formats_with(&settings(), none.path()).load(text.as_bytes()),
+        "the Sparkplug language has no numeric quality rule",
     );
     let one = languages_with(r#"{"1":1,"2":2,"3":3}"#);
     let c = formats_with(&settings(), one.path())
@@ -588,7 +635,7 @@ fn a_sparkplug_profile_takes_its_quality_codes_from_the_language_only_and_its_fi
 #[test]
 fn readings_carry_their_confirmed_context_and_a_context_record_is_written_as_its_set() {
     let snapshot = snapshot("rev-4", "Level");
-    let mut read = ReadContext::new().with_snapshot(&snapshot, 1);
+    let mut read = in_force(&snapshot, 1);
     let reading = reading_at(7, &Typed::F32(1.0), &mut read);
     let json = profile("readable-json");
     let message = encode_message(&reading, &json, &no_address()).unwrap();
@@ -601,10 +648,7 @@ fn readings_carry_their_confirmed_context_and_a_context_record_is_written_as_its
     // A reading with no unit of its own takes its point's unit from the context.
     assert_eq!(body["readable"]["unit"], "m");
     // The context record itself: its set, never nulls.
-    let set = read_with(
-        &sealed(Record::of(&snapshot).unwrap()),
-        &mut ReadContext::new(),
-    );
+    let set = read_with(&sealed(Record::of(&snapshot).unwrap()), &mut reader());
     assert_eq!(set.shape(), Some(Shape::Context));
     let body: serde_json::Value =
         serde_json::from_slice(encode_message(&set, &json, &no_address()).unwrap().bytes())
@@ -635,13 +679,15 @@ fn a_reading_resolves_against_the_context_in_force_at_its_position_and_never_a_s
             .map(|l| (l.field.clone(), l.reason))
             .collect::<Vec<_>>()
     };
-    // No context at all: every context field is a recorded loss, with why.
-    let none = reading_at(2, &Typed::F32(1.0), &mut ReadContext::new());
+    // No context at all: every context field, and the unit the reading lacks, is a recorded
+    // loss, with why.
+    let none = reading_at(2, &Typed::F32(1.0), &mut reader());
     let l = losses(&none);
-    assert_eq!(l.len(), 4, "{l:?}");
+    assert_eq!(l.len(), 5, "{l:?}");
+    assert!(l.contains(&("readable.unit".into(), "no context is in force")));
     assert!(l.iter().all(|(_, why)| *why == "no context is in force"));
     // Read in log order: a context record sealed at 3 is in force from 4 on.
-    let mut read = ReadContext::new();
+    let mut read = reader();
     let before = reading_at(2, &Typed::F32(1.0), &mut read);
     read_with(
         &sealed_at(3, Record::of(&snapshot("rev-1", "Level")).unwrap()),
@@ -666,11 +712,11 @@ fn a_reading_resolves_against_the_context_in_force_at_its_position_and_never_a_s
     // The record read before the new set keeps the set in force at its position.
     assert_eq!(body(&after)["context"]["label"], "Level");
     // A replay of an old position never takes a later (read-time) context.
-    let mut later = ReadContext::new().with_snapshot(&snapshot("rev-9", "Now"), 50);
+    let mut later = in_force(&snapshot("rev-9", "Now"), 50);
     let old = reading_at(6, &Typed::F32(1.0), &mut later);
     assert!(body(&old)["context"]["label"].is_null());
     let l = losses(&old);
-    assert_eq!(l.len(), 4, "{l:?}");
+    assert_eq!(l.len(), 5, "{l:?}");
     assert!(
         l.iter()
             .all(|(_, why)| *why == "the context in force at this position is not known")
@@ -678,35 +724,96 @@ fn a_reading_resolves_against_the_context_in_force_at_its_position_and_never_a_s
     // A point the context does not hold, and a reference that is not set: each said.
     let mut other = snapshot("rev-3", "Level");
     other.things[1].id = "someone-else".into();
-    let mut read = ReadContext::new().with_snapshot(&other, 1);
+    let mut read = in_force(&other, 1);
     let l = losses(&reading_at(2, &Typed::F32(1.0), &mut read));
     assert!(
         l.iter()
             .all(|(_, why)| *why == "the point is not in the context in force")
     );
+    // Context comes only from sealed context records, and one whose reference is not set is
+    // refused when it is sealed: it never reaches a reader.
     let mut unset = snapshot("rev-3", "Level");
     unset.things[1].fields.insert("asset".into(), None);
-    let mut read = ReadContext::new().with_snapshot(&unset, 1);
-    let l = losses(&reading_at(2, &Typed::F32(1.0), &mut read));
-    assert!(l.contains(&(
-        "context.machine".into(),
-        "a reference on the context path is not set"
-    )));
-    assert!(!l.iter().any(|(f, _)| f == "context.label"));
+    assert!(matches!(
+        Record::of(&unset),
+        Err(DecodeError::InvalidValue(ValueError::RefusedByOwner { .. }))
+    ));
+    // The unit fallback is a context part like the others: a point without one is a loss.
+    let mut no_unit = snapshot("rev-3", "Level");
+    no_unit.things[1].fields.insert("unit".into(), None);
+    let mut read = in_force(&no_unit, 1);
+    let r = reading_at(2, &Typed::F32(1.0), &mut read);
+    assert!(body(&r)["readable"]["unit"].is_null());
+    assert_eq!(
+        losses(&r),
+        [(
+            "readable.unit".to_owned(),
+            "the context attribute is not set"
+        )]
+    );
+}
+
+#[test]
+fn context_is_given_only_by_a_context_record_of_this_log_at_its_sealed_position() {
+    let context = |position: u64| sealed_at(position, Record::of(&snapshot("r", "L")).unwrap());
+    let wire = |r: Result<ReadContext, Error>| match r {
+        Err(Error::Wire(why)) => why,
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    // From another log: by the log named, or by a first record linked to another genesis.
+    let other = LogId::raw(EdgeId::new("site-b").unwrap());
+    assert_eq!(
+        wire(reader().with_snapshot(&other, &context(3))),
+        "the context record is from another log"
+    );
+    let foreign = Envelope::seal(
+        SeqId::FIRST,
+        other.genesis(),
+        Record::of(&snapshot("r", "L")).unwrap(),
+    );
+    assert_eq!(
+        wire(reader().with_snapshot(&log(), &foreign)),
+        "the context record is from another log"
+    );
+    // A record that is not a context record gives no context.
+    let reading = sealed_at(
+        3,
+        Record::RawPayload(raw(&Typed::Bool(true), None, "fixture")),
+    );
+    assert_eq!(
+        wire(reader().with_snapshot(&log(), &reading)),
+        "the record is not a context record"
+    );
+    // A position claimed out of order (at or before the context in force) is refused.
+    let held = in_force(&snapshot("r", "L"), 5);
+    assert_eq!(
+        wire(held.clone().with_snapshot(&log(), &context(3))),
+        "a context at or after this position is already in force"
+    );
+    assert_eq!(
+        wire(held.clone().with_snapshot(&log(), &context(5))),
+        "a context at or after this position is already in force"
+    );
+    // The position is the record's own: in force after it, not at it.
+    let r = reading_at(5, &Typed::F32(1.0), &mut held.clone());
+    assert!(body(&r)["context"]["label"].is_null());
+    let r = reading_at(6, &Typed::F32(1.0), &mut held.clone());
+    assert_eq!(body(&r)["context"]["label"], "L");
 }
 
 #[test]
 fn context_paths_are_checked_against_the_context_model_when_a_profile_loads() {
     let text = profile_text("readable-json");
     let unknown = text.replace("path = \"asset.kind\"", "path = \"asset.colour\"");
-    assert!(formats().load(unknown.as_bytes()).is_err());
+    let not_in_model = "a context path is not in the context model";
+    refused(formats().load(unknown.as_bytes()), not_in_model);
     let not_a_reference = text.replace("path = \"asset.kind\"", "path = \"label.kind\"");
-    assert!(formats().load(not_a_reference.as_bytes()).is_err());
+    refused(formats().load(not_a_reference.as_bytes()), not_in_model);
     let unit = text.replace("unit = \"unit\"", "unit = \"units\"");
-    assert!(formats().load(unit.as_bytes()).is_err());
+    refused(formats().load(unit.as_bytes()), not_in_model);
     // No context model: a profile that writes context does not load; one that does not, does.
     let bare = Formats::new(&settings(), &root().join("context/languages")).unwrap();
-    assert!(bare.load(text.as_bytes()).is_err());
+    refused(bare.load(text.as_bytes()), not_in_model);
     assert!(
         bare.load(
             "id = \"x\"\nversion = 1\nlabel = \"x\"\nfamily = \"json\"\ncontent_type = \"a/b\"\n[values]\nlarge_integers = \"number\"\nsafe_integer_bits = 53\nbytes = \"hex\"\njson = \"text\"\nnon_finite = \"no_value\"\n[[field]]\nname = \"site\"\npart = \"site\"\n"
@@ -726,7 +833,7 @@ fn a_record_that_is_neither_a_reading_nor_a_context_set_is_refused_as_a_loss() {
         check: CheckId::new("range").unwrap(),
         outcome: CheckOutcome::Pass,
     };
-    let r = read_with(&sealed(check), &mut ReadContext::new());
+    let r = read_with(&sealed(check), &mut reader());
     assert_eq!(r.shape(), None);
     let refused = Refused::Kind("record");
     assert_eq!(
@@ -747,10 +854,7 @@ fn a_record_that_is_neither_a_reading_nor_a_context_set_is_refused_as_a_loss() {
 fn a_fold_receipt_keeps_its_message_count() {
     let last = raw(&Typed::F64(3.0), Some(QualityClass::Good), "fixture");
     let receipt = kyubi_observation_contract::testing::receipt(last, 42);
-    let r = read_with(
-        &sealed(Record::of(&receipt).unwrap()),
-        &mut ReadContext::new(),
-    );
+    let r = read_with(&sealed(Record::of(&receipt).unwrap()), &mut reader());
     assert_eq!(r.message_count(), 42);
     assert_eq!(r.value(), Some(&Typed::F64(3.0)));
     assert_eq!(body(&r)["readable"]["messages"], 42);
@@ -773,6 +877,7 @@ fn a_message_carries_its_addressing_values_and_a_missing_part_is_refused() {
                 path: None,
             },
         ],
+        escape: Escape::MqttTopic,
     };
     let m = encode_message(
         &record(&Typed::Bool(true)),
@@ -789,6 +894,7 @@ fn a_message_carries_its_addressing_values_and_a_missing_part_is_refused() {
             path: None,
         }),
         topic: Vec::new(),
+        escape: Escape::MqttTopic,
     };
     assert!(matches!(
         encode_message(
@@ -808,9 +914,7 @@ fn a_topic_part_escapes_every_wildcard_and_separator() {
             serde_json::to_string(key).unwrap()
         ))
     };
-    let sources =
-        std::fs::read_to_string(root().join("context/formats/sample-sources.toml")).unwrap();
-    let mut read = ReadContext::new().with_sample_sources(&sources).unwrap();
+    let mut read = samples();
     let r = read_with(
         &sealed(Record::RawPayload(raw(
             &sample("a/b+c#d%e\0"),
@@ -825,6 +929,7 @@ fn a_topic_part_escapes_every_wildcard_and_separator() {
             part: Part::SampleKey,
             path: None,
         }],
+        escape: Escape::MqttTopic,
     };
     let m = encode_message(&r, &profile("readable-json"), &addressing).unwrap();
     assert_eq!(m.topic(), ["a%2Fb%2Bc%23d%25e%00".to_owned()]);
@@ -835,9 +940,7 @@ fn a_sample_is_read_only_from_a_sample_source_and_keeps_its_key_status_and_quali
     let doc = r#"{"key":"EX/Line1/Temp","value":21.5,"unit":"°C","time_ms":900,"quality":1,"status":["no_birth_seen"],"topic":"t"}"#;
     let sample = Typed::Json(doc.into());
     let envelope = sealed(Record::RawPayload(raw(&sample, None, "native-mqtt-in")));
-    let sources =
-        std::fs::read_to_string(root().join("context/formats/sample-sources.toml")).unwrap();
-    let mut read = ReadContext::new().with_sample_sources(&sources).unwrap();
+    let mut read = samples();
     let r = read_with(&envelope, &mut read);
     assert_eq!(r.value(), Some(&Typed::F64(21.5)));
     assert_eq!(r.unit(), Some("°C"));
@@ -894,11 +997,20 @@ fn a_row_has_one_time_column_per_shape_and_names_its_tables() {
         "name = \"things\"\npart = \"context_valid_from\"\ntype = \"time_ms\"\nrole = \"time\"",
     );
     assert_ne!(two, text);
-    assert!(formats().load(two.as_bytes()).is_err());
+    refused(
+        formats().load(two.as_bytes()),
+        "a row has at most one time column",
+    );
     let untabled = text.replace("[tables]", "[not_tables]");
-    assert!(formats().load(untabled.as_bytes()).is_err());
+    refused(
+        formats().load(untabled.as_bytes()),
+        "write profile does not read",
+    );
     let no_context_table = text.replace("context = \"context_sets\"\n", "");
-    assert!(formats().load(no_context_table.as_bytes()).is_err());
+    refused(
+        formats().load(no_context_table.as_bytes()),
+        "a row profile names its readings table, and a context table when it writes context records",
+    );
 }
 
 fn small_settings(max_record_bytes: usize) -> String {
@@ -951,13 +1063,13 @@ non_finite = \"no_value\"
         Err(kyubi_clr::Error::Collision(_))
     ));
     // Raw bytes and kept non-finite numbers cannot go into JSON.
-    assert!(
+    refused(
         load(&format!(
             "{}{}",
             head.replace("\"hex\"", "\"raw\""),
             field("a")
-        ))
-        .is_err()
+        )),
+        "JSON carries no raw bytes",
     );
     let small = formats_with(&small_settings(64), &languages);
     let json = small
@@ -980,7 +1092,10 @@ non_finite = \"no_value\"
     ));
     // A language is a plain name: no paths.
     let escape = profile_text("sparkplug-b").replace("\"sparkplug-b\"", "\"../x\"");
-    assert!(formats().load(escape.as_bytes()).is_err());
+    refused(
+        formats().load(escape.as_bytes()),
+        "a language name is a plain name",
+    );
 }
 
 #[test]
@@ -991,9 +1106,7 @@ fn the_key_and_topic_count_in_the_record_bound() {
         r#"{{"key":"{}","value":1,"topic":"t"}}"#,
         "k".repeat(400)
     ));
-    let sources =
-        std::fs::read_to_string(root().join("context/formats/sample-sources.toml")).unwrap();
-    let mut read = ReadContext::new().with_sample_sources(&sources).unwrap();
+    let mut read = samples();
     let r = read_with(
         &sealed(Record::RawPayload(raw(&sample, None, "native-mqtt-in"))),
         &mut read,
@@ -1010,6 +1123,7 @@ fn the_key_and_topic_count_in_the_record_bound() {
     let by_key = |part: Part| Addressing {
         key: Some(AddressPart { part, path: None }),
         topic: Vec::new(),
+        escape: Escape::MqttTopic,
     };
     assert!(matches!(
         encode_message(&r, &bound, &by_key(Part::SampleKey)),
@@ -1021,9 +1135,308 @@ fn the_key_and_topic_count_in_the_record_bound() {
             part: Part::SampleKey,
             path: None,
         }],
+        escape: Escape::MqttTopic,
     };
     assert!(matches!(
         encode_message(&r, &bound, &by_topic),
         Err(Refused::TooLarge(..))
     ));
+}
+
+/// The hostile values every transport's escaping is proved against.
+const HOSTILE: [&str; 8] = ["ns=2;s=x", "ä", "/", "+", "#", "?", " ", ".."];
+
+#[test]
+fn mqtt_keeps_its_rule_exactly_rest_escapes_path_segments_and_kafka_refuses_what_it_cannot_hold() {
+    // MQTT: every byte outside the unreserved set as %XX, as MQTT topics always were; never
+    // refused (`..` is a legal level, unchanged).
+    let mqtt: Vec<String> = HOSTILE.iter().map(|v| mqtt_topic_level(v)).collect();
+    assert_eq!(
+        mqtt,
+        [
+            "ns%3D2%3Bs%3Dx",
+            "%C3%A4",
+            "%2F",
+            "%2B",
+            "%23",
+            "%3F",
+            "%20",
+            ".."
+        ]
+    );
+    assert_eq!(mqtt_topic_level("Tank-1_a.b~c"), "Tank-1_a.b~c");
+    // REST: one RFC 3986 path segment; dot-segments and the empty segment are refused.
+    for (value, escaped) in HOSTILE.iter().zip(&mqtt).take(7) {
+        assert_eq!(rest_path_segment(value).as_ref(), Ok(escaped), "{value}");
+    }
+    for value in ["..", ".", ""] {
+        assert!(matches!(
+            rest_path_segment(value),
+            Err(Refused::Escape("an empty, `.` or `..` path segment"))
+        ));
+    }
+    // Kafka: its legal set only, nothing escaped; anything else refused, never rewritten.
+    for value in &HOSTILE[..7] {
+        assert!(
+            matches!(
+                kafka_topic_name(value, 249),
+                Err(Refused::Escape(
+                    "a character a Kafka topic name cannot hold"
+                ))
+            ),
+            "{value}"
+        );
+    }
+    for value in ["..", ".", ""] {
+        assert!(matches!(
+            kafka_topic_name(value, 249),
+            Err(Refused::Escape("an empty, `.` or `..` Kafka topic name"))
+        ));
+    }
+    assert_eq!(
+        kafka_topic_name("site-a.tank_1", 249).as_deref(),
+        Ok("site-a.tank_1")
+    );
+    assert!(matches!(
+        kafka_topic_name(&"a".repeat(250), 249),
+        Err(Refused::Escape("a Kafka topic name over its bound"))
+    ));
+}
+
+#[test]
+fn the_transports_addressing_names_its_escape_and_an_unrepresentable_part_is_refused() {
+    let sample = |key: &str| {
+        Typed::Json(format!(
+            r#"{{"key":{},"value":1,"topic":"t"}}"#,
+            serde_json::to_string(key).unwrap()
+        ))
+    };
+    let r = |key: &str| {
+        read_with(
+            &sealed(Record::RawPayload(raw(
+                &sample(key),
+                None,
+                "native-mqtt-in",
+            ))),
+            &mut samples(),
+        )
+    };
+    let by = |escape: Escape| Addressing {
+        key: None,
+        topic: vec![AddressPart {
+            part: Part::SampleKey,
+            path: None,
+        }],
+        escape,
+    };
+    let json = profile("readable-json");
+    let topic = |key: &str, escape| {
+        encode_message(&r(key), &json, &by(escape)).map(|m| m.topic()[0].clone())
+    };
+    assert_eq!(topic("a b?", Escape::MqttTopic).unwrap(), "a%20b%3F");
+    assert_eq!(topic("a b?", Escape::RestPath).unwrap(), "a%20b%3F");
+    assert!(matches!(
+        topic("..", Escape::RestPath),
+        Err(Refused::Escape(_))
+    ));
+    let kafka = Escape::KafkaTopic { max_bytes: 249 };
+    assert_eq!(topic("tank.level", kafka).unwrap(), "tank.level");
+    assert!(matches!(
+        topic("tank/level", kafka),
+        Err(Refused::Escape(_))
+    ));
+    // The rule is the transport's data, and it has to name one.
+    let addressing: Addressing = toml::from_str(
+        "escape = { rule = \"kafka_topic\", max_bytes = 249 }\n[[topic]]\npart = \"site\"\n",
+    )
+    .unwrap();
+    assert_eq!(addressing.escape, kafka);
+    let missing = toml::from_str::<Addressing>("[[topic]]\npart = \"site\"\n").unwrap_err();
+    assert!(missing.message().contains("escape"), "{missing}");
+}
+
+#[test]
+fn each_sparkplug_datatype_fits_its_kind_as_written_and_bytes_follow_the_bytes_rule() {
+    let text = profile_text("sparkplug-b");
+    let swap = |from: &str, to: &str| {
+        assert!(text.contains(from), "{from}");
+        text.replace(from, to)
+    };
+    // A key that is no value kind, and a datatype that does not carry its kind.
+    refused(
+        formats().load(
+            swap(
+                "time = \"DateTime\"",
+                "time = \"DateTime\"\nlabel = \"String\"",
+            )
+            .as_bytes(),
+        ),
+        "a Sparkplug datatype key is not a value kind or time",
+    );
+    let misfit = "a Sparkplug datatype does not carry its kind as the profile writes it";
+    for (from, to) in [
+        ("bool = \"Boolean\"", "bool = \"Int8\""),
+        ("i8 = \"Int8\"", "i8 = \"Boolean\""),
+        ("i64 = \"Int64\"", "i64 = \"DateTime\""),
+        ("i16 = \"Int16\"", "i16 = \"Int32\""),
+        ("time = \"DateTime\"", "time = \"Int64\""),
+    ] {
+        refused(formats().load(swap(from, to).as_bytes()), misfit);
+    }
+    // Never a Template: the codec writes no value as one.
+    refused(
+        formats().load(swap("i16 = \"Int16\"", "i16 = \"Template\"").as_bytes()),
+        "a Sparkplug datatype name is not one the codec writes",
+    );
+    refused(
+        formats().load(swap("int32 = \"Int32\"", "int32 = \"Int16\"").as_bytes()),
+        "the quality property's datatype carries no Int32",
+    );
+    // Raw bytes are a Bytes metric; hex or base64 bytes are a String metric.
+    refused(
+        formats().load(swap("bytes = \"Bytes\"", "bytes = \"String\"").as_bytes()),
+        misfit,
+    );
+    let base64 = swap("bytes = \"raw\"", "bytes = \"base64\"");
+    refused(formats().load(base64.as_bytes()), misfit);
+    let string = formats()
+        .load(
+            base64
+                .replace("bytes = \"Bytes\"", "bytes = \"String\"")
+                .as_bytes(),
+        )
+        .unwrap();
+    let m = encode_metrics(&record(&Typed::Bytes(vec![0, 255])), &string).unwrap();
+    assert_eq!(
+        (m.metrics()[0].datatype(), m.metrics()[0].value()),
+        (Some("String"), &Cell::Text("AP8=".into()))
+    );
+    refused(
+        formats().load(swap("bytes = \"raw\"", "bytes = \"refuse\"").as_bytes()),
+        "refused bytes name no Sparkplug datatype",
+    );
+}
+
+#[test]
+fn influx_rows_take_the_reading_time_and_bound_the_context_set_to_the_string_field_limit() {
+    let influx = profile("influx-row");
+    let time = |r: &kyubi_clr::output::TypedRow| {
+        let t: Vec<_> = r
+            .cells()
+            .iter()
+            .filter(|c| c.role() == Role::Time)
+            .collect();
+        assert_eq!(t.len(), 1);
+        (t[0].name().to_owned(), t[0].cell().clone())
+    };
+    // The device clock, else the receipt clock.
+    let row = encode_row(&record(&Typed::F64(1.0)), &influx).unwrap();
+    assert_eq!(time(&row), ("time_ms".to_owned(), Cell::TimeMs(1000)));
+    let mut no_clock = raw(&Typed::F64(1.0), None, "fixture");
+    no_clock.t_origin = None;
+    let r = read_with(&sealed(Record::RawPayload(no_clock)), &mut reader());
+    assert_eq!(
+        time(&encode_row(&r, &influx).unwrap()),
+        ("time_ms".to_owned(), Cell::TimeMs(2000))
+    );
+    // A context set within 64 KB is written; over it, no value and a recorded loss, never cut.
+    let set = |label: &str| {
+        read_with(
+            &sealed(Record::of(&snapshot("rev", label)).unwrap()),
+            &mut reader(),
+        )
+    };
+    let cell = |r: &kyubi_clr::output::TypedRow| {
+        r.cells()
+            .iter()
+            .find(|c| c.name() == "context_set")
+            .unwrap()
+            .cell()
+            .clone()
+    };
+    let small = encode_row(&set("Level"), &influx).unwrap();
+    assert!(matches!(cell(&small), Cell::Text(_)));
+    assert!(small.losses().is_empty());
+    let big = encode_row(&set(&"x".repeat(70_000)), &influx).unwrap();
+    assert_eq!(cell(&big), Cell::Null(ColumnType::Text));
+    assert_eq!(big.losses()[0].field, "context_set");
+    // The bound is a row text or bytes column's only.
+    let text = profile_text("influx-row");
+    refused(
+        formats().load(
+            text.replace("max_bytes = 65536", "max_bytes = 0")
+                .as_bytes(),
+        ),
+        "only a row text or bytes column names a non-zero max_bytes",
+    );
+}
+
+#[test]
+fn every_row_profile_names_each_targets_type_for_every_column_and_no_integer_is_cut() {
+    // Types that hold every u8 and every u64 exactly, per target (the targets' own documents).
+    let holds_u8 = [
+        "smallint",
+        "TINYINT UNSIGNED",
+        "TINYINT",
+        "INT32 (INTEGER(8, false))",
+    ];
+    let holds_u64 = [
+        "numeric(20,0)",
+        "BIGINT UNSIGNED",
+        "DECIMAL(20,0)",
+        "INT64 (INTEGER(64, false))",
+        "unsigned",
+    ];
+    let targets: [(&str, &[&str]); 3] = [
+        ("readable-row", &["parquet", "postgresql"]),
+        ("sql-row", &["mariadb", "mysql", "sqlserver"]),
+        ("influx-row", &["influxdb"]),
+    ];
+    for (name, names) in targets {
+        let p = profile(name);
+        let named: Vec<&str> = p.profile().native.keys().map(String::as_str).collect();
+        assert_eq!(named, names, "{name}");
+        for target in names {
+            for f in p.profile().fields.iter().chain(&p.profile().context_fields) {
+                let t = f.column_type.unwrap();
+                let native = p
+                    .native(target, t)
+                    .unwrap_or_else(|| panic!("{name} {target} {t:?}"));
+                match t {
+                    ColumnType::U8 => assert!(holds_u8.contains(&native), "{target} {native}"),
+                    ColumnType::U64 => assert!(holds_u64.contains(&native), "{target} {native}"),
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert_eq!(
+        profile("readable-row").native("postgresql", ColumnType::U8),
+        Some("smallint")
+    );
+    assert_eq!(
+        profile("sql-row").native("sqlserver", ColumnType::U64),
+        Some("DECIMAL(20,0)")
+    );
+    // A target without a type for a declared column type does not load; nor a JSON native.
+    let text = profile_text("readable-row");
+    refused(
+        formats().load(text.replace("u64 = \"numeric(20,0)\"\n", "").as_bytes()),
+        "a target names no native type for a column type the profile declares",
+    );
+    refused(
+        formats().load(
+            text.replace("u8 = \"smallint\"", "u7 = \"smallint\"")
+                .as_bytes(),
+        ),
+        "a native type is named for no column type",
+    );
+    let json = format!(
+        "{}\n[native.x]\ntext = \"text\"\n",
+        profile_text("readable-json")
+    );
+    refused(
+        formats().load(json.as_bytes()),
+        "only a row profile names native column types",
+    );
 }

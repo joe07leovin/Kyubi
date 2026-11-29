@@ -39,6 +39,8 @@ async-trait.workspace = true
 crc32c.workspace = true
 futures-core.workspace = true
 kyubi-sparkplug.workspace = true
+# The CLR output layer: write profiles, records and the topic escaping rule (hole 60).
+kyubi-clr = { path = "../kyubi-clr" }
 kyubi-protocol.workspace = true
 rumqttc.workspace = true
 kyubi-security.workspace = true

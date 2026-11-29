@@ -31,5 +31,7 @@ kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-observation-contract = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 async-trait.workspace = true
+# The Sparkplug codec's own datatype table, as the composition root injects it (output tests).
+kyubi-sparkplug.workspace = true
 [lints]
 workspace = true

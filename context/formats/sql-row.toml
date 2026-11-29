@@ -2,7 +2,7 @@
 # columns hold no NaN or infinity, so a non-finite number is written as no value and recorded as
 # a loss (docs/designs/output-tables.md).
 id = "sql-row"
-version = 1
+version = 2
 label = "SQL row"
 family = "row"
 
@@ -21,6 +21,39 @@ unit = "unit"
 [tables]
 readings = "readings"
 context = "context_sets"
+
+# Each target's own type per column type, so no value is cut: MySQL and MariaDB keep unsigned
+# types (u64 is BIGINT UNSIGNED); SQL Server has none beyond 8 bits, so u64 is DECIMAL(20,0)
+# (0 to 18446744073709551615 exactly) and u8 its TINYINT (0 to 255). Times are whole milliseconds.
+[native.mysql]
+text = "LONGTEXT"
+bytes = "LONGBLOB"
+bool = "BOOLEAN"
+u8 = "TINYINT UNSIGNED"
+i64 = "BIGINT"
+u64 = "BIGINT UNSIGNED"
+f64 = "DOUBLE"
+time_ms = "BIGINT"
+
+[native.mariadb]
+text = "LONGTEXT"
+bytes = "LONGBLOB"
+bool = "BOOLEAN"
+u8 = "TINYINT UNSIGNED"
+i64 = "BIGINT"
+u64 = "BIGINT UNSIGNED"
+f64 = "DOUBLE"
+time_ms = "BIGINT"
+
+[native.sqlserver]
+text = "NVARCHAR(MAX)"
+bytes = "VARBINARY(MAX)"
+bool = "BIT"
+u8 = "TINYINT"
+i64 = "BIGINT"
+u64 = "DECIMAL(20,0)"
+f64 = "FLOAT"
+time_ms = "BIGINT"
 
 [[field]]
 name = "point"

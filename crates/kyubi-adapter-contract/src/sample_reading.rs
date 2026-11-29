@@ -132,8 +132,13 @@ impl Sources {
         })
     }
 
-    /// The shipped document's sources (`context/formats/sample-sources.toml`, compiled in).
+    /// The shipped document's sources (`context/formats/sample-sources.toml`, the one data
+    /// file). A composition root reads it once and passes the set in (the log view's names and
+    /// inspector, the connection preview, every output's reader through
+    /// `kyubi_clr::output::ReadContext::new`): every read side holds the same set, none has a
+    /// default of its own, and no preview parses it again.
     pub fn shipped() -> Self {
+        // The shipped document is proven to read by this module's tests.
         Self::from_document(include_str!("../../../context/formats/sample-sources.toml"))
             .unwrap_or_default()
     }

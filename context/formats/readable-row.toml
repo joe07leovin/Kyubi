@@ -3,7 +3,7 @@
 # record; the value goes to the column whose kinds take its kind, the others stay a typed null
 # (docs/designs/output-tables.md). InfluxDB writes influx-row, MySQL and SQL Server sql-row.
 id = "readable-row"
-version = 1
+version = 2
 label = "Readable row"
 family = "row"
 
@@ -22,6 +22,30 @@ unit = "unit"
 [tables]
 readings = "readings"
 context = "context_sets"
+
+# Each target's own type per column type, so no value is cut: PostgreSQL has no unsigned types,
+# so u8 is smallint and u64 numeric(20,0) (0 to 18446744073709551615 exactly); times are whole
+# milliseconds (docs/designs/output-tables.md, rule 3).
+[native.postgresql]
+text = "text"
+bytes = "bytea"
+bool = "boolean"
+u8 = "smallint"
+i64 = "bigint"
+u64 = "numeric(20,0)"
+f64 = "double precision"
+time_ms = "bigint"
+
+# Parquet keeps the unsigned logical types.
+[native.parquet]
+text = "BYTE_ARRAY (STRING)"
+bytes = "BYTE_ARRAY"
+bool = "BOOLEAN"
+u8 = "INT32 (INTEGER(8, false))"
+i64 = "INT64"
+u64 = "INT64 (INTEGER(64, false))"
+f64 = "DOUBLE"
+time_ms = "INT64 (TIMESTAMP(MILLIS, true))"
 
 [[field]]
 name = "point"

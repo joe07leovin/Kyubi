@@ -1,9 +1,11 @@
 # Named typed cells for InfluxDB: tags are text, fields are integer, unsigned, float, boolean or
 # string. A field holds no NaN or infinity (written as no value, recorded as a loss), no bytes
 # (written as base64 text) and no 8-bit type (the quality code is an integer field)
-# (docs/designs/output-tables.md).
+# (docs/designs/output-tables.md). The line's timestamp is the reading's time: the device clock,
+# else the receipt clock; a context set over InfluxDB's 64 KB string-field limit is no value and a
+# recorded loss, never cut.
 id = "influx-row"
-version = 1
+version = 2
 label = "InfluxDB row"
 family = "row"
 
@@ -22,6 +24,16 @@ unit = "unit"
 [tables]
 readings = "readings"
 context = "context_sets"
+
+# InfluxDB's own field types per column type (a text tag is a tag; the time column is the line's
+# timestamp at millisecond precision). Every integer fits: u64 is InfluxDB's unsigned type.
+[native.influxdb]
+text = "string"
+bool = "boolean"
+i64 = "integer"
+u64 = "unsigned"
+f64 = "float"
+time_ms = "integer"
 
 [[field]]
 name = "point"
@@ -82,10 +94,14 @@ name = "unit"
 part = "unit"
 type = "text"
 [[field]]
+name = "time_ms"
+part = "time"
+type = "time_ms"
+role = "time"
+[[field]]
 name = "source_time_ms"
 part = "source_time"
 type = "time_ms"
-role = "time"
 [[field]]
 name = "observed_time_ms"
 part = "observed_time"
@@ -122,6 +138,7 @@ type = "u64"
 name = "context_set"
 part = "context_document"
 type = "text"
+max_bytes = 65536
 [[context_field]]
 name = "contract"
 part = "contract"

@@ -69,7 +69,11 @@ every record. The row says which shape it is (`shape()`: a reading or a context 
 table (`table()`, from the profile's `[tables]`), so a SQL or Parquet sink never tells the two
 apart by sniffing columns; each shape has at most one time column. PostgreSQL and Parquet write
 `readable-row`, MySQL, MariaDB and SQL Server `sql-row` (no NaN), InfluxDB `influx-row` (no NaN,
-no bytes column, no 8-bit column). The value goes to the column whose `kinds` take its kind; the other value columns
+no bytes column, no 8-bit column, the reading's time as the line's time, a context set over the
+64 KB string-field limit a recorded loss). Each row profile names every target's own column
+type (`[native.<target>]`) so no integer is cut: u8 is `smallint` in PostgreSQL, u64
+`numeric(20,0)` in PostgreSQL, `BIGINT UNSIGNED` in MySQL and MariaDB, `DECIMAL(20,0)` in SQL
+Server, `unsigned` in InfluxDB. The value goes to the column whose `kinds` take its kind; the other value columns
 are typed nulls. A value that does not fit its column exactly is refused, never narrowed. A
 non-finite number is kept where the profile says the target carries it, else written as no value
 and reported as a loss with the row. A context record is written with the profile's context

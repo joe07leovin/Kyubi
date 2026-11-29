@@ -14,9 +14,5 @@ kyubi-core.workspace = true
 prost.workspace = true
 thiserror.workspace = true
 
-[dev-dependencies]
-# The shared hostile-input pass (proof::hostile_bytes).
-kyubi-clr = { path = "../kyubi-clr" }
-
 [lints]
 workspace = true
