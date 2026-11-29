@@ -1211,6 +1211,67 @@ fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
+/// Kafka and the webhook send one readings body, written by one shared encoder
+/// (`kyubi_sql_sink::layout::Layout::reading_body`, `reading_body_of` for a row a preview
+/// already made): each crate's library calls it, and neither
+/// builds the body itself (the layout's `object`, `Row::from_envelope`, or a `serde_json`
+/// writer). Read from the parsed code, so a comment naming them does not count.
+#[test]
+fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
+    use syn::visit::Visit;
+    #[derive(Default)]
+    struct Calls {
+        shared: bool,
+        own: Vec<String>,
+    }
+    impl<'ast> Visit<'ast> for Calls {
+        fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+            match node.method.to_string().as_str() {
+                "reading_body" | "reading_body_of" => self.shared = true,
+                "object" => self.own.push(".object(..)".into()),
+                _ => {}
+            }
+            syn::visit::visit_expr_method_call(self, node);
+        }
+        fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+            if let syn::Expr::Path(path) = &*node.func {
+                let names: Vec<String> = path
+                    .path
+                    .segments
+                    .iter()
+                    .map(|s| s.ident.to_string())
+                    .collect();
+                let last = names.last().map_or("", String::as_str);
+                if last == "from_envelope" && names.iter().any(|n| n == "Row")
+                    || names.first().is_some_and(|n| n == "serde_json") && last.starts_with("to_")
+                {
+                    self.own.push(names.join("::"));
+                }
+            }
+            syn::visit::visit_expr_call(self, node);
+        }
+    }
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    for name in ["kyubi-kafka", "native-webhook"] {
+        let lib = ws[name]
+            .manifest_path
+            .parent()
+            .unwrap()
+            .join("src/lib.rs")
+            .into_std_path_buf();
+        let file = syn::parse_file(&std::fs::read_to_string(&lib).unwrap()).unwrap();
+        let mut calls = Calls::default();
+        calls.visit_file(&file);
+        assert!(calls.shared, "{name} does not call the shared reading_body");
+        assert!(
+            calls.own.is_empty(),
+            "{name} builds a readings body itself: {:?}",
+            calls.own
+        );
+    }
+}
+
 /// Top-level modules of kyubi-core: `src/<name>.rs` files and `src/<name>/` folders.
 fn core_modules(meta: &Metadata) -> BTreeSet<String> {
     std::fs::read_dir(core_src(meta))

@@ -637,9 +637,10 @@ impl Message {
     }
 }
 
-/// The message a reading (or any non-context record) is sent as: the JSON body the readings
-/// layout writes under the signed lines (`readings` is already reshaped by them), the body its
-/// edge schema describes, in `format`. Delivery and "Will send" use this one encoder.
+/// The message a reading (or any non-context record) is sent as: the body the shared readings
+/// encoder writes (`kyubi_sql_sink::layout::Layout::reading_body`, the same call the webhook
+/// posts with) under the signed lines (`readings` is already reshaped by them), the body its
+/// edge schema describes, in `format`.
 ///
 /// # Errors
 /// The record is not one a readable row is made from, or the layout refuses it.
@@ -656,15 +657,10 @@ pub fn reading(
         Record::DataGap(gap) => gap.channel.to_string(),
         _ => log.to_string(),
     };
-    let row = kyubi_sql_sink::Row::from_envelope(log, envelope)
-        .map_err(|e| Error::Detail(e.to_string()))?
-        .named(site_name);
-    let body = serde_json::to_vec(&readings.object(&row, &log.to_string(), true)?)
-        .map_err(|e| Error::Detail(e.to_string()))?;
     Ok(Message {
         topic: topic.to_owned(),
         key,
-        body,
+        body: readings.reading_body(log, site_name, envelope)?,
         position: envelope.id().get(),
         hash: envelope.hash().to_string(),
         format: format.to_owned(),

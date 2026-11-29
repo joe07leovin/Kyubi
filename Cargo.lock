@@ -2784,6 +2784,7 @@ dependencies = [
  "rand 0.8.8",
  "serde",
  "serde_json",
+ "syn 2.0.119",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

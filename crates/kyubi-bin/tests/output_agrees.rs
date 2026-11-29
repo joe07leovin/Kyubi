@@ -191,7 +191,9 @@ fn the_webhook_posts_the_body_its_edge_schema_describes() {
     .unwrap();
     let log = kyubi_core::testing::sample_log();
     for envelope in readings() {
-        let body = native_webhook::body(&layout, &log, Some("Site"), &envelope).unwrap();
+        let body: serde_json::Value =
+            serde_json::from_slice(&layout.reading_body(&log, Some("Site"), &envelope).unwrap())
+                .unwrap();
         assert_agrees("webhook", &schema, &agree::json(&body));
     }
     // The readings body carries no machine, kind or parent (the plant model goes out as context

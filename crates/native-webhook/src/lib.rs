@@ -49,22 +49,6 @@ pub struct Native {
     /// The site's signed name for readable rows (`site`); the box keeps its own field.
     site_name: Option<String>,
 }
-/// The one body this output posts for `envelope`, under `layout` already reshaped by the signed
-/// lines (`kyubi_sql_sink::mapped::apply`): delivery and its agreement test use it alike.
-///
-/// # Errors
-/// The record is not one a readable row is made from, or the layout refuses it.
-pub fn body(
-    layout: &kyubi_sql_sink::layout::Layout,
-    log: &LogId,
-    site_name: Option<&str>,
-    envelope: &Envelope,
-) -> Result<serde_json::Value, Error> {
-    let row = kyubi_sql_sink::Row::from_envelope(log, envelope)
-        .map_err(|e| Error::Detail(e.to_string()))?
-        .named(site_name);
-    layout.object(&row, &log.to_string(), true)
-}
 #[async_trait]
 impl Backend for Native {
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
@@ -110,7 +94,7 @@ impl Backend for Native {
         let mut sent = Vec::new();
         for envelope in envelopes {
             let key = format!("{}:{}", log.genesis(), envelope.id().get());
-            let body = body(&layout, log, self.site_name.as_deref(), &envelope)?;
+            let body = layout.reading_body(log, self.site_name.as_deref(), &envelope)?;
 
             confirmed(
                 self.client
@@ -119,7 +103,8 @@ impl Backend for Native {
                     .post(self.url.clone().ok_or(Error::Io)?)
                     .bearer_auth(credential(&self.credentials, "token")?)
                     .header("Idempotency-Key", key)
-                    .json(&body),
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(body.clone()),
             )
             .await?;
             sent.push(kyubi_adapter_contract::adapter_sink::ArrivedItem {
@@ -128,7 +113,7 @@ impl Backend for Native {
                     .as_ref()
                     .map(|u| u.path().to_owned())
                     .unwrap_or_default(),
-                text: body.to_string(),
+                text: String::from_utf8_lossy(&body).into_owned(),
             });
         }
         if let Some(copies) = &self.sent {
@@ -156,10 +141,13 @@ impl Backend for Native {
             &envelopes,
             limit,
             |row| {
-                let body = layout.object(row, &log.to_string(), true)?;
                 Ok(kyubi_sink_process::preview::item(
                     format!("POST {url}"),
-                    kyubi_sink_process::preview::json(&body, &lines),
+                    kyubi_sink_process::preview::body(
+                        &layout.reading_body_of(row)?,
+                        &lines,
+                        usize::MAX,
+                    ),
                 ))
             },
         )
