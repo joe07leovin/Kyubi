@@ -508,3 +508,44 @@ async fn detached_acked_refresh_rejects_oversized_metadata_before_reading() {
     drop(reader);
     drop(writer);
 }
+
+/// A quiet log is seen by a reader in another process within the acknowledgement interval,
+/// without its writer ticking: the writer keeps `ACKED` itself.
+#[tokio::test]
+async fn a_writer_that_stops_appending_records_its_acked_head_by_itself() {
+    let e = env();
+    let w = e
+        .writer(
+            e.builder()
+                .clock(Arc::new(|| {
+                    TimestampMs::new(
+                        i64::try_from(
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .unwrap()
+                                .as_millis(),
+                        )
+                        .unwrap(),
+                    )
+                }))
+                .acked_interval(Duration::from_millis(20)),
+        )
+        .await;
+    let mut w = w;
+    let envs = w.append(sample_records(1..4)).await.unwrap();
+    let r = e.detached();
+    // The keeper wakes every interval; the bound is many intervals, so a busy machine passes.
+    let mut seen = None;
+    for _ in 0..250 {
+        seen = r.acked_head().unwrap();
+        if seen.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(seen, Some(ChainHead::of(&envs[2])));
+    // Closing stops the keeper before the lock is released: the log reopens at once.
+    w.close().await.unwrap();
+    let again = e.writer(e.builder()).await;
+    again.close().await.unwrap();
+}
