@@ -1,57 +1,148 @@
-# Writes to a real plant: row 31 (technical design, 2026-11-29)
+# Writes to a real plant: who owns a point, and how a write proves itself (holes 31, 35, 36)
 
-Status: design. Today's write path is, in its own words (docs/command-gateway.md), "a loopback
-simulator profile, not a plant-write release". This is what a pilot write needs.
+Status: approved design, revision 4 (2026-11-29), with the approver's conditions folded in.
+Builds on the signed approvals of hole 63 (below, and docs/command-gateway.md, "Signed approvals
+and the kill switch"). The gateway knows no protocol (WANT 4): every protocol fact here lives in
+a write-capable package or in its profile, as data.
 
-## The gaps
-1. **Two writers on one setpoint.** Nothing stops Kyubi and a SCADA (or an operator panel)
-   writing the same tag. Each would overwrite the other.
-2. **A stale writer after a partition.** The lease makes one Kyubi box the writer, but a PLC
-   cannot tell an old writer from the current one.
-3. **Production write path.** Secured writer identities, TLS, distributed fencing and power
-   loss are listed as separate work.
+## The problems
+1. **Two writers on one point.** Nothing stops Kyubi and a supervisory system or an operator
+   panel writing the same set point; each overwrites the other, and nobody is told.
+2. **A stale writer after a partition.** The lease makes one box the writer, but a write that
+   left the old box before it lost the lease can still arrive, and a controller cannot tell an
+   old box from the current one.
+3. **A read-back that never matches.** A device that rounds or scales a value never confirms
+   an exact read-back (hole 35).
+4. **A hold nobody can see.** An other-writer hold was a side file: not sealed, not on the
+   screen, not replicated (hole 36).
 
-## Decisions
-1. **Tag ownership is data, signed with the site.** Each writable tag names its owner:
-   `kyubi`, `scada`, `operator`, or `shared-with-handshake`. Default: not writable. Kyubi
-   proposes from what it sees (a tag another system writes is never proposed as Kyubi's); a
-   person signs. The gateway refuses a write to a tag Kyubi does not own, with the reason.
-2. **Before every write, Kyubi checks the tag has not been changed by anyone else** since the
-   value the person approved against (compare-before-write). If it changed, the write is
-   refused and goes back to the person with both values.
-3. **Fencing reaches the plant where the protocol allows.** The lease generation is written
-   with the command (an OPC UA method argument, a handshake register next to the setpoint, a
-   Sparkplug command metric) and checked by the PLC program or the SCADA logic; where a
-   protocol cannot carry it, the tag must be `kyubi`-owned and the box must hold the lease at
-   send time, and the write records that it was unfenced.
-4. **Every write ends in a receipt read back from the plant** (the value seen after the write),
-   sealed with the approval; no receipt within the bound is a fault, never assumed success.
-5. **The production profile** (TLS, writer identity per box, no anonymous sessions) is the only
-   profile allowed off loopback; the simulator profile refuses a non-loopback address.
+## 1. A write proves itself at the controller: single-request fence forms
+A write carries its proof in the same request as its value. A **fence form** is one request
+that carries generation, sequence and value together, so the controller sees all of them or
+none:
 
-## State (2026-11-29 night)
-What already existed, read in the code: a write goes only to a target on the signed allowlist
-(each target exact, with range, step and rate limits); a fresh, good reading is required; a
-second person approves (never the requester); a kill switch; one command per target at a time;
-the write counts only when a read-back shows the value (else it stays awaiting read-back); the
-simulator profile is loopback only. So decision 1's "default not writable, Kyubi's tags signed"
-is the allowlist, and decision 4 is the read-back.
+| Form | One request carries | Protocol family |
+|---|---|---|
+| Register block | one contiguous block: generation, sequence, request id, value | register protocols |
+| Method call | one call with generation, sequence, request id and value as its arguments | object and method protocols |
+| Session message | one message with the metrics generation, sequence, request id and value | publish/subscribe session protocols |
 
-Built tonight (main-work/write-ownership, in the queue): **compare before write** (decision 2).
-A write is sent only if the target still holds the value it was approved against; another
-writer in between cancels it with `ChangedSinceApproval` and the person decides again. Tested.
+The controller (its program), or the package where the controller cannot, applies the value
+only if `(generation, sequence)` is above the last pair it accepted, **unless it is the same
+request id** (an idempotent retry: answered as before, applied once). A point whose package or
+profile has no such form is **unfenced** and is said so everywhere (section 4). A fence written
+by a separate request before the value is not a fence form: a take-over can fall between them.
 
-Still to build: an **other-writer detector** (a reading of a Kyubi-owned target changing while
-Kyubi has no command in flight marks it contended and blocks writes until a person re-signs
-ownership); **fencing to the PLC** per protocol (decision 3); the **production profile** (TLS,
-per-box writer identity; decision 5).
+## 2. Generation and sequence
+- **Generation** comes from the lease witness's own counter. On every take-over the new holder
+  asks the witness for `max(witness counter, highest generation sealed in its write log) + 1`;
+  the witness keeps it durably before it answers. A generation is never reused, also not after a
+  witness reset or a restored log.
+- **Sequence** counts up per holder within a generation. Each sequence is sealed in the write
+  log before the request leaves, so a restart continues above it and never sends one
+  `(generation, sequence)` for two different requests.
 
-## Tests
-- A write to a `scada`-owned or unowned tag is refused with its reason.
-- Another system changes the tag between approval and send: refused, returned to the person.
-- A box that lost the lease (partition) cannot send; its generation is refused where fenced.
-- No read-back within the bound: the write is a fault on the screen, not a success.
-- The simulator profile refuses a plant address.
+## 3. What the controller remembers across its own restart
+- **Retentive storage**, declared in the profile (the address or argument holding the last
+  accepted pair, kept through power loss): the controller keeps the highest `(gen, seq)` itself.
+- **Otherwise, re-seed.** The profile names a restart signal (a boot counter or an uptime
+  value). When it shows a restart, only the current lease holder re-seeds the controller with
+  its pair, after confirming with the witness that it still holds the lease. Until then every
+  write to that controller is refused.
+- **No restart signal** in the profile: the point is unfenced.
+
+## 4. Unfenced points: a bounded window, said out loud
+For an unfenced point the box sends only while it holds the lease. The window in which an old
+box's write can still land is bounded by the lease's **monotonic** clock (never wall time), a
+**skew** term for the witness's clock, and a **socket deadline with cancel** (at the deadline the
+request is abandoned and the connection closed). All three are settings, refused at start when
+they break the lease's margin rule. What remains (a request already in the controller's buffer
+when the socket closes) is marked **"assumed"** on the receipt and on the screen, never
+"proven". The window lasts **until the new holder's first write or re-seed** of that point; the
+receipt and the screen say so.
+
+## 5. One neutral contract, forms in the packages
+- The write request a package receives carries **generation, sequence and request id** beside
+  the value. The gateway fills them in and knows nothing of how they travel.
+- Each write-capable package declares, per point, its fence form or `unfenced`, from its
+  profile (data: addresses, argument order, metric names, retentive address, restart signal).
+- **One contract test** in the shared suite, passed by every write-capable package: the pair is
+  carried in the one request; a stale pair is refused; a duplicate request id is answered
+  idempotently and applied once; an unfenced point declares itself unfenced.
+
+## 6. Compare before write
+The value the person approved against must still be there when the write leaves. The
+observation used is at most the point's **max observation age** (a setting per point) plus the
+send time; when it is older, the point is read fresh first. Where the protocol offers a
+conditional write (write only if the current value is X), the package uses it, so the
+comparison happens at the controller.
+
+## 7. One tolerance per point (hole 35)
+Each point has one tolerance, derived from its datatype, scale and deadband (a setting may
+tighten it, never loosen it past the deadband). The same tolerance decides compare-before-write,
+the other-writer check and the read-back. A deadband hides changes smaller than itself: a change
+inside it is neither another writer nor a failed read-back, and the screen states the deadband
+beside the point.
+
+## 8. Who owns a point
+Each point names its owner in the **signed policy**:
+- `kyubi`: only Kyubi writes it.
+- `other-writer`: another system writes it; Kyubi never does.
+- `handshake`: Kyubi writes only while a **permissive** signal (its address is data) is true,
+  read within the same age window as section 6. A permissive that drops during a write cancels
+  the write where the protocol can; otherwise the drop is recorded on the receipt.
+
+**Declared behaviours** (clamp, ramp, tracking, with their bounds as data on the point) are the
+controller's own logic, not other writers: a value moving within them is expected. A value that
+differs from Kyubi's while Kyubi's own command is in flight, and lies outside those behaviours,
+is **another writer**.
+
+## 9. Holds and release
+Another writer on a `kyubi` or `handshake` point **holds** it: its writes are refused with the
+reason. The screen shows both values (Kyubi's and the other's) and when. Release is **one signed
+approval** by the role the hole-63 policy names for the point's target class (the two-person
+rule is data there, so a class may need two people). The release is sealed as an **ownership
+record**. A policy change withdraws pending releases; sealed ownership records stay valid unless
+the point's owner changes.
+
+## 10. Everything in the write log
+Holds, releases and unfenced writes are sealed write-log records (hole 36), replicated to the
+standby with the rest of the log. The standby checks each record against its **original
+signature** (the release's assertion under the policy then in force), not only the hash chain.
+There is no side file.
+
+## 11. Tests
+- Old primary and new standby in the same window: the old box's write is refused once the new
+  holder has written (or re-seeded) the point.
+- A delayed duplicate arriving after a newer write: refused. A repeat of the newest request:
+  idempotent, applied once.
+- Controller restart: refused until the lease holder re-seeds; a box without the lease cannot.
+- Unfenced receipts say "assumed" and name the window.
+- Observation age: an older reading forces a fresh read before the write.
+- Tolerance: a rounded read-back confirms; a change inside the deadband is no other writer.
+- Tracking and clamp within their bounds are not flagged; a supervisory write during Kyubi's
+  command is flagged and holds the point.
+- A hold survives a take-over (the standby replays the sealed record).
+- A signed release frees the point; an unsigned or wrong-role release is refused.
+- Rules 14: a flood of holds is bounded and loses nothing; a malformed generation, a lower
+  generation and an oversized request id are refused, never a crash.
+- One simulator test per fence form.
+- **Commissioning:** for each fenced point, one deliberately stale write must be refused by the
+  controller before the point takes writes; the result is sealed.
+
+## Build order
+1. Contract, fence forms in the packages, the shared contract test.
+2. Gateway: generation from the witness, sealed sequence, owner per point, compare-before-write
+   with the age window, one tolerance, other-writer holds sealed in the log.
+3. Screen and signed release.
+
+## What already existed
+A write goes only to a target on the signed allowlist (each with range, step and rate limits);
+a fresh good reading is required; signed approvals and the two-person rule (hole 63); a kill
+switch; one command per target at a time; the write counts only after a read-back; the
+simulator profile is loopback only. The package side kept the highest generation seen in its
+own state folder: that protects one package process, not the controller, and section 1
+replaces it.
 
 ## Who may approve: signed approvals (hole 63, 2026-11-29)
 An approval was an unsigned inbox file naming its approver; anything that could write the
