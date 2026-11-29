@@ -92,24 +92,16 @@ pub fn reshape_columns(
     let parts = parts()?;
     let mut carried: BTreeMap<Field, &str> = BTreeMap::new();
     for line in lines {
-        // A line the edge schema draws onto the layout's own column (`layout_column`) is written
-        // where the layout has it, or not at all when this layout has no column for its part
-        // (the edge schema says which table carries it). A line that names its own column must
-        // name a part this layout carries: anything else is refused, naming the part and field.
-        let carried_by_layout = parts.get(&line.part).filter(|fields| {
+        // A part this layout does not carry (an area, a kind: the edge schema writes those to
+        // the entity tables) is not written here; the contract itself was checked against the
+        // central model when it was signed (docs/designs/output-map-gate.md).
+        let Some(fields) = parts.get(&line.part).filter(|fields| {
             layout
                 .column
                 .iter()
                 .any(|column| fields.contains(&column.field))
-        });
-        let Some(fields) = carried_by_layout else {
-            if line.layout_column {
-                continue;
-            }
-            return Err(Error::Detail(format!(
-                "layout cannot carry mapped part {} for {}",
-                line.part, line.field
-            )));
+        }) else {
+            continue;
         };
         if line.layout_column {
             // Written where the layout draws it: the layout's own column, never renamed.
@@ -505,17 +497,22 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_mapping_names_the_part_and_field() {
+    fn a_part_this_layout_does_not_carry_is_not_written_here() {
         let mut layout = Layout::parse(include_str!("../layouts/default.toml")).unwrap();
         layout.column.retain(|column| column.field != Field::Unit);
-        for part in ["unavailable_part", "unit"] {
+        let before: Vec<String> = layout.column.iter().map(|c| c.name.clone()).collect();
+        for part in ["area", "unit"] {
             let lines = [line(part, "target.label")];
             for policy in [Unmapped::Keep, Unmapped::Drop] {
-                let Err(error) = reshape(&layout, &lines, policy) else {
-                    panic!("layout accepted absent part {part}");
-                };
-                let message = error.to_string();
-                assert!(message.contains(part) && message.contains("target.label"));
+                let shaped = reshape(&layout, &lines, policy).unwrap();
+                assert!(
+                    shaped.column.iter().all(|c| c.name != "label"),
+                    "{part} gave the readings table a column it does not carry"
+                );
+                if policy == Unmapped::Keep {
+                    let after: Vec<String> = shaped.column.iter().map(|c| c.name.clone()).collect();
+                    assert_eq!(after, before);
+                }
             }
         }
     }
