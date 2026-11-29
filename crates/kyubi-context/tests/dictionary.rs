@@ -275,6 +275,57 @@ fn legacy_pack_loads_and_duplicate_numeric_identity_is_refused() {
     for key in ["language_folder", "base_language"] {
         pack.as_table_mut().unwrap().remove(key);
     }
+    // The format from before numbers: links as sentences and hints by name.
+    let names: std::collections::BTreeMap<i64, String> = ["equipment_classes", "signal_properties"]
+        .into_iter()
+        .flat_map(|table| pack[table].as_array().unwrap().iter())
+        .map(|e| {
+            (
+                e["id"].as_integer().unwrap(),
+                e["name"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let name = |v: &toml::Value| names[&v.as_integer().unwrap()].clone();
+    let mut sentences = Vec::new();
+    for table in ["equipment_classes", "signal_properties"] {
+        for entry in pack[table].as_array_mut().unwrap() {
+            let entry = entry.as_table_mut().unwrap();
+            let kind = entry["name"].as_str().unwrap().to_owned();
+            for (field, verb) in [
+                ("broader", "is a"),
+                ("must_have", "must have"),
+                ("can_have", "can have"),
+                ("cannot_have", "must not have"),
+                ("parts", "has part"),
+            ] {
+                match entry.remove(field) {
+                    Some(toml::Value::Array(targets)) => sentences.extend(
+                        targets
+                            .iter()
+                            .map(|t| toml::Value::from(format!("{kind} {verb} {}", name(t)))),
+                    ),
+                    Some(target) => {
+                        sentences.push(format!("{kind} {verb} {}", name(&target)).into())
+                    }
+                    None => {}
+                }
+            }
+            if let Some(toml::Value::Table(hints)) = entry.get_mut("advisory") {
+                if let Some(broader) = hints.remove("broader") {
+                    hints.insert("parent".into(), name(&broader).into());
+                }
+                for field in ["parts", "can_have"] {
+                    if let Some(toml::Value::Array(targets)) = hints.get_mut(field) {
+                        *targets = targets.iter().map(|t| name(t).into()).collect();
+                    }
+                }
+            }
+        }
+    }
+    pack.as_table_mut()
+        .unwrap()
+        .insert("sentences".into(), toml::Value::Array(sentences));
     for table in ["equipment_classes", "signal_properties", "units"] {
         for entry in pack[table].as_array_mut().unwrap() {
             let id = entry
