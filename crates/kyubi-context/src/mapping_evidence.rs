@@ -492,15 +492,20 @@ pub fn part_classes_in<S: AsRef<str>>(ontology: &Ontology, words: &[S]) -> BTree
         .collect();
     let mut found = BTreeSet::new();
     for word in words {
-        let word = word.as_ref().trim().to_lowercase();
+        let word = word.as_ref().trim();
         if word.is_empty() {
             continue;
         }
         let hit = ontology.classes().iter().find(|t| {
-            listed.contains(t.name.as_str())
-                && (t.name == word
-                    || t.synonyms.iter().any(|s| s.eq_ignore_ascii_case(&word))
-                    || (word.len() >= 4 && t.name.starts_with(&word)))
+            if !listed.contains(t.name.as_str()) {
+                return false;
+            }
+            let key = t.word_key(word);
+            let name = t.word_key(&t.name);
+            !key.is_empty()
+                && (name == key
+                    || t.synonyms.iter().any(|alias| t.word_key(alias) == key)
+                    || (key.chars().count() >= 4 && name.starts_with(key.as_ref())))
         });
         if let Some(term) = hit {
             found.insert(term.name.clone());
@@ -1147,6 +1152,20 @@ mod tests {
         assert!(m305[0].tversky_score >= DEFAULT_TVERSKY_MIN_SCORE);
         let cold = w.tversky_class_score(&o, "vessel", &set(&["speed", "flow"]), &BTreeSet::new());
         assert!(cold < DEFAULT_TVERSKY_MIN_SCORE, "{cold}");
+    }
+
+    #[test]
+    fn part_evidence_uses_the_terms_language_profile() {
+        let mut o = ontology();
+        let term = o.classes.iter_mut().find(|t| t.name == "agitator").unwrap();
+        term.synonyms.push("RUEHR WERK".into());
+        term.word_fold = Some(std::sync::Arc::new(crate::Fold {
+            case: true,
+            strip_marks: false,
+            replace: vec![("ü".into(), "ue".into())],
+            separators: vec!["_".into()],
+        }));
+        assert_eq!(part_classes_in(&o, &["Ｒühr_Werk"]), set(&["agitator"]));
     }
 
     #[test]

@@ -482,6 +482,12 @@ impl Dictionary {
         Ok(result)
     }
     fn apply(&mut self, pack: &Pack, source: &str) -> Result<(), String> {
+        let rules = pack
+            .base_language
+            .as_deref()
+            .and_then(|tag| self.folds.get(tag))
+            .cloned()
+            .map(std::sync::Arc::new);
         let ontology = &mut self.ontology;
         for (old, new) in [
             (&mut ontology.bindings.kind, &pack.bindings.kind),
@@ -533,6 +539,7 @@ impl Dictionary {
                     }
                 } else {
                     let mut term = Term::new(&word.name).with_synonyms(word.synonyms.clone());
+                    term.word_fold.clone_from(&rules);
                     term.semantic_role = word.semantic_role.clone();
                     term.isa_letter = word.isa_letter;
                     term.generic = word.generic;

@@ -21,6 +21,20 @@ pub struct Fold {
 /// each position. Substitutions do not recursively consume their own output.
 /// Finally normalize marks and collapse separators and whitespace to one space.
 pub fn fold(word: &str, rules: &Fold) -> String {
+    // Ordinary alphanumeric tags need neither Unicode normalization nor separator work.
+    if word.bytes().all(|b| b.is_ascii_alphanumeric())
+        && rules.replace.is_empty()
+        && rules
+            .separators
+            .iter()
+            .all(|sep| sep.bytes().any(|b| !b.is_ascii_alphanumeric()))
+    {
+        return if rules.case {
+            word.to_ascii_lowercase()
+        } else {
+            word.to_owned()
+        };
+    }
     let mut text: String = word.nfkc().collect();
     if rules.case {
         text = text.to_lowercase();
