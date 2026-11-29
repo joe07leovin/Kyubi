@@ -504,8 +504,10 @@ describe('design-system gate', () => {
       cy.viewport(width, height);
       cy.get('.pkg details').should('have.length.at.least', 1).each(($details) => {
         cy.wrap($details).within(() => {
-          cy.get('small').should('not.be.visible');
+          cy.root().should('not.have.attr', 'open');
+          cy.get('summary small').should('not.exist');
           cy.get('summary').click();
+          cy.root().should('have.attr', 'open');
           cy.get('small').should('be.visible').and('not.be.empty').then(($version) => {
             const bounds = $version[0].getBoundingClientRect();
             const line = parseFloat(getComputedStyle($version[0]).lineHeight) || 16;
@@ -513,6 +515,7 @@ describe('design-system gate', () => {
             expect(bounds.right).to.be.at.most($details[0].getBoundingClientRect().right + 1);
           });
           cy.get('summary').click();
+          cy.root().should('not.have.attr', 'open');
         });
       });
     }
