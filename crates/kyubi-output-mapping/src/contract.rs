@@ -98,7 +98,7 @@ impl Resign {
     /// `fixed_type_styles`, a database table that exists). Other targets re-sign normally.
     #[must_use]
     pub fn needs_new_target(&self, new: &EdgeSchema, settings: &Settings) -> bool {
-        !self.retyped.is_empty() && settings.fixed_type_styles.iter().any(|s| *s == new.style)
+        !self.retyped.is_empty() && settings.fixed_type_styles.contains(&new.style)
     }
 }
 
