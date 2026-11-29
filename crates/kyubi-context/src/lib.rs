@@ -3,7 +3,7 @@ use kyubi_core::*;
 /// Naming from how values behave.
 pub mod behaviour;
 mod language_fold;
-pub use language_fold::{Fold, fold};
+pub use language_fold::{Fold, fold, uses_multiple_scripts};
 pub mod kind_proposals;
 pub mod mapping;
 pub mod mapping_asset;

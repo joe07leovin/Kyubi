@@ -16,6 +16,23 @@ pub struct Fold {
     pub separators: Vec<String>,
 }
 
+/// Whether a name part uses more than one Unicode writing system. Spaces, digits
+/// and combining marks shared across scripts do not by themselves flag a name.
+pub fn uses_multiple_scripts(word: &str) -> bool {
+    use icu_properties::{CodePointMapData, props::Script};
+    if word.is_ascii() {
+        return false;
+    }
+    let scripts = CodePointMapData::<Script>::new();
+    let mut significant = word
+        .chars()
+        .map(|c| scripts.get(c))
+        .filter(|s| !matches!(*s, Script::Common | Script::Inherited | Script::Unknown));
+    significant
+        .next()
+        .is_some_and(|first| significant.any(|script| script != first))
+}
+
 /// Return a comparison key without changing the original display wording.
 /// Apply NFKC, optional lowercase, then the first matching substitution at
 /// each position. Substitutions do not recursively consume their own output.

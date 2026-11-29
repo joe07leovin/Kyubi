@@ -2786,6 +2786,7 @@ dependencies = [
 name = "kyubi-context"
 version = "0.1.0"
 dependencies = [
+ "icu_properties",
  "kyubi-adapter-contract",
  "kyubi-context-contract",
  "kyubi-core",

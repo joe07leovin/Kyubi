@@ -37,6 +37,9 @@ impl LanguageGuess {
         let mut result = Self::default();
         let mut candidates = BTreeMap::<&str, Option<&str>>::new();
         for word in parts {
+            if kyubi_context::uses_multiple_scripts(&word) {
+                result.reasons.push(format!("mixed scripts in {word:?}"));
+            }
             let Some((tag, ids)) = dictionary.source_word(languages, &word) else {
                 continue;
             };
@@ -673,5 +676,10 @@ mod language_tests {
             LanguageGuess::from_parts(&dictionary, &languages, ["geteilt".to_owned()], &columns);
         assert!(ambiguous.cells.is_empty());
         assert_eq!(ambiguous.reasons.len(), 2);
+        let mixed =
+            LanguageGuess::from_parts(&dictionary, &languages, ["Мesswert".to_owned()], &columns);
+        assert!(mixed.cells.is_empty());
+        assert!(mixed.reasons.iter().any(|r| r.contains("mixed scripts")));
+        assert!(!kyubi_context::uses_multiple_scripts("Mês 2"));
     }
 }

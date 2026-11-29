@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 unicode-normalization.workspace = true
+icu_properties.workspace = true
 kyubi-strict.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-context-contract.workspace = true
