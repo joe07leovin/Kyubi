@@ -654,7 +654,11 @@ impl Plant {
         let state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let at = self.settings.at_ms;
         match query {
-            LookQuery::LanguagePacks {} => Ok(LookReply::LanguagePacks(state.languages.packs()?)),
+            LookQuery::LanguagePacks {} => {
+                let mut view = state.languages.packs()?;
+                view.set_outputs(state.contracts.languages());
+                Ok(LookReply::LanguagePacks(view))
+            }
             LookQuery::LanguageTerms(query) => {
                 Ok(LookReply::LanguageTerms(state.languages.page(query)?))
             }

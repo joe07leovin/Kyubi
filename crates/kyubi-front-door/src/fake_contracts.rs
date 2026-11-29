@@ -25,6 +25,12 @@ impl Edits {
         );
         *self.versions.entry(output.to_owned()).or_default() += 1;
     }
+    pub(crate) fn languages(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.languages
+            .iter()
+            .map(|(output, language)| (output.as_str(), language.as_str()))
+    }
+
     /// Select or clear the output language after checking the resulting contract.
     pub(crate) fn language(&mut self, output: &str, language: Option<&str>) -> Result<(), Error> {
         let mut next = self.clone();
@@ -498,6 +504,25 @@ pub(crate) fn arrived(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::Edits;
+
+    #[test]
+    fn language_coverage_lists_only_outputs_that_still_select_the_pack() {
+        let languages = crate::fake_language::Languages::default();
+        let mut packs = languages.packs().unwrap();
+        let tag = packs.packs.first().unwrap().language.clone();
+        let mut edits = Edits::default();
+        edits.language("simulated-output", Some(&tag)).unwrap();
+        edits.language("simulated-archive", Some(&tag)).unwrap();
+        packs.set_outputs(edits.languages());
+        assert_eq!(
+            packs.packs[0].outputs,
+            ["simulated-archive", "simulated-output"]
+        );
+        assert!(packs.packs.iter().skip(1).all(|p| p.outputs.is_empty()));
+        edits.language("simulated-archive", None).unwrap();
+        packs.set_outputs(edits.languages());
+        assert_eq!(packs.packs[0].outputs, ["simulated-output"]);
+    }
 
     #[test]
     fn selecting_and_clearing_an_output_language_versions_only_that_contract() {

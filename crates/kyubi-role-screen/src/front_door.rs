@@ -399,6 +399,8 @@ struct Prepared {
     /// The context engine and configured channels the import's check uses.
     context: kyubi_context::schema_pack::Engine,
     configured: Vec<kyubi_core::SourceChannel>,
+    /// Installed output identifiers whose signed contracts can select label languages.
+    outputs: Vec<String>,
     /// The count of changes the open declarations were read at: a later count rebuilds.
     declared_changes: u64,
     /// What every mapped thing shares from the top, for placing a declared item.
@@ -620,6 +622,13 @@ fn prepare(
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
+        outputs: channels
+            .installed
+            .connections
+            .iter()
+            .filter(|c| c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink)
+            .map(|c| c.id.clone())
+            .collect(),
         weights,
         naming,
         view,
@@ -2518,6 +2527,34 @@ impl Ports {
                         let site = self.site_language(&prepared, &pack.language)?;
                         crate::language_table::site_coverage(dictionary, pack, site.decisions());
                     }
+                }
+                if !view.packs.is_empty() && !prepared.outputs.is_empty() {
+                    let settings = kyubi_output_mapping::Settings::shipped()
+                        .map_err(|_| api::Error::Unavailable)?;
+                    let folder = kyubi_collector::output_contracts::folder(&self.config);
+                    let state = folder.parent().ok_or(api::Error::Unavailable)?;
+                    let mut selections = Vec::new();
+                    for output in &prepared.outputs {
+                        let signed =
+                            kyubi_collector::output_contracts::signed(state, output, &settings)
+                                .map_err(|_| api::Error::Unavailable)?;
+                        if let Some(contract) = signed {
+                            if contract.output != *output
+                                || !contract.direction.is_out()
+                                || contract.version == 0
+                            {
+                                return Err(api::Error::Unavailable);
+                            }
+                            if let Some(language) = contract.language {
+                                selections.push((output.as_str(), language));
+                            }
+                        }
+                    }
+                    view.set_outputs(
+                        selections
+                            .iter()
+                            .map(|(output, language)| (*output, language.as_str())),
+                    );
                 }
                 Ok(R::LanguagePacks(view))
             }
