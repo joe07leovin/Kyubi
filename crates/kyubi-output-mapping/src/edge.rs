@@ -440,10 +440,7 @@ impl EdgeSchema {
     pub fn fingerprint(&self) -> String {
         use sha2::{Digest, Sha256};
         let canonical = serde_json::to_vec(self).unwrap_or_default();
-        Sha256::digest(&canonical)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect()
+        kyubi_fs::hex::encode(&Sha256::digest(&canonical))
     }
 
     /// `id@version#fingerprint`: what a contract signed on this exact schema cites.

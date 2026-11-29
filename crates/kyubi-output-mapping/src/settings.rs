@@ -18,6 +18,8 @@ pub struct Settings {
     /// Records read from the definitions log at once when the signed contracts and their
     /// frozen schemas are replayed.
     pub log_page_records: u32,
+    /// Bytes of the name of who signed a contract, as its sealed record carries it.
+    pub max_by_bytes: usize,
     /// What arrived.
     pub arrived: ArrivedSettings,
     /// Inbound: how a source's names are read and mapped in.
@@ -123,6 +125,7 @@ impl Settings {
         }
         if settings.max_lines == 0
             || settings.log_page_records == 0
+            || settings.max_by_bytes == 0
             || settings.max_bytes == 0
             || settings.max_fields == 0
             || a.default == 0

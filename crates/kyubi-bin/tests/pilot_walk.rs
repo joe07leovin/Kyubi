@@ -291,7 +291,11 @@ async fn plant_values_reach_postgresql_under_the_contract_the_setup_signs() {
     let (_server, port) = start();
     let state = tempfile::tempdir().unwrap();
     // 3. The contract, signed as the set-up signs it, and the host's own check of it.
-    let contract = sign_as_setup_does(state.path());
+    // Signed as the front door signs (its sealing blocks, so off the async runtime).
+    let signing = state.path().to_path_buf();
+    let contract = tokio::task::spawn_blocking(move || sign_as_setup_does(&signing))
+        .await
+        .unwrap();
     let check = kyubi_collector::output_contracts::check(state.path(), OUTPUT)
         .unwrap()
         .expect("a signed contract gives the host a check");

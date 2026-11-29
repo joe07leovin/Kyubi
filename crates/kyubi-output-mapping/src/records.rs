@@ -10,12 +10,14 @@
 use crate::{Contract, EdgeSchema};
 use kyubi_core::{DecodeError, Decoder, Encoder};
 
-/// The longest principal, in bytes.
-pub const MAX_BY_BYTES: usize = 256;
-
 /// The longest text one record carries: the mapping settings' bound on a schema or contract.
 fn max_text_bytes() -> usize {
     crate::Settings::shipped().map_or(0, |s| s.max_bytes)
+}
+
+/// The longest name of who signed, in bytes: the mapping settings' bound.
+fn max_by_bytes() -> usize {
+    crate::Settings::shipped().map_or(0, |s| s.max_by_bytes)
 }
 
 fn refused(kind: &str, reason: String) -> DecodeError {
@@ -26,7 +28,7 @@ fn refused(kind: &str, reason: String) -> DecodeError {
 }
 
 fn check_by(by: &str) -> Result<(), String> {
-    if by.is_empty() || by.len() > MAX_BY_BYTES {
+    if by.is_empty() || by.len() > max_by_bytes() {
         return Err("who signed it is empty or too long".into());
     }
     Ok(())
@@ -95,7 +97,7 @@ impl kyubi_core::RecordKind for EdgeSchemaFrozen {
             canonical: dec
                 .text_within(max_text_bytes(), "frozen schema")?
                 .to_owned(),
-            by: dec.text_within(MAX_BY_BYTES, "by")?.to_owned(),
+            by: dec.text_within(max_by_bytes(), "by")?.to_owned(),
             at_ms: dec.i64()?,
         };
         kyubi_core::RecordKind::check(&value).map_err(|r| refused("EdgeSchemaFrozen", r))?;
@@ -170,7 +172,7 @@ impl kyubi_core::RecordKind for OutputContractSigned {
         let value = Self {
             canonical,
             before,
-            by: dec.text_within(MAX_BY_BYTES, "by")?.to_owned(),
+            by: dec.text_within(max_by_bytes(), "by")?.to_owned(),
             at_ms: dec.i64()?,
         };
         kyubi_core::RecordKind::check(&value).map_err(|r| refused("OutputContractSigned", r))?;

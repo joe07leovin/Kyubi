@@ -12,6 +12,8 @@ describe_every_ms = 300000
 # Records read from the definitions log at once when the signed contracts and the edge schemas
 # they were signed on are replayed (the log is their master copy; the contracts folder a cache).
 log_page_records = 4096
+# Bytes of the name of who signed a contract, as its sealed record carries it.
+max_by_bytes = 256
 
 [arrived]
 # What arrived: payloads or rows shown by default, and the most one page may ask for.

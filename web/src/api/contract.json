@@ -2578,6 +2578,11 @@
       "output": "example-db"
     },
     {
+      "edit": "contract_version",
+      "output": "example-db",
+      "version": 1
+    },
+    {
       "edit": "source_contract_line",
       "field": "device",
       "part": "machine",
