@@ -304,6 +304,8 @@ struct Broker {
     subscriptions: Vec<String>,
     /// What hosts sent it, not yet read.
     inbox: VecDeque<(String, Vec<u8>)>,
+    /// When each NBIRTH was published, on the publisher's own (tokio) clock.
+    births_at: Vec<tokio::time::Instant>,
 }
 
 #[derive(Clone, Default)]
@@ -399,6 +401,9 @@ impl KokonoeTransport for Fake {
         let token = PublishToken(self.next);
         self.next += 1;
         let mut b = self.broker.lock().unwrap();
+        if topic.contains("/NBIRTH/") {
+            b.births_at.push(tokio::time::Instant::now());
+        }
         b.sent.push((topic.to_owned(), payload, retain));
         if !b.hold_acks {
             b.acks.push_back(token);
@@ -1244,8 +1249,12 @@ mod templates {
             ])
             .await
             .unwrap();
-        // The publisher reads the whole burst first; the pacing window runs from there.
-        settle(&mut p, &mut store).await;
+        // The window runs from when the publisher reads the first change (the v2 snapshot).
+        let first_change = SeqId::new(3).unwrap();
+        turn_until(&mut p, &mut store, "the first change read", |p| {
+            p.persisted() >= Some(first_change)
+        })
+        .await;
         let read = now();
         let poll = config().poll;
         step(&mut p, &mut store, pace - 2 * poll).await;
@@ -1600,15 +1609,18 @@ mod templates {
         // Then one more window with none, for the last paced answer.
         step(&mut p, &mut store, pace).await;
         settle(&mut p, &mut store).await;
-        let rebirths = nbirths(&fake).len() - 1;
         assert!(sent > 100);
-        // One rebirth per window at most, and a flood that lasts six windows is answered in each
-        // of them: never one per request, never none.
-        let windows = usize::try_from((now() - born).as_millis() / pace.as_millis()).unwrap();
-        assert!(
-            (6..=windows + 1).contains(&rebirths),
-            "{rebirths} rebirths for {sent} requests over {windows} windows"
-        );
+        // Every rebirth at least one window after the birth before it, and a flood of six windows
+        // answered once in each: never one per request, never none.
+        let at = fake.broker.lock().unwrap().births_at.clone();
+        for pair in at.windows(2) {
+            assert!(
+                pair[1] - pair[0] >= pace,
+                "a rebirth {:?} after the one before it, inside the {pace:?} window",
+                pair[1] - pair[0]
+            );
+        }
+        assert_eq!(at.len() - 1, 6, "{sent} requests over six windows");
         let record = kyubi_mqtt::RebirthRequests::beside(
             &PositionFile::new(dir.path().join("sparkplug.pos")),
             5,
