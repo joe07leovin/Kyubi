@@ -38,15 +38,28 @@ struct Word {
     /// A measure that names what sort of signal it is, not what it measures.
     #[serde(default)]
     generic: bool,
+    /// Links by number (docs/designs/thesaurus.md): the broader meaning, and the measures and
+    /// parts this kind has. Read through the pack's own grammar by the one sentence compiler.
+    #[serde(default)]
+    broader: Option<NonZeroU32>,
+    #[serde(default)]
+    must_have: Vec<NonZeroU32>,
+    #[serde(default)]
+    can_have: Vec<NonZeroU32>,
+    #[serde(default)]
+    cannot_have: Vec<NonZeroU32>,
+    #[serde(default)]
+    parts: Vec<NonZeroU32>,
     #[serde(default)]
     advisory: Advisory,
 }
+/// Hints from public sources, by number: used only where no signed link says otherwise.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Advisory {
-    parent: Option<String>,
-    parts: Vec<String>,
-    can_have: Vec<String>,
+    broader: Option<NonZeroU32>,
+    parts: Vec<NonZeroU32>,
+    can_have: Vec<NonZeroU32>,
 }
 /// A kind of link between two things. Its wording, both ways, is in the language files.
 #[derive(Clone, Debug, Deserialize)]
@@ -64,7 +77,7 @@ struct Measure {
     display: String,
     measures: Option<String>,
 }
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Action {
     Required,
@@ -497,7 +510,30 @@ impl Dictionary {
         for id in ids {
             let (pack, source) = &catalog[id];
             for word in &pack.equipment_classes {
-                result.ontology.apply_advisory(word, source)?;
+                let name = |id: NonZeroU32| {
+                    result
+                        .concept_ids
+                        .name(id)
+                        .map(|(_, name)| name.to_owned())
+                        .ok_or_else(|| {
+                            format!("{source}: unknown advisory target #{id} on {}", word.name)
+                        })
+                };
+                let hints = &word.advisory;
+                let parent = hints.broader.map(name).transpose()?;
+                let parts = hints
+                    .parts
+                    .iter()
+                    .map(|&id| name(id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let can_have = hints
+                    .can_have
+                    .iter()
+                    .map(|&id| name(id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                result
+                    .ontology
+                    .apply_advisory(&word.name, parent, &parts, &can_have, source)?;
             }
         }
         for term in result.ontology.classes() {
@@ -729,8 +765,39 @@ impl Dictionary {
                 return Err(format!("{source}: empty or duplicate verb"));
             }
         }
-        for sentence in &pack.sentences {
-            self.sentence(sentence, grammar, source)?;
+        // Links by number, written in this pack's own grammar and read by the one sentence
+        // compiler below: every check and every recorded effect is that of a written sentence.
+        let mut numbered = Vec::new();
+        for word in pack.equipment_classes.iter().chain(&pack.signal_properties) {
+            for (action, targets) in [
+                (
+                    Action::Parent,
+                    word.broader.iter().copied().collect::<Vec<_>>(),
+                ),
+                (Action::Required, word.must_have.clone()),
+                (Action::Allowed, word.can_have.clone()),
+                (Action::Forbidden, word.cannot_have.clone()),
+                (Action::Part, word.parts.clone()),
+            ] {
+                if targets.is_empty() {
+                    continue;
+                }
+                let verb = grammar
+                    .verbs
+                    .iter()
+                    .find(|v| v.action == action)
+                    .ok_or_else(|| format!("{source}: the grammar has no verb for {action:?}"))?;
+                for target in targets {
+                    let (_, name) = self.concept_ids.name(target).ok_or_else(|| {
+                        format!("{source}: {} links to unknown #{target}", word.name)
+                    })?;
+                    numbered.push(format!("{} {} {name}", word.name, verb.text));
+                }
+            }
+        }
+        let language = pack.base_language.as_deref();
+        for sentence in numbered.iter().chain(&pack.sentences) {
+            self.sentence(sentence, grammar, language, source)?;
         }
         self.validate(source)?;
         if !self.id.is_empty() {
@@ -742,11 +809,49 @@ impl Dictionary {
         self.draft |= pack.draft;
         Ok(())
     }
-    fn sentence(&mut self, sentence: &str, grammar: &Grammar, source: &str) -> Result<(), String> {
+    /// A sentence's word as a concept's name: the name itself, or (thesaurus step 1b) a label or
+    /// synonym of the pack's language that names exactly one equipment or measure concept.
+    /// Otherwise unchanged, and refused as unknown by the caller.
+    fn named(&self, language: Option<&str>, word: &str) -> String {
+        if self.ontology.has_class(word) || self.ontology.has_property(word) {
+            return word.to_owned();
+        }
+        let Some(tag) = language else {
+            return word.to_owned();
+        };
+        let (Some(rows), Some(rules)) = (self.wordings.get(tag), self.folds.get(tag)) else {
+            return word.to_owned();
+        };
+        let key = crate::fold(word, rules);
+        let mut found = rows
+            .iter()
+            .filter(|(_, row)| {
+                matches!(
+                    row.group,
+                    ConceptGroup::EquipmentClass | ConceptGroup::SignalProperty
+                ) && std::iter::once(&row.label)
+                    .chain(&row.synonyms)
+                    .any(|spelling| crate::fold(spelling, rules) == key)
+            })
+            .filter_map(|(&id, _)| self.concept_ids.name(id).map(|(_, name)| name.to_owned()));
+        match (found.next(), found.next()) {
+            (Some(name), None) => name,
+            _ => word.to_owned(),
+        }
+    }
+    fn sentence(
+        &mut self,
+        sentence: &str,
+        grammar: &Grammar,
+        language: Option<&str>,
+        source: &str,
+    ) -> Result<(), String> {
         let bad = |reason: &str| fail(source, sentence, reason);
-        let (kind, rest) = sentence
+        let (written, rest) = sentence
             .split_once(' ')
             .ok_or_else(|| bad("expected a kind and a verb"))?;
+        let kind = self.named(language, written);
+        let kind = kind.as_str();
         if !self.ontology.has_class(kind) && !self.ontology.has_property(kind) {
             return Err(bad("unknown kind"));
         }
@@ -761,7 +866,9 @@ impl Dictionary {
             .ok_or_else(|| bad("unknown verb"))?;
         let (what, condition) = rest
             .split_once(&format!(" {} ", grammar.condition))
-            .map_or((rest, None), |(what, c)| (what, Some(c.to_owned())));
+            .map_or((rest, None), |(what, c)| {
+                (what, Some(self.named(language, c)))
+            });
         if condition
             .as_ref()
             .is_some_and(|c| !self.ontology.has_class(c) && !self.ontology.has_property(c))
@@ -778,6 +885,8 @@ impl Dictionary {
             })
             .max_by_key(|(length, _, _)| *length)
             .map_or((what, None), |(_, rest, bounds)| (rest, Some(bounds)));
+        let named_what = self.named(language, what);
+        let what = named_what.as_str();
         if matches!(verb.action, Action::Parent | Action::Part) {
             if (matches!(verb.action, Action::Parent) && cardinality.is_some())
                 || condition.is_some()
@@ -877,17 +986,15 @@ impl Dictionary {
             let (measure, sort) = target
                 .split_once(&format!(" {} ", grammar.sort))
                 .map_or((target, None), |(m, s)| (m, Some(s.to_owned())));
-            if !self.ontology.has_property(measure)
+            let measure = self.named(language, measure);
+            if !self.ontology.has_property(&measure)
                 || sort
                     .as_ref()
                     .is_some_and(|s| !self.ontology.sorts.contains(s))
             {
                 return Err(bad("unknown measure or sort"));
             }
-            signals.push(ExpectedSignal {
-                measure: measure.into(),
-                sort,
-            });
+            signals.push(ExpectedSignal { measure, sort });
         }
         let effect = match verb.action {
             Action::Required => ExpectationEffect::Required,
@@ -1072,29 +1179,29 @@ impl Dictionary {
     }
 }
 impl Ontology {
-    fn apply_advisory(&mut self, word: &Word, source: &str) -> Result<(), String> {
-        let hints = &word.advisory;
-        if hints.parent.as_ref().is_some_and(|p| !self.has_class(p))
-            || hints.parts.iter().any(|p| !self.has_class(p))
-            || hints.can_have.iter().any(|p| !self.has_property(p))
+    fn apply_advisory(
+        &mut self,
+        kind: &str,
+        parent: Option<String>,
+        parts: &[String],
+        can_have: &[String],
+        source: &str,
+    ) -> Result<(), String> {
+        if parent.as_ref().is_some_and(|p| !self.has_class(p))
+            || parts.iter().any(|p| !self.has_class(p))
+            || can_have.iter().any(|p| !self.has_property(p))
         {
-            return Err(format!(
-                "{source}: unknown advisory target on {}",
-                word.name
-            ));
+            return Err(format!("{source}: unknown advisory target on {kind}"));
         }
         let term = self
             .classes
             .iter_mut()
-            .find(|t| t.name == word.name)
-            .ok_or_else(|| format!("{source}: unknown advisory kind {}", word.name))?;
+            .find(|t| t.name == kind)
+            .ok_or_else(|| format!("{source}: unknown advisory kind {kind}"))?;
         if term.parent.is_none() {
-            term.parent.clone_from(&hints.parent);
+            term.parent = parent;
         }
-        for (values, extra) in [
-            (&mut term.parts, &hints.parts),
-            (&mut term.can_have, &hints.can_have),
-        ] {
+        for (values, extra) in [(&mut term.parts, parts), (&mut term.can_have, can_have)] {
             for value in extra {
                 if !values.contains(value) {
                     values.push(value.clone());
