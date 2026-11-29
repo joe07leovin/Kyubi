@@ -299,3 +299,6 @@ AFFECTED RUN FAILED: base origin/main, 116 crates, head 4c0b6010. The only failu
 
 ## 10:05 START second-database gateway-fixture refile
 Integrating ba37858b, rerunning lane checks and handing the actual lease walk to the mini.
+
+## 10:55 COMPLETE main-work/second-database c8ac7244 (gateway fixture refile)
+Merged main ba37858b. Windows formatting, all-target Clippy, the shared-layer guard, architecture checks and all seven packages' test targets passed. The simulator logged WinError 64 during teardown; its suite exited 0. Pushed and queued on the mini in the existing slot. The actual gateway lease walk and final AFFECTED RUN result are pending. Rows #10/#11 remain open.
