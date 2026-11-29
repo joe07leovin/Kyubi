@@ -529,3 +529,6 @@ Typecheck and changed-file ESLint passed. At 1280 and 1024 the Cypress spec now 
 
 ## START row #22 — native Details state in the mini check
 Train 030440-a failed the closed-state visibility assertion at design-system.cy.ts:513. The revised test will assert the native disclosure is closed, confirm the version is outside its summary, then open it and verify visibility and fit. The train also reported failures in the audit-flow code and environment. The reported BTreeSet references in declared tests are absent from the UX checkout.
+
+## COMPLETE row #22 native disclosure check repair — main-work/add-a-site 8e504b9e
+Merged origin/main, passed typecheck and changed-file ESLint, and published the revision to origin and the mini. The existing queue entry tracks it. The test checks closed/open/closed state, version placement outside the summary, and the visible version bounds after opening. The inline badge test remains in place. The exact Cypress verdict and the overall row remain open.
