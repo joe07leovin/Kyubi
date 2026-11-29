@@ -58,6 +58,62 @@ impl Writing {
         Ok(value)
     }
 
+    /// Seal a relationship approval before publishing its confirmed set to the collector.
+    /// A retry after a failed cache write completes the projection of the same edition.
+    ///
+    /// # Errors
+    /// The previous confirmed set changed, the edition cannot be sealed, or publishing failed.
+    pub fn approve_links(
+        &self,
+        previous: &[kyubi_context::context_mapping::ConfirmedLink],
+        next: &[kyubi_context::context_mapping::ConfirmedLink],
+        at: kyubi_core::TimestampMs,
+    ) -> Result<()> {
+        use crate::context_links::{edition_links, read, write};
+        use kyubi_context_contract::model_edition::ModelEdition;
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| anyhow::anyhow!("definitions writer failed"))?;
+        let policy = crate::settings::effective(&self.config)?.runtime;
+        let store = crate::state::store(&self.config);
+        let from = edition_links(previous)?;
+        let to = edition_links(next)?;
+        let cached = edition_links(&read(&store, policy.runtime_input_max_bytes.get())?)?;
+        if cached == to {
+            return Ok(());
+        }
+        anyhow::ensure!(
+            cached == from,
+            "confirmed relationships changed during approval"
+        );
+        let page = Limit::new(policy.import_history_scan.get())?;
+        let last = latest::<ModelEdition>(&self.config, page)?;
+        let before = last.as_ref().map_or_else(
+            || {
+                let mut seed = kyubi_core::Encoder::new(b"kyubi.model-edition.baseline.v1");
+                for link in &from {
+                    seed.hash(&link.from).u32(link.kind).hash(&link.to);
+                }
+                seed.finish()
+            },
+            |(_, edition)| edition.after,
+        );
+        if let Some(change) = ModelEdition::between(before, at, &from, &to) {
+            // Two consecutive identical effective deltas cannot both apply to a set.
+            // Seeing one already sealed means the last write of the derived file failed.
+            if !last.is_some_and(|(_, edition)| edition.changes == change.changes) {
+                seal_at(
+                    &self.config,
+                    self.folder.clone(),
+                    self.kind,
+                    vec![Record::of(&change)?],
+                )?;
+            }
+        }
+        write(&store, next)
+    }
+
     /// Seal `records` with no check (a log's first records, a test's).
     ///
     /// # Errors
@@ -86,6 +142,39 @@ pub fn wal(config: &Path) -> Result<WalConfig> {
 /// The log cannot be opened or read.
 pub fn read(config: &Path, page: Limit) -> Result<Vec<Envelope>> {
     read_at(config, dir(config), LogKind::Definitions, page)
+}
+
+/// Last durable record of the selected kind and its exact definitions-log position.
+///
+/// # Errors
+/// Opening or reading the log failed, or the record could not be decoded.
+pub fn latest<T: kyubi_core::RecordKind>(
+    config: &Path,
+    page: Limit,
+) -> Result<Option<(kyubi_core::SeqId, T)>> {
+    if !dir(config).try_exists()? {
+        return Ok(None);
+    }
+    let reader = WalReader::open_detached(wal(config)?)?;
+    let Some(head) = reader.durable_head()? else {
+        return Ok(None);
+    };
+    let mut end = head.id().get();
+    while end > 0 {
+        let before = end.saturating_sub(u64::from(page.get()));
+        let since = (before > 0)
+            .then(|| kyubi_core::SeqId::new(before))
+            .transpose()?;
+        for row in reader.rows_since_blocking(since, page)?.into_iter().rev() {
+            if row.id().get() <= end
+                && let Some(value) = row.open::<T>()
+            {
+                return Ok(Some((row.id(), value?)));
+            }
+        }
+        end = before;
+    }
+    Ok(None)
 }
 
 /// A sealing log of `kind` in `folder`, for this box's edge.

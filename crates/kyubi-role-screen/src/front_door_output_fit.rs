@@ -14,6 +14,8 @@ pub(crate) struct OutputFit {
     pub output: String,
     /// What the check found.
     pub fit: Fit,
+    /// Capabilities read from this output's installed card.
+    target: Option<Target>,
     /// The contract to keep; none for an output whose card says nothing about what it carries.
     pub contract: Option<Contract>,
 }
@@ -87,6 +89,7 @@ impl Ports {
             let Some(target) = target else {
                 out.push(OutputFit {
                     output: output.id.clone(),
+                    target: None,
                     fit: Fit::Unknown,
                     contract: None,
                 });
@@ -113,9 +116,13 @@ impl Ports {
                     c
                 }
             };
-            let found = fit(&held, Some(&target), schema, &contract, &central);
+            let found = match contract.check(schema, &central, &settings) {
+                Ok(()) => fit(&held, Some(&target), schema, &contract, &central),
+                Err(error) => Fit::CantTake(error.to_string()),
+            };
             out.push(OutputFit {
                 output: output.id.clone(),
+                target: Some(target),
                 fit: found,
                 contract: Some(contract),
             });
@@ -219,14 +226,13 @@ impl Ports {
                 tracing::info!("Will send at {output} refused: {e}");
                 api::Error::InvalidRequest
             })?;
-        let target = kyubi_output_mapping::Target {
-            accepts: central.groups().iter().map(|g| g.name.clone()).collect(),
-            style: schema.style.clone(),
-            edge_schema: schema.id.clone(),
-        };
+        let target = shown.target.as_ref().ok_or(api::Error::Unavailable)?;
+        if target.edge_schema != schema.id {
+            return Err(api::Error::Conflict);
+        }
         let fit = kyubi_output_mapping::fit_view(&kyubi_output_mapping::fit(
             &held(&draft),
-            Some(&target),
+            Some(target),
             schema,
             &contract,
             &central,
@@ -462,14 +468,33 @@ impl Ports {
                 tracing::info!("contract change for {output} refused: {e}");
                 api::Error::InvalidRequest
             })?;
-        let target = kyubi_output_mapping::Target {
-            accepts: central.groups().iter().map(|g| g.name.clone()).collect(),
-            style: schema.style.clone(),
-            edge_schema: schema.id.clone(),
-        };
+        let target = self
+            .output_fits(&draft)
+            .map_err(|_| api::Error::Unavailable)?
+            .into_iter()
+            .find(|fit| &fit.output == output)
+            .and_then(|fit| fit.target);
+        if let Some(installed) = &target {
+            if installed.edge_schema != schema.id {
+                return Err(api::Error::Conflict);
+            }
+        } else {
+            // With the package offline, the signed schema still permits removing optional
+            // fields. Adding a mapping or renaming a table needs the installed target.
+            if !reviewed.changed.is_empty() || !reviewed.renamed.is_empty() {
+                return Err(api::Error::Unavailable);
+            }
+            if reviewed.removed.iter().any(|line| {
+                schema
+                    .field(&line.field)
+                    .is_some_and(|field| field.required)
+            }) {
+                return Err(api::Error::InvalidRequest);
+            }
+        }
         let found = kyubi_output_mapping::fit(
             &held(&draft),
-            Some(&target),
+            target.as_ref(),
             schema,
             &reviewed.contract,
             &central,
@@ -485,6 +510,7 @@ impl Ports {
             &settings,
             &[OutputFit {
                 output: output.clone(),
+                target,
                 fit: found,
                 contract: Some(applied),
             }],
@@ -652,6 +678,7 @@ mod tests {
             table: vec![],
         };
         let loses = OutputFit {
+            target: None,
             output: "test-db".into(),
             fit: Fit::Loses(["relationship".to_owned()].into()),
             contract: Some(contract),
@@ -672,6 +699,7 @@ mod tests {
         );
         // An output whose card says nothing is kept with no contract: it runs as before.
         let unknown = OutputFit {
+            target: None,
             output: "other".into(),
             fit: Fit::Unknown,
             contract: None,
@@ -683,6 +711,7 @@ mod tests {
     #[test]
     fn an_output_that_cannot_take_the_model_says_why_in_one_line() {
         let f = OutputFit {
+            target: None,
             output: "test-db".into(),
             fit: Fit::CantTake("needs reading.value; none mapped".into()),
             contract: None,

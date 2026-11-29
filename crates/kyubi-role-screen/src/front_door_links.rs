@@ -312,7 +312,7 @@ impl Ports {
 
     /// Write the relations the hub holds as confirmed where the collector and the outputs read
     /// them: the hub is the record, this file its readable copy.
-    fn keep_confirmed(&self) -> Result<(), api::Error> {
+    fn keep_confirmed(&self, previous: &[ConfirmedLink], now: i64) -> Result<(), api::Error> {
         let confirmed: Vec<ConfirmedLink> = self
             .hub_links()?
             .into_iter()
@@ -327,10 +327,12 @@ impl Ports {
                 })
             })
             .collect();
-        kyubi_collector::context_links::write(&self.links_store(), &confirmed).map_err(|e| {
-            tracing::warn!("the confirmed relations could not be kept: {e:#}");
-            api::Error::Unavailable
-        })
+        self.definitions
+            .approve_links(previous, &confirmed, kyubi_core::TimestampMs::new(now))
+            .map_err(|e| {
+                tracing::warn!("the confirmed relations could not be kept: {e:#}");
+                api::Error::Unavailable
+            })
     }
 
     /// A person confirmed a drawing: its ties are what the engineer drew, so each is sealed as
@@ -358,25 +360,24 @@ impl Ports {
             if drawn.is_empty() {
                 break;
             }
-            self.hub_submit_all(
-                drawn
-                    .iter()
-                    .map(|tie| Evidence {
-                        subject: subject(&tie.relation, &tie.from, &tie.to),
-                        claim: ClaimKind::Relation,
-                        value: CONFIRMED.to_owned(),
-                        source: Source::Person,
-                        weight: 1.0,
-                        reasons: vec![
-                            tie.why.clone(),
-                            format!("proposed by {}", tie.by),
-                            "confirmed with its drawing".to_owned(),
-                        ],
-                        at_ms: now,
-                        by: Some(by.to_owned()),
-                    })
-                    .collect(),
-            )?;
+            for tie in &drawn {
+                let previous = self.confirmed_links()?;
+                self.hub_submit_all(vec![Evidence {
+                    subject: subject(&tie.relation, &tie.from, &tie.to),
+                    claim: ClaimKind::Relation,
+                    value: CONFIRMED.to_owned(),
+                    source: Source::Person,
+                    weight: 1.0,
+                    reasons: vec![
+                        tie.why.clone(),
+                        format!("proposed by {}", tie.by),
+                        "confirmed with its drawing".to_owned(),
+                    ],
+                    at_ms: now,
+                    by: Some(by.to_owned()),
+                }])?;
+                self.keep_confirmed(&previous, now)?;
+            }
             approved += drawn.len();
             reviewed.extend(drawn.into_iter().map(|tie| tie.id));
             let manual: Vec<_> = manual
@@ -392,9 +393,6 @@ impl Ports {
                 tracing::warn!("the waiting relations could not be kept: {e:#}");
                 api::Error::Unavailable
             })?;
-        }
-        if approved > 0 {
-            self.keep_confirmed()?;
         }
         Ok(approved)
     }
@@ -823,6 +821,7 @@ impl Ports {
             return Err(api::Error::Budget);
         }
         if let Some(decided) = approval {
+            let previous = self.confirmed_links()?;
             self.hub_submit_all(vec![Evidence {
                 subject: subject(&decided.relation, &decided.from, &decided.to),
                 claim: ClaimKind::Relation,
@@ -833,7 +832,7 @@ impl Ports {
                 at_ms: now,
                 by: Some(by.to_owned()),
             }])?;
-            self.keep_confirmed()?;
+            self.keep_confirmed(&previous, now)?;
         }
         kyubi_collector::files::save(&self.proposals_file(), &text).map_err(|e| {
             tracing::warn!("the waiting relations could not be kept: {e:#}");

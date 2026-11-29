@@ -83,3 +83,43 @@ type = "text"
 name = "related"
 group = "relationship"
 type = "ref"
+
+[[part]]
+name = "point_id"
+group = "reading"
+type = "ref"
+
+[[part]]
+name = "machine_id"
+group = "tree"
+type = "ref"
+
+[[part]]
+name = "measure"
+group = "reading"
+type = "text"
+
+[[part]]
+name = "sort"
+group = "reading"
+type = "text"
+
+[[part]]
+name = "holds"
+group = "relationship"
+type = "flag"
+
+[[part]]
+name = "valid_from"
+group = "relationship"
+type = "time"
+
+[[part]]
+name = "valid_to"
+group = "relationship"
+type = "time"
+
+[[part]]
+name = "model_edition"
+group = "relationship"
+type = "ref"

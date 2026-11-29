@@ -17,6 +17,8 @@ pub mod context_audit;
 pub mod context_rows;
 /// Evidence for the context hub and its decisions.
 pub mod evidence;
+/// Approved changes to directed model links.
+pub mod model_edition;
 #[cfg(feature = "test-support")]
 pub mod testing;
 
@@ -24,6 +26,7 @@ pub mod testing;
 pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
     vec![
         kyubi_core::kinds::owner::<context_rows::Snapshot>(),
+        kyubi_core::kinds::owner::<model_edition::ModelEdition>(),
         kyubi_core::kinds::owner::<context_audit::MappingChange>(),
         kyubi_core::kinds::owner::<access_audit::AccessAudit>(),
         kyubi_core::kinds::owner::<evidence::Evidence>(),

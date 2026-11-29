@@ -40,6 +40,11 @@ pub struct Native {
     org: String,
     bucket: String,
     layout: Option<kyubi_sql_sink::layout::Layout>,
+    /// Approved fields by canonical channel, replaced when a session opens.
+    mappings: std::collections::BTreeMap<
+        kyubi_core::ChannelId,
+        std::collections::BTreeMap<String, String>,
+    >,
     /// The signed contract's lines the next delivery is written from (the layout is only the
     /// proposal they reshape).
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
@@ -47,6 +52,57 @@ pub struct Native {
     sent: Option<kyubi_sink_process::sent::Sent>,
     /// The site's signed name for readable points (`site` tag); the box keeps its own tag.
     site_name: Option<String>,
+}
+struct ReadingLayout {
+    layout: kyubi_sql_sink::layout::Layout,
+    tags: std::collections::BTreeMap<String, kyubi_sql_sink::layout::Field>,
+}
+impl ReadingLayout {
+    fn signed(
+        layout: &kyubi_sql_sink::layout::Layout,
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<Self, Error> {
+        let mut tags = std::collections::BTreeMap::new();
+        let mut columns = Vec::new();
+        for line in lines {
+            if let (Some(source), Some(name)) = (
+                layout.influx.reading_tags.get(&line.part),
+                line.field.strip_prefix("tag."),
+            ) {
+                if tags.insert(name.to_owned(), *source).is_some() {
+                    return Err(Error::Detail(format!("duplicate reading tag {name}")));
+                }
+            } else {
+                columns.push(line.clone());
+            }
+        }
+        let mut layout = if lines.is_empty() {
+            layout.clone()
+        } else {
+            kyubi_sql_sink::mapped::reshape_columns(
+                layout,
+                &columns,
+                kyubi_sql_sink::mapped::Unmapped::Drop,
+            )?
+        };
+        layout.column.retain(|column| {
+            tags.get(column.influx_name.as_ref().unwrap_or(&column.name)) != Some(&column.field)
+        });
+        Ok(Self { layout, tags })
+    }
+
+    fn render(&self, row: &kyubi_sql_sink::Row) -> Result<String, Error> {
+        let mut values = std::collections::BTreeMap::new();
+        for (name, source) in &self.tags {
+            let value = kyubi_sql_sink::layout::Layout::field(row, *source, &row.log_name);
+            if let Some(text) = value.as_str() {
+                values.insert(name.clone(), text.to_owned());
+            } else if !value.is_null() {
+                return Err(Error::Detail(format!("reading tag {name} requires text")));
+            }
+        }
+        self.layout.influx_lines_with_tags(row, &values)
+    }
 }
 #[async_trait]
 impl Backend for Native {
@@ -98,10 +154,19 @@ impl Backend for Native {
         &mut self,
         log: LogId,
         s: SetupDraft,
-        _: Vec<MappingRow>,
+        mappings: Vec<MappingRow>,
         credentials: CredentialValues,
     ) -> Result<(), Error> {
         self.validate(s.clone()).await?;
+        let mut by_channel = std::collections::BTreeMap::new();
+        for row in mappings {
+            let channel = row.channel_id().map_err(failure)?;
+            if by_channel.insert(channel, row.fields).is_some() {
+                return Err(Error::Detail(format!(
+                    "repeated channel in approved mappings: {channel}"
+                )));
+            }
+        }
         self.layout = Some(kyubi_sql_sink::layout::Layout::selected(&s)?);
         self.sent = kyubi_sink_process::sent::Sent::from_env()?;
         credential(&credentials, "token")?;
@@ -118,21 +183,20 @@ impl Backend for Native {
         self.credentials = credentials;
         self.org = s.values["org"].clone();
         self.bucket = s.values["bucket"].clone();
+        self.mappings = by_channel;
         Ok(())
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let layout = kyubi_sql_sink::mapped::apply(
-            self.layout.as_ref().ok_or(Error::Protocol)?,
-            &self.lines,
-        )?;
+        let layout =
+            ReadingLayout::signed(self.layout.as_ref().ok_or(Error::Protocol)?, &self.lines)?;
         let mut sent = Vec::new();
         for envelope in envelopes {
             let row = kyubi_sql_sink::Row::from_envelope(log, &envelope)
                 .map_err(|e| Error::Detail(e.to_string()))?
                 .named(self.site_name.as_deref());
-            let body = layout.influx_lines(&row)?;
+            let body = layout.render(&row)?;
 
             kyubi_http_sink::confirmed(
                 self.client
@@ -173,20 +237,19 @@ impl Backend for Native {
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
         // The layout and body the delivery builds, without sending them.
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let layout =
-            kyubi_sql_sink::mapped::apply(self.layout.as_ref().ok_or(Error::Protocol)?, &lines)?;
+        let layout = ReadingLayout::signed(self.layout.as_ref().ok_or(Error::Protocol)?, &lines)?;
 
-        kyubi_sql_sink::mapped::preview::each(
+        kyubi_sql_sink::mapped::preview::all(
             log,
             self.site_name.as_deref(),
             &envelopes,
             limit,
             |row| {
-                let body = layout.influx_lines(row)?;
-                Ok(kyubi_sink_process::preview::item(
+                let body = layout.render(row)?;
+                Ok(vec![kyubi_sink_process::preview::item(
                     format!("bucket {}", self.bucket),
                     kyubi_sink_process::preview::influx(&body, &lines),
-                ))
+                )])
             },
         )
     }
@@ -209,7 +272,97 @@ impl Backend for Native {
     async fn close(&mut self) -> Result<(), Error> {
         self.client = None;
         self.credentials.clear();
+        self.mappings.clear();
         self.log = None;
         Ok(())
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::num::NonZeroUsize;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_signed_point_identity_tag_uses_the_name_from_the_contract() {
+        let log = kyubi_core::testing::sample_log();
+        let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
+        let mut row = kyubi_sql_sink::Row::from_envelope(&log, &envelope).unwrap();
+        row.readable.point_id = Some("point-42".into());
+        let layout = kyubi_sql_sink::layout::Layout::parse(include_str!(
+            "../../kyubi-sql-sink/layouts/default.toml"
+        ))
+        .unwrap();
+        let contract = [kyubi_adapter_contract::adapter_sink::MappedLine {
+            part: "point_id".into(),
+            field: "tag.stable_id".into(),
+        }];
+        let body = ReadingLayout::signed(&layout, &contract)
+            .unwrap()
+            .render(&row)
+            .unwrap();
+        assert!(!body.lines().next().unwrap().contains("stable_id="));
+        assert!(
+            body.lines()
+                .nth(1)
+                .unwrap()
+                .contains(",stable_id=point-42 ")
+        );
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn the_signed_unit_tag_is_absent_until_the_reading_supplies_it() {
+        use kyubi_adapter_contract::adapter_sink::MappedLine;
+        let log = kyubi_core::testing::sample_log();
+        let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
+        let mut row = kyubi_sql_sink::Row::from_envelope(&log, &envelope).unwrap();
+        let layout = kyubi_sql_sink::layout::Layout::parse(include_str!(
+            "../../kyubi-sql-sink/layouts/default.toml"
+        ))
+        .unwrap();
+        let mapped = ReadingLayout::signed(
+            &layout,
+            &[MappedLine {
+                part: "unit".into(),
+                field: "tag.unit_code".into(),
+            }],
+        )
+        .unwrap();
+        row.readable.unit = None;
+        assert!(!mapped.render(&row).unwrap().contains("unit_code="));
+        row.readable.unit = Some("m/s".into());
+        let body = mapped.render(&row).unwrap();
+        assert!(!body.lines().next().unwrap().contains("unit_code="));
+        assert!(body.lines().nth(1).unwrap().contains(",unit_code=m/s "));
+    }
+
+    #[tokio::test]
+    #[allow(clippy::unwrap_used)]
+    async fn open_keeps_approved_fields_by_channel_and_close_discards_them() {
+        let settings = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+        let token = "fixture";
+        let credentials = CredentialValues::from([(
+            "token".into(),
+            kyubi_credentials::SecretValue::new(
+                token.into(),
+                NonZeroUsize::new(token.len()).unwrap(),
+            )
+            .unwrap(),
+        )]);
+        let rows = kyubi_sink_process::conformance::mappings();
+        let id = rows[0].channel_id().unwrap();
+        let mut sink = Native::default();
+        sink.open(
+            kyubi_core::testing::sample_log(),
+            settings,
+            rows.clone(),
+            credentials,
+        )
+        .await
+        .unwrap();
+        assert_eq!(sink.mappings.get(&id), Some(&rows[0].fields));
+        sink.close().await.unwrap();
+        assert!(sink.mappings.is_empty());
     }
 }

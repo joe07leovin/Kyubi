@@ -147,6 +147,9 @@ pub struct EdgeSchema {
     /// A topic or path template; every `{name}` is a central part.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template: Option<String>,
+    /// Only the central parts sourced by fields in this layout are available to map.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub declared_sources_only: bool,
     /// Native type names of the target and the central type each reads as (information_schema
     /// `data_type`, a REST catalog's attribute types).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

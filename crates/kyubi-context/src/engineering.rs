@@ -12,6 +12,8 @@ pub const UNIT_NAME: &str = "unit_name";
 pub const RANGE_LOW: &str = "range_low";
 /// The high end of the engineering range.
 pub const RANGE_HIGH: &str = "range_high";
+/// The identifier of the measure confirmed for this point.
+pub const MEASURE: &str = "measure";
 /// The measure's readable label and its meaning from the selected dictionary.
 pub const MEANING: &str = "meaning";
 
@@ -39,6 +41,7 @@ pub fn row_fields(engine: &Engine, mapping: &ChannelMapping) -> BTreeMap<String,
         out.insert(RANGE_HIGH.into(), range.max().to_string());
     }
     if let Some(measure) = &mapping.measure {
+        out.insert(MEASURE.into(), measure.clone());
         if let Some(role) = engine
             .dictionary
             .ontology

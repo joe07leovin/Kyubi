@@ -743,10 +743,31 @@ fn capture_context_with(
         |s| s.policy.runtime,
     );
     let links = crate::context_links::read(&watch.store, maximum.runtime_input_max_bytes.get())?;
-    // A version per confirmed set: the same mapping with other links is another context.
-    let version = if links.is_empty() {
+    let latest =
+        crate::definitions_log::latest::<kyubi_context_contract::model_edition::ModelEdition>(
+            &watch.config,
+            Limit::new(maximum.import_history_scan.get())?,
+        )?;
+    let mut effective = corrected.unwrap_or(change.at.get());
+    let mut plain_at = corrected.map(|_| change.at.get());
+    let version = if let Some((_, edition)) = latest {
+        let present = crate::context_links::edition_links(&links)?;
+        ensure!(
+            edition
+                .changes
+                .iter()
+                .all(|(link, holds)| present.contains(link) == *holds),
+            "confirmed relationships have not reached their sealed edition"
+        );
+        if edition.at.get() >= change.at.get() {
+            effective = edition.at.get();
+            plain_at = None;
+        }
+        format!("{}+{}", provenance.digest, edition.after)
+    } else if links.is_empty() {
         provenance.digest.to_string()
     } else {
+        // A site's pre-edition link file retains its original snapshot identity.
         let digest = hash(&serde_json::to_vec(&links)?).to_string();
         format!(
             "{}+{}",
@@ -760,10 +781,10 @@ fn capture_context_with(
         &rows,
         &links,
         version,
-        corrected.unwrap_or(change.at.get()),
+        effective,
     )
     .map_err(anyhow::Error::msg)?;
-    Ok((Some(context), corrected.map(|_| change.at.get())))
+    Ok((Some(context), plain_at))
 }
 /// Where the last context record was sealed: a hint in the state folder, so a start reads that
 /// one record instead of searching back through the log for it. The log stays the truth: the
@@ -1728,6 +1749,27 @@ log_dir={:?}
             repeated, context,
             "A newer current pointer cannot change an already approved context set"
         );
+        let writer = crate::definitions_log::Writing::definitions(&watch.config);
+        let links = [kyubi_context::context_mapping::ConfirmedLink {
+            relation: "feeds".into(),
+            from: vec![("equipment".into(), "a".into())],
+            to: vec![("equipment".into(), "b".into())],
+        }];
+        writer
+            .approve_links(&[], &links, kyubi_core::TimestampMs::new(1003))
+            .unwrap();
+        let first = capture_context(&watch, &snapshot, &watch.active)
+            .unwrap()
+            .unwrap();
+        writer
+            .approve_links(&links, &[], kyubi_core::TimestampMs::new(1009))
+            .unwrap();
+        let second = capture_context(&watch, &snapshot, &watch.active)
+            .unwrap()
+            .unwrap();
+        assert_eq!((first.valid_from, second.valid_from), (1003, 1009));
+        assert_ne!(first.version, second.version);
+        assert_ne!(context.version, second.version);
     }
     #[test]
     fn a_group_confirmation_that_fixes_the_past_dates_its_meanings_from_then() {

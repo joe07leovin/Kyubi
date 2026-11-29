@@ -89,6 +89,9 @@ pub struct Column {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Influx {
+    /// Central parts whose reading tags come from immutable envelope fields.
+    #[serde(default)]
+    pub reading_tags: BTreeMap<String, Field>,
     pub measurement: String,
     pub evidence_measurement: String,
     pub evidence_field: String,
@@ -569,6 +572,14 @@ impl Layout {
         Ok(())
     }
     pub fn influx_lines(&self, row: &Row) -> Result<String, Error> {
+        self.influx_lines_with_tags(row, &BTreeMap::new())
+    }
+    /// Render the signed reading tags without changing the evidence point's identity.
+    pub fn influx_lines_with_tags(
+        &self,
+        row: &Row,
+        reading_tags: &BTreeMap<String, String>,
+    ) -> Result<String, Error> {
         self.validate_influx()?;
         fn escape(s: &str) -> String {
             s.replace('\\', "\\\\")
@@ -616,9 +627,24 @@ impl Layout {
             .as_i64()
             .or_else(|| Self::field(row, self.influx.fallback_time, "").as_i64())
             .unwrap_or(0);
+        let evidence_tags = tags.join(",");
+        for (key, value) in reading_tags {
+            crate::table(key).map_err(|_| invalid(format!("invalid reading tag {key}")))?;
+            if value.is_empty() || value.chars().any(char::is_control) {
+                return Err(invalid(format!("invalid value for reading tag {key}")));
+            }
+            if self
+                .column
+                .iter()
+                .any(|c| c.influx_name.as_ref().unwrap_or(&c.name) == key)
+            {
+                return Err(invalid(format!("duplicate reading tag {key}")));
+            }
+            tags.push(format!("{}={}", escape(key), escape(value)));
+        }
         let tags = tags.join(",");
         let mut lines = format!(
-            "{},{tags} {}={} {timestamp}\n{},{tags} {} {timestamp}\n",
+            "{},{evidence_tags} {}={} {timestamp}\n{},{tags} {} {timestamp}\n",
             self.influx.evidence_measurement,
             self.influx.evidence_field,
             serde_json::to_string(&row.evidence).map_err(crate::failure)?,
@@ -666,6 +692,27 @@ mod tests {
             readable,
         }
     }
+    #[test]
+    fn signed_reading_tags_preserve_the_evidence_identity() {
+        let layout = Layout::parse(SHIPPED).unwrap();
+        let row = row();
+        let original = layout.influx_lines(&row).unwrap();
+        let tags = BTreeMap::from([("asset".into(), "pump A,1".into())]);
+        let tagged = layout.influx_lines_with_tags(&row, &tags).unwrap();
+        assert_eq!(tagged.lines().next(), original.lines().next());
+        assert!(
+            tagged
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains(r",asset=pump\ A\,1 ")
+        );
+        for (key, value) in [("asset", "two\nlines"), ("log", "ambiguous")] {
+            let bad = BTreeMap::from([(key.into(), value.into())]);
+            assert!(layout.influx_lines_with_tags(&row, &bad).is_err());
+        }
+    }
+
     #[test]
     fn shipped_names_and_webhook_shape_match_the_existing_schema() {
         let l = Layout::parse(SHIPPED).unwrap();

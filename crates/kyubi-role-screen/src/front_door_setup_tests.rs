@@ -1354,6 +1354,87 @@ fn a_schema_chosen_without_a_template_gets_the_packs_its_templates_agree_on() {
     );
 }
 
+fn install_example_output(config: &Path, dir: &Path, schema: &kyubi_output_mapping::EdgeSchema) {
+    use kyubi_adapter_contract::{
+        adapter::{AdapterManifest, PackageFile, ResourceKind},
+        adapter_sink::{CONTRACT, Capability, Declaration},
+        connection_setup::SetupAdapter,
+    };
+    let artifact = dir.join("fixture-output.bin");
+    std::fs::write(&artifact, b"metadata fixture").unwrap();
+    let candidate = dir.join("output-candidate");
+    kyubi_config::packages::qualification::native_candidate_with_data(
+        &candidate,
+        &artifact,
+        |path, sha256, bytes| {
+            let setup: SetupAdapter = toml::from_str(
+                r#"
+                id = "fixture-output"
+                label = "Fixture output"
+                description = "Metadata for the contract review test"
+                actions = []
+                [[fields]]
+                id = "host"
+                label = "Host"
+                help = "Fixture address"
+                required = true
+                max_bytes = 64
+                default = "localhost"
+                [fields.kind]
+                type = "text"
+            "#,
+            )
+            .unwrap();
+            let mut manifest = AdapterManifest::native(
+                setup,
+                PackageFile {
+                    path,
+                    sha256,
+                    bytes,
+                },
+                "1.0.0",
+                CONTRACT,
+                ResourceKind::Sink,
+            )
+            .unwrap();
+            manifest.protocols = vec!["fixture".into()];
+            manifest.sink = Some(Declaration {
+                capabilities: [Capability::Validate, Capability::Deliver].into(),
+                policy: toml::from_str(
+                    r#"
+                    batch_records = 1
+                    request_bytes = 4096
+                    response_bytes = 4096
+                    in_flight = 1
+                    ack_timeout_ms = 1000
+                    retry_ms = 100
+                    idle_ms = 10
+                    json_depth = 8
+                "#,
+                )
+                .unwrap(),
+            });
+            manifest.performance = Some(
+                serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap(),
+            );
+            Ok(manifest)
+        },
+        &[(
+            crate::presentation::KEY,
+            &format!(
+                "edge_schema = {:?}\n[target]\naccepts = [\"reading\"]\nstyle = {:?}",
+                schema.id, schema.style
+            ),
+        )],
+    )
+    .unwrap();
+    kyubi_config::packages::qualification::install_candidate(
+        &kyubi_collector::state::dir(config),
+        &candidate,
+    )
+    .unwrap();
+}
+
 #[test]
 fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_review_and_apply() {
     let dir = TempDir::new().unwrap();
@@ -1364,7 +1445,7 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
     signed.site_name = Some("Example site".into());
     signed.outputs = vec![
         serde_json::from_value(serde_json::json!({
-            "id": "example-db", "adapter": "example-postgres", "version": "1.0.0",
+            "id": "example-db", "adapter": "fixture-output", "version": "1.0.0",
             "values": {}, "secrets": {}, "points": [], "found": [], "test": null, "replaces": false
         }))
         .unwrap(),
@@ -1376,7 +1457,14 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
     .unwrap();
     let central = kyubi_output_mapping::Central::shipped().unwrap();
     let (library, _) = kyubi_collector::output_contracts::library().unwrap();
-    let schema = library.get("postgres-context").unwrap();
+    let schema = library
+        .facing(kyubi_output_mapping::Direction::Out)
+        .find(|s| {
+            s.style == "tables"
+                && s.field.iter().any(|f| f.required && f.from.is_some())
+                && s.field.iter().any(|f| !f.required && f.from.is_some())
+        })
+        .unwrap();
     let mut contract =
         kyubi_output_mapping::Contract::propose("example-db", schema, &central, None);
     contract.version = 1;
@@ -1464,20 +1552,22 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
         .find(|l| l.field == field)
         .unwrap()
         .clone();
+    let restore = || api::SetupEdit::ContractLines {
+        output: "example-db".into(),
+        lines: vec![api::LineChange {
+            field: back.field.clone(),
+            part: Some(back.part.clone()),
+        }],
+    };
+    let offline = run(async { step(&ports, &alice, restore()).await });
+    assert!(matches!(offline, Err(_) | Ok(api::Progress::Failed { .. })));
+    assert_eq!(
+        view(&ports).outputs[0].contract.as_ref().unwrap().cite,
+        "example-db@2"
+    );
+    install_example_output(&config, dir.path(), schema);
     run(async {
-        step(
-            &ports,
-            &alice,
-            api::SetupEdit::ContractLines {
-                output: "example-db".into(),
-                lines: vec![api::LineChange {
-                    field: back.field.clone(),
-                    part: Some(back.part.clone()),
-                }],
-            },
-        )
-        .await
-        .unwrap();
+        step(&ports, &alice, restore()).await.unwrap();
     });
     let signed = view(&ports).outputs[0].contract.clone().unwrap();
     assert_eq!(signed.cite, "example-db@3");
@@ -1488,7 +1578,7 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
             .any(|l| l.field == back.field && l.by == "alice")
     );
     // Will send under lines not signed: their fit, and in plain words why nothing is rendered
-    // here (no reading and no installed package); hostile lines are refused, never run.
+    // here (no configured live destination); hostile lines are refused, never run.
     let lines: Vec<api::PreviewLine> = signed
         .lines
         .iter()

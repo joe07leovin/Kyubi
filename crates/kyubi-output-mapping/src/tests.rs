@@ -582,3 +582,15 @@ fn export_is_schema_only_and_refuses_site_words() {
     let refused = export(&leaky, &words, &central, &settings).unwrap_err().0;
     assert!(refused.contains("Porto Plant") && refused.contains("schemas only"));
 }
+
+#[test]
+fn review_refuses_an_unsupported_part_even_when_its_type_fits() {
+    let (central, settings, library) = setup();
+    let schema = library.get("influx-series").unwrap();
+    let contract = Contract::propose("historian", schema, &central, None);
+    let proposed = with_line(&contract, "field.value", Some("latest_value"), "owner");
+    let Err(reason) = Contract::review(None, proposed, schema, &central, &settings) else {
+        panic!("review accepted an unavailable source");
+    };
+    assert!(reason.0.contains("latest_value"), "{reason}");
+}

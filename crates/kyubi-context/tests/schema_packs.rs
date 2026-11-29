@@ -489,6 +489,20 @@ fn a_tag_confirmed_where_kyubi_proposed_it_is_in_the_plant_model() {
     assert!(build(&row).rows().is_empty());
 }
 
+#[test]
+fn mapping_rows_keep_the_confirmed_measure_identifier() {
+    use kyubi_context::engineering::{MEASURE, row_fields};
+    let engine = catalog().select(&selection("isa95")).unwrap();
+    let raw = row(&engine, "sensor");
+    let mut mappings =
+        kyubi_context::context_mapping::check(&engine, &[channel(&raw.address)], &[raw]).unwrap();
+    let mapping = &mut mappings[0];
+    mapping.measure = None;
+    assert!(!row_fields(&engine, mapping).contains_key(MEASURE));
+    mapping.measure = Some("fixture_measure".into());
+    assert_eq!(row_fields(&engine, mapping)[MEASURE], "fixture_measure");
+}
+
 /// A machine the model holds without a tag is placed by the pack that places a mapping row:
 /// under what the site was set up with (or what the plant's machines share), in the group, and
 /// spelled so that a row naming the same place and machine resolves to the same path.
