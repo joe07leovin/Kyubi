@@ -25,6 +25,9 @@ const LIMITS: Limits = Limits {
     connect_ms: 2_000,
     keep_alive_s: 30,
     longest_lease_ms: 3_000,
+    client_id_bytes: 256,
+    retained_topics: 64,
+    retained_bytes: 65_536,
 };
 
 fn user(name: &str) -> User {
@@ -268,22 +271,16 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
         ]
     );
     assert!(!reason_string(&body, 2).is_empty());
-    // A retained message outside the lease topics: PUBACK 0x9A, said why.
+    // A retained message to a topic the user may not publish to: PUBACK 0x87, said why.
     let mut publish = Vec::new();
-    binary(&mut publish, b"example/out/value");
+    binary(&mut publish, b"example/elsewhere/value");
     publish.extend_from_slice(&5u16.to_be_bytes());
     publish.push(0);
     publish.extend_from_slice(b"42");
     raw.send(&packet(0x33, &publish)).await;
     let (kind, body) = raw.next().await.unwrap();
-    assert_eq!(
-        (kind, body[2]),
-        (0x40, codec::Reason::RetainNotSupported.code())
-    );
-    assert_eq!(
-        reason_string(&body, 3),
-        "retained messages are kept only on the lease topics"
-    );
+    assert_eq!((kind, body[2]), (0x40, codec::Reason::NotAuthorized.code()));
+    assert!(reason_string(&body, 3).contains("may not publish to"));
     // QoS 2: DISCONNECT 0x9B, said why, then closed.
     raw.send(&packet(0x34, &publish)).await;
     let (kind, body) = raw.next().await.unwrap();
@@ -296,16 +293,16 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
         "QoS 2 is not supported by this broker"
     );
     assert!(raw.next().await.is_none());
-    // A will: refused at CONNECT.
+    // A will at QoS 2: refused at CONNECT, said why.
     let mut raw = Raw::to(&broker).await;
     let mut b = Vec::new();
     binary(&mut b, b"MQTT");
-    b.extend([5, 0xC6]);
+    b.extend([5, 0xD6]);
     b.extend_from_slice(&30u16.to_be_bytes());
     b.push(0);
     binary(&mut b, b"box-a-will");
     b.push(0);
-    binary(&mut b, b"example/will");
+    binary(&mut b, b"example/out/will");
     binary(&mut b, b"gone");
     binary(&mut b, b"box-a");
     binary(&mut b, b"box-a-password");
@@ -313,16 +310,16 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
     let (kind, body) = raw.next().await.unwrap();
     assert_eq!(
         (kind, body[1]),
-        (0x20, codec::Reason::ImplementationSpecific.code())
+        (0x20, codec::Reason::QosNotSupported.code())
     );
     assert_eq!(
         reason_string(&body, 2),
-        "wills are not supported by this broker"
+        "a will at QoS 2 is not supported by this broker"
     );
-    // MQTT 3.1.1: refused, said so.
+    // A protocol level that is neither 3.1.1 nor 5: refused, said so.
     let mut raw = Raw::to(&broker).await;
     let mut old = connect_bytes("box-a", "box-a-password");
-    old[8] = 4;
+    old[8] = 3;
     raw.send(&old).await;
     let (kind, body) = raw.next().await.unwrap();
     assert_eq!(
