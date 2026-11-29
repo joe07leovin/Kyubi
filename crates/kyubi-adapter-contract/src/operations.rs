@@ -218,7 +218,7 @@ pub struct FaceStatus {
     pub puback_at: Option<TimestampMs>,
     /// Missing/corrupt position evidence is distinct from zero backlog.
     pub diagnostic: Option<String>,
-    /// Delivering, waiting, down or stopped; absent before the first report.
+    /// Delivering, waiting, down, stopped or held; absent before the first report.
     pub state: Option<String>,
     /// Local wall time of the next try while waiting or down.
     pub next_try: Option<TimestampMs>,

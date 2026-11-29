@@ -1119,6 +1119,54 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
     assert_eq!(overview.outputs[0].id, "source-a");
     assert!(overview.outputs[0].state.is_none());
     assert!(overview.capacity_bytes.is_none());
+    // A held output (hole 41) reaches the screens as its state and its reason, through the
+    // same status snapshot every output's state travels in.
+    let reason = "output source-a: mapping contract: signed on nosuch@1; this version has no \
+                  edge schema nosuch: re-sign";
+    let snapshot = kyubi_adapter_contract::operations::Snapshot {
+        storage: None,
+        version: 1,
+        instance: kyubi_core::SeqId::FIRST,
+        at: kyubi_core::TimestampMs::new(10),
+        phase: kyubi_adapter_contract::operations::Phase::Running,
+        sealed_values: 0,
+        sealed_payload_bytes: 0,
+        sealed_gaps: 0,
+        values_rate: None,
+        payload_rate: None,
+        append: None,
+        worst_append: None,
+        append_failures: 0,
+        raw_head: None,
+        sources: vec![],
+        decision: None,
+        faces: vec![kyubi_adapter_contract::operations::FaceStatus {
+            peer_versions: vec![],
+            name: "source-a".into(),
+            broker: None,
+            link: None,
+            acknowledged: None,
+            backlog_records: None,
+            puback: None,
+            puback_at: None,
+            diagnostic: Some(reason.into()),
+            state: Some(
+                kyubi_adapter_contract::operations::DestinationState::Held {
+                    cause: reason.into(),
+                    next_check: std::time::Duration::from_secs(60),
+                }
+                .word()
+                .into(),
+            ),
+            next_try: None,
+            sizes: None,
+        }],
+    };
+    let held = ports(&config)
+        .overview(Some(&snapshot), &channels, &profiles, budget())
+        .unwrap();
+    assert_eq!(held.outputs[0].state.as_deref(), Some("held"));
+    assert_eq!(held.outputs[0].cause.as_deref(), Some(reason));
     assert!(
         !serde_json::to_string(&overview)
             .unwrap()
