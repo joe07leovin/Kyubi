@@ -686,6 +686,7 @@ pub fn propose_source(
         field,
         table: Vec::new(),
         object: Vec::new(),
+        replaces: Vec::new(),
     };
     if let Some(prev) = previous {
         schema.version = if prev.address == schema.address && prev.field == schema.field {

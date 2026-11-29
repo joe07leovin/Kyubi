@@ -48,7 +48,7 @@ fn kyubi_made_layouts() -> Vec<(String, Value)> {
     files
         .into_iter()
         .map(|name| {
-            let layout = read(&dir.join(name));
+            let layout = read(&dir.join(&name));
             assert!(
                 !layout
                     .get("existing")

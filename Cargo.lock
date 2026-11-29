@@ -3566,6 +3566,7 @@ dependencies = [
 name = "kyubi-output-mapping"
 version = "0.1.0"
 dependencies = [
+ "kyubi-core",
  "kyubi-engine-api",
  "kyubi-fs",
  "kyubi-strict",
