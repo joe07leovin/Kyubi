@@ -74,6 +74,9 @@ pub fn manifest(
     kyubi_sink_context::enable(&mut manifest)?;
     kyubi_sink_process::package::enable_window(&mut manifest)?;
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
+    // It answers "describe yourself": the topic is there for this login; its records are its
+    // own (no schema registry is read yet), so their fields are shown unchecked.
+    kyubi_sink_process::package::enable_describe(&mut manifest)?;
     Ok(manifest)
 }
 /// Callback diagnostics are not logged. Typed failures cross only the redacted reply.
@@ -123,6 +126,8 @@ pub struct Producer {
     diagnostics: QuietContext,
     /// Bytes of a binary record "Will send" shows in hex (`connection.toml`).
     preview_bytes: usize,
+    /// The signed contract's lines, answered by "describe yourself".
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
 }
 impl Producer {
     /// Capture the same budgets emitted in the package manifest.
@@ -141,6 +146,7 @@ impl Producer {
             context_ready: false,
             diagnostics: QuietContext::default(),
             preview_bytes: 0,
+            lines: Vec::new(),
         }
     }
     fn config(
@@ -250,6 +256,30 @@ impl Backend for Producer {
     }
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
         kyubi_sink_context::speaks()
+    }
+    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
+        self.lines = lines;
+    }
+    /// (a) The topic is there, with partitions, and this login may see it (a refusal comes
+    /// back as the topic's own error). (b) Its records are this output's own: each mapped
+    /// field is answered as unchecked.
+    async fn describe(
+        &mut self,
+        only: Vec<String>,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        self.require_topic(self.topic.clone(), |topic| {
+            format!("topic {topic} does not exist, or this login cannot see it")
+        })
+        .await?;
+        Ok(
+            kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
+                .map(|l| {
+                    kyubi_adapter_contract::adapter_sink::DescribedField::self_made(
+                        l.field.clone(),
+                    )
+                })
+                .collect(),
+        )
     }
     fn window(&mut self, in_flight: std::num::NonZeroUsize) -> std::num::NonZeroUsize {
         self.window = in_flight;
@@ -448,11 +478,15 @@ impl Producer {
                 .client()
                 .fetch_metadata(Some(&topic), timeout)
                 .map_err(|error| diagnostics.failure(error))?;
+            let missing = missing(&topic);
             let Some(found) = metadata.topics().iter().find(|item| item.name() == topic) else {
-                return Err(Error::Detail(missing(&topic)));
+                return Err(Error::Detail(missing));
             };
             if let Some(error) = found.error() {
-                return Err(Error::Detail(format!("{error:?}: {}", missing(&topic))));
+                return Err(Error::Detail(format!("{error:?}: {missing}")));
+            }
+            if found.partitions().is_empty() {
+                return Err(Error::Detail(format!("{missing}: it has no partitions")));
             }
             Ok::<_, Error>(())
         })

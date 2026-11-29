@@ -292,3 +292,63 @@ async fn a_preview_shows_the_encoded_records_and_produces_nothing() {
     assert_eq!(backend.producer.as_ref().unwrap().in_flight_count(), 0);
     backend.close().await.unwrap();
 }
+
+/// "Describe yourself" (hole 49) against librdkafka's own mock cluster: the topic is there
+/// with partitions, so each mapped field is answered as this output's own (unchecked); a topic
+/// the cluster no longer has is said, naming it, not taken for an empty answer.
+#[tokio::test]
+async fn describe_checks_the_topic_and_answers_its_fields_as_unchecked() {
+    use kyubi_adapter_contract::adapter_sink::{DescribedField, MappedLine};
+    let cluster = MockCluster::new(1).unwrap();
+    cluster.create_topic("evidence", 1, 1).unwrap();
+    let declaration = declaration().unwrap();
+    let mut settings = SetupDraft {
+        adapter: declaration.id,
+        values: declaration
+            .fields
+            .iter()
+            .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
+            .collect(),
+    };
+    settings.values.extend([
+        ("brokers".into(), cluster.bootstrap_servers()),
+        ("topic".into(), "evidence".into()),
+        ("security_protocol".into(), "plaintext".into()),
+    ]);
+    let mut policy = policy().unwrap();
+    policy.ack_timeout_ms = 20_000.try_into().unwrap();
+    let mut backend = Producer::new(policy);
+    backend
+        .open(sample_log(), settings, vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    backend.lines(vec![
+        MappedLine {
+            part: "value".into(),
+            field: "value".into(),
+            layout_column: false,
+        },
+        MappedLine {
+            part: "signal".into(),
+            field: "point".into(),
+            layout_column: false,
+        },
+    ]);
+    let got = backend.describe(Vec::new()).await.unwrap();
+    assert_eq!(
+        got,
+        [
+            DescribedField::self_made("value"),
+            DescribedField::self_made("point"),
+        ]
+    );
+    cluster
+        .topic_error(
+            "evidence",
+            rdkafka::types::RDKafkaRespErr::RD_KAFKA_RESP_ERR_UNKNOWN_TOPIC_OR_PART,
+        )
+        .unwrap();
+    let said = backend.describe(Vec::new()).await.unwrap_err().to_string();
+    assert!(said.contains("topic evidence does not exist"), "{said}");
+    backend.close().await.unwrap();
+}
