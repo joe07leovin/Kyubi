@@ -565,10 +565,61 @@ fn import_storage(e: WalError) -> ImportError {
 
 /// The WAL's writer for one log, in mode `M`.
 pub struct WalWriter<M> {
+    // Dropped first: the keeper is joined before the core (and its lock) goes.
+    _keeper: Option<Keeper>,
     core: Arc<Mutex<Core>>,
     published: watch::Receiver<Published>,
     config: WalConfig,
     _mode: PhantomData<M>,
+}
+
+/// Keeps `ACKED` within `acked_interval` of the last append when appends stop, for every
+/// writer: a reader in another process reads up to `ACKED`, so a quiet log (a person's
+/// decision, a rule, a mapping) is seen without each caller remembering to tick.
+struct Keeper {
+    stop: Option<std::sync::mpsc::Sender<()>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Keeper {
+    fn start(core: &Arc<Mutex<Core>>, every: std::time::Duration) -> Option<Self> {
+        if every.is_zero() {
+            return None;
+        }
+        let core = Arc::downgrade(core);
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::Builder::new()
+            .name("wal-acked".into())
+            .spawn(move || {
+                // Woken every interval; the sender dropping (the writer closing) ends it.
+                while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                    stopped.recv_timeout(every)
+                {
+                    let Some(core) = core.upgrade() else { return };
+                    let mut core = lock(&core);
+                    if core.poisoned.is_some() {
+                        return;
+                    }
+                    core.tick();
+                }
+            })
+            .ok()?;
+        Some(Self {
+            stop: Some(stop),
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for Keeper {
+    /// Stopped and joined before the writer's lock is released, so a reopen right after a
+    /// close never meets a keeper still holding the log.
+    fn drop(&mut self) {
+        self.stop.take();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl<M: Mode> WalWriter<M> {
@@ -591,10 +642,14 @@ impl<M: Mode> WalWriter<M> {
         let opened = open(config).map_err(|e: OpenError| WalError::Open(Box::new(e)))?;
         let (config, lock, recovered) = opened.into_parts();
         let core = Core::new(config.clone(), lock, recovered)?;
+        let published = core.published.subscribe();
+        let core = Arc::new(Mutex::new(core));
+        let keeper = Keeper::start(&core, config.acked_interval);
         Ok(Self {
-            published: core.published.subscribe(),
-            core: Arc::new(Mutex::new(core)),
+            published,
+            core,
             config,
+            _keeper: keeper,
             _mode: PhantomData,
         })
     }

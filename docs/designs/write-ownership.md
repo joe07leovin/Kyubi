@@ -1,0 +1,37 @@
+# Writes to a real plant: row 31 (technical design, 2026-11-29)
+
+Status: design. Today's write path is, in its own words (docs/command-gateway.md), "a loopback
+simulator profile, not a plant-write release". This is what a pilot write needs.
+
+## The gaps
+1. **Two writers on one setpoint.** Nothing stops Kyubi and a SCADA (or an operator panel)
+   writing the same tag. Each would overwrite the other.
+2. **A stale writer after a partition.** The lease makes one Kyubi box the writer, but a PLC
+   cannot tell an old writer from the current one.
+3. **Production write path.** Secured writer identities, TLS, distributed fencing and power
+   loss are listed as separate work.
+
+## Decisions
+1. **Tag ownership is data, signed with the site.** Each writable tag names its owner:
+   `kyubi`, `scada`, `operator`, or `shared-with-handshake`. Default: not writable. Kyubi
+   proposes from what it sees (a tag another system writes is never proposed as Kyubi's); a
+   person signs. The gateway refuses a write to a tag Kyubi does not own, with the reason.
+2. **Before every write, Kyubi checks the tag has not been changed by anyone else** since the
+   value the person approved against (compare-before-write). If it changed, the write is
+   refused and goes back to the person with both values.
+3. **Fencing reaches the plant where the protocol allows.** The lease generation is written
+   with the command (an OPC UA method argument, a handshake register next to the setpoint, a
+   Sparkplug command metric) and checked by the PLC program or the SCADA logic; where a
+   protocol cannot carry it, the tag must be `kyubi`-owned and the box must hold the lease at
+   send time, and the write records that it was unfenced.
+4. **Every write ends in a receipt read back from the plant** (the value seen after the write),
+   sealed with the approval; no receipt within the bound is a fault, never assumed success.
+5. **The production profile** (TLS, writer identity per box, no anonymous sessions) is the only
+   profile allowed off loopback; the simulator profile refuses a non-loopback address.
+
+## Tests
+- A write to a `scada`-owned or unowned tag is refused with its reason.
+- Another system changes the tag between approval and send: refused, returned to the person.
+- A box that lost the lease (partition) cannot send; its generation is refused where fenced.
+- No read-back within the bound: the write is a fault on the screen, not a success.
+- The simulator profile refuses a plant address.
