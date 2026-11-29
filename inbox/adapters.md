@@ -283,3 +283,6 @@ Recheck on 2026-11-29. The individual mini run for 55da5925 failed the shared-la
 
 ## 2026-11-29 01:20 COMPLETE main-work/second-database bd1c8f9f (shared-layer fixture repair)
 Replaced the package-specific fixture with neutral card and setup data. The exact shared_layers_have_no_adapter_knowledge guard and contract-review regression passed on Windows, along with formatting, all-target Clippy, architecture and seven packages’ test targets. All six InfluxDB conformance tests passed, including installed_sink_shared_contract. The simulator logged WinError 64 during teardown and the suite exited 0. Merged current origin/main and queued this revision on the mini. Rows #10 and #11 remain open for historical delivery, queries and load proof.
+
+## 2026-11-29 02:10 START second-database bd1c8f9f merge repair
+Reconciling drawing pipes with ordered link approvals after the mini reported a merge conflict before testing.
