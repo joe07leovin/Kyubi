@@ -314,7 +314,6 @@ async fn a_scada_reader_subscribes_with_wildcards_and_gets_exactly_what_they_mat
     assert_eq!((payload.as_slice(), retained), (b"1.5".as_slice(), true));
     // A live value under both matching filters arrives once; a non-matching topic does not.
     let other = "kokonoe/site/area/pump-1/speed/state";
-    let pump = TOPIC.replace("/flow/", "/flow/");
     let mut box_out = out;
     publisher
         .publish(&pump, rumqttc::QoS::AtLeastOnce, false, b"2.0".to_vec())
