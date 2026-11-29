@@ -50,13 +50,9 @@ impl Scanner for PackageScanner {
         let unavailable = |reason: String| Verdict::Unavailable { reason };
         // Started once per file, long after it was resolved: its bytes are checked again
         // right before each start and held across the run.
-        let Ok(_held) = self
-            .launch
-            .checked
-            .iter()
-            .map(kyubi_fs::PinnedFile::open)
-            .collect::<std::io::Result<Vec<_>>>()
-        else {
+        // The sandbox starts the scanner by its path (it owns that start), so here the start
+        // is the check and the hold, not the Linux start from the open file.
+        let Ok(_held) = kyubi_process::Checked::hold(&self.launch.checked) else {
             return unavailable("the scanner package changed since review".into());
         };
         match kyubi_sandbox::run_with(&self.launch.executable, &args, &env, bytes, self.limits) {

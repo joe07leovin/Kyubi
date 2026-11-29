@@ -131,11 +131,11 @@ pub fn drafter(
                 name: name.to_owned(),
                 spec: kyubi_process::ProcessSpec {
                     // Each draft starts the program again: its bytes are checked again then.
-                    checked: vec![kyubi_fs::PinnedFile {
-                        path: executable.clone(),
-                        sha256: package.executable_sha256.clone(),
-                        limit: package.executable_bytes,
-                    }],
+                    checked: vec![kyubi_fs::PinnedFile::resolved(
+                        &executable,
+                        package.executable_sha256.clone(),
+                        package.executable_bytes,
+                    )?],
                     executable,
                     arguments: Vec::new(),
                     environment: BTreeMap::new(),

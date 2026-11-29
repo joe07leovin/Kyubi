@@ -85,8 +85,7 @@ pub struct ProcessSpec {
     pub environment: BTreeMap<OsString, OsString>,
     /// Reviewed files (the program and what it loads) checked again right before every
     /// start, however long after review the start comes; a changed one refuses the start.
-    /// They are held open across the start: on Windows nobody can change them meanwhile, and
-    /// on Linux a native executable among them starts from the checked open file itself.
+    /// What that protects, and what it does not, is said on [`Checked`].
     pub checked: Vec<kyubi_fs::PinnedFile>,
 }
 
@@ -189,29 +188,25 @@ impl ManagedChild {
         permit: OwnedSemaphorePermit,
         stderr: Stdio,
     ) -> io::Result<Self> {
+        Self::spawn_checked(spec, permit, stderr, || {})
+    }
+    /// The start itself: `between` runs after the check and before the spawn (tests swap the
+    /// file there to prove what starts is what was checked).
+    fn spawn_checked(
+        spec: &ProcessSpec,
+        permit: OwnedSemaphorePermit,
+        stderr: Stdio,
+        between: impl FnOnce(),
+    ) -> io::Result<Self> {
         if !spec.executable.is_absolute() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "absolute executable required",
             ));
         }
-        // Held until the start returns, so what was checked is what starts.
-        let held = spec
-            .checked
-            .iter()
-            .map(|pin| pin.open().map(|file| (pin, file)))
-            .collect::<io::Result<Vec<_>>>()
-            .map_err(|error| io::Error::new(error.kind(), "a program file changed since review"))?;
-        #[cfg(target_os = "linux")]
-        let program =
-            held_image(&spec.executable, &held).unwrap_or_else(|| spec.executable.clone());
-        #[cfg(not(target_os = "linux"))]
-        let program = spec.executable.clone();
-        // Preserve the reviewed executable spelling. Some runtimes derive their
-        // resource location from the launch name; artifact resolution owns normalization.
-        let mut command = tokio::process::Command::new(&program);
-        #[cfg(unix)]
-        command.arg0(&spec.executable);
+        let held = Checked::hold(&spec.checked)?;
+        between();
+        let mut command = held.command(&spec.executable)?;
         command
             .args(&spec.arguments)
             .env_clear()
@@ -285,27 +280,90 @@ impl ManagedChild {
             .ok_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "child unavailable"))
     }
 }
-/// The checked open executable as a path the kernel starts from the descriptor itself
-/// (Linux `/proc/self/fd`), so a file put at the reviewed path after the check never runs.
-/// A script's interpreter reopens its file by name after the descriptor is closed on exec,
-/// so only a native image starts this way; a script, or no `/proc`, starts by path after the
-/// same check.
-#[cfg(target_os = "linux")]
-fn held_image(
-    executable: &std::path::Path,
-    held: &[(&kyubi_fs::PinnedFile, std::fs::File)],
-) -> Option<PathBuf> {
-    use std::os::{fd::AsRawFd, unix::fs::FileExt};
-    let (_, file) = held.iter().find(|(pin, _)| pin.path == executable)?;
-    let mut magic = [0_u8; 4];
-    file.read_exact_at(&mut magic, 0).ok()?;
-    if &magic != b"\x7fELF" {
-        return None;
-    }
-    let path = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
-    path.exists().then_some(path)
+/// The reviewed files of one start, checked now and held open until the start returns: the
+/// one place every start of a package checks its bytes ([`ManagedChild`], and hosts that start
+/// a package by other means).
+///
+/// What this protects, exactly: the bytes of every pinned file are those reviewed at the
+/// moment of the start, however long after resolution it comes (a restart included). The
+/// program image itself is the checked one: on Windows nobody can write, rename or delete a
+/// held file, so the process starts from the checked bytes; on Linux a native executable is
+/// started from the checked open file (`/proc/self/fd`), so a file renamed over its path after
+/// the check never runs. Files the program opens after it started (a runtime's jar or script,
+/// a library it loads, its data) were checked right before the start and are then no longer
+/// held: a swap in that window is not covered, nor on Linux and macOS a write into the same
+/// file by someone allowed to write the package's files (only a rename is). macOS starts by
+/// path after the check. Each start reads every pinned file once (time grows with the
+/// package's size; see the test that measures it).
+pub struct Checked {
+    held: Vec<(PathBuf, std::fs::File)>,
 }
 
+impl Checked {
+    /// Check every pin and hold it open.
+    ///
+    /// # Errors
+    /// A pinned file is missing, a link, not a regular file, or its bytes changed.
+    pub fn hold(pins: &[kyubi_fs::PinnedFile]) -> io::Result<Self> {
+        let held = pins
+            .iter()
+            .map(|pin| pin.open().map(|file| (pin.path.clone(), file)))
+            .collect::<io::Result<Vec<_>>>()
+            .map_err(|error| io::Error::new(error.kind(), "a program file changed since review"))?;
+        Ok(Self { held })
+    }
+
+    /// The held file that is `executable` (by its own spelling, or the file it names).
+    fn image(&self, executable: &std::path::Path) -> Option<&std::fs::File> {
+        let real = executable.canonicalize().ok();
+        self.held
+            .iter()
+            .find(|(path, _)| path == executable || real.as_deref() == Some(path.as_path()))
+            .map(|(_, file)| file)
+    }
+
+    /// What to hand the operating system to start `executable`: on Linux a native image held
+    /// here starts from its descriptor; anything else starts by its path after the check.
+    ///
+    /// # Errors
+    /// On Linux, a held native image cannot be started from its descriptor (no `/proc`): the
+    /// start is refused rather than made by path unchecked.
+    pub fn program(&self, executable: &std::path::Path) -> io::Result<PathBuf> {
+        #[cfg(target_os = "linux")]
+        if let Some(file) = self.image(executable) {
+            use std::os::{fd::AsRawFd, unix::fs::FileExt};
+            let mut magic = [0_u8; 4];
+            // A script's interpreter reopens its file by name after the descriptor is closed
+            // on exec, so only a native image starts from the descriptor.
+            if file.read_exact_at(&mut magic, 0).is_ok() && &magic == b"\x7fELF" {
+                let path = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
+                if !path.exists() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Unsupported,
+                        "the checked program cannot be started from its open file (no /proc)",
+                    ));
+                }
+                return Ok(path);
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = self.image(executable);
+        Ok(executable.to_owned())
+    }
+
+    /// A command that starts `executable` from what was checked, keeping the reviewed
+    /// spelling as the program's own name (some runtimes find their files from it).
+    ///
+    /// # Errors
+    /// As [`Self::program`].
+    pub fn command(&self, executable: &std::path::Path) -> io::Result<tokio::process::Command> {
+        #[cfg_attr(not(unix), allow(unused_mut))]
+        let mut command = tokio::process::Command::new(self.program(executable)?);
+        #[cfg(unix)]
+        command.arg0(executable);
+        Ok(command)
+    }
+}
 impl Drop for ManagedChild {
     fn drop(&mut self) {
         let Some(mut child) = self.child.take() else {
@@ -439,26 +497,81 @@ mod launch_tests {
             });
     }
 
-    #[cfg(target_os = "linux")]
+    /// The file is swapped after the start's check and before the spawn, through the real
+    /// start: on Linux the reviewed image runs anyway (it starts from the checked open file);
+    /// on Windows the swap itself is refused while the start holds the file; elsewhere it
+    /// starts by path, so only the check before it is claimed.
     #[test]
-    fn linux_starts_the_checked_open_file_not_what_is_put_at_its_path_later() {
-        use std::os::unix::{fs::PermissionsExt, process::CommandExt};
+    fn a_swap_between_the_check_and_the_spawn_never_runs_the_swapped_program() {
         let (dir, program, _, pin) = reviewed_copy();
-        let held = vec![(&pin, pin.open().unwrap())];
+        let spec = probe(&program, vec![pin]);
         let swapped = dir.path().join("swapped");
         std::fs::write(&swapped, b"#!/bin/sh\necho SWAPPED\n").unwrap();
-        std::fs::set_permissions(&swapped, std::fs::Permissions::from_mode(0o700)).unwrap();
-        std::fs::rename(&swapped, &program).unwrap();
-        let image = held_image(&program, &held).unwrap();
-        let output = std::process::Command::new(image)
-            .arg0(&program)
-            .args(probe(&program, Vec::new()).arguments)
-            .env("KYUBI_LAUNCH_PROBE", "1")
-            .output()
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&swapped, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let renamed = std::sync::Mutex::new(None);
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let admission = Admission::new(1.try_into().unwrap()).unwrap();
+                let started = ManagedChild::spawn_checked(
+                    &spec,
+                    admission.acquire().unwrap(),
+                    Stdio::null(),
+                    || *renamed.lock().unwrap() = Some(std::fs::rename(&swapped, &program).is_ok()),
+                );
+                let renamed = renamed.lock().unwrap().unwrap();
+                #[cfg(windows)]
+                assert!(!renamed, "a held file cannot be replaced on Windows");
+                #[cfg(target_os = "linux")]
+                assert!(renamed);
+                if cfg!(any(windows, target_os = "linux")) {
+                    let output = started
+                        .unwrap()
+                        .child
+                        .take()
+                        .unwrap()
+                        .wait_with_output()
+                        .await
+                        .unwrap();
+                    let said = String::from_utf8(output.stdout).unwrap();
+                    assert!(
+                        said.contains(&format!("ARGV0={}", program.display())),
+                        "{said}"
+                    );
+                    assert!(!said.contains("SWAPPED"));
+                }
+                let _ = renamed;
+            });
+    }
+
+    /// What a start pays to check a package: every pinned byte is read once per start. The
+    /// size is the test's, the time is printed (it grows with the package, not with runs).
+    #[test]
+    fn the_check_reads_each_pinned_byte_once_per_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large-package-file");
+        let bytes = 32 * 1024 * 1024;
+        std::fs::write(&path, vec![7_u8; bytes]).unwrap();
+        let pin = kyubi_fs::PinnedFile::reviewed(path.clone(), NonZeroUsize::new(bytes).unwrap())
             .unwrap();
-        let said = String::from_utf8(output.stdout).unwrap();
-        assert!(said.contains(&format!("ARGV0={}", program.display())));
-        assert!(!said.contains("SWAPPED"));
+        let started = std::time::Instant::now();
+        drop(Checked::hold(std::slice::from_ref(&pin)).unwrap());
+        eprintln!(
+            "checking {bytes} pinned bytes took {:?} (debug build)",
+            started.elapsed()
+        );
+        let mut grown = pin.clone();
+        grown.limit = NonZeroUsize::new(bytes - 1).unwrap();
+        assert!(
+            Checked::hold(&[grown]).is_err(),
+            "a larger file than reviewed is refused"
+        );
     }
 }
 

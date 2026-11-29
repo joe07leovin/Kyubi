@@ -33,20 +33,53 @@ impl PinnedFile {
         }
         let mut options = std::fs::OpenOptions::new();
         options.read(true);
+        // The handle itself refuses a link put at the path after the check above, and never
+        // blocks on a FIFO put there.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
+            options.custom_flags(i32::try_from(flags.bits()).unwrap_or(0));
+        }
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
-            options.share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ);
+            use windows_sys::Win32::Storage::FileSystem::{
+                FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ,
+            };
+            options.share_mode(FILE_SHARE_READ);
+            options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
         }
         let file = options.open(&self.path)?;
         let opened = file.metadata()?;
-        if !opened.is_file() || opened.len() > self.limit.get() as u64 {
+        if !opened.is_file()
+            || opened.file_type().is_symlink()
+            || opened.len() > self.limit.get() as u64
+        {
             return Err(refused());
         }
         match digest(&file, self.limit)? {
             Some(digest) if digest.eq_ignore_ascii_case(&self.sha256) => Ok(file),
             _ => Err(refused()),
         }
+    }
+
+    /// A pin of the file `path` names, by its real path: a reviewed runtime is often reached
+    /// through a link (`/usr/bin/java`, a package manager's folder), and the link is resolved
+    /// once here, so the check at every start reads the file itself and still refuses a link.
+    ///
+    /// # Errors
+    /// The path names nothing.
+    pub fn resolved(
+        path: &std::path::Path,
+        sha256: String,
+        limit: NonZeroUsize,
+    ) -> io::Result<Self> {
+        Ok(Self {
+            path: path.canonicalize()?,
+            sha256,
+            limit,
+        })
     }
 
     /// Pin a regular file as its bytes are now (what a review records), under `limit`.
@@ -130,6 +163,48 @@ mod tests {
         let mut pinned = pin(path, b"reviewed");
         pinned.sha256 = pinned.sha256.to_ascii_uppercase();
         assert!(pinned.open().is_ok());
+    }
+
+    #[test]
+    fn a_runtime_reached_through_a_link_is_pinned_by_its_real_file_and_a_link_is_still_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real-runtime");
+        std::fs::write(&real, b"reviewed runtime").unwrap();
+        let link = dir.path().join("runtime-link");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(&real, &link);
+        #[cfg(windows)]
+        if made.is_err() {
+            // This Windows account may not make links (no developer mode): then a runtime
+            // cannot be one here either; the pin of the real file is checked below.
+            std::fs::copy(&real, &link).unwrap();
+        }
+        let digest = pin(real.clone(), b"reviewed runtime").sha256;
+        let resolved =
+            PinnedFile::resolved(&link, digest.clone(), NonZeroUsize::new(64).unwrap()).unwrap();
+        resolved.open().unwrap();
+        if std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+        {
+            assert_eq!(resolved.path, real.canonicalize().unwrap());
+            let unresolved = PinnedFile {
+                path: link.clone(),
+                sha256: digest,
+                limit: NonZeroUsize::new(64).unwrap(),
+            };
+            assert!(
+                unresolved.open().is_err(),
+                "a link itself is never followed"
+            );
+        }
+        assert!(
+            PinnedFile::resolved(&dir.path().join("none"), String::new(), NonZeroUsize::MIN)
+                .is_err()
+        );
     }
 
     #[cfg(windows)]

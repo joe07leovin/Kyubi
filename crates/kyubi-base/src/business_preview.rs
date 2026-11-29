@@ -305,18 +305,33 @@ fn adapter_command(
 }
 
 async fn run_adapter(
-    mut command: tokio::process::Command,
+    command: tokio::process::Command,
     checked: &[kyubi_fs::PinnedFile],
     timeout_ms: NonZeroU64,
     max_response_bytes: NonZeroU64,
 ) -> anyhow::Result<Vec<u8>> {
-    // The package's bytes are checked again right before the start and held across it.
-    let held = checked
-        .iter()
-        .map(kyubi_fs::PinnedFile::open)
-        .collect::<std::io::Result<Vec<_>>>()
+    // The package's bytes are checked again right before the start and held across it; the
+    // start is made from what was checked (the shared start check).
+    let held = kyubi_process::Checked::hold(checked)
         .context("Business package changed since review; it was not started")?;
-    let mut child = command
+    let prepared = command.as_std();
+    let mut start = held
+        .command(std::path::Path::new(prepared.get_program()))
+        .context("Business package cannot be started from its checked file")?;
+    start.args(prepared.get_args());
+    for (key, value) in prepared.get_envs() {
+        match value {
+            Some(value) => start.env(key, value),
+            None => start.env_remove(key),
+        };
+    }
+    start
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true);
+    drop(command);
+    let mut child = start
         .spawn()
         .context("Cannot launch installed business adapter")?;
     drop(held);

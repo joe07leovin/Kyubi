@@ -125,6 +125,9 @@ impl Source {
                 arguments: vec![],
                 // The plugin reads the same reviewed package data as this host.
                 environment: kyubi_process::data::environment(),
+                // A person runs this command naming an artifact path; it is given no reviewed
+                // digest to pin against. Kyubi's own starts of installed packages resolve them
+                // and check every file at each start.
                 checked: Vec::new(),
             },
             limits.process,

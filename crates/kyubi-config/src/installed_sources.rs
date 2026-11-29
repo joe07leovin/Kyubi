@@ -221,9 +221,20 @@ fn checked_files(
     let artifact = artifact
         .canonicalize()
         .map_err(|error| format!("{}: {error}", artifact.display()))?;
-    let entry = package.manifest.entry.artifact();
+    // Only the names of a path count ("./bin/x" is "bin/x"): a `.` joined onto a Windows
+    // long path would name nothing, and would pop one folder too many here.
+    let names = |path: &str| -> Vec<std::ffi::OsString> {
+        Path::new(path)
+            .components()
+            .filter_map(|part| match part {
+                std::path::Component::Normal(name) => Some(name.to_owned()),
+                _ => None,
+            })
+            .collect()
+    };
+    let entry = names(package.manifest.entry.artifact());
     let mut root = artifact.clone();
-    for _ in Path::new(entry).components() {
+    for _ in &entry {
         root.pop();
     }
     let mut checked = package
@@ -231,11 +242,12 @@ fn checked_files(
         .files
         .iter()
         .map(|file| {
-            let path = if file.path == entry {
+            let parts = names(&file.path);
+            let path = if parts == entry {
                 artifact.clone()
             } else {
-                Path::new(&file.path)
-                    .components()
+                parts
+                    .iter()
                     .fold(root.clone(), |path, part| path.join(part))
             };
             Ok(kyubi_fs::PinnedFile {
@@ -249,11 +261,15 @@ fn checked_files(
         })
         .collect::<Result<Vec<_>, String>>()?;
     if let Some(runtime) = runtime {
-        checked.push(kyubi_fs::PinnedFile {
-            path: PathBuf::from(&runtime.executable),
-            sha256: runtime.sha256.clone(),
-            limit: executable_limit,
-        });
+        // A runtime is often reached through a link: pinned by the file it names.
+        checked.push(
+            kyubi_fs::PinnedFile::resolved(
+                Path::new(&runtime.executable),
+                runtime.sha256.clone(),
+                executable_limit,
+            )
+            .map_err(|error| format!("{}: {error}", runtime.executable))?,
+        );
     }
     Ok(checked)
 }
