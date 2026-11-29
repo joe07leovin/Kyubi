@@ -38,6 +38,9 @@ proposed = 32
 # 1 is not the default; 0 proposes by the same name only. A pair is only ever proposed when it
 # is the one candidate from both sides, and a person confirms it with the document.
 item_name_parts = 2
+# Most statements of one document shown at once: a drawing is confirmed only when all of it is
+# on screen, so this is larger than the list's page (screens.toml page_items).
+findings_shown = 5000
 # Most sheets read from one workbook (register lists in Excel).
 sheets = 64
 # A document that could not be sealed is tried again after this wait (ms), doubled at each

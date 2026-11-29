@@ -12,6 +12,7 @@
 //!   never runs it as a formula); `{{ md path }}` as Markdown text (one line, table bars and
 //!   markup characters escaped); `{{ xml path }}` as XML text or attribute (`& < > " '`
 //!   escaped, control characters refused).
+//! - `{{ flux_json path }}` writes a Flux string literal inside a JSON query string.
 //! - `{{#each path as name}} … {{/each}}` repeats for each item of a list;
 //!   `{{#if path}} … {{/if}}` keeps its body when the value is set (true, non-empty, non-zero);
 //!   inside a list, `name_more` is set on every item but the last (for separators).
@@ -83,6 +84,7 @@ enum Put {
     Csv,
     Markdown,
     Xml,
+    FluxJson,
 }
 
 /// A parsed template, ready to render many times.
@@ -202,6 +204,7 @@ fn block(
             ["json", value] => nodes.push(Node::Put(Put::Json, path(value)?)),
             ["csv", value] => nodes.push(Node::Put(Put::Csv, path(value)?)),
             ["md", value] => nodes.push(Node::Put(Put::Markdown, path(value)?)),
+            ["flux_json", value] => nodes.push(Node::Put(Put::FluxJson, path(value)?)),
             ["xml", value] => nodes.push(Node::Put(Put::Xml, path(value)?)),
             [value] => nodes.push(Node::Put(Put::Quoted, path(value)?)),
             _ => bail!("`{{{{{tag}}}}}` is not a placeholder, list or condition"),
@@ -249,6 +252,24 @@ fn csv(text: &str) -> String {
         ""
     };
     format!("\"{inert}{}\"", text.replace('"', "\"\""))
+}
+
+/// A Flux string literal embedded in JSON query text. Escape interpolation markers
+/// as UTF-8 bytes so model names survive both dashboard and query evaluation.
+fn flux_json(text: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut literal = String::from(r#"\""#);
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b'_' | b'-' | b'.') {
+            literal.push(char::from(byte));
+        } else {
+            literal.push_str(r"\\x");
+            literal.push(char::from(HEX[usize::from(byte >> 4)]));
+            literal.push(char::from(HEX[usize::from(byte & 15)]));
+        }
+    }
+    literal.push_str(r#"\""#);
+    literal
 }
 
 /// Markdown text on one line: no table bar, no markup, no line break.
@@ -322,6 +343,8 @@ fn write(
                     }
                     (Put::Id, _) => bail!("`{name}` is not an identifier: {value}"),
                     (Put::Num, _) => bail!("`{name}` is not a number"),
+                    (Put::FluxJson, Value::String(s)) => out.push_str(&flux_json(s)),
+                    (Put::FluxJson, _) => bail!("flux_json requires text at {name}"),
                     (Put::Json, v) => out.push_str(&json(v)?),
                     (Put::Csv | Put::Markdown | Put::Xml, Value::Array(_) | Value::Object(_)) => {
                         bail!("`{name}` is a list or a table; use `#each`")
@@ -373,6 +396,20 @@ mod tests {
         depth: 16,
         name_chars: 64,
     };
+
+    #[test]
+    fn query_text_preserves_data_across_dashboard_and_flux_quoting() {
+        let doc = render(
+            r#"{"query":"r[{{flux_json column}}]"}"#,
+            &serde_json::json!({"column":"a\"$\u{7b}b}\\\n°"}),
+        )
+        .unwrap();
+        let parsed: Value = serde_json::from_str(&doc).unwrap();
+        assert_eq!(
+            parsed["query"],
+            r#"r["a\x22\x24\x7bb\x7d\x5c\x0a\xc2\xb0"]"#
+        );
+    }
 
     fn render(template: &str, context: &Value) -> Result<String> {
         Template::parse("t", template, BOUNDS)?.render(context, 1 << 20)

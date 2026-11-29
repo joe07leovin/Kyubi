@@ -4,7 +4,7 @@ use crate::{Error, Row};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Field {
     /// The site's signed name; the box's site id when no name was signed.
@@ -228,18 +228,44 @@ impl Layout {
     pub fn selected(
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
     ) -> Result<Self, Error> {
-        let policy: toml::Value = kyubi_sink_process::data::toml(
-            "layout-policy.toml",
-            include_str!("../layouts/policy.toml"),
-        )
-        .map_err(crate::failure)?;
+        Self::read_selected(settings, kyubi_sink_process::data::toml)
+    }
+
+    /// Read this connection's layout using the pins from its verified launch.
+    pub fn selected_from_launch(
+        settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+        pins: &BTreeMap<std::ffi::OsString, std::ffi::OsString>,
+    ) -> Result<Self, Error> {
+        let envelope = pins
+            .get(std::ffi::OsStr::new(kyubi_sink_process::data::ENV))
+            .map(|v| {
+                v.to_str()
+                    .ok_or_else(|| invalid("package data envelope must be UTF-8"))
+            })
+            .transpose()?;
+        Self::read_selected(settings, |key, default| {
+            let text = kyubi_sink_process::data::selected(envelope, key, default)?;
+            toml::from_str(&text).map_err(|e: toml::de::Error| {
+                format!("Package data {key}: invalid TOML at {:?}", e.span())
+            })
+        })
+    }
+
+    fn read_selected(
+        settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
+        read: impl Fn(&str, &str) -> Result<toml::Value, String>,
+    ) -> Result<Self, Error> {
+        let policy = read("layout-policy.toml", include_str!("../layouts/policy.toml"))
+            .map_err(crate::failure)?;
         let selection = settings
             .values
             .get("layout")
             .ok_or_else(|| invalid("selection is missing"))?;
-        let default = if Some(selection.as_str()) == policy["shipped"].as_str() {
+        let default = if Some(selection.as_str())
+            == policy.get("shipped").and_then(toml::Value::as_str)
+        {
             include_str!("../layouts/default.toml")
-        } else if Some(selection.as_str()) == policy["context"].as_str() {
+        } else if Some(selection.as_str()) == policy.get("context").and_then(toml::Value::as_str) {
             include_str!("../layouts/context.toml")
         } else {
             ""
@@ -250,11 +276,12 @@ impl Layout {
         } else {
             "layout.toml"
         };
-        let layout: toml::Value = kyubi_sink_process::data::toml(key, default).map_err(invalid)?;
+        let layout = read(key, default).map_err(invalid)?;
         let text = toml::to_string(&layout).map_err(|e| invalid(e.to_string()))?;
         if text.len()
-            > policy["bytes"]
-                .as_integer()
+            > policy
+                .get("bytes")
+                .and_then(toml::Value::as_integer)
                 .and_then(|n| usize::try_from(n).ok())
                 .ok_or_else(|| invalid("invalid byte budget"))?
         {
@@ -267,6 +294,53 @@ impl Layout {
         crate::table(&name).map_err(|_| invalid("invalid readable table"))?;
         Ok(name)
     }
+    /// Query roles for the effective SQL layout, after applying the signed contract.
+    pub fn sql_roles(&self, evidence_table: &str) -> Result<BTreeMap<String, String>, Error> {
+        let mut roles = self.column_roles(false)?;
+        roles.insert("table".into(), self.table(evidence_table)?);
+        Ok(roles)
+    }
+
+    /// Query roles for the effective line protocol layout. Tags are queryable before
+    /// pivoting, whereas fields become columns after a pivot. Preserve that distinction.
+    pub fn influx_roles(&self) -> Result<BTreeMap<String, String>, Error> {
+        self.validate_influx()?;
+        let mut roles = self.column_roles(true)?;
+        roles.insert("measurement".into(), self.influx.measurement.clone());
+        roles.insert("time".into(), "_time".into());
+        Ok(roles)
+    }
+
+    fn column_roles(&self, influx: bool) -> Result<BTreeMap<String, String>, Error> {
+        let mut roles = BTreeMap::new();
+        let mut ambiguous = BTreeSet::new();
+        for c in &self.column {
+            // Point-specific projections and lookup values cannot stand for a raw field
+            // across all readings.
+            if c.point.is_some() || c.lookup.is_some() {
+                continue;
+            }
+            let role = serde_json::to_value(c.field).map_err(crate::failure)?;
+            let role = role.as_str().ok_or_else(|| invalid("invalid field role"))?;
+            let (prefix, name) = if influx {
+                (
+                    if c.tag { "tag" } else { "field" },
+                    c.influx_name.as_ref().unwrap_or(&c.name),
+                )
+            } else {
+                ("column", &c.name)
+            };
+            let key = format!("{prefix}_{role}");
+            if roles.insert(key.clone(), name.clone()).is_some() {
+                ambiguous.insert(key);
+            }
+        }
+        for key in ambiguous {
+            roles.remove(&key);
+        }
+        Ok(roles)
+    }
+
     pub fn names(&self) -> String {
         self.column
             .iter()
@@ -720,6 +794,61 @@ mod tests {
                 .contains("at_utc TIMESTAMP(3)")
         );
     }
+    #[test]
+    fn selected_launch_uses_its_reviewed_layout_and_refuses_changed_bytes() {
+        use sha2::{Digest, Sha256};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("layout.toml");
+        std::fs::write(&path, RENAMED).unwrap();
+        let pin = kyubi_fs::PinnedText {
+            path: path.clone(),
+            sha256: kyubi_fs::hex::encode(&Sha256::digest(RENAMED.as_bytes())),
+            bytes: RENAMED.len().try_into().unwrap(),
+        };
+        let pins = BTreeMap::from([(
+            kyubi_sink_process::data::ENV.into(),
+            serde_json::to_string(&BTreeMap::from([("reviewed-layout", pin)]))
+                .unwrap()
+                .into(),
+        )]);
+        let settings = kyubi_adapter_contract::connection_setup::SetupDraft {
+            adapter: "fixture".into(),
+            values: BTreeMap::from([("layout".into(), "reviewed-layout".into())]),
+        };
+        let layout = Layout::selected_from_launch(&settings, &pins).unwrap();
+        assert_eq!(layout.influx_roles().unwrap()["field_point"], "sensor");
+        std::fs::write(&path, RENAMED.replace("sensor", "sender")).unwrap();
+        let error = Layout::selected_from_launch(&settings, &pins)
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("changed since review"));
+    }
+
+    #[test]
+    fn query_roles_follow_the_renamed_layout_and_signed_column_rename() {
+        use kyubi_adapter_contract::adapter_sink::MappedLine;
+        let layout = Layout::parse(RENAMED).unwrap();
+        let roles = layout.influx_roles().unwrap();
+        assert_eq!(roles["measurement"], "site_samples");
+        assert_eq!(roles["field_point"], "sensor");
+        assert_eq!(roles["field_value"], "reading");
+        assert_eq!(roles["tag_evidence_log"], "journal");
+        assert!(!roles.contains_key("tag_point"));
+        assert!(!roles.contains_key("tag_device"));
+        let roles = layout.sql_roles("evidence").unwrap();
+        assert_eq!(roles["table"], "site_samples");
+        assert_eq!(roles["column_source_time"], "at_utc");
+        let mapped = crate::mapped::apply(
+            &layout,
+            &[MappedLine {
+                part: "signal".into(),
+                field: "reading.transducer".into(),
+            }],
+        )
+        .unwrap();
+        assert_eq!(mapped.influx_roles().unwrap()["field_point"], "transducer");
+    }
+
     #[test]
     fn missing_references_duplicate_names_and_unknown_fields_have_causes() {
         for text in [

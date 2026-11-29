@@ -10,6 +10,7 @@
 - [Settings](compact-header/compact-header.built-settings-1366x768-light.png)
 - [First run](v27/install-wizard.built-step1-1366x768-light.png)
 - [Sign in](v27/sign-in.playwright-retry-1366x768-light.png)
+- [Add a site, approved walkthrough 2026-11-28](add-a-site/add-a-site.html) (open with #entry, #name, #organised, #sources, #tags, #outputs, #sign, #ask)
 - [Set up › Site](v27/setup-1.playwright-1366x768-light.png)
 - [Set up › Schema](v27/setup-2.playwright-1366x768-light.png)
 - [Set up › Sources](v27/setup-3.playwright-1366x768-light.png)

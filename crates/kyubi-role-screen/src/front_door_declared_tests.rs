@@ -175,6 +175,26 @@ fn every_item_of_a_confirmed_drawing_is_in_the_tree_and_two_declared_items_can_b
         before.len() + ITEMS,
         "every item is in the tree"
     );
+    // A reader in another process (the generator, an output) sees the decision and every
+    // declaration at once: the recorded head covers them, not only the writer's memory.
+    let log = kyubi_collector::log_view::open(
+        &kyubi_collector::state::dir(&ports.config).join("documents-log"),
+        &std::sync::Arc::new(kyubi_documents::owners()),
+    )
+    .unwrap();
+    assert_eq!(log.acked_head().unwrap(), log.durable_head().unwrap());
+    let declared = log
+        .rows_since_blocking(None, kyubi_core::Limit::new(10_000).unwrap())
+        .unwrap()
+        .iter()
+        .filter(|row| {
+            matches!(
+                row.open::<kyubi_documents::DocumentRecord>(),
+                Some(Ok(kyubi_documents::DocumentRecord::ItemDeclared(_)))
+            )
+        })
+        .count();
+    assert_eq!(declared, ITEMS);
     // The machines the plant had keep their identity and everything else about them. The
     // two the drawing names are now named by a source as well as measured.
     for (at, machine) in before.iter().enumerate() {

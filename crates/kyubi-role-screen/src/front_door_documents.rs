@@ -224,6 +224,8 @@ struct Shared {
     proposed: usize,
     /// Path names an item's name must hold to be proposed for a machine (settings).
     item_name_parts: usize,
+    /// Most findings of one document shown at once (settings).
+    findings_shown: usize,
 }
 
 /// A file's own name: no folder, no control character, not empty, bounded.
@@ -514,6 +516,9 @@ impl DocumentSide {
                 hints: std::collections::BTreeMap::new(),
                 proposed: settings.proposed,
                 item_name_parts: settings.item_name_parts,
+                findings_shown: settings
+                    .findings_shown
+                    .map_or(settings.findings, std::num::NonZeroUsize::get),
             }),
             seal: Some(seal),
             thread: std::sync::Mutex::new(None),
@@ -1101,6 +1106,9 @@ impl DocumentSide {
     ) -> Result<usize, String> {
         let count = batch.len();
         wal.append(batch).await.map_err(|e| e.to_string())?;
+        // Readers in other processes (the generator, outputs, a copy) read up to the recorded
+        // head; a document is acknowledged only once that head covers it.
+        wal.record_acked_head().await.map_err(|e| e.to_string())?;
         let to = from.saturating_add(count).min(records.len());
         if let Ok(mut shared) = self.shared.write() {
             for record in &records[from..to] {
@@ -1649,7 +1657,7 @@ impl DocumentSide {
         let documents = newest
             .iter()
             .take(limit)
-            .map(|k| Self::document_view(&shared, k, limit, targets))
+            .map(|k| Self::document_view(&shared, k, shared.findings_shown, targets))
             .collect();
         let passages = search
             .filter(|s| !s.trim().is_empty())
@@ -1810,10 +1818,10 @@ async fn seal_all(wal: &mut WalWriter<Sealing>, records: &[DocumentRecord]) -> R
         .map(Record::of)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("a record is not valid: {e}"))?;
-    wal.append(records)
-        .await
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    wal.append(records).await.map_err(|e| e.to_string())?;
+    // A person's decision and what it declares are rare: recorded at once, so every reader in
+    // another process sees them, not after the next nine decisions.
+    wal.record_acked_head().await.map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

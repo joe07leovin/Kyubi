@@ -1207,6 +1207,48 @@ fn fuxa_freshness_follows_each_generated_signal_timestamp() {
     assert!(status.success());
 }
 
+#[test]
+fn output_view_requires_and_exposes_only_the_declared_physical_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = write_pack(
+        dir.path(),
+        r#"
+name = "p"
+version = "1"
+licence = "MIT"
+description = "output layout"
+output_roles = ["measurement"]
+[views]
+outputs = 1
+[[file]]
+template = "t.txt"
+out = "names.json"
+"#,
+        &[("t.txt", "{{json outputs}}")],
+    );
+    let pack = Pack::load(&folder, limits()).unwrap();
+    let mut model = demo();
+    assert!(
+        pack.generate(&model, 0, limits())
+            .unwrap_err()
+            .to_string()
+            .contains("verified layout")
+    );
+    let mut names = std::collections::BTreeMap::from([("point".into(), "sensor".into())]);
+    model.outputs = Some(names.clone());
+    assert!(
+        pack.generate(&model, 0, limits())
+            .unwrap_err()
+            .to_string()
+            .contains("required role measurement")
+    );
+    names.insert("measurement".into(), "site_samples".into());
+    model.outputs = Some(names);
+    let (_, files) = pack.generate(&model, 0, limits()).unwrap();
+    let rendered: serde_json::Value = serde_json::from_slice(&files[0].1).unwrap();
+    assert_eq!(rendered, serde_json::json!({"measurement":"site_samples"}));
+}
+
 /// A machine the model holds because a source declared it has no signal yet. It is a machine
 /// of the views all the same: with its kind, in path order with the rest, an end of a relation,
 /// and every shipped pack still writes its set with it there.
@@ -1267,6 +1309,7 @@ fn a_declared_machine_with_no_signals_is_in_the_views_and_every_shipped_pack_wri
         ),
         ("M2", "M3")
     );
+    views.outputs = Some(renamed_readings_roles());
     let mut packs: Vec<_> = std::fs::read_dir(root().join("generate/packs"))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -1279,5 +1322,139 @@ fn a_declared_machine_with_no_signals_is_in_the_views_and_every_shipped_pack_wri
             .unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(set.files.len(), files.len(), "{name}");
         assert!(!files.is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn repeated_files_keep_the_selected_output_and_distinguish_area_from_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = write_pack(
+        dir.path(),
+        r#"
+name = "grouped"
+version = "1"
+licence = "MIT"
+description = "area and kind readings"
+output_roles = ["measurement"]
+[views]
+outputs = 1
+area_signals = 1
+kind_signals = 1
+[[file]]
+template = "group.json"
+out = "dashboard.json"
+each = "area_signals"
+[[file]]
+template = "group.json"
+out = "dashboard.json"
+each = "kind_signals"
+"#,
+        &[(
+            "group.json",
+            r#"{"group":{{json item}}, "measurement":{{outputs.measurement}}}"#,
+        )],
+    );
+    let pack = Pack::load(&folder, limits()).unwrap();
+    let mut views = demo().with_kinds(
+        &[(
+            "press-shop/line-1/oven-1".into(),
+            "press-shop/line-1".into(),
+        )]
+        .into(),
+    );
+    views.outputs = Some([("measurement".into(), "site_samples".into())].into());
+    let (_, files) = pack.generate(&views, 0, limits()).unwrap();
+    let groups: std::collections::BTreeMap<String, usize> = files
+        .iter()
+        .map(|(_, bytes)| {
+            let file: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+            assert_eq!(file["measurement"], "site_samples");
+            let group = &file["group"];
+            (
+                group["id"].as_str().unwrap().to_owned(),
+                group["signals"].as_array().unwrap().len(),
+            )
+        })
+        .collect();
+    assert_eq!(groups["area_signals/press-shop/line-1"], 3);
+    assert_eq!(groups["kind_signals/press-shop/line-1"], 1);
+}
+
+fn renamed_readings_roles() -> std::collections::BTreeMap<String, String> {
+    [
+        ("bucket", "evidence"),
+        ("measurement", "site_samples"),
+        ("time", "_time"),
+        ("point", "sensor"),
+        ("field_value", "reading"),
+        ("tag_evidence_log", "journal"),
+        ("tag_evidence_position", "ordinal"),
+    ]
+    .into_iter()
+    .map(|(role, name)| (role.to_owned(), name.to_owned()))
+    .collect()
+}
+
+#[test]
+fn grafana_dashboards_use_the_selected_names_and_model_ranges() {
+    let mut views = demo();
+    views.outputs = Some(renamed_readings_roles());
+    let (_, files) = pack("grafana-readings")
+        .generate(&views, 1, limits())
+        .unwrap();
+    assert_eq!(files.len(), 3);
+    for (_, bytes) in files {
+        let dashboard: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let panel = &dashboard["panels"][0];
+        for target in panel["targets"].as_array().unwrap() {
+            let query = target["query"].as_str().unwrap();
+            for name in ["site_samples", "sensor", "reading", "journal", "ordinal"] {
+                assert!(query.contains(&format!("\"{name}\"")), "{query}");
+            }
+        }
+        if dashboard["title"] == "vessel" {
+            let props = panel["fieldConfig"]["overrides"][0]["properties"]
+                .as_array()
+                .unwrap();
+            assert!(props.iter().any(|p| p["id"] == "min" && p["value"] == 0.0));
+            assert!(
+                props
+                    .iter()
+                    .any(|p| p["id"] == "max" && p["value"] == 300.0)
+            );
+        }
+    }
+}
+
+#[test]
+fn grafana_queries_disambiguate_the_same_address_on_two_devices() {
+    let mut model = demo();
+    let mut roles = renamed_readings_roles();
+    roles.insert("source".into(), "source_station".into());
+    model.outputs = Some(roles);
+    for machine in &mut model.machines {
+        for signal in &mut machine.signals {
+            signal.address = "counter".into();
+            signal.device.clone_from(&machine.xid);
+        }
+    }
+    let (_, files) = pack("grafana-readings")
+        .generate(&model, 1, limits())
+        .unwrap();
+    for (_, bytes) in files {
+        let file: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        for target in file["panels"][0]["targets"].as_array().unwrap() {
+            let signal = model
+                .machines
+                .iter()
+                .flat_map(|m| &m.signals)
+                .find(|s| target["refId"] == s.xid)
+                .unwrap();
+            let query = target["query"].as_str().unwrap();
+            assert!(query.contains(&format!(
+                r#"r["sensor"] == "counter" and r["source_station"] == "{}""#,
+                signal.device
+            )));
+        }
     }
 }

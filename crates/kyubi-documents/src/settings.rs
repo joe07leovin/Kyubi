@@ -75,6 +75,11 @@ pub struct Settings {
     /// site's copy written before this table takes the shipped one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declared: Option<Declared>,
+    /// Most findings of one document shown at once, so a person can see a whole drawing before
+    /// confirming it; the list's page size bounds how many documents, not what is in one. A
+    /// site's copy written before this key shows up to `findings`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub findings_shown: Option<std::num::NonZeroUsize>,
 }
 
 /// The bounds and the default place of declared items (`[declared]`).
