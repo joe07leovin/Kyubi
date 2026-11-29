@@ -379,10 +379,12 @@ impl Pack {
             }
             // Each point as the output publishes it, and what the answer was made from: every
             // screen generated from an output names the map it was made from.
-            roles.insert(
-                "points".into(),
-                serde_json::to_value(&model.output_points).map_err(|e| fail!("{e}"))?,
-            );
+            if !model.output_points.is_empty() {
+                roles.insert(
+                    "points".into(),
+                    serde_json::to_value(&model.output_points).map_err(|e| fail!("{e}"))?,
+                );
+            }
             if let Some(made_from) = &model.made_from {
                 roles.insert(
                     "made_from".into(),

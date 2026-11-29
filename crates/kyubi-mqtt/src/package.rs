@@ -917,7 +917,7 @@ pub fn query_roles(
         ("endpoint_tls".to_owned(), broker.tls().to_string()),
     ]);
     let value = |key: &str| settings.values.get(key).cloned().ok_or(Error::Protocol);
-    let layout = crate::layout::Layout::load(
+    let mut layout = crate::layout::Layout::load(
         settings
             .values
             .get("layout")
@@ -925,6 +925,8 @@ pub fn query_roles(
             .unwrap_or("layout.toml"),
     )
     .map_err(Error::Detail)?;
+    // As delivery opens it: readings carry the context's identity when the layout has one.
+    layout.context_identity = layout.context.is_some();
     let selection = crate::selection::Selection::parse(settings)?;
     let structured = matches!(format, Format::Sparkplug);
     let (topics, sparkplug_points) = topic_maps(mappings, &selection, structured, layout.clone())?;

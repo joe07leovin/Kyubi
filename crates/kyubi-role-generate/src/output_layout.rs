@@ -156,7 +156,7 @@ mod tests {
             &config,
             format!(
                 "[edge]\nid = \"edge-test\"\nstate_dir = {:?}\n",
-                dir.path().join("state")
+                dir.path().join("kept")
             ),
         )
         .unwrap();

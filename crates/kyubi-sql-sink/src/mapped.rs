@@ -95,16 +95,6 @@ pub fn reshape_columns(
         let Some(fields) = parts.get(&line.part) else {
             continue;
         };
-        if !layout
-            .column
-            .iter()
-            .any(|column| fields.contains(&column.field))
-        {
-            return Err(Error::Detail(format!(
-                "layout cannot carry mapped part {} for {}",
-                line.part, line.field
-            )));
-        }
         if line.layout_column {
             // Written where the layout draws it: the layout's own column, never renamed.
             for field in fields {
