@@ -11,7 +11,7 @@ features = ["qos0", "qos1", "retained", "will", "tls", "password"]
 [[mqtt]]
 part = "kyubi-broker"
 side = "server"
-# Owner 2026-11-29: a broker Kyubi ships accepts what plants use. 3.1.1 is being added (it
-# speaks 5 only until then; the interop test fails until both rows overlap).
-versions = ["5"]
-features = ["qos0", "qos1", "tls", "password", "lease-retained"]
+# Owner 2026-11-29: a broker Kyubi ships accepts what plants use. Tested against the client
+# above in crates/kyubi-broker/tests/interop.rs.
+versions = ["3.1.1", "5"]
+features = ["qos0", "qos1", "retained", "will", "tls", "password", "lease-retained"]
