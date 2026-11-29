@@ -141,6 +141,8 @@ async fn kyubis_publisher_and_a_screen_talk_through_kyubis_broker_in_both_mqtt_v
         matches!(e, rumqttc::Event::Incoming(rumqttc::Packet::PubAck(_))).then_some(())
     })
     .await;
+    // From here the publisher's own loop runs on its own, as it does in Kyubi.
+    let pump = tokio::spawn(async move { while publishing.poll().await.is_ok() {} });
 
     // A screen that opens later (3.1.1) gets the latest state at once, marked retained.
     let (screen, mut watching) = v311(&broker, "screen-311", "screen", false);
@@ -195,7 +197,8 @@ async fn kyubis_publisher_and_a_screen_talk_through_kyubis_broker_in_both_mqtt_v
 
     // The publisher drops without DISCONNECT: its will says so, to the screen.
     drop(publisher);
-    drop(publishing);
+    pump.abort();
+    let _ = pump.await;
     let (payload, _) = until(&mut watching, |e| {
         published(e, STATUS).filter(|(p, _)| p.as_slice() == b"offline")
     })
