@@ -211,8 +211,7 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
             Some(&contract),
             &fit,
             None,
-            paused,
-            unchecked,
+            kyubi_output_mapping::Checked { paused, unchecked },
             Some(schema),
             &central,
         );

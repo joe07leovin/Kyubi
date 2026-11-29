@@ -405,8 +405,7 @@ impl Ports {
                 signed.as_ref(),
                 &f.fit,
                 proposal.as_ref(),
-                paused,
-                unchecked,
+                kyubi_output_mapping::Checked { paused, unchecked },
                 schema,
                 &central,
             ));

@@ -191,13 +191,18 @@ impl Destination {
             Self::Folder(dir) => {
                 let parent = dir.parent().ok_or("The archive folder has no parent")?;
                 let meta = std::fs::metadata(parent).map_err(|e| {
-                    format!("the archive folder {} cannot be read: {e}", parent.display())
+                    format!(
+                        "the archive folder {} cannot be read: {e}",
+                        parent.display()
+                    )
                 })?;
                 if !meta.is_dir() {
                     return Err(format!("{} is not a folder", parent.display()).into());
                 }
                 if meta.permissions().readonly() {
-                    return Err(format!("the archive folder {} is read-only", parent.display()).into());
+                    return Err(
+                        format!("the archive folder {} is read-only", parent.display()).into(),
+                    );
                 }
                 Ok(())
             }
@@ -209,16 +214,10 @@ impl Destination {
                     StatusCode::NOT_FOUND => {
                         Err(format!("bucket {} does not exist", b.bucket.name()).into())
                     }
-                    StatusCode::FORBIDDEN => Err(format!(
-                        "these keys may not use bucket {}",
-                        b.bucket.name()
-                    )
-                    .into()),
-                    other => Err(format!(
-                        "bucket {} answered {other}",
-                        b.bucket.name()
-                    )
-                    .into()),
+                    StatusCode::FORBIDDEN => {
+                        Err(format!("these keys may not use bucket {}", b.bucket.name()).into())
+                    }
+                    other => Err(format!("bucket {} answered {other}", b.bucket.name()).into()),
                 }
             }
         }

@@ -119,7 +119,9 @@ async fn describe_reads_the_receivers_schema_keeps_it_by_etag_and_refuses_one_to
     });
     let base = format!("http://127.0.0.1:{port}");
     let mut settings = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
-    settings.values.insert("endpoint".into(), format!("{base}/in"));
+    settings
+        .values
+        .insert("endpoint".into(), format!("{base}/in"));
     settings.values.insert(
         "schema".into(),
         format!("{base}/openapi.json#/components/schemas/Reading"),

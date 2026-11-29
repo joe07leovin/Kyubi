@@ -117,14 +117,13 @@ fn body_properties(
     Ok(properties
         .iter()
         .map(|(name, p)| {
-            let kind = p
-                .get("type")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or(if p.get("$ref").is_some() {
+            let kind = p.get("type").and_then(serde_json::Value::as_str).unwrap_or(
+                if p.get("$ref").is_some() {
                     "object"
                 } else {
                     ""
-                });
+                },
+            );
             (name.clone(), kind.to_owned())
         })
         .collect())
@@ -268,10 +267,12 @@ impl Backend for Native {
         if let Some((etag, _)) = &self.schema_cache {
             request = request.header("If-None-Match", etag);
         }
-        let response = request
-            .send()
-            .await
-            .map_err(|e| Error::Detail(format!("the receiver's schema did not answer: {}", e.without_url())))?;
+        let response = request.send().await.map_err(|e| {
+            Error::Detail(format!(
+                "the receiver's schema did not answer: {}",
+                e.without_url()
+            ))
+        })?;
         let properties = if response.status() == reqwest::StatusCode::NOT_MODIFIED
             && let Some((_, properties)) = &self.schema_cache
         {
@@ -292,7 +293,9 @@ impl Backend for Native {
                 .content_length()
                 .is_some_and(|n| n > limits.max_bytes.get() as u64)
             {
-                return Err(Error::Detail("the receiver's schema is larger than this output reads".into()));
+                return Err(Error::Detail(
+                    "the receiver's schema is larger than this output reads".into(),
+                ));
             }
             let mut response = response;
             let mut body = Vec::new();
@@ -302,7 +305,9 @@ impl Backend for Native {
                 .map_err(|e| Error::Detail(e.without_url().to_string()))?
             {
                 if chunk.len() > limits.max_bytes.get().saturating_sub(body.len()) {
-                    return Err(Error::Detail("the receiver's schema is larger than this output reads".into()));
+                    return Err(Error::Detail(
+                        "the receiver's schema is larger than this output reads".into(),
+                    ));
                 }
                 body.extend_from_slice(&chunk);
             }
@@ -316,7 +321,10 @@ impl Backend for Native {
             .filter_map(|l| {
                 // The body key a line writes: its field without a container (the column it
                 // names when the layout writes it).
-                let key = l.field.rsplit_once('.').map_or(l.field.as_str(), |(_, k)| k);
+                let key = l
+                    .field
+                    .rsplit_once('.')
+                    .map_or(l.field.as_str(), |(_, k)| k);
                 properties
                     .get(key)
                     .map(|kind| DescribedField::target(l.field.clone(), kind.clone()))

@@ -371,9 +371,8 @@ async fn a_bucket_archive_asks_its_bucket_and_says_gone_or_forbidden() {
                 let text = String::from_utf8_lossy(&request).to_string();
                 assert!(text.starts_with("HEAD /plant"), "{text}");
                 assert!(text.contains("X-Amz-Signature") || text.contains("x-amz-signature"));
-                let reply = format!(
-                    "HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
-                );
+                let reply =
+                    format!("HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
                 socket.write_all(reply.as_bytes()).await.unwrap();
             });
         }

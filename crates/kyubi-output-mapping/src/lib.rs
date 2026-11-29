@@ -52,9 +52,9 @@ pub use source::{
     propose_source, schema_id,
 };
 pub use view::{
-    SourceEdit, SourceEditError, contract_view, fit_view, output_view, propose_for, shape_of,
-    source_edit, source_proposal, source_tag, source_view, unsigned, with_line, with_lines,
-    with_table,
+    Checked, SourceEdit, SourceEditError, contract_view, fit_view, output_view, propose_for,
+    shape_of, source_edit, source_proposal, source_tag, source_view, unsigned, with_line,
+    with_lines, with_table,
 };
 
 /// Why a file, mapping or description was refused, in plain words.

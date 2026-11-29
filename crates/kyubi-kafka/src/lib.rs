@@ -274,9 +274,7 @@ impl Backend for Producer {
         Ok(
             kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
                 .map(|l| {
-                    kyubi_adapter_contract::adapter_sink::DescribedField::self_made(
-                        l.field.clone(),
-                    )
+                    kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
                 })
                 .collect(),
         )

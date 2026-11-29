@@ -685,11 +685,11 @@ fn samples() -> serde_json::Value {
             schema: Some("PostgreSQL context tables".into()),
             template: None,
         }, OutputContractView {
-            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()),
+            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()),
         }, OutputContractView {
-            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
+            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
         }, OutputContractView {
-            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
+            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
         }] },
         "source_contracts_query": LookQuery::SourceContracts {},
         "source_contracts": SourceContractsView { sources: vec![SourceContractView {

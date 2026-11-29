@@ -3449,7 +3449,10 @@ fn every_output_with_a_contract_describes_its_target() {
             };
             outputs += 1;
             let mut files = Vec::new();
-            rust_files(&root.join("crates").join(crate_name).join("src"), &mut files);
+            rust_files(
+                &root.join("crates").join(crate_name).join("src"),
+                &mut files,
+            );
             let source: String = files
                 .iter()
                 .map(|f| std::fs::read_to_string(f).unwrap())
@@ -3462,7 +3465,8 @@ fn every_output_with_a_contract_describes_its_target() {
                     .match_indices("connectors/")
                     .filter_map(|(at, _)| {
                         let rest = &source[at..];
-                        rest.find("sql.toml\"").map(|end| &rest[..end + "sql.toml".len()])
+                        rest.find("sql.toml\"")
+                            .map(|end| &rest[..end + "sql.toml".len()])
                     })
                     .any(|path| {
                         std::fs::read_to_string(root.join(path))

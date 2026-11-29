@@ -617,13 +617,15 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         &mut self,
         only: Vec<String>,
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
-        Ok(kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
-            // A broker keeps no schema: every field is the publisher's own, so it is shown as
-            // unchecked, never as a description of the target.
-            .map(|l| {
-                kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
-            })
-            .collect())
+        Ok(
+            kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
+                // A broker keeps no schema: every field is the publisher's own, so it is shown as
+                // unchecked, never as a description of the target.
+                .map(|l| {
+                    kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
+                })
+                .collect(),
+        )
     }
     async fn preview(
         &mut self,
