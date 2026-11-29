@@ -111,17 +111,24 @@ fn an_output_names_signals_in_its_schema_replayed_from_the_log() {
 }
 
 #[test]
-fn an_unknown_schema_or_a_clash_stops_the_start_with_the_reason() {
+fn an_unknown_schema_or_a_clash_holds_only_its_output_with_the_reason() {
+    // Only the output that names it is refused, when it asks for its rows (hole 41): the
+    // site's other outputs still prepare.
+    let rows = |config: &std::path::Path, mappings: &[ChannelMapping]| {
+        let prepared = OutputSchemas::prepare(config, mappings).unwrap();
+        (
+            prepared.rows("uns", &[]).unwrap_err().to_string(),
+            prepared.rows("another-output", &[]).is_ok(),
+        )
+    };
     let (_dir, config) = site_with("uns = \"nowhere\"\n");
-    let refused = OutputSchemas::prepare(&config, &[mapping("D:1", "VSD-1")])
-        .unwrap_err()
-        .to_string();
+    let (refused, others) = rows(&config, &[mapping("D:1", "VSD-1")]);
     assert!(refused.contains("nowhere"), "{refused}");
+    assert!(others);
     let (_dir, config) = site_with("uns = \"data-lake\"\n");
     let clash = [mapping("D:1", "VSD 1"), mapping("D:2", "VSD-1")];
-    let refused = OutputSchemas::prepare(&config, &clash)
-        .unwrap_err()
-        .to_string();
+    let (refused, others) = rows(&config, &clash);
+    assert!(others);
     assert!(
         refused.contains("plc-1/D:1") && refused.contains("plc-1/D:2"),
         "{refused}"

@@ -206,8 +206,8 @@ impl Pinned {
         let Some(admission) = prepared.admission.clone() else {
             return Ok(prepared);
         };
-        for (id, why) in held {
-            eprintln!("{id}: held, not started: {why}");
+        for (id, _why) in held {
+            // The supervisor reports it held, with its own check's reason, on its first check.
             // The site's waits for this output; the shipped ones when the site's file is what
             // holds it.
             let site = site_settings(
