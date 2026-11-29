@@ -259,7 +259,8 @@ impl Pinned {
                     let budget = settings.runtime.operations_max_bytes;
                     let policy = crate::site_language::LabelPolicy::for_config(&self.path, budget)?;
                     let mut dictionary = dictionary.clone();
-                    crate::site_language::apply_words(
+                    // Spellings not taken are said where the screens prepare the dictionary.
+                    let _not_taken = crate::site_language::apply_words(
                         &mut dictionary,
                         &crate::state::dir(&self.path),
                         budget,
