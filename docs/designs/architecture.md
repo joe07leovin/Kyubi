@@ -88,13 +88,13 @@ Status: ASSIGNED = in a lane's brief; MINE = Claude is doing it; OPEN = nobody y
 |---|---|---|---|---|
 | 1 | Buses | Only rules, formula and health run on the engine bus; learning, decision records and the evidence hub are called directly | Make each an engine on the bus (declares reads, seals own kinds) | OPEN (audit lane) |
 | 2 | Translators | MQTT/Sparkplug, SQL mapping and default collectors bypass the translation core | Move them onto kyubi-clr profiles, outputs byte-identical | ASSIGNED (adapters, MQTT first) |
-| 3 | Ontology | Concept groups are a closed enum of four | Groups as pack data | ASSIGNED (seed) |
-| 4 | Ontology | ISA-95/ISA-88 objects are an unnumbered word list with message names | Numbered objects and their links from 420 | ASSIGNED (seed) |
-| 5 | Ontology | Three link kinds only | Link families as data; contains, measures, actuates, powered by | ASSIGNED (seed) |
-| 6 | Ontology | English labels are id slugs ("centrifugal-pump") | Plain words, override table as data | ASSIGNED (fs-split, first) |
-| 7 | Ontology | Site number blocks and promotion (promoted_from, retired/replaced_by) designed, not built | Build with the first site concept | OPEN |
-| 8 | Ontology | Answers and mappings do not record the dictionary revision | Record it; old records stay readable | ASSIGNED (seed) |
-| 9 | Languages | No folding, no source languages, no labels out | Words in, labels out (language-packs.md) | ASSIGNED (fs-split) |
+| 3 | Ontology | Concept groups are a closed enum of four | Groups as pack data | THESAURUS (after revision 3; design to the reviewer first) |
+| 4 | Ontology | ISA-95/ISA-88 objects are an unnumbered word list with message names | Numbered objects and their links from 420 | THESAURUS (after revision 3; design to the reviewer first) |
+| 5 | Ontology | Three link kinds only | Link families as data; contains, measures, actuates, powered by | THESAURUS (after revision 3; design to the reviewer first) |
+| 6 | Ontology | English labels are id slugs ("centrifugal-pump") | Plain words, override table as data | THESAURUS (in revision 3: words only in language files, storage by number) |
+| 7 | Ontology | Site number blocks and promotion (promoted_from, retired/replaced_by) designed, not built | Build with the first site concept | THESAURUS (in revision 3: number blocks, retired, replaced_by, promoted_from) |
+| 8 | Ontology | Answers and mappings do not record the dictionary revision | Record it; old records stay readable | THESAURUS (after revision 3; design to the reviewer first) |
+| 9 | Languages | No folding, no source languages, no labels out | Words in, labels out (language-packs.md) | THESAURUS (in progress: folding and labels, thesaurus-only branch) |
 | 10 | Model history | A link approval rewrites a file and borrows another record's time | One sealed record per link change, ordered | ASSIGNED (adapters, second-database) |
 | 11 | Outputs | Link history in time-series stores (InfluxDB, then Timescale) | Editions by log position, "as wired then" queries | ASSIGNED (adapters) |
 | 12 | Outputs | Generator packs cannot read the signed output map (Grafana blocked) | Read-only `outputs` view keyed by role | ASSIGNED (seed) |
