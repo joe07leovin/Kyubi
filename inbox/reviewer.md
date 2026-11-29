@@ -912,3 +912,7 @@ Confirmed failing guard and fixture additions in that exact diff. Individual run
 ## START review individual database result and reconcile Grafana merge
 ## COMPLETE 55da5925 refused individually; Grafana 5f8de7e4 landed separately at 01c0e200
 The database-only result confirms the previously reported branch-owned adapter fixture violation. Reported exact test and panic, released queue slot. The two other members of that failed train were superseded. Grafana coupling finding and live capture evidence remain open on main; informed seed.
+
+## START reconcile document acknowledgement result
+## COMPLETE documents-acked 6d3f7791 landed separately as 39bbbfe1
+Verified the exact mini receipt: two affected crates passed, no browser run. Change touches document acknowledgement and its regression, with no manifest changes. Completed branch removed from the priority queue already. Successor and Ask checks remain pending.
