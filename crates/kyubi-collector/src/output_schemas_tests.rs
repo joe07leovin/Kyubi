@@ -90,7 +90,7 @@ fn topic(row: &MappingRow) -> String {
 fn an_output_names_signals_in_its_schema_replayed_from_the_log() {
     let (_dir, config) = site_with("uns = \"data-lake\"\n");
     let mappings = [mapping("D:1", "VSD-1"), mapping("D:2", "VSD-2")];
-    let prepared = OutputSchemas::prepare(&config, &mappings).unwrap();
+    let prepared = OutputSchemas::prepare(&config, &mappings);
     let rows: Vec<_> = mappings.iter().map(row).collect();
     assert_eq!(
         topic(&prepared.rows("uns", &rows).unwrap()[0]),
@@ -115,7 +115,7 @@ fn an_unknown_schema_or_a_clash_holds_only_its_output_with_the_reason() {
     // Only the output that names it is refused, when it asks for its rows (hole 41): the
     // site's other outputs still prepare.
     let rows = |config: &std::path::Path, mappings: &[ChannelMapping]| {
-        let prepared = OutputSchemas::prepare(config, mappings).unwrap();
+        let prepared = OutputSchemas::prepare(config, mappings);
         (
             prepared.rows("uns", &[]).unwrap_err().to_string(),
             prepared.rows("another-output", &[]).is_ok(),
@@ -134,8 +134,23 @@ fn an_unknown_schema_or_a_clash_holds_only_its_output_with_the_reason() {
         "{refused}"
     );
     let dir = tempfile::tempdir().unwrap();
-    let none = OutputSchemas::prepare(&dir.path().join("channels.toml"), &clash).unwrap();
+    let none = OutputSchemas::prepare(&dir.path().join("channels.toml"), &clash);
     assert!(none.names_for("uns").is_none());
+    // Settings that do not read hold every output with why; a log that does not read holds
+    // the outputs the settings name. Neither stops the host.
+    let (_dir, config) = site_with("uns = \"data-lake\"\n");
+    std::fs::write(file(&config), "not = [valid").unwrap();
+    let broken = OutputSchemas::prepare(&config, &clash);
+    let why = broken.rows("another-output", &[]).unwrap_err().to_string();
+    assert!(why.starts_with("output schemas:"), "{why}");
+    let (_dir, config) = site_with("uns = \"data-lake\"\n");
+    let log = crate::definitions_log::dir(&config);
+    std::fs::remove_dir_all(&log).unwrap();
+    std::fs::write(&log, "not a log").unwrap();
+    let unread = OutputSchemas::prepare(&config, &clash);
+    let why = unread.rows("uns", &[]).unwrap_err().to_string();
+    assert!(why.starts_with("output uns: schema data-lake:"), "{why}");
+    assert!(unread.rows("another-output", &[]).is_ok());
 }
 
 #[test]

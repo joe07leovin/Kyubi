@@ -1531,6 +1531,106 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
     });
 }
 
+/// A contract is read only on the exact edge-schema version it was signed on: one signed on a
+/// version this Kyubi does not have says to re-sign, shows no preview and takes no line edit.
+#[test]
+fn a_contract_signed_on_another_edge_schema_version_says_re_sign() {
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let ports = ports(&config);
+    let mut signed = draft(&ports).draft;
+    signed.site_name = Some("Example site".into());
+    signed.outputs = vec![
+        serde_json::from_value(serde_json::json!({
+            "id": "example-db", "adapter": "example-postgres", "version": "1.0.0",
+            "values": {}, "secrets": {}, "points": [], "found": [], "test": null, "replaces": false
+        }))
+        .unwrap(),
+    ];
+    std::fs::write(
+        kyubi_collector::state::dir(&config).join("setup-draft.json"),
+        serde_json::to_vec(&signed).unwrap(),
+    )
+    .unwrap();
+    let central = kyubi_output_mapping::Central::shipped().unwrap();
+    let (library, _) = kyubi_collector::output_contracts::library().unwrap();
+    let schema = library.get("sql-context").unwrap();
+    let mut contract =
+        kyubi_output_mapping::Contract::propose("example-db", schema, &central, None);
+    contract.version = 1;
+    // Signed on a version of the edge schema this Kyubi does not have.
+    contract.base = format!("sql-context@{}", schema.version + 1);
+    let folder = kyubi_collector::output_contracts::folder(&config);
+    std::fs::create_dir_all(&folder).unwrap();
+    kyubi_fs::save(
+        &folder.join("example-db.json"),
+        &serde_json::to_vec(&contract).unwrap(),
+    )
+    .unwrap();
+    let resign = format!(
+        "signed on {}; this version has {}: re-sign",
+        contract.base,
+        schema.cite()
+    );
+    let api::LookReply::OutputContracts(view) = ports
+        .look_now(api::LookQuery::OutputContracts {}, budget())
+        .unwrap()
+    else {
+        panic!("not the contracts")
+    };
+    let one = &view.outputs[0];
+    assert_eq!(one.paused.as_deref(), Some(resign.as_str()));
+    assert!(one.proposal.is_none(), "no proposal on another version");
+    assert!(one.fields.is_empty(), "no map on another version");
+    let lines: Vec<api::PreviewLine> = contract
+        .line
+        .iter()
+        .map(|l| api::PreviewLine {
+            part: l.part.clone(),
+            field: l.field.clone(),
+        })
+        .collect();
+    let api::LookReply::OutputPreview(will) = ports
+        .look_now(
+            api::LookQuery::OutputPreview {
+                output: "example-db".into(),
+                lines,
+            },
+            budget(),
+        )
+        .unwrap()
+    else {
+        panic!("not a preview")
+    };
+    assert!(will.items.is_empty());
+    assert_eq!(will.unavailable.as_deref(), Some(resign.as_str()));
+    let field = contract.line[0].field.clone();
+    run(async {
+        let refused = step(
+            &ports,
+            &person("alice"),
+            api::SetupEdit::ContractLine {
+                output: "example-db".into(),
+                field,
+                part: None,
+            },
+        )
+        .await;
+        assert!(
+            matches!(refused, Err(_) | Ok(api::Progress::Failed { .. })),
+            "{refused:?}"
+        );
+    });
+    let kept = kyubi_collector::output_contracts::signed(
+        folder.parent().unwrap(),
+        "example-db",
+        &kyubi_output_mapping::Settings::shipped().unwrap(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(kept.version, 1, "a line edit on another version is refused");
+}
+
 #[test]
 fn what_arrived_at_an_output_that_is_not_configured_says_so_plainly_and_changes_nothing() {
     let dir = TempDir::new().unwrap();

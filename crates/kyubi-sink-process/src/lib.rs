@@ -1131,6 +1131,14 @@ impl ProcessSink {
         self.memory = memory;
         Ok(self)
     }
+    /// The host settings this destination runs on.
+    pub fn host_policy(&self) -> &kyubi_adapter_contract::adapter_sink::HostPolicy {
+        &self.host
+    }
+    /// Whether this destination shares `memory` (the same budget, not an equal one).
+    pub fn shares(&self, memory: &Arc<MemoryBudget>) -> bool {
+        Arc::ptr_eq(&self.memory, memory)
+    }
     /// Keep records the destination never accepts beside the position, within `policy`.
     /// Without a store, the first refusal stops the destination (nothing is skipped).
     pub fn setting_aside(

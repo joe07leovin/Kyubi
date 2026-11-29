@@ -6,7 +6,7 @@ import { usePoll, useEngine, type Pages } from './engine';
 const nodeStates: Record<SourceState, NodeState> = { up: 'ok', stale: 'warning', retrying: 'stopped', stopped: 'stopped', unknown: 'not_set_up' };
 export const sourceNodeState = (state: SourceState): NodeState => nodeStates[state];
 /** An output's node state, from the one state model (app/liveState.ts). */
-const nodeOf = { flowing: 'ok', stale: 'warning', down: 'stopped', unknown: 'not_set_up', off: 'testing' } as const satisfies Record<LiveState, NodeState>;
+const nodeOf = { flowing: 'ok', stale: 'warning', down: 'stopped', held: 'warning', unknown: 'not_set_up', off: 'testing' } as const satisfies Record<LiveState, NodeState>;
 export function outputNodeState(output: DestinationView, now: number, staleAfter: number): NodeState {
   return nodeOf[outputLive(output, now, staleAfter)];
 }

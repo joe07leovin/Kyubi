@@ -818,12 +818,12 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .flow-end-note { font: var(--type-body-sm); color: var(--text-secondary); font-family: var(--font-data); text-align: end; overflow-wrap: anywhere; }
 .flow-add { align-self: start; font: var(--type-body-sm); font-weight: var(--weight-strong); }
 .end-wire path { fill: none; stroke: var(--line-read); stroke-width: var(--rule); }
-.end-wire-stale path { stroke: var(--gilt); stroke-dasharray: var(--link-dash); }
+.end-wire-stale path, .end-wire-held path { stroke: var(--gilt); stroke-dasharray: var(--link-dash); }
 .end-wire-down path, .end-wire-down .end-cross { stroke: var(--signal); stroke-dasharray: var(--link-dash); }
 .end-wire-down .end-cross { stroke-dasharray: none; }
 .end-wire-off path, .end-wire-unknown path { stroke-dasharray: var(--link-dash); }
 .end-arrow path { fill: none; stroke: var(--line-read); stroke-width: var(--rule); }
-.end-arrow-stale path { stroke: var(--gilt); }
+.end-arrow-stale path, .end-arrow-held path { stroke: var(--gilt); }
 .end-arrow-down path { stroke: var(--signal); }
 .hub-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-1); }
 .hub-head strong { font-family: var(--font-heading); font-size: var(--size-h3); }

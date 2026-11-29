@@ -225,9 +225,22 @@ impl Ports {
         .map_err(|_| api::Error::Unavailable)?
         .or_else(|| shown.contract.clone())
         .ok_or(api::Error::NotFound)?;
-        let schema = library
-            .get(base.base.split('@').next().unwrap_or_default())
-            .ok_or(api::Error::Unavailable)?;
+        // Only the exact edge-schema version it was signed on: a contract on another version
+        // shows what to do (re-sign) instead of a preview on a version it was not signed on.
+        let schema = match kyubi_collector::output_contracts::current_schema(&library, &base.base) {
+            Ok(schema) => schema,
+            Err(why) => {
+                return Ok(api::OutputPreviewView {
+                    output: output.to_owned(),
+                    fit: kyubi_output_mapping::fit_view(&shown.fit),
+                    items: Vec::new(),
+                    more: 0,
+                    at_ms: None,
+                    unavailable: Some(format!("{why:#}")),
+                });
+            }
+        };
+        let schema = &schema;
         let contract = kyubi_output_mapping::unsigned(&base, lines, schema, &central, &settings)
             .map_err(|e| {
                 tracing::info!("Will send at {output} refused: {e}");
@@ -356,10 +369,18 @@ impl Ports {
                 &settings,
             )
             .map_err(|_| api::Error::Unavailable)?;
-            let schema = signed
+            // The exact edge-schema version the contract was signed on; a contract on another
+            // version says to re-sign, and gets no proposal on a version it was not signed on.
+            let exact = signed
                 .as_ref()
                 .or(f.contract.as_ref())
-                .and_then(|c| library.get(c.base.split('@').next().unwrap_or_default()));
+                .map(|c| kyubi_collector::output_contracts::current_schema(&library, &c.base));
+            let resign = match &exact {
+                Some(Err(why)) => Some(format!("{why:#}")),
+                _ => None,
+            };
+            let schema = exact.and_then(Result::ok);
+            let schema = schema.as_ref();
             // The model grew: a fresh proposal maps lines the signed contract does not, or names
             // tables it does not (an output signed before names keeps its own until signed).
             let proposal = match (&signed, schema) {
@@ -378,11 +399,13 @@ impl Ports {
                 (None, _) => f.contract.clone(),
                 _ => None,
             };
-            let paused = snapshot
-                .as_ref()
-                .and_then(|s| s.faces.iter().find(|face| face.name == f.output))
-                .and_then(|face| face.diagnostic.clone())
-                .filter(|cause| cause.starts_with("contract "));
+            let paused = resign.or_else(|| {
+                snapshot
+                    .as_ref()
+                    .and_then(|s| s.faces.iter().find(|face| face.name == f.output))
+                    .and_then(|face| face.diagnostic.clone())
+                    .filter(|cause| cause.starts_with("contract "))
+            });
             outputs.push(kyubi_output_mapping::output_view(
                 &f.output,
                 signed.as_ref(),
@@ -438,9 +461,14 @@ impl Ports {
         )
         .map_err(|_| api::Error::Unavailable)?
         .ok_or(api::Error::NotFound)?;
-        let schema = library
-            .get(current.base.split('@').next().unwrap_or_default())
-            .ok_or(api::Error::Unavailable)?;
+        // A line edit or a proposal on a contract signed on another edge-schema version is
+        // refused: it is re-signed first (its view says so).
+        let schema = kyubi_collector::output_contracts::current_schema(&library, &current.base)
+            .map_err(|e| {
+                tracing::info!("contract change for {output} refused: {e:#}");
+                api::Error::Conflict
+            })?;
+        let schema = &schema;
         let (_, draft) = self.setup_draft()?;
         let taken = shared_names(&draft, output, &[], &folder, &settings)
             .map_err(|_| api::Error::Unavailable)?;

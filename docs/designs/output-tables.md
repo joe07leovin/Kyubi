@@ -64,11 +64,30 @@ every other output start.
   that this version of Kyubi does not have is never checked against another version. Its
   output is held: "signed on `<id>@<v>`; this version has `<id>@<w>`: re-sign". The same
   rule applies when a running output's contract is revised.
+- **What else holds only the outputs it concerns.** A site `destination-host.toml` or
+  `set-aside.toml` that cannot be read or parsed holds every output that reads it (the host
+  keeps the shipped memory budget, and a held output waits with the shipped waits); a bad
+  `[destinations.<id>]` section holds that output. An output schemas file (`schemas.toml`) that
+  does not read holds every output; a definitions log that does not read holds the outputs
+  `schemas.toml` names. Outputs beyond the worker budget (`max_source_workers`) are held, in
+  configuration order, until it is raised and Kyubi restarted. A rules log holds an output whose
+  package does not resolve (it may be one of its outputs); resolved without the rules
+  capability, it says the rules log does not deliver to it. Starting checks only the sources'
+  packages, never the outputs'.
 - **Shown everywhere.** A held output shows its state `held` and its reason in the status
-  snapshot, the site overview's outputs and the Outputs screen, even if it has never connected.
+  snapshot, the site overview's outputs and the Site screen's Out tab ("held until fixed", a
+  warning, never "failing" nor "working"), even if it has never connected. It keeps one face
+  from held through recovered to held or stopped again.
 - **Recovers on its own, with no restart.** A held output checks again after the site's
-  `wait_max_ms` (`destination-host.toml`). Checking again is not a restart and does not use the
-  restart budget. Once the cause is fixed (signed again, credential stored, settings
-  corrected), it starts on its next check and delivers from its bookmark.
+  `wait_max_ms` (`destination-host.toml`), on the blocking pool, never on the async workers.
+  Checking again is not a restart and does not use the restart budget. Once the cause is fixed
+  (signed again on this version, credential stored, settings corrected), it starts on its next
+  check and delivers from its bookmark, on its own settings (the site's, once they read). It
+  joins the host's one memory budget and worker budget (both fixed at start), and shutdown then
+  waits for its confirmation deadline too. Stopped while held, it stops cleanly.
+- **The screens use the exact version too.** "Will send", the proposal and a line edit use the
+  edge schema the contract was signed on, by its exact version. A contract on another version
+  shows its reason ("... : re-sign") instead of a preview or a map, and takes no line edit; it
+  is re-signed through the set-up's Check and sign.
 - **Out of scope here:** retired edge-schema versions, proposals to move a contract onto a
   newer version, and sealing contracts in the definitions log. Each is designed separately.

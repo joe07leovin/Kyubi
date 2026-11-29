@@ -32,14 +32,37 @@ struct Destination {
     observer: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
     alarms: Option<Arc<dyn kyubi_core::AlarmSink>>,
 }
+/// What every destination of one host shares, held ones included: a held output that
+/// recovers joins these, never a copy of its own.
+#[derive(Clone)]
+struct Shared {
+    /// The worker budget.
+    admission: Arc<kyubi_process::Admission>,
+    /// Bytes of unconfirmed batches, all destinations together.
+    memory: Arc<kyubi_sink_process::MemoryBudget>,
+    /// Destinations the worker budget takes, at start.
+    workers: usize,
+    /// How long shutdown waits, in milliseconds: the longest confirmation deadline of every
+    /// destination that started, raised when a held one recovers.
+    bound_ms: Arc<std::sync::atomic::AtomicU64>,
+}
+impl Shared {
+    fn wait_at_least(&self, waits: Duration) {
+        self.bound_ms.fetch_max(
+            u64::try_from(waits.as_millis()).unwrap_or(u64::MAX),
+            std::sync::atomic::Ordering::AcqRel,
+        );
+    }
+    fn bound(&self) -> Duration {
+        Duration::from_millis(self.bound_ms.load(std::sync::atomic::Ordering::Acquire))
+    }
+}
 /// Destinations ready to deliver, built from a pinned revision.
 pub struct Prepared {
     sinks: Vec<Destination>,
     hosts: Vec<(String, Arc<kyubi_sink_process::Host>)>,
     root: PathBuf,
-    bound: Duration,
-    /// The worker budget every destination of this revision shares, held ones included.
-    admission: Option<Arc<kyubi_process::Admission>>,
+    shared: Shared,
 }
 impl Prepared {
     /// After a person fixed the cause: resend one destination's set-aside records and,
@@ -176,36 +199,43 @@ impl Pinned {
     /// contract, schema, package, credential or settings do not resolve) is held with its
     /// reason and checks again on its own; every other output and all reading start.
     pub fn build(&self) -> Result<Prepared> {
-        let (prepared, held) = self.assemble(None)?;
+        let (prepared, held) = self.assemble(None, None)?;
         self.holding(prepared, held)
     }
-    /// The output's sink if it can be prepared now; why not, as `Held`, otherwise.
+    /// The output's sink if it can be prepared now; why not, as `Held`, otherwise. It joins
+    /// the host's shared budgets and reports to the face its supervisor reports to.
     fn ready(
         &self,
         id: &str,
-        admission: &Arc<kyubi_process::Admission>,
+        shared: &Shared,
+        face: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
     ) -> Result<kyubi_sink_process::ProcessSink, kyubi_sink_process::Error> {
         let held = |e: anyhow::Error| kyubi_sink_process::Error::Held(format!("{e:#}"));
         let one = self
             .clone()
             .only(std::collections::BTreeSet::from([id.to_owned()]));
-        let (prepared, failed) = one.assemble(Some(admission.clone())).map_err(held)?;
+        let (prepared, failed) = one.assemble(Some(shared), face).map_err(held)?;
         if let Some((_, why)) = failed.into_iter().next() {
             return Err(kyubi_sink_process::Error::Held(why));
         }
         let destination = prepared.sinks.into_iter().next().ok_or_else(|| {
-            kyubi_sink_process::Error::Held(format!("output {id} is not installed"))
+            kyubi_sink_process::Error::Held(if self.rules_only {
+                format!(
+                    "output {id}: its package declares no rules capability, so the rules log \
+                     does not deliver to it"
+                )
+            } else {
+                format!("output {id} is not among this revision's outputs")
+            })
         })?;
         (destination.start)().map_err(|e| match e {
             kyubi_sink_process::Error::Held(why) => kyubi_sink_process::Error::Held(why),
-            other => kyubi_sink_process::Error::Held(other.to_string()),
+            other => kyubi_sink_process::Error::Held(format!("output {id}: {other}")),
         })
     }
     /// Held outputs become destinations whose every start prepares them again.
     fn holding(&self, mut prepared: Prepared, held: Vec<(String, String)>) -> Result<Prepared> {
-        let Some(admission) = prepared.admission.clone() else {
-            return Ok(prepared);
-        };
+        let shared = prepared.shared.clone();
         for (id, _why) in held {
             // The supervisor reports it held, with its own check's reason, on its first check.
             // The site's waits for this output; the shipped ones when the site's file is what
@@ -219,14 +249,15 @@ impl Pinned {
             let host = kyubi_config::installed_sinks::destination_host(site.as_deref(), &id)
                 .or_else(|_| kyubi_config::installed_sinks::destination_host(None, &id))
                 .context("shipped destination-host settings are invalid")?;
+            // One face per output, held or recovered: the supervisor and the sink it starts
+            // once the cause is fixed report to the same one.
             let observer = self.metrics.as_ref().map(|metrics| metrics.face(&id));
             let pinned = self.clone();
             let name = id.clone();
-            let admission = admission.clone();
+            let (shared, face) = (shared.clone(), observer.clone());
             prepared.sinks.push(Destination {
                 id,
-                // Once it resolves, the prepared sink carries its own observer face.
-                start: Box::new(move || pinned.ready(&name, &admission)),
+                start: Box::new(move || pinned.ready(&name, &shared, face.clone())),
                 host,
                 store: Arc::new(positions(&prepared.root)),
                 observer,
@@ -236,9 +267,12 @@ impl Pinned {
         Ok(prepared)
     }
     /// Every destination this revision can prepare now, and the ones it cannot, with why.
+    /// `shared` is the host's, when one output is prepared again; `face` the face its
+    /// supervisor reports to.
     fn assemble(
         &self,
-        admission: Option<Arc<kyubi_process::Admission>>,
+        shared: Option<&Shared>,
+        face: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
     ) -> Result<(Prepared, Vec<(String, String)>)> {
         let root = self
             .positions
@@ -280,9 +314,8 @@ impl Pinned {
             }
         }
         let launches: Vec<_> = if self.rules_only {
-            // A rules log takes only outputs whose package declares rules; one whose package
-            // did not resolve is held by the site's own delivery, which reports it.
-            failed.clear();
+            // A rules log takes only outputs whose package declares rules. One whose package
+            // does not resolve may be one: it is held here too, and checks again.
             launches
                 .into_iter()
                 .filter(|launch| {
@@ -296,38 +329,72 @@ impl Pinned {
             launches
         };
 
-        ensure!(
-            self.destinations.len() <= settings.runtime.max_source_workers.get(),
-            "Installed destinations exceed the configured worker budget"
-        );
-        let admission = match admission {
-            Some(shared) => shared,
-            None => Arc::new(kyubi_process::Admission::new(
-                settings.runtime.max_source_workers,
-            )?),
+        // A site file that cannot be read holds every output that reads it, not the host.
+        let unreadable = |e: anyhow::Error| format!("{e:#}");
+        let site = set_aside_settings(&root).map_err(unreadable);
+        let site_host = site_settings(&root, kyubi_config::installed_sinks::DESTINATION_HOST_FILE)
+            .map_err(unreadable);
+        let shared = match shared {
+            Some(shared) => shared.clone(),
+            None => {
+                // One memory budget for every destination of this host: the site's top-level
+                // setting, the shipped one when the site's file does not read (the outputs
+                // that read it are held with why).
+                let site_memory = site_host.as_ref().ok().and_then(|site| {
+                    kyubi_config::installed_sinks::destination_host(site.as_deref(), "").ok()
+                });
+                let memory = match site_memory {
+                    Some(host) => host,
+                    None => kyubi_config::installed_sinks::destination_host(None, "")
+                        .context("shipped destination-host settings are invalid")?,
+                }
+                .delivery_memory_bytes;
+                Shared {
+                    admission: Arc::new(kyubi_process::Admission::new(
+                        settings.runtime.max_source_workers,
+                    )?),
+                    memory: kyubi_sink_process::MemoryBudget::new(memory),
+                    workers: settings.runtime.max_source_workers.get(),
+                    bound_ms: Arc::new(std::sync::atomic::AtomicU64::new(
+                        self.policy.shutdown_slack_ms.get(),
+                    )),
+                }
+            }
         };
+        // The worker budget takes the first destinations; the others are held with why.
+        let over: std::collections::BTreeSet<&str> = self
+            .destinations
+            .iter()
+            .skip(shared.workers)
+            .map(|d| d.id.as_str())
+            .collect();
         let mut sinks = vec![];
         let mut hosts = vec![];
-        let mut bound = Duration::from_millis(self.policy.shutdown_slack_ms.get());
         let mappings = mapping_rows(&self.configured, &self.mappings, &self.channels.context)?;
         // Each output names signals in its own schema, when the site gives it one.
-        let schemas = crate::output_schemas::OutputSchemas::prepare(&self.path, &self.mappings)?;
-        let site = set_aside_settings(&root)?;
-        let site_host = site_settings(&root, kyubi_config::installed_sinks::DESTINATION_HOST_FILE)?;
-        // One memory budget for every destination of this host: the top-level setting.
-        let memory = kyubi_sink_process::MemoryBudget::new(
-            kyubi_config::installed_sinks::destination_host(site_host.as_deref(), "")
-                .context("destination-host settings are invalid")?
-                .delivery_memory_bytes,
-        );
+        let schemas = crate::output_schemas::OutputSchemas::prepare(&self.path, &self.mappings);
         let ceiling: DeliveryPolicy =
             kyubi_config::input::parse_toml(kyubi_config::installed_sinks::DEFAULTS)?;
         for launch in launches {
             let id = launch.connection.id.clone();
+            if over.contains(id.as_str()) {
+                failed.push((
+                    id.clone(),
+                    format!(
+                        "output {id}: {} outputs are installed and the worker budget \
+                         (max_source_workers) takes {}: raise it and restart",
+                        self.destinations.len(),
+                        shared.workers
+                    ),
+                ));
+                continue;
+            }
             let prepared =
                 (|| -> Result<(Destination, Arc<kyubi_sink_process::Host>, Duration)> {
                     let store = Arc::new(positions(&root));
                     let positions: Arc<dyn PositionStore> = store.clone();
+                    let site = site.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
+                    let site_host = site_host.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
                     let aside = kyubi_config::installed_sinks::set_aside(site.as_deref(), &id)
                         .context("set-aside settings are invalid")?;
                     let host_policy =
@@ -342,17 +409,19 @@ impl Pinned {
                         provider,
                         &root,
                         schemas.rows(&id, &mappings)?,
-                        admission.clone(),
+                        shared.admission.clone(),
                         &self.owners,
                     )?;
                     let waits = Duration::from_millis(policy.ack_timeout_ms.get())
                         .saturating_add(Duration::from_millis(self.policy.shutdown_slack_ms.get()));
                     let host = Arc::new(host.keeping(host_policy.kept_output_bytes));
-                    let observer = self.metrics.as_ref().map(|metrics| metrics.face(&id));
+                    let observer = face
+                        .clone()
+                        .or_else(|| self.metrics.as_ref().map(|metrics| metrics.face(&id)));
                     let name = id.clone();
                     let (host_settings, kept_store, shown) =
                         (host_policy.clone(), store.clone(), observer.clone());
-                    let (memory, ceiling) = (memory.clone(), ceiling.clone());
+                    let (memory, ceiling) = (shared.memory.clone(), ceiling.clone());
                     // The output's signed mapping contract, checked against the target before
                     // each batch.
                     let contract = crate::output_contracts::check(&root, &id)
@@ -403,7 +472,7 @@ impl Pinned {
                 })();
             match prepared {
                 Ok((destination, host, waits)) => {
-                    bound = bound.max(waits);
+                    shared.wait_at_least(waits);
                     hosts.push((id, host));
                     sinks.push(destination);
                 }
@@ -415,8 +484,7 @@ impl Pinned {
                 sinks,
                 hosts,
                 root,
-                bound,
-                admission: Some(admission),
+                shared,
             },
             failed,
         ))
@@ -662,7 +730,8 @@ pub struct KokonoeTasks {
         tokio::task::JoinHandle<Option<Report>>,
         tokio::task::AbortHandle,
     )>,
-    bound: Duration,
+    /// Read at shutdown: a held output that recovered since start counts.
+    shared: Shared,
 }
 impl KokonoeTasks {
     /// In-process delivery shares the verified writer's synced head and growing
@@ -723,13 +792,13 @@ impl KokonoeTasks {
         Self {
             stop,
             tasks,
-            bound: prepared.bound,
+            shared: prepared.shared,
         }
     }
     /// Stop every task within the bound and collect what each says.
     pub async fn finish(mut self) -> Vec<(String, Option<Report>)> {
         self.stop.cancel();
-        let deadline = tokio::time::Instant::now() + self.bound;
+        let deadline = tokio::time::Instant::now() + self.shared.bound();
         let mut reports = vec![];
         for (id, mut task, abort) in std::mem::take(&mut self.tasks) {
             let report = match tokio::time::timeout_at(deadline, &mut task).await {

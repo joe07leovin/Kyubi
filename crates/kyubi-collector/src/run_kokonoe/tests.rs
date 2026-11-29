@@ -30,12 +30,34 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
     install_with(root, version, false)
 }
 
+/// The file that, once it exists, moves the fixture's far side (version `version`) to a
+/// version the package does not speak: its process ends, and opened again it is incompatible.
+fn far_side_moved(root: &Path, version: &str) -> PathBuf {
+    root.join(format!("far-side-moved-{version}"))
+}
+
+/// The file that, once it exists, lets every fixture's idle maintenance answer at once.
+fn maintenance_released(root: &Path) -> PathBuf {
+    root.join("maintenance-released")
+}
+
 /// The fixture package; with `token`, it declares one credential field its connection must
-/// resolve.
+/// resolve, and the far-side version it speaks.
 fn install_with(root: &Path, version: &str, token: bool) -> InstalledConnection {
     let candidate = root.join(format!("candidate-{version}"));
     std::fs::create_dir(&candidate).unwrap();
-    let script = include_str!("../../../../testdata/sink_fixture.py").replace(
+    let moved = format!("{:?}", far_side_moved(root, version).to_str().unwrap());
+    let released = format!("{:?}", maintenance_released(root).to_str().unwrap());
+    let script = include_str!("../../../../testdata/sink_fixture.py")
+        .replace(
+            "        through=int.from_bytes",
+            &format!("        if os.path.exists({moved}): sys.exit(1)\n        through=int.from_bytes"),
+        )
+        .replace(
+            "    elif name=='open': result={'result':'opened'}",
+            &format!("    elif name=='open': result={{'result':'opened'}}\n    elif name=='peer_versions': result={{'result':'peer_versions','versions':[{{'label':'far-side','version':'2' if os.path.exists({moved}) else '1'}}]}}"),
+        )
+        .replace(
         "        through=int.from_bytes",
         &format!(
             "        with open(os.path.join(os.environ[{:?}], 'delivered.txt'), 'a') as receipts:\n            receipts.write(''.join(str(int.from_bytes(bytes(e[:8]), 'big'))+'\\n' for e in op['envelopes']))\n        with open(os.path.join(os.environ[{0:?}], 'collector.txt'), 'w') as collector:\n            collector.write(os.environ[{1:?}])\n        through=int.from_bytes",
@@ -44,13 +66,18 @@ fn install_with(root: &Path, version: &str, token: bool) -> InstalledConnection 
         ),
     ).replace(
         "elif name=='maintain': result={'result':'maintained'}",
-        &format!("elif name=='maintain':\n        waiting=os.path.join(os.environ[{:?}], 'maintaining')\n        open(waiting,'w').close()\n        while os.path.exists(waiting): time.sleep(0.001)\n        result={{'result':'maintained'}}", kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV),
+        &format!("elif name=='maintain':\n        waiting=os.path.join(os.environ[{:?}], 'maintaining')\n        open(waiting,'w').close()\n        while os.path.exists(waiting) and not os.path.exists({released}) and not os.path.exists({moved}): time.sleep(0.001)\n        if os.path.exists({moved}): sys.exit(1)\n        result={{'result':'maintained'}}", kyubi_adapter_contract::adapter_source::DATA_DIRECTORY_ENV),
     );
     std::fs::write(candidate.join("fixture.py"), &script).unwrap();
     let mut delivery: DeliveryPolicy =
         toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
     delivery.batch_records = 2.try_into().unwrap();
     delivery.idle_ms = 1.try_into().unwrap();
+    // A package with a credential waits longer for a confirmation than one without: a held
+    // one that recovers raises how long shutdown waits.
+    if !token {
+        delivery.ack_timeout_ms = (delivery.ack_timeout_ms.get() / 2).try_into().unwrap();
+    }
     let mut manifest = kyubi_sink_process::package::manifest(
         kyubi_sink_process::package::NativeArtifact {
             file: PackageFile {
@@ -105,7 +132,18 @@ fn install_with(root: &Path, version: &str, token: bool) -> InstalledConnection 
             .into_iter()
             .collect(),
         vec!["fixture-delivery".into()],
-        Default::default(),
+        kyubi_adapter_contract::adapter_versions::Compatibility {
+            speaks: token
+                .then(|| kyubi_adapter_contract::adapter_versions::VersionRule {
+                    label: "far-side".into(),
+                    accepted: vec!["1".into()],
+                    minimum: None,
+                    maximum: None,
+                })
+                .into_iter()
+                .collect(),
+            serves: vec![],
+        },
     )
     .unwrap();
     manifest.version = version.into();
@@ -141,17 +179,48 @@ fn install_with(root: &Path, version: &str, token: bool) -> InstalledConnection 
             adapter: manifest.id,
             values: BTreeMap::from([("endpoint".into(), "fixture://destination".into())])
                 .into_iter()
-                .chain(token.then(|| {
-                    // A reference nothing resolves: the credential is missing.
-                    (
-                        "token".into(),
-                        "env:KYUBI_HELD_OUTPUT_FIXTURE_TOKEN_NEVER_SET".into(),
-                    )
-                }))
+                .chain(token.then(|| ("token".into(), TOKEN.into())))
                 .collect(),
         },
         channels: vec![],
         policy: toml::from_str::<SourcePolicy>(kyubi_config::installed_sources::DEFAULTS).unwrap(),
+    }
+}
+
+/// The credential reference of the fixture package with a token.
+const TOKEN: &str = "env:KYUBI_HELD_OUTPUT_FIXTURE_TOKEN";
+
+/// Credentials a test stores and revokes while outputs run.
+#[derive(Default)]
+struct Stored(std::sync::Mutex<BTreeMap<String, String>>);
+impl Stored {
+    fn store(&self, reference: &str) {
+        self.0
+            .lock()
+            .unwrap()
+            .insert(reference.into(), "fixture-secret".into());
+    }
+    fn revoke(&self, reference: &str) {
+        self.0.lock().unwrap().remove(reference);
+    }
+}
+impl CredentialProvider for Stored {
+    fn resolve(
+        &self,
+        reference: &str,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<kyubi_credentials::SecretValue, kyubi_credentials::CredentialError> {
+        let value = self
+            .0
+            .lock()
+            .unwrap()
+            .get(reference)
+            .cloned()
+            .ok_or_else(|| kyubi_credentials::CredentialError::Resolution {
+                reference: reference.into(),
+                reason: Box::new(kyubi_credentials::CredentialError::Unavailable),
+            })?;
+        kyubi_credentials::SecretValue::new(value, limit)
     }
 }
 
@@ -504,9 +573,36 @@ fn delivery_start_up_refuses_a_stored_mapping_it_cannot_read() {
     assert!(format!("{err:#}").contains("cannot be read"), "{err:#}");
 }
 
+/// The fixture runtime: the Python the tests name.
+fn fixture_runtime() -> RuntimeProfile {
+    let executable = PathBuf::from(std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap());
+    RuntimeProfile {
+        id: "fixture-python".into(),
+        sha256: kyubi_config::installed_sources::fingerprint(
+            &executable,
+            crate::settings::bootstrap().packages.executable_bytes,
+        )
+        .unwrap(),
+        executable: executable.to_str().unwrap().into(),
+        arguments: vec!["{artifact}".into()],
+    }
+}
+
+/// Wait until `done`, or fail with `what` and what the faces show.
+async fn until(metrics: &crate::ops_metrics::Metrics, what: &str, mut done: impl FnMut() -> bool) {
+    let waited = tokio::time::timeout(Duration::from_secs(30), async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    assert!(waited.is_ok(), "{what}: {:?}", metrics.faces());
+}
+
 /// One output that cannot be prepared is held with its own reason; the healthy one delivers,
 /// reading is never stopped, and a held output starts on its own once its cause is gone, with
-/// no restart (hole 41).
+/// no restart (hole 41). Re-signed, recovered and held again, each output keeps one face,
+/// joins the host's one memory budget and counts in how long shutdown waits.
 #[tokio::test]
 async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
     let root = tempfile::tempdir().unwrap();
@@ -520,17 +616,7 @@ async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
         ),
     )
     .unwrap();
-    let executable = PathBuf::from(std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap());
-    let runtime = RuntimeProfile {
-        id: "fixture-python".into(),
-        sha256: kyubi_config::installed_sources::fingerprint(
-            &executable,
-            crate::settings::bootstrap().packages.executable_bytes,
-        )
-        .unwrap(),
-        executable: executable.to_str().unwrap().into(),
-        arguments: vec!["{artifact}".into()],
-    };
+    let runtime = fixture_runtime();
     let config = WalConfig::builder(
         root.join("wal"),
         sample_log(),
@@ -558,14 +644,13 @@ async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
     let contracts = delivery.join(crate::output_contracts::FOLDER);
     std::fs::create_dir_all(&contracts).unwrap();
     let (library, _) = crate::output_contracts::library().unwrap();
-    let current = library.get("sql-context").unwrap().cite();
-    let older = format!(
-        "sql-context@{}",
-        library.get("sql-context").unwrap().version + 1
-    );
+    let schema = library.get("sql-context").unwrap();
+    let current = schema.cite();
+    // A version of the edge schema this version of Kyubi does not have.
+    let unknown_version = format!("sql-context@{}", schema.version + 1);
     for (output, base) in [
         ("unknown-base", "nosuch@1".to_owned()),
-        ("other-version", older.clone()),
+        ("other-version", unknown_version.clone()),
     ] {
         std::fs::write(
             contracts.join(format!("{output}.json")),
@@ -593,7 +678,8 @@ async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
     let metrics = Arc::new(crate::ops_metrics::Metrics::new(
         crate::engine_ports::system_clock(),
     ));
-    let prepared = Pinned::capture(
+    let credentials = Arc::new(Stored::default());
+    let pinned = Pinned::capture(
         &connections,
         &channels,
         &[],
@@ -603,13 +689,33 @@ async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
     )
     .unwrap()
     .with_positions(delivery.clone())
-    .with_credentials(Arc::new(
-        kyubi_security::credentials::Resolver::environment(),
-    ))
+    .with_credentials(credentials.clone())
     .unwrap()
-    .observed(metrics.clone())
-    .build()
-    .expect("one output that cannot be prepared never stops the others");
+    .observed(metrics.clone());
+    let prepared = pinned
+        .build()
+        .expect("one output that cannot be prepared never stops the others");
+    let shared = prepared.shared.clone();
+    let slack = Duration::from_millis(pinned.policy.shutdown_slack_ms.get());
+    let waits = |id: &str| {
+        let launch = connections.iter().find(|c| c.id == id).unwrap();
+        let package = kyubi_config::installed_sources::resolve_all(
+            &crate::state::dir(&path),
+            &InstalledSources {
+                connections: vec![launch.clone()],
+                runtimes: vec![runtime.clone()],
+                submitted: String::new(),
+            },
+            crate::settings::bootstrap().packages,
+            crate::settings::bootstrap().packages.executable_bytes,
+        )
+        .unwrap()
+        .remove(0)
+        .package;
+        Duration::from_millis(package.manifest.sink.unwrap().policy.ack_timeout_ms.get()) + slack
+    };
+    assert_eq!(shared.bound(), waits("destination"));
+    assert!(waits("no-token") > waits("destination"));
     let tasks = KokonoeTasks::spawn(prepared, &wal.reader());
 
     let face = |id: &str| {
@@ -624,22 +730,20 @@ async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
             .filter(|sample| sample.state == Some("held"))
             .and_then(|s| s.diagnostic)
     };
-    tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
-            let delivered = face("destination")
-                .is_some_and(|sample| sample.acknowledged == Some(SeqId::new(4).unwrap()));
-            if delivered
+    let delivered = |id: &str, through: u64| {
+        face(id).is_some_and(|sample| sample.acknowledged == Some(SeqId::new(through).unwrap()))
+    };
+    until(
+        &metrics,
+        "the healthy output delivers and every other output shows why it is held",
+        || {
+            delivered("destination", 4)
                 && held("unknown-base").is_some()
                 && held("other-version").is_some()
                 && held("no-token").is_some()
-            {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("the healthy output delivers and every other output shows why it is held");
+        },
+    )
+    .await;
     let unknown = held("unknown-base").unwrap();
     assert!(
         unknown.contains("signed on nosuch@1") && unknown.contains("re-sign"),
@@ -647,27 +751,233 @@ async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
     );
     let other = held("other-version").unwrap();
     assert!(
-        other.contains(&format!("signed on {older}")) && other.contains(&current),
+        other.contains(&format!("signed on {unknown_version}")) && other.contains(&current),
         "{other}"
     );
-    let no_token = held("no-token").unwrap();
-    assert!(!no_token.is_empty(), "{no_token}");
+    let no_token_reason = format!(
+        "credential reference {TOKEN}: credential unavailable; check the declared reference"
+    );
+    assert_eq!(held("no-token").unwrap(), no_token_reason);
 
-    // Fixed without a restart: the contract the output was held for is gone, and on its next
-    // check it starts and delivers what it has not.
-    std::fs::remove_file(contracts.join("other-version.json")).unwrap();
-    tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
-            if face("other-version")
-                .is_some_and(|sample| sample.acknowledged == Some(SeqId::new(4).unwrap()))
-            {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+    // Re-signed on this version, without a restart: on its next check it starts and checks
+    // its target against the contract (the fixture cannot describe its target, so it says so
+    // and holds its batches; it is no longer held).
+    let central = kyubi_output_mapping::Central::shipped().unwrap();
+    let mut resigned =
+        kyubi_output_mapping::Contract::propose("other-version", schema, &central, None);
+    resigned.version = 2;
+    kyubi_fs::save(
+        &contracts.join("other-version.json"),
+        &serde_json::to_vec(&resigned).unwrap(),
+    )
+    .unwrap();
+    until(&metrics, "a re-signed output starts on its own", || {
+        face("other-version").is_some_and(|sample| {
+            sample.state != Some("held")
+                && sample
+                    .diagnostic
+                    .as_deref()
+                    .is_some_and(|d| d.contains("does not describe its target"))
+        })
     })
-    .await
-    .expect("a held output starts on its own once its cause is gone");
-    drop(tasks);
+    .await;
+
+    // Its credential stored: it starts, delivers what it has not, on the face it was held on,
+    // and shutdown now waits for its longer confirmation deadline.
+    credentials.store(TOKEN);
+    until(
+        &metrics,
+        "a held output starts once its credential is stored",
+        || delivered("no-token", 4),
+    )
+    .await;
+    assert_eq!(shared.bound(), waits("no-token"));
+    let recovered = pinned
+        .ready("no-token", &shared, None)
+        .expect("its credential is stored");
+    assert!(
+        recovered.shares(&shared.memory),
+        "a recovered output joins the host's one memory budget"
+    );
+    drop(recovered);
+
+    // Its credential revoked and its far side moved: it ends, and checked again it is held
+    // again, shown on the same face.
+    credentials.revoke(TOKEN);
+    std::fs::write(far_side_moved(root, "1.1.0"), "").unwrap();
+    until(&metrics, "a recovered output held again shows held", || {
+        held("no-token").as_deref() == Some(no_token_reason.as_str())
+    })
+    .await;
+    assert!(
+        delivered("destination", 4),
+        "the healthy output is untouched"
+    );
+
+    // Asked to stop, every output stops cleanly, the held ones too.
+    std::fs::write(maintenance_released(root), "").unwrap();
+    let reports = tokio::time::timeout(Duration::from_secs(60), tasks.finish())
+        .await
+        .expect("stopping does not wait for a held output");
+    assert_eq!(reports.len(), 4);
+    for (id, report) in &reports {
+        assert!(report.is_some(), "{id} did not stop cleanly");
+    }
+    let (_, unknown) = reports.iter().find(|(id, _)| id == "unknown-base").unwrap();
+    assert!(unknown.as_ref().unwrap().offline_acked);
     wal.close().await.unwrap();
+}
+
+/// A rules log holds an output whose package does not resolve (it may be one of its outputs)
+/// with why, and checks it again; once it resolves without the rules capability it says so.
+#[test]
+fn a_rules_log_holds_an_output_whose_package_does_not_resolve() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let path = root.join("channels.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "[edge]\nid='rules-held'\nstate_dir={:?}\n",
+            root.join("state")
+        ),
+    )
+    .unwrap();
+    let runtime = fixture_runtime();
+    let installed = install(root, "1.0.0");
+    let missing = InstalledConnection {
+        id: "missing".into(),
+        version: "9.9.9".into(),
+        ..installed.clone()
+    };
+    let mut channels = Channels::load(&path).unwrap();
+    channels.installed = InstalledSources {
+        connections: vec![missing.clone()],
+        runtimes: vec![runtime],
+        submitted: String::new(),
+    };
+    let pinned = Pinned::capture(
+        &vec![missing],
+        &channels,
+        &[],
+        &sample_log().edge,
+        &path,
+        &owners(),
+    )
+    .unwrap()
+    .rules_only()
+    .with_positions(root.join("delivery"))
+    .with_credentials(Arc::new(Stored::default()))
+    .unwrap();
+    let (prepared, held) = pinned.assemble(None, None).unwrap();
+    assert!(prepared.sinks.is_empty());
+    assert_eq!(
+        held,
+        [(
+            "missing".to_owned(),
+            "Pinned adapter package is unavailable".to_owned()
+        )]
+    );
+    let prepared = pinned.holding(prepared, held).unwrap();
+    assert_eq!(prepared.sinks.len(), 1, "held, not dropped");
+    // Installed now, but without the rules capability: still not the rules log's, and why.
+    let mut pinned = pinned;
+    pinned.destinations[0].version = installed.version.clone();
+    pinned.channels.installed.connections[0].version = installed.version;
+    let Err(kyubi_sink_process::Error::Held(why)) = pinned.ready("missing", &prepared.shared, None)
+    else {
+        panic!("an output without the rules capability is not the rules log's");
+    };
+    assert_eq!(
+        why,
+        "output missing: its package declares no rules capability, so the rules log does not \
+         deliver to it"
+    );
+}
+
+/// A site's destination-host.toml that does not read, an output schemas file that does not
+/// read, or more outputs than the worker budget hold only the outputs they concern; the shipped
+/// memory budget stands in, and nothing stops the host.
+#[test]
+fn site_settings_that_do_not_read_hold_only_the_outputs_they_concern() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let path = root.join("channels.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "[edge]\nid='settings-held'\nstate_dir={:?}\n",
+            root.join("state")
+        ),
+    )
+    .unwrap();
+    let runtime = fixture_runtime();
+    let installed = install(root, "1.0.0");
+    let mut channels = Channels::load(&path).unwrap();
+    let workers = crate::settings::effective(&path)
+        .unwrap()
+        .runtime
+        .max_source_workers
+        .get();
+    let connections: Vec<_> = (0..=workers)
+        .map(|n| InstalledConnection {
+            id: format!("output-{n}"),
+            ..installed.clone()
+        })
+        .collect();
+    channels.installed = InstalledSources {
+        connections: connections.clone(),
+        runtimes: vec![runtime],
+        submitted: String::new(),
+    };
+    let delivery = root.join("delivery");
+    std::fs::create_dir_all(&delivery).unwrap();
+    let pinned = |connections: &Vec<InstalledConnection>| {
+        Pinned::capture(
+            connections,
+            &channels,
+            &[],
+            &sample_log().edge,
+            &path,
+            &owners(),
+        )
+        .unwrap()
+        .with_positions(delivery.clone())
+        .with_credentials(Arc::new(Stored::default()))
+        .unwrap()
+    };
+    // One output more than the worker budget takes: only the last is held, with why.
+    let (prepared, held) = pinned(&connections).assemble(None, None).unwrap();
+    assert_eq!(prepared.sinks.len(), workers);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].0, format!("output-{workers}"));
+    assert!(held[0].1.contains("max_source_workers"), "{}", held[0].1);
+
+    let first = vec![connections[0].clone()];
+    // A site file that does not parse: the output is held, the host keeps the shipped budget.
+    std::fs::write(
+        delivery.join(kyubi_config::installed_sinks::DESTINATION_HOST_FILE),
+        "start = [not toml",
+    )
+    .unwrap();
+    let (prepared, held) = pinned(&first).assemble(None, None).unwrap();
+    assert!(prepared.sinks.is_empty());
+    assert!(
+        held[0]
+            .1
+            .starts_with("destination-host settings are invalid"),
+        "{}",
+        held[0].1
+    );
+    let shipped = kyubi_config::installed_sinks::destination_host(None, "")
+        .unwrap()
+        .delivery_memory_bytes;
+    assert_eq!(prepared.shared.memory.bytes(), shipped.get());
+    std::fs::remove_file(delivery.join(kyubi_config::installed_sinks::DESTINATION_HOST_FILE))
+        .unwrap();
+    // An output schemas file that does not read: the outputs are held, nothing stops.
+    std::fs::write(crate::output_schemas::file(&path), "[limits\n").unwrap();
+    let (prepared, held) = pinned(&first).assemble(None, None).unwrap();
+    assert!(prepared.sinks.is_empty());
+    assert!(held[0].1.starts_with("output schemas:"), "{}", held[0].1);
 }
