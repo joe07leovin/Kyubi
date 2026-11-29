@@ -340,7 +340,7 @@ async fn without_a_receiver_schema_only_what_the_body_holds_is_answered() {
     settings
         .values
         .insert("endpoint".into(), "http://127.0.0.1:9/in".into());
-    settings.values.remove("schema");
+    settings.values.insert("schema".into(), String::new());
     let mut credentials = CredentialValues::new();
     credentials.insert(
         "token".into(),
