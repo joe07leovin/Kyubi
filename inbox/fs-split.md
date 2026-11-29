@@ -660,3 +660,7 @@ FOUND: The combined run also flagged PostgreSQL fixtures in front_door_setup_tes
 
 ## STATUS row 6 — integration test at df41500d
 Mini train 20261128-235721-a includes e032eab7 and reviewer branch 9a540b09. All three previous failures on this lane now pass: six_packs_in_the_running_engine, a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirms_it and language_review_page_matches_the_shared_contract. web_contract_samples_match failed in the combined tree. Its sole diff is the additional catalog revision field introduced on 9a540b09: the fixture has 62f59488… but the combined generator emits 0bce4d46…. The existing language_terms revision in e032eab7 already matches. When combining these branches refresh the catalog fixture revision too. Awaiting the runner's isolated result before changing the lane branch.
+
+## RESULT row 6 — main-work/english-labels e032eab7
+AFFECTED RUN PASSED: base origin/main, 90 crates, head fc70857c
+Standalone mini run for branch revision e032eab7 exited 0 in 24.5 minutes, including the production dictionary loader, site pack projection, drawing labels and shared web contract. Ready for reviewer merge. If combined with the registration branch, refresh the additional catalog revision noted above. Row 6 remains open until it lands on main.
