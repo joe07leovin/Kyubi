@@ -9,7 +9,7 @@ change_wait_ms = 600000
 card_values = 12
 # How long a new fault's notice stays in the top bar before it folds into the bell; the fault
 # banner on Home and Site stays until the fault ends or is dismissed.
-notice_ms = 8000
+notice_ms = 4000
 # How often the rules Kyubi holds until their tags exist are checked against the model.
 rule_wait_check_ms = 5000
 # Latest readings: points kept, records read back at start and per step while following.

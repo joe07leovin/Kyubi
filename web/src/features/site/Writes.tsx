@@ -26,9 +26,10 @@ const w = en.writes;
 
 const TONES: Readonly<Record<WriteOutcome, Tone>> = { rejected: 'none', sent: 'ok', refused: 'fault', not_sent: 'warn', uncertain: 'warn', confirmed: 'ok', manual_check: 'fault', approved: 'none', cancelled: 'none', reached: 'ok', not_reached: 'fault', created: 'ok' };
 
-export function Writes() {
+/** `bannered`: a fault banner shows above, and its action is the page's one primary. */
+export function Writes({ bannered = false }: { readonly bannered?: boolean }) {
   const [state] = usePoll((client, signal) => client.writes(signal), 'writes');
-  return <Show state={state}>{(view) => <WritesBody view={view} />}</Show>;
+  return <Show state={state}>{(view) => <WritesBody view={view} bannered={bannered} />}</Show>;
 }
 
 interface Decide {
@@ -101,7 +102,7 @@ function useWriteChange(): Decide {
   };
 }
 
-function WritesBody({ view }: { readonly view: WritesView }) {
+function WritesBody({ view, bannered }: { readonly view: WritesView; readonly bannered: boolean }) {
   const decide = useWriteChange();
   const [write, setWrite] = useUrlState('write');
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -153,7 +154,7 @@ function WritesBody({ view }: { readonly view: WritesView }) {
                   <span className="acts">
                     <button type="button" className="btn-2" disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'refuse', id: r.id }); }}>{w.refuse}</button>
                     {/* One primary action on the page: the oldest request's, unless a fault's. */}
-                    <button type="button" className={i === 0 ? 'btn' : 'btn-2'} data-primary={i === 0 ? true : undefined} disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'approve', id: r.id }); }}>{w.approve}</button>
+                    <button type="button" className={i === 0 && !bannered ? 'btn' : 'btn-2'} data-primary={i === 0 && !bannered ? true : undefined} disabled={decide.busy || decide.unresolved !== null} onClick={() => { decide.run(policy, r.id, { change: 'approve', id: r.id }); }}>{w.approve}</button>
                   </span>
                 ) : null}
               </li>

@@ -12,7 +12,7 @@ describe('UX review', () => {
     login('/#/');
     banner().should('be.visible');
     // The notice in the top bar folds away; the banner stays.
-    cy.wait(9000);
+    cy.wait(5000);
     banner().should('be.visible');
     cy.visit('/#/site');
     banner().should('be.visible');

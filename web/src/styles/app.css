@@ -212,9 +212,8 @@ label {
 }
 /* Two answers that commit on a click stand apart (review 2026-11-29: Fitts's law). */
 .answer-acts { gap: var(--space-4); }
-/* The reading is the row's biggest value, its unit quiet beside it (big values, quiet labels). */
-.reading-big .figure { font-size: var(--size-review-value); }
-.reading-big small { color: var(--fg-2); }
+/* The reading in figures, its unit quiet beside it; one text size (compact-header gate). */
+.reading-unit small { color: var(--fg-2); }
 /* A gap's cause is read whole, never cut to one line (review 2026-11-29). */
 .gap-cause { white-space: normal; overflow-wrap: anywhere; }
 .field {

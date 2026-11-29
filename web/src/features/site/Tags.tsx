@@ -37,7 +37,8 @@ function useSettled<T>(value: T): T {
   return settled;
 }
 
-export function Tags() {
+/** `bannered`: a fault banner shows above, and its action is the page's one primary. */
+export function Tags({ bannered = false }: { readonly bannered?: boolean }) {
   const { settings } = useEngine();
   const [asked, setShow] = useUrlState('show', 'waiting');
   const [search, setSearch] = useUrlState('q');
@@ -64,7 +65,7 @@ export function Tags() {
     {state.kind === 'refused' && state.code === 'not_found' ? <EmptyState text={t.noneYet} /> : (
       <Show state={state}>
         {(view) => view.total === 0 && search === '' && selectedRows.size === 0 ? <EmptyState text={t.none} /> : (
-          <TagsBody view={view} pattern={pattern ?? view.pattern} pages={pages}
+          <TagsBody view={view} pattern={pattern ?? view.pattern} pages={pages} bannered={bannered}
             onPattern={(value) => { pages.first(); setPattern(value); }} show={show}
             onShow={(value) => { pages.first(); setShow(value); }} search={search}
             onSearch={(value) => { pages.first(); setSearch(value); }}
@@ -153,7 +154,8 @@ function usePlacing(): Placing {
   };
 }
 
-function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pages, selectedRows, setSelectedRows, skipped, setSkipped }: {
+function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pages, selectedRows, setSelectedRows, skipped, setSkipped, bannered }: {
+  readonly bannered: boolean;
   readonly view: TagPatternView;
   readonly pattern: NamePattern;
   readonly onPattern: (pattern: NamePattern) => void;
@@ -223,7 +225,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
         tabs={[{ id: 'waiting', label: t.shows.waiting(view.waiting) }, { id: 'placed', label: t.shows.placed(view.placed) }, { id: 'all', label: t.shows.all(view.total) }]} />
       <div className="acts"><span>{t.ticked(totalPicked)}</span>
         <button type="button" className="linkish" disabled={placing.busy || !placing.last.length} onClick={() => { placing.undo(view); }}>{t.undo}</button>
-        <button type="button" className="btn" data-primary disabled={placing.busy || !totalPicked || invalidTime} onClick={() => { openPlace(null); }}>{t.placeTags(totalPicked)}</button>
+        <button type="button" className={bannered ? 'btn-2' : 'btn'} data-primary={bannered ? undefined : true} disabled={placing.busy || !totalPicked || invalidTime} onClick={() => { openPlace(null); }}>{t.placeTags(totalPicked)}</button>
       </div>
     </div>
     <details className="tags-pattern"><summary><strong>{t.pattern}</strong> <span className="mono">{view.example}</span> {pattern.positions.map((p) => view.levels.find((level) => level.column === p.role)?.header ?? t.ignore).join(' · ')}</summary>

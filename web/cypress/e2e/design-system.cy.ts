@@ -196,6 +196,9 @@ describe('design-system gate', () => {
     cy.get('aside.ask-panel').should('not.exist').then(() => { failed = true; });
     cy.get(`button[aria-label="${en.notifications.dismissToast}"]`).click();
     cy.get('.notification-toast').should('not.exist');
+    // Closing the passing notice leaves the fault banner (review 2026-11-29); the banner closes on its own x.
+    cy.get('.band').should('be.visible');
+    cy.get(`.band button[aria-label="${en.r3.hideFault}"]`).click();
     cy.get('.band').should('not.exist');
     cy.get('.state-fault').should('have.length.greaterThan', 0);
     cy.reload();

@@ -60,8 +60,8 @@ export function SiteScreen() {
       {(data, at) => tab === 'in' ? <Inbound view={data} at={at} />
         : tab === 'out' ? <Outbound view={data} at={at} />
         : tab === 'kept' ? <Kept view={data} at={at} />
-        : tab === 'writes' ? <Writes />
-        : tab === 'tags' ? <Tags />
+        : tab === 'writes' ? <Writes bannered={banner !== null} />
+        : tab === 'tags' ? <Tags bannered={banner !== null} />
         : <Overview view={data} at={at} bannered={banner !== null} />}
     </Show>
     </TabPanel>

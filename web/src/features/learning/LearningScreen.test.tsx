@@ -47,10 +47,10 @@ describe('Learning', () => {
     const row = await screen.findByRole('region', { name: t.outsideTitle });
     expect(row.textContent).toContain('Drive 1');
     expect(row.textContent).toContain(t.band(49.1, 50.8) + ' Hz');
-    // The time in the screens' one format; the reading is the row's biggest value; the two answers stand apart.
+    // The time in the screens' one format; the reading in figures with its unit; the two answers stand apart.
     const time = row.querySelector('time');
     expect(time?.textContent).toBe(en.shortWhen(Date.parse(time?.dateTime ?? '')));
-    expect(row.querySelector('.reading-big .figure')).not.toBeNull();
+    expect(row.querySelector('.reading-unit .figure')).not.toBeNull();
     expect(within(row).getByRole('button', { name: t.noFault }).closest('.answer-acts')).not.toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: t.noFault }));
     expect(await within(row).findByText(t.answerSaved)).toBeTruthy();
