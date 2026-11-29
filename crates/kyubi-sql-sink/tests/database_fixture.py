@@ -117,7 +117,7 @@ class Database:
             if self.site_only:
                 raise PermissionError('site account has no ALTER permission')
             return None
-        for kind in ('catalog_tables', 'catalog_columns', 'catalog_keys', 'update_permission'):
+        for kind in ('catalog_tables', 'catalog_columns', 'readings_catalog_columns', 'catalog_keys', 'update_permission'):
             template = self.plan.get(kind)
             if not template:
                 continue
@@ -135,6 +135,8 @@ class Database:
                 return '[]'
             if kind == 'catalog_columns':
                 return json.dumps([dict(name=r[1], type=r[2]) for r in self.connection.execute('PRAGMA table_info('+name+')')])
+            if kind == 'readings_catalog_columns':
+                return json.dumps([dict(name=r[1], type=r[2], nullable=not r[3]) for r in self.connection.execute('PRAGMA table_info('+name+')')])
             keys = []
             for index in self.connection.execute('PRAGMA index_list('+name+')').fetchall():
                 if index[2] and not index[4]:

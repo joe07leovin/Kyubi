@@ -92,6 +92,13 @@ class Store:
         # A readings table here is always made with the current layout: an added column is there.
         if upper.startswith('SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS'):
             return '1'
+        # The readings table's catalog with nullability (hole 46): asked of the site database when
+        # there is one, else this simulator's readings table takes the layout (not made yet).
+        if upper.startswith('SELECT COALESCE(JSON_AGG(JSON_BUILD_OBJECT(') and "'nullable'" in text:
+            return self.database.execute(text) if self.database else '[]'
+        # The stable view that follows the readings table in use (hole 46).
+        if upper.startswith(('DROP VIEW IF EXISTS ', 'CREATE VIEW ')):
+            return None
         if re.match(r"(IF COL_LENGTH\(N'[A-Z0-9_]+', N'[A-Z0-9_]+'\) IS NULL )?ALTER TABLE "+re.escape(self.readable_table)+r' ADD ', upper):
             return None
         if self.database and upper.startswith('SELECT COUNT(*)'):
