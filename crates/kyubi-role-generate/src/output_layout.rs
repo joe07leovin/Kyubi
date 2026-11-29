@@ -95,6 +95,46 @@ pub(super) fn roles(
                 .context("selected output has no evidence table")?;
             Ok(mapped::reshape(&layout, &lines, mapped::Unmapped::Keep)?.sql_roles(table)?)
         }
+        "topic" => {
+            // What a subscribing screen needs: the broker, the topic each reading is published
+            // on (values root, the reading's publication path, state leaf) and the payload keys
+            // of the value and its time, exactly as the publisher spells them under this map.
+            let layout = match setup.values.get("layout").map(String::as_str) {
+                None | Some("layout.toml") => kyubi_mqtt::layout::Layout::default(),
+                Some(other) => anyhow::bail!(
+                    "output {output} publishes with its own layout {other}; generate from it once that layout is readable here"
+                ),
+            };
+            let mapped = kyubi_mqtt::kokonoe_projection::mapped_layout(&layout, &lines)
+                .map_err(anyhow::Error::msg)?;
+            let key = |role: &str| {
+                mapped
+                    .keys
+                    .get(role)
+                    .cloned()
+                    .with_context(|| format!("the publication layout has no {role} key"))
+            };
+            let host = setup
+                .values
+                .get("host")
+                .context("selected output has no broker host")?;
+            let port = setup
+                .values
+                .get("port")
+                .context("selected output has no broker port")?;
+            let tls = setup.values.get("tls").is_none_or(|v| v != "false");
+            Ok(BTreeMap::from([
+                (
+                    "broker".to_owned(),
+                    format!("{}://{host}:{port}", if tls { "mqtts" } else { "mqtt" }),
+                ),
+                ("root".to_owned(), mapped.topics.values.clone()),
+                ("suffix".to_owned(), mapped.topics.state.clone()),
+                ("field_value".to_owned(), key("value")?),
+                ("field_time".to_owned(), key("source_time")?),
+                ("field_quality".to_owned(), key("quality")?),
+            ]))
+        }
         style => anyhow::bail!("output schema style {style} has no readable query layout"),
     }
 }
