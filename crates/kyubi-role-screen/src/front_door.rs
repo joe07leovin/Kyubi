@@ -591,8 +591,11 @@ fn prepare(
         let limit = kyubi_collector::settings::effective(config)?
             .runtime
             .operations_max_bytes;
-        kyubi_collector::site_language::apply_words(d, &state, limit)
-            .map_err(|e| anyhow!("{e}"))?;
+        for word in kyubi_collector::site_language::apply_words(d, &state, limit)
+            .map_err(|e| anyhow!("{e}"))?
+        {
+            eprintln!("site word not taken: {word}");
+        }
     }
     Ok(Prepared {
         identity,

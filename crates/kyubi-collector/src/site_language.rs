@@ -53,6 +53,8 @@ fn read(path: &Path, limit: NonZeroUsize) -> Result<(Vec<u8>, Contents), api::Er
 }
 
 /// Apply signed site wording to a freshly loaded pack for source naming and output labels.
+/// Returns, in plain words, each signed spelling not taken because another meaning of the same
+/// kind already has it (signed before that check existed); the caller says them.
 ///
 /// # Errors
 /// An unreadable decision file prevents using a partial site vocabulary.
@@ -60,7 +62,7 @@ pub fn apply_words(
     dictionary: &mut kyubi_context::dictionary_pack::Dictionary,
     state: &Path,
     limit: NonZeroUsize,
-) -> Result<(), api::Error> {
+) -> Result<Vec<String>, api::Error> {
     let tags: Vec<_> = dictionary
         .language_coverage()
         .into_keys()
@@ -85,13 +87,11 @@ pub fn apply_words(
             .collect();
         accepted.push((tag, words));
     }
+    let mut not_taken = Vec::new();
     for (tag, words) in accepted {
-        // Signed before check 1 existed: such a word stays out of naming, and is said.
-        for refused in dictionary.set_accepted_words(&tag, words) {
-            eprintln!("site wording not taken: {refused}");
-        }
+        not_taken.extend(dictionary.set_accepted_words(&tag, words));
     }
-    Ok(())
+    Ok(not_taken)
 }
 
 /// Fallback policy shared by outputs that display dictionary concepts.

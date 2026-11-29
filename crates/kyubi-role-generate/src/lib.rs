@@ -218,12 +218,15 @@ fn views_for_output(config: &Path, output: Option<&str>) -> anyhow::Result<Views
             let budget = kyubi_collector::settings::effective(config)?
                 .runtime
                 .operations_max_bytes;
-            kyubi_collector::site_language::apply_words(
+            for word in kyubi_collector::site_language::apply_words(
                 dictionary,
                 &kyubi_collector::state::dir(config),
                 budget,
             )
-            .map_err(|e| anyhow::anyhow!("{e}"))?;
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+            {
+                eprintln!("site word not taken: {word}");
+            }
             let policy = kyubi_collector::site_language::LabelPolicy::for_config(config, budget)?;
             for signal in &mut signals {
                 signal.measure_label = signal
