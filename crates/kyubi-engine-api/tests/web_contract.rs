@@ -783,7 +783,7 @@ fn samples() -> serde_json::Value {
         }] },
         "language_terms_query": LookQuery::LanguageTerms(terms_query.clone()),
         "language_terms": LanguageTermsPage::filtered(&terms_query, LanguageTermView::revision(&serde_json::from_str::<Vec<LanguageTermView>>(include_str!("../../../testdata/language-table.json")).unwrap()).unwrap(), std::iter::once(LanguageReviewRow::from_pack(20u32.try_into().unwrap(), LanguageTermGroup::EquipmentClass,
-                "centrifugal-pump".into(), serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap().wording))).unwrap(),
+                "Centrifugal pump".into(), serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap().wording))).unwrap(),
         "language_term_query": LookQuery::LanguageTerm { language: "de".into(), id: 20u32.try_into().unwrap() },
         "language_term": serde_json::from_str::<LanguageTermView>(include_str!("../../../testdata/language-term.json")).unwrap(),
     });

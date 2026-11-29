@@ -57,7 +57,7 @@ class ImportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed retirement"):
             imp.check_registry_history([retired], [{**retired, "retired": []}])
 
-    def test_base_language_preserves_every_label_synonym_and_source(self):
+    def test_base_language_preserves_every_id_synonym_and_source(self):
         seed = json.loads((imp.ROOT / imp.SEED).read_bytes())
         tag = imp.POLICY["base_language"]
         language = tomllib.loads((imp.ROOT / f"context/dictionary/languages/{tag}.toml").read_text(encoding="utf8"))
@@ -66,6 +66,7 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(core["base_language"], tag)
         for group in ("equipment_classes", "signal_properties"):
             self.assertFalse(any("synonyms" in row for row in core[group]))
+        labels = {}
         for group in ("equipment_classes", "signal_properties", "units"):
             entries = {row["id"]: row for row in language[group]}
             self.assertEqual(len(entries), len(language[group]))
@@ -77,7 +78,11 @@ class ImportTests(unittest.TestCase):
                 if group == "units":
                     self.assertEqual(entry["display"], row["display"])
                 else:
-                    self.assertEqual(entry["label"], row["name"])
+                    self.assertTrue(entry["label"].strip())
+                    labels[row["name"]] = entry["label"]
+        self.assertEqual(labels["centrifugal-pump"], "Centrifugal pump")
+        self.assertEqual(labels["process-instrumentation-function"], "Instrument")
+        self.assertEqual(labels["ph"], "pH")
 
     def test_regeneration_matches_both_shipped_files_twice(self):
         first = imp.outputs()

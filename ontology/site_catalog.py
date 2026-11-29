@@ -384,8 +384,6 @@ def projection(db):
                     term["display"] = entry["display"]
                     continue
                 aliases = list(entry.get("synonyms", []))
-                if entry["label"] != term["name"]:
-                    aliases.append(entry["label"])
                 if aliases:
                     term["synonyms"] = aliases
     core = {

@@ -99,11 +99,21 @@ def hierarchy(rows):
             name = rows[name].get("parent")
 
 
+def english_label(name):
+    """Turn a publication's class or measurement name into sentence-case words."""
+    text = re.sub(r"([A-Z])([A-Z][a-z])", r"\1 \2", word(name))
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
+    words = re.split(r"[-_\s]+", text)
+    label = " ".join(w if w.isupper() else w.lower() for w in words)
+    return label[:1].upper() + label[1:]
+
+
 class Seed:
     def __init__(self):
         self.doc = json.loads(baseline(SEED))
         self.doc.update(version=POLICY["version"], comment="Imported relationships are draft hints. See ontology/NOTICE and draft_rules on each class.")
         self.groups = {}
+        self.publication_names = {}
         self.conflicts = []
         self.languages = json.loads((ROOT / "ontology/sources.json").read_bytes())["languages"]
         self.localized = {tag: {} for tag in self.languages}
@@ -117,8 +127,10 @@ class Seed:
         if label:
             self.localized[tag][group, key] = (word(label), forms, [origin])
 
-    def term(self, group, name, label, origin):
+    def term(self, group, name, label, origin, *, published=True):
         terms = self.groups[group]
+        if published:
+            self.publication_names.setdefault((group, name), label)
         if name not in terms:
             require(len(terms) < LIMIT["entries"], "term budget exceeded")
             terms[name] = dict(name=name, description=word(label))
@@ -356,7 +368,7 @@ def additions(seed):
             name = slug(row["name"])
             origin = dict(source=word(hand["source"]), source_id=group + "/" + name,
                           version=word(hand["version"]), licence=word(hand["licence"]))
-            term = seed.term(group, name, row["description"], origin)
+            term = seed.term(group, name, row["description"], origin, published=False)
             # Kyubi's own sentence describes its word, also where a standard has the same word.
             term["description"] = word(row["description"])
             if row.get("generic"):
@@ -558,7 +570,11 @@ def outputs():
             if group == "link_kinds":
                 base_rows[group, key] = (row["label"], [], row["provenance"], row["back"])
                 continue
-            label = row["display"] if group == "units" else row["name"]
+            if group == "units":
+                label = row["display"]
+            else:
+                name = seed.publication_names.get((group, key), row["name"])
+                label = POLICY["english_labels"].get(group, {}).get(key, english_label(name))
             base_rows[group, key] = (label, row.get("synonyms", []), row["provenance"])
     for tag, rows in {base_language: base_rows, **seed.localized}.items():
         require(re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", tag), "unsafe language filename")
