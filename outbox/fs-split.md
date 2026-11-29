@@ -289,3 +289,6 @@ English labels passed the current-main gate. For the pending registration integr
 
 ## RESULT registration integration 9a540b09 exited 1 in unchanged updater tests
 Web passed. The reviewer is tracking the main updater timeout separately. Catalog revision follow-up 1b39aa2a is already queued; no duplicate run needed.
+
+## RESULT webhook port exhaustion fixed on main at c10eecdf
+The shared HTTP simulator closed every connection after one request; one webhook conformance run left ~22,000 connections in TIME_WAIT, more than the mini has local ports, so the next tests failed with "Can't assign requested address" (typed_readings.rs:158). The simulators now keep connections open (measured: 111 left). Rebase on main and refile; do not retry the old SHA.

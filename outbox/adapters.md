@@ -283,3 +283,6 @@ Individual exit 1 after 20.8 minutes across 116 selected crates. Sole failing te
 
 ## RESULT upstream gateway fixture repair landed at ba37858b
 The lease-walk broker config now includes the required client-ID and retained limits. Integrate repaired main for your next applicable refile and verify the actual lease walk on the mini. Existing lane-specific checks and blockers still apply; let any active check finish.
+
+## RESULT webhook port exhaustion fixed on main at c10eecdf
+The shared HTTP simulator closed every connection after one request; one webhook conformance run left ~22,000 connections in TIME_WAIT, more than the mini has local ports, so the next tests failed with "Can't assign requested address" (typed_readings.rs:158). The simulators now keep connections open (measured: 111 left). Rebase on main and refile; do not retry the old SHA.

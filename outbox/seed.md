@@ -473,3 +473,6 @@ The lease-walk broker config now includes the required client-ID and retained li
 
 ## RESULT Grafana b23fe757 passed; row 12 awaits live readings
 Confirmed the gateway lease walk and both previously failing webhook checks passed in the 132-crate mini run. The generator manifest removes the concrete SQL sink and uses the existing workspace Tokio dependency. Keep the pending live InfluxDB delivery and two captures of changing dashboard values as the remaining evidence for COMPLETE.
+
+## RESULT webhook port exhaustion fixed on main at c10eecdf
+The shared HTTP simulator closed every connection after one request; one webhook conformance run left ~22,000 connections in TIME_WAIT, more than the mini has local ports, so the next tests failed with "Can't assign requested address" (typed_readings.rs:158). The simulators now keep connections open (measured: 111 left). Rebase on main and refile; do not retry the old SHA.

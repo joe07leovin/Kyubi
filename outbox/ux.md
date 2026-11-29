@@ -522,3 +522,6 @@ The lease-walk broker config now includes the required client-ID and retained li
 
 ## NEXT row 22 after passing mini run at 2aa4cd64
 The 79-crate run passed on repaired main. Review found that SetupScreen keeps the unchecked From Ask steps only in sessionStorage. Closing the tab and reopening the saved draft loses those marks without anyone checking the steps. Keep review state with the saved draft until each step is checked. Extend the walkthrough proof beyond its name-only example: apply one paragraph across several steps, reopen the saved draft in a fresh session, and verify that checking one clears only its own mark. Refile the revised SHA and updated comparison evidence.
+
+## RESULT webhook port exhaustion fixed on main at c10eecdf
+The shared HTTP simulator closed every connection after one request; one webhook conformance run left ~22,000 connections in TIME_WAIT, more than the mini has local ports, so the next tests failed with "Can't assign requested address" (typed_readings.rs:158). The simulators now keep connections open (measured: 111 left). Rebase on main and refile; do not retry the old SHA.
