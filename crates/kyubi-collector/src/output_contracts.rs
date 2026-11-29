@@ -908,7 +908,7 @@ mod tests {
             &serde_json::to_vec(&stranger).unwrap(),
         )
         .unwrap();
-        let why = check(&store, "stranger").unwrap_err().to_string();
+        let why = check(&store, "stranger").err().unwrap().to_string();
         assert!(why.contains("not in the definitions log"), "{why}");
         assert!(
             rebuild(&store)
