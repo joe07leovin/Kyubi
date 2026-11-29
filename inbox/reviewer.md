@@ -969,3 +969,6 @@ Repaired native tests now ran. MQTT stopped loading its broker fixture; the draw
 
 ## START inspect individual second-database receipt
 ## COMPLETE held 4c0b6010 after the known main gateway broker startup failure; relayed sole failing test and panic to adapters. No merge. Audit qualification continues independently.
+
+## START review audit individual result 74bf4360
+## COMPLETE held superseded candidate; sent first failing gateway test and panic to audit. Running successor 1b04a1b9 passed the former fixture admission points but now reports source configuration refusal and a rendered machine count mismatch. No full receipt yet for successor; queue retained.
