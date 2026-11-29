@@ -78,7 +78,7 @@ describe('design-system gate', () => {
         cy.contains(expected).should('be.visible');
         cy.screenshot(`evidence-refusal.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
         cy.contains('a', en.confirmationEvidence.settings).click();
-        cy.contains(en.confirmationEvidence.configuration).should('be.visible');
+        cy.contains(en.confirmationEvidence.add).should('be.visible');
         cy.contains(expected).should('be.visible');
       });
     }

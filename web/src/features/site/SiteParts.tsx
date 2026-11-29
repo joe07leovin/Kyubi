@@ -148,7 +148,7 @@ export function OutputMap({ output, contract }: { readonly output: string; reado
   return (
     <section aria-labelledby="output-map">
       <h3 id="output-map" className="caption">{m.title}</h3>
-      {contract.paused === null ? null : <p className="field-problem" role="alert"><strong>{m.heldBecause}</strong>{en.r3.colon}{contract.paused}</p>}
+      {contract.paused === null ? null : <p className="field-problem" role="alert" aria-label={m.heldBecause}><strong>{m.heldBecause}</strong>{en.r3.colon}{contract.paused}</p>}
       <DetailList rows={[
         { label: m.fit, value: <StatusBadge tone={fitTone[fit.state]} label={m.fits[fit.state]} /> },
         ...(fit.state === 'loses' ? [{ label: m.fits.loses, value: m.loses(fit.parts) }] : []),

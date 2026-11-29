@@ -208,7 +208,10 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
   const fromMs = new Date(from).getTime();
   const { now } = useEngine();
   const invalidTime = fixing && (!Number.isFinite(fromMs) || fromMs > now());
-  const openPlace = (row: PatternRow | null) => { setEditing(row); setCells({}); setEvidence(''); setChanging(true); };
+  // More than one page at once is checked by the person before it goes (review 2026-11-29: Postel's law).
+  const [countChecked, setCountChecked] = useState(false);
+  const bulk = editing === null && totalPicked > settings.page_items;
+  const openPlace = (row: PatternRow | null) => { setEditing(row); setCells({}); setEvidence(''); setCountChecked(false); setChanging(true); };
   const sources = view.sources.join(', ');
   const setPosition = (at: number, change: Partial<NamePattern['positions'][number]>) => {
     onPattern({ ...pattern, positions: pattern.positions.map((p, i) => (i === at ? { ...p, ...change } : p)) });
@@ -287,7 +290,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
         confirmLabel={t.placeTags(editing ? 1 : totalPicked)}
         cancelLabel={t.cancel}
         busy={placing.busy}
-        disabled={invalidTime || (view.evidence.length > 0 && !evidence) || (editing !== null && !Object.values(cells).some((value) => value.trim()))}
+        disabled={invalidTime || (view.evidence.length > 0 && !evidence) || (editing !== null && !Object.values(cells).some((value) => value.trim())) || (bulk && !countChecked)}
         onCancel={() => { setChanging(false); }}
         onConfirm={() => {
           const filled: Record<string, string> = {};
@@ -297,6 +300,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
         }}
       >
         {placing.said?.kind === 'refused' ? <p role="alert"><MappingRefusal outcome={placing.said} /></p> : null}
+        {bulk ? <label className="check"><input type="checkbox" checked={countChecked} onChange={(e) => { setCountChecked(e.target.checked); }} />{t.countCheck(totalPicked)}</label> : null}
         {view.evidence.length > 0 ? <label>{t.checking}<Select value={evidence} onChange={(e) => { setEvidence(e.target.value); }}><option value="">{t.chooseCheck}</option>{view.evidence.filter((e) => !e.needs_shift).map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</Select></label> : null}
         {editing && view.levels.map((level) => (
           <TextField key={level.column} id={`place-${level.column}`} label={level.header} value={cells[level.column] ?? ''} onChange={(v) => { setCells({ ...cells, [level.column]: v }); }} />

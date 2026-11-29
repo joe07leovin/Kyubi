@@ -65,7 +65,7 @@ function AskSetupForm({ view }: { readonly view: AskSetupView }) {
   const flag = (id: AskProvider) => (view.provider === id ? en.setup.inUse : null);
   return (
     <form className="panel-body" onSubmit={save}>
-      <p className={view.ready ? 'help' : 'field-problem'} role="status">{view.ready ? t.ready : view.reason}</p>
+      <p className={view.ready || view.provider === 'off' ? 'help' : 'field-problem'} role="status">{view.ready ? t.ready : view.reason}</p>
       {view.provider === 'other' ? <p className="help">{en.list([t.other, t.otherNote])}</p> : null}
       <ChoiceCards
         label={t.provider}

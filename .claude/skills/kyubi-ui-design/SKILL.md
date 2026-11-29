@@ -41,6 +41,15 @@ other screen a small red dot on the Site rail item says a fault is open (owner 2
 whole view not being live (Kyubi not answering, every value stale) still bands every screen. No
 banner when nothing is wrong. A single old value shows its age in its own row, never a banner.
 
+Built this way (review 2026-11-29, Laws of UX): the fault banner is dismissible and shows again
+when the open faults change; the top-bar notice for a new fault is extra, folds into the bell
+after the engine's `notice_ms` setting, and never replaces the banner. Warnings (a source stale
+or not known) are listed on their own even when no fault is open. A held output (its map no
+longer fits its target) is a fault with its reason and the fix. Quiet when normal: a live view
+shows no green badge; colour appears only on a change. Fault causes and alerts wrap, never cut
+to one line; readings and ids may still truncate. A switched-off feature (Ask off by choice) is
+said plainly, not in the fault colour. A disabled action says why.
+
 No words say a feature is missing ("not available in this version" and the like): a missing
 feature is not drawn. If Kyubi holds the data but the front door does not return it, add the
 field to the engine API.

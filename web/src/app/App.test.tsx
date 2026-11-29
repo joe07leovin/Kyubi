@@ -107,7 +107,8 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: en.notifications.title }).getAttribute('aria-describedby')).toBe('notifications-summary');
     expect(screen.getByText(en.notifications.summary(1, 0))).toBeTruthy();
     expect(openNotifications().getByText(/press-2/u)).toBeTruthy();
-    expect(await screen.findAllByText(en.home.unsure(1))).toHaveLength(1);
+    // Home says how many tags wait and links to the one place they are named (Site › Tags).
+    expect(await screen.findAllByText(en.home.tagsWaiting(1))).toHaveLength(1);
     expectAccessible(container);
   });
 

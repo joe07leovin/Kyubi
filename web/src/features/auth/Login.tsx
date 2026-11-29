@@ -77,9 +77,11 @@ export function Login({ onLogin, onAuthenticated, fetcher, passwords = false }: 
           <TextField id="token" name="token" label={en.login.token} type="password" autoComplete="current-password" required />
           {state === 'refused' ? <p role="alert">{en.login.refused}</p> : null}
           <div className="acts">
-            <button type="submit" className="btn" disabled={state === 'checking' || !filled.has('token')}>
+            <button type="submit" className="btn" disabled={state === 'checking' || !filled.has('token')} aria-describedby={filled.has('token') ? undefined : 'token-needed'}>
               {state === 'checking' ? en.login.checking : en.login.submit}
             </button>
+            {/* A disabled action says why (review 2026-11-29). */}
+            {filled.has('token') ? null : <span id="token-needed" className="help">{en.login.needsToken}</span>}
           </div>
           {passwords ? <button type="button" className="linkish" onClick={() => { setWithPassword(true); }}>{en.password.usePassword}</button> : null}
         </div>

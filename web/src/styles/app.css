@@ -210,6 +210,11 @@ label {
   align-items: center;
   gap: var(--space-2);
 }
+/* Two answers that commit on a click stand apart (review 2026-11-29: Fitts's law). */
+.answer-acts { gap: var(--space-4); }
+/* The reading is the row's biggest value, its unit quiet beside it (big values, quiet labels). */
+.reading-big .figure { font-size: var(--size-review-value); }
+.reading-big small { color: var(--fg-2); }
 .field {
   display: flex;
   flex-direction: column;
@@ -1611,7 +1616,13 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .tags-pattern summary { white-space: normal; overflow-wrap: anywhere; }
 #view .tags-subject .linkish:disabled { background: transparent; border-color: transparent; }
 .tag-confidence { white-space: nowrap; }
-.tag-confidence meter { width: 3em; }
+.tag-confidence meter { width: 3em; appearance: none; background: var(--edge-1); }
+/* A guess's confidence is a quiet figure, never the confirmed-healthy green (review 2026-11-29). */
+.tag-confidence meter::-webkit-meter-bar { background: var(--edge-1); }
+.tag-confidence meter::-webkit-meter-optimum-value,
+.tag-confidence meter::-webkit-meter-suboptimum-value,
+.tag-confidence meter::-webkit-meter-even-less-good-value { background: var(--fg-2); }
+.tag-confidence meter::-moz-meter-bar { background: var(--fg-2); }
 .tags-pattern .positions { margin-block: var(--space-3); }
 .tags-placement tr > th[scope="rowgroup"] { padding-block-start: var(--space-4); }
 .tags-history { border-block-start: var(--rule) solid var(--edge-2); }

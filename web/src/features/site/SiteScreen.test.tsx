@@ -33,20 +33,24 @@ describe('Site', () => {
     expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     // Machines below.
     expect(await screen.findByText('Press 1')).toBeTruthy();
-    // Overview has one filled action, under the In boxes.
+    // Something is down: the fault banner's fix is the screen's one filled action, never Add a source.
     const add = within(inbound).getByRole('link', { name: t.addSource });
     expect(add.getAttribute('href')).toBe('#/setup?step=sources');
-    expect(container.querySelectorAll('.btn')).toHaveLength(1);
-    expect(container.querySelector('.btn')).toBe(add);
+    expect(add.hasAttribute('data-primary')).toBe(false);
+    const primaries = container.querySelectorAll('[data-primary]');
+    expect(primaries).toHaveLength(1);
+    expect(screen.getByRole('alert', { name: en.r2.faultTitle }).contains(primaries[0] ?? null)).toBe(true);
     expectAccessible(container);
   });
 
-  it('shows the selected box at the right, the first source until another is picked', async () => {
+  it('shows the selected box at the right, the worst one until another is picked', async () => {
     const { node } = engineFor({ 'look:sources': ok(site), 'look:machines': ok(machines) }, <SiteScreen />);
     render(node);
+    // press-2 is down and press-1 flowing: the failing source is shown first, never the first in the list.
     const first = await screen.findByRole('complementary', { name: t.selected(t.in) });
-    expect(within(first).getByText('press-1')).toBeTruthy();
-    expect(within(first).getByRole('link', { name: t.open('press-1') }).getAttribute('href')).toBe('#/site?tab=in&selected=source%3Apress-1');
+    expect(within(first).getByText('press-2')).toBeTruthy();
+    expect(within(first).queryByText('press-1')).toBeNull();
+    expect(within(first).getByRole('link', { name: t.open('press-2') }).getAttribute('href')).toBe('#/site?tab=in&selected=source%3Apress-2');
     fireEvent.click(screen.getByRole('button', { name: /plant-history/ }));
     const output = await screen.findByRole('complementary', { name: t.selected(t.out) });
     expect(within(output).getByText('connection refused')).toBeTruthy();
@@ -62,6 +66,22 @@ describe('Site', () => {
     expect(within(arrows).getByText(t.link('press-1', t.kyubi, t.states.stale))).toBeTruthy();
     // Nothing is down: adding a source is the screen's one action.
     expect(container.querySelectorAll('[data-primary]')).toHaveLength(1);
+  });
+  it('shows a held output as a fault, with its reason and the fix, on the banner and its detail', async () => {
+    window.location.hash = '#/site?tab=out&selected=output%3Atest-db';
+    const healthy = { ...sources, sources: sources.sources.map((source) => ({ ...source, state: 'up' as const, cause: null })) };
+    const db: DestinationView = { id: 'test-db', profile: { ...profile, protocol: 'SQL' }, state: 'up', cause: null, at_ms: AT, backlog: 12 };
+    const reason = 'contract broken: `reading.quality` was text, is now integer';
+    const held = { outputs: [{ output: 'test-db', contract: null, fit: { state: 'unknown' }, proposal: null, paused: reason, parts: [], fields: [], objects: [], schema: null, template: null }] };
+    const { node } = engineFor({ 'look:sources': ok({ ...healthy, overview: { ...healthy.overview, outputs: [db] } }), 'look:output_contracts': ok(held) }, <SiteScreen />);
+    const { container } = render(node);
+    // The banner names it with the reason (it is not merely "late"), and its detail says held and how to fix it.
+    const banner = await screen.findByRole('alert', { name: en.r2.faultTitle });
+    expect(banner.textContent).toContain('test-db');
+    expect(banner.textContent).toContain(reason);
+    expect(await screen.findByText(en.source.map.held)).toBeTruthy();
+    expect(screen.getByRole('link', { name: en.source.map.fix }).getAttribute('href')).toBe('#/setup?step=outputs&change=test-db');
+    expectAccessible(container);
   });
 });
 
@@ -146,7 +166,8 @@ describe('Site tabs', () => {
     const kept = { records: 20, kinds: [], head: null, check: { state: 'broken', at: 12, reason: 'previous hash mismatch' } };
     const { node } = engineFor({ 'look:sources': ok(site), 'look:kept': ok(kept) }, <SiteScreen />);
     render(node);
-    expect((await screen.findByRole('alert')).textContent).toBe(k.broken(12, 'previous hash mismatch'));
+    // Data at risk is said first on the tab; the fault banner is a separate alert.
+    await waitFor(() => { expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain(k.broken(12, 'previous hash mismatch')); });
     expect(screen.getByText(k.brokenShort(12))).toBeTruthy();
   });
 

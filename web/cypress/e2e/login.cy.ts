@@ -15,7 +15,7 @@ describe('log in', () => {
     cy.visit('/#/');
     cy.contains('label', 'Front door token').click();
     cy.focused().type('not-the-token');
-    cy.contains('button', 'Log in').click();
+    cy.contains('button', 'Sign in').click();
     cy.contains('That token was not accepted').should('be.visible');
     cy.get('nav[aria-label="Main"]').should('not.exist');
   });
@@ -26,12 +26,12 @@ describe('log in', () => {
       cy.contains('label', 'Front door token').click();
       cy.focused().type(value, { log: false });
     });
-    cy.contains('button', 'Log in').click();
+    cy.contains('button', 'Sign in').click();
     cy.get('nav[aria-label="Main"]').should('be.visible');
     cy.location('hash').should('eq', '#/');
     cy.visit('/#/settings');
     cy.contains('button', 'Log out').click();
-    cy.contains('h1', 'Log in to Kyubi').should('be.visible');
+    cy.contains('h1', 'Sign in to Kyubi').should('be.visible');
   });
   it('logs in with a token the browser filled in (no typing, no input event)', () => {
     cy.visit('/#/');
@@ -46,7 +46,7 @@ describe('log in', () => {
         });
       });
     });
-    cy.contains('button', 'Log in').should('not.be.disabled').click();
+    cy.contains('button', 'Sign in').should('not.be.disabled').click();
     cy.get('nav[aria-label="Main"]').should('be.visible');
   });
 });

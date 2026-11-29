@@ -106,7 +106,7 @@ describe.each(cases)('$panel', (c) => {
   });
   it('full: shows the data, accessibly', async () => {
     const { panel, container } = await show(c, ok(c.full));
-    expect(await within(panel()).findByText(c.fullText)).toBeTruthy();
+    expect((await within(panel()).findAllByText(c.fullText)).length).toBeGreaterThan(0);
     expectAccessible(container);
   });
   it.runIf(c.old !== null)('old: shows the age and marks it old, never as live', async () => {

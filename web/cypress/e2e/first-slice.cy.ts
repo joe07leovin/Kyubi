@@ -9,7 +9,7 @@ function logIn(path = '/') {
     }
     cy.findLabel('Front door token').type(value, { log: false });
   });
-  cy.contains('button', 'Log in').click();
+  cy.contains('button', 'Sign in').click();
   cy.get('nav[aria-label="Main"]').should('be.visible');
 }
 
@@ -38,7 +38,7 @@ describe('first slice on the Mitsubishi memory simulator', () => {
     });
     cy.visit('/');
     cy.findLabel('Front door token').type('not-the-token');
-    cy.contains('button', 'Log in').click();
+    cy.contains('button', 'Sign in').click();
     cy.contains('That token was not accepted').should('be.visible');
   });
 

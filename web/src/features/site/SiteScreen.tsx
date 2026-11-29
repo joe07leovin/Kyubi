@@ -94,7 +94,7 @@ function Overview({ view, at, bannered }: { readonly view: SourcesView; readonly
     />
     <div className="site-lower">
       <Machines />
-      <Selected view={view} id={chosen} at={at} primary={!bannered && failing && chosen === worst?.id} />
+      <Selected view={view} id={chosen} at={at} primary={!bannered && failing && chosen === worst.id} />
     </div>
   </div>;
 }

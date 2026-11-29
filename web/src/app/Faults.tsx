@@ -17,6 +17,8 @@ export function useAttention() {
   const readingPages = usePages('readings'), measurePages = usePages('measures');
   const [readings] = useReadings(shownSource, readingPages, route === '#/site' && tab === 'in' && shownSource !== '');
   const [measures] = usePoll((client, signal) => client.measures(node, { after: measurePages.after, limit: settings.page_items }, signal), JSON.stringify(['measures', node, measurePages.after, settings.page_items]), route === '#/model' && tab === 'plant' && node !== '');
+  // A held output (its map no longer fits its target) is a fault: nothing reaches it (blocker 4).
+  const [contracts] = usePoll((client, signal) => client.outputContracts(signal), 'output-contracts');
   let state: NotificationState = { kind: 'clear' };
   const now = site.kind === 'ready' ? site.at : reach.lastAnswer ?? 0;
   if (site.kind === 'ready') {
@@ -27,6 +29,11 @@ export function useAttention() {
     const faults: Fault[] = view.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state], since: source.down_since_ms, affectedOutputs: running, reaches: `${en.r2.routing} ${en.list(running)}`, action: { label: en.r2.openSource, href: `#/site?tab=in&selected=${encodeURIComponent(`source:${source.source}`)}` } }));
     for (const output of view.overview.outputs) {
       if (outputNodeState(output, now, settings.stale_after_ms) === 'stopped') { faults.push({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r2.stopped, since: null, reaches: view.overview.collector, action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${output.id}`)}` } }); }
+    }
+    for (const held of contracts.kind === 'ready' ? contracts.data.outputs.filter((c) => c.paused !== null) : []) {
+      if (!faults.some((fault) => fault.id === `output:${held.output}`)) {
+        faults.push({ id: `output:${held.output}`, name: held.output, reason: `${en.source.map.heldBecause}${en.r3.colon}${held.paused ?? ''}`, since: null, reaches: view.overview.collector, action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${held.output}`)}` } });
+      }
     }
     const warnings = [
       ...view.sources.filter((source) => source.state === 'stale' || source.state === 'unknown').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state] })),
