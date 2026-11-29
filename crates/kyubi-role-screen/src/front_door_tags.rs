@@ -64,7 +64,10 @@ impl Ports {
                     .get(&(row.device.clone(), row.address.clone()))
                     .cloned()
                     .unwrap_or((None, None));
-                let guessed: Vec<(String, String)> = row
+                let language = evidence
+                    .words
+                    .get(&(row.device.clone(), row.address.clone()));
+                let mut guessed: Vec<(String, String)> = row
                     .guessed
                     .split(';')
                     .filter_map(|pair| {
@@ -73,6 +76,15 @@ impl Ports {
                     })
                     .filter(|(_, v)| !v.is_empty())
                     .collect();
+                if let Some(language) = language {
+                    for (column, value) in &language.cells {
+                        if row.cell(column).trim().is_empty()
+                            && !guessed.iter().any(|(existing, _)| existing == column)
+                        {
+                            guessed.push((column.clone(), value.clone()));
+                        }
+                    }
+                }
                 let guess: Vec<String> = guessed.iter().map(|(_, v)| v.clone()).collect();
                 kyubi_front_door::tag_pattern::Item {
                     tag: api::TagRef {
@@ -105,12 +117,9 @@ impl Ports {
                         std::iter::once(row.reason.as_str())
                             .filter(|s| !s.is_empty())
                             .chain(
-                                evidence
-                                    .words
-                                    .get(&(row.device.clone(), row.address.clone()))
+                                language
                                     .into_iter()
-                                    .flatten()
-                                    .map(String::as_str),
+                                    .flat_map(|l| l.reasons.iter().map(String::as_str)),
                             )
                             .collect::<Vec<_>>()
                             .join("; ")
@@ -270,7 +279,8 @@ impl Ports {
                     return Err(api::Reason::ValueNotPlain.into());
                 }
                 // A tag its source's signed contract does not read waits: never placed here.
-                let waits = self.source_name_evidence(p).waits;
+                let source = self.source_name_evidence(p);
+                let waits = &source.waits;
                 let held =
                     |r: &RawMappingRow| waits.contains_key(&(r.device.clone(), r.address.clone()));
                 let chosen: Vec<usize> = if tags.is_empty() {
@@ -331,6 +341,29 @@ impl Ports {
                     }
                     for (column, value) in &at {
                         rows[i].set_cell(column, value.clone());
+                    }
+                    if cells.is_empty()
+                        && let Some(language) = source
+                            .words
+                            .get(&(rows[i].device.clone(), rows[i].address.clone()))
+                    {
+                        for (column, value) in &language.cells {
+                            if rows[i].cell(column).trim().is_empty()
+                                && !answer.cells.contains_key(column)
+                                && !p.rows[i]
+                                    .guessed
+                                    .split(';')
+                                    .filter_map(|pair| pair.split_once('='))
+                                    .any(|(c, v)| {
+                                        c.trim() == column
+                                            && !v.trim().is_empty()
+                                            && v.trim() != value
+                                    })
+                            {
+                                rows[i].set_cell(column, value.clone());
+                                rows[i].record_guess(column);
+                            }
+                        }
                     }
                     // Placing by a pattern the person confirmed: that is the evidence when
                     // they name no other.

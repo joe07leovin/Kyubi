@@ -17,7 +17,57 @@ struct One {
 #[derive(Default)]
 pub(super) struct SourceNameEvidence {
     pub(super) waits: BTreeMap<(String, String), String>,
-    pub(super) words: BTreeMap<(String, String), Vec<String>>,
+    pub(super) words: BTreeMap<(String, String), LanguageGuess>,
+}
+
+#[derive(Default)]
+pub(super) struct LanguageGuess {
+    pub(super) reasons: Vec<String>,
+    pub(super) cells: BTreeMap<String, String>,
+}
+
+impl LanguageGuess {
+    fn from_parts(
+        dictionary: &kyubi_context::dictionary_pack::Dictionary,
+        languages: &[String],
+        parts: impl IntoIterator<Item = String>,
+        columns: &kyubi_collector::behaviour::Columns,
+    ) -> Self {
+        use kyubi_context::dictionary_pack::ConceptGroup;
+        let mut result = Self::default();
+        let mut candidates = BTreeMap::<&str, Option<&str>>::new();
+        for word in parts {
+            let Some((tag, ids)) = dictionary.source_word(languages, &word) else {
+                continue;
+            };
+            for id in ids {
+                let Some((group, alias)) = dictionary.concept_ids.name(*id) else {
+                    continue;
+                };
+                let column = match group {
+                    ConceptGroup::EquipmentClass => &columns.class,
+                    ConceptGroup::SignalProperty => &columns.property,
+                    _ => continue,
+                };
+                if !column.is_empty() {
+                    let choice = (ids.len() == 1).then_some(alias);
+                    let current = candidates.entry(column).or_insert(choice);
+                    if *current != choice {
+                        *current = None;
+                    }
+                    result
+                        .reasons
+                        .push(format!("matched {word:?} ({tag}) -> {alias}"));
+                }
+            }
+        }
+        for (column, alias) in candidates {
+            if let Some(alias) = alias {
+                result.cells.insert(column.to_owned(), alias.to_owned());
+            }
+        }
+        result
+    }
 }
 
 impl Ports {
@@ -404,52 +454,103 @@ impl Ports {
             return SourceNameEvidence::default();
         };
         let folder = kyubi_collector::source_contracts::folder(&self.config);
-        let mut signed: BTreeMap<&str, Option<Signed>> = BTreeMap::new();
-        let mut out = SourceNameEvidence::default();
-        for row in &p.rows {
-            let record = signed.entry(row.device.as_str()).or_insert_with(|| {
-                kyubi_collector::source_contracts::signed(&folder, &row.device, &settings)
+        let devices: std::collections::BTreeSet<_> =
+            p.rows.iter().map(|row| row.device.as_str()).collect();
+        let signed: Vec<_> = devices
+            .into_iter()
+            .filter_map(|device| {
+                let record = kyubi_collector::source_contracts::signed(&folder, device, &settings)
                     .inspect_err(|e| tracing::warn!("{e:#}"))
                     .ok()
-                    .flatten()
-            });
-            let Some(record) = record else {
-                continue;
-            };
-            if let Ok(inbound) = kyubi_output_mapping::Inbound::new(
-                &record.contract,
-                &record.schema,
-                &central,
-                &settings,
-            ) {
+                    .flatten()?;
+                Some((device, record))
+            })
+            .collect();
+        let readers: BTreeMap<_, _> = signed
+            .iter()
+            .filter_map(|(device, record)| {
+                let reader = kyubi_output_mapping::Inbound::new(
+                    &record.contract,
+                    &record.schema,
+                    &central,
+                    &settings,
+                )
+                .ok()?;
+                Some((*device, (reader, &record.contract.languages)))
+            })
+            .collect();
+        let mut out = SourceNameEvidence::default();
+        for row in &p.rows {
+            if let Some((inbound, languages)) = readers.get(row.device.as_str()) {
                 let name = row.source_name();
                 if let kyubi_output_mapping::Placed::Waits(why) = inbound.place(name) {
                     out.waits
                         .insert((row.device.clone(), row.address.clone()), why);
                 }
-                if record.contract.languages.is_empty() || !is_unsure(row) {
+                if languages.is_empty() || !is_unsure(row) {
                     continue;
                 }
                 if let Some(dictionary) = &p.dictionary {
-                    let mut reasons = Vec::new();
-                    for (word, field) in inbound.segments(name) {
-                        if field.is_some()
-                            && let Some((tag, ids)) =
-                                dictionary.source_word(&record.contract.languages, &word)
-                            && ids.len() == 1
-                            && let Some((_, alias)) =
-                                ids.first().and_then(|id| dictionary.concept_ids.name(*id))
-                        {
-                            reasons.push(format!("matched {word:?} ({tag}) -> {alias}"));
-                        }
-                    }
-                    if !reasons.is_empty() {
+                    let parts = inbound
+                        .segments(name)
+                        .into_iter()
+                        .filter_map(|(word, field)| field.map(|_| word));
+                    let guess = LanguageGuess::from_parts(dictionary, languages, parts, &p.naming);
+                    if !guess.reasons.is_empty() {
                         out.words
-                            .insert((row.device.clone(), row.address.clone()), reasons);
+                            .insert((row.device.clone(), row.address.clone()), guess);
                     }
                 }
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::*;
+    use kyubi_context::dictionary_pack::ConceptGroup;
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn accepted_german_parts_propose_schema_cells_and_ambiguous_words_stay_unplaced() {
+        let mut dictionary = kyubi_collector::ontology::test_dictionary();
+        let pump = dictionary
+            .concept_ids
+            .id(ConceptGroup::EquipmentClass, "centrifugal-pump")
+            .unwrap();
+        let measure = dictionary
+            .concept_ids
+            .after(None)
+            .find(|(_, group, _)| *group == ConceptGroup::SignalProperty)
+            .map(|(id, _, alias)| (id, alias.to_owned()))
+            .unwrap();
+        let columns = kyubi_collector::behaviour::Columns {
+            object: "owner".into(),
+            class: "kind".into(),
+            property: "quantity".into(),
+        };
+        let languages = vec!["de".into()];
+        let word = dictionary.wording("de", pump).unwrap().label.clone();
+        dictionary.set_accepted_words(
+            "de",
+            [
+                (pump, word.clone(), vec!["geteilt".into()]),
+                (measure.0, "Messwert".into(), vec!["geteilt".into()]),
+            ],
+        );
+        let guess = LanguageGuess::from_parts(
+            &dictionary,
+            &languages,
+            [word.to_uppercase(), "Messwert".to_owned()],
+            &columns,
+        );
+        assert_eq!(guess.cells.get("kind").unwrap(), "centrifugal-pump");
+        assert_eq!(guess.cells.get("quantity").unwrap(), &measure.1);
+        assert!(guess.reasons.iter().all(|r| r.contains("(de)")));
+        let ambiguous =
+            LanguageGuess::from_parts(&dictionary, &languages, ["geteilt".to_owned()], &columns);
+        assert!(ambiguous.cells.is_empty());
+        assert_eq!(ambiguous.reasons.len(), 2);
     }
 }
