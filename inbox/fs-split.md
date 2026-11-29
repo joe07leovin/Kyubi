@@ -689,3 +689,6 @@ Local checkpoint 0c2f8eb2 exposes language_sample on the source contract read. I
 
 ## STATUS row 9 — outputs using each language
 At local checkpoint 74229b4a the LanguagePacks read lists installed outputs by their signed language selection. Clearing an output selection removes it from the summary. The simulated plant uses the same grouping. Windows all-target Clippy passed. Renderer and SQL label consumption remain open before the mini handoff.
+
+## STATUS row 9 — signed wording for output readers
+Local e25a268b exposes the same signed site vocabulary used in source naming to output readers. The existing decision paths, revision calculation and write lease are preserved. A regression covering a signed synonym for input and a signed label for output compiles on Windows; execution waits for the mini. The generator and SQL output still need to call the shared lookup. When the registration candidate lands, carry its catalog additions into the shared decision store.
