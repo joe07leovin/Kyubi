@@ -80,8 +80,7 @@ pub struct ScreenAnswerSealed {
 /// A name a record carries is never empty and never spans lines (the log's frame bounds its
 /// size; the answer's size is bounded by the settings when it is made, see [`make`]).
 fn name_ok(what: &str, value: &str) -> Result<(), String> {
-    if value.is_empty() || value.contains(['
-', '']) {
+    if value.is_empty() || value.contains(['\n', '\r']) {
         return Err(format!("{what} is empty or spans lines"));
     }
     Ok(())
