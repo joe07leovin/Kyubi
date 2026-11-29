@@ -303,7 +303,6 @@ fn mqtt_json_publishes_the_payload_its_edge_schema_describes() {
 }
 
 #[path = "../../kyubi-context/tests/support/schema.rs"]
-#[allow(dead_code)]
 mod schema_fixture;
 
 #[test]

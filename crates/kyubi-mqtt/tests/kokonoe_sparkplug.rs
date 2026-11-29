@@ -243,7 +243,13 @@ async fn payloads_are_pinned() {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        let want = std::fs::read_to_string(fixtures().join(format!("{name}.hex"))).unwrap();
+        let pinned = fixtures().join(format!("{name}.hex"));
+        // Re-pin on purpose only (a deliberate wire change), then review the diff.
+        if std::env::var_os("KYUBI_WRITE_PINS").is_some() {
+            std::fs::write(&pinned, format!("{topic} {hex}
+")).unwrap();
+        }
+        let want = std::fs::read_to_string(&pinned).unwrap();
         let (want_topic, want_hex) = want.trim().split_once(' ').unwrap();
         assert_eq!(
             (topic.as_str(), hex.as_str()),
