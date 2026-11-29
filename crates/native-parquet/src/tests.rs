@@ -336,6 +336,22 @@ async fn a_folder_archive_describes_as_unchecked_and_a_missing_or_read_only_fold
             DescribedField::self_made("quality"),
         ]
     );
+    kyubi_sink_process::conformance::describe_claims_only_what_is_written(
+        &manifest(
+            "native-parquet".into(),
+            "0000000000000000000000000000000000000000000000000000000000000000".into(),
+            1,
+        )
+        .unwrap(),
+        &mut native,
+        MappedLine {
+            part: "value".into(),
+            field: "pressure".into(),
+            layout_column: false,
+        },
+        Vec::new(),
+    )
+    .await;
     // The archive folder itself made read-only (a permission a probe write sees; on Windows a
     // folder's read-only mark does not stop writes, so this part is the Unix case).
     #[cfg(unix)]

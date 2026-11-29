@@ -221,6 +221,23 @@ async fn describe_reads_the_receivers_schema_keeps_it_by_etag_and_refuses_one_to
     let again = native.describe(vec!["readable".into()]).await.unwrap();
     assert_eq!(again, got, "answered from the kept schema");
     assert_eq!(reads.load(Ordering::SeqCst), 2);
+    kyubi_sink_process::conformance::describe_claims_only_what_is_written(
+        &manifest(
+            "native-webhook".into(),
+            "0000000000000000000000000000000000000000000000000000000000000000".into(),
+            1,
+        )
+        .unwrap(),
+        &mut native,
+        line("value", "readable.value"),
+        vec!["readable".into()],
+    )
+    .await;
+    native.lines(vec![
+        line("value", "readable.value"),
+        line("signal", "readable.point"),
+        line("unit", "readable.unit"),
+    ]);
     native.schema_cache = None;
     huge.store(true, Ordering::SeqCst);
     let said = native.describe(vec!["readable".into()]).await.unwrap_err();

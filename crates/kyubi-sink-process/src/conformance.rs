@@ -2530,3 +2530,65 @@ mod clock_tests {
         );
     }
 }
+
+/// "Describe yourself" held to what the package really does (hole 49), run by every output
+/// package's tests against its own (opened) backend: the manifest declares describe; the line
+/// it really writes (`written`) is answered; a line naming a field it never writes is not
+/// answered by a package that does not take the contract's lines (no `mapped` capability), so
+/// a blanket "everything is mine" answer fails here; nothing is answered that was not asked,
+/// and no field twice.
+///
+/// # Panics
+/// When the package claims more, or other, than it writes.
+pub async fn describe_claims_only_what_is_written(
+    manifest: &kyubi_adapter_contract::adapter::AdapterManifest,
+    backend: &mut dyn Backend,
+    written: kyubi_adapter_contract::adapter_sink::MappedLine,
+    only: Vec<String>,
+) {
+    use kyubi_adapter_contract::adapter_sink::{Capability, MappedLine};
+    let capabilities = &manifest
+        .sink
+        .as_ref()
+        .expect("an output package declares a sink")
+        .capabilities;
+    assert!(
+        capabilities.contains(&Capability::Describe),
+        "an output package with a contract answers describe"
+    );
+    let takes_lines = capabilities.contains(&Capability::Mapped);
+    let never = MappedLine {
+        part: written.part.clone(),
+        field: match written.field.split_once('.') {
+            Some((container, _)) => format!("{container}.kyubi_never_written"),
+            None => "kyubi_never_written".into(),
+        },
+        layout_column: false,
+    };
+    backend.lines(vec![written.clone(), never.clone()]);
+    let got = backend
+        .describe(only)
+        .await
+        .expect("an open package answers describe");
+    let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
+    assert!(
+        names.contains(&written.field.as_str()),
+        "the line it writes is answered: {names:?}"
+    );
+    if !takes_lines {
+        assert!(
+            !names.contains(&never.field.as_str()),
+            "a package that does not take the contract's lines claims a field it never writes: {names:?}"
+        );
+    }
+    assert!(
+        names
+            .iter()
+            .all(|n| *n == written.field || *n == never.field),
+        "only asked lines are answered: {names:?}"
+    );
+    let mut unique = names.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), names.len(), "no field twice: {names:?}");
+}

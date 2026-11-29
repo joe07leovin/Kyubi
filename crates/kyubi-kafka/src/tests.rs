@@ -419,6 +419,23 @@ async fn describe_checks_the_topic_and_answers_its_fields_as_unchecked() {
         got.iter()
             .all(|f| f.source == kyubi_adapter_contract::adapter_sink::DescribedSource::SelfMade)
     );
+    let (part, field) = carried[0].clone();
+    kyubi_sink_process::conformance::describe_claims_only_what_is_written(
+        &manifest(
+            "kyubi-kafka".into(),
+            "0000000000000000000000000000000000000000000000000000000000000000".into(),
+            1,
+        )
+        .unwrap(),
+        &mut backend,
+        MappedLine {
+            part,
+            field,
+            layout_column: false,
+        },
+        vec!["readable".into()],
+    )
+    .await;
     // Not asked about the container: nothing to answer.
     assert!(backend.describe(Vec::new()).await.unwrap().is_empty());
     cluster

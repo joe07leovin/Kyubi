@@ -3428,6 +3428,7 @@ fn every_output_with_a_contract_describes_its_target() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut outputs = 0;
     let mut silent = Vec::new();
+    let mut unproven = Vec::new();
     for entry in std::fs::read_dir(root.join("connectors")).unwrap() {
         let folder = entry.unwrap().path();
         let Ok(card) = std::fs::read_to_string(folder.join("card.toml")) else {
@@ -3478,11 +3479,39 @@ fn every_output_with_a_contract_describes_its_target() {
                     folder.file_name().unwrap().to_string_lossy()
                 ));
             }
+            // Declaring is not doing: a package whose own code answers describe runs the
+            // shared behaviour check in its tests (conformance::describe_claims_only_what_is_
+            // written: the written line answered, a never-written one not claimed by a package
+            // that does not take the contract's lines). A shared-SQL-runner package answers
+            // from its database catalog, proven against a real server by its walks.
+            if own {
+                let mut tests = Vec::new();
+                for dir in ["src", "tests"] {
+                    let path = root.join("crates").join(crate_name).join(dir);
+                    if path.is_dir() {
+                        rust_files(&path, &mut tests);
+                    }
+                }
+                let checked = tests.iter().any(|f| {
+                    std::fs::read_to_string(f)
+                        .is_ok_and(|t| t.contains("describe_claims_only_what_is_written("))
+                });
+                if !checked {
+                    unproven.push(format!(
+                        "{} (crate {crate_name})",
+                        folder.file_name().unwrap().to_string_lossy()
+                    ));
+                }
+            }
         }
     }
     assert!(outputs > 0, "the output cards are read");
     assert!(
         silent.is_empty(),
         "outputs with a contract that do not describe their target: {silent:#?}"
+    );
+    assert!(
+        unproven.is_empty(),
+        "outputs whose describe no test holds to what they write: {unproven:#?}"
     );
 }

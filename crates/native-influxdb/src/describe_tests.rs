@@ -256,6 +256,22 @@ async fn describe_asks_the_bucket_and_a_removed_bucket_is_said() {
         got.contains(&DescribedField::target("field.value", "long")),
         "{got:?}"
     );
+    kyubi_sink_process::conformance::describe_claims_only_what_is_written(
+        &manifest(
+            "native-influxdb".into(),
+            "0000000000000000000000000000000000000000000000000000000000000000".into(),
+            1,
+        )
+        .unwrap(),
+        &mut native,
+        MappedLine {
+            part: "value".into(),
+            field: "field.value".into(),
+            layout_column: false,
+        },
+        vec!["tag".into(), "field".into()],
+    )
+    .await;
     bucket_there.store(false, std::sync::atomic::Ordering::SeqCst);
     let gone = native.describe(vec!["tag".into()]).await.unwrap_err();
     assert!(
