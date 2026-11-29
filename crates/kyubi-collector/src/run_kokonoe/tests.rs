@@ -389,7 +389,8 @@ async fn one_output_that_cannot_start_is_held_with_why_and_the_others_deliver() 
     let held: BTreeMap<String, String> = prepared.held().iter().cloned().collect();
     assert_eq!(
         held.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["contract", "credential", "profile"]
+        ["contract", "credential", "profile"],
+        "{held:#?}"
     );
     assert!(
         held["contract"].contains("contract of contract cannot be checked"),
