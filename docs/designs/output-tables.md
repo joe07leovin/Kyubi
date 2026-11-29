@@ -52,3 +52,23 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
   beyond reading `kyubi-kafka/src/lib.rs` `records`).
 - Non-SQL outputs have no agreement test yet (InfluxDB, webhook, Kafka, MQTT, Sparkplug,
   Parquet): their edge data was corrected by reading each writer.
+
+## Held outputs (hole 41)
+
+One output that cannot be prepared never stops the host. Its package may not resolve, its
+settings may be refused, its credential may be missing, its output schema may not name its
+signals, or its contract may not resolve. Any of these holds only that output. Reading and
+every other output start.
+
+- **A contract resolves only on its own version.** A contract signed on an edge schema version
+  that this version of Kyubi does not have is never checked against another version. Its
+  output is held: "signed on `<id>@<v>`; this version has `<id>@<w>`: re-sign". The same
+  rule applies when a running output's contract is revised.
+- **Shown everywhere.** A held output shows its state `held` and its reason in the status
+  snapshot, the site overview's outputs and the Outputs screen, even if it has never connected.
+- **Recovers on its own, with no restart.** A held output checks again after the site's
+  `wait_max_ms` (`destination-host.toml`). Checking again is not a restart and does not use the
+  restart budget. Once the cause is fixed (signed again, credential stored, settings
+  corrected), it starts on its next check and delivers from its bookmark.
+- **Out of scope here:** retired edge-schema versions, proposals to move a contract onto a
+  newer version, and sealing contracts in the definitions log. Each is designed separately.
