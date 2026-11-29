@@ -37,17 +37,24 @@ fn references_are_followed_inside_the_document_only_and_never_without_end() {
             "Reading": {"$ref": "#/components/schemas/Body"},
             "Body": {"properties": {
                 "value": {"type": "number"},
-                "point": {"type": "string"},
-                "context": {"$ref": "#/components/schemas/Context"}
+                "readable": {"$ref": "#/components/schemas/Readable"},
+                "context": {"type": "object"}
             }},
+            "Readable": {"properties": {"point": {"type": "string"}, "quality": {"type": "integer"}}},
             "Loop": {"$ref": "#/components/schemas/Loop"},
             "Remote": {"$ref": "https://elsewhere.example/s.json#/x"}
         }}
     });
     let got = body_properties(&document, "/components/schemas/Reading", 4).unwrap();
     assert_eq!(got["value"], "number");
-    assert_eq!(got["point"], "string");
+    // Nested properties by their full path, through a reference.
+    assert_eq!(got["readable"], "object");
+    assert_eq!(got["readable.point"], "string");
+    assert_eq!(got["readable.quality"], "integer");
     assert_eq!(got["context"], "object");
+    // Nesting is read only as deep as allowed.
+    let flat = body_properties(&document, "/components/schemas/Body", 0).unwrap();
+    assert!(flat.contains_key("readable") && !flat.contains_key("readable.point"));
     let looped = body_properties(&document, "/components/schemas/Loop", 4).unwrap_err();
     assert!(looped.to_string().contains("too deeply"), "{looped}");
     let remote = body_properties(&document, "/components/schemas/Remote", 4).unwrap_err();
@@ -105,7 +112,9 @@ async fn describe_reads_the_receivers_schema_keeps_it_by_etag_and_refuses_one_to
                     "HTTP/1.1 304 Not Modified\r\netag: \"v1\"\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_owned()
                 } else {
                     let body = serde_json::json!({"components": {"schemas": {"Reading": {
-                        "properties": {"value": {"type": "number"}, "point": {"type": "string"}}
+                        "properties": {"readable": {"properties": {
+                            "value": {"type": "number"}, "point": {"type": "string"}
+                        }}}
                     }}}})
                     .to_string();
                     format!(
@@ -151,24 +160,24 @@ async fn describe_reads_the_receivers_schema_keeps_it_by_etag_and_refuses_one_to
         layout_column: false,
     };
     native.lines(vec![
-        line("value", "value"),
-        line("signal", "point"),
-        line("unit", "unit"),
+        line("value", "readable.value"),
+        line("signal", "readable.point"),
+        line("unit", "readable.unit"),
     ]);
-    let got = native.describe(Vec::new()).await.unwrap();
+    let got = native.describe(vec!["readable".into()]).await.unwrap();
     assert_eq!(
         got,
         [
-            DescribedField::target("value", "number"),
-            DescribedField::target("point", "string"),
+            DescribedField::target("readable.value", "number"),
+            DescribedField::target("readable.point", "string"),
         ],
         "unit is not in the receiver's schema: not answered, so the check says it is gone"
     );
-    let again = native.describe(Vec::new()).await.unwrap();
+    let again = native.describe(vec!["readable".into()]).await.unwrap();
     assert_eq!(again, got, "answered from the kept schema");
     assert_eq!(reads.load(Ordering::SeqCst), 2);
     native.schema_cache = None;
     huge.store(true, Ordering::SeqCst);
-    let said = native.describe(Vec::new()).await.unwrap_err();
+    let said = native.describe(vec!["readable".into()]).await.unwrap_err();
     assert!(said.to_string().contains("larger than"), "{said}");
 }

@@ -85,17 +85,13 @@ fn schema_address(
     Ok(Some((document, pointer.to_owned())))
 }
 
-/// The body's properties and their JSON types, read from an OpenAPI document at `pointer`:
-/// `$ref`s inside the document are followed at most `depth` steps; one to another document is
-/// refused. A property without a plain type is reported by what it is (`object`, `array`).
-fn body_properties(
-    document: &serde_json::Value,
-    pointer: &str,
+/// `schema` with its `$ref`s followed inside `document`, at most `depth` steps; a `$ref` to
+/// another document is refused, never fetched.
+fn resolved<'a>(
+    document: &'a serde_json::Value,
+    mut schema: &'a serde_json::Value,
     depth: usize,
-) -> Result<std::collections::BTreeMap<String, String>, Error> {
-    let mut schema = document
-        .pointer(pointer)
-        .ok_or_else(|| Error::Detail(format!("the receiver's schema has nothing at #{pointer}")))?;
+) -> Result<&'a serde_json::Value, Error> {
     let mut steps = 0;
     while let Some(target) = schema.get("$ref").and_then(serde_json::Value::as_str) {
         steps += 1;
@@ -111,23 +107,66 @@ fn body_properties(
             Error::Detail(format!("the receiver's schema has nothing at #{local}"))
         })?;
     }
-    let properties = schema
-        .get("properties")
-        .and_then(serde_json::Value::as_object)
-        .ok_or_else(|| Error::Detail("the receiver's body schema lists no properties".into()))?;
-    Ok(properties
-        .iter()
-        .map(|(name, p)| {
-            let kind = p.get("type").and_then(serde_json::Value::as_str).unwrap_or(
-                if p.get("$ref").is_some() {
-                    "object"
-                } else {
-                    ""
-                },
-            );
-            (name.clone(), kind.to_owned())
-        })
-        .collect())
+    Ok(schema)
+}
+
+/// Every property of the body, nested ones by their full path (`readable.value`, as the edge
+/// schema names the field the body holds there), with its JSON type: read from an OpenAPI
+/// document at `pointer`. `$ref`s are followed inside the document only ([`resolved`]), and
+/// nesting is read at most `depth` levels deep. A property without a plain type is reported by
+/// what it is (`object`).
+fn body_properties(
+    document: &serde_json::Value,
+    pointer: &str,
+    depth: usize,
+) -> Result<std::collections::BTreeMap<String, String>, Error> {
+    fn walk(
+        document: &serde_json::Value,
+        schema: &serde_json::Value,
+        prefix: &str,
+        level: usize,
+        depth: usize,
+        out: &mut std::collections::BTreeMap<String, String>,
+    ) -> Result<(), Error> {
+        let Some(properties) = schema
+            .get("properties")
+            .and_then(serde_json::Value::as_object)
+        else {
+            return Ok(());
+        };
+        for (name, property) in properties {
+            let property = resolved(document, property, depth)?;
+            let path = format!("{prefix}{name}");
+            let kind = property
+                .get("type")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("object");
+            out.insert(path.clone(), kind.to_owned());
+            if level < depth {
+                walk(
+                    document,
+                    property,
+                    &format!("{path}."),
+                    level + 1,
+                    depth,
+                    out,
+                )?;
+            }
+        }
+        Ok(())
+    }
+    let body = document
+        .pointer(pointer)
+        .ok_or_else(|| Error::Detail(format!("the receiver's schema has nothing at #{pointer}")))?;
+    let body = resolved(document, body, depth)?;
+    if body.get("properties").is_none() {
+        return Err(Error::Detail(
+            "the receiver's body schema lists no properties".into(),
+        ));
+    }
+    let mut out = std::collections::BTreeMap::new();
+    walk(document, body, "", 0, depth, &mut out)?;
+    Ok(out)
 }
 
 /// Owned HTTP destination session.
@@ -320,14 +359,10 @@ impl Backend for Native {
         };
         Ok(asked(&self.lines, &only)
             .filter_map(|l| {
-                // The body key a line writes: its field without a container (the column it
-                // names when the layout writes it).
-                let key = l
-                    .field
-                    .rsplit_once('.')
-                    .map_or(l.field.as_str(), |(_, k)| k);
+                // The field is named by where the body holds it (`readable.value`): looked
+                // up by that full path in the receiver's body.
                 properties
-                    .get(key)
+                    .get(&l.field)
                     .map(|kind| DescribedField::target(l.field.clone(), kind.clone()))
             })
             .collect())

@@ -67,11 +67,11 @@ kyubi-adapter-contract.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 native-postgres = { path = "../native-postgres" }
-native-webhook = { path = "../native-webhook" }
-kyubi-kafka = { path = "../kyubi-kafka" }
-native-influxdb = { path = "../native-influxdb" }
-native-parquet = { path = "../native-parquet" }
-kyubi-mqtt = { path = "../kyubi-mqtt" }
+native-webhook.workspace = true
+kyubi-kafka.workspace = true
+native-influxdb.workspace = true
+native-parquet.workspace = true
+kyubi-mqtt.workspace = true
 parquet = { version = "60.2", default-features = false, features = ["arrow"] }
 arrow-schema = "60.1"
 bytes.workspace = true

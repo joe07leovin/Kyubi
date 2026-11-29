@@ -1,5 +1,5 @@
 id = "sparkplug-paths"
-version = 3
+version = 4
 title = "Sparkplug B paths (group / edge node / device / metric)"
 directions = ["in", "out"]
 style = "topic"
@@ -31,7 +31,7 @@ name = "metric.quality"
 type = "integer"
 from = "quality"
 # Sent as the Sparkplug language's own quality property, an Int32 code a SCADA reads
-# (connectors/native-mqtt-in/languages/sparkplug-b.json, its first quality rule).
+# (context/languages/sparkplug-b.json, its first quality rule).
 
 [[field]]
 name = "template.name"

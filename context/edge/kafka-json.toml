@@ -12,32 +12,32 @@ template = "{site}.{area}"
 "boolean" = "flag"
 
 [[field]]
-name = "point"
+name = "readable.point"
 object = "body"
 type = "text"
 from = "signal"
 [[field]]
-name = "machine"
+name = "readable.machine"
 object = "body"
 type = "text"
 from = "machine"
 [[field]]
-name = "value"
+name = "readable.value"
 object = "body"
 type = "number"
 from = "value"
 [[field]]
-name = "unit"
+name = "readable.unit"
 object = "body"
 type = "text"
 from = "unit"
 [[field]]
-name = "quality"
+name = "readable.quality"
 object = "body"
 type = "integer"
 from = "quality"
 [[field]]
-name = "time"
+name = "readable.time"
 object = "body"
 type = "time"
 from = "time"
@@ -45,16 +45,20 @@ required = true
 # Written as whole milliseconds since the epoch.
 described = "integer"
 [[field]]
-# The machine's kind. Its own name: the readings body's `kind` is the sealed record's kind code.
-name = "machine_kind"
+# The machine's kind, under a name of its own: the body's `readable.kind` is the sealed record's
+# kind code (the readings layout's record-kind column), a different thing.
+name = "readable.machine_kind"
 object = "body"
 type = "text"
 from = "kind"
 [[field]]
-name = "parent"
+name = "readable.parent"
 object = "body"
 type = "ref"
 from = "parent"
+
+# Each field is named by the path the body holds it at: a reading's parts are under
+# `readable` (the readings layout's JSON scope), the sealed evidence beside it.
 
 # The target's own objects, in the order the map shows them (title, and what one is made for).
 [[object]]

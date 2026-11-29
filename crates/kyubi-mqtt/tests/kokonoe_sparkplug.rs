@@ -238,6 +238,7 @@ async fn payloads_are_pinned() {
     ];
     let got = transcript().await;
     assert_eq!(got.len(), names.len(), "unmapped channel not published");
+    let mut repinned = Vec::new();
     for ((topic, payload), name) in got.iter().zip(names) {
         let hex: String = sparkplug_proto::encode(payload)
             .iter()
@@ -246,14 +247,9 @@ async fn payloads_are_pinned() {
         let pinned = fixtures().join(format!("{name}.hex"));
         // Re-pin on purpose only (a deliberate wire change), then review the diff.
         if std::env::var_os("KYUBI_WRITE_PINS").is_some() {
-            std::fs::write(
-                &pinned,
-                format!(
-                    "{topic} {hex}
-"
-                ),
-            )
-            .unwrap();
+            std::fs::write(&pinned, format!("{topic} {hex}\n")).unwrap();
+            repinned.push(name);
+            continue;
         }
         let want = std::fs::read_to_string(&pinned).unwrap();
         let (want_topic, want_hex) = want.trim().split_once(' ').unwrap();
@@ -263,6 +259,11 @@ async fn payloads_are_pinned() {
             "{name}"
         );
     }
+    // A re-pin never passes: the run fails so the rewritten pins are reviewed before use.
+    assert!(
+        repinned.is_empty(),
+        "re-pinned {repinned:?}: review the diff, then run again without KYUBI_WRITE_PINS"
+    );
 }
 
 #[tokio::test]

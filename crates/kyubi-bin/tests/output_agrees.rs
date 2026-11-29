@@ -51,37 +51,106 @@ fn readings_layout(
     kyubi_sql_sink::layout::Layout::selected(&draft).unwrap()
 }
 
-/// Sealed readings (and the plant model records around them) the encoders are run on.
+/// Sealed readings the encoders are run on: one per value type (signed, unsigned, floating,
+/// flag, text), each with a source quality, on channels of their own.
 fn readings() -> Vec<kyubi_core::Envelope> {
-    kyubi_context_contract::testing::evidence()
-        .into_iter()
-        .filter(|e| matches!(e.record(), kyubi_core::Record::RawPayload(_)))
-        .collect()
+    use kyubi_core::{
+        ChannelAddress, DeviceId, MonoNs, PayloadEncoding, QualityClass, RawReading, Record, RunId,
+        SourceChannel, SourceQuality, TimestampMs,
+    };
+    let mut chain = kyubi_core::Chain::new(kyubi_core::testing::sample_log());
+    [
+        (
+            "signed",
+            PayloadEncoding::I64Be,
+            (-7i64).to_be_bytes().to_vec(),
+            QualityClass::Good,
+        ),
+        (
+            "unsigned",
+            PayloadEncoding::U32Be,
+            7u32.to_be_bytes().to_vec(),
+            QualityClass::Good,
+        ),
+        (
+            "floating",
+            PayloadEncoding::F64Be,
+            2.5f64.to_be_bytes().to_vec(),
+            QualityClass::Uncertain,
+        ),
+        ("flag", PayloadEncoding::Bool, vec![1], QualityClass::Good),
+        (
+            "text",
+            PayloadEncoding::Utf8,
+            b"open".to_vec(),
+            QualityClass::Bad,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(n, (address, encoding, payload, class))| {
+        let at = 1_700_000_000_000 + i64::try_from(n).unwrap();
+        chain
+            .append(Record::RawPayload(RawReading {
+                channel: SourceChannel {
+                    device: DeviceId::new("plc").unwrap(),
+                    adapter: "fixture".into(),
+                    address: ChannelAddress::new(address).unwrap(),
+                    encoding,
+                },
+                payload: payload.into(),
+                run: RunId::new(1),
+                t_wall: TimestampMs::new(at + 5),
+                t_mono: MonoNs::new(0),
+                t_origin: Some(TimestampMs::new(at)),
+                source_id: None,
+                source_quality: Some(SourceQuality {
+                    class,
+                    native: Some(192),
+                }),
+                late: None,
+            }))
+            .unwrap()
+    })
+    .collect()
 }
 
-/// Every field each output wrote so far, for the "never written" line of the report.
+/// Every field each output wrote, over all its records.
 static WRITTEN: std::sync::Mutex<
     std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
 > = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-/// Print which of `schema`'s fields `output` has not written in any record so far: a field the
-/// edge schema promises that this writer does not carry (seen with `--nocapture`).
-fn never_written(output: &str, schema: &EdgeSchema, found: &agree::Found) {
-    let mut written = WRITTEN.lock().unwrap();
-    let seen = written.entry(output.to_owned()).or_default();
-    seen.extend(found.keys().cloned());
-    let missing: Vec<&str> = schema
-        .field
-        .iter()
-        .filter(|f| !seen.contains(&f.name))
-        .map(|f| f.name.as_str())
-        .collect();
-    println!("NEVER {output} {}: {missing:?}", schema.id);
+/// One record as written: its types agree with the edge schema (a required field present, each
+/// written field of the type the schema says it describes as).
+/// The central type a reading's own value has: its channel's encoding.
+fn value_type(envelope: &kyubi_core::Envelope) -> &'static str {
+    use kyubi_core::PayloadEncoding as E;
+    let kyubi_core::Record::RawPayload(r) = envelope.record() else {
+        return "text";
+    };
+    match r.channel.encoding {
+        E::I8 | E::I16Be | E::I32Be | E::I64Be | E::U8 | E::U16Be | E::U32Be | E::U64Be => {
+            "integer"
+        }
+        E::F32Be | E::F64Be => "number",
+        E::Bool => "flag",
+        _ => "text",
+    }
 }
 
 fn assert_agrees(output: &str, schema: &EdgeSchema, found: &agree::Found) {
-    never_written(output, schema, found);
-    let wrong = agree::check(schema, found);
+    assert_record(output, schema, found, &agree::Found::new());
+}
+
+/// [`assert_agrees`], with `own`: the type a field must have for this record (a value).
+fn assert_record(output: &str, schema: &EdgeSchema, found: &agree::Found, own: &agree::Found) {
+    WRITTEN
+        .lock()
+        .unwrap()
+        .entry(output.to_owned())
+        .or_default()
+        .extend(found.keys().cloned());
+    let wrong = agree::check_record(schema, found, own);
     assert!(
         wrong.is_empty(),
         "{output} ({} v{}) writes something else than its edge schema says:\n{}\nwritten: {found:?}",
@@ -93,10 +162,22 @@ fn assert_agrees(output: &str, schema: &EdgeSchema, found: &agree::Found) {
             .collect::<Vec<_>>()
             .join("\n")
     );
-    // Something of the schema was written at all: an empty match proves nothing.
-    assert!(
-        schema.field.iter().any(|f| found.contains_key(&f.name)),
-        "{output}: none of {}'s fields is in what it wrote: {found:?}",
+}
+
+/// Over all its records, the fields `schema` promises that `output` never wrote are exactly
+/// `expected`: each one a known gap named where it is pinned, never a silent one.
+fn assert_never(output: &str, schema: &EdgeSchema, expected: &[&str]) {
+    let written = WRITTEN
+        .lock()
+        .unwrap()
+        .get(output)
+        .cloned()
+        .unwrap_or_default();
+    println!("WRITTEN {output}: {written:?}");
+    assert_eq!(
+        agree::never(schema, &written),
+        expected,
+        "{output} ({}): promised fields it never writes",
         schema.id
     );
 }
@@ -112,8 +193,21 @@ fn the_webhook_posts_the_body_its_edge_schema_describes() {
     let log = kyubi_core::testing::sample_log();
     for envelope in readings() {
         let body = native_webhook::body(&layout, &log, Some("Site"), &envelope).unwrap();
+        println!("BODY webhook {body}");
         assert_agrees("webhook", &schema, &agree::json(&body));
     }
+    // The readings body carries no machine, kind or parent (the plant model goes out as context
+    // documents) and no unit (a reading's record has none): known gaps, pinned here.
+    assert_never(
+        "webhook",
+        &schema,
+        &[
+            "readable.machine",
+            "readable.unit",
+            "readable.machine_kind",
+            "readable.parent",
+        ],
+    );
 }
 
 #[test]
@@ -135,7 +229,21 @@ fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_in_head
             unreachable!()
         };
         assert_eq!(m.key, raw.channel.id().to_string(), "keyed by point");
+        assert_eq!(m.format, kyubi_kafka::readings_format().unwrap());
+        assert_eq!(m.format, format!("{}@{}", schema.id, schema.version));
     }
+    // The readings body carries no machine, kind or parent (the plant model goes out as context
+    // documents) and no unit (a reading's record has none): known gaps, pinned here.
+    assert_never(
+        "kafka",
+        &schema,
+        &[
+            "readable.machine",
+            "readable.unit",
+            "readable.machine_kind",
+            "readable.parent",
+        ],
+    );
 }
 
 #[test]
@@ -153,9 +261,13 @@ fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
             .named(Some("Site"));
         let body = layout.influx_lines(&row).unwrap();
         for line in body.lines().filter(|l| !l.trim().is_empty()) {
+            println!("LINE influxdb {line}");
             assert_agrees("influxdb", &schema, &line_protocol(line));
         }
     }
+    // The machine and its kind are tags only under the layout that writes the plant model
+    // (`layout = context`); the shipped default writes readings and evidence.
+    assert_never("influxdb", &schema, &["tag.machine", "tag.kind"]);
 }
 
 /// Split `text` on `at` outside double quotes, keeping escapes.
@@ -248,6 +360,7 @@ fn a_parquet_file_has_the_columns_and_types_its_edge_schema_describes() {
         }
         assert_agrees("parquet", &schema, &found);
     }
+    assert_never("parquet", &schema, &[]);
 }
 
 /// The Parquet/Arrow physical type word the edge schema's `[native]` table names.
@@ -284,22 +397,34 @@ fn mqtt_json_publishes_the_payload_its_edge_schema_describes() {
         TopicRoot::new("kokonoe-meta").unwrap(),
     );
     let map = TopicMap::build(tree, points).unwrap();
-    let mut projection = KokonoeProjection::new(log, map, None);
+    // Each point's machine kind, as the publisher learns it from the model.
+    let mut projection = envelopes
+        .iter()
+        .filter_map(|e| match e.record() {
+            kyubi_core::Record::RawPayload(r) => Some(r.channel.id()),
+            _ => None,
+        })
+        .fold(KokonoeProjection::new(log, map, None), |p, channel| {
+            p.with_kind(channel, "pump")
+        });
     projection.map_lines(&lines).unwrap();
     let mut published = 0;
     for envelope in &envelopes {
         if let Projection::Publish(p) = projection.project(envelope) {
             let body: serde_json::Value = serde_json::from_str(p.message.as_str()).unwrap();
             // The message is the edge schema's `payload` object.
-            assert_agrees(
+            assert_record(
                 "mqtt",
                 &schema,
                 &agree::json(&serde_json::json!({ "payload": body })),
+                &agree::Found::from([("payload.value".into(), value_type(envelope).into())]),
             );
             published += 1;
         }
     }
     assert!(published > 0, "no reading was published");
+    // The JSON message carries no unit (kyubi-payload has none): a known gap, pinned here.
+    assert_never("mqtt", &schema, &["payload.unit"]);
 }
 
 #[path = "../../kyubi-context/tests/support/schema.rs"]
@@ -340,19 +465,14 @@ fn sparkplug_sends_typed_metrics_and_the_quality_a_scada_reads() {
     .unwrap();
     let layout = kyubi_mqtt::layout::Layout::default();
     let mut face = SparkplugFace::new(log, map, None).with_layout(layout.clone());
-    let mut messages: Vec<_> = face
-        .birth(BdSeq::new(1), kyubi_core::TimestampMs::new(1_000))
-        .into_iter()
-        .map(|m| (m.topic, m.payload))
+    // The birth first (it names every metric), then each reading's data message with it.
+    let _birth = face.birth(BdSeq::new(1), kyubi_core::TimestampMs::new(1_000));
+    let messages: Vec<_> = envelopes
+        .iter()
+        .filter_map(|e| face.data(e).map(|m| (m.topic, m.payload, e)))
         .collect();
-    messages.extend(
-        envelopes
-            .iter()
-            .filter_map(|e| face.data(e))
-            .map(|m| (m.topic, m.payload)),
-    );
     let mut data = 0;
-    for (topic, payload) in messages {
+    for (topic, payload, envelope) in messages {
         let levels: Vec<&str> = topic.split('/').collect();
         let [_, _group, kind, _node, rest @ ..] = levels.as_slice() else {
             continue;
@@ -392,11 +512,19 @@ fn sparkplug_sends_typed_metrics_and_the_quality_a_scada_reads() {
                 found.contains_key("metric.quality"),
                 "{topic}: no quality property"
             );
-            assert_agrees("sparkplug", &schema, &found);
+            assert_record(
+                "sparkplug",
+                &schema,
+                &found,
+                &agree::Found::from([("metric.value".into(), value_type(envelope).into())]),
+            );
             data += 1;
         }
     }
     assert!(data > 0, "no data metric was sent");
+    // A template's name is sent only in the template shape (`[sparkplug] shape = "templates"`),
+    // not the flat one this case runs.
+    assert_never("sparkplug", &schema, &["template.name"]);
 }
 
 /// A Sparkplug B datatype code as the central type it reads as.
