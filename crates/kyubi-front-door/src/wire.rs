@@ -57,6 +57,7 @@ impl Serialize for Look<'_> {
             LookReply::Log(value) => value.serialize(s),
             LookReply::Screens(value) => value.serialize(s),
             LookReply::LanguagePacks(value) => value.serialize(s),
+            LookReply::Words(value) => value.serialize(s),
             LookReply::LanguageTerms(value) => value.serialize(s),
             LookReply::LanguageTerm(value) => value.serialize(s),
             LookReply::OutputContracts(value) => value.serialize(s),
