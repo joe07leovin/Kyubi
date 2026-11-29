@@ -683,16 +683,8 @@ mod tests {
             )
             .unwrap();
             assert_eq!(
-                text.replace(
-                    "
-", "
-"
-                ),
-                drawn.replace(
-                    "
-", "
-"
-                ),
+                text.lines().collect::<Vec<_>>(),
+                drawn.lines().collect::<Vec<_>>(),
                 "{selection}"
             );
         }

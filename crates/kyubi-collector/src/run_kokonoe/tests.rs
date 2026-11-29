@@ -131,7 +131,10 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
         enabled: true,
         settings: SetupDraft {
             adapter: manifest.id,
-            values: BTreeMap::from([("endpoint".into(), "fixture://destination".into())]),
+            values: BTreeMap::from([
+                ("endpoint".into(), "fixture://destination".into()),
+                ("token".into(), String::new()),
+            ]),
         },
         channels: vec![],
         policy: toml::from_str::<SourcePolicy>(kyubi_config::installed_sources::DEFAULTS).unwrap(),
