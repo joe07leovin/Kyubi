@@ -955,3 +955,7 @@ First failing test and panic sent to reviewer outbox, with the missing config fi
 
 ## START review audit flow qualification
 ## COMPLETE returned f6c9a414 after exact 132-crate affected run exited 1. Duplicate dependency-version guard passed. Clippy, missing BTreeSet import and temp-path comparison belong to the candidate. Real site walk could not start its broker. Sent code/test details to audit and runner prerequisite to reviewer, released failed queue slot. No end-to-end flow or architecture row closed.
+
+## START inspect standalone Grafana result bd74b090
+## COMPLETE held for main fault: gateway lease walk could not start broker, same as output-map-gate
+Sent the first test and panic to seed. All 82 browser cases passed in the preceding combined run; Add a site individual run still pending. No new merge.

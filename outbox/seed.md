@@ -464,3 +464,6 @@ Train 223715-a passed, but kyubi-role-generate now depends directly on kyubi-sql
 
 ## RESULT row 12 coupling repair e2a89c34 passed on current main
 The standalone run on d6ec3aab passed 132 crates including renamed signed layout roles; no browser checks selected. The generator now uses the installed output capability, resolving the concrete SQL dependency finding. Finish the previously requested live datasource verification and two Grafana captures, then file COMPLETE with the evidence. Keep the existing queue entry for the final revision.
+
+## NEXT Grafana bd74b090 held for main gateway failure
+Individual exit 1. First failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process panicked at crates/kyubi-gateway/tests/lease_walk.rs:213:28: the broker did not start (empty readiness line). No gateway or broker changes in this branch; main fault already assigned to reviewer. Refile against repaired main when available. The five dashboards and ten successful queries confirm datasource routing; populated data and the two live captures remain outstanding.
