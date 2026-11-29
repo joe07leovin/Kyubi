@@ -202,6 +202,11 @@ pub enum Operation {
         /// The containers to describe (tables, classes): the ones the output's contract maps.
         /// Bounded by the request budget; the reply names their fields only.
         only: Vec<String>,
+        /// The map's lines, so a package whose physical shape differs from the map's logical
+        /// fields (entity tables, derived columns) answers per logical field: it alone knows
+        /// where each lands. Empty from a host that sends none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lines: Vec<MappedLine>,
     },
     /// Read back what landed at the target, newest first (sent only to a package that
     /// declares [`Capability::Arrived`]); nothing is delivered or changed.

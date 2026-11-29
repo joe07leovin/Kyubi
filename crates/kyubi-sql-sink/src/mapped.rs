@@ -16,7 +16,7 @@ fn parts() -> Result<BTreeMap<String, Vec<Field>>, Error> {
 
 /// The column name a line's output field gives: the part after its container
 /// (`reading.measured` gives `measured`), or the whole field when it has no container.
-fn column(field: &str) -> &str {
+pub(crate) fn column(field: &str) -> &str {
     field.rsplit_once('.').map_or(field, |(_, c)| c)
 }
 

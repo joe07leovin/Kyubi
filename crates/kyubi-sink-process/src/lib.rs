@@ -903,7 +903,11 @@ impl Delivery for Session {
         if !self.describes {
             return Ok(None);
         }
-        match self.exchange(Operation::Describe { only }, None).await {
+        let lines = self.lines.clone();
+        match self
+            .exchange(Operation::Describe { only, lines }, None)
+            .await
+        {
             Ok(Outcome::Described { fields }) => Ok(Some(fields)),
             Ok(_) => Err(Error::Protocol),
             Err(error) => Err(self.explained(error).await),
@@ -1160,6 +1164,8 @@ impl ProcessSink {
         };
         let stale = matched.is_none_or(|at| at.elapsed() >= check.describe_every());
         if stale {
+            // The package is told the map first, so it answers for what it really writes.
+            session.cite(Some(check.cite()), check.lines());
             let Some(fields) = session.describe(check.containers()).await? else {
                 return Err(Error::Paused(
                     "contract cannot be checked: this output's package does not describe its target"
