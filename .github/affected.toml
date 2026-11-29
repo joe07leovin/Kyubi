@@ -3,7 +3,7 @@
 # Globs use case-sensitive fnmatch over Git POSIX paths (* includes directory separators).
 version = 1
 [always]
-checks = ["affected"]
+checks = ["affected", "dependency-versions"]
 
 [checks.affected]
 command = ["{python}", "-m", "unittest", "tools.tests.test_affected"]
@@ -517,3 +517,34 @@ checks = ["test-resources"]
 paths = ["tools/build-budget.toml", "tools/smoke/storage.py"]
 reason = "Network check admission settings and the reused native file lease."
 checks = ["test-resources"]
+
+
+[checks.dependency-versions]
+command = ["{python}", "tools/dependency_versions.py"]
+
+[checks.owner-flow-controls]
+command = ["{python}", "-m", "unittest", "tools.tests.test_dependency_versions", "tools.tests.test_owner_flows"]
+
+[checks.owner-site-flow]
+command = ["{python}", "tools/owner_flows.py", "site"]
+
+[[inputs]]
+paths = ["tools/dependency_versions.py", "tools/dependency-versions.toml", "tools/tests/test_dependency_versions.py", "tools/owner_flows.py", "tools/tests/test_owner_flows.py"]
+reason = "Owner-flow runner controls and shrink-only locked all-platform dependency-version ratchet."
+checks = ["dependency-versions", "owner-flow-controls"]
+
+[[inputs]]
+paths = ["crates/kyubi-documents/*", "crates/kyubi-role-generate/*", "crates/kyubi-generator/*", "crates/kyubi-context/*", "crates/kyubi-core/*", "crates/kyubi-wal/*", "crates/kyubi-collector/*", "generate/*", "config/documents.toml", "config/drawing-profile.toml", "testdata/documents/*"]
+reason = "Drawing-confirm-model-FUXA owner flow uses the real front-door confirmation, independent generator log read and emitted set; the role-screen crate contains the flow test."
+crates = ["kyubi-role-screen"]
+
+[[inputs]]
+paths = ["crates/kyubi-mqtt/*", "crates/kyubi-broker/*", "crates/template-source/*", "crates/kyubi-source-process/*", "crates/kyubi-adapter-contract/*", "crates/kyubi-clr/*", "crates/kyubi-core/*", "crates/kyubi-wal/*", "connectors/template-source/*", "connectors/kyubi-mqtt-*/*", "testdata/owner-live-flow.toml"]
+reason = "Live source-WAL-publisher-own-broker-retained-subscriber flow runs with either side changed, using real transports, the disk log and production projection."
+crates = ["kyubi-mqtt"]
+
+[[inputs]]
+paths = ["crates/kyubi-role-screen/*", "crates/kyubi-front-door/*", "crates/kyubi-security/*", "crates/kyubi-config/*", "crates/kyubi-collector/*", "crates/kyubi-source-process/*", "crates/native-mqtt-in/*", "crates/kyubi-mqtt/*", "connectors/native-mqtt-in/*", "config/first-run.toml", "config/front-door.toml", "tools/e2e-real/*", "tools/owner_flows.py", "web/src/*", "web/cypress/real/*", "web/cypress/e2e/real-flow.real.cy.ts", "web/cypress.real.config.ts"]
+reason = "Site/source/sign owner flow reuses the real-engine walk and release packager, not mocked API replies. The additional package roots are the actual program and adapters the walk runs."
+crates = ["kyubi-bin", "native-mqtt-in", "kyubi-mqtt", "native-webhook"]
+checks = ["owner-site-flow"]

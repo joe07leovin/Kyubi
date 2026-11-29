@@ -568,3 +568,18 @@ Integration:main09d37c34 merged before COMPLETE;single audit-history conflict re
 Local checks:requested14process controls PASS3.424s and diff --check PASS;receipt target/port-errno-controls.log. No repeated54test preflight,widegate,ignoredtest or laptopRustbuild.
 Tutorial:existing shared-network-checks.md command and behavior unchanged;no new operator step. No data/WAL/credential/cache deletion.
 Handoff:requeue repaired port head first andcarry exactcorrection into coupling;samelease andboth-live-worker adoption requirement remains. Native/webhook/Linux/macOSacceptance not claimed until receipts.
+
+## Result — owner flow tests and dependency-version ratchet (2026-11-29)
+Status: BRIEF; tests/guard candidate in progress, native flows not executed locally or marked BUILT.
+Authority: newest FIRST coordaa05f047, interop.md rules4/5, ahead of coupling and architecture rows.
+Flows: real drawing confirmation through independent generator/WAL read to FUXA machine/glyph/pipe artifacts; existing real-engine site/source/sign walk and release packager reused; real TCP source adapter, disk WAL, production MQTT projection/publisher, own broker, then a retained subscriber.
+Boundary: live flow is a required pass assertion and intentionally exposes the current broker incompatibility; never ignored, expected-panic or fake-broker substitution. Broker implementation remains reviewer-owned.
+Wiring: affected inputs select both sides' real flow consumers and the site walk; version guard always runs. Native Rust assembly adds four local dev-only edges, no runtime dependency or third-party version change.
+Version measure: locked all-platform tree gives39 duplicated packages/83 distinct versions after deduplicating repeated target/build entries; the reported89 printed lines were not a portable count. Captured table is data; it must shrink with reductions and cannot grow through Git history, including a merge DAG.
+Local: actual version guard PASS39/83; eleven focused Python controls PASS29.453s, including committed policy growth, independent branch reductions, failed graph/step refusal and affected flow ownership. Native Rust compilation/test/Clippy and real Cypress walk not run on laptop.
+Selector diagnosis: existing exact check-set assertions omitted the new mandatory always-on version guard; updated those expected sets to include it, preserving every prior owner/check assertion. Generator ownership now explicitly includes the drawing-flow consumer.
+Selector proof: all26 associated selector tests PASS34.849s after updating that intended expectation; no owner/check assertion removed. Both changed Rust roots fmt --check and git diff --check PASS.
+Limits: disposable broker bounds/deadline are testdata/owner-live-flow.toml. Existing host admission and existing Cargo target reused; no state/WAL/credentials or other-lane cleanup.
+Preview: current affected policy selects132crates for the ownership/lockfile edits, not a narrow two-crate gate. No such full gate started locally. Native scope and known broker red are explicit in coord handoff.
+Tutorial: docs/tutorials/owner-flow-checks.md. Rows closed:none; row13 remains reviewer-owned. Coupling checkpoint5b87eeac preserved on its branch.
+FOUND: the main selector broadens ownership/lockfile edits to every crate; no selector refactor added to this tests-only assignment.

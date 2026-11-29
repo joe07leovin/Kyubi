@@ -1,0 +1,25 @@
+# Disposable loopback fixture only. No site credentials or state paths.
+deadline_ms = 5000
+credential_bytes = 128
+[broker]
+listen = "127.0.0.1:0"
+state_dir = "replaced-with-test-folder"
+plaintext_fixture = true
+[broker.limits]
+max_packet_bytes = 8192
+connections = 8
+max_topic_bytes = 128
+max_filters = 4
+max_properties = 16
+subscriptions = 8
+outbox = 32
+inflight = 8
+packets_per_second = 50
+connect_ms = 2000
+keep_alive_s = 30
+longest_lease_ms = 3000
+[[broker.users]]
+name = "owner-flow"
+password = "example:owner-flow-password"
+publish = ["kokonoe"]
+subscribe = ["kokonoe"]

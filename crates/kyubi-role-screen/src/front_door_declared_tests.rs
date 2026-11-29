@@ -578,3 +578,73 @@ fn a_drawing_confirmed_before_its_pipes_were_approved_with_it_has_them_approved_
     assert_eq!(reopened.approve_confirmed_drawings().unwrap(), 0);
     stop(reopened);
 }
+
+/// Owner flow: the normal confirm path seals the drawing; an independent generator read
+/// sees all its machines and pipes and emits their real FUXA files.
+#[test]
+fn owner_flow_drawing_confirm_machines_pipes_and_fuxa_set() {
+    let dir = TempDir::new().unwrap();
+    let (ports, before, version) = plant_and_drawing(dir.path());
+    let config = ports.config.clone();
+    assert_eq!(
+        kyubi_role_generate::views(&config).unwrap().machines.len(),
+        before.len()
+    );
+    decide(&ports, &version, true);
+    let model = kyubi_role_generate::views(&config).unwrap();
+    assert_eq!(model.machines.len(), before.len() + ITEMS);
+    assert!(
+        !model.relations.is_empty(),
+        "the confirmed drawing's pipes must reach the generator"
+    );
+    let out = dir.path().join("fuxa-owner-flow");
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generate");
+    assert!(kyubi_role_generate::write_set(&config, &packs, "fuxa-process", &out).unwrap() > 0);
+    let site: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("site.json")).unwrap()).unwrap();
+    let generated: BTreeSet<_> = site["machines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    let expected: BTreeSet<_> = model.machines.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(
+        generated, expected,
+        "every declared-only machine must be emitted too"
+    );
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("generated-set.json")).unwrap()).unwrap();
+    let mut edges = 0;
+    let mut glyphs = 0;
+    for file in manifest["files"].as_array().unwrap() {
+        let relative = file["path"].as_str().unwrap();
+        let path = out.join(relative);
+        if path.file_name().and_then(|name| name.to_str()) == Some("area.json") {
+            let area: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            edges += area["edges"].as_array().unwrap().len();
+        }
+        if path.extension().and_then(|ext| ext.to_str()) == Some("svg") {
+            glyphs += std::fs::read_to_string(&path)
+                .unwrap()
+                .matches("<use ")
+                .count();
+        }
+    }
+    assert_eq!(
+        glyphs,
+        model.machines.len(),
+        "machines must be drawn, not just listed in metadata"
+    );
+    assert_eq!(
+        edges,
+        model.relations.len(),
+        "every confirmed pipe must reach a generated process view"
+    );
+    assert!(
+        out.join("project.sql").is_file(),
+        "the FUXA import must be produced"
+    );
+    stop(ports);
+}
