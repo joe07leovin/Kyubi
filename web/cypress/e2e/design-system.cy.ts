@@ -498,19 +498,38 @@ describe('design-system gate', () => {
     });
   }
 
-  it('adapter cards keep their version on one line beside or under the title, at 1280 and 1024', () => {
+  it('shows adapter versions on one line inside Details at 1280 and 1024', () => {
     login('/#/setup?step=sources');
     for (const [width, height] of [[1280, 720], [1024, 768]] as const) {
       cy.viewport(width, height);
-      cy.get('.pkg-top small').should('have.length.at.least', 1).each(($version) => {
-        const element = $version[0];
-        const line = parseFloat(getComputedStyle(element).lineHeight) || 16;
-        expect(element.getBoundingClientRect().height, `"${$version.text()}" is one line at ${String(width)}`).to.be.at.most(line * 1.5);
-        expect(element.scrollWidth, `"${$version.text()}" is not cut at ${String(width)}`).to.be.at.most(element.clientWidth + 1);
+      cy.get('.pkg details').should('have.length.at.least', 1).each(($details) => {
+        cy.wrap($details).within(() => {
+          cy.get('small').should('not.be.visible');
+          cy.get('summary').click();
+          cy.get('small').should('be.visible').and('not.be.empty').then(($version) => {
+            const bounds = $version[0].getBoundingClientRect();
+            const line = parseFloat(getComputedStyle($version[0]).lineHeight) || 16;
+            expect(bounds.height).to.be.at.most(line * 1.5);
+            expect(bounds.right).to.be.at.most($details[0].getBoundingClientRect().right + 1);
+          });
+          cy.get('summary').click();
+        });
       });
     }
   });
-
+  it('keeps the learning pack badge on one line beside its title at both widths', () => {
+    login('/#/learning/teach');
+    for (const [width, height] of [[1280, 720], [1024, 768]] as const) {
+      cy.viewport(width, height);
+      cy.get('.teach .pkg-top small').should('have.length.at.least', 1).each(($badge) => {
+        const badge = $badge[0];
+        const line = parseFloat(getComputedStyle(badge).lineHeight) || 16;
+        expect(badge.textContent.trim()).not.to.equal('');
+        expect(badge.getBoundingClientRect().height).to.be.at.most(line * 1.5);
+        expect(badge.scrollWidth).to.be.at.most(badge.clientWidth + 1);
+      });
+    }
+  });
   it('Site › Tags position cards: value, meaning and count on one row, the measure under it, nothing overlapping', () => {
     login('/#/site?tab=tags');
     for (const [width, height] of [[1280, 720], [1024, 768]] as const) {
