@@ -1,7 +1,12 @@
 import { en } from '../../src/strings/en';
 
 export function login(path: string) {
+  // A new session every time: a visit that only changes the part after '#' does not load the page
+  // again, so a second sign-in in one test would find the signed-in screen, not the sign-in form.
+  cy.clearAllLocalStorage();
+  cy.clearAllSessionStorage();
   cy.visit(path, { onBeforeLoad(win) { win.localStorage.clear(); win.sessionStorage.clear(); } });
+  cy.reload();
   cy.task('token').then((token) => {
     if (typeof token !== 'string' || token === '') { throw new Error('disposable token missing'); }
     cy.get('input').type(token, { log: false });
