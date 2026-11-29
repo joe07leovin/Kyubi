@@ -276,7 +276,8 @@ async fn a_silent_target_is_retried_then_pauses_with_the_reason_and_an_answer_cl
 }
 
 /// A field Kyubi's own writer makes (the target cannot describe itself) or the first write
-/// creates passes the check, and the host reports it as unchecked: never "takes everything".
+/// creates passes the check, and the host reports it as unchecked: never "takes everything";
+/// once the contract is removed, that report is cleared.
 #[tokio::test]
 async fn self_made_and_created_fields_pass_and_are_reported_as_unchecked() {
     #[derive(Debug, Default)]
@@ -301,7 +302,17 @@ async fn self_made_and_created_fields_pass_and_are_reported_as_unchecked() {
         DescribedField::created("reading.unit"),
     ]);
     let seen = Arc::new(Seen::default());
-    let mut a = sink("db-u", &target, dir.path()).observed(seen.clone());
+    let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let removed = gone.clone();
+    let mut a = sink("db-u", &target, dir.path())
+        .observed(seen.clone())
+        .following_contract(Arc::new(move |_| {
+            if removed.load(std::sync::atomic::Ordering::SeqCst) {
+                Err("contract of db-u is missing".into())
+            } else {
+                Ok(None)
+            }
+        }));
     let mut session = Factory(target.clone()).open(log.log()).await.unwrap();
     assert!(a.turn(&mut log, &mut *session).await.unwrap());
     assert_eq!(*target.delivered.lock().unwrap(), [1, 2]);
@@ -319,4 +330,12 @@ async fn self_made_and_created_fields_pass_and_are_reported_as_unchecked() {
             },
         ]
     );
+    // The signed contract is removed: delivery holds, and the unchecked list is cleared.
+    gone.store(true, std::sync::atomic::Ordering::SeqCst);
+    let held = a.turn(&mut log, &mut *session).await.unwrap_err();
+    assert!(
+        matches!(held, Error::Paused(ref why) if why.contains("missing")),
+        "{held:?}"
+    );
+    assert_eq!(seen.0.lock().unwrap().last().cloned().unwrap(), []);
 }

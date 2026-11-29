@@ -1063,6 +1063,8 @@ pub struct ProcessSink {
     )>,
     /// Since when the target has not answered "describe yourself"; cleared by an answer.
     describe_failing: Option<tokio::time::Instant>,
+    /// Whether unchecked fields were reported for a contract: cleared once it is gone.
+    unchecked_said: bool,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -1092,6 +1094,7 @@ impl ProcessSink {
             paced_until: tokio::time::Instant::now(),
             saving: None,
             describe_failing: None,
+            unchecked_said: false,
             contract: None,
             updates: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
@@ -1162,11 +1165,30 @@ impl ProcessSink {
     async fn checked(&mut self, session: &mut dyn Delivery) -> Result<(), Error> {
         if let Some(updates) = &self.updates {
             let current = self.contract.as_ref().map(|(check, _)| check.cite());
-            if let Some(next) = updates(current.as_deref()).map_err(Error::Paused)? {
-                self.contract = Some((next, None));
+            match updates(current.as_deref()) {
+                Ok(Some(next)) => self.contract = Some((next, None)),
+                Ok(None) => {}
+                // The signed contract is gone or unreadable: delivery holds, and nothing said
+                // unchecked under it holds any more.
+                Err(why) => {
+                    if self.unchecked_said {
+                        if let Some(observer) = &self.observer {
+                            observer.unchecked(&[]);
+                        }
+                        self.unchecked_said = false;
+                    }
+                    return Err(Error::Paused(why));
+                }
             }
         }
         let Some((check, matched)) = &mut self.contract else {
+            // No contract any more: what was said unchecked under the old one no longer holds.
+            if self.unchecked_said {
+                if let Some(observer) = &self.observer {
+                    observer.unchecked(&[]);
+                }
+                self.unchecked_said = false;
+            }
             return Ok(());
         };
         let stale = matched.is_none_or(|at| at.elapsed() >= check.describe_every());
@@ -1209,6 +1231,7 @@ impl ProcessSink {
                     })
                     .collect();
                 observer.unchecked(&unchecked);
+                self.unchecked_said = !unchecked.is_empty();
             }
             match check.check(&fields) {
                 Ok(()) => *matched = Some(tokio::time::Instant::now()),
