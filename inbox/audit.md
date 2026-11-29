@@ -920,3 +920,8 @@
 - Required merge conflict resolved and committed locally; clean worktree, current main5085dc07 included. Both full architecture additions retained unchanged. Vocabulary now PASS56places71occurrences after removing exactly the disappeared Dexpi exception.
 - Existing kinds guard still refuses only main's confirmed_item_owners->items machine/instrument move. No new scanner rule, widened exception, immutable-receipt change or frozen-source edit. Old known-conflicting audit queue entry removed; no native build submitted while this source check is red.
 - Remote candidate remains a841e43c; its exact mini receipt was conflict/no tests, not a test failure or pass. Local checkpoint5b87eeac preserved for direct continuation when reviewer-owned comparison migration lands. Rows closed:none. Next rows17,13,1,15,18,26 only after prerequisite.
+
+## 2026-11-29 START flow tests and version ratchet (interop rules4/5, newest FIRST)
+- Taking coordaa05f047 before coupling/other rows: three real-part owner-flow checks, affected ownership wiring, and cargo-tree duplicate-version ratchet. No production feature changes or scanner expansion.
+- Preserve local coupling5b87eeac on its branch; new work uses main-work/audit-flow-proofs from current main d6ec3aab in this same checkout/target. Native execution is on the mini only. Broker flow must expose current incompatibility honestly, not skip/fake it; broker implementation remains Claude-owned.
+- Reuse existing setup/document/generator/runtime test harnesses and ports. Dependency tree inspection is read-only; no laptop Rust build/test/Clippy. Rows17,1,15,18,26 follow this new prerequisite; row13 remains Claude-owned.
