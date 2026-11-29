@@ -113,6 +113,7 @@ impl Ports {
                 // It keeps delivering as it did; its first map is signed on its own page.
                 out.push(OutputFit {
                     output: output.id.clone(),
+                    target: Some(target),
                     fit: Fit::Unknown,
                     contract: None,
                 });
