@@ -279,11 +279,12 @@ describe('SetupScreen', () => {
     expect(screen.queryByLabelText(t.siteName)).toBeNull();
   });
 
-  it('names the box it runs on and mentions nothing that is not in this version', async () => {
+  it('says each thing once (the box is named in the top bar) and mentions nothing not in this version', async () => {
     const { node } = engineFor(draftEngine(empty), <SetupScreen />);
     render(node);
     await screen.findByLabelText(t.siteName);
-    expect(await screen.findByText('edge-a')).toBeTruthy();
+    expect(screen.queryByText('edge-a')).toBeNull();
+    expect(screen.queryByText(t.stepHeading.name)).not.toBeVisible();
     expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
   });
