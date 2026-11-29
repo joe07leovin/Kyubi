@@ -47,13 +47,23 @@ impl std::fmt::Display for Disagreement {
 /// Which promised fields an output never writes is [`never`], over all the records it wrote.
 #[must_use]
 pub fn check(schema: &EdgeSchema, found: &Found) -> Vec<Disagreement> {
+    check_record(schema, found, &Found::new())
+}
+
+/// [`check`], where `own` gives the type a field must have for this record instead of the
+/// schema's: a reading's value is written in the type the reading itself has (an integer, a
+/// flag, text), which no single schema type can say.
+#[must_use]
+pub fn check_record(schema: &EdgeSchema, found: &Found, own: &Found) -> Vec<Disagreement> {
     let mut out = Vec::new();
     for field in &schema.field {
         match found.get(&field.name) {
             None if field.required => out.push(Disagreement::Missing(field.name.clone())),
             None => {}
             Some(written) => {
-                let said = field.described();
+                let said = own
+                    .get(&field.name)
+                    .map_or_else(|| field.described(), String::as_str);
                 if said != written && !Central::fits(written, said) {
                     out.push(Disagreement::Type {
                         field: field.name.clone(),

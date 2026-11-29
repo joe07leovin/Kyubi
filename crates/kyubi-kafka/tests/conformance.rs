@@ -257,8 +257,24 @@ async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
                 // carries is in the headers.
                 let body: serde_json::Value =
                     serde_json::from_slice(message.payload().unwrap()).unwrap();
-                assert!(body.is_object(), "{body}");
-                readings.insert(position(&message));
+                // The body's own evidence is the sealed record the headers name: same position,
+                // and its bytes hash to the header's hash.
+                let at = position(&message);
+                assert_eq!(
+                    body["position"].as_str(),
+                    Some(at.to_string().as_str()),
+                    "{body}"
+                );
+                let evidence = body["evidence"].as_str().unwrap();
+                let bytes: Vec<u8> = (0..evidence.len())
+                    .step_by(2)
+                    .map(|i| u8::from_str_radix(&evidence[i..i + 2], 16).unwrap())
+                    .collect();
+                let sealed = kyubi_core::Envelope::decode(&bytes).unwrap();
+                assert_eq!(sealed.id().get(), at);
+                assert_eq!(sealed.hash().to_string(), header(&message, "kyubi-hash"));
+                assert!(matches!(sealed.record(), kyubi_core::Record::RawPayload(_)));
+                readings.insert(at);
             }
         }
     }
@@ -271,6 +287,19 @@ async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
         2
     );
     assert_eq!(readings, [2, 3, 5].into_iter().collect());
+}
+
+/// One header's value as text.
+#[allow(clippy::expect_used, reason = "a test reads what it sent")]
+fn header<M: rdkafka::message::Message>(message: &M, key: &str) -> String {
+    use rdkafka::message::Headers;
+    let headers = message.headers().expect("a message carries headers");
+    let found = headers
+        .iter()
+        .find(|h| h.key == key)
+        .and_then(|h| h.value)
+        .expect("the header is there");
+    String::from_utf8(found.to_vec()).expect("a text header")
 }
 
 /// The sealed record's position a message carries (header `kyubi-position`).

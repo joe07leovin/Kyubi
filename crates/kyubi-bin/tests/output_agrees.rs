@@ -122,14 +122,35 @@ static WRITTEN: std::sync::Mutex<
 
 /// One record as written: its types agree with the edge schema (a required field present, each
 /// written field of the type the schema says it describes as).
+/// The central type a reading's own value has: its channel's encoding.
+fn value_type(envelope: &kyubi_core::Envelope) -> &'static str {
+    use kyubi_core::PayloadEncoding as E;
+    let kyubi_core::Record::RawPayload(r) = envelope.record() else {
+        return "text";
+    };
+    match r.channel.encoding {
+        E::I8 | E::I16Be | E::I32Be | E::I64Be | E::U8 | E::U16Be | E::U32Be | E::U64Be => {
+            "integer"
+        }
+        E::F32Be | E::F64Be => "number",
+        E::Bool => "flag",
+        _ => "text",
+    }
+}
+
 fn assert_agrees(output: &str, schema: &EdgeSchema, found: &agree::Found) {
+    assert_record(output, schema, found, &agree::Found::new());
+}
+
+/// [`assert_agrees`], with `own`: the type a field must have for this record (a value).
+fn assert_record(output: &str, schema: &EdgeSchema, found: &agree::Found, own: &agree::Found) {
     WRITTEN
         .lock()
         .unwrap()
         .entry(output.to_owned())
         .or_default()
         .extend(found.keys().cloned());
-    let wrong = agree::check(schema, found);
+    let wrong = agree::check_record(schema, found, own);
     assert!(
         wrong.is_empty(),
         "{output} ({} v{}) writes something else than its edge schema says:\n{}\nwritten: {found:?}",
@@ -222,7 +243,9 @@ fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
             assert_agrees("influxdb", &schema, &line_protocol(line));
         }
     }
-    assert_never("influxdb", &schema, &["?"]);
+    // The machine and its kind are tags only under the layout that writes the plant model
+    // (`layout = context`); the shipped default writes readings and evidence.
+    assert_never("influxdb", &schema, &["tag.machine", "tag.kind"]);
 }
 
 /// Split `text` on `at` outside double quotes, keeping escapes.
@@ -315,7 +338,7 @@ fn a_parquet_file_has_the_columns_and_types_its_edge_schema_describes() {
         }
         assert_agrees("parquet", &schema, &found);
     }
-    assert_never("parquet", &schema, &["?"]);
+    assert_never("parquet", &schema, &[]);
 }
 
 /// The Parquet/Arrow physical type word the edge schema's `[native]` table names.
@@ -359,10 +382,11 @@ fn mqtt_json_publishes_the_payload_its_edge_schema_describes() {
         if let Projection::Publish(p) = projection.project(envelope) {
             let body: serde_json::Value = serde_json::from_str(p.message.as_str()).unwrap();
             // The message is the edge schema's `payload` object.
-            assert_agrees(
+            assert_record(
                 "mqtt",
                 &schema,
                 &agree::json(&serde_json::json!({ "payload": body })),
+                &agree::Found::from([("payload.value".into(), value_type(envelope).into())]),
             );
             published += 1;
         }
@@ -409,19 +433,14 @@ fn sparkplug_sends_typed_metrics_and_the_quality_a_scada_reads() {
     .unwrap();
     let layout = kyubi_mqtt::layout::Layout::default();
     let mut face = SparkplugFace::new(log, map, None).with_layout(layout.clone());
-    let mut messages: Vec<_> = face
-        .birth(BdSeq::new(1), kyubi_core::TimestampMs::new(1_000))
-        .into_iter()
-        .map(|m| (m.topic, m.payload))
+    // The birth first (it names every metric), then each reading's data message with it.
+    let _birth = face.birth(BdSeq::new(1), kyubi_core::TimestampMs::new(1_000));
+    let messages: Vec<_> = envelopes
+        .iter()
+        .filter_map(|e| face.data(e).map(|m| (m.topic, m.payload, e)))
         .collect();
-    messages.extend(
-        envelopes
-            .iter()
-            .filter_map(|e| face.data(e))
-            .map(|m| (m.topic, m.payload)),
-    );
     let mut data = 0;
-    for (topic, payload) in messages {
+    for (topic, payload, envelope) in messages {
         let levels: Vec<&str> = topic.split('/').collect();
         let [_, _group, kind, _node, rest @ ..] = levels.as_slice() else {
             continue;
@@ -461,7 +480,12 @@ fn sparkplug_sends_typed_metrics_and_the_quality_a_scada_reads() {
                 found.contains_key("metric.quality"),
                 "{topic}: no quality property"
             );
-            assert_agrees("sparkplug", &schema, &found);
+            assert_record(
+                "sparkplug",
+                &schema,
+                &found,
+                &agree::Found::from([("metric.value".into(), value_type(envelope).into())]),
+            );
             data += 1;
         }
     }
