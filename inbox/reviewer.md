@@ -972,3 +972,6 @@ Repaired native tests now ran. MQTT stopped loading its broker fixture; the draw
 
 ## START review audit individual result 74bf4360
 ## COMPLETE held superseded candidate; sent first failing gateway test and panic to audit. Running successor 1b04a1b9 passed the former fixture admission points but now reports source configuration refusal and a rendered machine count mismatch. No full receipt yet for successor; queue retained.
+
+## START inspect final audit-flow-proofs 1b04a1b9
+## COMPLETE returned failed flow proof and released slot. Audit traced 76 page occurrences versus 26 distinct machines and an omitted source draft field. The main gateway failure and missing Mosquitto remain separate. No merge.
