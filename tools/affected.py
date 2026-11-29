@@ -55,7 +55,7 @@ def workspace() -> tuple[dict[str, pathlib.Path], dict[str, set[str]]]:
 def workspace_packages() -> tuple[dict[str, pathlib.Path], dict[str, set[str]], dict[str, str]]:
     meta = json.loads(run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"]))
     dirs = {p["name"]: pathlib.Path(p["manifest_path"]).parent.resolve() for p in meta["packages"]}
-    versions = {p["name"]: p["version"] for p in meta["packages"]}
+    versions = {p["name"]: p.get("version", "") for p in meta["packages"]}
     dependents: dict[str, set[str]] = {name: set() for name in dirs}
     for package in meta["packages"]:
         for dep in package["dependencies"]:
