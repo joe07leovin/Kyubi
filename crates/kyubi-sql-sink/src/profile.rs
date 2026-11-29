@@ -487,6 +487,228 @@ pub struct Planned<D> {
     version_shape: Option<String>,
 }
 impl<D: Driver> Planned<D> {
+    /// The readings table's columns as the target reports them; none when it is not there.
+    async fn readings_found(&mut self, name: &str) -> Result<Vec<crate::versions::Found>, Error> {
+        let Some(template) = self.plan.readings_catalog_columns.clone() else {
+            return Ok(Vec::new());
+        };
+        let mut binder = Binder::new(&self.plan);
+        let placeholder = binder.value(Param::Text(name.to_owned()))?;
+        let sql = render(
+            &template,
+            &BTreeMap::from([("table_name".into(), placeholder)]),
+        )?;
+        let Some(text) = self.driver.query(&sql, &binder.params).await? else {
+            return Ok(Vec::new());
+        };
+        if self
+            .plan
+            .catalog_bytes
+            .is_some_and(|limit| text.len() > limit.get())
+        {
+            return Err(Error::Detail(format!(
+                "Table {name}: catalog response exceeds the profile's catalog budget"
+            )));
+        }
+        serde_json::from_str(&text)
+            .map_err(|_| Error::Detail(format!("Table {name}: malformed catalog response")))
+    }
+    /// Keep, widen in place, or move the readings to a new version of their table. Gives the
+    /// old table's name when readings move (its history is copied once the new one is made).
+    async fn version_readings(&mut self) -> Result<Option<String>, Error> {
+        if let Some(own) = self.unversioned.take() {
+            self.layout.table = own;
+        }
+        self.version_shape = None;
+        let Some(versions) = self.layout.versions.clone() else {
+            return Ok(None);
+        };
+        if self.layout.existing || self.plan.readings_catalog_columns.is_none() {
+            return Ok(None);
+        }
+        let readings = self.layout.table(&self.table)?;
+        let found = self.readings_found(&readings).await?;
+        let wanted = self.layout.definition_list(&self.plan.types)?;
+        let added = self
+            .layout
+            .column
+            .iter()
+            .filter(|c| c.added)
+            .map(|c| c.name.clone())
+            .collect();
+        match crate::versions::decide(&wanted, &added, &found, &self.plan) {
+            crate::versions::Change::Keep => Ok(None),
+            crate::versions::Change::Widen(columns) => {
+                for (column, data_type) in columns {
+                    let bindings = BTreeMap::from([
+                        ("readings".into(), readings.clone()),
+                        ("column".into(), column),
+                        ("type".into(), data_type),
+                    ]);
+                    for sql in &self.plan.readings_alter_column {
+                        self.driver.statement(&render(sql, &bindings)?).await?;
+                    }
+                }
+                Ok(None)
+            }
+            crate::versions::Change::Version(why) => {
+                let shape = crate::versions::shape(&wanted, &versions)?;
+                let name = crate::versions::named(&versions, &readings, &shape, &self.plan)?;
+                let template = render(
+                    &versions.table,
+                    &BTreeMap::from([
+                        ("name".into(), self.layout.table.clone()),
+                        ("shape".into(), shape.clone()),
+                    ]),
+                )?;
+                self.unversioned = Some(std::mem::replace(&mut self.layout.table, template));
+                self.version_shape = Some(shape);
+                let view = self.view_name()?;
+                self.report(format!(
+                    "Readings now go to {name}: {why}. {readings} keeps every row it had and is not changed; readers of {readings} move to {name}{}.",
+                    view.map(|v| format!(" or to the view {v}, which follows the table in use"))
+                        .unwrap_or_default()
+                ));
+                Ok(Some(readings))
+            }
+        }
+    }
+    /// The readings table's name in use: its version's while readings go to one.
+    fn versioned(&self, readings: String) -> Result<String, Error> {
+        match (&self.version_shape, &self.layout.versions) {
+            (Some(shape), Some(versions)) => {
+                crate::versions::named(versions, &readings, shape, &self.plan)
+            }
+            _ => Ok(readings),
+        }
+    }
+    /// The stable view's name, over the readings table's own (unversioned) name.
+    fn view_name(&self) -> Result<Option<String>, Error> {
+        let Some(template) = self.layout.versions.as_ref().and_then(|v| v.view.clone()) else {
+            return Ok(None);
+        };
+        let own = self.unversioned.as_deref().unwrap_or(&self.layout.table);
+        let readings = own.replace("{table}", super::table(&self.table)?);
+        let view = render(&template, &BTreeMap::from([("readings".into(), readings)]))?;
+        crate::versions::within(&view, &self.plan)?;
+        super::table(&view)?;
+        Ok(Some(view))
+    }
+    /// One line for "What arrived", once.
+    fn report(&mut self, text: String) {
+        if !self.reports.contains(&text) {
+            self.reports.push(text);
+        }
+    }
+    /// Copy what the old readings table holds into its new version: repeatable (a row already
+    /// there is skipped), in one transaction where the profile has one. A value the new type
+    /// cannot take leaves the history where it is, said in "What arrived"; live readings go on.
+    async fn copy_history(&mut self, old: &str) -> Result<(), Error> {
+        let new = self.layout.table(&self.table)?;
+        let (Some(copy), Some(cast), Some(matching)) = (
+            self.plan.readings_copy.clone(),
+            self.plan.readings_cast.clone(),
+            self.plan.readings_match.clone(),
+        ) else {
+            self.report(format!(
+                "The readings before the change stay in {old}: this database's profile cannot copy them to {new}."
+            ));
+            return Ok(());
+        };
+        let before: BTreeSet<String> = self
+            .readings_found(old)
+            .await?
+            .into_iter()
+            .map(|c| c.name)
+            .collect();
+        let common: Vec<crate::versions::Found> = self
+            .readings_found(&new)
+            .await?
+            .into_iter()
+            .filter(|c| before.contains(&c.name))
+            .collect();
+        let columns = common
+            .iter()
+            .map(|c| c.name.clone())
+            .collect::<Vec<_>>()
+            .join(",");
+        let selects = common
+            .iter()
+            .map(|c| {
+                render(
+                    &cast,
+                    &BTreeMap::from([
+                        ("column".into(), c.name.clone()),
+                        ("type".into(), crate::versions::bare(&c.data_type)),
+                    ]),
+                )
+            })
+            .collect::<Result<Vec<_>, Error>>()?
+            .join(",");
+        let keys = [
+            self.layout
+                .key(crate::layout::Field::EvidenceLog)?
+                .to_owned(),
+            self.layout
+                .key(crate::layout::Field::EvidencePosition)?
+                .to_owned(),
+        ];
+        let matched = keys
+            .iter()
+            .map(|k| render(&matching, &BTreeMap::from([("column".into(), k.clone())])))
+            .collect::<Result<Vec<_>, Error>>()?
+            .join(" AND ");
+        let sql = render(
+            &copy,
+            &BTreeMap::from([
+                ("to".into(), new.clone()),
+                ("from".into(), old.to_owned()),
+                ("columns".into(), columns),
+                ("selects".into(), selects),
+                ("match".into(), matched),
+            ]),
+        )?;
+        if let Some(begin) = self.plan.begin.clone() {
+            self.driver.statement(&begin).await?;
+        }
+        match self.driver.statement(&sql).await {
+            Ok(()) => {
+                if let Some(commit) = self.plan.commit.clone() {
+                    self.driver.statement(&commit).await?;
+                }
+                self.report(format!(
+                    "The readings {old} held were copied to {new}, converted to its types."
+                ));
+            }
+            Err(error) => {
+                if let Some(rollback) = self.plan.rollback.clone() {
+                    self.driver.statement(&rollback).await?;
+                }
+                self.report(format!(
+                    "The readings before the change stay in {old}: they could not be converted to {new}'s types ({error}). Readings from the change on are in {new}."
+                ));
+            }
+        }
+        Ok(())
+    }
+    /// Point the stable view at the readings table in use.
+    async fn point_view(&mut self) -> Result<(), Error> {
+        if self.layout.existing || self.plan.readings_view.is_empty() {
+            return Ok(());
+        }
+        let Some(view) = self.view_name()? else {
+            return Ok(());
+        };
+        let bindings = BTreeMap::from([
+            ("view".into(), view),
+            ("readings".into(), self.layout.table(&self.table)?),
+        ]);
+        for sql in self.plan.readings_view.clone() {
+            self.driver.statement(&render(&sql, &bindings)?).await?;
+        }
+        Ok(())
+    }
+
     /// Capture the table binding and immutable data plan.
     pub fn new(driver: D, plan: SqlPlan, settings: &SetupDraft) -> Result<Self, Error> {
         plan.validate()?;
@@ -990,228 +1212,6 @@ impl<D: Driver> Database for Planned<D> {
         }
         self.point_view().await
     }
-    /// The readings table's columns as the target reports them; none when it is not there.
-    async fn readings_found(&mut self, name: &str) -> Result<Vec<crate::versions::Found>, Error> {
-        let Some(template) = self.plan.readings_catalog_columns.clone() else {
-            return Ok(Vec::new());
-        };
-        let mut binder = Binder::new(&self.plan);
-        let placeholder = binder.value(Param::Text(name.to_owned()))?;
-        let sql = render(
-            &template,
-            &BTreeMap::from([("table_name".into(), placeholder)]),
-        )?;
-        let Some(text) = self.driver.query(&sql, &binder.params).await? else {
-            return Ok(Vec::new());
-        };
-        if self
-            .plan
-            .catalog_bytes
-            .is_some_and(|limit| text.len() > limit.get())
-        {
-            return Err(Error::Detail(format!(
-                "Table {name}: catalog response exceeds the profile's catalog budget"
-            )));
-        }
-        serde_json::from_str(&text)
-            .map_err(|_| Error::Detail(format!("Table {name}: malformed catalog response")))
-    }
-    /// Keep, widen in place, or move the readings to a new version of their table. Gives the
-    /// old table's name when readings move (its history is copied once the new one is made).
-    async fn version_readings(&mut self) -> Result<Option<String>, Error> {
-        if let Some(own) = self.unversioned.take() {
-            self.layout.table = own;
-        }
-        self.version_shape = None;
-        let Some(versions) = self.layout.versions.clone() else {
-            return Ok(None);
-        };
-        if self.layout.existing || self.plan.readings_catalog_columns.is_none() {
-            return Ok(None);
-        }
-        let readings = self.layout.table(&self.table)?;
-        let found = self.readings_found(&readings).await?;
-        let wanted = self.layout.definition_list(&self.plan.types)?;
-        let added = self
-            .layout
-            .column
-            .iter()
-            .filter(|c| c.added)
-            .map(|c| c.name.clone())
-            .collect();
-        match crate::versions::decide(&wanted, &added, &found, &self.plan) {
-            crate::versions::Change::Keep => Ok(None),
-            crate::versions::Change::Widen(columns) => {
-                for (column, data_type) in columns {
-                    let bindings = BTreeMap::from([
-                        ("readings".into(), readings.clone()),
-                        ("column".into(), column),
-                        ("type".into(), data_type),
-                    ]);
-                    for sql in &self.plan.readings_alter_column {
-                        self.driver.statement(&render(sql, &bindings)?).await?;
-                    }
-                }
-                Ok(None)
-            }
-            crate::versions::Change::Version(why) => {
-                let shape = crate::versions::shape(&wanted, &versions)?;
-                let name = crate::versions::named(&versions, &readings, &shape, &self.plan)?;
-                let template = render(
-                    &versions.table,
-                    &BTreeMap::from([
-                        ("name".into(), self.layout.table.clone()),
-                        ("shape".into(), shape.clone()),
-                    ]),
-                )?;
-                self.unversioned = Some(std::mem::replace(&mut self.layout.table, template));
-                self.version_shape = Some(shape);
-                let view = self.view_name()?;
-                self.report(format!(
-                    "Readings now go to {name}: {why}. {readings} keeps every row it had and is not changed; readers of {readings} move to {name}{}.",
-                    view.map(|v| format!(" or to the view {v}, which follows the table in use"))
-                        .unwrap_or_default()
-                ));
-                Ok(Some(readings))
-            }
-        }
-    }
-    /// The readings table's name in use: its version's while readings go to one.
-    fn versioned(&self, readings: String) -> Result<String, Error> {
-        match (&self.version_shape, &self.layout.versions) {
-            (Some(shape), Some(versions)) => {
-                crate::versions::named(versions, &readings, shape, &self.plan)
-            }
-            _ => Ok(readings),
-        }
-    }
-    /// The stable view's name, over the readings table's own (unversioned) name.
-    fn view_name(&self) -> Result<Option<String>, Error> {
-        let Some(template) = self.layout.versions.as_ref().and_then(|v| v.view.clone()) else {
-            return Ok(None);
-        };
-        let own = self.unversioned.as_deref().unwrap_or(&self.layout.table);
-        let readings = own.replace("{table}", super::table(&self.table)?);
-        let view = render(&template, &BTreeMap::from([("readings".into(), readings)]))?;
-        crate::versions::within(&view, &self.plan)?;
-        super::table(&view)?;
-        Ok(Some(view))
-    }
-    /// One line for "What arrived", once.
-    fn report(&mut self, text: String) {
-        if !self.reports.contains(&text) {
-            self.reports.push(text);
-        }
-    }
-    /// Copy what the old readings table holds into its new version: repeatable (a row already
-    /// there is skipped), in one transaction where the profile has one. A value the new type
-    /// cannot take leaves the history where it is, said in "What arrived"; live readings go on.
-    async fn copy_history(&mut self, old: &str) -> Result<(), Error> {
-        let new = self.layout.table(&self.table)?;
-        let (Some(copy), Some(cast), Some(matching)) = (
-            self.plan.readings_copy.clone(),
-            self.plan.readings_cast.clone(),
-            self.plan.readings_match.clone(),
-        ) else {
-            self.report(format!(
-                "The readings before the change stay in {old}: this database's profile cannot copy them to {new}."
-            ));
-            return Ok(());
-        };
-        let before: BTreeSet<String> = self
-            .readings_found(old)
-            .await?
-            .into_iter()
-            .map(|c| c.name)
-            .collect();
-        let common: Vec<crate::versions::Found> = self
-            .readings_found(&new)
-            .await?
-            .into_iter()
-            .filter(|c| before.contains(&c.name))
-            .collect();
-        let columns = common
-            .iter()
-            .map(|c| c.name.clone())
-            .collect::<Vec<_>>()
-            .join(",");
-        let selects = common
-            .iter()
-            .map(|c| {
-                render(
-                    &cast,
-                    &BTreeMap::from([
-                        ("column".into(), c.name.clone()),
-                        ("type".into(), crate::versions::bare(&c.data_type)),
-                    ]),
-                )
-            })
-            .collect::<Result<Vec<_>, Error>>()?
-            .join(",");
-        let keys = [
-            self.layout
-                .key(crate::layout::Field::EvidenceLog)?
-                .to_owned(),
-            self.layout
-                .key(crate::layout::Field::EvidencePosition)?
-                .to_owned(),
-        ];
-        let matched = keys
-            .iter()
-            .map(|k| render(&matching, &BTreeMap::from([("column".into(), k.clone())])))
-            .collect::<Result<Vec<_>, Error>>()?
-            .join(" AND ");
-        let sql = render(
-            &copy,
-            &BTreeMap::from([
-                ("to".into(), new.clone()),
-                ("from".into(), old.to_owned()),
-                ("columns".into(), columns),
-                ("selects".into(), selects),
-                ("match".into(), matched),
-            ]),
-        )?;
-        if let Some(begin) = self.plan.begin.clone() {
-            self.driver.statement(&begin).await?;
-        }
-        match self.driver.statement(&sql).await {
-            Ok(()) => {
-                if let Some(commit) = self.plan.commit.clone() {
-                    self.driver.statement(&commit).await?;
-                }
-                self.report(format!(
-                    "The readings {old} held were copied to {new}, converted to its types."
-                ));
-            }
-            Err(error) => {
-                if let Some(rollback) = self.plan.rollback.clone() {
-                    self.driver.statement(&rollback).await?;
-                }
-                self.report(format!(
-                    "The readings before the change stay in {old}: they could not be converted to {new}'s types ({error}). Readings from the change on are in {new}."
-                ));
-            }
-        }
-        Ok(())
-    }
-    /// Point the stable view at the readings table in use.
-    async fn point_view(&mut self) -> Result<(), Error> {
-        if self.layout.existing || self.plan.readings_view.is_empty() {
-            return Ok(());
-        }
-        let Some(view) = self.view_name()? else {
-            return Ok(());
-        };
-        let bindings = BTreeMap::from([
-            ("view".into(), view),
-            ("readings".into(), self.layout.table(&self.table)?),
-        ]);
-        for sql in self.plan.readings_view.clone() {
-            self.driver.statement(&render(&sql, &bindings)?).await?;
-        }
-        Ok(())
-    }
-
     async fn preflight(&mut self, row: &Row) -> Result<(), Error> {
         if let Some(snapshot) = &row.context {
             let layout = self.projected(&snapshot.schema)?;
