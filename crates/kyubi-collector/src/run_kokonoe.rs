@@ -339,6 +339,8 @@ impl Pinned {
                 let cause = format!("{e:#}");
                 tracing::warn!("output {id} is held: {cause}");
                 if let Some(observer) = &observer {
+                    // A start that failed is an attempt: listed with the others, closed, and why.
+                    observer.link(kyubi_adapter_contract::operations::LinkState::Closed);
                     observer.failure(&cause);
                     observer.state(
                         &kyubi_adapter_contract::operations::DestinationState::Stopped {
