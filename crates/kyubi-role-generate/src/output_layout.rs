@@ -100,13 +100,18 @@ pub(super) fn roles(
             // on (values root, the reading's publication path, state leaf) and the payload keys
             // of the value and its time, exactly as the publisher spells them under this map.
             let layout = match setup.values.get("layout").map(String::as_str) {
-                None | Some("layout.toml") => kyubi_mqtt::layout::Layout::default(),
+                None | Some("layout.toml") => {
+                    kyubi_payload::wire::Wire::shipped().map_err(anyhow::Error::msg)?
+                }
                 Some(other) => anyhow::bail!(
                     "output {output} publishes with its own layout {other}; generate from it once that layout is readable here"
                 ),
             };
-            let mapped = kyubi_mqtt::kokonoe_projection::mapped_layout(&layout, &lines)
-                .map_err(anyhow::Error::msg)?;
+            let keys = kyubi_payload::wire::mapped_keys(
+                &layout.keys,
+                lines.iter().map(|l| (l.part.as_str(), l.field.as_str())),
+            )
+            .map_err(anyhow::Error::msg)?;
             let host = setup
                 .values
                 .get("host")
@@ -121,16 +126,14 @@ pub(super) fn roles(
                     "broker".to_owned(),
                     format!("{}://{host}:{port}", if tls { "mqtts" } else { "mqtt" }),
                 ),
-                ("root".to_owned(), mapped.topics.values.clone()),
-                ("suffix".to_owned(), mapped.topics.state.clone()),
+                ("root".to_owned(), layout.topics.values.clone()),
+                ("suffix".to_owned(), layout.topics.state.clone()),
             ])
             .into_iter()
             // Every payload key under its role, `field_<role>`: a pack names the ones it reads,
             // so no role is named here.
             .chain(
-                mapped
-                    .keys
-                    .iter()
+                keys.iter()
                     .map(|(role, key)| (format!("field_{role}"), key.clone())),
             )
             .collect())

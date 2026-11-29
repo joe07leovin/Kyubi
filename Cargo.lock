@@ -3822,7 +3822,7 @@ dependencies = [
  "kyubi-documents",
  "kyubi-fs",
  "kyubi-generator",
- "kyubi-mqtt",
+ "kyubi-payload",
  "kyubi-sql-sink",
  "kyubi-wal",
  "serde",
