@@ -566,7 +566,7 @@ fn import_storage(e: WalError) -> ImportError {
 /// The WAL's writer for one log, in mode `M`.
 pub struct WalWriter<M> {
     // Dropped first: the keeper is joined before the core (and its lock) goes.
-    keeper: Option<Keeper>,
+    _keeper: Option<Keeper>,
     core: Arc<Mutex<Core>>,
     published: watch::Receiver<Published>,
     config: WalConfig,
@@ -649,7 +649,7 @@ impl<M: Mode> WalWriter<M> {
             published,
             core,
             config,
-            keeper,
+            _keeper: keeper,
             _mode: PhantomData,
         })
     }
