@@ -10,7 +10,9 @@ const LIMITS: Limits = Limits {
 
 fn whole(bytes: &[u8]) -> Result<Inbound, Refusal> {
     match frame(bytes, &LIMITS)? {
-        Some((_, start, total)) if total == bytes.len() => decode(bytes, start, &LIMITS),
+        Some((_, start, total)) if total == bytes.len() => {
+            decode(bytes, start, &LIMITS, Version::V5)
+        }
         Some((_, _, total)) => panic!("framed {total} of {}", bytes.len()),
         None => Err(refuse(0, "incomplete")),
     }
@@ -39,18 +41,21 @@ fn connect(user: Option<&str>, password: Option<&[u8]>) -> Vec<u8> {
 }
 
 fn publish(topic: &str, qos: u8, retain: bool, payload: &[u8]) -> Vec<u8> {
-    encode(&Outbound::Publish(Publish {
-        topic: topic.into(),
-        qos,
-        retain,
-        dup: false,
-        id: (qos > 0).then_some(7),
-        properties: vec![
-            Property::ResponseTopic("example/answer".into()),
-            Property::CorrelationData(vec![1, 2]),
-        ],
-        payload: payload.to_vec(),
-    }))
+    encode(
+        &Outbound::Publish(Publish {
+            topic: topic.into(),
+            qos,
+            retain,
+            dup: false,
+            id: (qos > 0).then_some(7),
+            properties: vec![
+                Property::ResponseTopic("example/answer".into()),
+                Property::CorrelationData(vec![1, 2]),
+            ],
+            payload: payload.to_vec(),
+        }),
+        Version::V5,
+    )
 }
 
 #[test]
@@ -109,7 +114,12 @@ fn every_truncation_of_a_valid_packet_is_incomplete_or_refused_never_a_panic() {
                     // A decoder given a short body (a hostile length) refuses it.
                     let mut short = bytes.to_vec();
                     short.resize(total.min(bytes.len()), 0);
-                    let _ = decode(&short, start.min(short.len().saturating_sub(0)), &LIMITS);
+                    let _ = decode(
+                        &short,
+                        start.min(short.len().saturating_sub(0)),
+                        &LIMITS,
+                        Version::V5,
+                    );
                 }
             }
         }
@@ -216,18 +226,21 @@ fn random_bytes_never_panic_the_decoder() {
         if let Ok(Some((_, start, total))) = frame(&bytes, &LIMITS)
             && total <= bytes.len()
         {
-            let _ = decode(&bytes[..total], start, &LIMITS);
+            let _ = decode(&bytes[..total], start, &LIMITS, Version::V5);
         }
     }
 }
 
 #[test]
 fn answers_encode_as_mqtt_5() {
-    let ack = encode(&Outbound::SubAck {
-        id: 9,
-        codes: vec![Reason::WildcardSubscriptionsNotSupported.code()],
-        words: Some("wildcards are not supported".into()),
-    });
+    let ack = encode(
+        &Outbound::SubAck {
+            id: 9,
+            codes: vec![Reason::WildcardSubscriptionsNotSupported.code()],
+            words: Some("wildcards are not supported".into()),
+        },
+        Version::V5,
+    );
     assert_eq!(ack[0], 0x90);
     assert_eq!(&ack[2..4], &9u16.to_be_bytes());
     assert_eq!(*ack.last().unwrap(), 0xA2);

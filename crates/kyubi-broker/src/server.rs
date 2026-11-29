@@ -1,7 +1,8 @@
-//! The listener and the sessions: TLS (or a test's plain TCP), authentication, what each user
-//! may publish and subscribe to, exact-topic routing at QoS 0 and 1, retained messages on the
-//! lease topics only, and the bounds (packet size, connections, a flood, a slow reader, keep
-//! alive). What it does not support is refused with an MQTT 5 reason code and a reason string.
+//! The listener and the sessions: TLS (or a test's plain TCP), MQTT 3.1.1 and 5,
+//! authentication, what each user may publish and subscribe to, exact-topic routing at QoS 0
+//! and 1, retained states (bounded) and wills, and the bounds (packet size, connections, a
+//! flood, a slow reader, keep alive). What it does not support is refused with a reason code
+//! (and, in MQTT 5, a reason string).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
@@ -11,7 +12,7 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{Semaphore, mpsc, watch};
 
-use crate::codec::{self, Inbound, Outbound, Property, Publish, Reason};
+use crate::codec::{self, Inbound, Outbound, Property, Publish, Reason, Version};
 use crate::lease::Leases;
 use crate::settings::{Settings, User, topics, under};
 
@@ -21,6 +22,8 @@ struct Router {
     sessions: BTreeMap<String, Session>,
     subscriptions: BTreeMap<String, BTreeSet<String>>,
     retained: BTreeMap<String, Publish>,
+    /// Payload bytes of the retained states outside the lease topics.
+    retained_bytes: usize,
     leases: Leases,
     next_session: u64,
 }
@@ -99,6 +102,7 @@ impl Broker {
             sessions: BTreeMap::new(),
             subscriptions: BTreeMap::new(),
             retained: BTreeMap::new(),
+            retained_bytes: 0,
             leases,
             next_session: 0,
         }));
@@ -198,13 +202,14 @@ async fn read_packet<R: AsyncRead + Unpin>(
     reader: &mut R,
     buf: &mut Vec<u8>,
     limits: &codec::Limits,
+    version: Version,
 ) -> Result<Option<Inbound>, codec::Refusal> {
     loop {
         if let Some((_, start, total)) = codec::frame(buf, limits)?
             && buf.len() >= total
         {
             let packet: Vec<u8> = buf.drain(..total).collect();
-            return codec::decode(&packet, start, limits).map(Some);
+            return codec::decode(&packet, start, limits, version).map(Some);
         }
         let mut chunk = [0u8; 4096];
         let n = reader.read(&mut chunk).await.map_err(|_| codec::Refusal {
@@ -218,11 +223,17 @@ async fn read_packet<R: AsyncRead + Unpin>(
     }
 }
 
-async fn send<W: AsyncWrite + Unpin>(writer: &mut W, packet: &Outbound) -> bool {
-    writer.write_all(&codec::encode(packet)).await.is_ok() && writer.flush().await.is_ok()
+async fn send<W: AsyncWrite + Unpin>(writer: &mut W, packet: &Outbound, version: Version) -> bool {
+    let bytes = codec::encode(packet, version);
+    bytes.is_empty() || (writer.write_all(&bytes).await.is_ok() && writer.flush().await.is_ok())
 }
 
-async fn refuse_connect<W: AsyncWrite + Unpin>(writer: &mut W, code: u8, words: &str) {
+async fn refuse_connect<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    code: u8,
+    words: &str,
+    version: Version,
+) {
     let _ = send(
         writer,
         &Outbound::ConnAck {
@@ -230,6 +241,7 @@ async fn refuse_connect<W: AsyncWrite + Unpin>(writer: &mut W, code: u8, words: 
             code,
             properties: vec![Property::ReasonString(words.to_owned())],
         },
+        version,
     )
     .await;
 }
@@ -248,20 +260,28 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     let (mut reader, mut writer) = tokio::io::split(stream);
     let mut buf = Vec::new();
     let connect = Duration::from_millis(shared.settings.limits.connect_ms);
-    let first =
-        match tokio::time::timeout(connect, read_packet(&mut reader, &mut buf, &limits)).await {
-            Ok(Ok(Some(Inbound::Connect(c)))) => c,
-            Ok(Err(refusal)) if refusal.code != 0 => {
-                refuse_connect(&mut writer, refusal.code, &refusal.words).await;
-                return;
-            }
-            _ => return,
-        };
-    if first.will {
+    // Before CONNECT the version is not known; a refused CONNECT is answered in MQTT 5, whose
+    // CONNACK a 3.1.1 client also reads as a refusal (its second byte is not 0).
+    let first = match tokio::time::timeout(
+        connect,
+        read_packet(&mut reader, &mut buf, &limits, Version::V5),
+    )
+    .await
+    {
+        Ok(Ok(Some(Inbound::Connect(c)))) => c,
+        Ok(Err(refusal)) if refusal.code != 0 => {
+            refuse_connect(&mut writer, refusal.code, &refusal.words, Version::V5).await;
+            return;
+        }
+        _ => return,
+    };
+    let version = first.version;
+    if first.will.as_ref().is_some_and(|w| w.qos == 2) {
         refuse_connect(
             &mut writer,
-            Reason::ImplementationSpecific.code(),
-            "wills are not supported by this broker",
+            Reason::QosNotSupported.code(),
+            "a will at QoS 2 is not supported by this broker",
+            version,
         )
         .await;
         return;
@@ -274,6 +294,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
                     &mut writer,
                     Reason::BadUserNameOrPassword.code(),
                     "bad user name or password",
+                    version,
                 )
                 .await;
                 return;
@@ -284,6 +305,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
                 &mut writer,
                 Reason::BadUserNameOrPassword.code(),
                 "a user name and password are required",
+                version,
             )
             .await;
             return;
@@ -298,6 +320,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
             &mut writer,
             Reason::ProtocolError.code(),
             "a topic alias in CONNECT",
+            version,
         )
         .await;
         return;
@@ -309,6 +332,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
             &mut writer,
             Reason::ClientIdNotValid.code(),
             "the client identifier is not one this broker takes",
+            version,
         )
         .await;
         return;
@@ -377,6 +401,9 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     if first.client_id.is_empty() {
         properties.push(Property::AssignedClientId(client_id.clone()));
     }
+    // The will is published if the session ends without a clean DISCONNECT, and only to a
+    // topic its user may publish to.
+    let mut will = first.will.clone();
     if !send(
         &mut writer,
         &Outbound::ConnAck {
@@ -384,6 +411,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
             code: Reason::Success.code(),
             properties,
         },
+        version,
     )
     .await
     {
@@ -402,7 +430,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
             out = outgoing.recv() => {
                 let Some(mut out) = out else { break None };
                 if let Outbound::Disconnect { .. } = out {
-                    let _ = send(&mut writer, &out).await;
+                    let _ = send(&mut writer, &out, version).await;
                     break None;
                 }
                 if let Outbound::Publish(p) = &mut out && p.qos == 1 {
@@ -413,9 +441,9 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
                     p.id = Some(next_id);
                     inflight.insert(next_id);
                 }
-                if !send(&mut writer, &out).await { break None; }
+                if !send(&mut writer, &out, version).await { break None; }
             }
-            packet = read_packet(&mut reader, &mut buf, &limits) => {
+            packet = read_packet(&mut reader, &mut buf, &limits, version) => {
                 deadline = tokio::time::Instant::now() + idle;
                 if window.0.elapsed() >= Duration::from_secs(1) {
                     window = (Instant::now(), 0);
@@ -425,20 +453,22 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
                     break Some(Outbound::Disconnect { code: Reason::MessageRateTooHigh.code(), words: Some("more packets in a second than this broker takes".into()) });
                 }
                 match packet {
-                    Ok(Some(Inbound::PingReq)) => { if !send(&mut writer, &Outbound::PingResp).await { break None; } }
-                    Ok(Some(Inbound::Disconnect(_)) | None) => break None,
+                    Ok(Some(Inbound::PingReq)) => { if !send(&mut writer, &Outbound::PingResp, version).await { break None; } }
+                    // A clean DISCONNECT drops the will; 0x04 (MQTT 5) asks for it to be sent.
+                    Ok(Some(Inbound::Disconnect(code))) => { if code != 0x04 { will = None; } break None; }
+                    Ok(None) => break None,
                     Ok(Some(Inbound::Connect(_))) => break Some(Outbound::Disconnect { code: Reason::ProtocolError.code(), words: Some("a second CONNECT".into()) }),
                     Ok(Some(Inbound::PubAck(id))) => { inflight.remove(&id); }
                     Ok(Some(Inbound::Subscribe { id, filters })) => {
                         let (codes, words) = subscribe(&shared, &client_id, &user, &filters);
-                        if !send(&mut writer, &Outbound::SubAck { id, codes, words }).await { break None; }
+                        if !send(&mut writer, &Outbound::SubAck { id, codes, words }, version).await { break None; }
                     }
                     Ok(Some(Inbound::Unsubscribe { id, filters })) => {
                         let codes = unsubscribe(&shared, &client_id, &filters);
-                        if !send(&mut writer, &Outbound::UnsubAck { id, codes }).await { break None; }
+                        if !send(&mut writer, &Outbound::UnsubAck { id, codes }, version).await { break None; }
                     }
                     Ok(Some(Inbound::Publish(p))) => match publish(&shared, &user, p) {
-                        Ok(Some(ack)) => { if !send(&mut writer, &ack).await { break None; } }
+                        Ok(Some(ack)) => { if !send(&mut writer, &ack, version).await { break None; } }
                         Ok(None) => {}
                         Err(disconnect) => break Some(disconnect),
                     },
@@ -449,10 +479,26 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
         }
     };
     if let Some(end) = end {
-        let _ = send(&mut writer, &end).await;
+        let _ = send(&mut writer, &end, version).await;
     }
     let _ = writer.shutdown().await;
     forget(&shared, &client_id, number);
+    if let Some(will) = will {
+        // Published as the user would publish it: the same rights, bounds and retained rule.
+        let _ = publish(
+            &shared,
+            &user,
+            Publish {
+                topic: will.topic,
+                qos: will.qos,
+                retain: will.retain,
+                dup: false,
+                id: None,
+                properties: Vec::new(),
+                payload: will.payload,
+            },
+        );
+    }
 }
 
 fn forget(shared: &Shared, client_id: &str, number: u64) {
@@ -606,20 +652,53 @@ fn publish(shared: &Shared, user: &User, p: Publish) -> Result<Option<Outbound>,
             "the $ topics are the broker's own",
         );
     }
-    if p.retain {
-        return refuse(
-            Reason::RetainNotSupported.code(),
-            "retained messages are kept only on the lease topics",
-        );
-    }
     if !user.publish.iter().any(|prefix| under(&p.topic, prefix)) {
         return refuse(
             Reason::NotAuthorized.code(),
             &format!("{} may not publish to {}", user.name, p.topic),
         );
     }
+    if p.retain && !keep_retained(shared, &p) {
+        return refuse(
+            Reason::QuotaExceeded.code(),
+            "more retained states than this broker keeps",
+        );
+    }
     route(shared, p.clone());
     Ok(ack(Reason::Success.code(), None))
+}
+
+/// Keep `p` as its topic's retained state (an empty payload clears it), within the bounds:
+/// false when keeping it would pass them. The lease topics' states are the broker's own.
+fn keep_retained(shared: &Shared, p: &Publish) -> bool {
+    let Ok(mut router) = shared.router.lock() else {
+        return false;
+    };
+    let limits = &shared.settings.limits;
+    let before = router.retained.get(&p.topic).map_or(0, |k| k.payload.len());
+    if p.payload.is_empty() {
+        if router.retained.remove(&p.topic).is_some() {
+            router.retained_bytes -= before;
+        }
+        return true;
+    }
+    let others = router
+        .retained
+        .keys()
+        .filter(|t| !topics::is_lease(t))
+        .count();
+    let new_topic = !router.retained.contains_key(&p.topic);
+    let bytes = router.retained_bytes - before + p.payload.len();
+    if (new_topic && others >= limits.retained_topics) || bytes > limits.retained_bytes {
+        return false;
+    }
+    let mut kept = p.clone();
+    kept.id = None;
+    kept.dup = false;
+    kept.properties.clear();
+    router.retained.insert(p.topic.clone(), kept);
+    router.retained_bytes = bytes;
+    true
 }
 
 /// Hand `p` to every session subscribed to its topic; a session whose outbox is full is

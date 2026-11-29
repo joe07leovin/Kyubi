@@ -64,6 +64,10 @@ pub struct Limits {
     pub keep_alive_s: u16,
     /// The longest lease any box asks, ms (a restarted broker gives none for this long).
     pub longest_lease_ms: u64,
+    /// Topics with a retained state kept at once (the latest value a new subscriber gets).
+    pub retained_topics: usize,
+    /// Bytes of retained payloads kept at once.
+    pub retained_bytes: usize,
 }
 
 /// One `[[users]]`.
