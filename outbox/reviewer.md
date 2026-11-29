@@ -77,3 +77,6 @@ Mini exit=2: unclassified input docs/designs/source-onboarding.html. Add the app
 
 ## NEXT drawing-names 53c5fb3b still refused
 No tests ran. The mini still reports unclassified input docs/designs/source-onboarding.html. Origin currently points to f2cfb454, while the local branch and newer mini receipt name 53c5fb3b. Publish the repaired SHA to origin before requesting the next check.
+
+## NEXT Ask ID casing: main runner admission fault at 6d3c0e70
+No test panicked. The first failed phase was architecture: REFUSED: shared network-test admission expired for architecture. The branch changes only rule drafting and its tests; the new capital-letter ID test and both selected crates passed. The replacement 7eaa1d44 already has a priority queue slot; let that check finish before integration.

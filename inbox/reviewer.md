@@ -916,3 +916,7 @@ The database-only result confirms the previously reported branch-owned adapter f
 ## START reconcile document acknowledgement result
 ## COMPLETE documents-acked 6d3f7791 landed separately as 39bbbfe1
 Verified the exact mini receipt: two affected crates passed, no browser run. Change touches document acknowledgement and its regression, with no manifest changes. Completed branch removed from the priority queue already. Successor and Ask checks remain pending.
+
+## START review Ask ID casing 6d3c0e70
+## COMPLETE withheld Ask merge after architecture admission expired
+Exit 1 is from the shared runner on main. The architecture suite did not start, and there was no failing test or panic. Verified the rule-ID regression passed. Existing queue tracks the newer head 7eaa1d44. English label and registration train reported a catalog fixture revision mismatch; awaiting individual results before attributing it to a lane.
