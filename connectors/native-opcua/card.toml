@@ -3,7 +3,7 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "OPC UA"
 icon = ["M6 2h4v3H6z", "M8 5v3", "M3 8h10", "M3 8v3", "M13 8v3", "M1.5 11h3v3h-3z", "M11.5 11h3v3h-3z"]
-tags = ["Plant", "Poll", "OPC UA"]
+tags = ["Machines", "Plant", "Poll", "OPC UA"]
 # One line for the first run's "Choose what to connect".
 description = "Reads PLCs, SCADA and historians that speak OPC UA."
 # Ticked to start with on a box installed with one of these profiles.

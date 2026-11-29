@@ -66,6 +66,8 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
   }, [change, connections, edit, setChange]);
   const canLeave = useContext(DraftCanLeave);
   const [adding, setAdding] = useState<string | null>(null);
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const [configuring, setConfiguring] = useState(false);
   const [discovering, setDiscovering] = useState<string | null>(null);
   const openedTest = connections.find((connection) => connection.id === open)?.test;
   const showsSourceRefusal = direction === 'in' && openedTest?.ok === false
@@ -84,9 +86,10 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
         const installed = new Map(packages.map((p) => [packageKey(p), p]));
         const available = bundled.kind === 'ready' ? bundled.data.bundled.filter((p) =>
           (direction === 'out' ? p.group === 'out' : p.group !== 'out') && !p.installed && !installed.has(packageKey(p))) : [];
+        const cards = new Map(bundled.kind === 'ready' ? bundled.data.bundled.filter((p) => p.title.trim() !== '').map((p) => [packageKey(p), p.title]) : []);
         const items: CatalogueItem[] = [
           ...packages.map((p) => ({
-            id: packageKey(p), title: p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
+            id: packageKey(p), title: cards.get(packageKey(p)) ?? p.setup.label, line: p.setup.description, icon: p.presentation?.icon,
             category: p.presentation?.tags[0] ?? t.adapters(direction, packages.length), badge: t.pkgVersion(p.version),
             suggested: typical.has(p.id) ? 0 : byCard.has(p.id) ? 1 : null, words: p.presentation?.tags,
           })),
@@ -95,8 +98,18 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
             category: p.tags[0] ?? p.group, badge: t.availableVersion(p.version), suggested: null,
           })),
         ];
+        const selected = picked.filter((id) => installed.has(id));
         const packOf = (c: DraftConnection) => packages.find((p) => p.id === c.adapter && p.version === c.version) ?? null;
         const newPack = installed.get(adding ?? '') ?? null;
+        const form = newPack && <NewConnection key={packageKey(newPack)} direction={direction}
+          pack={newPack} taken={[...view.draft.sources, ...view.draft.outputs].map((c) => c.id)} edit={edit}
+          onAdded={(connected) => {
+            const rest = selected.filter((key) => key !== adding);
+            setPicked(rest);
+            setAdding(configuring ? rest[0] ?? null : null);
+            if (connected !== null) { setOpen((current) => current ?? connected); setDiscovering(connected); }
+          }}
+          onCancel={() => { if (canLeave()) { setAdding(null); setConfiguring(false); } }} />;
         return (
           <div className="step-form">
             <section className="plate added" aria-labelledby={`site-${direction}`}>
@@ -131,20 +144,30 @@ export function ConnectionStep({ direction, view, reload, back, onDone, label, r
                 <p className="help">{t.noPackages(direction)}</p>
               ) : (
                 <Catalogue
-                  id={`adapters-${direction}`}
+                  grouped id={`adapters-${direction}`}
                   label={t.adapters(direction, items.length)}
                   size={settings.page_items}
                   selected={null}
                   onPick={() => undefined}
-                  // Each row adds one of this package; nothing is ticked here.
+                  // Individual Add opens at the card. A selection uses the shared form below the catalogue.
                   // Add closes any open panel when it starts; the add's end closes only its own form,
                   // never a panel a person opened while the add was still sending its settings.
-                  action={{ label: (item) => installed.has(item.id) ? en.catalogue.add : t.howToInstall, run: (id) => { if (!canLeave()) { return; } edit.clear(); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
-                    open: newPack === null ? (adding !== null && available.some((p) => packageKey(p) === adding) ? { id: adding, panel: <p>{t.modifyToAdd}</p> } : null) : { id: packageKey(newPack), panel: <NewConnection key={packageKey(newPack)} direction={direction} pack={newPack} taken={connections.map((c) => c.id)} edit={edit} onAdded={(connected) => { setAdding(null); if (connected !== null) { setOpen((current) => current ?? connected); setDiscovering(connected); } }} onCancel={() => { if (canLeave()) { setAdding(null); } }} /> } }}
+                  action={{ selection: { checked: (id) => installed.has(id) ? selected.includes(id) : null,
+                    toggle: (id) => { if (configuring && !canLeave()) { return; } if (configuring) { setAdding(null); } setConfiguring(false); setPicked((old) => old.includes(id) ? old.filter((key) => key !== id) : [...old, id]); } },
+                    label: (item) => installed.has(item.id) ? en.catalogue.add : t.howToInstall, run: (id) => { if (!canLeave()) { return; } edit.clear(); setConfiguring(false); setOpen(null); setAdding(adding === id ? null : id); }, busy: edit.busy, running: adding,
+                    open: configuring ? null : newPack === null ? (adding !== null && available.some((p) => packageKey(p) === adding) ? { id: adding, panel: <p>{t.modifyToAdd}</p> } : null) : { id: packageKey(newPack), panel: form } }}
                   items={items}
                 />
               )}
             </section>
+            {configuring && form}
+            {selected.length > 0 && <div className="step-foot">
+              <span>{[selected.length, ...selected.map((id) => cards.get(id) ?? installed.get(id)?.setup.label)].join(' · ')}</span>
+              <Button className="btn-2" disabled={edit.busy} onClick={() => { if (!configuring || canLeave()) { if (configuring) { setAdding(null); } setPicked([]); setConfiguring(false); } }}>{t.clearSelection}</Button>
+              <Button className="btn" disabled={edit.busy} onClick={() => {
+                if (canLeave()) { edit.clear(); setConfiguring(true); setOpen(null); setAdding(selected[0] ?? null); }
+              }}>{t.connectSelected}</Button>
+            </div>}
             <StepFoot back={back} label={label} disabled={!ready} busy={edit.busy} problem={newPack === null && !showsSourceRefusal ? edit.problem : null} onGo={onDone} />
           </div>
         );

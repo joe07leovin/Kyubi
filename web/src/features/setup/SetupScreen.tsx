@@ -15,13 +15,21 @@ import { ConnectionStep } from './ConnectionStep';
 import { NameStep } from './NameStep';
 import { SchemaStep } from './SchemaStep';
 import { SignStep } from './SignStep';
-import { TagsStep } from './TagsStep';
-import { StepPage } from './StepPage';
+import { Tags } from '../../app/TagReview';
+import { StepFoot, StepPage } from './StepPage';
 import { STEPS, chosen, currentStep, firstOpen as openOf, missing, type StepId } from './steps';
 
+import { useDraftEdit } from './useDraftEdit';
+import { SiteSetupAsk } from './SiteSetupAsk';
+import { SiteEntry } from './SiteEntry';
 const t = en.setup;
 
 export function SetupScreen() {
+  const [start] = useUrlState('start');
+  return start === 'site' || start === 'join' ? <SiteEntry join={start === 'join'} /> : <SetupDraftScreen />;
+}
+
+function SetupDraftScreen() {
   const [polled, reload] = usePoll((client, signal) => client.setupDraft(signal), 'setup_draft');
   // The last draft read stays on screen while a read of it is refused or not answered: the
   // steps (and a connection's open panel, with its buttons) are not drawn again from nothing
@@ -62,6 +70,9 @@ function Steps({ view, typed, onType, reload }: {
 }) {
   const canLeave = useContext(DraftCanLeave);
   const [asked, setStep] = useUrlState('step');
+  const [showAsk, setShowAsk] = useState(false);
+  const fromAsk: readonly StepId[] = view.draft.unchecked_ask ?? [];
+  const review = useDraftEdit(view, reload);
   const draft = view.draft;
   const firstOpen = openOf(draft);
   const at = (s: StepId) => STEPS.indexOf(s);
@@ -81,7 +92,7 @@ function Steps({ view, typed, onType, reload }: {
     const value = chosen(s, draft);
     return {
       id: s,
-      title: t.step[s],
+      title: fromAsk.includes(s) ? [t.step[s], t.siteAsk.from].join(' · ') : t.step[s],
       state: st,
       line: st === 'done' ? value : null,
       open: st === 'done' ? { name: t.open(t.step[s], value), onOpen: () => { if (canLeave()) { onType(null); setStep(s); } } } : undefined,
@@ -89,18 +100,22 @@ function Steps({ view, typed, onType, reload }: {
   });
   const goTo = (s: StepId | null) => { setStep(s ?? ''); };
   const back = () => { if (canLeave()) { onType(null); goTo(previous); } };
-  const onDone = () => { if (current === 'name' || canLeave()) { goTo(next); } };
+  const onDone = () => {
+    if (!canLeave()) { return; }
+    if ((current === 'sources' || current === 'outputs') && fromAsk.includes(current)) {
+      review.submit({ edit: 'check_ask_step', step: current }, () => { goTo(next); });
+    } else { goTo(next); }
+  };
   const label = next === null ? t.sign : t.nextTo(t.step[next]);
-  const side = current === 'sources' ? t.sides.in : current === 'outputs' ? t.sides.out : null;
-  const position = t.position(at(current) + 1, STEPS.length, side === null ? t.step[current] : en.list([t.step[current], side]));
+  const heading = current === 'sign' ? (draft.site_name && firstOpen === 'sign' ? t.readyToStart(draft.site_name) : t.reviewSetup) : t.stepHeading[current];
   const body = (() => {
     switch (current) {
       case 'name':
-        return <NameStep view={view} typed={typed} onType={onType} reload={reload} onDone={onDone} label={label} />;
+        return <NameStep view={view} typed={typed} onType={onType} reload={reload} onDone={() => { goTo(next); }} label={label} />;
       case 'schema':
         return <SchemaStep view={view} reload={reload} back={back} onDone={onDone} label={label} />;
       case 'tags':
-        return <TagsStep />;
+        return <><Tags /><StepFoot back={back} label={label} disabled={false} onGo={onDone} /></>;
       case 'sign':
         return <SignStep view={view} reload={reload} back={back} onChange={(s) => { goTo(s); }} />;
       case 'sources':
@@ -111,9 +126,12 @@ function Steps({ view, typed, onType, reload }: {
   return (
     <div className="setup">
       <StepList label={t.steps} steps={steps} doneWord={t.done} tick={t.tick} />
-      <StepPage key={current} title={t.step[current]} position={position}>
+      <button className="linkish site-ask-toggle" type="button" aria-expanded={showAsk} onClick={() => { setShowAsk(!showAsk); }}>{t.siteAsk.title}</button>
+      <div className="site-setup-body">{showAsk && <SiteSetupAsk view={view} reload={reload} onNameFilled={() => { onType(null); }} />}
+      {review.problem && <p role="alert">{review.problem}</p>}
+      <StepPage key={current} title={t.step[current]} headingText={heading}>
         {body}
-      </StepPage>
+      </StepPage></div>
     </div>
   );
 }

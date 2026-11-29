@@ -2,7 +2,7 @@
 # editable in the set-up form. Reviewed by a plant engineer before it ships.
 id = "buildings-hvac"
 label = "Buildings and HVAC"
-description = "BACnet air handlers, chillers and zones: temperatures, set points and run states."
+description = "Air handlers, chillers and zones"
 schema = "isa95"
 naming = "industrial"
 ontology = "ONT-001"

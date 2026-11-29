@@ -70,6 +70,7 @@ export function SchemaStep({ view, reload, back, onDone, label }: {
       .filter((l) => valueOf(l.field).trim() !== (view.draft.site_levels[l.field] ?? ''))
       .map((l) => ({ edit: 'site_level', level: l.field, value: valueOf(l.field).trim() }));
     const edits: SetupEdit[] = [...(changedPack ? [choose] : []), ...(shaped ? [shape] : []), ...given];
+    if (view.draft.unchecked_ask?.includes('schema')) { edits.push({ edit: 'check_ask_step', step: 'schema' }); }
     if (edits.length === 0) {
       onDone();
       return;

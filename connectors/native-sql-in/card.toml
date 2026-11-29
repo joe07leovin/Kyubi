@@ -3,7 +3,7 @@
 # Its name as people say it; the cards show this, the id only in details.
 title = "SQL database in"
 icon = ["M3 4.5c0-1 2.2-1.5 5-1.5s5 .5 5 1.5v7c0 1-2.2 1.5-5 1.5s-5-.5-5-1.5z", "M3 4.5c0 1 2.2 1.5 5 1.5s5-.5 5-1.5", "M3 8c0 1 2.2 1.5 5 1.5s5-.5 5-1.5"]
-tags = ["Plant", "Poll", "SQL", "Database", "PostgreSQL", "SQL Server"]
+tags = ["Data", "Poll", "SQL", "Database", "PostgreSQL", "SQL Server"]
 # One line for the first run's "Choose what to connect".
 description = "Reads values from a table in a SQL database."
 [[packages]]

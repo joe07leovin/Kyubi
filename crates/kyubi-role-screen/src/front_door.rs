@@ -937,6 +937,7 @@ enum Work {
     Mapping(PathBuf, Option<Confirmed>, api::Digest),
     /// A set-up draft edit, made on the draft with this digest.
     Setup {
+        from_ask: bool,
         base: api::Digest,
         edit: api::SetupEdit,
         /// An uploaded schema pack (its id and text), kept when the edit is applied.

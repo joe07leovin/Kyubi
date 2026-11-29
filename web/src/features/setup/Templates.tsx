@@ -24,8 +24,9 @@ export function Templates({ templates, view, edit }: {
         label={t.templates(templates.length)}
         selected={view.draft.template}
         onPick={(id) => { const pick = templates.find((x) => x.id === id); if (pick !== undefined) { edit.submit({ edit: 'template', id: pick.id, schema: pick.schema }, () => undefined); } }}
-        cards={templates.map((x) => ({ id: x.id, title: x.label, version: t.templateLine(x.schema, x.machine_kinds.length), description: x.description, icon: x.card?.icon, tags: x.card?.tags }))}
+        cards={templates.map((x) => ({ id: x.id, title: x.label, version: '', description: x.description, icon: x.card?.icon }))}
       />
+      {chosen && <details><summary>{t.setupDetails}</summary><p>{t.templateLine(chosen.schema, chosen.machine_kinds.length)}</p></details>}
     </section>
     {chosen === null || chosen.stack.length === 0 ? null : (
       <fieldset className="stack-choices">

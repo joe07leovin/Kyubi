@@ -2,7 +2,7 @@
 # editable in the set-up form. Reviewed by a plant engineer before it ships.
 id = "empty"
 label = "Empty"
-description = "Nothing filled in: choose a schema, sources and outputs yourself."
+description = "Choose everything yourself"
 sources = []
 outputs = []
 stack = []

@@ -172,6 +172,14 @@ export class Client {
   // Every look takes the signal of the screen that asked, so a screen that gives up on a slow
   // answer (or closes) cancels the call instead of leaving it open.
 
+  inviteSite(site: string): Promise<string> {
+    return this.call('/v1/link/admin', { operation: 'invite', site }, (reply) => {
+      if (typeof reply === 'object' && reply !== null && 'outcome' in reply && reply.outcome === 'invitation'
+        && 'code' in reply && typeof reply.code === 'string') { return reply.code; }
+      throw new Unreachable();
+    });
+  }
+
   status(signal: AbortSignal | null = null): Promise<RuntimeView> {
     return this.look({ operation: 'status' }, d.runtimeView, signal);
   }
@@ -400,6 +408,10 @@ export class Client {
   }
 
   /** Draft one set-up field's value from a sentence (a field its package lets Kyubi draft). */
+  askSiteStart(sentence: string): Promise<JobHandle> {
+    return this.call('/v1/set-up/ask/site', { sentence }, (v) => d.decode(d.jobHandle, v));
+  }
+
   askFieldStart(connection: string, field: string, sentence: string): Promise<JobHandle> {
     return this.call('/v1/set-up/ask/start', { connection, field, sentence }, (v) => d.decode(d.jobHandle, v));
   }
@@ -536,10 +548,10 @@ export class Client {
   }
 
   /** Review an edit on the set-up draft it was made on; a stale draft is refused with `conflict`. */
-  reviewSetup(view: string, edit: SetupEdit): Promise<Review> {
+  reviewSetup(view: string, edit: SetupEdit, fromAsk = false): Promise<Review> {
     return this.call(
       '/v1/set-up/review',
-      { resource: 'draft', candidate: { id: 'setup-draft', digest: view }, edit },
+      { ...(fromAsk && { from_ask: true }), resource: 'draft', candidate: { id: 'setup-draft', digest: view }, edit },
       (v) => d.decode(d.reviewResult, v),
     );
   }

@@ -24,10 +24,10 @@ export interface DraftEdit {
   /** Two edits in one action (save, then test): the second is reviewed on the draft the first left. */
   readonly then: (first: SetupEdit, second: SetupEdit, done: () => void) => void;
   /** Several edits in order, each on the draft the one before left; stops at the first refused. */
-  readonly chain: (edits: readonly SetupEdit[], done: () => void, testRefused?: () => void) => void;
+  readonly chain: (edits: readonly SetupEdit[], done: () => void, testRefused?: () => void, kept?: (edit: SetupEdit) => void) => void;
 }
 
-export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdit {
+export function useDraftEdit(view: SetupDraftView, reload: () => void, fromAsk = false): DraftEdit {
   const { client, settings } = useEngine();
   const engineChange = useEngineChange();
   const cache = useQueryClient();
@@ -63,7 +63,7 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       return null;
     }
   };
-  const run = (edits: readonly SetupEdit[], done: () => void, testRefused?: () => void) => {
+  const run = (edits: readonly SetupEdit[], done: () => void, testRefused?: () => void, kept?: (edit: SetupEdit) => void) => {
     const first = edits[0];
     if (busy || first === undefined) {
       return;
@@ -71,7 +71,11 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
     setRunning(edits.at(-1)?.edit ?? null);
     setProblem(null);
     setProgress(null);
-    const one = (on: string, edit: SetupEdit) => engineChange(() => client.reviewSetup(on, edit).then((review) => client.applySetup(review)), setProgress);
+    const one = async (on: string, edit: SetupEdit) => {
+      const outcome = await engineChange(() => client.reviewSetup(on, edit, fromAsk).then((review) => client.applySetup(review)), setProgress);
+      if (outcome.kind === 'done') { kept?.(edit); }
+      return outcome;
+    };
     void sequence(edits, async (edit, completed) => {
       if (completed === 0) { return one(view.view, edit); }
       const next = await within(settings.change_wait_ms, (signal) => client.setupDraft(signal));
@@ -116,5 +120,5 @@ export function useDraftEdit(view: SetupDraftView, reload: () => void): DraftEdi
       setProblem(outcome.code === 'conflict' ? t.conflict : cause !== null ? t.testRefused(cause) : outcome.code === 'invalid_request' ? t.badValue : refusedText(outcome));
     });
   };
-  return { busy, running, progress, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); }, chain: (edits, done, testRefused) => { run(edits, done, testRefused); } };
+  return { busy, running, progress, problem, clear: () => { setProblem(null); }, submit: (edit, done) => { run([edit], done); }, then: (first, second, done) => { run([first, second], done); }, chain: run };
 }

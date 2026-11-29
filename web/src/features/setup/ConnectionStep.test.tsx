@@ -261,11 +261,11 @@ describe('the sources step', () => {
     // Nothing that is not in this version is mentioned.
     expect(document.body.textContent).not.toMatch(/not available|in this version/iu);
     // Only packages that read a source are offered here, in the one catalogue, each with its version.
-    const list = screen.getByRole('list', { name: t.adapters('in', 1) });
+    const list = screen.getByRole('list', { name: 'Plant' });
     expect(within(list).getByText(t.pkgVersion('1.0.0'))).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Broker sender/ })).toBeNull();
-    // No checkbox in a Sources row: each has its own Add.
-    expect(within(list).queryByRole('checkbox')).toBeNull();
+    // Batch selection starts clear. Individual Add still opens the same settings.
+    expect(within(list).getByRole('checkbox', { name: t.selectAdapter('Press reader') })).toHaveProperty('checked', false);
     expect(list.querySelector('.tick')).toBeNull();
     // Sources found on the network come first; this build finds none by itself and says so.
     expect(screen.queryByText('Nothing found on the network yet.')).toBeNull();
@@ -275,7 +275,7 @@ describe('the sources step', () => {
     expect(reader?.querySelector('.adapter-icon path')?.getAttribute('d')).toBe('M3 3.5h10v9H3z');
     const search = screen.getByRole('searchbox', { name: en.catalogue.search });
     fireEvent.change(search, { target: { value: 'poll' } });
-    expect(within(screen.getByRole('list', { name: t.adapters('in', 1) })).getByRole('button', { name: /Press reader/ })).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Plant' })).getByRole('button', { name: /Press reader/ })).toBeTruthy();
     // Search narrows the list; nothing found says so.
     fireEvent.change(search, { target: { value: 'kafka' } });
     expect(screen.getByText(en.catalogue.none)).toBeTruthy();
@@ -429,9 +429,9 @@ describe('the sources step', () => {
       expect(go().hasAttribute('disabled')).toBe(false);
     });
     fireEvent.click(go());
-    // Step 4 is Site › Tags itself, opened with the set-up's step band.
+    // The review stays inside the current setup draft.
     await waitFor(() => {
-      expect(window.location.hash.startsWith('#/site?tab=tags&from=setup')).toBe(true);
+      expect(window.location.hash).toContain('step=tags');
     });
   });
 });
@@ -455,10 +455,13 @@ describe('the tag names and sign steps', () => {
   const ready: DraftConnection = { id: 'press-1', adapter: 'reader', version: '1.0.0', values: {}, secrets: {}, points: ['D:100'], found: [point('D:100')], test: { at_ms: AT, ok: true, cause: null, field: null, preview: [] }, replaces: false, certificates: {} };
   const out: DraftConnection = { ...ready, id: 'corporate-uns', adapter: 'sender', version: '2.0.0', points: [], found: [] };
 
-  it('opens Site › Tags with the step band at the tag names step', async () => {
+  it('keeps tag review in setup and advances to outputs', async () => {
     window.location.hash = '#/setup?step=tags';
     render(engineFor({ ...stateful({ ...base, sources: [ready] }) }, <SetupScreen />).node);
-    await waitFor(() => { expect(window.location.hash.startsWith('#/site?tab=tags&from=setup')).toBe(true); });
+    const next = await screen.findByRole('button', { name: en.setup.nextTo(en.setup.step.outputs) });
+    expect(window.location.hash).toContain('step=tags');
+    await userEvent.setup().click(next);
+    await waitFor(() => { expect(window.location.hash).toContain('step=outputs'); });
   });
 
   it('shows one group per step with who chose it and its Edit, signs, and sends people to the site', async () => {
@@ -611,4 +614,24 @@ it('uses package essentials and falls back to required fields without defaults',
     { ...base, id: 'mode', default: 'poll', essential: true }, { ...base, id: 'reference', essential: false }]);
   expect(fields.essentials.map((field) => field.id)).toEqual(['host', 'mode']);
   expect(fields.advanced.map((field) => field.id)).toEqual(['interval', 'reference']);
+});
+
+it('opens the selected packages in order while the catalogue is filtered', async () => {
+  const second = { ...choices.adapters[0], direction: 'in', id: 'reader-b', version: '1.0.0',
+    setup: { label: 'Second reader', description: 'Reads line B.', fields } };
+  const { node, fake } = engineFor({ ...stateful(base),
+    'look:setup_choices': ok({ ...choices, adapters: [...choices.adapters, second] }),
+  }, <SetupScreen />);
+  render(node);
+  fireEvent.click(await screen.findByRole('checkbox', { name: t.selectAdapter('Press reader') }));
+  fireEvent.click(screen.getByRole('checkbox', { name: t.selectAdapter('Second reader') }));
+  const search = document.querySelector('#adapters-in-search');
+  if (!search) { throw new Error('Expected the source catalogue search'); }
+  fireEvent.change(search, { target: { value: 'Second reader' } });
+  fireEvent.click(screen.getByRole('button', { name: t.connectSelected }));
+  const first = screen.getByLabelText(t.connectionName('in'));
+  expect(fake.calls.some((call) => call.path === '/v1/set-up/apply')).toBe(false);
+  fireEvent.change(first, { target: { value: 'first-line' } });
+  fireEvent.click(screen.getByRole('button', { name: t.addToSite }));
+  await waitFor(() => { expect(screen.getByLabelText(t.connectionName('in'))).toHaveProperty('value', 'reader-b-1'); });
 });

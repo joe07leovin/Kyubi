@@ -210,6 +210,29 @@ impl api::AskField for FieldAskJobs {
         })
     }
 
+    async fn start_site(
+        &self,
+        caller: &api::Caller,
+        ask: api::AskSentence,
+    ) -> Result<api::JobHandle, api::Error> {
+        if !ask.attachments.is_empty() {
+            return Err(api::Error::InvalidRequest);
+        }
+        let sentence = Drafts::sentence(&ask.sentence)?;
+        let config = self.drafts.config.clone();
+        let screens =
+            crate::front_door::Screens::load(&config).map_err(|_| api::Error::Unavailable)?;
+        let choices = self.ports.setup_choices(api::ReadBudget {
+            items: screens.page_items,
+            bytes: screens.cell_bytes,
+            calls: screens.jobs,
+        })?;
+        let credentials = self.drafts.credentials.clone();
+        let asked = sentence.clone();
+        self.drafts.start(caller, sentence, async move {
+            crate::site_setup_ask::draft(&config, choices, &asked, credentials.as_ref()).await
+        })
+    }
     async fn draft(
         &self,
         caller: &api::Caller,

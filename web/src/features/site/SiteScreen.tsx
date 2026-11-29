@@ -24,7 +24,7 @@ import { en } from '../../strings/en';
 import { outputEnd, sideSummary, sourceEnd, tone } from './flow';
 import { Kept, Outbound, Inbound } from './SiteParts';
 import { Writes } from './Writes';
-import { Tags } from './Tags';
+import { Tags } from '../../app/TagReview';
 
 const t = en.site;
 type TabId = keyof typeof t.tabs;
