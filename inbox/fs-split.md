@@ -707,3 +707,6 @@ Local 92f461b6 includes signed output language selections, wording files and the
 
 ## STATUS row 9 — naming comparisons
 Local 468403b1 carries the base pack’s fold profile into its terms and applies it when matching part names, synonyms and prefixes in mapping evidence. The regression combines a full-width letter, a German substitution and a configured separator. Windows all-target Clippy passed for kyubi-context. The combined end-to-end regression and mini run remain open.
+
+## STATUS row 9 — German source and Portuguese output regression
+Merged main ba37858b. Local checkpoint cef311a1 reviews and signs pack words, reads two German OPC UA tag paths with a signed source contract, and checks four concept IDs against Portuguese output wording or the dictionary fallback. Added refusal coverage for bidi controls and undecodable language files. Formatting and diff checks passed. The laptop build slot is occupied; the cache gate refused the Windows check. This checkpoint has not run on the mini.
