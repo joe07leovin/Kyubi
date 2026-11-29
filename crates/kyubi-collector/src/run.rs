@@ -2327,7 +2327,7 @@ mod held_outputs {
         held_while_reading(
             "lake",
             Some(whole + 1),
-            "lake waits longer for an answer than Kyubi waits for it to be ready:              shorten its wait on the output's set-up page",
+            "lake waits longer for an answer than Kyubi waits for it to be ready: shorten its wait on the output's set-up page",
         )
         .await;
     }

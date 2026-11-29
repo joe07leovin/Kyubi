@@ -143,7 +143,7 @@ pub fn output(
         .map_err(|e| {
             Held::new(
                 format!(
-                    "{id} waits longer for an answer than Kyubi waits for it to be ready:                      shorten its wait on the output's set-up page"
+                    "{id} waits longer for an answer than Kyubi waits for it to be ready: shorten its wait on the output's set-up page"
                 ),
                 format!("output {id}: {e}"),
             )
