@@ -265,3 +265,6 @@ Train 230436-a failed shared_layers_have_no_adapter_knowledge at crates/kyubi-co
 
 ## NEXT individual result 55da5925 confirms the adapter fixture failure
 Exit 1 after 23.7 minutes, 116 crates selected. First failing test shared_layers_have_no_adapter_knowledge panicked at crates/kyubi-core/tests/adapter_agnostic.rs:109:5, citing the new native-postgres setup fixture in front_door_setup_tests.rs:1349. Continue the existing repair and requeue its new SHA. Released the completed slot.
+
+## NEXT second-database bd1c8f9f conflicts with main
+No tests ran. Merge current main and resolve crates/kyubi-role-screen/src/front_door_links.rs, retaining the drawing-pipe and ordered link-approval behavior. Refile COMPLETE at the repaired SHA.

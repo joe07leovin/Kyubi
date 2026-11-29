@@ -80,3 +80,6 @@ No tests ran. The mini still reports unclassified input docs/designs/source-onbo
 
 ## NEXT Ask ID casing: main runner admission fault at 6d3c0e70
 No test panicked. The first failed phase was architecture: REFUSED: shared network-test admission expired for architecture. The branch changes only rule drafting and its tests; the new capital-letter ID test and both selected crates passed. The replacement 7eaa1d44 already has a priority queue slot; let that check finish before integration.
+
+## NEXT main updater fault recurred in isolated integration check 9a540b09
+First failing test update::fetch::download_tests::download_bad_signature_and_oversized_bodies_never_fetch_a_program_or_change_active_state panicked at crates/kyubi-host/src/update/fetch_tests.rs:454:9: temporary cleanup requested; any owned files remain leased until I/O and cleanup finish: fetch idle time budget exceeded (150 ms). Two other download tests failed. No kyubi-host change on this branch. Verify the updater on current main and publish full-main evidence before clearing this hold.

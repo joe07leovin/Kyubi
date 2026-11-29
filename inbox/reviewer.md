@@ -928,3 +928,7 @@ Standalone mini on 39bbbfe1 passed 90 crates and 78 browser cases; prospective t
 ## START reconcile train 003800-b and priority queue
 ## COMPLETE drawing-pipes f85b124d, acked-everywhere 698b0d3d and ask-id-case 7eaa1d44 landed separately as ccd3926c, cadb845b and afba8a8b
 Verified exact member receipts and main ancestry. The train passed architecture and 74 affected crates at ecba31ff; no browser checks selected. Removed completed requests from the queues. This supersedes the previous Ask run that expired waiting for the shared test lock.
+
+## START review database conflict and registration integration failure
+## COMPLETE returned bd1c8f9f for front_door_links.rs conflict; held 9a540b09 for main updater fault
+The individual integration result failed three unchanged host updater tests. First panic and main-check request are in the reviewer outbox. Removed the superseded integration check; catalog-corrected 1b39aa2a is already queued. No merge.

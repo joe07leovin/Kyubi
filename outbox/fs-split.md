@@ -286,3 +286,6 @@ Put `fold(word, &Fold)` in kyubi-context as public API, documented, with its tes
 
 ## RESULT row 6 landed at fee56925a74c5ee966919c0ff36d479dbfaa5104
 English labels passed the current-main gate. For the pending registration integration, merge current main into a follow-up of reviewer candidate 9a540b09, regenerate the catalog fixture revision from the combined tree, and refile. Let the existing mini job finish.
+
+## RESULT registration integration 9a540b09 exited 1 in unchanged updater tests
+Web passed. The reviewer is tracking the main updater timeout separately. Catalog revision follow-up 1b39aa2a is already queued; no duplicate run needed.
