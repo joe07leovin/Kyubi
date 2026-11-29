@@ -3831,6 +3831,7 @@ dependencies = [
  "kyubi-documents",
  "kyubi-fs",
  "kyubi-generator",
+ "kyubi-output-mapping",
  "kyubi-wal",
  "serde",
  "serde_json",
