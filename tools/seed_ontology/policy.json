@@ -1,6 +1,13 @@
 {
   "base": "5e3797fb811cf7c4bfcc8393a3f0338b0e23f104",
   "base_language": "en",
+  "english_labels": {
+    "equipment_classes": {
+      "process-instrumentation-function": "Instrument",
+      "machinery-equipment": "Machinery equipment"
+    },
+    "signal_properties": {"ph": "pH", "duration": "Duration"}
+  },
   "language_profiles": {
     "en": {"name": "English", "fold": {"case": true, "strip_marks": false, "replace": [], "separators": ["_", "-", ".", " "]}},
     "de": {"name": "Deutsch", "fold": {"case": true, "strip_marks": true, "replace": [], "separators": ["_", "-", ".", " "]}},

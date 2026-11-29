@@ -332,6 +332,38 @@ fn close_named_object(
     schema["additionalProperties"] = Value::Bool(false);
 }
 
+/// What Kyubi can derive is Kyubi's, never the model's to spell. A rule's id names files,
+/// topics and addresses: it is one case, letters, digits and single dashes (two ids that
+/// differ only in case would be one file on Windows and macOS), made here from what the model
+/// proposed. Its tests file is always `rules/<id>.test.yaml`. So a draft is never refused over
+/// how an id or a file name is spelled; the model answers only what needs understanding.
+fn kyubi_fields(rule: &str) -> String {
+    let Ok(mut value) = serde_json::from_str::<Value>(rule) else {
+        return rule.to_owned();
+    };
+    let Some(proposed) = value["id"].as_str().map(str::to_owned) else {
+        return rule.to_owned();
+    };
+    let mut id = String::with_capacity(proposed.len());
+    for c in proposed.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            id.push(c);
+        } else if !id.is_empty() && !id.ends_with('-') {
+            id.push('-');
+        }
+    }
+    let id = id.trim_end_matches('-').to_owned();
+    if id.is_empty() {
+        return rule.to_owned();
+    }
+    if value["result"]["name"].as_str() == Some(proposed.as_str()) {
+        value["result"]["name"] = Value::String(id.clone());
+    }
+    value["tests"] = Value::String(format!("rules/{id}.test.yaml"));
+    value["id"] = Value::String(id);
+    value.to_string()
+}
+
 fn check(
     text: &str,
     sentence: &str,
@@ -341,9 +373,10 @@ fn check(
 ) -> Result<Checked, Cow<'static, str>> {
     let answer: Answer<'_> = serde_json::from_str(text)
         .map_err(|_| "Return a JSON rule, assumptions and test cases.")?;
+    let written = kyubi_fields(answer.rule.get());
     let rule = Document::from_json(
         Kind::Rule,
-        answer.rule.get(),
+        &written,
         DocumentLimits {
             bytes: limits.response_bytes,
             depth: limits.document_depth,
