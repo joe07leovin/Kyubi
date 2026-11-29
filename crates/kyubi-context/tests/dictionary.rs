@@ -267,6 +267,28 @@ fn selected_base_language_supplies_synonyms_and_must_fit_the_dictionary_budget()
     );
 }
 
+/// A term's content (name, synonyms, role, letter, parent, rules, parts): the same term from a
+/// pack with language files and from an older pack without them. The language's matching rule
+/// (how names are folded before comparing) is not content: an older pack keeps its
+/// case-insensitive matching by design (`Term::word_key`).
+fn content(terms: &[Term]) -> Vec<Term> {
+    terms
+        .iter()
+        .map(|t| {
+            let mut plain = Term::new(&t.name).with_synonyms(t.synonyms.clone());
+            plain.semantic_role.clone_from(&t.semantic_role);
+            plain.isa_letter = t.isa_letter;
+            plain.parent.clone_from(&t.parent);
+            plain.must_have.clone_from(&t.must_have);
+            plain.can_have.clone_from(&t.can_have);
+            plain.cannot_have.clone_from(&t.cannot_have);
+            plain.parts.clone_from(&t.parts);
+            plain.generic = t.generic;
+            plain
+        })
+        .collect()
+}
+
 #[test]
 fn legacy_pack_loads_and_duplicate_numeric_identity_is_refused() {
     let mut pack: toml::Value = toml::from_str(SAMPLE).unwrap();
@@ -306,7 +328,16 @@ fn legacy_pack_loads_and_duplicate_numeric_identity_is_refused() {
     std::fs::remove_file(dir.path().join("languages/en.toml")).unwrap();
     std::fs::remove_dir(dir.path().join("languages")).unwrap();
     std::fs::write(&path, toml::to_string(&pack).unwrap()).unwrap();
-    assert_eq!(load().unwrap().ontology, original.ontology);
+    let legacy = load().unwrap().ontology;
+    assert_eq!(
+        content(legacy.classes()),
+        content(original.ontology.classes())
+    );
+    assert_eq!(
+        content(legacy.properties()),
+        content(original.ontology.properties())
+    );
+    assert_eq!(legacy.units(), original.ontology.units());
     for table in ["equipment_classes", "units"] {
         pack[table].as_array_mut().unwrap()[0]
             .as_table_mut()
@@ -411,7 +442,10 @@ fn sample_preserves_every_legacy_term_rule_and_mapping_warning() {
         units,
     );
     let loaded = sample();
-    assert_eq!(loaded.ontology.classes(), legacy.classes());
+    assert_eq!(
+        content(loaded.ontology.classes()),
+        content(legacy.classes())
+    );
     // ONT-001 adds a role to each property. All fields from the legacy model must still match.
     let mut properties = loaded.ontology.properties().to_vec();
     for property in &mut properties {
@@ -420,7 +454,7 @@ fn sample_preserves_every_legacy_term_rule_and_mapping_warning() {
             assert_eq!(role, "measure");
         }
     }
-    assert_eq!(properties, legacy.properties());
+    assert_eq!(content(&properties), content(legacy.properties()));
     assert_eq!(loaded.ontology.units(), legacy.units());
     for kind in legacy.classes() {
         for measure in
