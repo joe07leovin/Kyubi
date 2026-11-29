@@ -327,6 +327,7 @@ export type LookQuery =
   | { readonly operation: 'ask_setup' }
   | { readonly operation: 'packages' }
   | { readonly operation: 'language_packs' }
+  | { readonly operation: 'words' }
   | ({ readonly operation: 'language_terms' } & LanguageTermsQuery)
   | { readonly operation: 'language_term'; readonly language: string; readonly id: number }
   | { readonly operation: 'output_contracts' }
@@ -1068,6 +1069,21 @@ export type LanguageDecision =
   | { readonly operation: 'language_accept' | 'language_refuse'; readonly language: string; readonly row: ReviewedLanguageCandidate }
   | { readonly operation: 'language_accept_group'; readonly language: string; readonly rows: readonly ReviewedLanguageCandidate[] }
   | { readonly operation: 'language_set_wording'; readonly back?: string; readonly language: string; readonly id: number; readonly label: string; readonly synonyms: readonly string[] };
+
+/** One meaning as a person reads it (docs/designs/thesaurus.md). */
+export interface WordView {
+  readonly id: number;
+  readonly group: 'equipment_class' | 'signal_property' | 'unit' | 'link_kind';
+  /** The frozen key other views carry; never shown. */
+  readonly key: string;
+  readonly label: string;
+}
+
+/** Every meaning, labelled in the site's language. */
+export interface WordsView {
+  readonly language: string | null;
+  readonly words: readonly WordView[];
+}
 
 export interface LanguageTermView {
   readonly language: string;

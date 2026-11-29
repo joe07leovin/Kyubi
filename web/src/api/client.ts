@@ -15,7 +15,7 @@ import type {
   AskProvider,
   AskSetupView,
   PackagesView,
-  LanguageDecision, LanguagePacksView, LanguageTermsQuery, LanguageTermsPage, LanguageTermView,
+  LanguageDecision, LanguagePacksView, WordsView, LanguageTermsQuery, LanguageTermsPage, LanguageTermView,
   OutputContractsView,
   SourceContractsView,
   SourceCameInView,
@@ -457,6 +457,10 @@ export class Client {
   }
   languagePacks(signal: AbortSignal | null = null): Promise<LanguagePacksView> {
     return this.look({ operation: 'language_packs' }, d.languagePacksView, signal);
+  }
+  /** Every meaning's label in the site's language: the one source of the words screens show. */
+  words(signal: AbortSignal | null = null): Promise<WordsView> {
+    return this.look({ operation: 'words' }, d.wordsView, signal);
   }
   languageTerms(query: LanguageTermsQuery, signal: AbortSignal | null = null): Promise<LanguageTermsPage> {
     return this.look({ operation: 'language_terms', ...query }, d.languageTermsPage, signal);

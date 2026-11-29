@@ -777,6 +777,13 @@ fn samples() -> serde_json::Value {
         limit: NonZeroUsize::MIN,
     };
     let languages = serde_json::json!({
+        "words_query": LookQuery::Words {},
+        "words": WordsView { language: Some("de".into()), words: vec![WordView {
+            id: std::num::NonZeroU32::new(20).unwrap(),
+            group: LanguageTermGroup::EquipmentClass,
+            key: "centrifugal-pump".into(),
+            label: "Kreiselpumpe".into(),
+        }] },
         "language_packs_query": LookQuery::LanguagePacks {},
         "language_packs": LanguagePacksView { packs: vec![LanguagePackSummary {
             language: "de".into(), outputs: vec![], coverage: vec![LanguageGroupCoverage {
