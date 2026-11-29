@@ -1430,6 +1430,37 @@ mod templates {
             .push_back((topic.into(), payload));
     }
 
+    /// The longest a test waits for a state before it fails: a bound that fails, never a pass.
+    const NEVER: Duration = Duration::from_secs(60);
+
+    /// Turns until `reached` holds; fails the test if it never does. The tests wait for the
+    /// state they check, not for a time: on a busy machine a fixed window ends before the
+    /// births are out and later messages are miscounted (races are faults).
+    async fn turn_until(
+        p: &mut SparkplugPublisher<Fake>,
+        store: &mut InMemoryLogStore,
+        what: &str,
+        mut reached: impl FnMut(&mut SparkplugPublisher<Fake>) -> bool,
+    ) {
+        let start = std::time::Instant::now();
+        while !reached(p) {
+            assert!(start.elapsed() < NEVER, "never reached: {what}");
+            p.turn(store).await;
+        }
+    }
+
+    /// Born, and everything in the log published and acknowledged.
+    async fn settle(p: &mut SparkplugPublisher<Fake>, store: &mut InMemoryLogStore) {
+        let start = std::time::Instant::now();
+        loop {
+            p.turn(store).await;
+            if p.drain(store, Duration::ZERO).await {
+                return;
+            }
+            assert!(start.elapsed() < NEVER, "never settled");
+        }
+    }
+
     async fn turn_for(p: &mut SparkplugPublisher<Fake>, store: &mut InMemoryLogStore, ms: u64) {
         let start = std::time::Instant::now();
         while start.elapsed() < Duration::from_millis(ms) {
@@ -1452,11 +1483,15 @@ mod templates {
             [NCMD, "spBv1.0/gis/DCMD/edge01/+"],
             "commands are subscribed (ADR 0042)"
         );
-        turn_for(&mut p, &mut store, 150).await;
+        settle(&mut p, &mut store).await;
         assert_eq!(nbirths(&fake).len(), 1);
         // The host joins late and asks.
         send(&fake, NCMD, rebirth_request(true));
-        turn_for(&mut p, &mut store, 150).await;
+        turn_until(&mut p, &mut store, "the request answered", |_| {
+            nbirths(&fake).len() == 2
+        })
+        .await;
+        settle(&mut p, &mut store).await;
         let births = nbirths(&fake);
         assert_eq!(births.len(), 2, "the request is answered");
         assert!(
@@ -1497,10 +1532,14 @@ mod templates {
         let fake = Fake::default();
         let dir = tempfile::tempdir().unwrap();
         let mut p = open(&fake, &dir);
-        turn_for(&mut p, &mut store, 50).await;
+        settle(&mut p, &mut store).await;
+        assert_eq!(nbirths(&fake).len(), 1);
         send(&fake, NCMD, rebirth_request(true));
-        let pace = Layout::default().sparkplug.unwrap().rebirth_pace_ms;
-        turn_for(&mut p, &mut store, pace + 300).await;
+        turn_until(&mut p, &mut store, "the request answered", |_| {
+            nbirths(&fake).len() >= 2
+        })
+        .await;
+        settle(&mut p, &mut store).await;
         assert_eq!(nbirths(&fake).len(), 2);
     }
 
@@ -1555,10 +1594,11 @@ mod templates {
         let (mut store, _) = sealed_log(vec![Record::of(&model.clone()).unwrap()]).await;
         let mut t = layout();
         t.rebirth_pace_ms = 10;
+        let pace = Duration::from_millis(t.rebirth_pace_ms);
         let fake = Fake::default();
         let dir = tempfile::tempdir().unwrap();
         let mut p = templated_publisher(&fake, &dir, &site, t, Some(&model));
-        turn_for(&mut p, &mut store, 50).await;
+        settle(&mut p, &mut store).await;
         let before = fake.sent().len();
         send(
             &fake,
@@ -1580,7 +1620,17 @@ mod templates {
                 }]),
             );
         }
-        turn_for(&mut p, &mut store, 100).await;
+        turn_until(&mut p, &mut store, "every command read", |_| {
+            fake.broker.lock().unwrap().inbox.is_empty()
+        })
+        .await;
+        // A wrongly accepted rebirth would be due after one pace: wait past it, by turns.
+        let pace_over = std::time::Instant::now() + pace;
+        turn_until(&mut p, &mut store, "one pace passed", |_| {
+            std::time::Instant::now() >= pace_over
+        })
+        .await;
+        settle(&mut p, &mut store).await;
         assert_eq!(fake.sent().len(), before, "nothing published in answer");
         assert!(fake.broker.lock().unwrap().inbox.is_empty(), "all read");
         let record = kyubi_mqtt::RebirthRequests::beside(
