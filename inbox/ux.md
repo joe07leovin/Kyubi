@@ -526,3 +526,6 @@ The train containing f0861512 ran all three Add a site cases successfully and pr
 
 ## COMPLETE row #22 adapter version check repair — main-work/add-a-site f100433d
 Typecheck and changed-file ESLint passed. At 1280 and 1024 the Cypress spec now opens Details and checks version visibility, line height and clipping. The Teach screen separately checks the badge beside each learning pack title at both widths. Current main was merged. Pushed the retry to origin and the mini under the existing queue entry. The eight mini captures from the preceding run are beside their mockups in docs/designs/add-a-site. Overall row #22 remains open for the design differences recorded above and the exact retry verdict.
+
+## START row #22 — native Details state in the mini check
+Train 030440-a failed the closed-state visibility assertion at design-system.cy.ts:513. The revised test will assert the native disclosure is closed, confirm the version is outside its summary, then open it and verify visibility and fit. The train also reported failures in the audit-flow code and environment. The reported BTreeSet references in declared tests are absent from the UX checkout.
