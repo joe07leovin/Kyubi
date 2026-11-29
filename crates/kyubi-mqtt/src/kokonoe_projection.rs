@@ -101,34 +101,7 @@ impl KokonoeProjection {
             self.mapped = None;
             return Ok(());
         }
-        let roles: BTreeMap<String, Vec<String>> =
-            toml::from_str(include_str!("../central-roles.toml")).map_err(|e| e.to_string())?;
-        let mut layout = self.map.tree().layout().clone();
-        for line in lines {
-            let Some(carried) = roles.get(&line.part) else {
-                continue;
-            };
-            let key = line
-                .field
-                .rsplit_once('.')
-                .map_or(line.field.as_str(), |(_, k)| k);
-            if key.is_empty() {
-                return Err(format!(
-                    "contract line `{} -> {}` names no payload key",
-                    line.part, line.field
-                ));
-            }
-            for role in carried {
-                if let Some(slot) = layout.keys.get_mut(role) {
-                    key.clone_into(slot);
-                }
-            }
-        }
-        let mut seen = std::collections::BTreeSet::new();
-        if let Some(twice) = layout.keys.values().find(|k| !seen.insert(*k)) {
-            return Err(format!("contract lines give payload key `{twice}` twice"));
-        }
-        self.mapped = Some(layout);
+        self.mapped = Some(mapped_layout(self.map.tree().layout(), lines)?);
         Ok(())
     }
 
@@ -242,6 +215,25 @@ impl KokonoeProjection {
         };
         Projection::Publish(Projected { topic, message })
     }
+}
+
+/// The publication layout under a signed map's lines: each line naming a central part respells
+/// the payload key of the role that carries it (data, `central-roles.toml`). The publisher writes
+/// with it, and anything generated to read what it publishes takes its keys from it, so the two
+/// never hold two copies of the format.
+///
+/// # Errors
+/// A line gives an empty key, or two roles the same key.
+pub fn mapped_layout(
+    layout: &crate::layout::Layout,
+    lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+) -> Result<crate::layout::Layout, String> {
+    let mut layout = layout.clone();
+    layout.keys = kyubi_payload::wire::mapped_keys(
+        &layout.keys,
+        lines.iter().map(|l| (l.part.as_str(), l.field.as_str())),
+    )?;
+    Ok(layout)
 }
 
 #[cfg(test)]

@@ -95,6 +95,43 @@ pub(super) fn roles(
                 .context("selected output has no evidence table")?;
             Ok(mapped::reshape(&layout, &lines, mapped::Unmapped::Keep)?.sql_roles(table)?)
         }
+        "topic" => {
+            // What a subscribing screen needs: where the output connects (its own settings,
+            // `setting_<id>`; the pack spells the address in its protocol), the topic each
+            // reading is published on (values root, the reading's publication path, state leaf)
+            // and the payload keys, exactly as the publisher spells them under this map.
+            let layout = match setup.values.get("layout").map(String::as_str) {
+                None | Some("layout.toml") => {
+                    kyubi_payload::wire::Wire::shipped().map_err(anyhow::Error::msg)?
+                }
+                Some(other) => anyhow::bail!(
+                    "output {output} publishes with its own layout {other}; generate from it once that layout is readable here"
+                ),
+            };
+            let keys = kyubi_payload::wire::mapped_keys(
+                &layout.keys,
+                lines.iter().map(|l| (l.part.as_str(), l.field.as_str())),
+            )
+            .map_err(anyhow::Error::msg)?;
+            Ok(BTreeMap::from([
+                ("root".to_owned(), layout.topics.values.clone()),
+                ("suffix".to_owned(), layout.topics.state.clone()),
+            ])
+            .into_iter()
+            // Every payload key under its role, `field_<role>`: a pack names the ones it reads,
+            // so no role is named here.
+            .chain(
+                keys.iter()
+                    .map(|(role, key)| (format!("field_{role}"), key.clone())),
+            )
+            .chain(
+                setup
+                    .values
+                    .iter()
+                    .map(|(id, value)| (format!("setting_{id}"), value.clone())),
+            )
+            .collect())
+        }
         style => anyhow::bail!("output schema style {style} has no readable query layout"),
     }
 }

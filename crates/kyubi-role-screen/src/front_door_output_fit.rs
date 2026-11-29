@@ -70,6 +70,11 @@ impl Ports {
         .map_err(|e| format!("the installed packages cannot be read: {e}"))?;
         let folder = kyubi_collector::output_contracts::folder(&self.config);
         let held = held(draft);
+        // The outputs running now: one the person neither added nor opened in this draft is
+        // untouched, and a sign never gives it a first map (docs/designs/output-map-gate.md).
+        let running: BTreeSet<String> = kyubi_base::connections::exported(&self.config)
+            .map(|active| active.connections.into_iter().map(|c| c.id).collect())
+            .unwrap_or_default();
         let mut out = Vec::new();
         for output in &draft.outputs {
             let card = artifacts
@@ -101,6 +106,15 @@ impl Ports {
                 &settings,
             )
             .map_err(|e| format!("{e:#}"))?;
+            if before.is_none() && untouched(output, &running) {
+                // It keeps delivering as it did; its first map is signed on its own page.
+                out.push(OutputFit {
+                    output: output.id.clone(),
+                    fit: Fit::Unknown,
+                    contract: None,
+                });
+                continue;
+            }
             let contract = match before {
                 Some(c) if c.base == schema.cite() => c,
                 previous => {
@@ -517,6 +531,12 @@ impl Ports {
     }
 }
 
+/// An output this draft leaves as it runs: it was running already and the person did not open
+/// it for a change.
+fn untouched(output: &api::DraftConnection, running: &BTreeSet<String>) -> bool {
+    running.contains(&output.id) && !output.replaces
+}
+
 /// Kyubi's proposal for an output with a signed contract: the lines the model gives now, the
 /// signed contract's table names kept as they are (a rename is the owner's change), and names
 /// for the tables it does not name yet, clear of `taken`.
@@ -624,6 +644,23 @@ pub(crate) fn keep(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_running_output_the_draft_does_not_open_is_untouched_and_gets_no_first_map() {
+        let output = |id: &str, replaces: bool| -> api::DraftConnection {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "adapter": "example-postgres", "version": "1.0.0",
+                "values": {}, "secrets": {}, "points": [], "found": [], "test": null,
+                "replaces": replaces
+            }))
+            .unwrap()
+        };
+        let running: BTreeSet<String> = ["example-db".to_owned()].into();
+        assert!(untouched(&output("example-db", false), &running));
+        // Opened for a change, or new in this draft: the sign handles its map.
+        assert!(!untouched(&output("example-db", true), &running));
+        assert!(!untouched(&output("example-live", false), &running));
+    }
 
     fn draft() -> api::SetupDraft {
         serde_json::from_value(serde_json::json!({ "sources": [], "outputs": [] })).unwrap()

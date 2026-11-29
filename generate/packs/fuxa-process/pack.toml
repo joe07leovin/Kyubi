@@ -4,7 +4,12 @@ licence = "Apache-2.0"
 description = "A FUXA SQLite project with SVG process views and read-only JSON subscriptions."
 cites = ["https://github.com/frangoteam/FUXA/blob/v1.3.6/server/runtime/project/prjstorage.js", "https://github.com/frangoteam/FUXA/blob/v1.3.6/server/runtime/devices/mqtt/index.js", "https://github.com/frangoteam/FUXA/blob/v1.3.6/server/project.demo.fuxap"]
 
+# Where and how live values arrive is the selected output's signed map, never a copy here:
+# generate with --output <the MQTT output>.
+output_roles = ["setting_host", "setting_port", "setting_tls", "root", "suffix", "field_value", "field_source_time"]
+
 [views]
+outputs = 1
 site = 1
 display_names = 1
 process_machines = 1
@@ -24,12 +29,6 @@ arrangement = "layered"
 label = 120
 label_width = 150
 sweeps = 3
-[values.wire]
-broker = "mqtt://127.0.0.1:1883"
-root = "kokonoe"
-suffix = "state"
-field = "value"
-timestamp = "sourceTime"
 [values.connections.drives]
 width = "2"
 [values.connections.attached_to]

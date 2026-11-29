@@ -33,6 +33,7 @@ include!(concat!(env!("OUT_DIR"), "/payload_depth.rs"));
 const MAX_JSON_DEPTH: usize = PAYLOAD_JSON_DEPTH;
 
 pub mod topics;
+pub mod wire;
 use kyubi_core::Envelope;
 use kyubi_core::GapCause;
 use kyubi_core::PayloadEncoding;

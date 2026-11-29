@@ -181,10 +181,15 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                             Outcome::Opened {}
                         })
                 }
-                Operation::Describe { only } if opened => backend
-                    .describe(only)
-                    .await
-                    .map(|fields| Outcome::Described { fields }),
+                Operation::Describe { only, lines } if opened => {
+                    if !lines.is_empty() {
+                        backend.lines(lines);
+                    }
+                    backend
+                        .describe(only)
+                        .await
+                        .map(|fields| Outcome::Described { fields })
+                }
                 Operation::Arrived { limit, after } if opened => backend
                     .arrived(limit, after)
                     .await
