@@ -1,0 +1,110 @@
+//! Whether what an output's own encoder produced reads as its edge schema says (hole 47): each
+//! output's test runs the package's real encoder on a sealed reading, reads the bytes back in the
+//! target's own terms (JSON, line protocol, a file schema, protobuf datatypes) into central
+//! types, and compares them here. One rule for every output; never a copy of the schema checked
+//! against itself.
+use std::collections::BTreeMap;
+
+use crate::{Central, EdgeSchema};
+
+/// What an encoder produced, by field name: the central type the bytes read as.
+pub type Found = BTreeMap<String, String>;
+
+/// One field the output does not write as its edge schema says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Disagreement {
+    /// A required field is not in what was written.
+    Missing(String),
+    /// A field was written as one central type; the edge schema says it describes as another.
+    Type {
+        /// The field.
+        field: String,
+        /// What the edge schema says it describes as.
+        said: String,
+        /// What the bytes read as.
+        written: String,
+    },
+}
+
+impl std::fmt::Display for Disagreement {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Missing(field) => write!(f, "`{field}` is required but not written"),
+            Self::Type {
+                field,
+                said,
+                written,
+            } => write!(
+                f,
+                "`{field}` is written as {written}; the edge schema says it describes as {said}"
+            ),
+        }
+    }
+}
+
+/// Every disagreement between `found` and `schema`: a required field not written, or a written
+/// field whose type does not fit what the schema says it describes as. A field the schema has
+/// but this output does not carry for this record is not a disagreement unless required.
+#[must_use]
+pub fn check(schema: &EdgeSchema, found: &Found) -> Vec<Disagreement> {
+    let mut out = Vec::new();
+    for field in &schema.field {
+        match found.get(&field.name) {
+            None if field.required => out.push(Disagreement::Missing(field.name.clone())),
+            None => {}
+            Some(written) => {
+                let said = field.described();
+                if said != written && !Central::fits(written, said) {
+                    out.push(Disagreement::Type {
+                        field: field.name.clone(),
+                        said: said.to_owned(),
+                        written: written.clone(),
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The central type a JSON value reads as; None for null (nothing written) and for a nested
+/// object or list (not a field's value).
+#[must_use]
+pub fn json_type(value: &serde_json::Value) -> Option<&'static str> {
+    use serde_json::Value;
+    match value {
+        Value::Bool(_) => Some("flag"),
+        Value::Number(n) if n.is_i64() || n.is_u64() => Some("integer"),
+        Value::Number(_) => Some("number"),
+        Value::String(_) => Some("text"),
+        Value::Null | Value::Array(_) | Value::Object(_) => None,
+    }
+}
+
+/// A JSON body as [`Found`]: each key with a value, at the top level and inside its nested
+/// objects (a field named `payload.value` is the key `value` of the object `payload`, and a
+/// scoped writer puts fields under one object). A key found twice keeps its outermost value.
+#[must_use]
+pub fn json(body: &serde_json::Value) -> Found {
+    fn walk(prefix: &str, value: &serde_json::Value, out: &mut Found, depth: usize) {
+        let Some(map) = value.as_object() else {
+            return;
+        };
+        for (key, item) in map {
+            let dotted = if prefix.is_empty() {
+                key.clone()
+            } else {
+                format!("{prefix}.{key}")
+            };
+            if let Some(kind) = json_type(item) {
+                out.entry(dotted).or_insert_with(|| kind.to_owned());
+                out.entry(key.clone()).or_insert_with(|| kind.to_owned());
+            } else if depth < 4 {
+                walk(&dotted, item, out, depth + 1);
+            }
+        }
+    }
+    let mut out = Found::new();
+    walk("", body, &mut out, 0);
+    out
+}

@@ -18,6 +18,8 @@
 //! No adapter, field name or limit is in code: the central schema is a shipped file, edge schemas
 //! and cards are pack data, limits are `config/output-mapping.toml`.
 
+/// Whether an output's own encoder writes what its edge schema says (hole 47).
+pub mod agree;
 mod arrived;
 mod card;
 mod central;

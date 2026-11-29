@@ -21,6 +21,7 @@ kyubi-context-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-sink-context.workspace = true
 kyubi-sink-process.workspace = true
+kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true

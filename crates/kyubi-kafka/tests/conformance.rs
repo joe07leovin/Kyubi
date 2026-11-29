@@ -185,7 +185,7 @@ impl Fixture for Installed {
                     let payload = message.payload().unwrap();
                     received.push(conformance::Received {
                         key: String::from_utf8_lossy(message.key().unwrap_or_default()).into(),
-                        sequence: kyubi_core::Envelope::decode(payload).unwrap().id().get(),
+                        sequence: position(&message),
                         evidence: payload.to_vec(),
                     });
                 }
@@ -253,12 +253,12 @@ async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
                     value[&layout.keys["version"]].as_str().unwrap().to_owned(),
                 ));
             } else {
-                let envelope = kyubi_core::Envelope::decode(message.payload().unwrap()).unwrap();
-                assert!(matches!(
-                    envelope.record(),
-                    kyubi_core::Record::RawPayload(_)
-                ));
-                readings.insert(envelope.id().get());
+                // A reading is the JSON body its edge schema describes; the sealed record it
+                // carries is in the headers.
+                let body: serde_json::Value =
+                    serde_json::from_slice(message.payload().unwrap()).unwrap();
+                assert!(body.is_object(), "{body}");
+                readings.insert(position(&message));
             }
         }
     }
@@ -271,4 +271,19 @@ async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
         2
     );
     assert_eq!(readings, [2, 3, 5].into_iter().collect());
+}
+
+/// The sealed record's position a message carries (header `kyubi-position`).
+fn position<M: rdkafka::message::Message>(message: &M) -> u64 {
+    use rdkafka::message::Headers;
+    let headers = message
+        .headers()
+        .expect("a message carries its sealed record in headers");
+    headers
+        .iter()
+        .find(|h| h.key == "kyubi-position")
+        .and_then(|h| h.value)
+        .and_then(|v| std::str::from_utf8(v).ok())
+        .and_then(|v| v.parse().ok())
+        .expect("a kyubi-position header")
 }

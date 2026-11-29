@@ -108,6 +108,13 @@ pub struct Producer {
     /// Unconfirmed messages on the wire: the package's number until the host sends its own.
     window: std::num::NonZeroUsize,
     context_layout: Option<kyubi_sink_context::publication::Layout>,
+    /// The readings layout (`layout` setting), reshaped by the signed lines into the JSON body
+    /// the edge schema describes (context/edge/kafka-json.toml).
+    reading_layout: Option<kyubi_sql_sink::layout::Layout>,
+    /// The signed contract's lines the next delivery is written from.
+    lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    /// The site's signed name for readable rows (`site`).
+    site_name: Option<String>,
     /// Bound for one topic metadata lookup, fixed at Open.
     metadata_timeout: std::time::Duration,
     /// The broker has the context stream topic; checked once per session, before first use.
@@ -127,6 +134,9 @@ impl Producer {
             window: policy.in_flight,
             policy,
             context_layout: None,
+            reading_layout: None,
+            lines: Vec::new(),
+            site_name: None,
             metadata_timeout: std::time::Duration::ZERO,
             context_ready: false,
             diagnostics: QuietContext::default(),
@@ -219,18 +229,21 @@ impl Backend for Producer {
             .iter()
             .rev()
             .take(limit.get())
-            .map(|(topic, key, bytes)| {
+            .map(|m| {
                 let mut pieces = Vec::new();
                 kyubi_sink_process::preview::push(
                     &mut pieces,
-                    format!("key {key}\nheader kyubi-log: {log}\n"),
+                    format!(
+                        "key {}\nheader kyubi-log: {log}\nheader kyubi-position: {}\nheader kyubi-hash: {}\n",
+                        m.key, m.position, m.hash
+                    ),
                 );
                 pieces.extend(kyubi_sink_process::preview::body(
-                    bytes,
+                    &m.body,
                     &lines,
                     self.preview_bytes,
                 ));
-                kyubi_sink_process::preview::item(format!("topic {topic}"), pieces)
+                kyubi_sink_process::preview::item(format!("topic {}", m.topic), pieces)
             })
             .collect();
         Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
@@ -246,7 +259,12 @@ impl Backend for Producer {
         compatibility().map(|v| v.unannounced()).unwrap_or_default()
     }
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
-        validate_settings(&settings)
+        validate_settings(&settings)?;
+        kyubi_sql_sink::layout::Layout::selected(&settings)?;
+        Ok(())
+    }
+    fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
+        self.lines = lines;
     }
     async fn open(
         &mut self,
@@ -296,6 +314,8 @@ impl Backend for Producer {
         self.context_layout = Some(kyubi_sink_context::publication::Layout::load(
             "layout.toml",
         )?);
+        self.reading_layout = Some(kyubi_sql_sink::layout::Layout::selected(&settings)?);
+        self.site_name = kyubi_sql_sink::site_name();
         self.log = Some(log);
         Ok(())
     }
@@ -330,14 +350,29 @@ impl Backend for Producer {
         // Delivery futures own their native message; awaiting one does not stall
         // the other messages already admitted into this bounded window.
         let records = self.records(&envelopes)?;
-        deliver_window(records, &self.policy, self.window, |(topic, key, bytes)| {
+        deliver_window(records, &self.policy, self.window, |m| {
+            let position = m.position.to_string();
             producer
-                .send_result(FutureRecord::to(topic).key(key).payload(bytes).headers(
-                    OwnedHeaders::new().insert(Header {
-                        key: "kyubi-log",
-                        value: Some(log_identity.as_str()),
-                    }),
-                ))
+                .send_result(
+                    FutureRecord::to(&m.topic)
+                        .key(&m.key)
+                        .payload(&m.body)
+                        .headers(
+                            OwnedHeaders::new()
+                                .insert(Header {
+                                    key: "kyubi-log",
+                                    value: Some(log_identity.as_str()),
+                                })
+                                .insert(Header {
+                                    key: "kyubi-position",
+                                    value: Some(position.as_str()),
+                                })
+                                .insert(Header {
+                                    key: "kyubi-hash",
+                                    value: Some(m.hash.as_str()),
+                                }),
+                        ),
+                )
                 .map(|delivery| async move {
                     delivery
                         .await
@@ -366,27 +401,35 @@ impl Backend for Producer {
 impl Producer {
     /// What a delivery of `envelopes` sends, in order: (topic, key, payload). One encoder for
     /// delivering and for "Will send".
-    fn records(&self, envelopes: &[Envelope]) -> Result<Vec<(String, String, Vec<u8>)>, Error> {
+    fn records(&self, envelopes: &[Envelope]) -> Result<Vec<Message>, Error> {
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
+        let readings = kyubi_sql_sink::mapped::apply(
+            self.reading_layout.as_ref().ok_or(Error::Protocol)?,
+            &self.lines,
+        )?;
         let mut records = Vec::new();
         for envelope in envelopes {
             if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
                 &envelope.record().kind(),
             ) {
                 let layout = self.context_layout.as_ref().ok_or(Error::Protocol)?;
-                records.extend(
-                    layout
-                        .messages(log, envelope)?
-                        .into_iter()
-                        .map(|(key, _, body)| (layout.stream.clone(), key, body)),
-                );
+                records.extend(layout.messages(log, envelope)?.into_iter().map(
+                    |(key, _, body)| Message {
+                        topic: layout.stream.clone(),
+                        key,
+                        body,
+                        position: envelope.id().get(),
+                        hash: envelope.hash().to_string(),
+                    },
+                ));
             } else {
-                let key = match envelope.record() {
-                    Record::RawPayload(value) => value.channel.id().to_string(),
-                    Record::DataGap(gap) => gap.channel.to_string(),
-                    _ => log.to_string(),
-                };
-                records.push((self.topic.clone(), key, envelope.to_bytes()));
+                records.push(reading(
+                    &readings,
+                    log,
+                    self.site_name.as_deref(),
+                    &self.topic,
+                    envelope,
+                )?);
             }
         }
         Ok(records)
@@ -416,6 +459,54 @@ impl Producer {
         .await
         .map_err(|error| Error::Detail(error.to_string()))?
     }
+}
+
+/// One message a delivery sends: where, its key, its body, and the sealed record it carries
+/// (position and hash, sent as headers so a consumer can check it against the log).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Message {
+    /// The topic.
+    pub topic: String,
+    /// The key: the reading's point (its channel), or the log for a record with no point.
+    pub key: String,
+    /// The body.
+    pub body: Vec<u8>,
+    /// The sealed record's position in the log.
+    pub position: u64,
+    /// The sealed record's hash.
+    pub hash: String,
+}
+
+/// The message a reading (or any non-context record) is sent as: the JSON body the readings
+/// layout writes under the signed lines (`readings` is already reshaped by them), the body its
+/// edge schema describes. Delivery, "Will send" and the agreement test use this one encoder.
+///
+/// # Errors
+/// The record is not one a readable row is made from, or the layout refuses it.
+pub fn reading(
+    readings: &kyubi_sql_sink::layout::Layout,
+    log: &LogId,
+    site_name: Option<&str>,
+    topic: &str,
+    envelope: &Envelope,
+) -> Result<Message, Error> {
+    let key = match envelope.record() {
+        Record::RawPayload(value) => value.channel.id().to_string(),
+        Record::DataGap(gap) => gap.channel.to_string(),
+        _ => log.to_string(),
+    };
+    let row = kyubi_sql_sink::Row::from_envelope(log, envelope)
+        .map_err(|e| Error::Detail(e.to_string()))?
+        .named(site_name);
+    let body = serde_json::to_vec(&readings.object(&row, &log.to_string(), true)?)
+        .map_err(|e| Error::Detail(e.to_string()))?;
+    Ok(Message {
+        topic: topic.to_owned(),
+        key,
+        body,
+        position: envelope.id().get(),
+        hash: envelope.hash().to_string(),
+    })
 }
 
 // One window, with admission retried before advancing to the next record. The

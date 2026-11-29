@@ -277,14 +277,16 @@ async fn a_preview_shows_the_encoded_records_and_produces_nothing() {
         .preview(evidence, vec![], std::num::NonZeroUsize::new(64).unwrap())
         .await
         .unwrap();
-    for (item, (topic, _, bytes)) in all.iter().zip(records.iter().rev()) {
-        assert_eq!(item.place, format!("topic {topic}"));
+    for (item, m) in all.iter().zip(records.iter().rev()) {
+        assert_eq!(item.place, format!("topic {}", m.topic));
         let text: String = item.pieces.iter().map(|p| p.text.as_str()).collect();
-        if topic == "evidence" {
-            assert!(text.contains(&format!("{} bytes: ", bytes.len())), "{text}");
-        } else {
-            assert!(text.contains('{'), "{text}");
-        }
+        // Every message is JSON now: a reading's body as its edge schema describes it, a
+        // context message as before; the sealed record travels in the headers.
+        assert!(text.contains('{'), "{text}");
+        assert!(
+            text.contains(&format!("kyubi-position: {}", m.position)),
+            "{text}"
+        );
     }
     assert!(all.iter().any(|i| i.place == format!("topic {stream}")));
     assert_eq!(backend.producer.as_ref().unwrap().in_flight_count(), 0);

@@ -67,6 +67,8 @@ kyubi-adapter-contract.workspace = true
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 native-postgres = { path = "../native-postgres" }
+native-webhook = { path = "../native-webhook" }
+kyubi-kafka = { path = "../kyubi-kafka" }
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
 kyubi-output-mapping.workspace = true
 tokio-postgres = "0.7"

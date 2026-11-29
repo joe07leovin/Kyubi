@@ -49,6 +49,22 @@ pub struct Native {
     /// The site's signed name for readable rows (`site`); the box keeps its own field.
     site_name: Option<String>,
 }
+/// The one body this output posts for `envelope`, under `layout` already reshaped by the signed
+/// lines (`kyubi_sql_sink::mapped::apply`): delivery and its agreement test use it alike.
+///
+/// # Errors
+/// The record is not one a readable row is made from, or the layout refuses it.
+pub fn body(
+    layout: &kyubi_sql_sink::layout::Layout,
+    log: &LogId,
+    site_name: Option<&str>,
+    envelope: &Envelope,
+) -> Result<serde_json::Value, Error> {
+    let row = kyubi_sql_sink::Row::from_envelope(log, envelope)
+        .map_err(|e| Error::Detail(e.to_string()))?
+        .named(site_name);
+    layout.object(&row, &log.to_string(), true)
+}
 #[async_trait]
 impl Backend for Native {
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {
@@ -94,10 +110,7 @@ impl Backend for Native {
         let mut sent = Vec::new();
         for envelope in envelopes {
             let key = format!("{}:{}", log.genesis(), envelope.id().get());
-            let row = kyubi_sql_sink::Row::from_envelope(log, &envelope)
-                .map_err(|e| Error::Detail(e.to_string()))?
-                .named(self.site_name.as_deref());
-            let body = layout.object(&row, &log.to_string(), true)?;
+            let body = body(&layout, log, self.site_name.as_deref(), &envelope)?;
 
             confirmed(
                 self.client
