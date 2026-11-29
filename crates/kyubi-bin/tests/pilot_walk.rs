@@ -25,7 +25,7 @@ use async_trait::async_trait;
 use kyubi_adapter_contract::adapter_sink::{
     DeliveryPolicy, DescribedField, MappedLine, PositionStore,
 };
-use kyubi_core::{LogId, LogStore, SeqId, testing::InMemoryLogStore};
+use kyubi_core::{LogId, LogReplay, LogStore, SeqId, Sink, testing::InMemoryLogStore};
 use kyubi_credentials::{CredentialValues, SecretValue};
 use kyubi_output_mapping::{Central, Contract, Target};
 use kyubi_sink_process::server::Backend;
