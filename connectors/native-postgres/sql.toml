@@ -34,13 +34,15 @@ readings_add_column = ["ALTER TABLE {readings} ADD COLUMN IF NOT EXISTS {definit
 # widened in place where no value is lost, else readings go to a new version named by its shape,
 # the old table kept as it is, its rows copied across once (repeatable), a view following the
 # table in use.
-readings_catalog_columns = "SELECT COALESCE(json_agg(json_build_object('name',attname,'type',format_type(atttypid,atttypmod),'nullable',NOT attnotnull))::text, '[]') FROM pg_attribute WHERE attrelid=to_regclass({table_name}) AND attnum>0 AND NOT attisdropped"
+# No literal in the statement text: no rows answer NULL (no table yet).
+readings_catalog_columns = "SELECT json_agg(c)::text FROM (SELECT attname AS name, format_type(atttypid,atttypmod) AS type, NOT attnotnull AS nullable FROM pg_attribute WHERE attrelid=to_regclass({table_name}) AND attnum>0 AND NOT attisdropped) c"
 readings_widen = { smallint = ["integer", "bigint", "numeric", "double precision"], integer = ["bigint", "numeric", "double precision"], real = ["double precision"], "character varying" = ["text"] }
 readings_alter_column = ["ALTER TABLE {readings} ALTER COLUMN {column} TYPE {type}"]
 readings_copy = "INSERT INTO {to} ({columns}) SELECT {selects} FROM {from} o WHERE NOT EXISTS (SELECT 1 FROM {to} n WHERE {match})"
 readings_cast = "CAST(o.{column} AS {type})"
 readings_match = "n.{column}=o.{column}"
-readings_view = ["DROP VIEW IF EXISTS {view}", "CREATE VIEW {view} AS SELECT * FROM {readings}"]
+readings_view = ["CREATE OR REPLACE VIEW {view} AS SELECT * FROM {readings}"]
+# Dropped only before its columns change (a widening, or a move to a new version).
 readings_view_drop = ["DROP VIEW IF EXISTS {view}"]
 history_put = [1]
 

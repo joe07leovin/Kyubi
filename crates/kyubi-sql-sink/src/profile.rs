@@ -573,6 +573,14 @@ impl<D: Driver> Planned<D> {
                         ("shape".into(), shape.clone()),
                     ]),
                 )?;
+                // The view's columns change with the table it follows: dropped, then made again
+                // over the new version (point_view).
+                if let Some(view) = self.view_name()? {
+                    let bindings = BTreeMap::from([("view".into(), view)]);
+                    for sql in self.plan.readings_view_drop.clone() {
+                        self.driver.statement(&render(&sql, &bindings)?).await?;
+                    }
+                }
                 self.unversioned = Some(std::mem::replace(&mut self.layout.table, template));
                 self.version_shape = Some(shape);
                 let view = self.view_name()?;
