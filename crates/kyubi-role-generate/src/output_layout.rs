@@ -31,7 +31,7 @@ pub(super) fn roles(
     .map_err(anyhow::Error::msg)?
     .pop()
     .context("selected output is unavailable")?;
-    let (library, settings) = output_contracts::library()?;
+    let (library, _) = output_contracts::library()?;
     let store = output_contracts::Store::of(config);
     let contract = output_contracts::signed(&store, output)?
         .with_context(|| format!("output {output} has no signed map"))?;

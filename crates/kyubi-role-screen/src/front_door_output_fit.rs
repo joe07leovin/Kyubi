@@ -634,7 +634,6 @@ impl Ports {
             Contract::apply(Some(&current), reviewed, by).map_err(|_| api::Error::Conflict)?;
         keep(
             &store,
-            &settings,
             &[OutputFit {
                 output: output.clone(),
                 fit: found,
@@ -667,10 +666,8 @@ impl Ports {
 
     /// Keep each output's contract where its host reads it (see [`keep`]).
     pub(crate) fn keep_contracts(&self, fits: &[OutputFit], by: &str) -> Result<(), String> {
-        let settings = kyubi_output_mapping::Settings::shipped().map_err(|e| e.to_string())?;
         keep(
             &kyubi_collector::output_contracts::Store::of(&self.config),
-            &settings,
             fits,
             by,
             &self.definitions,
@@ -772,7 +769,6 @@ fn shared_names(
 /// force is not signed again.
 pub(crate) fn keep(
     store: &kyubi_collector::output_contracts::Store,
-    _settings: &kyubi_output_mapping::Settings,
     fits: &[OutputFit],
     by: &str,
     log: &kyubi_collector::definitions_log::Writing,
@@ -894,15 +890,7 @@ state_dir = {:?}
             recovers: None,
         };
         assert_eq!(loses.line(), "test-db: loses relationship");
-        keep(
-            &store,
-            &settings,
-            std::slice::from_ref(&loses),
-            "alice",
-            &log,
-            1,
-        )
-        .unwrap();
+        keep(&store, std::slice::from_ref(&loses), "alice", &log, 1).unwrap();
         let kept = kyubi_collector::output_contracts::signed(&store, "test-db")
             .unwrap()
             .unwrap();
@@ -919,15 +907,7 @@ state_dir = {:?}
         // Kept again unchanged: the file is not rewritten.
         let path = folder.join("test-db.json");
         let before = std::fs::metadata(&path).unwrap().modified().unwrap();
-        keep(
-            &store,
-            &settings,
-            std::slice::from_ref(&loses),
-            "alice",
-            &log,
-            1,
-        )
-        .unwrap();
+        keep(&store, std::slice::from_ref(&loses), "alice", &log, 1).unwrap();
         assert_eq!(
             std::fs::metadata(&path).unwrap().modified().unwrap(),
             before
@@ -942,7 +922,7 @@ state_dir = {:?}
             reviewed: None,
             recovers: None,
         };
-        keep(&store, &settings, &[unknown], "alice", &log, 2).unwrap();
+        keep(&store, &[unknown], "alice", &log, 2).unwrap();
         assert!(!folder.join("other.json").exists());
     }
 
