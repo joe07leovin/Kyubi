@@ -58,7 +58,7 @@ it('previews the paragraph before filling the setup draft', () => {
   cy.viewport(1366, 768);
   login('/#/setup?step=name');
   cy.contains('button', en.setup.siteAsk.title).click();
-  cy.get('aside textarea').type(sentence);
+  cy.get(`aside[aria-label="${en.setup.siteAsk.title}"] textarea`).type(sentence);
   cy.contains('button', en.setup.siteAsk.draft).click();
   cy.wait('@proposal').its('request.body.sentence').should('eq', sentence);
   cy.contains('aside li', name).should('be.visible');
