@@ -38,8 +38,8 @@ architecture guard reads the cards and fails when one does not
 (`every_output_with_a_contract_describes_its_target`). An answer says two things:
 
 1. **Can it deliver.** The target is there and this login may use it: the SQL catalog answers;
-   the InfluxDB bucket is listed for this token; the Parquet folder exists and is writable, or
-   the bucket answers HEAD for these keys. A target that does not answer is retried like a
+   the InfluxDB bucket is listed for this token; the Parquet folder is made and takes and gives
+   up a probe file, or the bucket answers HEAD for these keys. A target that does not answer is retried like a
    failed delivery for `describe_patience_ms` (config/output-mapping.toml), then the output
    pauses with the reason (no person is needed for a blip; a silence is said).
 2. **The mapped fields, each with where its answer comes from** (`DescribedField.source`):
@@ -51,23 +51,34 @@ architecture guard reads the cards and fails when one does not
      and the output's contract view lists it under `unchecked`: never "takes everything".
    A field outside any container (`time`, `point`) is answered too; the host asks only about
    containers but checks every line.
+3. **Only what the writer really writes.** A package that does not take the contract's lines
+   (no `mapped` capability: Kafka, Parquet, Sparkplug today) answers only the lines its writer
+   really honours (Kafka's readings layout, Parquet's setup lines, Sparkplug's metric fields);
+   a line naming another field is left unanswered, so the check says it is gone. Every package
+   that answers describe itself runs `conformance::describe_claims_only_what_is_written` in its
+   tests, and the architecture guard requires it.
 
 Per output:
 - **SQL**: the catalog (`catalog_columns` in each dialect's `sql.toml`); a Kyubi-made readings
   column not there yet is `created`.
-- **InfluxDB**: bucket-wide questions in `connectors/native-influxdb/describe.toml` (Flux):
-  tag keys, and each field key with the type its newest value has. A key held with a type
-  other than the one written is reported, so the check sees the conflict. The containers are
-  the line-protocol kinds (`tag.`, `field.`), not measurements: a measurement per signal would
-  be thousands of questions.
+- **InfluxDB**: questions in `connectors/native-influxdb/describe.toml` (Flux) about the
+  measurement the readings are written to: its tag keys, and each field key with the type its
+  newest value has (another measurement holding the key with another type is no break). A key
+  held with a type other than the one written is reported, so the check sees the conflict. The
+  containers are the line-protocol kinds (`tag.`, `field.`). Paths are joined under the
+  endpoint, so a proxy prefix is kept.
 - **Webhook**: the receiver's own OpenAPI document when the setup's `schema` names one
   (`https://host/openapi.json#/components/schemas/Body`): only on the endpoint's own host and
   scheme, read with the delivery's token, at most `max_bytes`, `$ref`s followed inside the
-  document only and at most `max_ref_depth` deep, kept by ETag. A mapped field the schema lacks
+  document only and at most `max_ref_depth` deep, nested properties read by full path at most
+  `max_nesting` levels and `max_fields` in all, kept by ETag. A mapped field the schema lacks
   is not answered, so the check says it is gone. Without a schema: `self_made`.
-- **MQTT JSON and Sparkplug**: `self_made` (a broker keeps no schema).
-- **Parquet folder and S3**: reachable and writable, then `self_made` (its own files).
-- **Kafka**: the topic exists with partitions and no error for this login; fields `self_made`.
+- **MQTT JSON and Sparkplug**: `self_made` (a broker keeps no schema); Sparkplug only for the
+  metric fields it writes.
+- **Parquet folder and S3**: reachable and writable, then `self_made` for the columns its setup
+  lines write.
+- **Kafka**: the topic exists with partitions and no error for this login; `self_made` for the
+  fields its readings body carries.
 
 Not built yet (hole 62 in docs/designs/architecture.md): Kafka's schema registry (with its own
 login, and its compatibility mode deciding drift), Kafka's `max.message.bytes` and write
