@@ -107,13 +107,6 @@ pub(super) fn roles(
             };
             let mapped = kyubi_mqtt::kokonoe_projection::mapped_layout(&layout, &lines)
                 .map_err(anyhow::Error::msg)?;
-            let key = |role: &str| {
-                mapped
-                    .keys
-                    .get(role)
-                    .cloned()
-                    .with_context(|| format!("the publication layout has no {role} key"))
-            };
             let host = setup
                 .values
                 .get("host")
@@ -130,10 +123,17 @@ pub(super) fn roles(
                 ),
                 ("root".to_owned(), mapped.topics.values.clone()),
                 ("suffix".to_owned(), mapped.topics.state.clone()),
-                ("field_value".to_owned(), key("value")?),
-                ("field_time".to_owned(), key("source_time")?),
-                ("field_quality".to_owned(), key("quality")?),
-            ]))
+            ])
+            .into_iter()
+            // Every payload key under its role, `field_<role>`: a pack names the ones it reads,
+            // so no role is named here.
+            .chain(
+                mapped
+                    .keys
+                    .iter()
+                    .map(|(role, key)| (format!("field_{role}"), key.clone())),
+            )
+            .collect())
         }
         style => anyhow::bail!("output schema style {style} has no readable query layout"),
     }
