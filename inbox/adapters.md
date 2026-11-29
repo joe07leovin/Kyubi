@@ -291,3 +291,5 @@ Reconciling drawing pipes with ordered link approvals after the mini reported a 
 
 ## 2026-11-29 03:50 COMPLETE main-work/second-database 4c0b6010 (drawing-pipe merge repair)
 Drawing confirmation seals each pipe in order. Restart recovery verified the full set of 19, zero waiting proposals and zero duplicate approvals on a second pass. Rustfmt, all-target Clippy, the exact adapter guard, architecture and all seven package test targets passed on Windows at bd6219ff. The final origin/main merge changed only four Markdown files. The simulator logged WinError 64 at teardown and the suite exited 0. Pushed and queued on the mini in the existing branch slot. Rows #10/#11 remain open; row 30 belongs to Claude.
+
+05:30 mini recheck for 4c0b6010. Combined run with audit-flow-proofs failed owner-site-flow (three Cypress failures): AFFECTED RUN FAILED: base origin/main, 132 crates, head 5142ccb8. The mini is already testing second-database individually; attribution awaits that result.
