@@ -309,9 +309,18 @@ impl Pinned {
 
             let state = root.clone();
             let output = id.clone();
+            let renders_labels = self.channels.ontology.is_some();
+            let opened_language = contract.as_ref().map(|c| c.language().map(str::to_owned));
             let updates: Arc<kyubi_sink_process::ContractUpdate> = Arc::new(move |current| {
-                crate::output_contracts::newer(&state, &output, current)
-                    .map_err(|e| format!("contract of {output} cannot be checked: {e:#}"))
+                let next = crate::output_contracts::newer(&state, &output, current)
+                    .map_err(|e| format!("contract of {output} cannot be checked: {e:#}"))?;
+                if renders_labels
+                    && let Some(next) = &next
+                    && opened_language.as_ref().map(|l| l.as_deref()) != Some(next.language())
+                {
+                    return Err(format!("waiting for the updated label mapping of {output}"));
+                }
+                Ok(next)
             });
             let start: Start = Box::new(move || {
                 // A restart starts again from the package's starting sizes.

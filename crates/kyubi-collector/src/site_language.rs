@@ -22,6 +22,10 @@ pub struct SiteLanguage {
     pub revision: api::Digest,
 }
 
+pub(crate) fn folder(state: &Path) -> PathBuf {
+    state.join("language-decisions")
+}
+
 fn location(
     state_dir: &Path,
     dictionary: &str,
@@ -30,9 +34,7 @@ fn location(
     let scope = serde_json::to_vec(&(dictionary, language)).map_err(|_| api::Error::Unavailable)?;
     let digest = Sha256::digest(scope);
     let name = kyubi_fs::hex::encode(&digest);
-    let path = state_dir
-        .join("language-decisions")
-        .join(format!("{name}.toml"));
+    let path = folder(state_dir).join(format!("{name}.toml"));
     Ok((digest.into(), path))
 }
 
@@ -90,7 +92,7 @@ pub fn apply_words(
 }
 
 /// Fallback policy shared by outputs that display dictionary concepts.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LabelPolicy {
     order: Vec<kyubi_context_contract::LabelSource>,
