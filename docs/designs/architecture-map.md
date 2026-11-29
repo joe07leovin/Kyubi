@@ -1,6 +1,8 @@
 # Kyubi architecture map, read from the code (main at 0a2e8af2a, 2026-11-29)
 
-This map was made by reading the code, not the design documents. Paths are relative to the
+This map was made by reading the code, not the design documents. It was reviewed against the code
+by a separate reviewer on 2026-11-29 (verdict: accurate, with corrections); the corrections and
+additions are folded in below. Paths are relative to the
 repository root unless they start with a crate name, which means `crates/<crate>/...`. Every claim
 cites a file and line, or a `Cargo.toml` dependency. "unverified" marks what could not be confirmed
 by reading. Nothing was built or run. The dependency graph comes from
@@ -33,8 +35,14 @@ map checks that page against the code; section 8 maps each risk to its hole numb
   - Only two roles have services:
     - screen: `Backend` and `Door` (`kyubi-role-screen/src/lib.rs:44-47`).
     - rules: `runtime::Host`, with the engine bus on its own OS thread (`kyubi-role-rules/src/lib.rs:28-30`, `runtime/host.rs:55-60`).
-  - The other roles only add commands: central `kyubi nexo ...` (`kyubi-role-central/src/lib.rs:23-80`),
-    deploy, generate, exports, terminal and workbook.
+  - The other roles add commands:
+    - central: `kyubi nexo ...` (`kyubi-role-central/src/lib.rs:23-80`) and `kyubi replica import`
+      (`kyubi-role-central/src/lib.rs:88,143`), which imports acknowledged sealed evidence into a local replica;
+    - rules: `kyubi standby status` / `take-over`, the warm standby's hand-over
+      (`kyubi-role-rules/src/lib.rs:42-49`, `runtime/standby.rs:1-6`);
+    - deploy, generate, exports, terminal and workbook.
+  - The install profile decides which roles register: `install::profile()` with `profiles.toml`
+    and the build's `KYUBI_PROFILE` (`kyubi-bin/src/main.rs:45-56`).
 - **Outputs ("Kokonoe") run inside `kyubi run`.**
   - They are prepared at `kyubi-collector/src/run.rs:127-146` and started from the WAL writer (`run.rs:487-488`).
   - Each destination is a `kyubi_sink_process::Supervisor` driving one sink child (`run_kokonoe.rs:592`).
@@ -100,7 +108,9 @@ Notes on the table:
 | Local Ask (llama-server) | client only, 127.0.0.1:8080 | `connectors/ask-local/provider.toml:7`, `kyubi-ask/src/http.rs:3` |
 
 - **llama-server is never spawned by Kyubi.** A person starts it (`config/ask-setup.toml:15`).
-- **`config/web.toml`** (`port = 0`): which code reads it is unverified.
+- **`config/web.toml`** (`port = 0`) is dead config: nothing in the code reads it; the only
+  reference is the CI path list (`.github/affected.toml:275`). Its session lifetime, timeouts and
+  other values have no effect.
 
 Files owned by `kyubi run`:
 
@@ -112,7 +122,8 @@ Files owned by `kyubi run`:
 | Definitions log | beside the store | `kyubi-collector/src/definitions_log.rs:1-2` |
 | Output positions | `state/kokonoe/positions` | `kyubi-collector/src/run_kokonoe.rs:19,76-77` |
 | Output contracts | `state/kokonoe/output-contracts/<output>.json` | `kyubi-collector/src/output_contracts.rs:11-20` |
-| Secret store and `store.key` | `state/secrets`; the path is built in two places | `kyubi-base/src/secrets.rs:14,26`, `kyubi-role-screen/src/ask_setup.rs:115-116`, `kyubi-security/src/secret_store.rs:14` |
+| Secret store and `store.key` | `state/secrets`; the path is built in three places | `kyubi-base/src/secrets.rs:14,26`, `kyubi-role-screen/src/ask_setup.rs:115-116`, `kyubi-collector/src/at_rest.rs:60`, `kyubi-security/src/secret_store.rs:14` |
+| At-rest key ring | `state/keyring.json`, beside the encrypted log; its master key lives in `state/secrets/store.key` | `kyubi-collector/src/at_rest.rs:54-60` |
 | Gateway write log | `LogId::write(edge)` | `kyubi-gateway/src/runtime.rs:166-174` |
 
 ### 1.5 Nexo, the cloud replica, and SCADA tools
@@ -122,6 +133,10 @@ Files owned by `kyubi run`:
   - It posts `engine_api::link::Request` to Nexo's `/v1/link` (`lib.rs:208,259`; `kyubi-front-door/src/server.rs:472`).
 - **Nexo** wraps a front-door Engine around `kyubi_nexo::Service` and stores verified copies as WAL
   (`kyubi-role-central/src/nexo.rs:72`, `kyubi-nexo/src/lib.rs:10`).
+- **Warm standby and replica.** The Nexo copy is imported with `kyubi replica import`
+  (`kyubi-role-central/src/lib.rs:88,143`); `kyubi standby take-over` moves the site to the standby
+  box (`kyubi-role-rules/src/lib.rs:42-49`). Take-over is manual only. The gateway sends its lease
+  fence with each write; how the fence reaches a standby gateway: unverified.
 - **FUXA, Ignition and Grafana have no live connection to Kyubi.**
   - `kyubi generate` writes pack files (`kyubi-role-generate/src/lib.rs:1-4`).
   - Kyubi reads their exports back as evidence (`kyubi-documents/src/scada.rs:361-394`).
@@ -160,6 +175,11 @@ flowchart LR
   DB[("Databases, Kafka, Influx")]
   SCADA["FUXA / Ignition / Grafana<br/>(generated files, compose)"]
   WEB["Browser"]
+  ASKC["Cloud Ask providers<br/>(plant context leaves the box)"]
+  BIZ["ERP / CMMS / CRM"]
+  CHAT["Teams / Slack / webhook"]
+  STBY["Standby box<br/>replica import, take-over"]
+  PROF["Install profile<br/>picks roles"]
 
   SVC -->|child / exec| RUN
   RUN -->|stdio NDJSON source-v3| SRC
@@ -185,6 +205,14 @@ flowchart LR
   GW --> WLOG
   GW -->|stdio| WIT -->|MQTT lease| BRK
   RUN -.->|kyubi generate / deploy| SCADA
+  DOOR -->|HTTPS| ASKC
+  BIZ -->|business ingress| COL
+  GW -->|business worker| BIZ
+  SNK -->|native-notify| CHAT
+  SNK -->|MQTT output| BRK
+  NEXO -->|replica import| STBY
+  STBY -.->|take-over, fence| GW
+  PROF -.-> RUN
 ```
 
 ---
@@ -209,6 +237,10 @@ flowchart LR
      log is encrypted at rest (`run.rs:389`).
    - The source is then acknowledged with `Session::sealed_through(token)` (`kyubi-source-process/src/lib.rs:992`).
    - Record kinds are listed in `kyubi-core/src/record.rs:134-174` and `config/kinds.toml`.
+   - **The one observed data loss is here (hole 57).** On the plant (2026-11-29 20:09) the disk
+     filled; the log task panicked on "failed printing to stderr: No space left on device" and the
+     host stopped; about 1.5 minutes of live readings were not collected. Nothing pauses intake on a
+     full disk.
 4. **Model and context.**
    - People's definitions go to the mapping store and the definitions log (`kyubi-collector/src/definitions_log.rs:138`).
    - Names packages send Browse proposals into mapping review (`kyubi-names/src/lib.rs:1-4`, `kyubi-collector/src/names.rs`).
@@ -239,7 +271,10 @@ flowchart LR
    7. The outcome is sealed by `CommandCoordinator<WalWriter<Sealing>>` (`runtime.rs:23,166-174`).
    8. Screens read it back (`kyubi-screen-reads/src/writes.rs`). How that crate reaches the
       gateway's log on disk: unverified.
-8. **Business.**
+8. **Standby and replica.** sealed-link copies the log to Nexo; `kyubi replica import` brings the
+   acknowledged copy to another box; `kyubi standby take-over` hands the site over by hand; the
+   gateway sends its fence with each write so a PLC can refuse a stale writer.
+9. **Business.**
    - With `--business-ingress`, an HTTP listener runs inside the collector and feeds the raw writer
      (`kyubi-collector/src/run_business.rs:1,91`, `run.rs:465-476` calls `kyubi_ingest_json::server::serve`).
    - Business writes go through the gateway's `business_worker` (`kyubi-gateway/src/business_worker.rs`).
@@ -375,7 +410,10 @@ optional `test-support`-only ones (`:303-317`).
 
 **What the guard cannot see:**
 1. `include_str!` reaches into another crate's files (role-screen into sql-sink, section 7.1).
-2. Transitive edges from generic crates (front-door to http-authorization, which is marked `package = true`).
+2. Transitive edges are not checked: the guard reads direct dependencies only. (The example first
+   given here, front-door to http-authorization, is a direct edge, `kyubi-front-door/Cargo.toml:31`;
+   it passes because kyubi-front-door is not in the GENERIC list, `architecture.rs:158-178`, a
+   coverage gap in which crates the rule names.)
 3. Engines without metadata. kyubi-health implements the bus `Engine` (`kyubi-health/src/engine.rs:113`)
    without `engine` metadata. kyubi-formula is marked `"library"` but implements `Engine`
    (`kyubi-formula/src/bus.rs:94`). Only kyubi-rules-engine is marked `engine = true`.
@@ -469,8 +507,14 @@ The same-named `kyubi-source-process/src/lib.rs:1256` is an unrelated byte check
 - **`HostSecrets`** is a plain `BTreeMap<String,String>`, not zeroized
   (`kyubi-adapter-contract/src/adapter_write.rs:97`). It is built only at `kyubi-gateway/src/config.rs:532`.
 - **The secret store** keeps `store.key` in the same folder as the ciphertext
-  (`kyubi-security/src/secret_store.rs:14,72-88`). It is opened only from
-  `kyubi-base/src/secrets.rs` and `kyubi-role-screen/src/ask_setup.rs`, each building the path itself.
+  (`kyubi-security/src/secret_store.rs:14,72-88`). It is opened from `kyubi-base/src/secrets.rs`,
+  `kyubi-role-screen/src/ask_setup.rs` and `kyubi-collector/src/at_rest.rs:60`, each building the
+  path itself.
+- **A missing `store.key` is silently replaced** with a new key (`secret_store.rs:82-83`); the old
+  store and the at-rest log then need the recovery key.
+- **The at-rest log key falls to one folder copy.** `keyring.json` and the master key in
+  `secrets/store.key` both sit in the state folder next to the encrypted log
+  (`kyubi-collector/src/at_rest.rs:54-60`).
 - **Ask providers are embedded at compile time**, and the credential line is patched by text
   replace (`kyubi-role-screen/src/ask_setup.rs:15-21`).
 - **Hole 56's citation does not match the code.** `kyubi-role-deploy/src/bundle.rs:206-219` only
@@ -635,7 +679,7 @@ used by kyubi-mqtt, native-mqtt-in and kyubi-sparkplug-write. Retry is mostly th
 - **6.1 Settings validated but never read.**
   - `payload_shape` (4.1).
   - The size, time and cache-trim parts of `tools/build-budget.toml` (4.8).
-  - `config/web.toml`: reader unverified.
+  - `config/web.toml`: dead config, read by nothing (only `.github/affected.toml:275`).
   - The `pending` metadata key (3.2).
 - **6.2 Tools with no caller** (git grep outside docs and tasks):
   - No caller at all: `tools/rules-kat.py`, `tools/rules-rollback.py`, `tools/test-linux.ps1`,
@@ -749,27 +793,34 @@ edges but not their size or fan-out.
 
 ---
 
-## 8. Top 15 architectural risks (most severe first)
+## 8. Top 15 architectural risks (most severe first, order after review)
 
 | # | Risk | Evidence | Hole |
 |---|---|---|---|
-| 1 | Outputs encode themselves over the SQL crate's layout: non-SQL outputs drop integer, boolean and text values, and the transport dictates the format through four closed format enums and two settings for one choice | 4.1, 4.5, 5.1, 5.4; `kyubi-sql-sink/central-fields.toml` | 55, 60 (also 58) |
-| 2 | Secrets reach processes four ways: the broker, native-mqtt-in, iec104 and sql-sink read the environment directly; the gateway resolves from the environment only; `HostSecrets` is not zeroized; the store key sits beside the ciphertext | 4.2 | 56 |
-| 3 | The business preview starts a package without clearing the environment, so it inherits every parent secret and skips the Admission cap | `kyubi-base/src/business_preview.rs:246-247` | NEW |
-| 4 | Signed output contracts are plain JSON files overwritten in place, outside the definitions log: no sealed history of who signed which map, and no rollback | `kyubi-role-screen/src/front_door_output_fit.rs:602-631`, `kyubi-collector/src/output_contracts.rs:11-20` | NEW (54's premise is wrong; 53 for edge schemas) |
-| 5 | One output that cannot be built stops the whole host, reading included | `kyubi-collector/src/run.rs:144` | 41 |
-| 6 | Package executables (and the lease witness) are checked, then started later from their path | `kyubi-process/src/lib.rs:172-198`, `kyubi-lease/src/package.rs:99-121` | 38 |
-| 7 | The same table is defined twice, with different quality types, and a third shape sits in `central-roles.toml` | 5.3, 5.4 | 42 (half done) |
-| 8 | The collector, the base and the screen role are god crates; the collector runs the business HTTP adapter in its own process, so an adapter fault or exploit lands in the engine | 7.2, 7.4 | NEW |
-| 9 | The guard has blind spots (`include_str!` into another crate, transitive edges, opt-in engine metadata, hardcoded crate lists), lives in one adapter's test folder, and protects only when CI runs | 3.2, 7.1 | NEW (with 27) |
+| 1 | Write approvals are not authenticated: an approval is an unsigned `InboxCommand{actor, action, body}` file; the gateway accepts `approve` when the self-declared `actor` string is in `config.approvers`; native-write-suggest, a sink package, writes into the same folder. Any process that can write the folder, a compromised sink included, can forge a person's approval and cause a PLC write. Only folder permissions and the policy digest protect it | `kyubi-adapter-contract/src/adapter_write.rs:287-294`, `kyubi-gateway/src/runtime.rs:479,496`, `native-write-suggest/src/lib.rs:1-6` | 63 (NEW) |
+| 2 | Secrets and their keys sit in one folder: `store.key` beside the ciphertext, and `keyring.json` plus the master key beside the encrypted log, so one folder copy opens both; a missing key is silently replaced; secrets reach processes four ways (broker, mqtt-in, iec104, sql-sink read the environment; the gateway resolves from the environment only; `HostSecrets` not zeroized) | 4.2; `kyubi-collector/src/at_rest.rs:54-60`, `kyubi-security/src/secret_store.rs:14,82-83` | 56 |
+| 3 | The business preview starts a package without clearing the environment, so it inherits every parent secret and skips the Admission cap | `kyubi-base/src/business_preview.rs:246-247` | 64 (NEW) |
+| 4 | Host-wide stops and data loss: one output that cannot be built stops the whole host, reading included; a full disk crashed the host and lost readings on the plant | `kyubi-collector/src/run.rs:144`; section 2 step 3 | 41, 57 |
+| 5 | Values dropped under a signed map: non-SQL outputs encode over the SQL crate's layout and drop integer, boolean and text values; the transport dictates the format | 4.1, 4.5, 5.1, 5.4; `kyubi-sql-sink/central-fields.toml:7` | 55, 60 (also 58) |
+| 6 | Signed output contracts are plain JSON files overwritten in place, outside the definitions log: no sealed history of who signed which map, no rollback | `kyubi-role-screen/src/front_door_output_fit.rs:602-631`, `kyubi-collector/src/output_contracts.rs:11-20` | 65 (NEW) |
+| 7 | Package executables (and the lease witness) are checked, then started later from their path | `kyubi-process/src/lib.rs:172-198`, `kyubi-lease/src/package.rs:99-121` | 38 |
+| 8 | Standby and multi-site: take-over is manual only; no written rule for which wins when a site and Nexo change a cross-site rule apart | 1.5; `kyubi-role-rules/src/lib.rs:42-49` | 33 |
+| 9 | The collector runs the business HTTP adapter inside its own process, so an adapter fault or exploit lands in the engine; collector, base and screen role are god crates | 7.2, 7.4; `kyubi-collector/src/run.rs:465-476` | 66 (NEW) |
 | 10 | Four outputs (Kafka, InfluxDB, Parquet, webhook) have no `describe`, so they are held under a signed contract | 4.4 | 49 (also 47) |
-| 11 | Build footprint: four TLS stacks, six SQLite users, rusqlite in config; only the disk floor of the budget is wired | 4.8, 5.15, 5.17 | 59 |
-| 12 | Topic layout is parsed in four places and the generator rebuilds topics itself, so generated screens can drift from what the MQTT output sends | 5.7; `kyubi-role-generate/src/output_layout.rs:103-118` | 37 (and 30) |
-| 13 | Only three engines are on the bus; learning, decisions and the evidence hub are called directly from the screen role, and two engines lack the metadata the guard checks | 4.10, 3.2 | 1 |
-| 14 | Quality is mapped four ways (flag tables, OPC UA code, Sparkplug rule, MTConnect file), and the quality words file has four loaders: one source's "uncertain" can differ from another's | 5.5, 5.6 | NEW |
-| 15 | The OPC UA write driver does not verify the server certificate on an unsecured session; dead `act` / `run` / `move-data` routes sit beside the real `writes` route, so there are two write entry points | `kyubi-opcua-write/src/lib.rs:219`; 6.4 | NEW (31 for write ownership) |
+| 11 | Topic layout is parsed in four places and the generator rebuilds topics itself, so generated screens can drift from what the MQTT output sends | 5.7; `kyubi-role-generate/src/output_layout.rs:103-118` | 37 (and 30) |
+| 12 | Only three engines are on the bus; learning, decisions and the evidence hub are called directly from the screen role | 4.10, 3.2 | 1 |
+| 13 | The guard has blind spots (`include_str!` into another crate, transitive edges, crates the GENERIC rule does not name, opt-in engine metadata, hardcoded lists) and protects only when CI runs | 3.2, 7.1 | 67 (NEW, with 27) |
+| 14 | Build footprint: four TLS stacks, six SQLite users, rusqlite in config; only the disk floor of the budget is wired | 4.8, 5.15, 5.17 | 59 |
+| 15 | Quality is mapped four ways (flag tables, OPC UA code, Sparkplug rule, MTConnect file) and the quality words file has four loaders | 5.5, 5.6 | 68 (NEW) |
+
+Dropped from the top 15 after review: the table defined twice (hole 42, being fixed) and the OPC UA
+point. On OPC UA, `verify_server_certs(secured.is_some())` (`kyubi-opcua-write/src/lib.rs:219`) is
+expected (an unsecured session has no certificate to check); the real question is whether writes
+may run over an unsecured session at all (hole 31). The dead `act` / `run` / `move-data` routes
+beside the real `writes` route (6.4) remain.
 
 Also seen, below the top 15:
+- `config/web.toml` is dead config: its session lifetime and timeouts have no effect (hole 69).
 - The dictionary loader panics on a missing folder (`kyubi-collector/src/ontology.rs:87`; NEW, near 57).
 - The MQTT legacy settings shim (5.10).
 - The source host's own frame reader does not clear secret-bearing buffers (5.11).
@@ -778,7 +829,6 @@ Also seen, below the top 15:
 
 ## Unverified
 
-- Which code reads `config/web.toml`.
 - How FUXA gets live values (beyond the MQTT output).
 - How kyubi-screen-reads reaches the gateway's write log.
 - Whether webhook's `HttpDatabase` path describes its target.
