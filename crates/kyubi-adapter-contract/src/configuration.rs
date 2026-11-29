@@ -55,6 +55,9 @@ pub struct RuntimePolicy {
     pub business_batch_bytes: NonZeroUsize,
     /// Maximum operations snapshot bytes, shared by producer and reader.
     pub operations_max_bytes: NonZeroUsize,
+    /// Longest status text (a cause, a state word) in the operations snapshot, shared by
+    /// producer and reader: the producer shortens to it, the reader refuses longer.
+    pub operations_text_bytes: NonZeroUsize,
     /// Operations snapshot production interval.
     pub operations_interval_ms: NonZeroU64,
     /// Business evidence lookup index capacity.
