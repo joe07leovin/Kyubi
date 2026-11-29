@@ -924,3 +924,7 @@ Exit 1 is from the shared runner on main. The architecture suite did not start, 
 ## START review English labels e032eab7, row 6
 ## COMPLETE merged row 6 at fee56925a74c5ee966919c0ff36d479dbfaa5104
 Standalone mini on 39bbbfe1 passed 90 crates and 78 browser cases; prospective tree identical to fc70857c. No manifest changes; English overrides are policy data. Parsed English dictionary entries with labels excluded match in every remaining field. Removed completed queue entry. Registration integration needs the catalog revision refreshed when combined with row 6.
+
+## START reconcile train 003800-b and priority queue
+## COMPLETE drawing-pipes f85b124d, acked-everywhere 698b0d3d and ask-id-case 7eaa1d44 landed separately as ccd3926c, cadb845b and afba8a8b
+Verified exact member receipts and main ancestry. The train passed architecture and 74 affected crates at ecba31ff; no browser checks selected. Removed completed requests from the queues. This supersedes the previous Ask run that expired waiting for the shared test lock.
