@@ -710,3 +710,6 @@ Local 468403b1 carries the base pack’s fold profile into its terms and applies
 
 ## STATUS row 9 — German source and Portuguese output regression
 Merged main ba37858b. Local checkpoint cef311a1 reviews and signs pack words, reads two German OPC UA tag paths with a signed source contract, and checks four concept IDs against Portuguese output wording or the dictionary fallback. Added refusal coverage for bidi controls and undecodable language files. Formatting and diff checks passed. The laptop build slot is occupied; the cache gate refused the Windows check. This checkpoint has not run on the mini.
+
+## STATUS row 9 — vocabulary architecture check
+Local checkpoint 7b788def adds an architecture test that builds the forbidden words and tags from the dictionary language files. Its settings name the naming and label-selection functions and explain their coverage. A renamed or removed function also fails the check. Formatting and diff checks passed. The shared laptop build remains active, so Windows Clippy and mini execution for this checkpoint are pending.
