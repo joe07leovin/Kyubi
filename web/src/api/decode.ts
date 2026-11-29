@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
+import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, UncheckedField, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -897,6 +897,7 @@ export const languageTermsPage = object<LanguageTermsPage>({
 export const outputContractsView = object<OutputContractsView>({
   outputs: list(object<OutputContractView>({
     output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text),
+    unchecked: absent(list(object<UncheckedField>({ field: text, why: oneOf(['self_made', 'created'] as const) })), []),
     parts: list(mapPart),
     fields: list(mapField),
     objects: absent(list(object<MapObject>({ name: text, title: text, each: nullable(text), note: nullable(text) })), []),

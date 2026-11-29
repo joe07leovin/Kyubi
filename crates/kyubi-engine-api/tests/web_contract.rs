@@ -678,6 +678,7 @@ fn samples() -> serde_json::Value {
             fit: FitView::Loses { parts: vec!["relationship".into()] },
             proposal: Some(ContractView { cite: "example-db@3".into(), base: "sql-context@2".into(), digest: "cd".repeat(32), losses: vec![], lines: vec![], tables: vec![] }),
             paused: Some("contract broken: `reading.value` is gone".into()),
+            unchecked: vec![UncheckedFieldView { field: "reading.unit".into(), why: UncheckedWhy::Created }],
             parts: vec![MapPart { name: "value".into(), group: "reading".into(), kind: "number".into() }],
             fields: vec![MapField { name: "reading.value".into(), kind: "number".into(), required: true, object: Some("reading".into()), guess: None }, MapField { name: "area.name".into(), kind: "text".into(), required: false, object: Some("area".into()), guess: Some("no table is called area; matched by meaning".into()) }],
             objects: vec![MapObject { name: "reading".into(), title: "Readings".into(), each: Some("reading".into()), note: None }, MapObject { name: "area".into(), title: "Areas".into(), each: Some("area".into()), note: None }, MapObject { name: "work".into(), title: "Work orders".into(), each: None, note: Some("Filled by the write policy.".into()) }],

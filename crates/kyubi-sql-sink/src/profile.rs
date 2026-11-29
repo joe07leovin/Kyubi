@@ -775,13 +775,23 @@ impl<D: Driver> Database for Planned<D> {
                     .is_some_and(|(container, _)| only.iter().any(|o| o == container))
             })
             .map(|l| {
-                Ok(kyubi_adapter_contract::adapter_sink::DescribedField {
-                    name: l.field.clone(),
-                    native: crate::mapped::column_in(&own, l)?
+                // A column the table has reports its own type; one it has not yet is made by
+                // the writer's widening on the next delivery, so it is "created", never gone.
+                Ok(
+                    match crate::mapped::column_in(&own, l)?
                         .and_then(|c| physical.get(&format!("{readings}.{c}")))
-                        .cloned()
-                        .unwrap_or_default(),
-                })
+                    {
+                        Some(native) => {
+                            kyubi_adapter_contract::adapter_sink::DescribedField::target(
+                                l.field.clone(),
+                                native.clone(),
+                            )
+                        }
+                        None => kyubi_adapter_contract::adapter_sink::DescribedField::created(
+                            l.field.clone(),
+                        ),
+                    },
+                )
             })
             .collect::<Result<Vec<_>, Error>>()?)
     }

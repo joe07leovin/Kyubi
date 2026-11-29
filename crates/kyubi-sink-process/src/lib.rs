@@ -1001,6 +1001,10 @@ pub trait ContractCheck: Send + Sync {
     fn cite(&self) -> String;
     /// How long the target's own description is trusted before it is read again.
     fn describe_every(&self) -> Duration;
+    /// How long a target that does not answer "describe yourself" is retried like any
+    /// delivery failure before this output pauses with the reason (a short blip needs no
+    /// person; a target that stays silent is said).
+    fn describe_patience(&self) -> Duration;
     /// The containers (tables, classes) the contract maps: all the target is asked about.
     fn containers(&self) -> Vec<String>;
     /// The contract's lines, sent with each batch so the package writes from them.
@@ -1057,6 +1061,8 @@ pub struct ProcessSink {
         SeqId,
         tokio::task::JoinHandle<Result<(), kyubi_core::AdapterError>>,
     )>,
+    /// Since when the target has not answered "describe yourself"; cleared by an answer.
+    describe_failing: Option<tokio::time::Instant>,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -1085,6 +1091,7 @@ impl ProcessSink {
             delivering: false,
             paced_until: tokio::time::Instant::now(),
             saving: None,
+            describe_failing: None,
             contract: None,
             updates: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
@@ -1166,12 +1173,43 @@ impl ProcessSink {
         if stale {
             // The package is told the map first, so it answers for what it really writes.
             session.cite(Some(check.cite()), check.lines());
-            let Some(fields) = session.describe(check.containers()).await? else {
+            // A target that does not answer is retried like a failed delivery; once it has
+            // stayed silent for the patience window this output pauses, saying why.
+            let described = match session.describe(check.containers()).await {
+                Ok(described) => {
+                    self.describe_failing = None;
+                    described
+                }
+                Err(error) => {
+                    let since = *self
+                        .describe_failing
+                        .get_or_insert_with(tokio::time::Instant::now);
+                    if since.elapsed() >= check.describe_patience() {
+                        return Err(Error::Paused(format!(
+                            "contract cannot be checked: the target has not described itself for {} s: {error}",
+                            since.elapsed().as_secs()
+                        )));
+                    }
+                    return Err(error);
+                }
+            };
+            let Some(fields) = described else {
                 return Err(Error::Paused(
                     "contract cannot be checked: this output's package does not describe its target"
                         .into(),
                 ));
             };
+            if let Some(observer) = &self.observer {
+                let unchecked: Vec<_> = fields
+                    .iter()
+                    .filter(|f| !f.source.is_target())
+                    .map(|f| kyubi_adapter_contract::operations::UncheckedField {
+                        name: f.name.clone(),
+                        source: f.source,
+                    })
+                    .collect();
+                observer.unchecked(&unchecked);
+            }
             match check.check(&fields) {
                 Ok(()) => *matched = Some(tokio::time::Instant::now()),
                 Err(why) => {

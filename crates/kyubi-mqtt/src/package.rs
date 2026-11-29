@@ -629,9 +629,10 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     .split_once('.')
                     .is_some_and(|(container, _)| only.iter().any(|o| o == container))
             })
-            .map(|l| kyubi_adapter_contract::adapter_sink::DescribedField {
-                name: l.field.clone(),
-                native: String::new(),
+            // A broker keeps no schema: every field is the publisher's own, so it is shown as
+            // unchecked, never as a description of the target.
+            .map(|l| {
+                kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
             })
             .collect())
     }

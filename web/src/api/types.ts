@@ -1006,12 +1006,16 @@ export interface PreviewPiece { readonly text: string; readonly field: string | 
 export interface PreviewItem { readonly place: string; readonly pieces: readonly PreviewPiece[] }
 /** Will send: what the output's own delivering code renders for the newest readings, nothing sent. */
 export interface OutputPreviewView { readonly output: string; readonly fit: FitView; readonly items: readonly PreviewItem[]; readonly more: number; readonly at_ms: number | null; readonly unavailable: string | null }
+/** A mapped field Kyubi's own writer makes (the target cannot describe itself) or the first write creates. */
+export interface UncheckedField { readonly field: string; readonly why: 'self_made' | 'created' }
 export interface OutputContractView {
   readonly output: string;
   readonly contract: ContractView | null;
   readonly fit: FitView;
   readonly proposal: ContractView | null;
   readonly paused: string | null;
+  /** Mapped fields the last check could not check against the target itself (never "takes everything"). */
+  readonly unchecked: readonly UncheckedField[];
   readonly parts: readonly MapPart[];
   readonly fields: readonly MapField[];
   readonly objects: readonly MapObject[];

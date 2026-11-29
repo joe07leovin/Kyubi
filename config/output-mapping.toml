@@ -9,6 +9,9 @@ max_fields = 2048
 # How long a target's own description is trusted before it is read again (it is also read again
 # on any refusal from the target).
 describe_every_ms = 300000
+# How long a target that does not answer "describe yourself" is retried like a failed delivery
+# before its output pauses with the reason: a short network blip needs no person.
+describe_patience_ms = 600000
 
 [arrived]
 # What arrived: payloads or rows shown by default, and the most one page may ask for.

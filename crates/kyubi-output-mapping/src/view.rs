@@ -54,6 +54,7 @@ pub fn output_view(
     fit: &Fit,
     proposal: Option<&Contract>,
     paused: Option<String>,
+    unchecked: Vec<api::UncheckedFieldView>,
     schema: Option<&EdgeSchema>,
     central: &Central,
 ) -> api::OutputContractView {
@@ -63,6 +64,7 @@ pub fn output_view(
         fit: fit_view(fit),
         proposal: proposal.map(contract_view),
         paused,
+        unchecked,
         parts: central
             .parts()
             .map(|p| api::MapPart {

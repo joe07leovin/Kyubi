@@ -21,6 +21,8 @@ struct Target {
     delivered: Mutex<Vec<u64>>,
     cited: Mutex<Vec<Option<String>>>,
     lines: Mutex<Vec<Vec<MappedLine>>>,
+    /// The target does not answer "describe yourself".
+    silent: Mutex<bool>,
 }
 struct Session {
     target: Arc<Target>,
@@ -43,6 +45,9 @@ impl Delivery for Session {
             vec!["reading".to_owned()],
             "the target is asked only what the contract maps"
         );
+        if *self.target.silent.lock().unwrap() {
+            return Err(Error::Detail("the target did not answer".into()));
+        }
         Ok(Some(self.target.fields.lock().unwrap().clone()))
     }
     fn cite(&mut self, contract: Option<String>, lines: Vec<MappedLine>) {
@@ -63,6 +68,8 @@ impl DeliveryFactory for Factory {
         }))
     }
 }
+/// How long the test's silent target is retried before its output pauses.
+const PATIENCE: Duration = Duration::from_secs(60);
 /// A contract that maps `reading.value`; the target must still have it.
 struct Maps(&'static str, u32);
 impl ContractCheck for Maps {
@@ -88,6 +95,9 @@ impl ContractCheck for Maps {
         // Described before every batch, so the test sees each change at once.
         Duration::ZERO
     }
+    fn describe_patience(&self) -> Duration {
+        PATIENCE
+    }
     fn containers(&self) -> Vec<String> {
         vec!["reading".into()]
     }
@@ -100,10 +110,7 @@ impl ContractCheck for Maps {
     }
 }
 fn field(name: &str) -> DescribedField {
-    DescribedField {
-        name: name.into(),
-        native: "double precision".into(),
-    }
+    DescribedField::target(name, "double precision")
 }
 fn sink(name: &'static str, target: &Arc<Target>, dir: &std::path::Path) -> ProcessSink {
     let policy: DeliveryPolicy = toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
@@ -230,5 +237,86 @@ async fn a_running_package_receives_the_new_revision_without_the_removed_line() 
             field: "reading.value".into(),
             layout_column: false,
         }]
+    );
+}
+
+/// A target that does not answer "describe yourself" is retried like a failed delivery (a
+/// short blip needs no person); once it has stayed silent for the patience window its output
+/// pauses with the reason, and an answer clears it. The clock is the test's own.
+#[tokio::test(start_paused = true)]
+async fn a_silent_target_is_retried_then_pauses_with_the_reason_and_an_answer_clears_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut log = InMemoryLogStore::new(kyubi_core::testing::sample_log());
+    log.append(kyubi_core::testing::sample_records(1..4))
+        .await
+        .unwrap();
+    let target = Arc::new(Target::default());
+    target.fields.lock().unwrap().push(field("reading.value"));
+    *target.silent.lock().unwrap() = true;
+    let mut a = sink("db-s", &target, dir.path());
+    let mut session = Factory(target.clone()).open(log.log()).await.unwrap();
+    // A blip: an ordinary failure, retried; not a pause, nothing sent.
+    let first = a.turn(&mut log, &mut *session).await.unwrap_err();
+    assert!(matches!(first, Error::Detail(_)), "{first:?}");
+    tokio::time::advance(PATIENCE / 2).await;
+    let still = a.turn(&mut log, &mut *session).await.unwrap_err();
+    assert!(matches!(still, Error::Detail(_)), "{still:?}");
+    // Silent for the whole window: paused, saying why.
+    tokio::time::advance(PATIENCE).await;
+    let paused = a.turn(&mut log, &mut *session).await.unwrap_err();
+    assert!(
+        matches!(&paused, Error::Paused(why) if why.starts_with("contract cannot be checked") && why.contains("did not answer")),
+        "{paused:?}"
+    );
+    assert!(target.delivered.lock().unwrap().is_empty());
+    // It answers again: delivered, in order, and the window starts afresh.
+    *target.silent.lock().unwrap() = false;
+    assert!(a.turn(&mut log, &mut *session).await.unwrap());
+    assert_eq!(*target.delivered.lock().unwrap(), [1, 2, 3]);
+}
+
+/// A field Kyubi's own writer makes (the target cannot describe itself) or the first write
+/// creates passes the check, and the host reports it as unchecked: never "takes everything".
+#[tokio::test]
+async fn self_made_and_created_fields_pass_and_are_reported_as_unchecked() {
+    #[derive(Debug, Default)]
+    struct Seen(Mutex<Vec<Vec<kyubi_adapter_contract::operations::UncheckedField>>>);
+    impl kyubi_adapter_contract::operations::LinkObserver for Seen {
+        fn link(&self, _: kyubi_adapter_contract::operations::LinkState) {}
+    }
+    impl kyubi_adapter_contract::operations::PublishObserver for Seen {
+        fn acknowledged(&self, _: Duration) {}
+        fn unchecked(&self, fields: &[kyubi_adapter_contract::operations::UncheckedField]) {
+            self.0.lock().unwrap().push(fields.to_vec());
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut log = InMemoryLogStore::new(kyubi_core::testing::sample_log());
+    log.append(kyubi_core::testing::sample_records(1..3))
+        .await
+        .unwrap();
+    let target = Arc::new(Target::default());
+    target.fields.lock().unwrap().extend([
+        DescribedField::self_made("reading.value"),
+        DescribedField::created("reading.unit"),
+    ]);
+    let seen = Arc::new(Seen::default());
+    let mut a = sink("db-u", &target, dir.path()).observed(seen.clone());
+    let mut session = Factory(target.clone()).open(log.log()).await.unwrap();
+    assert!(a.turn(&mut log, &mut *session).await.unwrap());
+    assert_eq!(*target.delivered.lock().unwrap(), [1, 2]);
+    let reported = seen.0.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(
+        reported,
+        [
+            kyubi_adapter_contract::operations::UncheckedField {
+                name: "reading.value".into(),
+                source: kyubi_adapter_contract::adapter_sink::DescribedSource::SelfMade,
+            },
+            kyubi_adapter_contract::operations::UncheckedField {
+                name: "reading.unit".into(),
+                source: kyubi_adapter_contract::adapter_sink::DescribedSource::Created,
+            },
+        ]
     );
 }

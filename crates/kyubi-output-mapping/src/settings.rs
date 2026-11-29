@@ -15,6 +15,9 @@ pub struct Settings {
     pub max_fields: usize,
     /// How long a target's description is trusted.
     pub describe_every_ms: u64,
+    /// How long a target that does not answer "describe yourself" is retried before its
+    /// output pauses with the reason.
+    pub describe_patience_ms: u64,
     /// What arrived.
     pub arrived: ArrivedSettings,
     /// Inbound: how a source's names are read and mapped in.
@@ -121,6 +124,7 @@ impl Settings {
         if settings.max_lines == 0
             || settings.max_bytes == 0
             || settings.max_fields == 0
+            || settings.describe_patience_ms == 0
             || a.default == 0
             || a.max == 0
             || a.rows_per_table == 0

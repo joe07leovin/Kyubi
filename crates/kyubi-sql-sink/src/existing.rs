@@ -401,10 +401,10 @@ pub async fn describe<D: Driver + ?Sized>(
             serde_json::from_str(&query_table(driver, plan, template, name).await?)
                 .map_err(crate::failure)?;
         out.extend(columns.into_iter().map(|c| {
-            kyubi_adapter_contract::adapter_sink::DescribedField {
-                name: format!("{name}.{}", c.name),
-                native: c.data_type,
-            }
+            kyubi_adapter_contract::adapter_sink::DescribedField::target(
+                format!("{name}.{}", c.name),
+                c.data_type,
+            )
         }));
     }
     Ok(out)

@@ -110,6 +110,9 @@ struct Simulated {
     paused: Option<String>,
     #[serde(default)]
     shared: bool,
+    /// Its target cannot describe itself: every mapped field is Kyubi's own, shown unchecked.
+    #[serde(default)]
+    self_made: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -146,6 +149,7 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
         edge_schema,
         paused,
         shared,
+        self_made,
     } in simulated()
     {
         let name = name.as_str();
@@ -190,12 +194,25 @@ pub(crate) fn edited(edits: &Edits) -> Result<OutputContractsView, Error> {
         if let Fit::Loses(parts) = &fit {
             contract.losses = parts.clone();
         }
+        let unchecked = if self_made {
+            contract
+                .line
+                .iter()
+                .map(|l| kyubi_engine_api::UncheckedFieldView {
+                    field: l.field.clone(),
+                    why: kyubi_engine_api::UncheckedWhy::SelfMade,
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut view = output_view(
             name,
             Some(&contract),
             &fit,
             None,
             paused,
+            unchecked,
             Some(schema),
             &central,
         );
