@@ -238,13 +238,7 @@ impl EndpointUrl {
     /// The host: a name, an IPv4 address, or an IPv6 address without its
     /// brackets. The server certificate must name it.
     pub fn host(&self) -> &str {
-        let rest = self.0.strip_prefix("opc.tcp://").unwrap_or(&self.0);
-        let authority = rest.split('/').next().unwrap_or_default();
-        let host = match authority.rsplit_once(':') {
-            Some((host, port)) if !port.contains(']') => host,
-            _ => authority,
-        };
-        host.trim_start_matches('[').trim_end_matches(']')
+        kyubi_opcua_common::secure::endpoint_host(&self.0)
     }
 
     fn parse(text: &str) -> Result<Self, Problem> {
@@ -299,87 +293,13 @@ impl Security {
     }
 }
 
-/// Which security policy a secured device uses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PolicyChoice {
-    /// The strongest the server offers, in the order of
-    /// [`Policy::PREFERENCE`]: `policy` left out of the configuration.
-    Strongest,
-    /// Exactly this one; no other is tried.
-    Only(Policy),
-}
+// One home for the secured session's choices: the reader and the write driver share them.
+pub use kyubi_opcua_common::secure::{Identity, Policy, PolicyChoice};
 
 /// Proof that the configuration said `acknowledge_insecure = true`.
 /// Only validation creates one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InsecureAcknowledged(());
-
-/// The security policies Kyubi accepts. The deprecated `Basic128Rsa15` and
-/// `Basic256` are refused at load.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Policy {
-    /// `Basic256Sha256`.
-    Basic256Sha256,
-    /// `Aes128_Sha256_RsaOaep`.
-    Aes128Sha256RsaOaep,
-    /// `Aes256_Sha256_RsaPss`; preferred where offered (ADR 0008, RSA advisory).
-    Aes256Sha256RsaPss,
-}
-
-impl Policy {
-    /// Strongest first: `Aes256_Sha256_RsaPss` (blinded PSS signatures, ADR
-    /// 0008's RSA conditions), then `Aes128_Sha256_RsaOaep`, then
-    /// `Basic256Sha256`.
-    pub const PREFERENCE: [Self; 3] = [
-        Self::Aes256Sha256RsaPss,
-        Self::Aes128Sha256RsaOaep,
-        Self::Basic256Sha256,
-    ];
-
-    /// The OPC UA name, as written in the configuration.
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Basic256Sha256 => "Basic256Sha256",
-            Self::Aes128Sha256RsaOaep => "Aes128_Sha256_RsaOaep",
-            Self::Aes256Sha256RsaPss => "Aes256_Sha256_RsaPss",
-        }
-    }
-
-    fn parse(name: &str) -> Result<Self, Problem> {
-        match name {
-            "Basic256Sha256" => Ok(Self::Basic256Sha256),
-            "Aes128_Sha256_RsaOaep" => Ok(Self::Aes128Sha256RsaOaep),
-            "Aes256_Sha256_RsaPss" => Ok(Self::Aes256Sha256RsaPss),
-            "Basic128Rsa15" | "Basic256" => Err(Problem::DeprecatedPolicy {
-                policy: name.to_owned(),
-            }),
-            _ => Err(Problem::UnknownPolicy {
-                policy: name.to_owned(),
-            }),
-        }
-    }
-}
-
-/// Who Kyubi logs in to the server as.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Identity {
-    /// No user.
-    Anonymous,
-    /// A user name; the password is read when connecting.
-    UserName {
-        /// The user name. Should have read rights only (ADR 0008).
-        user: String,
-        /// Where the password comes from.
-        password: String,
-    },
-    /// An X.509 user certificate.
-    X509 {
-        /// The certificate file.
-        cert: PathBuf,
-        /// The private key file.
-        key: PathBuf,
-    },
-}
 
 /// Reconnect backoff: doubles from `initial` up to `max`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1246,7 +1166,16 @@ fn validate_security(raw: RawSecurity, pki_dir: Option<PathBuf>) -> Result<Secur
             }
             let policy = match raw.policy {
                 None => PolicyChoice::Strongest,
-                Some(name) => PolicyChoice::Only(Policy::parse(&name)?),
+                Some(name) => {
+                    PolicyChoice::Only(Policy::parse(&name).map_err(|refused| match refused {
+                        kyubi_opcua_common::secure::PolicyRefused::Deprecated(policy) => {
+                            Problem::DeprecatedPolicy { policy }
+                        }
+                        kyubi_opcua_common::secure::PolicyRefused::Unknown(policy) => {
+                            Problem::UnknownPolicy { policy }
+                        }
+                    })?)
+                }
             };
             let pki_dir = pki_dir.ok_or(Problem::PkiDirRequired)?;
             if pki_dir.as_os_str().is_empty() {

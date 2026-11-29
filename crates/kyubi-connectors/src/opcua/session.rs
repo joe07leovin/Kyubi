@@ -750,58 +750,15 @@ fn client_builder(
 /// certificate store in `pki_dir`, as the library does when it opens the
 /// channel: trusted (an unknown one is stored in `rejected/`), valid now,
 /// naming `host`, and naming the server's application URI.
-/// [`ReadOnlySession::connect`] calls it for every secured connect.
+/// [`ReadOnlySession::connect`] calls it for every secured connect; the write
+/// driver runs the same check (`kyubi_opcua_common::secure`).
 pub fn verify_server_certificate(
     pki_dir: &Path,
     endpoint: &EndpointDescription,
     host: &str,
 ) -> Result<(), SessionError> {
-    let store = CertificateStore::new(pki_dir);
-    let cert = X509::from_byte_string(&endpoint.server_certificate).map_err(|e| {
-        SessionError::ServerCertificateInvalid {
-            thumbprint: "none".to_owned(),
-            reason: format!("the server sent no readable certificate ({e})"),
-        }
-    })?;
-    let thumbprint = cert.thumbprint().as_hex_string();
-    let policy = SecurityPolicy::from_uri(endpoint.security_policy_uri.as_ref());
-    let application_uri = endpoint.server.application_uri.as_ref();
-    let Err(error) = store.validate_or_reject_application_instance_cert(
-        &cert,
-        policy,
-        Some(host),
-        Some(application_uri),
-    ) else {
-        return Ok(());
-    };
-    let rejected = store
-        .rejected_certs_dir()
-        .join(CertificateStore::cert_file_name(&cert));
-    let unknown = |_| "unknown".to_owned();
-    Err(match error.status() {
-        // Unknown, or already in `rejected/` from an earlier attempt.
-        StatusCode::BadCertificateUntrusted | StatusCode::BadSecurityChecksFailed
-            if rejected.is_file() =>
-        {
-            SessionError::ServerCertificateUntrusted {
-                thumbprint,
-                file: rejected,
-            }
-        }
-        StatusCode::BadCertificateTimeInvalid => SessionError::ServerCertificateExpired {
-            thumbprint,
-            not_before: cert.not_before().map_or_else(unknown, |d| d.to_rfc3339()),
-            not_after: cert.not_after().map_or_else(unknown, |d| d.to_rfc3339()),
-        },
-        StatusCode::BadCertificateHostNameInvalid => SessionError::ServerCertificateHostname {
-            thumbprint,
-            host: host.to_owned(),
-        },
-        _ => SessionError::ServerCertificateInvalid {
-            thumbprint,
-            reason: error.to_string(),
-        },
-    })
+    kyubi_opcua_common::secure::verify_server_certificate(pki_dir, endpoint, host)
+        .map_err(SessionError::from)
 }
 
 /// A secured connection needs the client's own key pair, made beforehand by
@@ -812,15 +769,10 @@ fn check_client_certificate(
     pki_dir: &Path,
     now: TimestampMs,
 ) -> Result<ClientCertificate, SessionError> {
-    let store = CertificateStore::new(pki_dir);
-    let cert_path = store.own_certificate_path();
-    let key_path = store.own_private_key_path();
+    let (cert, cert_path, key_path) = kyubi_opcua_common::secure::own_certificate(pki_dir)?;
     let missing = || SessionError::MissingClientCertificate {
         cert: cert_path.clone(),
         key: key_path.clone(),
-    };
-    let (Ok(cert), Ok(_)) = (store.read_own_cert(), store.read_own_pkey()) else {
-        return Err(missing());
     };
     let certificate =
         certificate::describe(&cert, cert_path.clone(), key_path.clone()).map_err(|_| missing())?;
@@ -843,29 +795,20 @@ fn identity_token(
     identity: &Identity,
     credentials: &kyubi_credentials::CredentialValues,
 ) -> Result<IdentityToken, SessionError> {
-    Ok(match identity {
-        Identity::Anonymous => IdentityToken::Anonymous,
-        Identity::UserName { .. } => {
-            let user = credentials
+    let login = match identity {
+        Identity::UserName { .. } => Some((
+            credentials
                 .get("username")
-                .ok_or(SessionError::Credentials)?;
-            let password = credentials
+                .ok_or(SessionError::Credentials)?
+                .expose(),
+            credentials
                 .get("password")
-                .ok_or(SessionError::Credentials)?;
-            IdentityToken::UserName(user.expose().to_owned(), Password::new(password.expose()))
-        }
-        Identity::X509 { cert, key } => IdentityToken::X509(
-            Box::new(CertificateStore::read_cert(cert).map_err(unreadable(cert))?),
-            Box::new(CertificateStore::read_pkey(key).map_err(unreadable(key))?),
-        ),
-    })
-}
-
-fn unreadable(path: &Path) -> impl FnOnce(String) -> SessionError + '_ {
-    move |reason| SessionError::UserCertificate {
-        path: path.to_owned(),
-        reason,
-    }
+                .ok_or(SessionError::Credentials)?
+                .expose(),
+        )),
+        Identity::Anonymous | Identity::X509 { .. } => None,
+    };
+    Ok(kyubi_opcua_common::secure::identity_token(identity, login)?)
 }
 
 /// The endpoint to connect to: the first one the server offers with the
@@ -887,83 +830,55 @@ fn select_endpoint(
             (MessageSecurityMode::SignAndEncrypt, Some(*policy))
         }
     };
-    let policies: Vec<SecurityPolicy> = match choice {
-        None => vec![SecurityPolicy::None],
-        Some(PolicyChoice::Only(policy)) => vec![security_policy(policy)],
-        Some(PolicyChoice::Strongest) => Policy::PREFERENCE
-            .iter()
-            .map(|p| security_policy(*p))
-            .collect(),
-    };
-    let token = match identity {
-        Identity::Anonymous => UserTokenType::Anonymous,
-        Identity::UserName { .. } => UserTokenType::UserName,
-        Identity::X509 { .. } => UserTokenType::Certificate,
-    };
-    let accepts_login = |endpoint: &EndpointDescription| match &endpoint.user_identity_tokens {
-        Some(tokens) => tokens.iter().any(|t| t.token_type == token),
-        // No token policies listed: only an anonymous login can be assumed.
-        None => token == UserTokenType::Anonymous,
-    };
-    policies
-        .iter()
-        .find_map(|&policy| {
-            offered.iter().find(|e| {
-                e.security_mode == mode
-                    && SecurityPolicy::from_uri(e.security_policy_uri.as_ref()) == policy
-                    && accepts_login(e)
-            })
-        })
-        .map(|e| EndpointDescription {
-            endpoint_url: url.as_str().into(),
-            ..e.clone()
-        })
-        .ok_or_else(|| {
-            let names: Vec<&str> = policies.iter().map(|p| policy_name(*p)).collect();
-            SessionError::NoMatchingEndpoint {
-                url: url.as_str().to_owned(),
-                wanted: format!("{mode:?} {} with {token:?} login", names.join(" or ")),
-                offered: offered.iter().map(describe).collect(),
+    Ok(kyubi_opcua_common::secure::select_endpoint(
+        offered,
+        url.as_str(),
+        mode,
+        choice,
+        identity,
+    )?)
+}
+
+impl From<kyubi_opcua_common::secure::SecureError> for SessionError {
+    fn from(error: kyubi_opcua_common::secure::SecureError) -> Self {
+        use kyubi_opcua_common::secure::SecureError as E;
+        match error {
+            E::MissingClientCertificate { cert, key } => {
+                Self::MissingClientCertificate { cert, key }
             }
-        })
-}
-
-fn security_policy(policy: Policy) -> SecurityPolicy {
-    match policy {
-        Policy::Basic256Sha256 => SecurityPolicy::Basic256Sha256,
-        Policy::Aes128Sha256RsaOaep => SecurityPolicy::Aes128Sha256RsaOaep,
-        Policy::Aes256Sha256RsaPss => SecurityPolicy::Aes256Sha256RsaPss,
-    }
-}
-
-/// One offered endpoint, for an error message.
-fn describe(endpoint: &EndpointDescription) -> String {
-    let tokens: Vec<String> = endpoint
-        .user_identity_tokens
-        .iter()
-        .flatten()
-        .map(|t| format!("{:?}", t.token_type))
-        .collect();
-    format!(
-        "{:?} {} [{}]",
-        endpoint.security_mode,
-        policy_name(SecurityPolicy::from_uri(
-            endpoint.security_policy_uri.as_ref()
-        )),
-        tokens.join(", ")
-    )
-}
-
-/// A policy as `channels.toml` spells it (the end of its OPC UA URI).
-fn policy_name(policy: SecurityPolicy) -> &'static str {
-    match policy {
-        SecurityPolicy::None => "None",
-        SecurityPolicy::Basic256Sha256 => Policy::Basic256Sha256.name(),
-        SecurityPolicy::Aes128Sha256RsaOaep => Policy::Aes128Sha256RsaOaep.name(),
-        SecurityPolicy::Aes256Sha256RsaPss => Policy::Aes256Sha256RsaPss.name(),
-        SecurityPolicy::Basic128Rsa15 => "Basic128Rsa15",
-        SecurityPolicy::Basic256 => "Basic256",
-        SecurityPolicy::Unknown => "an unknown policy",
+            E::ClientCertificateExpired { cert, not_after } => {
+                Self::ClientCertificateExpired { cert, not_after }
+            }
+            E::Credentials => Self::Credentials,
+            E::ServerCertificateUntrusted { thumbprint, file } => {
+                Self::ServerCertificateUntrusted { thumbprint, file }
+            }
+            E::ServerCertificateExpired {
+                thumbprint,
+                not_before,
+                not_after,
+            } => Self::ServerCertificateExpired {
+                thumbprint,
+                not_before,
+                not_after,
+            },
+            E::ServerCertificateHostname { thumbprint, host } => {
+                Self::ServerCertificateHostname { thumbprint, host }
+            }
+            E::ServerCertificateInvalid { thumbprint, reason } => {
+                Self::ServerCertificateInvalid { thumbprint, reason }
+            }
+            E::UserCertificate { path, reason } => Self::UserCertificate { path, reason },
+            E::NoMatchingEndpoint {
+                url,
+                wanted,
+                offered,
+            } => Self::NoMatchingEndpoint {
+                url,
+                wanted,
+                offered,
+            },
+        }
     }
 }
 
