@@ -3418,3 +3418,67 @@ fn the_model_code_names_no_document_kind() {
         "the model asks what kind of document declared a thing: {found:#?}"
     );
 }
+
+/// Every output whose card says what it carries (`[target]`) answers "describe yourself", so
+/// a signed contract is checked before each batch and never holds the output for want of an
+/// answer (docs/designs/output-map-gate.md, decision 4; hole 49). The outputs are read from
+/// the cards, not listed here. A package declares it in its own code, or, on the shared SQL
+/// runner, by the catalog question in the SQL data its crate builds from.
+#[test]
+fn every_output_with_a_contract_describes_its_target() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut outputs = 0;
+    let mut silent = Vec::new();
+    for entry in std::fs::read_dir(root.join("connectors")).unwrap() {
+        let folder = entry.unwrap().path();
+        let Ok(card) = std::fs::read_to_string(folder.join("card.toml")) else {
+            continue;
+        };
+        let card: toml::Table = toml::from_str(&card).unwrap();
+        if card.get("target").is_none() {
+            continue;
+        }
+        let packages = card
+            .get("packages")
+            .and_then(|p| p.as_array())
+            .cloned()
+            .unwrap_or_default();
+        for package in packages {
+            let Some(crate_name) = package.get("crate").and_then(|c| c.as_str()) else {
+                continue;
+            };
+            outputs += 1;
+            let mut files = Vec::new();
+            rust_files(&root.join("crates").join(crate_name).join("src"), &mut files);
+            let source: String = files
+                .iter()
+                .map(|f| std::fs::read_to_string(f).unwrap())
+                .collect();
+            let own = source.contains("enable_describe(");
+            // The shared SQL runner declares describe when the package's SQL data asks the
+            // database for its catalog.
+            let sql_catalog = source.contains("kyubi_sql_sink::profile::run_cli")
+                && source
+                    .match_indices("connectors/")
+                    .filter_map(|(at, _)| {
+                        let rest = &source[at..];
+                        rest.find("sql.toml\"").map(|end| &rest[..end + "sql.toml".len()])
+                    })
+                    .any(|path| {
+                        std::fs::read_to_string(root.join(path))
+                            .is_ok_and(|sql| sql.contains("catalog_columns"))
+                    });
+            if !own && !sql_catalog {
+                silent.push(format!(
+                    "{} (crate {crate_name})",
+                    folder.file_name().unwrap().to_string_lossy()
+                ));
+            }
+        }
+    }
+    assert!(outputs > 0, "the output cards are read");
+    assert!(
+        silent.is_empty(),
+        "outputs with a contract that do not describe their target: {silent:#?}"
+    );
+}
