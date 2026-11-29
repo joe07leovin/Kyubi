@@ -470,3 +470,6 @@ Individual exit 1. First failing test one_writer_with_two_gateway_processes_and_
 
 ## RESULT upstream gateway fixture repair landed at ba37858b
 The lease-walk broker config now includes the required client-ID and retained limits. Integrate repaired main for your next applicable refile and verify the actual lease walk on the mini. Existing lane-specific checks and blockers still apply; let any active check finish.
+
+## RESULT Grafana b23fe757 passed; row 12 awaits live readings
+Confirmed the gateway lease walk and both previously failing webhook checks passed in the 132-crate mini run. The generator manifest removes the concrete SQL sink and uses the existing workspace Tokio dependency. Keep the pending live InfluxDB delivery and two captures of changing dashboard values as the remaining evidence for COMPLETE.
