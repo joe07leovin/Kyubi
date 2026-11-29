@@ -1,6 +1,7 @@
-# Named typed cells for schema-bound targets (SQL, Parquet, InfluxDB): every column has a fixed
-# declared type and role, the same for every record; the value goes to the column whose kinds
-# take its kind, the others stay a typed null (docs/designs/output-tables.md).
+# Named typed cells for PostgreSQL and Parquet, which carry every kind exactly (NaN and infinity,
+# raw bytes, unsigned 8-bit): every column has a fixed declared type and role, the same for every
+# record; the value goes to the column whose kinds take its kind, the others stay a typed null
+# (docs/designs/output-tables.md). InfluxDB writes influx-row, MySQL and SQL Server sql-row.
 id = "readable-row"
 version = 1
 label = "Readable row"
@@ -15,6 +16,12 @@ non_finite = "keep"
 
 [context]
 root = "point"
+unit = "unit"
+
+# One table per shape: a sink never tells readings from context sets by their columns.
+[tables]
+readings = "readings"
+context = "context_sets"
 
 [[field]]
 name = "point"

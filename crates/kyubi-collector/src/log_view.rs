@@ -333,6 +333,8 @@ pub struct Names {
     doubted: std::collections::HashSet<(String, String)>,
     /// The configured channels by identity, so a gap can be named.
     channels: HashMap<ChannelId, SourceChannel>,
+    /// The sources whose JSON payloads are sample documents.
+    samples: Samples,
 }
 
 impl Names {
@@ -368,6 +370,7 @@ impl Names {
             mapped: HashMap::new(),
             doubted: Default::default(),
             channels: configured.iter().map(|c| (c.id(), c.clone())).collect(),
+            samples: Samples::default(),
         };
         let quality = (|| -> anyhow::Result<kyubi_presentation::QualityWords> {
             let policy = crate::settings::effective(config)?;
@@ -565,7 +568,7 @@ impl Names {
                     meaning: mapped.as_ref().map(|m| m.0.clone()),
                     value: Some(value.text.clone()),
                     unit: mapped.and_then(|m| m.1).or_else(|| {
-                        sample_unit(reading.channel.encoding, reading.payload.as_bytes())
+                        sample_unit(&self.samples, &reading.channel, reading.payload.as_bytes())
                     }),
                     quality: quality.map(|(class, _)| words.word(class).to_owned()),
                     at_ms,
@@ -717,13 +720,14 @@ impl Line {
                             reading.channel.device.as_str(),
                             crate::adapter_names::name(&reading.channel)
                         ),
-                        value: decode_value_with_policy(
-                            reading.channel.encoding,
+                        value: reading_value(
+                            &names.samples,
+                            &reading.channel,
                             reading.payload.as_bytes(),
                             policy,
                         ),
                         unit: mapped_unit.or_else(|| {
-                            sample_unit(reading.channel.encoding, reading.payload.as_bytes())
+                            sample_unit(&names.samples, &reading.channel, reading.payload.as_bytes())
                         }),
                         quality: reading.source_quality.map(|q| (q.class, q.native)),
                     },
@@ -937,7 +941,7 @@ impl Line {
 /// hex (cut short if long).
 /// Reuses the CLI scalar decoder without allocating an unbounded text/JSON payload.
 pub fn payload_preview_with_policy(
-    encoding: PayloadEncoding,
+    channel: &SourceChannel,
     bytes: &[u8],
     policy: InspectionPolicy,
 ) -> String {
@@ -947,7 +951,33 @@ pub fn payload_preview_with_policy(
             bytes.len()
         );
     }
-    decode_value_with_policy(encoding, bytes, policy).text
+    reading_value(&Samples::default(), channel, bytes, policy).text
+}
+
+/// The sources that seal sample documents: the shipped `sample-sources.toml`, the one rule the
+/// outputs read samples by too (`kyubi_adapter_contract::sample_reading::Sources`).
+#[derive(Debug, Clone)]
+struct Samples(kyubi_adapter_contract::sample_reading::Sources);
+
+impl Default for Samples {
+    fn default() -> Self {
+        Self(kyubi_adapter_contract::sample_reading::Sources::shipped())
+    }
+}
+
+/// A reading's value: a sample source's sample document as its typed value, anything else by
+/// its declared encoding.
+fn reading_value(
+    samples: &Samples,
+    channel: &SourceChannel,
+    bytes: &[u8],
+    policy: InspectionPolicy,
+) -> Value {
+    samples
+        .0
+        .read(channel, bytes)
+        .and_then(sample_value)
+        .unwrap_or_else(|| decode_value_with_policy(channel.encoding, bytes, policy))
 }
 
 #[cfg(test)]
@@ -955,10 +985,9 @@ fn decode_value(encoding: PayloadEncoding, bytes: &[u8]) -> Value {
     decode_value_with_policy(encoding, bytes, InspectionPolicy::default())
 }
 /// A self-describing source's sample document shown as its typed value (not the document).
-fn sample_value(bytes: &[u8]) -> Option<Value> {
+fn sample_value(reading: kyubi_adapter_contract::sample_reading::Reading) -> Option<Value> {
     use kyubi_adapter_contract::sample_reading::Value as V;
     use kyubi_core::ScalarValue as S;
-    let reading = kyubi_adapter_contract::sample_reading::read(bytes)?;
     Some(match reading.value {
         V::Scalar(S::Signed(v)) => Value {
             text: v.to_string(),
@@ -991,12 +1020,9 @@ fn sample_value(bytes: &[u8]) -> Option<Value> {
     })
 }
 
-/// The unit a sample document carries, for a point with no mapped unit.
-fn sample_unit(encoding: PayloadEncoding, bytes: &[u8]) -> Option<String> {
-    (encoding == PayloadEncoding::Json)
-        .then(|| kyubi_adapter_contract::sample_reading::read(bytes))
-        .flatten()
-        .and_then(|r| r.unit)
+/// The unit a sample source's document carries, for a point with no mapped unit.
+fn sample_unit(samples: &Samples, channel: &SourceChannel, bytes: &[u8]) -> Option<String> {
+    samples.0.read(channel, bytes).and_then(|r| r.unit)
 }
 
 fn decode_value_with_policy(
@@ -1056,14 +1082,14 @@ fn decode_value_with_policy(
             text: s.to_owned(),
             json: s.into(),
         }),
-        PayloadEncoding::Json => sample_value(bytes).or_else(|| {
+        PayloadEncoding::Json => {
             serde_json::from_slice::<serde_json::Value>(bytes)
                 .ok()
                 .map(|json| Value {
                     text: json.to_string(),
                     json,
                 })
-        }),
+        }
         PayloadEncoding::Bytes => None,
     };
     decoded.unwrap_or_else(|| {
@@ -2035,32 +2061,51 @@ mod tests {
             opaque_hex_preview_bytes: std::num::NonZeroUsize::new(2).unwrap(),
             ..Default::default()
         };
-        assert!(
-            payload_preview_with_policy(PayloadEncoding::Utf8, b"abcd", policy)
-                .contains("large payload")
-        );
-        assert_eq!(
-            payload_preview_with_policy(PayloadEncoding::Utf8, b"abc", policy),
-            "abc"
-        );
+        let text = sample_channel("fixture", PayloadEncoding::Utf8);
+        assert!(payload_preview_with_policy(&text, b"abcd", policy).contains("large payload"));
+        assert_eq!(payload_preview_with_policy(&text, b"abc", policy), "abc");
         assert_eq!(
             decode_value_with_policy(PayloadEncoding::Bytes, &[1, 2, 3], policy).text,
             "0x0102... (3 bytes)"
         );
     }
 
-    /// Look shows a self-describing source's reading as its typed value and unit (from the
-    /// DDATA-only recording, EXAMPLE names), never the sample document's text.
+    fn sample_channel(adapter: &str, encoding: PayloadEncoding) -> SourceChannel {
+        SourceChannel {
+            device: kyubi_core::DeviceId::new("d").unwrap(),
+            adapter: adapter.into(),
+            address: kyubi_core::ChannelAddress::new("a").unwrap(),
+            encoding,
+        }
+    }
+
+    /// Look shows a sample source's reading as its typed value and unit (from the DDATA-only
+    /// recording, EXAMPLE names), never the sample document's text; the same document from any
+    /// other source is its JSON (the outputs' rule, context/formats/sample-sources.toml).
     #[test]
     fn a_sample_document_shows_as_its_typed_value_and_unit() {
         let recording =
             include_str!("../../native-mqtt-in/tests/fixtures/sparkplug_ddata_only.txt");
+        let sampler = sample_channel("native-mqtt-in", PayloadEncoding::Json);
+        let other = sample_channel("fixture", PayloadEncoding::Json);
         let shown: Vec<_> = recording
             .lines()
             .map(|l| {
                 let payload = l.splitn(3, '\t').nth(2).unwrap().as_bytes();
-                let v = decode_value_with_policy(
-                    PayloadEncoding::Json,
+                assert!(
+                    reading_value(
+                        &Samples::default(),
+                        &other,
+                        payload,
+                        InspectionPolicy::default()
+                    )
+                    .text
+                    .contains("\"key\""),
+                    "not a sample source: the document as it is"
+                );
+                let v = reading_value(
+                    &Samples::default(),
+                    &sampler,
                     payload,
                     InspectionPolicy::default(),
                 );
@@ -2078,12 +2123,14 @@ mod tests {
         );
         let doc = br#"{"key":"k","value":1.5,"unit":"degC","topic":"t"}"#;
         assert_eq!(
-            sample_unit(PayloadEncoding::Json, doc).as_deref(),
+            sample_unit(&Samples::default(), &sampler, doc).as_deref(),
             Some("degC")
         );
+        assert_eq!(sample_unit(&Samples::default(), &other, doc), None);
         assert_eq!(
-            decode_value_with_policy(
-                PayloadEncoding::Json,
+            reading_value(
+                &Samples::default(),
+                &sampler,
                 br#"{"a":1}"#,
                 InspectionPolicy::default()
             )

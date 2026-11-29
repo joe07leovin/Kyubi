@@ -547,7 +547,7 @@ fn preview_with_policy(
                 (
                     "Value (declared encoding)",
                     kyubi_collector::log_view::payload_preview_with_policy(
-                        r.channel.encoding,
+                        &r.channel,
                         r.payload.as_bytes(),
                         policy,
                     ),

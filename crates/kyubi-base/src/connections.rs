@@ -512,7 +512,7 @@ impl Preview {
         seen.push_back(Seen {
             address: reading.channel.address.to_string(),
             value: kyubi_collector::log_view::payload_preview_with_policy(
-                reading.channel.encoding,
+                &reading.channel,
                 reading.payload.as_bytes(),
                 kyubi_adapter_contract::configuration::InspectionPolicy::default(),
             ),

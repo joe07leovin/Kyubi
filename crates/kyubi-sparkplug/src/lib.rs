@@ -143,11 +143,39 @@ pub enum DataType {
     Double,
     Boolean,
     String,
+    DateTime,
     Bytes,
     Template,
 }
 
 impl DataType {
+    /// Every datatype this codec writes.
+    pub const WRITTEN: [Self; 15] = [
+        Self::Int8,
+        Self::Int16,
+        Self::Int32,
+        Self::Int64,
+        Self::UInt8,
+        Self::UInt16,
+        Self::UInt32,
+        Self::UInt64,
+        Self::Float,
+        Self::Double,
+        Self::Boolean,
+        Self::String,
+        Self::DateTime,
+        Self::Bytes,
+        Self::Template,
+    ];
+
+    /// The specification names of every datatype this codec writes (what a write profile's
+    /// datatype names are checked against when it loads).
+    pub fn names() -> impl Iterator<Item = &'static str> {
+        Self::WRITTEN
+            .into_iter()
+            .filter_map(|datatype| Self::name_of(datatype.code()))
+    }
+
     /// The proto `DataType` code.
     pub const fn code(self) -> u32 {
         match self {
@@ -163,6 +191,7 @@ impl DataType {
             Self::Double => 10,
             Self::Boolean => 11,
             Self::String => 12,
+            Self::DateTime => 13,
             Self::Bytes => 17,
             Self::Template => 19,
         }
@@ -190,24 +219,9 @@ impl DataType {
 
     /// A writable datatype by its specification name (`Int16`, `Boolean`, ...).
     pub fn from_name(name: &str) -> Option<Self> {
-        [
-            Self::Int8,
-            Self::Int16,
-            Self::Int32,
-            Self::Int64,
-            Self::UInt8,
-            Self::UInt16,
-            Self::UInt32,
-            Self::UInt64,
-            Self::Float,
-            Self::Double,
-            Self::Boolean,
-            Self::String,
-            Self::Bytes,
-            Self::Template,
-        ]
-        .into_iter()
-        .find(|datatype| Self::name_of(datatype.code()) == Some(name))
+        Self::WRITTEN
+            .into_iter()
+            .find(|datatype| Self::name_of(datatype.code()) == Some(name))
     }
 
     /// The specification's name of any datatype code, including the ones this
@@ -271,19 +285,31 @@ pub struct TemplateValue {
     pub metrics: Vec<Metric>,
 }
 
-/// A metric property value; `None` is published `is_null`.
+/// A metric property value; `None` is published `is_null`. The specification's property types
+/// are the integers, Float, Double, Boolean, String, DateTime, Text and property sets; it has no
+/// bytes property, so none is written here (a write profile refuses one when it loads).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PropertyValue {
+    /// Type UInt8 (a quality class code).
+    UInt8(Option<u8>),
     /// Type Int32 (a signed code, such as the quality a SCADA reads).
     Int32(Option<i32>),
+    /// Type Int64.
+    Int64(Option<i64>),
     /// Type UInt32.
     UInt32(Option<u32>),
     /// Type UInt64.
     UInt64(Option<u64>),
     /// Type String.
     String(Option<String>),
+    /// Type Float.
+    Float(Option<f32>),
     /// Type Double.
     Double(Option<f64>),
+    /// Type Boolean.
+    Boolean(Option<bool>),
+    /// Type DateTime: milliseconds since the epoch.
+    DateTime(Option<u64>),
 }
 
 /// One metric property.
@@ -350,6 +376,8 @@ impl MetricValue {
             D::UInt16 => Self::Int(u32::from(u16::try_from(value).ok()?)),
             D::UInt32 => Self::Int(u32::try_from(value).ok()?),
             D::UInt64 => Self::Long(u64::try_from(value).ok()?),
+            // Milliseconds since the epoch, never before it.
+            D::DateTime => Self::Long(u64::try_from(value).ok()?),
             D::Float => {
                 let exact = i32::try_from(value)
                     .ok()
@@ -439,9 +467,46 @@ mod tests {
             Some(MetricValue::Boolean(true))
         );
         assert_eq!(MetricValue::integer(D::Boolean, 2), None);
+        assert_eq!(
+            MetricValue::integer(D::DateTime, 1000),
+            Some(MetricValue::Long(1000))
+        );
+        assert_eq!(MetricValue::integer(D::DateTime, -1), None);
         for no in [D::String, D::Bytes, D::Template] {
             assert_eq!(MetricValue::integer(no, 1), None);
         }
+    }
+
+    #[test]
+    fn every_written_datatype_has_its_specification_name_and_code() {
+        assert_eq!(DataType::from_name("DateTime"), Some(DataType::DateTime));
+        assert_eq!(DataType::DateTime.code(), 13);
+        for datatype in DataType::WRITTEN {
+            let name = DataType::name_of(datatype.code()).unwrap_or_default();
+            assert_eq!(DataType::from_name(name), Some(datatype));
+        }
+        assert_eq!(DataType::names().count(), DataType::WRITTEN.len());
+        assert!(DataType::from_name("File").is_none(), "read, never written");
+    }
+
+    /// The Sparkplug write profile (context/formats/sparkplug-b.toml) names only datatypes this
+    /// codec writes: loaded through the CLR with the codec's own names, as the composition root
+    /// does.
+    #[test]
+    fn the_shipped_write_profile_loads_under_the_codecs_own_datatype_names() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap_or_default();
+        let formats = kyubi_clr::output::Formats::new(
+            &read("config/output-formats.toml"),
+            &root.join("context/languages"),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .with_sparkplug_datatypes(DataType::names());
+        let text = read("context/formats/sparkplug-b.toml");
+        assert!(formats.load(text.as_bytes()).is_ok());
+        // A name the codec does not write is refused when the profile loads.
+        let file = text.replace("time = \"DateTime\"", "time = \"File\"");
+        assert!(formats.load(file.as_bytes()).is_err());
     }
 
     #[test]

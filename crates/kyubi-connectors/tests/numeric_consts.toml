@@ -769,31 +769,6 @@ file = "kyubi-sink-process/src/conformance.rs"
 reason = "conformance suite fixture size"
 
 [[accepted]]
-name = "DOUBLE"
-file = "kyubi-sparkplug/src/proto.rs"
-reason = "Sparkplug B datatype code"
-
-[[accepted]]
-name = "STRING"
-file = "kyubi-sparkplug/src/proto.rs"
-reason = "Sparkplug B datatype code"
-
-[[accepted]]
-name = "INT32"
-file = "kyubi-sparkplug/src/proto.rs"
-reason = "Sparkplug B datatype code"
-
-[[accepted]]
-name = "UINT32"
-file = "kyubi-sparkplug/src/proto.rs"
-reason = "Sparkplug B datatype code"
-
-[[accepted]]
-name = "UINT64"
-file = "kyubi-sparkplug/src/proto.rs"
-reason = "Sparkplug B datatype code"
-
-[[accepted]]
 name = "EMPTY"
 file = "kyubi-trend/src/lib.rs"
 reason = "empty-bucket marker (format fact)"

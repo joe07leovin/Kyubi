@@ -105,10 +105,72 @@ pub fn read(payload: &[u8]) -> Option<Reading> {
     })
 }
 
+/// The sources that seal sample documents (`context/formats/sample-sources.toml`): the one rule
+/// every read side (outputs, the log view, trends) uses to tell a sample from a JSON value.
+/// Only a JSON payload of a source named here is read as a sample; any other JSON stays a JSON
+/// value, whatever its shape.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sources {
+    adapters: std::collections::BTreeSet<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SourcesDocument {
+    adapters: Vec<String>,
+}
+
+impl Sources {
+    /// The sources a `sample-sources.toml` document names.
+    ///
+    /// # Errors
+    /// The document does not read.
+    pub fn from_document(document: &str) -> Result<Self, toml::de::Error> {
+        let d: SourcesDocument = toml::from_str(document)?;
+        Ok(Self {
+            adapters: d.adapters.into_iter().collect(),
+        })
+    }
+
+    /// The shipped document's sources (`context/formats/sample-sources.toml`, compiled in).
+    pub fn shipped() -> Self {
+        Self::from_document(include_str!("../../../context/formats/sample-sources.toml"))
+            .unwrap_or_default()
+    }
+
+    /// The sample a reading's payload holds, when its source seals samples.
+    pub fn read(&self, channel: &kyubi_core::SourceChannel, payload: &[u8]) -> Option<Reading> {
+        (channel.encoding == kyubi_core::PayloadEncoding::Json
+            && self.adapters.contains(&channel.adapter))
+        .then(|| read(payload))
+        .flatten()
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_named_sources_json_is_read_as_a_sample() {
+        let sources = Sources::from_document(r#"adapters = ["sampler"]"#).unwrap();
+        let doc = br#"{"key":"k","value":1,"topic":"t"}"#;
+        let channel = |adapter: &str, encoding| kyubi_core::SourceChannel {
+            device: kyubi_core::DeviceId::new("d").unwrap(),
+            adapter: adapter.into(),
+            address: kyubi_core::ChannelAddress::new("a").unwrap(),
+            encoding,
+        };
+        let json = kyubi_core::PayloadEncoding::Json;
+        assert!(sources.read(&channel("sampler", json), doc).is_some());
+        assert!(sources.read(&channel("other", json), doc).is_none());
+        let text = kyubi_core::PayloadEncoding::Utf8;
+        assert!(sources.read(&channel("sampler", text), doc).is_none());
+        assert!(Sources::from_document("adapters = 1").is_err());
+        // The shipped document reads (a broken one would silently read no samples).
+        assert_ne!(Sources::shipped(), Sources::default());
+    }
 
     #[test]
     fn a_sample_document_reads_as_a_typed_value_with_its_stamps() {

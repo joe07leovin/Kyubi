@@ -129,7 +129,7 @@ pub struct PropertyValue {
     #[prost(bool, optional, tag = "2")]
     pub is_null: Option<bool>,
     /// Value.
-    #[prost(oneof = "property_value::Value", tags = "3, 4, 6, 8")]
+    #[prost(oneof = "property_value::Value", tags = "3, 4, 5, 6, 7, 8")]
     pub value: Option<property_value::Value>,
 }
 
@@ -144,34 +144,42 @@ pub mod property_value {
         /// `long_value`.
         #[prost(uint64, tag = "4")]
         LongValue(u64),
+        /// `float_value`.
+        #[prost(float, tag = "5")]
+        FloatValue(f32),
         /// `double_value`.
         #[prost(double, tag = "6")]
         DoubleValue(f64),
+        /// `boolean_value`.
+        #[prost(bool, tag = "7")]
+        BooleanValue(bool),
         /// `string_value`.
         #[prost(string, tag = "8")]
         StringValue(String),
     }
 }
 
-const INT32: u32 = 3;
-const UINT32: u32 = 7;
-const UINT64: u32 = 8;
-const DOUBLE: u32 = 10;
-const STRING: u32 = 12;
-
 fn property(value: &SpProp) -> PropertyValue {
     use property_value::Value as V;
-    let (code, v) = match value {
+    use sp::DataType as D;
+    let (datatype, v) = match value {
+        SpProp::UInt8(v) => (D::UInt8, v.map(|x| V::IntValue(u32::from(x)))),
         // Sparkplug carries a signed 32-bit value in `int_value` as its two's-complement bits.
         SpProp::Int32(v) => (
-            INT32,
+            D::Int32,
             v.map(|x| V::IntValue(u32::from_ne_bytes(x.to_ne_bytes()))),
         ),
-        SpProp::UInt32(v) => (UINT32, v.map(V::IntValue)),
-        SpProp::UInt64(v) => (UINT64, v.map(V::LongValue)),
-        SpProp::String(v) => (STRING, v.clone().map(V::StringValue)),
-        SpProp::Double(v) => (DOUBLE, v.map(V::DoubleValue)),
+        // And a signed 64-bit value in `long_value`, the same way.
+        SpProp::Int64(v) => (D::Int64, v.map(|x| V::LongValue(x.cast_unsigned()))),
+        SpProp::UInt32(v) => (D::UInt32, v.map(V::IntValue)),
+        SpProp::UInt64(v) => (D::UInt64, v.map(V::LongValue)),
+        SpProp::String(v) => (D::String, v.clone().map(V::StringValue)),
+        SpProp::Float(v) => (D::Float, v.map(V::FloatValue)),
+        SpProp::Double(v) => (D::Double, v.map(V::DoubleValue)),
+        SpProp::Boolean(v) => (D::Boolean, v.map(V::BooleanValue)),
+        SpProp::DateTime(v) => (D::DateTime, v.map(V::LongValue)),
     };
+    let code = datatype.code();
     PropertyValue {
         r#type: Some(code),
         is_null: v.is_none().then_some(true),
@@ -255,5 +263,25 @@ mod hostile {
             crate::proto::decode(bytes).map_or(true, |p| p.metrics.len() <= bytes.len())
         })
         .unwrap();
+    }
+
+    #[test]
+    fn every_property_value_travels_with_its_specification_type_and_field() {
+        use crate::PropertyValue as P;
+        use crate::proto::property_value::Value as V;
+        let cases = [
+            (P::UInt8(Some(2)), 5, Some(V::IntValue(2))),
+            (P::Int64(Some(-1)), 4, Some(V::LongValue(u64::MAX))),
+            (P::Float(Some(1.5)), 9, Some(V::FloatValue(1.5))),
+            (P::Boolean(Some(true)), 11, Some(V::BooleanValue(true))),
+            (P::DateTime(Some(1000)), 13, Some(V::LongValue(1000))),
+            (P::DateTime(None), 13, None),
+        ];
+        for (value, code, wire) in cases {
+            let p = super::property(&value);
+            assert_eq!(p.r#type, Some(code), "{value:?}");
+            assert_eq!(p.is_null, wire.is_none().then_some(true), "{value:?}");
+            assert_eq!(p.value, wire, "{value:?}");
+        }
     }
 }

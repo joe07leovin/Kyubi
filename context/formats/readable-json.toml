@@ -16,6 +16,7 @@ non_finite = "no_value"
 # Readings resolve their context from the channel's point thing (common.toml shape.point).
 [context]
 root = "point"
+unit = "unit"
 
 [[field]]
 name = "readable.point"

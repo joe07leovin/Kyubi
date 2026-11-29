@@ -1,0 +1,133 @@
+# Named typed cells for InfluxDB: tags are text, fields are integer, unsigned, float, boolean or
+# string. A field holds no NaN or infinity (written as no value, recorded as a loss), no bytes
+# (written as base64 text) and no 8-bit type (the quality code is an integer field)
+# (docs/designs/output-tables.md).
+id = "influx-row"
+version = 1
+label = "InfluxDB row"
+family = "row"
+
+[values]
+large_integers = "number"
+safe_integer_bits = 53
+bytes = "base64"
+json = "text"
+non_finite = "no_value"
+
+[context]
+root = "point"
+unit = "unit"
+
+# One table per shape: a sink never tells readings from context sets by their columns.
+[tables]
+readings = "readings"
+context = "context_sets"
+
+[[field]]
+name = "point"
+part = "point"
+type = "text"
+role = "tag"
+[[field]]
+name = "point_id"
+part = "point_id"
+type = "text"
+role = "tag"
+[[field]]
+name = "machine"
+part = "context"
+path = "asset.label"
+type = "text"
+role = "tag"
+[[field]]
+name = "value_i64"
+part = "value"
+type = "i64"
+kinds = ["i8", "i16", "i32", "i64", "u8", "u16", "u32"]
+[[field]]
+name = "value_u64"
+part = "value"
+type = "u64"
+kinds = ["u64"]
+[[field]]
+name = "value_f64"
+part = "value"
+type = "f64"
+kinds = ["f32", "f64"]
+[[field]]
+name = "value_bool"
+part = "value"
+type = "bool"
+kinds = ["bool"]
+[[field]]
+name = "value_text"
+part = "value"
+type = "text"
+kinds = ["text", "json"]
+[[field]]
+name = "value_bytes"
+part = "value"
+type = "text"
+kinds = ["bytes"]
+[[field]]
+name = "value_kind"
+part = "value_kind"
+type = "text"
+[[field]]
+name = "quality"
+part = "quality"
+type = "i64"
+[[field]]
+name = "unit"
+part = "unit"
+type = "text"
+[[field]]
+name = "source_time_ms"
+part = "source_time"
+type = "time_ms"
+role = "time"
+[[field]]
+name = "observed_time_ms"
+part = "observed_time"
+type = "time_ms"
+[[field]]
+name = "messages"
+part = "message_count"
+type = "u64"
+[[field]]
+name = "contract"
+part = "contract"
+type = "text"
+role = "tag"
+[[field]]
+name = "contract_version"
+part = "contract_version"
+type = "u64"
+
+[[context_field]]
+name = "context_version"
+part = "context_version"
+type = "text"
+role = "tag"
+[[context_field]]
+name = "valid_from_ms"
+part = "context_valid_from"
+type = "time_ms"
+role = "time"
+[[context_field]]
+name = "things"
+part = "context_things"
+type = "u64"
+[[context_field]]
+name = "context_set"
+part = "context_document"
+type = "text"
+[[context_field]]
+name = "contract"
+part = "contract"
+type = "text"
+role = "tag"
+[[context_field]]
+name = "contract_version"
+part = "contract_version"
+type = "u64"

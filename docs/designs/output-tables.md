@@ -65,7 +65,11 @@ the output resumes from its bookmark once the new mapping is signed.
 
 A schema-bound target receives `kyubi_clr::output::TypedRow`: every column has a fixed declared
 type and role (tag, field, time) from its write profile (`context/formats/*.toml`), the same for
-every record. The value goes to the column whose `kinds` take its kind; the other value columns
+every record. The row says which shape it is (`shape()`: a reading or a context set) and its
+table (`table()`, from the profile's `[tables]`), so a SQL or Parquet sink never tells the two
+apart by sniffing columns; each shape has at most one time column. PostgreSQL and Parquet write
+`readable-row`, MySQL, MariaDB and SQL Server `sql-row` (no NaN), InfluxDB `influx-row` (no NaN,
+no bytes column, no 8-bit column). The value goes to the column whose `kinds` take its kind; the other value columns
 are typed nulls. A value that does not fit its column exactly is refused, never narrowed. A
 non-finite number is kept where the profile says the target carries it, else written as no value
 and reported as a loss with the row. A context record is written with the profile's context
