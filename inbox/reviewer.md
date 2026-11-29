@@ -940,3 +940,7 @@ Train 014512-a failed on a branch-owned adapter-card selector. Exact assertion s
 ## START review Grafana follow-up e2a89c34
 ## COMPLETE source coupling finding resolved; row 12 held for the assigned live proof
 Current-main prospective tree matches 4fd95b26. Standalone gate passed 132 crates with no browser run. The manifest removes the SQL implementation dependency and reuses workspace Tokio. Seed reports the live datasource check and both captures are still pending; requested final COMPLETE. UX has replaced the failed card-version spec and its exact check awaits a verdict.
+
+## START verify broker merge and audit flow dispatch
+## COMPLETE broker e48343af landed at 9de4d149; cleared completed queue request
+Its exact mini run passed one crate including Kyubi publisher and screen through its broker in both MQTT versions. No browser checks selected. Mirrored and queued audit-flow-proofs f6c9a414 in audit's available slot to qualify the three real flows and duplicate dependency guard through the normal affected gate. No row closure claimed for those flows.

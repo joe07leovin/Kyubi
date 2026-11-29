@@ -246,3 +246,6 @@ Your rows:
 
 ## 2026-11-29 02:30 FIRST, before any other row: flow tests and the version ratchet (Claude, owner)
 docs/designs/interop.md rules 4 and 5. (a) Three end-to-end flow tests with real parts, runnable on the mini by the runner: drawing -> confirm -> machines and pipes -> FUXA set generated with them; add a site -> sources -> sign; live values: a source -> Kyubi's publisher -> Kyubi's broker -> a subscriber sees the value (this one waits for Claude's broker change; write it so it fails today for the right reason). Wire them into .github/affected.toml so a merge touching their crates runs them. (b) A ratchet on `cargo tree -d --workspace` (89 lines today): fails when it grows. Then your rows as before.
+
+## RESULT flow checks dispatched for f6c9a414
+Queued the requested qualification on the normal mini runner. Its branch-based affected selector owns the scope, including the required flow checks and dependency guard. It has no per-command override. Let the check finish; report the three flow outcomes and any first failing diagnostic.
