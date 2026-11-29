@@ -119,4 +119,7 @@ Status: ASSIGNED = in a lane's brief; MINE = Claude is doing it; OPEN = nobody y
 | 32 | Model | Drawings and PLC files are matched to live tags once, at confirm; later changes are not noticed | A drift check between confirmed documents and live tags, raised as decisions | OPEN |
 | 33 | Nexo | No written rule for which wins when a site changes a cross-site rule offline while Nexo updates it | Precedence and reconciliation rules, tested with a partitioned site | OPEN |
 | 34 | Log | Sealing every raw sample is proven at 20,000 points, not at high per-tag rates or long retention | A load test at high rates and a retention tier design | OPEN |
+| 35 | Writes | A set point's read-back must match exactly: one the device rounds or scales never confirms (it stays awaiting read-back; never resent) | Per-point read-back tolerance in the signed point settings (from audit AUD-04, 2026-11-29) | OPEN |
+| 36 | Writes | An other-writer hold is kept in a file and refused as `OtherWriter`, but not sealed in the log or shown on the screen with the before/after values | Seal the hold; show who changed what, when; re-sign from the screen (AUD-08) | OPEN |
+| 37 | Outputs | A generated screen (FUXA) does not know which signed map it was made from; after a new map it keeps the old keys until generated again | Stamp the map's digest into generated files; flag a stale screen (with #32) (AUD-06) | OPEN |
 | 27 | Operations | GitHub CI out of free minutes; the mini is the only runner | Owner decision: pay CI or a second runner | OWNER |
