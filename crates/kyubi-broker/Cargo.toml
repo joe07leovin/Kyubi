@@ -32,8 +32,6 @@ tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "io
 tokio-rustls.workspace = true
 
 [dev-dependencies]
-# The client Kyubi's publisher is built on, against this broker (docs/designs/interop.md).
-rumqttc.workspace = true
 sha2.workspace = true
 kyubi-security.workspace = true
 native-mqtt-in = { path = "../native-mqtt-in" }

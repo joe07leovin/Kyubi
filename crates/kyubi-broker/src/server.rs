@@ -327,7 +327,8 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(
     }
     let client_id = if first.client_id.is_empty() {
         format!("{}-{}", user.name, std::process::id())
-    } else if first.client_id.len() > 64 || first.client_id.contains(['/', '+', '#']) {
+    } else if first.client_id.len() > shared.settings.limits.client_id_bytes {
+        // Any UTF-8 identifier the client chose, as MQTT allows; only its length is bounded.
         refuse_connect(
             &mut writer,
             Reason::ClientIdNotValid.code(),

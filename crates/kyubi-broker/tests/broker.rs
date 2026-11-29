@@ -25,6 +25,7 @@ const LIMITS: Limits = Limits {
     connect_ms: 2_000,
     keep_alive_s: 30,
     longest_lease_ms: 3_000,
+    client_id_bytes: 256,
     retained_topics: 64,
     retained_bytes: 65_536,
 };
