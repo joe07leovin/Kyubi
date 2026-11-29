@@ -167,6 +167,8 @@ pub fn confirmed_for_views(
 pub struct OutputSchemas {
     names: BTreeMap<String, Names>,
     outputs: BTreeMap<String, String>,
+    /// Outputs whose schema this site cannot name with, and why: only they are held.
+    refused: BTreeMap<String, String>,
 }
 
 impl OutputSchemas {
@@ -187,17 +189,35 @@ impl OutputSchemas {
             .cloned()
             .collect();
         let mut names = BTreeMap::new();
+        let mut refused = BTreeMap::new();
         for (output, schema) in &settings.outputs {
-            let found = kept.get(schema).ok_or_else(|| {
-                anyhow!("output {output} names the schema {schema}, which this site does not keep")
-            })?;
+            let Some(found) = kept.get(schema) else {
+                refused.insert(
+                    output.clone(),
+                    format!(
+                        "output {output} names the schema {schema}, which this site does not keep"
+                    ),
+                );
+                continue;
+            };
             if !names.contains_key(schema) {
-                names.insert(schema.clone(), Names::build(&found.schema, &named)?);
+                match Names::build(&found.schema, &named) {
+                    Ok(built) => {
+                        names.insert(schema.clone(), built);
+                    }
+                    Err(e) => {
+                        refused.insert(
+                            output.clone(),
+                            format!("output {output}: schema {schema}: {e:#}"),
+                        );
+                    }
+                }
             }
         }
         Ok(Self {
             names,
             outputs: settings.outputs,
+            refused,
         })
     }
 
@@ -206,6 +226,9 @@ impl OutputSchemas {
     /// # Errors
     /// A row's context cannot be read back.
     pub fn rows(&self, output: &str, rows: &[MappingRow]) -> Result<Vec<MappingRow>> {
+        if let Some(why) = self.refused.get(output) {
+            anyhow::bail!("{why}");
+        }
         let Some(names) = self.names_for(output) else {
             return Ok(rows.to_vec());
         };

@@ -38,6 +38,8 @@ pub struct Prepared {
     hosts: Vec<(String, Arc<kyubi_sink_process::Host>)>,
     root: PathBuf,
     bound: Duration,
+    /// The worker budget every destination of this revision shares, held ones included.
+    admission: Option<Arc<kyubi_process::Admission>>,
 }
 impl Prepared {
     /// After a person fixed the cause: resend one destination's set-aside records and,
@@ -170,8 +172,66 @@ impl Pinned {
         self.metrics = Some(metrics);
         self
     }
-    /// Prepare every destination's delivery.
+    /// Prepare every destination's delivery. One output that cannot be prepared (its
+    /// contract, schema, package, credential or settings do not resolve) is held with its
+    /// reason and checks again on its own; every other output and all reading start.
     pub fn build(&self) -> Result<Prepared> {
+        let (prepared, held) = self.assemble(None)?;
+        self.holding(prepared, held)
+    }
+    /// The output's sink if it can be prepared now; why not, as `Held`, otherwise.
+    fn ready(
+        &self,
+        id: &str,
+        admission: &Arc<kyubi_process::Admission>,
+    ) -> Result<kyubi_sink_process::ProcessSink, kyubi_sink_process::Error> {
+        let held = |e: anyhow::Error| kyubi_sink_process::Error::Held(format!("{e:#}"));
+        let one = self
+            .clone()
+            .only(std::collections::BTreeSet::from([id.to_owned()]));
+        let (prepared, failed) = one.assemble(Some(admission.clone())).map_err(held)?;
+        if let Some((_, why)) = failed.into_iter().next() {
+            return Err(kyubi_sink_process::Error::Held(why));
+        }
+        let destination = prepared.sinks.into_iter().next().ok_or_else(|| {
+            kyubi_sink_process::Error::Held(format!("output {id} is not installed"))
+        })?;
+        (destination.start)().map_err(|e| match e {
+            kyubi_sink_process::Error::Held(why) => kyubi_sink_process::Error::Held(why),
+            other => kyubi_sink_process::Error::Held(other.to_string()),
+        })
+    }
+    /// Held outputs become destinations whose every start prepares them again.
+    fn holding(&self, mut prepared: Prepared, held: Vec<(String, String)>) -> Result<Prepared> {
+        let Some(admission) = prepared.admission.clone() else {
+            return Ok(prepared);
+        };
+        for (id, why) in held {
+            eprintln!("{id}: held, not started: {why}");
+            // The shipped waits: the site's own file may be what holds this output.
+            let host = kyubi_config::installed_sinks::destination_host(None, &id)
+                .context("shipped destination-host settings are invalid")?;
+            let observer = self.metrics.as_ref().map(|metrics| metrics.face(&id));
+            let pinned = self.clone();
+            let name = id.clone();
+            let admission = admission.clone();
+            prepared.sinks.push(Destination {
+                id,
+                // Once it resolves, the prepared sink carries its own observer face.
+                start: Box::new(move || pinned.ready(&name, &admission)),
+                host,
+                store: Arc::new(positions(&prepared.root)),
+                observer,
+                alarms: None,
+            });
+        }
+        Ok(prepared)
+    }
+    /// Every destination this revision can prepare now, and the ones it cannot, with why.
+    fn assemble(
+        &self,
+        admission: Option<Arc<kyubi_process::Admission>>,
+    ) -> Result<(Prepared, Vec<(String, String)>)> {
         let root = self
             .positions
             .clone()
@@ -183,21 +243,38 @@ impl Pinned {
             .context("Credential resolver was not injected")?;
         let settings = crate::settings::effective(&self.path)?;
         let mut installed = self.channels.installed.clone();
-        installed.connections = self.destinations.clone();
-        installed.runtimes.retain(|runtime| {
-            installed
-                .connections
-                .iter()
-                .any(|destination| destination.runtime.as_ref() == Some(&runtime.id))
-        });
-        let launches = kyubi_config::installed_sources::resolve_all(
-            &crate::state::dir(&self.path),
-            &installed,
-            settings.packages,
-            settings.packages.executable_bytes,
-        )
-        .map_err(anyhow::Error::msg)?;
+        installed.connections = self
+            .destinations
+            .iter()
+            .filter(|d| {
+                self.only
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(d.id.as_str()))
+            })
+            .cloned()
+            .collect();
+        let mut failed: Vec<(String, String)> = vec![];
+        // One package that does not resolve holds only its own output.
+        let mut launches = vec![];
+        for connection in &installed.connections {
+            let mut one = installed.clone();
+            one.connections = vec![connection.clone()];
+            one.runtimes
+                .retain(|runtime| connection.runtime.as_ref() == Some(&runtime.id));
+            match kyubi_config::installed_sources::resolve_all(
+                &crate::state::dir(&self.path),
+                &one,
+                settings.packages,
+                settings.packages.executable_bytes,
+            ) {
+                Ok(found) => launches.extend(found),
+                Err(why) => failed.push((connection.id.clone(), why)),
+            }
+        }
         let launches: Vec<_> = if self.rules_only {
+            // A rules log takes only outputs whose package declares rules; one whose package
+            // did not resolve is held by the site's own delivery, which reports it.
+            failed.clear();
             launches
                 .into_iter()
                 .filter(|launch| {
@@ -210,21 +287,17 @@ impl Pinned {
         } else {
             launches
         };
-        let launches: Vec<_> = match &self.only {
-            Some(ids) => launches
-                .into_iter()
-                .filter(|launch| ids.contains(launch.connection.id.as_str()))
-                .collect(),
-            None => launches,
-        };
 
         ensure!(
             self.destinations.len() <= settings.runtime.max_source_workers.get(),
             "Installed destinations exceed the configured worker budget"
         );
-        let admission = Arc::new(kyubi_process::Admission::new(
-            settings.runtime.max_source_workers,
-        )?);
+        let admission = match admission {
+            Some(shared) => shared,
+            None => Arc::new(kyubi_process::Admission::new(
+                settings.runtime.max_source_workers,
+            )?),
+        };
         let mut sinks = vec![];
         let mut hosts = vec![];
         let mut bound = Duration::from_millis(self.policy.shutdown_slack_ms.get());
@@ -243,82 +316,102 @@ impl Pinned {
             kyubi_config::input::parse_toml(kyubi_config::installed_sinks::DEFAULTS)?;
         for launch in launches {
             let id = launch.connection.id.clone();
-            let store = Arc::new(positions(&root));
-            let positions: Arc<dyn PositionStore> = store.clone();
-            let aside = kyubi_config::installed_sinks::set_aside(site.as_deref(), &id)
-                .context("set-aside settings are invalid")?;
-            let host_policy =
-                kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
-                    .context("destination-host settings are invalid")?;
-            let (host, policy) = host(
-                Writer {
-                    edge: &self.edge,
-                    site_name: self.channels.context.site_name(),
-                },
-                launch,
-                provider,
-                &root,
-                schemas.rows(&id, &mappings)?,
-                admission.clone(),
-                &self.owners,
-            )?;
-            bound = bound.max(
-                Duration::from_millis(policy.ack_timeout_ms.get())
-                    .saturating_add(Duration::from_millis(self.policy.shutdown_slack_ms.get())),
-            );
-            let host = Arc::new(host.keeping(host_policy.kept_output_bytes));
-            hosts.push((id.clone(), host.clone()));
-            let observer = self.metrics.as_ref().map(|metrics| metrics.face(&id));
-            let name = id.clone();
-            let (host_settings, kept_store, shown) =
-                (host_policy.clone(), store.clone(), observer.clone());
-            let (memory, ceiling) = (memory.clone(), ceiling.clone());
-            // The output's signed mapping contract, checked against the target before each batch.
-            let contract = crate::output_contracts::check(&root, &id)
-                .with_context(|| format!("output {id}: mapping contract"))?;
-            let state = root.clone();
-            let output = id.clone();
-            let updates: Arc<kyubi_sink_process::ContractUpdate> = Arc::new(move |current| {
-                crate::output_contracts::newer(&state, &output, current)
-                    .map_err(|e| format!("contract of {output} cannot be checked: {e:#}"))
-            });
-            let start: Start = Box::new(move || {
-                // A restart starts again from the package's starting sizes.
-                let mut sink = kyubi_sink_process::ProcessSink::new(
-                    name.clone(),
-                    policy.clone(),
-                    host_policy.clone(),
-                    host.clone(),
-                    positions.clone(),
-                )?
-                .bounded(&ceiling)?
-                .sharing(memory.clone())?
-                .setting_aside(store.clone(), aside.clone());
-                if let Some(observer) = &observer {
-                    sink = sink.observed(observer.clone());
+            let prepared =
+                (|| -> Result<(Destination, Arc<kyubi_sink_process::Host>, Duration)> {
+                    let store = Arc::new(positions(&root));
+                    let positions: Arc<dyn PositionStore> = store.clone();
+                    let aside = kyubi_config::installed_sinks::set_aside(site.as_deref(), &id)
+                        .context("set-aside settings are invalid")?;
+                    let host_policy =
+                        kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
+                            .context("destination-host settings are invalid")?;
+                    let (host, policy) = host(
+                        Writer {
+                            edge: &self.edge,
+                            site_name: self.channels.context.site_name(),
+                        },
+                        launch,
+                        provider,
+                        &root,
+                        schemas.rows(&id, &mappings)?,
+                        admission.clone(),
+                        &self.owners,
+                    )?;
+                    let waits = Duration::from_millis(policy.ack_timeout_ms.get())
+                        .saturating_add(Duration::from_millis(self.policy.shutdown_slack_ms.get()));
+                    let host = Arc::new(host.keeping(host_policy.kept_output_bytes));
+                    let observer = self.metrics.as_ref().map(|metrics| metrics.face(&id));
+                    let name = id.clone();
+                    let (host_settings, kept_store, shown) =
+                        (host_policy.clone(), store.clone(), observer.clone());
+                    let (memory, ceiling) = (memory.clone(), ceiling.clone());
+                    // The output's signed mapping contract, checked against the target before
+                    // each batch.
+                    let contract = crate::output_contracts::check(&root, &id)
+                        .with_context(|| format!("output {id}: mapping contract"))?;
+                    let state = root.clone();
+                    let output = id.clone();
+                    let updates: Arc<kyubi_sink_process::ContractUpdate> =
+                        Arc::new(move |current| {
+                            crate::output_contracts::newer(&state, &output, current).map_err(|e| {
+                                format!("contract of {output} cannot be checked: {e:#}")
+                            })
+                        });
+                    let kept_host = host.clone();
+                    let start: Start = Box::new(move || {
+                        // A restart starts again from the package's starting sizes.
+                        let mut sink = kyubi_sink_process::ProcessSink::new(
+                            name.clone(),
+                            policy.clone(),
+                            host_policy.clone(),
+                            host.clone(),
+                            positions.clone(),
+                        )?
+                        .bounded(&ceiling)?
+                        .sharing(memory.clone())?
+                        .setting_aside(store.clone(), aside.clone());
+                        if let Some(observer) = &observer {
+                            sink = sink.observed(observer.clone());
+                        }
+                        if let Some(contract) = &contract {
+                            sink = sink.contracted(contract.clone());
+                        }
+                        Ok(sink.following_contract(updates.clone()))
+                    });
+                    // Settings are checked now, not at the first start.
+                    start()?;
+                    Ok((
+                        Destination {
+                            id: id.clone(),
+                            start,
+                            host: host_settings,
+                            store: kept_store,
+                            observer: shown,
+                            alarms: None,
+                        },
+                        kept_host,
+                        waits,
+                    ))
+                })();
+            match prepared {
+                Ok((destination, host, waits)) => {
+                    bound = bound.max(waits);
+                    hosts.push((id, host));
+                    sinks.push(destination);
                 }
-                if let Some(contract) = &contract {
-                    sink = sink.contracted(contract.clone());
-                }
-                Ok(sink.following_contract(updates.clone()))
-            });
-            // Settings are checked now, not at the first start.
-            start()?;
-            sinks.push(Destination {
-                id,
-                start,
-                host: host_settings,
-                store: kept_store,
-                observer: shown,
-                alarms: None,
-            });
+                Err(why) => failed.push((id, format!("{why:#}"))),
+            }
         }
-        Ok(Prepared {
-            sinks,
-            hosts,
-            root,
-            bound,
-        })
+        Ok((
+            Prepared {
+                sinks,
+                hosts,
+                root,
+                bound,
+                admission: Some(admission),
+            },
+            failed,
+        ))
     }
 }
 fn mapping_rows(

@@ -86,6 +86,11 @@ pub enum Error {
     /// Stopped after refusals or a full set-aside store; waits for a person.
     #[error("stopped, waiting for a person: {0}")]
     Stopped(String),
+    /// The output could not be prepared: its contract, schema, credential or settings do not
+    /// resolve. Only this output is held; its supervisor checks again without spending its
+    /// restart budget, and it starts once the cause is fixed.
+    #[error("{0}")]
+    Held(String),
     /// The output's mapping contract no longer matches its target ("contract broken: ..."),
     /// or the target could not be checked: this output holds its deliveries, in order, until
     /// the target or the contract is fixed. Its bookmark does not move; others keep going.

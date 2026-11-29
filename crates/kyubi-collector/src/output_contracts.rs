@@ -130,16 +130,34 @@ pub fn newer(
         return Ok(None);
     };
     let (library, settings) = library()?;
-    let id = contract.base.split('@').next().unwrap_or_default();
-    let schema = library
-        .get(id)
-        .cloned()
-        .with_context(|| format!("contract of {output}: no edge schema {id}"))?;
+    let schema = current_schema(&library, &contract.base)?;
     Ok(Some(Arc::new(Check {
         contract,
         schema,
         settings,
     })))
+}
+
+/// The edge schema a contract was signed on, only if this version of Kyubi has exactly that
+/// version: a contract is never checked against a version it was not signed on. Otherwise the
+/// output is held with what to do.
+///
+/// # Errors
+/// The contract's base names an id this version does not have, or another version of it.
+pub fn current_schema(
+    library: &kyubi_output_mapping::Library,
+    base: &str,
+) -> Result<kyubi_output_mapping::EdgeSchema> {
+    let id = base.split('@').next().unwrap_or_default();
+    let Some(schema) = library.get(id) else {
+        anyhow::bail!("signed on {base}; this version has no edge schema {id}: re-sign");
+    };
+    anyhow::ensure!(
+        schema.cite() == base,
+        "signed on {base}; this version has {}: re-sign",
+        schema.cite()
+    );
+    Ok(schema.clone())
 }
 
 /// A contract's lines as its package receives them: each central part to its field, with the

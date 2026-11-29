@@ -132,8 +132,10 @@ impl Supervisor {
         let mut restarts = WindowBudget::new(limit, HOUR);
         let mut finished: Option<Finished> = None;
         let mut first = true;
+        // A held output was never started: checking it again is not a restart.
+        let mut held = false;
         loop {
-            if !first && !restarts.admit(&clock) {
+            if !first && !held && !restarts.admit(&clock) {
                 let cause = format!(
                     "restarted {limit} times within an hour; last cause: {}",
                     self.last_cause.take().unwrap_or_default()
@@ -145,8 +147,30 @@ impl Supervisor {
                 wait.reset();
             }
             first = false;
+            held = false;
             self.starts = self.starts.saturating_add(1);
             let cause = match start() {
+                Err(Error::Held(cause)) => {
+                    let cause = bounded(cause, self.host.kept_output_bytes.get());
+                    let next_check = Duration::from_millis(self.host.wait_max_ms.get());
+                    if self.last_cause.as_deref() != Some(cause.as_str()) {
+                        eprintln!(
+                            "{}: held, not started: {cause}; checking again every {next_check:?}",
+                            self.destination
+                        );
+                    }
+                    self.show(DestinationState::Held {
+                        cause: cause.clone(),
+                        next_check,
+                    });
+                    self.last_cause = Some(cause);
+                    held = true;
+                    tokio::select! {
+                        () = shutdown() => return finished,
+                        () = crate::wait(tokio::time::sleep(next_check)) => {}
+                    }
+                    continue;
+                }
                 Err(error) => error.to_string(),
                 Ok(mut sink) => {
                     let asked = Arc::new(AtomicBool::new(false));
