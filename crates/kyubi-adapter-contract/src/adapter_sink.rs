@@ -207,6 +207,11 @@ pub enum Operation {
         /// The containers to describe (tables, classes): the ones the output's contract maps.
         /// Bounded by the request budget; the reply names their fields only.
         only: Vec<String>,
+        /// The map's lines, so a package whose physical shape differs from the map's logical
+        /// fields (entity tables, derived columns) answers per logical field: it alone knows
+        /// where each lands. Empty from a host that sends none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lines: Vec<MappedLine>,
     },
     /// Read back what landed at the target, newest first (sent only to a package that
     /// declares [`Capability::Arrived`]); nothing is delivered or changed.
@@ -239,8 +244,9 @@ pub enum Operation {
         settings: crate::connection_setup::SetupDraft,
         /// The active signed contract as supplied to delivery.
         lines: Vec<MappedLine>,
-        /// Whether two devices use the same point address.
-        shared_addresses: bool,
+        /// The signals a generated screen reads; an adapter that cannot tell two of them
+        /// apart on its target refuses with why.
+        signals: Vec<SignalIdentity>,
     },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
@@ -317,6 +323,27 @@ pub enum Outcome {
         reason: String,
     },
 }
+/// A signal a generated screen reads: the device it comes from and its point address.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignalIdentity {
+    /// The device (source) the signal is read from.
+    pub device: String,
+    /// The point address on that device.
+    pub address: String,
+}
+
+/// Whether two of `signals` come from different devices at the same point address.
+#[must_use]
+pub fn shares_addresses(signals: &[SignalIdentity]) -> bool {
+    let mut devices = std::collections::BTreeMap::new();
+    signals.iter().any(|s| {
+        devices
+            .insert(&s.address, &s.device)
+            .is_some_and(|previous| previous != &s.device)
+    })
+}
+
 /// One line of a signed mapping contract, as a package receives it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

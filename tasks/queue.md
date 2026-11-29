@@ -1,40 +1,14 @@
-# Queue (owner 2026-11-19: never wait; test what is ready, send failures to rework, fix small faults directly)
+# Queue (2026-11-29)
 
-Updated by the reviewer on every round. Peer review: docs/review/peer-review.md (on
-main-work/first-slice-web until it merges).
+Codex is frozen until the lanes are clean (owner). Claude fixes and merges.
 
-## Testing now (laptop)
-- Combined run on main: part B screens + layout pass, Nexo link fix, stress-findings security
-  fix, rules 1A1 fix. Then smoke incl. sealed-link. Pass -> merge; fail -> rework below.
+## In the check on the mini
+- main-work/setup-compact: all finished Codex work (Add a site, Grafana live values, second
+  database, flow proofs, languages in/out) plus fixes and the compact set-up screen.
+- main-work/output-map-gate (hole 30), main-work/write-ownership and
+  main-work/opcua-write-secure (hole 31), main-work/status-text.
 
-## Test next (in this order)
-1. fix/peer-review-p1: F01 (rules read error) and F04 (Ask HTTPS before credential), reviewer's fix.
-2. Rules 1A1 crash test alone (hundred_process_kills timeout), if it fails in the combined run.
-3. Cloud lanes as they push: main-work/clr-readers, main-work/delivery-adaptive.
-4. adapters/sparkplug-in after its Review 1 (crate split), then the live plant test (needs the
-   plant password on the laptop).
-
-## Rework (sent back, waiting for a builder)
-- adapters/sparkplug-in: Review 1, source role into its own crate native-mqtt-in (peer F10),
-  plus peer F11 (replay: uncovered wait, detached task on exit).
-- main-work/rules-engine-1a1: speed (13.6 s vs 250 ms, 3.9 GB) as its own round after the
-  laptop check.
-- Front door hardening (peer F02 review drafts not owned, F03 job admission, F05 cache inputs,
-  F06 cache reads whole mapping, F07 tracker loses its stop reason, F12 health shown green
-  without evidence): one lane after part B merges.
-- Gateway (peer F08 one concrete write driver, F09 command limits are literals), credentials
-  (F13 purpose inferred from field names), CLI formatting blind spot (F14): one lane.
-
-## Decided, ready to build
-- Install: Kyubi as a service in every install form (owner 2026-11-20): tasks/lanes/install-service.md,
-  branch main-work/install-service. Encryption, self-update and deploy scripts are later lanes.
-- Shared protocol layer (owner 2026-11-19, no further debate): tasks/lanes/protocol-layer.md,
-  branch main-work/protocol-layer. Unblocks the Sparkplug reader (wip/sparkplug-split).
-
-## Fixed directly by the reviewer
-- Ask live Claude call (merged), Ask provider address/version/beta into the provider file
-  (merged), F01 and F04 (fix/peer-review-p1, testing next), part B layout pass (pushed).
-
-## Rules checked first in every review (owner)
-Architecture rules unchanged (never widened to pass), no hard-coding, no tight coupling,
-reuse of shared parts, Rust guidelines audit. A violation is rework before merge.
+## Next
+- Merge each branch as it passes; update the plant only with the owner's go.
+- Claude fixes holes one at a time, each checked before the next.
+- New lane files for Codex, fewer lanes, each owning named holes.

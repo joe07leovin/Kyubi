@@ -1741,7 +1741,7 @@ fn adapters_and_infrastructure_depend_on_no_feature_crate() {
     }
 }
 
-// ---- R1: the engine is a library (tasks/lanes/refactor-r1.md) ----
+// ---- R1: the engine is a library (tasks/done/refactor-r1.md) ----
 
 /// Engine modules still inside the command crate (kyubi-base). Locked empty: the engine moved to
 /// its library (kyubi-collector), and no engine module joins the command crate.
@@ -2194,7 +2194,7 @@ fn no_engine_crate_depends_on_another() {
     }
     assert!(found.is_empty(), "engines depend on engines: {found:?}");
 }
-// ---- Typed readings (tasks/lanes/clr-typed.md) ----
+// ---- Typed readings (tasks/done/clr-typed.md) ----
 
 /// Production source text of a crate: `src/` without test modules, test files or fixtures.
 fn production_text(package: &Package) -> Vec<String> {
@@ -2259,7 +2259,7 @@ fn only_the_clr_forms_the_sealed_reading() {
     );
 }
 
-// ---- R3: one shared package runtime (tasks/lanes/refactor-r3.md) ----
+// ---- R3: one shared package runtime (tasks/done/refactor-r3.md) ----
 
 /// The shared package runtime.
 const PACKAGE: &str = "kyubi-package";
@@ -2306,7 +2306,7 @@ fn packages_start_through_the_shared_runtime() {
     );
 }
 
-/// R2 + R5 (tasks/lanes/refactor-r2-r5.md): one safe-save, one calendar, one hex. A new
+/// R2 + R5 (tasks/done/refactor-r2-r5.md): one safe-save, one calendar, one hex. A new
 /// hand-written copy in any crate's source fails here; use `kyubi_fs::{save, save_private,
 /// replace}`, `kyubi_fs::calendar` and `kyubi_fs::hex` instead.
 #[test]
@@ -2865,7 +2865,7 @@ fn every_crate_has_lints() {
     assert!(missing.is_empty(), "crates without lints: {missing:?}");
 }
 
-// ---- Formula engine (tasks/lanes/formula-engine.md) ----
+// ---- Formula engine (tasks/done/formula-engine.md) ----
 
 /// Every KPI is a formula in a pack: no crate's production code names one of the shipped
 /// formulas (as an identifier or a word, in any case), so a new KPI never needs code.
@@ -2941,7 +2941,7 @@ fn every_production_log_names_its_at_rest_choice() {
     );
 }
 
-// ---- R6: one command tree (tasks/lanes/refactor-r6.md) ----
+// ---- R6: one command tree (tasks/done/refactor-r6.md) ----
 
 /// The base's top-level commands (variants of `cli::Command`). May only shrink, to the six
 /// groups of the front door (look, run, setup, context, act, data).
@@ -3082,7 +3082,7 @@ fn commands_reach_the_engine_only_as_listed() {
     );
 }
 
-// ---- Promotion (tasks/lanes/promotion.md) ----
+// ---- Promotion (tasks/done/promotion.md) ----
 
 /// The files outside kyubi-promotion that read a definition file from a repo. May only shrink.
 const READS_DEFINITION_FILES: [&str; 1] = ["kyubi-role-rules/src/book.rs"];
@@ -3413,5 +3413,40 @@ fn the_model_code_names_no_document_kind() {
     assert!(
         found.is_empty(),
         "the model asks what kind of document declared a thing: {found:#?}"
+    );
+}
+
+/// A generated screen learns what to read from the output's own adapter (QueryRoles), never from
+/// the output's code: the generator role reaches no library that only installed packages use.
+/// "Output-side" is computed, not listed: a crate an output package (an installed package on the
+/// delivery pipe, kyubi-sink-process) depends on that the host (kyubi-collector, which runs and
+/// asks the packages) does not reach.
+#[test]
+fn the_generator_depends_on_no_output_side_library() {
+    let metadata = metadata();
+    let workspace = workspace_packages(&metadata);
+    let host = normal_closure(&metadata, &workspace["kyubi-collector"].id);
+    let output_side: BTreeSet<String> = workspace
+        .values()
+        .filter(|package| installed_package(package))
+        .map(|package| normal_workspace_deps(package, &workspace))
+        .filter(|deps| deps.contains("kyubi-sink-process"))
+        .flatten()
+        .filter(|dependency| !host.contains(dependency) && dependency != "kyubi-collector")
+        .collect();
+    let generator = &workspace["kyubi-role-generate"];
+    let reached: BTreeSet<String> = normal_closure(&metadata, &generator.id)
+        .into_iter()
+        .filter(|dependency| {
+            output_side.contains(dependency)
+                || dependency == PROTOCOL
+                || workspace
+                    .get(dependency.as_str())
+                    .is_some_and(|other| codec(other) || installed_package(other))
+        })
+        .collect();
+    assert!(
+        reached.is_empty(),
+        "kyubi-role-generate reaches output-side crates {reached:?}: ask the output's adapter (QueryRoles) instead"
     );
 }

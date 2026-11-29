@@ -741,6 +741,48 @@ impl<D: Driver> Database for Planned<D> {
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
         crate::existing::describe(&mut self.driver, &self.plan, only).await
     }
+    /// The map's logical fields as this output writes them (docs/designs/output-map-gate.md).
+    /// Site-owned tables are described as they are: a field can be gone there. Tables Kyubi
+    /// creates (the readings table and the context tables derived from the model) are made and
+    /// widened by the writer itself, so every mapped field is there to be written; a field that
+    /// lands in an existing readings column reports that column's type, so a type change is
+    /// still caught.
+    async fn describe_mapped(
+        &mut self,
+        only: &[String],
+        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        if self.proposal.existing || lines.is_empty() {
+            return self.describe(only).await;
+        }
+        let (names, columns) = crate::names::Names::split(lines, &self.plan)?;
+        let own = crate::mapped::reshape(&self.proposal, &columns, crate::mapped::Unmapped::Keep)?;
+        let readings = names.apply(&own, None).table(&self.table)?;
+        let physical: std::collections::BTreeMap<String, String> = crate::existing::describe(
+            &mut self.driver,
+            &self.plan,
+            std::slice::from_ref(&readings),
+        )
+        .await?
+        .into_iter()
+        .map(|f| (f.name, f.native))
+        .collect();
+        Ok(columns
+            .iter()
+            .filter(|l| {
+                l.field
+                    .split_once('.')
+                    .is_some_and(|(container, _)| only.iter().any(|o| o == container))
+            })
+            .map(|l| kyubi_adapter_contract::adapter_sink::DescribedField {
+                name: l.field.clone(),
+                native: physical
+                    .get(&format!("{readings}.{}", crate::mapped::column(&l.field)))
+                    .cloned()
+                    .unwrap_or_default(),
+            })
+            .collect())
+    }
     async fn arrived(
         &mut self,
         limit: std::num::NonZeroUsize,

@@ -54,9 +54,12 @@ flowchart TB
 
 - Install as a service on Windows, Linux (.deb/.rpm), macOS (.pkg), container and Helm; browser
   first-run wizard; signed self-update with roll-back and bounded downloads; deploy scripts and a starter historian.
-- 24 adapter packages (OPC UA, Sparkplug B, MQTT, Modbus, IEC 104, FINS, BACnet, DNP3, REST in,
-  any SQL database in, openMAINT, eMaint, Tulip, Maximo, SAP; SQL, InfluxDB, Kafka, webhook,
-  email/Teams/Slack out).
+- 37 adapter packages (one `card.toml` each under connectors/). Plant in: OPC UA, OPC DA,
+  MQTT and Sparkplug B, Modbus, Siemens S7, Rockwell CIP, Mitsubishi MC, Omron FINS, IEC 104,
+  BACnet, DNP3, MTConnect. Data in: HTTP in and fetch, Telegraf, any SQL database. Business
+  systems: openMAINT, eMaint, Tulip, Maximo, SAP, generic REST. Out: PostgreSQL, MySQL,
+  MariaDB, SQL Server, TimescaleDB, InfluxDB, Parquet, Kafka, MQTT JSON, Sparkplug B, webhook,
+  notifications. Also: Kyubi to Kyubi link, virus check, write suggestions.
 - Rules from plain sentences (Ask, Claude or a local model), two-person approval, running live,
   "would have fired" replay, alert actions.
 - Store changed readings with a configurable deadband and heartbeat, account for repeats in sealed

@@ -5,7 +5,10 @@ Chat context is cleared every run. These files are the only memory:
 
 - `WANT.md` — what we are building (you own it)
 - `rules.md` — how any agent works
-- `tasks/NNN-name.md` — one file per task, highest number = current
+- `tasks/lanes/<lane>.md` — one file per lane, its current task on top (the only open work)
+- `tasks/done/` — every finished or retired task file (history; never edited)
+- `docs/designs/architecture.md` — the holes list: everything still to fix
+- `tasks/ROADMAP.md`, `tasks/queue.md` — milestones and what is being checked now
 
 ## The loop
 
@@ -81,4 +84,10 @@ Does not cover: ...
 Fixes (if REDO): numbered list.
 ```
 
-Only one agent works in the folder at a time.
+Several lanes work at once (tasks/ROADMAP.md); each lane writes only its own task files.
+
+## Branches (owner 2026-11-29)
+- One branch per lane at a time. A branch is deleted when it merges; a check copy is deleted
+  when its check ends. Unfinished work that stops is kept as a tag `archive/<branch>`.
+- Nothing reaches main without the full check passing on the mini: the guard tests plus the
+  tests of every crate the change touches (tools/affected.py). No exceptions.

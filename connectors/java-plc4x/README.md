@@ -2,7 +2,8 @@
 
 Read-only installed Java adapter package over Apache PLC4X drivers.
 Reviewed installed-source connections now collect through `kyubi run` and the
-existing sealed WAL. Installed-source changes require a collector restart.
+existing sealed WAL. Installed-source changes are handed over to the running
+collector (crates/kyubi-collector/src/run_reload.rs).
 
 ```mermaid
 flowchart LR
@@ -110,8 +111,8 @@ flowchart LR
 The stored desired revision is not a live activation claim. `kyubi run` rechecks
 pins and seals source lifecycle/activation evidence. Independent `kyubi read` and
 `kyubi verify` inspect the resulting WAL. Restart retains channel identity and
-records downtime. Native connection hot handover remains supported; changes to
-installed connections/runtime profiles retain the running snapshot until restart.
+records downtime. Changes to installed connections and runtime profiles are handed
+over live.
 
 Source-policy defaults are candidate seeds in
 [`config/source-process-defaults.toml`](../../config/source-process-defaults.toml),

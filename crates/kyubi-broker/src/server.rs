@@ -14,7 +14,7 @@ use tokio::sync::{Semaphore, mpsc, watch};
 
 use crate::codec::{self, Inbound, Outbound, Property, Publish, Reason, Version};
 use crate::lease::Leases;
-use crate::settings::{Settings, User, topics, under};
+use crate::settings::{Settings, User, allows_filter, allows_topic, matches, topics, valid_filter};
 
 /// What every session shares: who is connected, who subscribed to what, the retained lease
 /// states, and the leases.
@@ -527,7 +527,7 @@ fn may_subscribe(user: &User, filter: &str) -> bool {
             filter == topics::answer(name, &user.name) || filter == topics::state(name)
         });
     }
-    user.subscribe.iter().any(|prefix| under(filter, prefix))
+    allows_filter(&user.subscribe, filter)
 }
 
 fn subscribe(
@@ -546,9 +546,9 @@ fn subscribe(
         let code = if filter.starts_with("$share/") {
             words = Some("shared subscriptions are not supported by this broker".to_owned());
             Reason::SharedSubscriptionsNotSupported.code()
-        } else if filter.contains(['+', '#']) {
-            words = Some("wildcard subscriptions are not supported by this broker".to_owned());
-            Reason::WildcardSubscriptionsNotSupported.code()
+        } else if !valid_filter(filter) {
+            words = Some(format!("{filter} is not a valid topic filter"));
+            Reason::TopicFilterInvalid.code()
         } else if !may_subscribe(user, filter) {
             words = Some(format!("{} may not subscribe to {filter}", user.name));
             Reason::NotAuthorized.code()
@@ -568,9 +568,15 @@ fn subscribe(
             if let Some(session) = router.sessions.get_mut(client_id) {
                 session.filters.insert(filter.clone());
             }
-            if let Some(kept) = router.retained.get(filter) {
-                retained.push(kept.clone());
-            }
+            // The retained state of every topic the filter matches (bounded by the retained
+            // limits): a new subscriber learns the latest of each, wildcards included.
+            retained.extend(
+                router
+                    .retained
+                    .iter()
+                    .filter(|(topic, _)| matches(filter, topic))
+                    .map(|(_, kept)| kept.clone()),
+            );
             (*qos).min(1)
         };
         codes.push(code);
@@ -653,7 +659,7 @@ fn publish(shared: &Shared, user: &User, p: Publish) -> Result<Option<Outbound>,
             "the $ topics are the broker's own",
         );
     }
-    if !user.publish.iter().any(|prefix| under(&p.topic, prefix)) {
+    if !allows_topic(&user.publish, &p.topic) {
         return refuse(
             Reason::NotAuthorized.code(),
             &format!("{} may not publish to {}", user.name, p.topic),
@@ -708,9 +714,16 @@ fn route(shared: &Shared, mut p: Publish) {
     let Ok(router) = shared.router.lock() else {
         return;
     };
-    let Some(subscribers) = router.subscriptions.get(&p.topic) else {
+    // Every session with a filter matching the topic, once each even when several filters match.
+    let subscribers: BTreeSet<&String> = router
+        .subscriptions
+        .iter()
+        .filter(|(filter, _)| matches(filter, &p.topic))
+        .flat_map(|(_, clients)| clients)
+        .collect();
+    if subscribers.is_empty() {
         return;
-    };
+    }
     p.retain = false;
     p.dup = false;
     p.id = None;

@@ -99,6 +99,35 @@ fn rate_json(rate: Option<Rate>) -> Value {
         |r| json!({"per_second":r.per_second,"window_us":micros(r.window)}),
     )
 }
+/// Longest status text (a cause, a state word), bytes: the runtime setting both sides read.
+fn text_bytes() -> usize {
+    crate::settings::bootstrap()
+        .runtime
+        .operations_text_bytes
+        .get()
+}
+
+/// A status text as the snapshot carries it: control characters made spaces, cut at a character
+/// boundary to the setting `operations_text_bytes` with an ellipsis. A long cause is shortened, never allowed
+/// to make the whole snapshot unreadable (2026-11-29: one long "contract broken" cause hid every
+/// output's status from the screens).
+fn status_text(text: &str) -> String {
+    const MORE: &str = "…";
+    let clean: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let most = text_bytes();
+    if clean.len() <= most {
+        return clean;
+    }
+    let mut end = most.saturating_sub(MORE.len());
+    while !clean.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{MORE}", &clean[..end])
+}
+
 /// The operations snapshot as JSON.
 pub fn encode(s: &Snapshot) -> Value {
     json!({"version":s.version,"instance":s.instance.get(),"at_ms":s.at.get(),"phase":phase_word(s.phase),
@@ -106,8 +135,8 @@ pub fn encode(s: &Snapshot) -> Value {
     "values_rate":rate_json(s.values_rate),"payload_rate":rate_json(s.payload_rate),
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
     "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
-    "sources":s.sources.iter().map(|d|json!({"diagnostic": d.diagnostic,"next_try_ms":d.next_try.map(TimestampMs::get),"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"sealed_through_ms":d.sealed_through.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
-    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic,"state":f.state,"next_try_ms":f.next_try.map(TimestampMs::get),"sizes":f.sizes.map(sizes_json)})).collect::<Vec<_>>()})
+    "sources":s.sources.iter().map(|d|json!({"diagnostic": d.diagnostic.as_deref().map(status_text),"next_try_ms":d.next_try.map(TimestampMs::get),"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"sealed_through_ms":d.sealed_through.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
+    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic.as_deref().map(status_text),"state":f.state,"next_try_ms":f.next_try.map(TimestampMs::get),"sizes":f.sizes.map(sizes_json)})).collect::<Vec<_>>()})
 }
 fn sizes_json(s: kyubi_adapter_contract::operations::DeliverySizes) -> Value {
     json!({"batch_records":s.batch_records,"in_flight":s.in_flight,"latency_us":micros(s.latency),"records_per_second":s.records_per_second})
@@ -153,7 +182,7 @@ fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
         .as_str()
         .ok_or_else(|| anyhow!("invalid status field {k}"))?;
     ensure!(
-        s.len() <= 512 && !s.chars().any(char::is_control),
+        s.len() <= text_bytes() && !s.chars().any(char::is_control),
         "invalid status text"
     );
     Ok(s)
@@ -719,6 +748,18 @@ mod tests {
             }],
         };
         assert_eq!(decode(&encode(&snapshot)).unwrap(), snapshot);
+        // A cause longer than the bound, with line breaks, is shortened: the snapshot stays
+        // readable, so every other output's status still reaches the screens.
+        let mut long = snapshot.clone();
+        long.sources[0].diagnostic = Some(format!(
+            "contract broken:\n{}",
+            "`area.name` is gone; ".repeat(60)
+        ));
+        let read = decode(&encode(&long)).unwrap();
+        let shown = read.sources[0].diagnostic.as_deref().unwrap();
+        assert!(shown.len() <= text_bytes(), "{}", shown.len());
+        assert!(shown.starts_with("contract broken: `area.name`"));
+        assert!(shown.ends_with('…'));
         let mut legacy = encode(&snapshot);
         legacy["sources"][0]
             .as_object_mut()

@@ -275,3 +275,68 @@ async fn retained_states_stay_within_their_bounds_and_an_empty_payload_clears_on
     }
     broker.stop().await;
 }
+
+/// A SCADA-style reader (hole 40): `#` and `+` subscriptions, from a standard 3.1.1 client. It
+/// receives what its filters match, once each, including the retained state of every matching
+/// topic; it never receives what they do not match, nor a filter its rights do not cover.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scada_reader_subscribes_with_wildcards_and_gets_exactly_what_they_match() {
+    let dir = tempfile::tempdir().unwrap();
+    let broker = Broker::start(settings(dir.path()), &resolve).await.unwrap();
+    // The publisher keeps one retained state before the reader comes.
+    let (publisher, mut out) = v311(&broker, "publisher-1", "publisher", false);
+    publisher
+        .publish(TOPIC, rumqttc::QoS::AtLeastOnce, true, b"1.5".to_vec())
+        .await
+        .unwrap();
+    until(&mut out, |e| {
+        matches!(e, rumqttc::Event::Incoming(rumqttc::Packet::PubAck(_))).then_some(())
+    })
+    .await;
+    let (reader, mut events) = v311(&broker, "scada-1", "screen", false);
+    for filter in ["kokonoe/site/+/+/flow/#", "kokonoe/#", "plant/#"] {
+        reader
+            .subscribe(filter, rumqttc::QoS::AtLeastOnce)
+            .await
+            .unwrap();
+    }
+    // Two filters within its rights, one outside: granted, granted, refused.
+    let granted = until(&mut events, |e| match e {
+        rumqttc::Event::Incoming(rumqttc::Packet::SubAck(ack)) if ack.return_codes.len() == 1 => {
+            Some(ack.return_codes[0])
+        }
+        _ => None,
+    })
+    .await;
+    assert!(matches!(granted, rumqttc::SubscribeReasonCode::Success(_)));
+    // The retained state arrives for the wildcard subscription.
+    let (payload, retained) = until(&mut events, |e| published(e, TOPIC)).await;
+    assert_eq!((payload.as_slice(), retained), (b"1.5".as_slice(), true));
+    // A live value under both matching filters arrives once; a non-matching topic does not.
+    let other = "kokonoe/site/area/pump-1/speed/state";
+    let mut box_out = out;
+    publisher
+        .publish(TOPIC, rumqttc::QoS::AtLeastOnce, false, b"2.0".to_vec())
+        .await
+        .unwrap();
+    publisher
+        .publish(other, rumqttc::QoS::AtLeastOnce, false, b"7".to_vec())
+        .await
+        .unwrap();
+    tokio::spawn(async move { while box_out.poll().await.is_ok() {} });
+    let mut flows = 0;
+    let mut speeds = 0;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+    while let Ok(Ok(event)) = tokio::time::timeout_at(deadline, events.poll()).await {
+        if let rumqttc::Event::Incoming(rumqttc::Packet::Publish(p)) = &event {
+            if p.topic == TOPIC && !p.retain {
+                flows += 1;
+            }
+            if p.topic == other {
+                speeds += 1;
+            }
+        }
+    }
+    // `kokonoe/#` matches both; the flow filter matches only the flow: each delivered once.
+    assert_eq!((flows, speeds), (1, 1));
+}

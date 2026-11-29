@@ -103,14 +103,14 @@ Core product:
   Needed: a secret store behind the existing credential port (OS protected storage on Windows,
   keychain or encrypted file on Linux and Mac, vault or Kubernetes secret in the cloud), the
   form field that writes it and keeps only the reference, change and remove as one action,
-  "changed" (never the value) in the sealed log. BRIEFED in the Form lane (tasks/lanes/setup-form.md).
+  "changed" (never the value) in the sealed log. BRIEFED in the Form lane (tasks/done/setup-form.md).
 - [ ] Value-pattern evidence for naming (on/off, counter, percent, moves with another tag, address
       neighbours, device profiles); matters for plants whose tag names say nothing. Name patterns,
       source names, learning from corrections and per-machine-type statistics are BUILT: BRIEFED
-      (tasks/lanes/naming-evidence.md)
+      (tasks/done/naming-evidence.md)
 - [ ] Learning across sites beyond shared naming packs and corrections: PARTLY BUILT
 - [ ] Device discovery on the network (broker listing, protocol identity requests, files as evidence): DESIGNED
-- [ ] Set-up from the screens (the Form, six steps): DESIGNED (tasks/lanes/setup-form.md)
+- [ ] Set-up from the screens (the Form, six steps): DESIGNED (tasks/done/setup-form.md)
 - [x] Kyubi reads the real plant (Sparkplug reader, two-way through the gateway, live settings):
       MERGED 2026-11-19; live plant test waits for the plant password
 - [ ] DEXPI drawings and PLCopen 2.00 files: NOT STARTED
@@ -139,12 +139,12 @@ Rules:
 - [ ] Actions sent (tickets, setpoints), signing, Git sync, versions: NOT STARTED
 Coupling (reviewer's audit 2026-11-19; the architecture test did not look here):
 - [ ] The core program welds in every role (screen, Nexo, rules, exports, workbook, terminal):
-      BRIEFED (tasks/lanes/lean-core.md)
+      BRIEFED (tasks/done/lean-core.md)
 - [x] The write gateway takes write drivers as installed packages: MERGED 2026-11-19 (peer review F08)
 - [x] Not a hole (corrected 2026-11-19): kyubi-sql-sink is the shared library-only data
       destination family (MySQL, Postgres, SQL Server, InfluxDB, webhook), already listed as
       infrastructure in the architecture test; only its name says "sql". Rename with the lean core.
-- [x] Settings apply live: MERGED 2026-11-19; per-package results in tasks/lanes/protocol-layer.md
+- [x] Settings apply live: MERGED 2026-11-19; per-package results in tasks/done/protocol-layer.md
 Running it for real:
 - [ ] Sign-in with work accounts (OIDC) and roles: NOT STARTED, before the first customer
 - [ ] Installer, service, container: NOT STARTED
@@ -338,7 +338,7 @@ engine's front door returns them (owner 2026-11-20: hidden, never a "not in this
 - Outputs: reconnects and gaps over 24 h (deliveries are not sealed in the log; needs a delivery
   record kind, core split). Built in main-work/screens-api: pictures and tags, per source rate,
   reconnects, gaps and connected since, per output rate and what it sends, Kept's account,
-  Machines' origin and last reading, Writes (tasks/lanes/screens-api.md).
+  Machines' origin and last reading, Writes (tasks/done/screens-api.md).
 - Set-up draft: the site's group (Part of) and time zone; live or reconnects per setup field; TLS
   with system certificates (certificates not built); network suggestions; outputs used by other
   sites; templates.

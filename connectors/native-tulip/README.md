@@ -182,7 +182,7 @@ references are checked only as `provider:name` references in settings.
 Responses announce no API version, so none is declared. The documented base
 path is `/api/v3` ("Tulip API 3.0" per the search summary of Tulip's
 reference). The installed package declares only its generic protocol label
-`rest-json-records`; the settings name this profile `native-tulip/table-records`
+`http-json-records`; the settings name this profile `native-tulip/table-records`
 or `native-tulip/tables`. Tulip's newer per-entity APIs
 (`/api/{namespace}/v1/...`) are not used; one would be a new settings file.
 

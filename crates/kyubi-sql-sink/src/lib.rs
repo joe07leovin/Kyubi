@@ -168,6 +168,15 @@ pub trait Database: Send {
             "this output cannot describe its target".into(),
         ))
     }
+    /// The map's fields as this database holds them, for the output's map gate: by default the
+    /// containers are its tables, described as they are.
+    async fn describe_mapped(
+        &mut self,
+        only: &[String],
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        self.describe(only).await
+    }
     /// What landed in the readings table, newest first, at most `limit`.
     async fn arrived(
         &mut self,
@@ -597,7 +606,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         &self,
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
         lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
-        _shared_addresses: bool,
+        _signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
     ) -> Result<std::collections::BTreeMap<String, String>, Error> {
         let plan = self
             .profile
@@ -712,7 +721,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         self.database
             .as_mut()
             .ok_or(Error::Io)?
-            .describe(&only)
+            .describe_mapped(&only, &self.lines)
             .await
     }
     async fn arrived(

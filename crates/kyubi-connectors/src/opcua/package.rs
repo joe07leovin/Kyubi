@@ -282,7 +282,10 @@ impl Native {
                     .settings
                     .device(&settings, &channels)
                     .map_err(|_| SourceFailure::Configuration)?;
-                let required = if matches!(device.identity, super::Identity::UserName { .. }) {
+                let required = if matches!(
+                    device.identity,
+                    kyubi_opcua_common::secure::Identity::UserName { .. }
+                ) {
                     self.manifest.credentials.as_slice()
                 } else {
                     &[]

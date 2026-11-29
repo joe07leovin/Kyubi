@@ -1,6 +1,6 @@
 //! The Ask test set as a bench: 24 sentences on a sample site (testdata/ask), each scored
 //! against what it must produce, per provider, with speed and cache use from the providers' own
-//! usage counts. The table goes in tasks/lanes/ask-service.md and picks the default provider.
+//! usage counts. The table goes in tasks/done/ask-service.md and picks the default provider.
 //!
 //! Recorded: `cargo test -p kyubi-role-rules ask_bench` runs the set through a recorded provider,
 //! proving the scoring. Live: `KYUBI_ASK_BENCH=opus,sonnet,sonnet-then-opus,local` with

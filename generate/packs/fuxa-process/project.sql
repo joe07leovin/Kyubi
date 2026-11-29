@@ -32,7 +32,7 @@ CREATE TEMP VIEW tags AS
  'memaddress',doc ->> '$.wire.timestamp') FROM signals,site;
 INSERT INTO devices(name,value)
  SELECT 'd_site', json_object('id','d_site','name','Site readings','type','MQTTclient',
- 'enabled',json('true'),'polling',500,'property',json_object('address',doc ->> '$.wire.broker'),
+ 'enabled',json('true'),'polling',500,'property',json_object('address',CASE doc ->> '$.wire.tls' WHEN 'false' THEN 'mqtt://' ELSE 'mqtts://' END || (doc ->> '$.wire.host') || ':' || (doc ->> '$.wire.port')),
  'tags',json((SELECT json_group_object(id,json(tag)) FROM tags))) FROM site;
 -- The scheduled script writes exclusively to local display tags on FUXA's own server.
 CREATE TEMP VIEW display_tags AS

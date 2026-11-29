@@ -30,11 +30,13 @@ impl Backend for Native {
         &self,
         settings: &SetupDraft,
         lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
-        shared_addresses: bool,
+        signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
     ) -> Result<std::collections::BTreeMap<String, String>, Error> {
         assert!(!self.opened);
         assert_eq!(settings.adapter, "fixture");
-        assert!(shared_addresses);
+        assert!(kyubi_adapter_contract::adapter_sink::shares_addresses(
+            signals
+        ));
         Ok(lines
             .iter()
             .map(|line| (line.part.clone(), line.field.clone()))
@@ -151,7 +153,7 @@ async fn native_server_accepts_private_open_and_correlated_lifecycle_without_ech
     let mut input = BufReader::new(input);
     let settings = serde_json::json!({"adapter":"fixture", "values":{"token":"fixture:token"}});
     let operations = [
-        serde_json::json!({"op":"query_roles","settings":settings,"lines":[{"part":"reading","field":"unusual_column"}],"shared_addresses":true}),
+        serde_json::json!({"op":"query_roles","settings":settings,"lines":[{"part":"reading","field":"unusual_column"}],"signals":[{"device":"a","address":"40001"},{"device":"b","address":"40001"}]}),
         serde_json::json!({"op":"validate", "settings":settings}),
         serde_json::json!({"op":"open", "log":kyubi_core::testing::sample_log().to_string(), "settings":settings, "mappings":[], "credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}}),
         serde_json::json!({"op":"maintain"}),

@@ -169,7 +169,7 @@ shrink.
   refused at load.
 - Reach table measured after: target business ~7, rules ~4, retry ~5, adapter contract ~34.
 - Rules replay on the laptop case, filtering by kind: before and after.
-- Night run time before and after (tasks/lanes/rules-speed.md laptop section format).
+- Night run time before and after (tasks/done/rules-speed.md laptop section format).
 
 ## Later, same method
 

@@ -1,8 +1,8 @@
 # Lean core: a small base and optional roles
 
 Status: design, owner 2026-11-19 ("lean is important, it saves time"). Lane brief:
-tasks/lanes/lean-core.md. Sits with the layer stack in clr-core.md and the protocol layer
-brief (tasks/lanes/protocol-layer.md).
+tasks/done/lean-core.md. Sits with the layer stack in clr-core.md and the protocol layer
+brief (tasks/done/protocol-layer.md).
 
 ## In one line
 

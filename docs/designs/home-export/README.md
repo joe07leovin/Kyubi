@@ -15,8 +15,6 @@ rather than copy wholesale.
 - `Nav.dc.html` — referenced resource
 - `Top.dc.html` — referenced resource
 - `assets/` — files uploaded to the design (images, fonts, media)
-- `support.js`, `vendor/react*.js` — the runtime that renders the
-  component in a browser; not part of the design.
 
 ## Uploaded files
 

@@ -370,10 +370,10 @@ impl Host {
         ceiling: &DeliveryPolicy,
         admission: Arc<Admission>,
         lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
-        shared_addresses: bool,
+        signals: Vec<kyubi_adapter_contract::adapter_sink::SignalIdentity>,
     ) -> Result<std::collections::BTreeMap<String, String>, Error> {
         let host = Self::configured(configuration, ceiling, admission, &Default::default())?;
-        host.query_roles(lines, shared_addresses).await
+        host.query_roles(lines, signals).await
     }
 
     fn configured(
@@ -425,7 +425,7 @@ impl Host {
     pub async fn query_roles(
         &self,
         lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
-        shared_addresses: bool,
+        signals: Vec<kyubi_adapter_contract::adapter_sink::SignalIdentity>,
     ) -> Result<std::collections::BTreeMap<String, String>, Error> {
         if !self
             .configuration
@@ -447,7 +447,7 @@ impl Host {
         let operation = Operation::QueryRoles {
             settings: self.configuration.settings.clone(),
             lines,
-            shared_addresses,
+            signals,
         };
         let names = match session.exchange(operation, None).await {
             Ok(Outcome::QueryRoles { names }) => names,
@@ -961,7 +961,11 @@ impl Delivery for Session {
         if !self.describes {
             return Ok(None);
         }
-        match self.exchange(Operation::Describe { only }, None).await {
+        let lines = self.lines.clone();
+        match self
+            .exchange(Operation::Describe { only, lines }, None)
+            .await
+        {
             Ok(Outcome::Described { fields }) => Ok(Some(fields)),
             Ok(_) => Err(Error::Protocol),
             Err(error) => Err(self.explained(error).await),
@@ -1222,6 +1226,8 @@ impl ProcessSink {
         };
         let stale = matched.is_none_or(|at| at.elapsed() >= check.describe_every());
         if stale {
+            // The package is told the map first, so it answers for what it really writes.
+            session.cite(Some(check.cite()), check.lines());
             let Some(fields) = session.describe(check.containers()).await? else {
                 return Err(Error::Paused(
                     "contract cannot be checked: this output's package does not describe its target"
@@ -1236,7 +1242,9 @@ impl ProcessSink {
                 }
             }
         }
-        session.cite(Some(check.cite()), check.lines());
+        if !stale {
+            session.cite(Some(check.cite()), check.lines());
+        }
         Ok(())
     }
     /// The target refused or failed: trust its description no longer.

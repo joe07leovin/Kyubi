@@ -234,7 +234,7 @@ class Owners(unittest.TestCase):
                 self.picked([name])
 
     def test_documentation_does_not_select_the_workspace_or_web(self):
-        picked = self.picked(["README.md", "tasks/lanes/audit-p2.md", "docs/reviews/audit.md"])
+        picked = self.picked(["README.md", "tasks/done/audit-p2.md", "docs/reviews/audit.md"])
         self.assertFalse(picked.crates)
         self.assertFalse(picked.web)
         self.assertEqual(picked.checks, {"affected", "dependency-versions"})
