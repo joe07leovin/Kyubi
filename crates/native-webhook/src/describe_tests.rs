@@ -41,6 +41,7 @@ fn references_are_followed_inside_the_document_only_and_never_without_end() {
                 "context": {"type": "object"}
             }},
             "Readable": {"properties": {"point": {"type": "string"}, "quality": {"type": "integer"}}},
+            "Tree": {"properties": {"child": {"$ref": "#/components/schemas/Tree"}}},
             "Loop": {"$ref": "#/components/schemas/Loop"},
             "Remote": {"$ref": "https://elsewhere.example/s.json#/x"}
         }}
@@ -52,9 +53,13 @@ fn references_are_followed_inside_the_document_only_and_never_without_end() {
     assert_eq!(got["readable.point"], "string");
     assert_eq!(got["readable.quality"], "integer");
     assert_eq!(got["context"], "object");
-    // Nesting is read only as deep as allowed.
-    let flat = body_properties(&document, "/components/schemas/Body", 0).unwrap();
-    assert!(flat.contains_key("readable") && !flat.contains_key("readable.point"));
+    // A type that holds itself (allowed in OpenAPI) is read only as deep as allowed, never
+    // without end.
+    let tree = body_properties(&document, "/components/schemas/Tree", 2).unwrap();
+    assert_eq!(
+        tree.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["child", "child.child", "child.child.child"]
+    );
     let looped = body_properties(&document, "/components/schemas/Loop", 4).unwrap_err();
     assert!(looped.to_string().contains("too deeply"), "{looped}");
     let remote = body_properties(&document, "/components/schemas/Remote", 4).unwrap_err();
