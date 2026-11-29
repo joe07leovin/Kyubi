@@ -1,7 +1,7 @@
 //! Thin one-attempt OPC UA driver. Only this opt-in adapter may call Write.
 //! Two profiles (docs/designs/write-ownership.md, decision 5): the simulator profile, anonymous
 //! and unsecured, only on a literal loopback endpoint with explicit consent; and the production
-//! profile, the only one off loopback: a signed (or signed and encrypted) session, the server
+//! profile, the only one off loopback: a signed and encrypted session, the server
 //! certificate checked against the trust store, this box's own certificate, and a login that is
 //! not anonymous.
 #![allow(
@@ -243,7 +243,6 @@ impl OpcUaWriteDriver {
             }
             Some((security, token)) => {
                 let mode = match security.mode {
-                    SecuredMode::Sign => MessageSecurityMode::Sign,
                     SecuredMode::SignAndEncrypt => MessageSecurityMode::SignAndEncrypt,
                 };
                 let chosen = kyubi_opcua_common::secure::select_endpoint(

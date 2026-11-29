@@ -92,11 +92,10 @@ pub enum Identity {
     },
 }
 
-/// A secured channel's mode; `None` is never one.
+/// The write production profile's channel mode. The network door opens only encrypted and
+/// signed in: signing alone and `None` are never one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecuredMode {
-    /// Messages are signed.
-    Sign,
     /// Messages are signed and encrypted.
     SignAndEncrypt,
 }
@@ -113,11 +112,11 @@ pub fn endpoint_host(url: &str) -> &str {
 }
 
 /// The write driver's production profile, from its settings document's
-/// `[opcua_write_security]` table: a secured mode, a policy (or the strongest), the certificate
-/// store, and a login that is not anonymous.
+/// `[opcua_write_security]` table: signed and encrypted, a policy (or the strongest), the
+/// certificate store, and a login that is not anonymous.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WriteSecurity {
-    /// Sign, or sign and encrypt.
+    /// Always signed and encrypted.
     pub mode: SecuredMode,
     /// The policy.
     pub policy: PolicyChoice,
@@ -152,7 +151,7 @@ impl WriteSecurity {
     /// Reads the production profile from a settings document.
     ///
     /// # Errors
-    /// No `[opcua_write_security]` table, mode `none` or unknown, a refused policy, an empty or
+    /// No `[opcua_write_security]` table, a mode other than `sign_and_encrypt`, a refused policy, an empty or
     /// relative certificate store, an anonymous login, or a login given two ways.
     pub fn from_document(document: &str) -> Result<Self, String> {
         let document: toml::Table =
@@ -168,8 +167,13 @@ impl WriteSecurity {
             .try_into()
             .map_err(|e: toml::de::Error| format!("[{WRITE_SECURITY_TABLE}]: {}", e.message()))?;
         let mode = match raw.mode.as_str() {
-            "sign" => SecuredMode::Sign,
             "sign_and_encrypt" => SecuredMode::SignAndEncrypt,
+            "sign" => {
+                return Err(
+                    "security mode sign is refused: a plant write is signed and encrypted (sign_and_encrypt)"
+                        .into(),
+                );
+            }
             "none" => {
                 return Err(
                     "security mode none is the simulator profile only; a plant write is signed"
@@ -215,7 +219,6 @@ impl WriteSecurity {
         };
         CanonicalSecurity {
             mode: match self.mode {
-                SecuredMode::Sign => "sign",
                 SecuredMode::SignAndEncrypt => "sign_and_encrypt",
             },
             policy: match self.policy {
@@ -233,7 +236,7 @@ impl WriteSecurity {
 /// [`WriteSecurity`] as bound into a policy digest: no secret, only references and paths.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CanonicalSecurity {
-    /// `sign` or `sign_and_encrypt`.
+    /// `sign_and_encrypt`.
     pub mode: &'static str,
     /// The policy, or none for the strongest offered.
     pub policy: Option<&'static str>,
@@ -576,6 +579,10 @@ mod tests {
                 "simulator profile only",
             ),
             (
+                &SECURED.replace("sign_and_encrypt", "sign"),
+                "signed and encrypted",
+            ),
+            (
                 &SECURED
                     .replace("username = 'env:WRITER_USER'\n", "")
                     .replace("password = 'env:WRITER_PASSWORD'\n", ""),
@@ -594,11 +601,10 @@ mod tests {
         let x509 = WriteSecurity::from_document(
             &SECURED
                 .replace("username = 'env:WRITER_USER'\n", "user_cert = '/c'\n")
-                .replace("password = 'env:WRITER_PASSWORD'\n", "user_key = '/k'\n")
-                .replace("sign_and_encrypt", "sign"),
+                .replace("password = 'env:WRITER_PASSWORD'\n", "user_key = '/k'\n"),
         )
         .unwrap();
-        assert_eq!(x509.mode, SecuredMode::Sign);
+        assert_eq!(x509.mode, SecuredMode::SignAndEncrypt);
         assert!(matches!(x509.identity, Identity::X509 { .. }));
     }
 

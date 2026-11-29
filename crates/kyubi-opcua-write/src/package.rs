@@ -90,7 +90,7 @@ pub fn settings(open: &DriverOpen) -> Result<WriteSettings, String> {
 ///
 /// With the person's simulator consent (`acknowledge_insecure`) the driver keeps the loopback
 /// simulator profile; without it only the production profile opens: the settings document's
-/// `[opcua_write_security]` (a secured mode, the certificate store, a login that is not
+/// `[opcua_write_security]` (signed and encrypted, the certificate store, a login that is not
 /// anonymous), its user name and password resolved from the open frame's secrets by reference.
 ///
 /// # Errors
@@ -171,12 +171,20 @@ mod tests {
         // Consent keeps the loopback simulator profile: a plant address is refused.
         assert!(open(channel(), &frame(true, None)).is_err());
         let document = format!(
-            "[opcua_write_security]\nmode = 'sign'\npki_dir = '{}'\nusername = 'env:W_USER'\npassword = 'env:W_PASSWORD'\n",
+            "[opcua_write_security]\nmode = 'sign_and_encrypt'\npki_dir = '{}'\nusername = 'env:W_USER'\npassword = 'env:W_PASSWORD'\n",
             std::env::temp_dir()
                 .display()
                 .to_string()
                 .replace('\\', "/")
         );
+        // Signing alone is refused at open, with its reason.
+        let error = open(
+            channel(),
+            &frame(false, Some(&document.replace("sign_and_encrypt", "sign"))),
+        )
+        .err()
+        .unwrap();
+        assert!(error.contains("signed and encrypted"), "{error}");
         // The login's values are not in the frame: refused.
         let error = open(channel(), &frame(false, Some(&document)))
             .err()
@@ -193,6 +201,8 @@ mod tests {
             .insert("env:W_PASSWORD".into(), "secret".into());
         let (_, canonical) = open(channel(), &secured).unwrap();
         // The policy the gateway binds names the profile, never the secret.
-        assert!(canonical.contains("\"mode\":\"sign\"") && !canonical.contains("secret"));
+        assert!(
+            canonical.contains("\"mode\":\"sign_and_encrypt\"") && !canonical.contains("secret")
+        );
     }
 }
