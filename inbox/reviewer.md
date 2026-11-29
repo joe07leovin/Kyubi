@@ -959,3 +959,6 @@ First failing test and panic sent to reviewer outbox, with the missing config fi
 ## START inspect standalone Grafana result bd74b090
 ## COMPLETE held for main fault: gateway lease walk could not start broker, same as output-map-gate
 Sent the first test and panic to seed. All 82 browser cases passed in the preceding combined run; Add a site individual run still pending. No new merge.
+
+## START review standalone Add a site 8e504b9e
+## COMPLETE held after exit 1 across 79 selected crates. All 82 browser cases passed. Gateway, MQTT negative-command check and typed webhook delivery failed in unchanged code; details sent to UX and reviewer. No merge.

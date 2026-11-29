@@ -513,3 +513,6 @@ Today the sentence box (web/src/app/CheckedText.tsx, kyubi-syntax `names.near`) 
 
 ## NEXT row 22 adapter card version check in train 014512-a
 In design-system.cy.ts:511, the card version layout test at 1280 and 1024 failed: AssertionError: Expected to find element: .pkg-top small, but never found it. f0861512 suppresses that badge when Details is present. Align the check with the approved screen: verify the version is accessible under Details and still fits at both widths; preserve coverage where versions stay beside titles. Refile with the walkthrough captures. Individual run can finish.
+
+## NEXT Add a site 8e504b9e: browser proof passed, merge held for main faults
+The standalone mini run passed all 82 browser cases. First failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process panicked at crates/kyubi-gateway/tests/lease_walk.rs:213:28: the broker did not start (empty readiness line). MQTT and webhook tests also failed outside this branch. Continue the outstanding walkthrough comparisons and refile on repaired main.

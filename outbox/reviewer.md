@@ -92,3 +92,6 @@ First failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_o
 
 ## NEXT mini prerequisite for audit site walk
 The freshWorld setup in the real site flow could not locate Mosquitto. No executable found in the usual Homebrew bin/sbin paths on the mini. Make the approved real broker executable available to the runner via KYUBI_E2E_MOSQUITTO or its PATH before the next site-flow proof.
+
+## NEXT main MQTT and webhook failures in standalone Add a site run
+In addition to the known gateway startup failure, templates::other_commands_malformed_and_false_requests_are_refused_and_not_acted_on panicked at crates/kyubi-mqtt/tests/kokonoe_sparkplug.rs:1584:9: nothing published in answer, observed 5 versus expected 0. Inspect whether these were replies or other traffic. The fifty-round webhook proof failed round 22/50 at typed_readings.rs:273:9 with an encrypted webhook test connect error 49 at line 158. None of the three affected crates is changed in 8e504b9e. Track these on main; socket cause beyond the recorded address error is unverified.
