@@ -56,14 +56,19 @@ impl Writing {
             )));
         };
         // One writer for this log on this machine, whichever handle or process asks.
-        let _writer = std::fs::create_dir_all(self.folder.parent().unwrap_or(&self.folder))
+        let _writer = match std::fs::create_dir_all(self.folder.parent().unwrap_or(&self.folder))
             .and_then(|()| kyubi_fs::FileLease::wait(&self.folder))
             .with_context(|| format!("the {} log's writer lock", self.kind.as_str()))
-            .map_err(unavailable)?;
+        {
+            Ok(writer) => writer,
+            Err(e) => return Err(unavailable(e)),
+        };
         let (records, value) = change()?;
         // A change that seals nothing (already sealed) writes nothing.
-        if !records.is_empty() {
-            seal_at(&self.config, self.folder.clone(), self.kind, records).map_err(unavailable)?;
+        if !records.is_empty()
+            && let Err(e) = seal_at(&self.config, self.folder.clone(), self.kind, records)
+        {
+            return Err(unavailable(e));
         }
         Ok(value)
     }
