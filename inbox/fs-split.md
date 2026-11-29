@@ -680,3 +680,6 @@ The standalone mini check exited 0 in 26.4 minutes. The registration catalog fol
 
 ## STATUS row 9 — main-work/language-in-out
 The dictionary now loads per-language folding profiles, indexes equipment and measure words by language, counts matches in a sample, and returns the matching language with candidate concept IDs in the selected source order. Windows all-target Clippy passed. Source confirmation and output labels remain in progress.
+
+## STATUS row 9 — source and output contracts
+The working copy carries source language order through proposal and confirmation. The signed output contract now accepts a language selection or a return to fallback. Rebuilding an output proposal keeps that selection. The real and simulated edit paths passed Windows all-target Clippy and the web API typecheck passed. The renderer and SQL output still need to consume the selection. Row 9 remains open and has not been queued.
