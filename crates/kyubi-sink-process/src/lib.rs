@@ -371,7 +371,7 @@ impl Host {
         admission: Arc<Admission>,
         lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
         signals: Vec<kyubi_adapter_contract::adapter_sink::SignalIdentity>,
-    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+    ) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer, Error> {
         let host = Self::configured(configuration, ceiling, admission, &Default::default())?;
         host.query_roles(lines, signals).await
     }
@@ -426,7 +426,7 @@ impl Host {
         &self,
         lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
         signals: Vec<kyubi_adapter_contract::adapter_sink::SignalIdentity>,
-    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+    ) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer, Error> {
         if !self
             .configuration
             .package
@@ -448,14 +448,15 @@ impl Host {
             settings: self.configuration.settings.clone(),
             lines,
             signals,
+            mappings: self.configuration.mappings.clone(),
         };
-        let names = match session.exchange(operation, None).await {
-            Ok(Outcome::QueryRoles { names }) => names,
+        let answer = match session.exchange(operation, None).await {
+            Ok(Outcome::QueryRoles { answer }) => answer,
             Ok(_) => return Err(Error::Protocol),
             Err(error) => return Err(session.explained(error).await),
         };
         session.close().await?;
-        Ok(names)
+        Ok(answer)
     }
     /// Validate using the same reviewed artifact without delivering or altering progress.
     pub async fn validate(&self) -> Result<(), Error> {

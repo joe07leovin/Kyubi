@@ -83,7 +83,52 @@ pub fn library() -> Result<(Library, Settings)> {
     Ok((library, settings))
 }
 
-/// The signed contract of `output`, if one is signed.
+/// The digest the site's definitions log sealed for `output`'s latest signed map; none when no
+/// signed map of it is sealed. What a contract file is trusted against.
+pub type Sealed<'a> = &'a (dyn Fn(&str) -> Result<Option<String>> + Send + Sync);
+
+/// The sealed digests of `config`'s site (its definitions log).
+#[must_use]
+pub fn sealed_digests(config: &Path) -> impl Fn(&str) -> Result<Option<String>> + Send + Sync {
+    let config = config.to_owned();
+    move |output| Ok(crate::output_records::signed_record(&config, output)?.map(|r| r.digest))
+}
+
+/// Refuse a contract file that is not the map Kyubi sealed: one with no sealed record (signed
+/// before maps were sealed, or put there by hand) or one that differs from its record.
+///
+/// # Errors
+/// The reason, in plain words.
+pub fn trust(contract: &Contract, sealed: Option<String>) -> Result<()> {
+    let output = &contract.output;
+    match sealed {
+        None => anyhow::bail!(
+            "the signed map of {output} has no sealed record (signed before maps were sealed, or put there outside Kyubi): sign it again on its Outputs page"
+        ),
+        Some(digest) => anyhow::ensure!(
+            digest == contract.digest(),
+            "the signed map of {output} differs from its sealed record: it was changed outside Kyubi"
+        ),
+    }
+    Ok(())
+}
+
+/// The signed contract of `output`, checked against the map the site sealed for it: what a host,
+/// a generated screen and every screen that reads a signed map use.
+///
+/// # Errors
+/// The contract does not read, is over the byte limit, or is not the sealed map.
+pub fn verified(config: &Path, output: &str, settings: &Settings) -> Result<Option<Contract>> {
+    let folder = self::folder(config);
+    let Some(contract) = signed(folder.parent().unwrap_or(&folder), output, settings)? else {
+        return Ok(None);
+    };
+    trust(&contract, sealed_digests(config)(output)?)?;
+    Ok(Some(contract))
+}
+
+/// The contract file of `output` as it is on disk, not yet checked against its sealed record
+/// (see [`verified`]): for the signing screens, which compare it before sealing a new version.
 ///
 /// # Errors
 /// The contract does not read or is over the settings' byte limit.
@@ -107,24 +152,28 @@ pub fn signed(state: &Path, output: &str, settings: &Settings) -> Result<Option<
 pub fn check(
     state: &Path,
     output: &str,
+    sealed: Sealed<'_>,
 ) -> Result<Option<Arc<dyn kyubi_sink_process::ContractCheck>>> {
-    newer(state, output, None)
+    newer(state, output, None, sealed)
 }
 
 /// Read a revised map before delivery. An unreadable or missing signed revision pauses delivery.
 ///
 /// # Errors
-/// The signed map disappeared, cannot be read, or refers to an unknown schema.
+/// The signed map disappeared, cannot be read, is not the sealed map, or refers to an unknown
+/// schema.
 pub fn newer(
     state: &Path,
     output: &str,
     current: Option<&str>,
+    sealed: Sealed<'_>,
 ) -> Result<Option<Arc<dyn kyubi_sink_process::ContractCheck>>> {
     let settings = Settings::shipped().map_err(anyhow::Error::msg)?;
     let Some(contract) = signed(state, output, &settings)? else {
         anyhow::ensure!(current.is_none(), "contract of {output} is missing");
         return Ok(None);
     };
+    trust(&contract, sealed(output)?)?;
     anyhow::ensure!(
         contract.output == output,
         "contract belongs to another output"
@@ -190,15 +239,17 @@ mod tests {
         let schema = library.get("postgres-context").unwrap();
         let mut contract = Contract::propose("test-db", schema, &central, None);
         contract.version = 1;
+        let digest = contract.digest();
+        let sealed = move |_: &str| Ok(Some(digest.clone()));
         // No contract signed: no check, the output runs as before.
-        assert!(check(dir.path(), "test-db").unwrap().is_none());
+        assert!(check(dir.path(), "test-db", &sealed).unwrap().is_none());
         std::fs::create_dir_all(dir.path().join(FOLDER)).unwrap();
         kyubi_fs::save(
             &dir.path().join(FOLDER).join("test-db.json"),
             &serde_json::to_vec(&contract).unwrap(),
         )
         .unwrap();
-        let check = check(dir.path(), "test-db").unwrap().unwrap();
+        let check = check(dir.path(), "test-db", &sealed).unwrap().unwrap();
         assert_eq!(check.cite(), "test-db@1");
         // The contract's table names reach the package as `table:` lines.
         assert!(
@@ -254,6 +305,50 @@ mod tests {
             &serde_json::to_vec(&contract).unwrap(),
         )
         .unwrap();
-        assert!(check(dir.path(), "x").is_err());
+        let digest = contract.digest();
+        assert!(check(dir.path(), "x", &move |_: &str| Ok(Some(digest.clone()))).is_err());
+    }
+
+    /// Hostile input: a contract file put there by hand, or edited after signing (a line moved,
+    /// a loss removed), is refused before any delivery, with why; only the sealed map is used.
+    #[test]
+    fn a_contract_file_that_is_not_the_sealed_map_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let central = Central::shipped().unwrap();
+        let (library, _) = library().unwrap();
+        let schema = library.get("postgres-context").unwrap();
+        let mut contract = Contract::propose("test-db", schema, &central, None);
+        contract.version = 1;
+        let sealed_digest = contract.digest();
+        std::fs::create_dir_all(dir.path().join(FOLDER)).unwrap();
+        let path = dir.path().join(FOLDER).join("test-db.json");
+        let put = |c: &Contract| kyubi_fs::save(&path, &serde_json::to_vec(c).unwrap()).unwrap();
+        put(&contract);
+        // Never sealed: refused, and the reason says what to do.
+        let why = format!(
+            "{:#}",
+            check(dir.path(), "test-db", &|_: &str| Ok(None))
+                .err()
+                .unwrap()
+        );
+        assert!(
+            why.contains("no sealed record") && why.contains("sign it again"),
+            "{why}"
+        );
+        // Sealed as it is: used.
+        let sealed = move |_: &str| Ok(Some(sealed_digest.clone()));
+        assert!(check(dir.path(), "test-db", &sealed).unwrap().is_some());
+        // Edited after signing: a line pointed elsewhere, then a loss added.
+        let mut edited = contract.clone();
+        edited.line[0].field = "somewhere.else".into();
+        put(&edited);
+        let why = format!("{:#}", check(dir.path(), "test-db", &sealed).err().unwrap());
+        assert!(why.contains("differs from its sealed record"), "{why}");
+        let mut edited = contract;
+        edited.losses.insert("relationship".into());
+        put(&edited);
+        assert!(check(dir.path(), "test-db", &sealed).is_err());
+        // A delivery that already runs the sealed version is refused the edited file too.
+        assert!(newer(dir.path(), "test-db", Some("test-db@1"), &sealed).is_err());
     }
 }

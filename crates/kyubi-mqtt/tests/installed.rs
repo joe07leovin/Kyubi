@@ -314,7 +314,9 @@ async fn the_answer_a_screen_gets_is_what_each_format_publishes() {
         let installed = Installed::new(format);
         conformance::context_contract(installed.as_ref(), &installed.policy()).await;
         let settings = fixture_settings(format);
-        let roles = package::query_roles(format, &settings, &[]).unwrap();
+        let mappings = kyubi_sink_process::conformance::mappings();
+        let answer = package::query_roles(format, &settings, &[], &[], &mappings).unwrap();
+        let roles = &answer.names;
         assert_eq!(
             (
                 &roles["endpoint_host"][..],
@@ -342,6 +344,27 @@ async fn the_answer_a_screen_gets_is_what_each_format_publishes() {
                 .any(|(topic, _, _)| topic.starts_with(&format!("{}/", roles["data_topic"]))),
         };
         assert!(read, "nothing published where the answer says: {roles:?}");
+        // Every point the answer names is published under exactly that name.
+        assert_eq!(answer.points.len(), mappings.len(), "{answer:?}");
+        for point in &answer.points {
+            let published = match format {
+                Format::Json => messages
+                    .iter()
+                    .any(|(topic, _, _)| topic == &point.read["topic"]),
+                // Data goes to the device's topic; the metric's name is announced in its birth.
+                Format::Sparkplug => {
+                    let birth = point.read["device_topic"].replace("/DDATA/", "/DBIRTH/");
+                    messages
+                        .iter()
+                        .any(|(topic, _, _)| topic == &point.read["device_topic"])
+                        && messages.iter().any(|(topic, body, _)| {
+                            topic == &birth
+                                && String::from_utf8_lossy(body).contains(&point.read["metric"])
+                        })
+                }
+            };
+            assert!(published, "{point:?} is not what was published");
+        }
     }
 }
 

@@ -377,6 +377,18 @@ impl Pack {
                     roles.insert(role.clone(), Value::String(name.clone()));
                 }
             }
+            // Each point as the output publishes it, and what the answer was made from: every
+            // screen generated from an output names the map it was made from.
+            roles.insert(
+                "points".into(),
+                serde_json::to_value(&model.output_points).map_err(|e| fail!("{e}"))?,
+            );
+            if let Some(made_from) = &model.made_from {
+                roles.insert(
+                    "made_from".into(),
+                    serde_json::to_value(made_from).map_err(|e| fail!("{e}"))?,
+                );
+            }
             context.insert("outputs".into(), Value::Object(roles));
         }
         for view in ["area_signals", "kind_signals"] {

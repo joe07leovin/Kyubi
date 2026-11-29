@@ -251,7 +251,8 @@ impl Pinned {
             let host_policy =
                 kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
                     .context("destination-host settings are invalid")?;
-            let contract = crate::output_contracts::check(&root, &id)
+            let sealed = crate::output_contracts::sealed_digests(&self.path);
+            let contract = crate::output_contracts::check(&root, &id, &sealed)
                 .with_context(|| format!("output {id}: mapping contract"))?;
             let mut rows = schemas.rows(&id, &mappings)?;
             if let (Some(signed), Some(dictionary)) = (&contract, &self.channels.ontology) {
@@ -309,10 +310,11 @@ impl Pinned {
 
             let state = root.clone();
             let output = id.clone();
+            let sealed = crate::output_contracts::sealed_digests(&self.path);
             let renders_labels = self.channels.ontology.is_some();
             let opened_language = contract.as_ref().map(|c| c.language().map(str::to_owned));
             let updates: Arc<kyubi_sink_process::ContractUpdate> = Arc::new(move |current| {
-                let next = crate::output_contracts::newer(&state, &output, current)
+                let next = crate::output_contracts::newer(&state, &output, current, &sealed)
                     .map_err(|e| format!("contract of {output} cannot be checked: {e:#}"))?;
                 if renders_labels
                     && let Some(next) = &next
@@ -533,13 +535,28 @@ pub fn host<'a>(
     ))
 }
 
-/// Ask the installed package for query names without resolving credentials or opening its target.
+/// The mapped rows an output opens with on this site now: the current mapping revision, as
+/// delivery passes it (`Open`'s `mappings`).
+///
+/// # Errors
+/// The workspace or the mapping revision cannot be read.
+pub fn delivery_mappings(config: &Path) -> Result<Vec<MappingRow>> {
+    let channels = crate::workspace::load(config)?;
+    let configured = crate::workspace::sources(&channels);
+    let mappings = crate::mapping_bundle::current(&crate::state::store(config))
+        .and_then(|b| crate::log_view::mappings_at(&b.mapping, &channels, &configured))?;
+    mapping_rows(&configured, &mappings, &channels.context)
+}
+
+/// Ask the installed package what a generated screen reads, with the mapped rows delivery opens
+/// with, without resolving credentials or opening its target.
 pub async fn query_roles(
     config: &Path,
     launch: kyubi_config::installed_sources::Launch,
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
     signals: Vec<kyubi_adapter_contract::adapter_sink::SignalIdentity>,
-) -> Result<std::collections::BTreeMap<String, String>> {
+    mappings: Vec<MappingRow>,
+) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer> {
     let policy = crate::settings::effective(config)?;
     let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
     let admission = Arc::new(kyubi_process::Admission::new(
@@ -547,7 +564,7 @@ pub async fn query_roles(
     )?);
     let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
     let (configuration, ceiling) =
-        host_configuration((&edge).into(), launch, Default::default(), &root, vec![])?;
+        host_configuration((&edge).into(), launch, Default::default(), &root, mappings)?;
     Ok(
         kyubi_sink_process::Host::offline_query(configuration, &ceiling, admission, lines, signals)
             .await?,

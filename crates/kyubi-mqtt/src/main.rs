@@ -41,10 +41,11 @@ impl Backend for Native {
         &self,
         settings: &SetupDraft,
         lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
-        _signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
-    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
+        mappings: &[kyubi_adapter_contract::adapter_sink::MappingRow],
+    ) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer, Error> {
         // Each reading's topic carries its own point path, so shared addresses stay apart.
-        package::query_roles(self.format, settings, lines)
+        package::query_roles(self.format, settings, lines, signals, mappings)
     }
     async fn open(
         &mut self,

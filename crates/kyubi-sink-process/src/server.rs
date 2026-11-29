@@ -98,7 +98,8 @@ pub trait Backend: Send {
         _settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
         _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
         _signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
-    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        _mappings: &[kyubi_adapter_contract::adapter_sink::MappingRow],
+    ) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer, Error> {
         Err(Error::Detail(
             "this output does not expose query roles".into(),
         ))
@@ -196,9 +197,10 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     settings,
                     lines,
                     signals,
+                    mappings,
                 } if !opened => backend
-                    .query_roles(&settings, &lines, &signals)
-                    .map(|names| Outcome::QueryRoles { names }),
+                    .query_roles(&settings, &lines, &signals, &mappings)
+                    .map(|answer| Outcome::QueryRoles { answer }),
                 Operation::Describe { only, lines } if opened => {
                     if !lines.is_empty() {
                         backend.lines(lines);

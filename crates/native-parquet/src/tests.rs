@@ -301,3 +301,130 @@ async fn signed_bucket_resumes_after_partial_upload() {
             .is_err()
     );
 }
+
+/// The answer a generated screen gets names exactly the files and columns this archive writes:
+/// the manifest under `location`/`directory`, each listed file's name pattern, and every column
+/// of the written Parquet schema under its `column_<slot>`. No credential field is passed.
+fn answer_matches_what_was_written(
+    answer: &kyubi_adapter_contract::adapter_sink::ScreenAnswer,
+    manifest: &[u8],
+    file: &[u8],
+) {
+    use parquet::file::reader::{FileReader, SerializedFileReader};
+    let names = &answer.names;
+    assert!(
+        names.keys().all(
+            |k| !["access_key", "secret_key", "plaintext", "mapping_lines"].contains(&k.as_str())
+        ),
+        "{names:?}"
+    );
+    let state: serde_json::Value = serde_json::from_slice(manifest).unwrap();
+    let part = &state["files"][0];
+    let pattern = &names["file_pattern"];
+    assert_eq!(
+        part["file"].as_str().unwrap(),
+        pattern.replace("{sha256}", part["sha256"].as_str().unwrap())
+    );
+    let reader = SerializedFileReader::new(bytes::Bytes::copy_from_slice(file)).unwrap();
+    let written: std::collections::BTreeSet<String> = reader
+        .metadata()
+        .file_metadata()
+        .schema_descr()
+        .columns()
+        .iter()
+        .map(|c| c.name().to_owned())
+        .collect();
+    let answered: std::collections::BTreeSet<String> = names
+        .iter()
+        .filter(|(k, _)| k.starts_with("column_"))
+        .map(|(_, v)| v.clone())
+        .collect();
+    assert_eq!(answered, written);
+    // The signed mapping line renamed the value column; the answer follows it.
+    assert_eq!(names["column_floating_value"], "pressure");
+}
+
+#[tokio::test]
+async fn a_screen_is_told_the_folder_files_and_columns_the_archive_writes() {
+    let root = tempfile::tempdir().unwrap();
+    let d = draft(root.path());
+    archive(&d).deliver(&records()).await.unwrap();
+    let answer = screen_answer(&d, Some(sample_log().edge.as_str())).unwrap();
+    assert_eq!(answer.names["location"], root.path().to_str().unwrap());
+    let dir = std::path::Path::new(&answer.names["location"]).join(&answer.names["directory"]);
+    assert_eq!(dir, folder(root.path()));
+    let manifest = fs::read(dir.join(&answer.names["manifest"])).unwrap();
+    let state: serde_json::Value = serde_json::from_slice(&manifest).unwrap();
+    let file = fs::read(dir.join(state["files"][0]["file"].as_str().unwrap())).unwrap();
+    answer_matches_what_was_written(&answer, &manifest, &file);
+    // No collector identity: refused with why, never a guessed directory.
+    assert!(screen_answer(&d, None).is_err());
+}
+
+#[tokio::test]
+async fn a_screen_is_told_the_bucket_objects_and_columns_the_archive_writes() {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Child, Stdio};
+    struct Server(Child);
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let mut child = Server(
+        Command::new(std::env::var_os("KYUBI_PARQUET_DUCKDB_PYTHON").unwrap())
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/bucket.py"))
+            .arg(root.path())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let port = BufReader::new(child.0.stdout.take().unwrap())
+        .lines()
+        .next()
+        .unwrap()
+        .unwrap();
+    let a = bucket_archive(root.path(), &port);
+    a.deliver(&records()).await.unwrap();
+    let mut d = draft(root.path());
+    for (key, value) in [
+        ("destination", "s3://plant/line".to_owned()),
+        ("endpoint", format!("http://127.0.0.1:{port}")),
+        ("access_key", "env:FIXTURE_ID".into()),
+        ("secret_key", "env:FIXTURE_SECRET".into()),
+    ] {
+        d.values.insert(key.into(), value);
+    }
+    let answer = screen_answer(&d, Some(sample_log().edge.as_str())).unwrap();
+    assert_eq!(
+        (&answer.names["location"][..], &answer.names["endpoint"][..]),
+        (
+            "s3://plant/line",
+            format!("http://127.0.0.1:{port}").as_str()
+        )
+    );
+    // The objects are at `<endpoint>/<bucket>/<prefix>/<directory>/<name>`, addressed only
+    // from the answer.
+    let (bucket, prefix) = answer.names["location"]
+        .strip_prefix("s3://")
+        .unwrap()
+        .split_once('/')
+        .unwrap();
+    let object = |name: &str| {
+        format!(
+            "{}/{bucket}/{prefix}/{}/{name}",
+            answer.names["endpoint"], answer.names["directory"]
+        )
+    };
+    let get = |url: String| async move {
+        let res = reqwest::get(url).await.unwrap();
+        assert!(res.status().is_success());
+        res.bytes().await.unwrap()
+    };
+    let manifest = get(object(&answer.names["manifest"])).await;
+    let state: serde_json::Value = serde_json::from_slice(&manifest).unwrap();
+    let file = get(object(state["files"][0]["file"].as_str().unwrap())).await;
+    answer_matches_what_was_written(&answer, &manifest, &file);
+}

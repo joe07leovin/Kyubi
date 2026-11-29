@@ -253,3 +253,20 @@ code = 39
 name = "ModelEdition"
 owner = "kyubi-context-contract"
 logs = ["definitions"]
+
+# A signed version of an output's map: the output, the version, its digest, who signed it, when.
+# The map's file beside the hosts is a cache of the latest one: a file that differs is refused.
+[[kind]]
+code = 40
+name = "OutputMapSigned"
+owner = "kyubi-collector"
+logs = ["definitions"]
+
+# What a generated screen reads from an output, computed by the output's own package, keyed by
+# the digests it was made from (map, settings, mapped rows, package). Another site or the cloud
+# copy generates from it without the package.
+[[kind]]
+code = 41
+name = "ScreenAnswerSealed"
+owner = "kyubi-collector"
+logs = ["definitions"]

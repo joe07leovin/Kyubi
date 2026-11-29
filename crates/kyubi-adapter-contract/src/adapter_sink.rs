@@ -247,6 +247,10 @@ pub enum Operation {
         /// The signals a generated screen reads; an adapter that cannot tell two of them
         /// apart on its target refuses with why.
         signals: Vec<SignalIdentity>,
+        /// The mapped rows delivery opens with (`Open`'s `mappings`), so the answer names each
+        /// point exactly as the delivering code does.
+        #[serde(default)]
+        mappings: Vec<MappingRow>,
     },
     /// Maintain destination sessions and rebirth obligations while the sealed head is idle.
     Maintain {},
@@ -259,8 +263,8 @@ pub enum Operation {
 pub enum Outcome {
     /// Read-only query roles supplied by the installed package.
     QueryRoles {
-        /// Role to effective physical name.
-        names: std::collections::BTreeMap<String, String>,
+        /// What a generated screen reads, by the delivering code.
+        answer: ScreenAnswer,
     },
     /// Actual far-side versions; missing announcements remain explicit unknowns.
     PeerVersions {
@@ -323,6 +327,44 @@ pub enum Outcome {
         reason: String,
     },
 }
+/// What a generated screen reads from an output, computed by the code that writes it
+/// (docs/designs/output-map-gate.md, "Screens from every output"): roles by name, and each point
+/// and each reusable shape (a Sparkplug template, an Ignition UDT) the output publishes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenAnswer {
+    /// Role to effective physical name (an endpoint, a topic root, a table, a column).
+    pub names: std::collections::BTreeMap<String, String>,
+    /// Each point as the output publishes it; empty for an output whose names are all roles.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<ScreenPoint>,
+    /// Reusable shapes the output announces (Sparkplug templates); none when it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub templates: Vec<ScreenTemplate>,
+}
+
+/// One point as an output publishes it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenPoint {
+    /// The device (source) the signal is read from.
+    pub device: String,
+    /// The point address on that device.
+    pub address: String,
+    /// How a screen reads it, by role (`topic`, `device`, `metric`, `alias`, `column`...).
+    pub read: std::collections::BTreeMap<String, String>,
+}
+
+/// One reusable shape an output announces: its name and its members' names.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenTemplate {
+    /// The shape's name (a Sparkplug template definition).
+    pub name: String,
+    /// Its members by name.
+    pub members: Vec<String>,
+}
+
 /// A signal a generated screen reads: the device it comes from and its point address.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

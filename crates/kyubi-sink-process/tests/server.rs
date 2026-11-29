@@ -31,16 +31,20 @@ impl Backend for Native {
         settings: &SetupDraft,
         lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
         signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
-    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        _mappings: &[kyubi_adapter_contract::adapter_sink::MappingRow],
+    ) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer, Error> {
         assert!(!self.opened);
         assert_eq!(settings.adapter, "fixture");
         assert!(kyubi_adapter_contract::adapter_sink::shares_addresses(
             signals
         ));
-        Ok(lines
-            .iter()
-            .map(|line| (line.part.clone(), line.field.clone()))
-            .collect())
+        Ok(kyubi_adapter_contract::adapter_sink::ScreenAnswer {
+            names: lines
+                .iter()
+                .map(|line| (line.part.clone(), line.field.clone()))
+                .collect(),
+            ..Default::default()
+        })
     }
     async fn validate(&mut self, _: SetupDraft) -> Result<(), Error> {
         Ok(())
@@ -161,7 +165,10 @@ async fn native_server_accepts_private_open_and_correlated_lifecycle_without_ech
     ];
     let outcomes = [
         Outcome::QueryRoles {
-            names: [("reading".to_owned(), "unusual_column".to_owned())].into(),
+            answer: kyubi_adapter_contract::adapter_sink::ScreenAnswer {
+                names: [("reading".to_owned(), "unusual_column".to_owned())].into(),
+                ..Default::default()
+            },
         },
         Outcome::Valid {},
         Outcome::Opened {},

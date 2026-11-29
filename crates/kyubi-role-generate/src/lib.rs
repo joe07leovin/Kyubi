@@ -211,9 +211,30 @@ fn views_for_output(config: &Path, output: Option<&str>) -> anyhow::Result<Views
         })
         .collect();
     let mut outputs = None;
+    let mut output_points = Vec::new();
+    let mut made_from = None;
     if let Some(output) = output {
-        let (roles, language) = output_layout::roles(config, channels.installed, output, &signals)?;
-        outputs = Some(roles);
+        let answered = output_layout::roles(config, channels.installed, output, &signals)?;
+        let language = answered.language;
+        outputs = Some(answered.answer.names);
+        output_points = answered
+            .answer
+            .points
+            .into_iter()
+            .map(|p| {
+                let mut point = p.read;
+                point.insert("source_device".into(), p.device);
+                point.insert("source_address".into(), p.address);
+                point
+            })
+            .collect();
+        let m = answered.made_from;
+        made_from = Some(std::collections::BTreeMap::from([
+            ("map".to_owned(), m.map),
+            ("settings".to_owned(), m.settings),
+            ("mapping".to_owned(), m.mapping),
+            ("package".to_owned(), m.package),
+        ]));
         if let Some(dictionary) = &mut channels.ontology {
             let budget = kyubi_collector::settings::effective(config)?
                 .runtime
@@ -253,6 +274,8 @@ fn views_for_output(config: &Path, output: Option<&str>) -> anyhow::Result<Views
     .with_relations(relations)
     .with_parents(parents);
     views.outputs = outputs;
+    views.output_points = output_points;
+    views.made_from = made_from;
     for edge in &mut views.relations {
         if let Some(link) = declared.get(&edge.kind) {
             edge.forward = Some(link.forward.clone());
@@ -324,8 +347,11 @@ fn write_selected_set(
         kyubi_fs::save(&target, bytes)
             .with_context(|| format!("cannot write {}", target.display()))?;
     }
+    // Every set made from an output says what it was made from (map, settings, mapping and
+    // package digests): a screen made from an older map is told apart from a current one.
     let manifest = serde_json::json!({
         "pack": set.pack, "pack_version": set.pack_version, "site": set.site,
+        "made_from": model.made_from,
         "files": set.files.iter().map(|f| serde_json::json!({
             "path": f.path, "sha256": f.sha256.to_string(), "bytes": f.bytes,
         })).collect::<Vec<_>>(),
