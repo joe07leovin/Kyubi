@@ -4,6 +4,7 @@
 use super::*;
 use api::Uploads as _;
 use base64::Engine as _;
+use std::collections::BTreeSet;
 
 const HALL: &str = include_str!("../../../testdata/documents/filter-hall.dexpi.xml");
 const ITEMS: usize = 24;

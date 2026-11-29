@@ -147,8 +147,8 @@ async fn owner_flow_source_wal_publisher_own_broker_and_retained_subscriber() {
         PublisherConfig::default(),
     )
     .unwrap();
-    // This currently exposes the real publisher/broker protocol incompatibility. It is a
-    // required pass assertion, never ignored, expected-panic or changed to a fake partner.
+    // Require real publisher/broker compatibility; never ignore this assertion, expect a
+    // panic or substitute a fake partner.
     publisher
         .transport_mut()
         .connect()
@@ -172,10 +172,9 @@ async fn owner_flow_source_wal_publisher_own_broker_and_retained_subscriber() {
         loop {
             if let rumqttc::v5::Event::Incoming(rumqttc::v5::Incoming::Publish(message)) =
                 events.poll().await.unwrap()
+                && message.topic.as_ref() == topic.as_bytes()
             {
-                if message.topic.as_ref() == topic.as_bytes() {
-                    break message;
-                }
+                break message;
             }
         }
     })

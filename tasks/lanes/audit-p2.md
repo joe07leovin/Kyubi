@@ -583,3 +583,14 @@ Limits: disposable broker bounds/deadline are testdata/owner-live-flow.toml. Exi
 Preview: current affected policy selects132crates for the ownership/lockfile edits, not a narrow two-crate gate. No such full gate started locally. Native scope and known broker red are explicit in coord handoff.
 Tutorial: docs/tutorials/owner-flow-checks.md. Rows closed:none; row13 remains reviewer-owned. Coupling checkpoint5b87eeac preserved on its branch.
 FOUND: the main selector broadens ownership/lockfile edits to every crate; no selector refactor added to this tests-only assignment.
+
+
+## Result — exact owner-flow mini repairs (2026-11-29)
+Status: repaired candidate; fresh mini proof pending, not BUILT and no row closed.
+Previous exact revision: f6c9a414, final mini exit1. Dependency-version ratchet PASS; Clippy failed on nested if; native suite stopped on the new drawing test's missing BTreeSet import.
+Flow outcomes: drawing/FUXA and retained live delivery have no passing receipt; site/source/sign stopped before the walk because the runner could not find Mosquitto. These are failures, not skipped passes or confirmed broker incompatibility.
+Repairs: explicit test-module BTreeSet import; equivalent let-chain retaining the exact topic/value/retained assertions; runner-control program and cleanup assertions compare canonical paths. Its lexical alias fixture exercises resolution on every OS, including macOS /var aliases.
+Local proof: two changed runner controls PASS0.012s (mocked subprocess controls only, no real site-flow claim); both changed Rust roots fmt --check and git diff --check PASS. Prior unchanged Python suites not repeated.
+Integration: main a931cb41 merged at d5d872d2, conflict-free; all12 incoming paths retained from main, no broker implementation edited by audit.
+Runner prerequisite filed on coord: real Mosquitto executable/password/publish tools via PATH or existing KYUBI_E2E_* variables; existing real TLS harness/OpenSSL retained. No fake broker, skip, wider timeout, ignored test or weakened assertion.
+Handoff: same branch/queue slot, one repaired revision for normal mini qualification. No laptop compile/test/Clippy or new target. Tutorial unchanged: owner-flow-checks.md; exact native and three real-flow outcomes still owed.
