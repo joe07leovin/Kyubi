@@ -6,6 +6,9 @@
 # last, only when the disk cannot hold it otherwise. Every removal is logged with its size.
 # Always left free for the rest of the system.
 reserve_gb = 2
+# Free disk a build never takes, for whatever else runs on the machine. A machine that also runs
+# a plant keeps more by setting KYUBI_BUILD_FLOOR_GB (a full disk crashed a plant: hole 59).
+floor_gb = 0
 # Extra room a build needs when its profile is already built (a warm, incremental-free rebuild).
 warm_build_gb = 3
 # Room a build needs when its profile is not built yet (a cold build of the workspace).

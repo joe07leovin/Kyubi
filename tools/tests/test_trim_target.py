@@ -212,6 +212,36 @@ class ProcessAndPolicy(unittest.TestCase):
                 self.assertIn("external targets preserved", error.getvalue())
             self.assertFalse((Path(folder) / "debug").exists())
 
+    def test_external_cargo_target_with_its_marker_is_trimmed_and_others_refused(self):
+        # A CARGO_TARGET_DIR elsewhere is a Cargo target when Cargo's own marker is there.
+        external = Path(self.temp.name) / "elsewhere-target"
+        (external / "debug/deps").mkdir(parents=True)
+        (external / "CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n")
+        self.assertEqual(CLI["cargo_target"](external), external.resolve())
+        stranger = Path(self.temp.name) / "not-a-target"
+        stranger.mkdir()
+        with self.assertRaisesRegex(ValueError, "external targets preserved"):
+            CLI["cargo_target"](stranger)
+        with redirect_stderr(io.StringIO()) as error:
+            status = CLI["main"](["--dry-run", "--target", str(stranger), "--target", str(external)])
+        # One refused target fails the run without stopping the others.
+        self.assertEqual(status, 2)
+        self.assertIn(str(stranger), error.getvalue())
+
+    def test_a_held_lock_on_this_target_refuses_and_another_targets_build_does_not(self):
+        lock = self.target / "debug/.cargo-lock"
+        lock.touch()
+        other = Path(self.temp.name) / "other-target"
+        (other / "debug").mkdir(parents=True)
+        other_lock = other / "debug/.cargo-lock"
+        other_lock.touch()
+        self.assertFalse(CLI["target_busy"](self.target))
+        with STORAGE["lease"](other_lock):
+            # Another target's build is running: this one is still free to trim.
+            self.assertFalse(CLI["target_busy"](self.target))
+        with STORAGE["lease"](lock):
+            self.assertTrue(CLI["target_busy"](self.target))
+
 
 if __name__ == "__main__":
     unittest.main()

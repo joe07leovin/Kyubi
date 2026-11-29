@@ -18,6 +18,7 @@ import json
 import os
 import pathlib
 import runpy
+import shutil
 import subprocess
 import sys
 
@@ -47,14 +48,113 @@ def changed_files(base: str) -> list[str]:
 
 
 def workspace() -> tuple[dict[str, pathlib.Path], dict[str, set[str]]]:
+    dirs, dependents, _ = workspace_packages()
+    return dirs, dependents
+
+
+def workspace_packages() -> tuple[dict[str, pathlib.Path], dict[str, set[str]], dict[str, str]]:
     meta = json.loads(run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"]))
     dirs = {p["name"]: pathlib.Path(p["manifest_path"]).parent.resolve() for p in meta["packages"]}
+    versions = {p["name"]: p["version"] for p in meta["packages"]}
     dependents: dict[str, set[str]] = {name: set() for name in dirs}
     for package in meta["packages"]:
         for dep in package["dependencies"]:
             if dep["name"] in dirs and dep.get("path"):
                 dependents[dep["name"]].add(package["name"])
-    return dirs, dependents
+    return dirs, dependents, versions
+
+
+# The library search variable Cargo sets when it runs a test program, per platform.
+LIBRARY_PATH = {"win32": "PATH", "darwin": "DYLD_FALLBACK_LIBRARY_PATH"}
+
+
+def test_programs(affected: set[str], dirs: dict[str, pathlib.Path],
+                  also: frozenset = frozenset()) -> list[dict] | None:
+    """Build every workspace test program once, with one feature set (hole 59), and return the
+    affected packages' programs. A build per subset of packages resolves different features for
+    the shared crates, and each feature set is another copy of every program in the target.
+    `also` adds single programs, (package, target), outside the affected packages."""
+    owner = {path: name for name, path in dirs.items()}
+    build = subprocess.run(["cargo", "test", "--locked", "--workspace", "--no-run",
+                            "--message-format=json-render-diagnostics"],
+                           cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    programs = []
+    for line in build.stdout.splitlines():
+        if not line.startswith("{"):
+            continue
+        message = json.loads(line)
+        if message.get("reason") != "compiler-artifact" or not message.get("executable"):
+            continue
+        if not message.get("profile", {}).get("test"):
+            continue  # a binary built for tests to start (CARGO_BIN_EXE_*), not a test program
+        package = owner.get(pathlib.Path(message["manifest_path"]).parent.resolve())
+        if package in affected or (package, message["target"]["name"]) in also:
+            programs.append({"package": package, "path": message["executable"],
+                             "target": message["target"]["name"],
+                             "kind": message["target"]["kind"][0]})
+    if build.returncode != 0:
+        return None
+    return sorted(programs, key=lambda p: (p["package"], p["kind"] != "lib", p["target"]))
+
+
+def run_programs(programs: list[dict], dirs: dict[str, pathlib.Path], versions: dict[str, str]) -> bool:
+    """Run each test program as `cargo test` would: from its package folder, with the variables
+    Cargo gives a test at run time, every program even after a failure (--no-fail-fast)."""
+    cargo = shutil.which("cargo") or "cargo"
+    failed = []
+    for program in programs:
+        package = program["package"]
+        env = dict(os.environ, CARGO=cargo, CARGO_PKG_NAME=package,
+                   CARGO_PKG_VERSION=versions.get(package, ""),
+                   CARGO_MANIFEST_DIR=str(dirs[package]),
+                   CARGO_MANIFEST_PATH=str(dirs[package] / "Cargo.toml"),
+                   CARGO_CRATE_NAME=program["target"].replace("-", "_"),
+                   CARGO_PRIMARY_PACKAGE="1")
+        library = LIBRARY_PATH.get(sys.platform, "LD_LIBRARY_PATH")
+        deps = str(pathlib.Path(program["path"]).parent)
+        env[library] = os.pathsep.join(filter(None, [deps, os.environ.get(library, "")]))
+        print(f"     Running {program['path']} ({package})", flush=True)
+        if subprocess.run([program["path"]], cwd=dirs[package], env=env).returncode != 0:
+            failed.append(f"{package} {program['kind']} {program['target']}")
+    for name in failed:
+        print(f"== tests: FAILED in {name}", flush=True)
+    return not failed
+
+
+def tests_step(affected: set[str], dirs: dict[str, pathlib.Path], versions: dict[str, str],
+               also: frozenset = frozenset()) -> bool:
+    title = "tests"
+    print(f"== {title}: one workspace build, {len(affected)} packages' test programs run", flush=True)
+    try:
+        with phase(title):
+            programs = test_programs(affected, dirs, also)
+            if programs is None:
+                print(f"== {title}: FAILED (build)", flush=True)
+                return False
+            ok = run_programs(programs, dirs, versions)
+            # Doc tests: the same workspace feature set, so no second copy of any library.
+            ok = subprocess.run(["cargo", "test", "--locked", "--workspace", "--doc"],
+                                cwd=ROOT).returncode == 0 and ok
+    except (OSError, ValueError, KeyError) as error:
+        print(f"== {title}: REFUSED: {error}", flush=True)
+        return False
+    print(f"== {title}: {'ok' if ok else 'FAILED'}", flush=True)
+    return ok
+
+
+def budget_step() -> bool:
+    """After the run: trim this target to tools/build-budget.toml and enforce max_target_gb."""
+    title = "build budget"
+    target = BUDGET["target_dir"]()
+    trim = subprocess.run([sys.executable, str(ROOT / "tools/trim_target.py"), "--target", str(target)],
+                          cwd=ROOT)
+    broken = BUDGET["check"]("test", None, target)
+    for line in broken:
+        print(f"BUILD BUDGET EXCEEDED: {line}", flush=True)
+    ok = not broken
+    print(f"== {title}: {'ok' if ok else 'FAILED'}"
+          + ("" if trim.returncode == 0 else " (trim refused; see above)"), flush=True)
+    return ok
 
 
 def selection(files: list[str], dirs: dict[str, pathlib.Path]):
@@ -104,7 +204,7 @@ def main() -> int:
         print("AFFECTED RUN REFUSED: unfinished merge in " + ", ".join(unmerged))
         return 2
     files = args.path if args.path else changed_files(args.base)
-    dirs, dependents = workspace()
+    dirs, dependents, versions = workspace_packages()
     try:
         selected, policy = selection(files, dirs)
     except (SelectionError, OSError, ValueError, TypeError, KeyError) as error:
@@ -120,6 +220,11 @@ def main() -> int:
         return 0
     # Low disk: make room for this debug build, keeping the cache (tools/build-budget.toml).
     BUDGET["clean_if_low"](profile="debug")
+    # A build never starts below the machine's floor: something else (a plant) shares the disk.
+    short = BUDGET["room_short"](profile="debug")
+    if short:
+        print(f"AFFECTED RUN REFUSED: {short}")
+        return 3
     packages = [arg for crate in affected for arg in ("-p", crate)]
     results = []
     if sys.platform == "win32":
@@ -133,18 +238,25 @@ def main() -> int:
     else:
         results.append(step("fmt", ["cargo", "fmt", "--all", "--check"]))
     if packages:
-        results.append(step("clippy", ["cargo", "clippy", "--locked", "--all-targets", *packages,
+        # The whole workspace, one feature set: unchanged crates are fresh and replay their
+        # cached result, so the work is the affected set without a second copy of each crate.
+        results.append(step("clippy", ["cargo", "clippy", "--locked", "--workspace", "--all-targets",
                                        "--", "-D", "warnings"]))
-    results.append(step("architecture", ["cargo", "test", "--locked", "-p", "kyubi-connectors",
-                                         "--test", "architecture"]))
     if packages:
-        results.append(step("tests", ["cargo", "test", "--locked", "--no-fail-fast", *packages]))
+        # The architecture tests are in kyubi-connectors' test programs, built with the rest.
+        results.append(tests_step(set(affected), dirs, versions,
+                                  frozenset({("kyubi-connectors", "architecture")})))
+    else:
+        results.append(step("architecture", ["cargo", "test", "--locked", "--workspace",
+                                             "--test", "architecture"]))
     for check in sorted(selected.checks):
         command = [sys.executable if arg == "{python}" else arg
                    for arg in policy["checks"][check]["command"]]
         results.append(step(check, command))
     if web:
         results.append(step("web", [sys.executable, "tools/checks.py", "web"]))
+    if packages:
+        results.append(budget_step())
     passed = all(results)
     print(f"AFFECTED RUN {'PASSED' if passed else 'FAILED'}: base {args.base}, "
           f"{len(affected)} crates, head {run(['git', 'rev-parse', '--short', 'HEAD']).strip()}")

@@ -17,6 +17,8 @@ import tomllib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SETTINGS_FILE = pathlib.Path(__file__).with_name("build-budget.toml")
 GB = 1024 ** 3
+# The environment variable a machine sets to keep more of its disk free than floor_gb.
+FLOOR_ENV = "KYUBI_BUILD_FLOOR_GB"
 
 
 NUMBERS = ("reserve_gb", "warm_build_gb", "cold_build_gb", "max_target_gb",
@@ -25,11 +27,21 @@ NUMBERS = ("reserve_gb", "warm_build_gb", "cold_build_gb", "max_target_gb",
 LOOSE = ("doc", "tmp", "package", "cargo-timings", "nextest")
 
 
-def settings(path: pathlib.Path = SETTINGS_FILE) -> dict:
+def settings(path: pathlib.Path = SETTINGS_FILE, env: dict | None = None) -> dict:
     values = tomllib.loads(path.read_text(encoding="utf-8"))
     for key in NUMBERS:
         if not isinstance(values.get(key), (int, float)) or values[key] < 0:
             raise ValueError(f"{path.name}: {key} must be a number >= 0")
+    # A machine that runs something else (a plant) keeps more free: FLOOR_ENV overrides floor_gb.
+    env = os.environ if env is None else env
+    if env.get(FLOOR_ENV):
+        try:
+            values["floor_gb"] = float(env[FLOOR_ENV])
+        except ValueError:
+            raise ValueError(f"{FLOOR_ENV} must be a number of GB") from None
+    floor = values.get("floor_gb", 0)
+    if not isinstance(floor, (int, float)) or isinstance(floor, bool) or floor < 0:
+        raise ValueError(f"{path.name}: floor_gb must be a number >= 0")
     return values
 
 
@@ -134,8 +146,8 @@ def clean_if_low(target: pathlib.Path | None = None, values: dict | None = None,
                  free=None) -> bool:
     """Make room for the next build of `profile`, keeping as much of the cache as fits.
 
-    The room a build needs is reserve_gb plus warm_build_gb when its profile is already built,
-    or cold_build_gb when it is not (tools/build-budget.toml). Only when free disk is below that,
+    The room a build needs is floor_gb and reserve_gb plus warm_build_gb when its profile is
+    already built, or cold_build_gb when it is not (tools/build-budget.toml). Only when free disk is below that,
     stale parts go first (other profiles' incremental caches, other profiles, other targets,
     loose files), then the building profile's incremental cache, and the building profile itself
     last. Nothing is removed while a cargo build holds the target's lock. Returns True if anything
@@ -150,7 +162,8 @@ def clean_if_low(target: pathlib.Path | None = None, values: dict | None = None,
         log(f"build budget: {target} does not look like a cargo target folder; not cleaned")
         return False
     built = (target / profile).is_dir()
-    need = (values["reserve_gb"] + (values["warm_build_gb"] if built else values["cold_build_gb"])) * GB
+    need = (values.get("floor_gb", 0) + values["reserve_gb"]
+            + (values["warm_build_gb"] if built else values["cold_build_gb"])) * GB
     have = free(target)
     if have >= need:
         log(f"build budget: {have / GB:.1f} GB free, the {profile} build needs {need / GB:.1f} GB; "
@@ -181,6 +194,24 @@ def clean_if_low(target: pathlib.Path | None = None, values: dict | None = None,
         log(f"build budget: {have / GB:.1f} GB free for the {profile} build "
             f"(needs {need / GB:.1f} GB, tools/build-budget.toml)")
     return removed
+
+
+def room_short(target: pathlib.Path | None = None, values: dict | None = None,
+               profile: str = "debug", free=None) -> str | None:
+    """Why a build must not start, or None: free disk below floor_gb plus the room the build
+    needs (reserve_gb and warm_build_gb or cold_build_gb). Checked after clean_if_low."""
+    target = target_dir() if target is None else target
+    values = settings() if values is None else values
+    free = free_bytes if free is None else free
+    built = (target / profile).is_dir()
+    need = (values.get("floor_gb", 0) + values["reserve_gb"]
+            + (values["warm_build_gb"] if built else values["cold_build_gb"])) * GB
+    have = free(target)
+    if have >= need:
+        return None
+    return (f"{have / GB:.1f} GB free, a {profile} build here needs {need / GB:.1f} GB "
+            f"(floor_gb {values.get('floor_gb', 0)} kept for the rest of this machine; "
+            f"tools/build-budget.toml, {FLOOR_ENV})")
 
 
 def check(kind: str, minutes: float | None, target: pathlib.Path | None = None,

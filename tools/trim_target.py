@@ -1,4 +1,10 @@
-"""Cap this checkout's idle Cargo cache using tools/build-budget.toml; no Rust build."""
+"""Cap idle Cargo caches using tools/build-budget.toml; no Rust build.
+
+Trims this checkout's target/ (or CARGO_TARGET_DIR), or each --target given, to keep_gb once it
+passes max_target_gb, oldest dependency outputs first. A target whose build is running (its
+profile lock is held) is left alone; other targets' builds do not stop it. Safe to run from a
+timer (launchd, systemd, Task Scheduler): it only removes files and never stops a process.
+"""
 import argparse
 import ctypes
 import json
@@ -104,23 +110,58 @@ def cache_policy(path):
     return int(cap * BUDGET["GB"]), int(keep * BUDGET["GB"]), entries, timeout
 
 
+def cargo_target(target):
+    """A folder this tool may trim: this checkout's target/, or a Cargo target folder elsewhere
+    (CARGO_TARGET_DIR) that carries Cargo's own CACHEDIR.TAG marker."""
+    target = Path(target).resolve()
+    if target == ROOT / "target" or (target / "CACHEDIR.TAG").is_file():
+        return target
+    raise ValueError(f"{target} carries no Cargo CACHEDIR.TAG; external targets preserved")
+
+
+def target_busy(target):
+    """A build is using this target: one of its profile locks is held. Scoped to the folder,
+    so another target's build on the same machine never stops this trim (hole 59)."""
+    return bool(BUDGET["_held_locks"](target))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="plan only; remove no artifacts")
     parser.add_argument("--settings", type=Path, default=BUDGET["SETTINGS_FILE"])
+    parser.add_argument("--target", type=Path, action="append",
+                        help="a Cargo target folder to trim; repeat for more (default: this "
+                             "checkout's target or CARGO_TARGET_DIR)")
+    parser.add_argument("--machine-probe", action="store_true",
+                        help="also refuse while any cargo runs on this machine (the old rule)")
     args = parser.parse_args(argv)
     try:
         cap, keep, entries, timeout = cache_policy(args.settings)
-        target = BUDGET["target_dir"]()
-        if target != ROOT / "target":
-            raise ValueError("Cache trim only supports this checkout's target/; external targets preserved")
-        result = TRIM["trim_cache"](target, cap, keep, entries,
-                                     lambda: cargo_running(timeout), dry_run=args.dry_run)
-        print(json.dumps(result))
-        return 0
-    except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, KeyError) as error:
         print(f"CACHE TRIM REFUSED: {error}", file=sys.stderr)
         return 2
+    status = 0
+    for given in args.target or [BUDGET["target_dir"]()]:
+        try:
+            target = cargo_target(given)
+            probed = []
+
+            def busy(target=target, probed=probed):
+                # The lock probe runs once, before trim_cache takes the profile leases; while
+                # it holds them no build of this target can start, and a second probe would
+                # only see the leases it holds itself.
+                if not probed:
+                    probed.append(True)
+                    if target_busy(target):
+                        return True
+                return bool(args.machine_probe and cargo_running(timeout))
+
+            result = TRIM["trim_cache"](target, cap, keep, entries, busy, dry_run=args.dry_run)
+            print(json.dumps({"target": str(target), **result}))
+        except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as error:
+            print(f"CACHE TRIM REFUSED: {given}: {error}", file=sys.stderr)
+            status = 2
+    return status
 
 
 if __name__ == "__main__":
