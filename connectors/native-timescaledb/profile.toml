@@ -30,6 +30,19 @@ update_permission = "SELECT CASE WHEN has_table_privilege(current_user,{table_na
 prepare_existing = ["SET standard_conforming_strings=on", "SET synchronous_commit=on"]
 catalog_aliases = { varchar = "character varying", int = "integer", decimal = "numeric", timestamp = "timestamp without time zone" }
 catalog_widening = { "character varying" = ["text"], integer = ["bigint"] }
+# A readings table that no longer takes what the layout writes (docs/designs/output-tables.md):
+# widened in place where no value is lost, else readings go to a new version named by its shape,
+# the old table kept as it is, its rows copied across once (repeatable), a view following the
+# table in use.
+readings_catalog_columns = "SELECT COALESCE(json_agg(json_build_object('name',attname,'type',format_type(atttypid,atttypmod),'nullable',NOT attnotnull))::text, '[]') FROM pg_attribute WHERE attrelid=to_regclass({table_name}) AND attnum>0 AND NOT attisdropped"
+readings_widen = { smallint = ["integer", "bigint", "numeric", "double precision"], integer = ["bigint", "numeric", "double precision"], real = ["double precision"], "character varying" = ["text"] }
+readings_alter_column = ["ALTER TABLE {readings} ALTER COLUMN {column} TYPE {type}"]
+readings_copy = "INSERT INTO {to} ({columns}) SELECT {selects} FROM {from} o WHERE NOT EXISTS (SELECT 1 FROM {to} n WHERE {match})"
+readings_cast = "CAST(o.{column} AS {type})"
+readings_match = "n.{column}=o.{column}"
+readings_view = ["DROP VIEW IF EXISTS {view}", "CREATE VIEW {view} AS SELECT * FROM {readings}"]
+# The hypertable's partition column is the profile's own, not the layout's.
+readings_profile_columns = ["partition_time_ms"]
 evidence_columns = { log_id = "identity_log", position = "position", evidence = "text" }
 put_existing = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON CONFLICT (log_id,position) DO NOTHING", "INSERT INTO {readings} ({columns}) VALUES ({values}) ON CONFLICT ({keys}) DO NOTHING"]
 version_query = "SELECT extversion FROM pg_extension WHERE extname='timescaledb'"

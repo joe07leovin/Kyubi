@@ -230,3 +230,10 @@ relation_keys = ["log","version"]
 table = "{table}_current_{entity}_{shape}"
 register = "{table}_point_register"
 kinds = {entity="asset", attribute="kind", view="{table}_kind_{kind}"}
+
+# A readings table that no longer takes what this layout writes gets a new version named by its
+# shape; readers can use the view, which follows the table in use (docs/designs/output-tables.md).
+[versions]
+table = "{name}_{shape}"
+shape_chars = 12
+view = "{readings}_now"

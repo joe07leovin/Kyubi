@@ -20,6 +20,7 @@ pub mod profile;
 /// Reviewed site-owned key mappings.
 pub mod site_mapping;
 pub mod values;
+pub mod versions;
 pub use values::Param;
 
 /// Exact evidence under a stable log/position key. A conflicting value must fail.

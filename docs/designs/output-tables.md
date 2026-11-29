@@ -30,17 +30,49 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
    edge `[native]` table, as the field's `described` type. A layout or edge change that breaks
    this fails the build, not the plant.
 
-## When a table's shape changes (one rule, readings and derived tables alike)
+## When a table's shape changes (hole 46)
 
-- **A column added** (a newly mapped part, a renamed field): the table is widened in place, a
-  nullable column added. Built for both: `readings_add_column` (profile.rs) and the derived
-  tables.
-- **A column's type changed or a column removed:** a new table, named with its shape
-  (`changed_table`, derive.rs), filled from the sealed log from its own bookmark; the old table
-  is left untouched for whatever reads it. Built for the derived context tables. **Not built
-  for the readings table:** today its contract check pauses the output with the break ("contract
-  broken: ..."), nothing is lost (the log holds it), and a person signs a new map. Building the
-  versioned readings table with its own bookmark is the remaining part of this rule.
+Checked each time the output opens or its map changes, against the target's own catalog
+(`readings_catalog_columns`: name, type, nullable). Decided by `crates/kyubi-sql-sink/src/versions.rs`;
+every statement is dialect data, never code.
+
+| On the target's readings table | What happens |
+|---|---|
+| A column the layout marks `added` is missing | Added in place, nullable (`readings_add_column`), as before |
+| A column takes a wider type without losing a value (same type, larger width; or a widening the dialect lists in `readings_widen`) | Widened in place (`readings_alter_column`); no new table |
+| A column the layout no longer writes takes NULL | Kept; new rows get NULL |
+| A column's type changed, a required (NOT NULL) column is no longer written, or a new column cannot be added | **A new version:** `{name}_{shape}` (layout `[versions] table`, the shape digest of what the layout writes, so a site and its cloud copy name it alike) |
+
+A new version:
+- is created by the profile's own statements (so a TimescaleDB version is a hypertable);
+- takes every live reading from the change on;
+- gets the old table's rows copied across inside the database (`readings_copy`, each column
+  `CAST` to its new type, a row already there skipped: repeatable after a crash or restart);
+- leaves the old table exactly as it was, for whatever reads it;
+- moves the stable view (`[versions] view`, `{readings}_now`) to itself, so readers of the view
+  never move; readers of the old table are told, first in "What arrived": where readings now go
+  and why;
+- is refused plainly when its name is longer than the target allows (`identifier_bytes`, e.g.
+  SQL Server 128 bytes): "choose a shorter output table name".
+
+When a value cannot be converted (the copy fails), the copy is rolled back, the history stays in
+the old table, "What arrived" says so with the database's reason, and live readings still go to
+the new version.
+
+Derived context tables follow the same rule through `changed_table` (derive.rs).
+
+**Not built yet (hole 46, second piece):** replaying the history from the sealed log when the
+database cannot convert it (that needs a written-ledger per table version, since a replay of
+positions already in the shared evidence table writes nothing today, `profile.rs` put; and a
+bookmark that pins the log against retention, with what retention already cut reported as a
+named gap). A second change copies from the original table only, not from an earlier version.
+MySQL, MariaDB and SQL Server have no `readings_catalog_columns` yet: a changed table there
+still pauses the output with the reason, as before.
+
+**Other outputs on a type change:** InfluxDB cannot change a field's type within a shard: the
+field is written under a new name (a new edge version); Parquet writes the new schema into new
+files (each file carries its own); Kafka's topic schema gets a new version (hole 47); none of
+them rewrites what was sent.
 
 ## Not covered here (checked, left)
 

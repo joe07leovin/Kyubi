@@ -199,3 +199,10 @@ metadata = {log="log",id="id",version="version",edition="edition",valid_from="va
 types = {log="identity_log",id="identity_log",version="identity_log",edition="short_text",valid_from="clock",valid_to="clock",signature="short_text"}
 keys = ["log","id","version"]
 relation_keys = ["log","version"]
+
+# A readings table that no longer takes what this layout writes gets a new version named by its
+# shape; readers can use the view, which follows the table in use (docs/designs/output-tables.md).
+[versions]
+table = "{name}_{shape}"
+shape_chars = 12
+view = "{readings}_now"

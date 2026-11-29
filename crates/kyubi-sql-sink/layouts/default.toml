@@ -141,3 +141,10 @@ json_scope = ""
 influx_name = "box"
 tag = true
 added = true
+
+# A readings table that no longer takes what this layout writes gets a new version named by its
+# shape; readers can use the view, which follows the table in use (docs/designs/output-tables.md).
+[versions]
+table = "{name}_{shape}"
+shape_chars = 12
+view = "{readings}_now"

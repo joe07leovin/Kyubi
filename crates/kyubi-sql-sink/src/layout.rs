@@ -112,6 +112,11 @@ pub struct Layout {
     pub influx: Influx,
     #[serde(default)]
     pub context: Vec<crate::context_layout::Table>,
+    /// How a readings table Kyubi made is versioned when the table on the target no longer
+    /// takes what this layout writes (docs/designs/output-tables.md). Absent: such a table
+    /// pauses the output with the reason, as before.
+    #[serde(default)]
+    pub versions: Option<crate::versions::Versions>,
     /// Current tables derived from the captured schema (never read from a layout file).
     #[serde(skip)]
     pub current: Vec<crate::current::CurrentTable>,
@@ -370,6 +375,22 @@ impl Layout {
             })
             .collect::<Result<Vec<_>, Error>>()
             .map(|s| s.join(","))
+    }
+    /// Each readings column with its definition, in table order (what a version is compared
+    /// with and named by).
+    pub fn definition_list(
+        &self,
+        types: &BTreeMap<String, String>,
+    ) -> Result<Vec<(String, String)>, Error> {
+        self.column
+            .iter()
+            .map(|c| {
+                let sql = types
+                    .get(self.type_key(c))
+                    .ok_or_else(|| invalid(format!("unsupported SQL type {}", self.type_key(c))))?;
+                Ok((c.name.clone(), sql.clone()))
+            })
+            .collect()
     }
     /// The added columns (name, definition) a readings table made before them gains.
     pub fn added(&self, types: &BTreeMap<String, String>) -> Result<Vec<(String, String)>, Error> {

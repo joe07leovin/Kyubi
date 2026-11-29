@@ -35,7 +35,7 @@ fn detail(table: &str, column: &str, expected: &str, actual: &str) -> Error {
         "Table {table}, column {column}: expected {expected}; {actual}"
     ))
 }
-fn split_type(value: &str, plan: &SqlPlan) -> Option<(String, Vec<u64>)> {
+pub(crate) fn split_type(value: &str, plan: &SqlPlan) -> Option<(String, Vec<u64>)> {
     let value = value.trim().to_lowercase();
     let value = value.strip_suffix(" not null").unwrap_or(&value).trim();
     let (base, dimensions) = if let Some((base, rest)) = value.split_once('(') {
