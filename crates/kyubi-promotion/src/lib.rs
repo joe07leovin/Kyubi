@@ -1,4 +1,4 @@
-//! Definitions exchanged through Git (tasks/lanes/promotion.md). The sealed log is the only write
+//! Definitions exchanged through Git (tasks/done/promotion.md). The sealed log is the only write
 //! side; a definition file is what a site exports for review and what another environment reads
 //! as a proposal, never applied until a person there approves it into that site's log.
 //!

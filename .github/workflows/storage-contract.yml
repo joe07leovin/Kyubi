@@ -3,7 +3,7 @@ on:
   push:
     branches: [main-work/store-changes]
     # Updating this lane's Result after recording platform proof does not change code.
-    paths-ignore: [tasks/lanes/store-changes.md]
+    paths-ignore: [tasks/done/store-changes.md]
 permissions:
   contents: read
 jobs:
