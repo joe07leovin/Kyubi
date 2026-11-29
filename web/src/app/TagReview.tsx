@@ -322,6 +322,7 @@ function KindsFound({ column }: { readonly column: PatternColumn | null }) {
 
 /** One position of the names: what it is (a level or ignored), each value with its meaning. */
 function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
+  const wordOf = useConceptLabels();
   readonly at: number;
   readonly column: PatternColumn;
   readonly view: TagPatternView;
@@ -357,7 +358,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
             <Truncate text={v.value} mono />
             <input className="input" aria-label={t.meaningOf(v.value)} value={meanings[v.value] ?? v.meaning} onChange={(e) => { onMeaning(v.value, e.target.value); }} />
             <span className="figure">{units ? (v.unit ?? '') : en.count(v.count)}</span>
-            {v.measure === null ? null : <span className="position-measure" title={v.measure.reason}><Truncate text={t.measureOf(label(v.measure.measure), v.measure.unit)} /></span>}
+            {v.measure === null ? null : <span className="position-measure" title={v.measure.reason}><Truncate text={t.measureOf(wordOf(v.measure.measure), v.measure.unit)} /></span>}
           </div>
         ))}
       </div>
