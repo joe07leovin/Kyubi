@@ -15,6 +15,9 @@ pub struct PinnedFile {
     pub sha256: String,
     /// Bounds the read; a file larger than this is refused.
     pub limit: NonZeroUsize,
+    /// The name it was reviewed by when that is not `path` (a link such as `/usr/bin/java`):
+    /// a start that names the program so starts `path`, never what the name points to now.
+    pub named: Option<PathBuf>,
 }
 
 impl PinnedFile {
@@ -39,7 +42,10 @@ impl PinnedFile {
         {
             use std::os::unix::fs::OpenOptionsExt;
             let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
-            options.custom_flags(i32::try_from(flags.bits()).unwrap_or(0));
+            options.custom_flags(
+                i32::try_from(flags.bits())
+                    .map_err(|_| io::Error::other("open flags do not fit the platform's type"))?,
+            );
         }
         #[cfg(windows)]
         {
@@ -75,8 +81,10 @@ impl PinnedFile {
         sha256: String,
         limit: NonZeroUsize,
     ) -> io::Result<Self> {
+        let real = path.canonicalize()?;
         Ok(Self {
-            path: path.canonicalize()?,
+            named: (real.as_path() != path).then(|| path.to_owned()),
+            path: real,
             sha256,
             limit,
         })
@@ -92,6 +100,7 @@ impl PinnedFile {
             path,
             sha256,
             limit,
+            named: None,
         })
     }
 }
@@ -126,6 +135,7 @@ mod tests {
             path,
             sha256: crate::hex::encode(&sha2::Sha256::digest(bytes)),
             limit: NonZeroUsize::new(bytes.len().max(1)).unwrap(),
+            named: None,
         }
     }
 
@@ -177,8 +187,9 @@ mod tests {
         let made = std::os::windows::fs::symlink_file(&real, &link);
         #[cfg(windows)]
         if made.is_err() {
-            // This Windows account may not make links (no developer mode): then a runtime
-            // cannot be one here either; the pin of the real file is checked below.
+            // This Windows account may not make links (no developer mode): the link half of
+            // this test is skipped and says so; the pin of the real file is still checked.
+            eprintln!("SKIPPED (link part): this Windows account cannot make links");
             std::fs::copy(&real, &link).unwrap();
         }
         let digest = pin(real.clone(), b"reviewed runtime").sha256;
@@ -195,6 +206,7 @@ mod tests {
                 path: link.clone(),
                 sha256: digest,
                 limit: NonZeroUsize::new(64).unwrap(),
+                named: None,
             };
             assert!(
                 unresolved.open().is_err(),

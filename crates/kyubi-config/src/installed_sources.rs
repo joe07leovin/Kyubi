@@ -257,6 +257,7 @@ fn checked_files(
                     .ok()
                     .and_then(|bytes| NonZeroUsize::new(bytes.max(1)))
                     .ok_or("Package file size overflow")?,
+                named: None,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;

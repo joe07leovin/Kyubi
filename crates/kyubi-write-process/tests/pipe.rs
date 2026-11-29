@@ -397,8 +397,13 @@ async fn restart_cases() {
     let data = folder.join("package-data");
     std::fs::write(&data, b"reviewed package data").unwrap();
     let mut checked = spec("driver");
-    checked.checked =
-        vec![kyubi_fs::PinnedFile::reviewed(data.clone(), NonZeroUsize::new(64).unwrap()).unwrap()];
+    // The program (this test binary) and a package file, as a package's pins are.
+    let program = std::env::current_exe().unwrap();
+    let size = usize::try_from(std::fs::metadata(&program).unwrap().len()).unwrap();
+    checked.checked = vec![
+        kyubi_fs::PinnedFile::reviewed(program, NonZeroUsize::new(size).unwrap()).unwrap(),
+        kyubi_fs::PinnedFile::reviewed(data.clone(), NonZeroUsize::new(64).unwrap()).unwrap(),
+    ];
     let (mut driver, _) =
         PackageDriver::open(checked.clone(), declaration(Some(ADAPTER)), open("sim"))
             .await

@@ -284,19 +284,27 @@ impl ManagedChild {
 /// one place every start of a package checks its bytes ([`ManagedChild`], and hosts that start
 /// a package by other means).
 ///
-/// What this protects, exactly: the bytes of every pinned file are those reviewed at the
-/// moment of the start, however long after resolution it comes (a restart included). The
-/// program image itself is the checked one: on Windows nobody can write, rename or delete a
-/// held file, so the process starts from the checked bytes; on Linux a native executable is
-/// started from the checked open file (`/proc/self/fd`), so a file renamed over its path after
-/// the check never runs. Files the program opens after it started (a runtime's jar or script,
-/// a library it loads, its data) were checked right before the start and are then no longer
-/// held: a swap in that window is not covered, nor on Linux and macOS a write into the same
-/// file by someone allowed to write the package's files (only a rename is). macOS starts by
-/// path after the check. Each start reads every pinned file once (time grows with the
-/// package's size; see the test that measures it).
+/// What this protects, exactly. Every pinned file holds the reviewed bytes at the moment of
+/// the start, however long after resolution it comes (a restart included). The program that
+/// starts is the reviewed file, never what its name points to now: a runtime reviewed through a
+/// link (`/usr/bin/java`) or a linked folder is pinned by the real file, and that real path is
+/// started (the link name is kept only as the program's own name, on Unix), so re-pointing the
+/// link after review starts nothing new. A start whose program is none of the pinned files is
+/// refused. On Windows nobody can write, rename or delete a held file, so the image is the
+/// checked bytes. On Linux a native executable starts from the checked open file
+/// (`/proc/self/fd`), so a file renamed over its path after the check never runs; when `/proc`
+/// is missing that start is refused (this path has no test: the test machines have `/proc`).
+///
+/// Not covered: files the program opens after it started (a runtime's jar or script, a library
+/// it loads, its data) were checked right before the start and are then no longer held; on
+/// Linux a script starts by its real path after the check (its interpreter reopens it by name);
+/// on Linux and macOS a write into the same file by someone allowed to write the package's
+/// files (only a rename over it is caught); on macOS every program starts by its real path
+/// after the check, so a rename in that instant is not caught; a folder on the real path
+/// renamed after the check, except on Windows while held. Each start reads every pinned file
+/// once (time grows with the package's size; the test that measures it prints it).
 pub struct Checked {
-    held: Vec<(PathBuf, std::fs::File)>,
+    held: Vec<(kyubi_fs::PinnedFile, std::fs::File)>,
 }
 
 impl Checked {
@@ -307,30 +315,43 @@ impl Checked {
     pub fn hold(pins: &[kyubi_fs::PinnedFile]) -> io::Result<Self> {
         let held = pins
             .iter()
-            .map(|pin| pin.open().map(|file| (pin.path.clone(), file)))
+            .map(|pin| pin.open().map(|file| (pin.clone(), file)))
             .collect::<io::Result<Vec<_>>>()
             .map_err(|error| io::Error::new(error.kind(), "a program file changed since review"))?;
         Ok(Self { held })
     }
 
-    /// The held file that is `executable` (by its own spelling, or the file it names).
-    fn image(&self, executable: &std::path::Path) -> Option<&std::fs::File> {
-        let real = executable.canonicalize().ok();
+    /// The held file that `executable` names: by its reviewed path or the name it was
+    /// reviewed by. Never by where that name points now.
+    fn image(
+        &self,
+        executable: &std::path::Path,
+    ) -> Option<&(kyubi_fs::PinnedFile, std::fs::File)> {
         self.held
             .iter()
-            .find(|(path, _)| path == executable || real.as_deref() == Some(path.as_path()))
-            .map(|(_, file)| file)
+            .find(|(pin, _)| pin.path == executable || pin.named.as_deref() == Some(executable))
     }
 
-    /// What to hand the operating system to start `executable`: on Linux a native image held
-    /// here starts from its descriptor; anything else starts by its path after the check.
+    /// What to hand the operating system to start `executable`: the reviewed file itself (on
+    /// Linux a native image from its open descriptor, elsewhere its real path). With nothing
+    /// pinned, `executable` as given (a program that is not a package).
     ///
     /// # Errors
-    /// On Linux, a held native image cannot be started from its descriptor (no `/proc`): the
-    /// start is refused rather than made by path unchecked.
+    /// Files are pinned and `executable` is none of them, or on Linux a held native image
+    /// cannot be started from its descriptor (no `/proc`): the start is refused rather than
+    /// made unchecked.
     pub fn program(&self, executable: &std::path::Path) -> io::Result<PathBuf> {
+        if self.held.is_empty() {
+            return Ok(executable.to_owned());
+        }
+        let Some((pin, file)) = self.image(executable) else {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the program to start is none of the reviewed files",
+            ));
+        };
         #[cfg(target_os = "linux")]
-        if let Some(file) = self.image(executable) {
+        {
             use std::os::{fd::AsRawFd, unix::fs::FileExt};
             let mut magic = [0_u8; 4];
             // A script's interpreter reopens its file by name after the descriptor is closed
@@ -347,12 +368,12 @@ impl Checked {
             }
         }
         #[cfg(not(target_os = "linux"))]
-        let _ = self.image(executable);
-        Ok(executable.to_owned())
+        let _ = file;
+        Ok(pin.path.clone())
     }
 
-    /// A command that starts `executable` from what was checked, keeping the reviewed
-    /// spelling as the program's own name (some runtimes find their files from it).
+    /// A command that starts `executable` from what was checked, keeping the name it was
+    /// started by as the program's own name on Unix (some runtimes find their files from it).
     ///
     /// # Errors
     /// As [`Self::program`].
@@ -526,34 +547,97 @@ mod launch_tests {
                     || *renamed.lock().unwrap() = Some(std::fs::rename(&swapped, &program).is_ok()),
                 );
                 let renamed = renamed.lock().unwrap().unwrap();
-                #[cfg(windows)]
-                assert!(!renamed, "a held file cannot be replaced on Windows");
-                #[cfg(target_os = "linux")]
-                assert!(renamed);
-                if cfg!(any(windows, target_os = "linux")) {
-                    let output = started
-                        .unwrap()
-                        .child
-                        .take()
-                        .unwrap()
-                        .wait_with_output()
-                        .await
-                        .unwrap();
-                    let said = String::from_utf8(output.stdout).unwrap();
+                // Windows refuses the swap while the start holds the file; Unix allows it.
+                assert_eq!(renamed, cfg!(unix));
+                let output = started
+                    .unwrap()
+                    .child
+                    .take()
+                    .unwrap()
+                    .wait_with_output()
+                    .await
+                    .unwrap();
+                let said = String::from_utf8(output.stdout).unwrap();
+                if cfg!(target_os = "macos") {
+                    // macOS starts by path after the check: the swap in that instant runs.
+                    // Said plainly in the docs; this test keeps the claim honest.
+                    assert!(said.contains("SWAPPED"), "{said}");
+                } else {
                     assert!(
                         said.contains(&format!("ARGV0={}", program.display())),
                         "{said}"
                     );
                     assert!(!said.contains("SWAPPED"));
                 }
-                let _ = renamed;
             });
     }
 
-    /// What a start pays to check a package: every pinned byte is read once per start. The
-    /// size is the test's, the time is printed (it grows with the package, not with runs).
+    /// A runtime reviewed through a link, the link re-pointed after review: the start runs the
+    /// reviewed file (by its real path, or on Linux its open file), never the new target.
     #[test]
-    fn the_check_reads_each_pinned_byte_once_per_start() {
+    fn a_link_re_pointed_after_review_starts_the_reviewed_file() {
+        let (dir, real, _, _) = reviewed_copy();
+        let link = dir
+            .path()
+            .join(format!("runtime-link{}", std::env::consts::EXE_SUFFIX));
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        #[cfg(windows)]
+        if std::os::windows::fs::symlink_file(&real, &link).is_err() {
+            eprintln!("SKIPPED: this Windows account cannot make links");
+            return;
+        }
+        let bytes = std::fs::read(&real).unwrap().len();
+        let reviewed =
+            kyubi_fs::PinnedFile::reviewed(real.clone(), NonZeroUsize::new(bytes).unwrap())
+                .unwrap();
+        let pin = kyubi_fs::PinnedFile::resolved(&link, reviewed.sha256, reviewed.limit).unwrap();
+        assert_eq!(pin.named.as_deref(), Some(link.as_path()));
+        let spec = probe(&link, vec![pin]);
+        // Re-point the link at another program.
+        let other = dir.path().join("other");
+        std::fs::write(&other, b"#!/bin/sh\necho SWAPPED\n").unwrap();
+        std::fs::remove_file(&link).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o700)).unwrap();
+            std::os::unix::fs::symlink(&other, &link).unwrap();
+        }
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(&other, &link).unwrap();
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let admission = Admission::new(1.try_into().unwrap()).unwrap();
+                let said = start(&spec, &admission).await.unwrap();
+                assert!(said.contains("ARGV0="), "the reviewed program ran: {said}");
+                assert!(!said.contains("SWAPPED"));
+            });
+    }
+
+    #[test]
+    fn a_start_whose_program_is_none_of_the_reviewed_files_is_refused() {
+        let (_dir, program, _, pin) = reviewed_copy();
+        let mut spec = probe(&program, vec![pin]);
+        spec.executable = std::env::current_exe().unwrap();
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let admission = Admission::new(1.try_into().unwrap()).unwrap();
+                let refused = start(&spec, &admission).await.unwrap_err();
+                assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+            });
+    }
+    /// What a start pays to check a package: the check covers every pinned byte (a change in
+    /// the last one is refused, a larger file is refused). The time is printed: it grows with
+    /// the package's size, not with the number of starts before.
+    #[test]
+    fn the_check_covers_every_pinned_byte_at_each_start() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("large-package-file");
         let bytes = 32 * 1024 * 1024;
@@ -572,6 +656,10 @@ mod launch_tests {
             Checked::hold(&[grown]).is_err(),
             "a larger file than reviewed is refused"
         );
+        let mut last = vec![7_u8; bytes];
+        last[bytes - 1] = 8;
+        std::fs::write(&path, last).unwrap();
+        assert!(Checked::hold(&[pin]).is_err(), "the last byte is covered");
     }
 }
 
