@@ -1,1 +1,21 @@
-# placeholder: written by KYUBI_WRITE_RELEASED=1
+# The canonical fingerprint of every released edge schema version (current and retired):
+# a released version never changes (crates/kyubi-output-mapping/tests/released.rs).
+"company-tags@1" = "bf4829ed208c6d4ce4a661fceba19ac522d586bf0eb77d4d2e1ccbba88f97b62"
+"iec-81346@1" = "0e42fdcdf36204c5148b26b8f707f9a79ab870c901afc253165fa8f703c63692"
+"influx-series@1" = "e4ec1daf2d08127a6675252f1d3bf7c93de35d742fb4e10a413754d52b2cf4b7"
+"influx-series@2" = "d0c755c9ad1cb51f01b198c053f5d5105ec519fa0b1e5728921f31f90d92c90e"
+"kafka-json@1" = "2f2058bafcca4ed959a6ada9b641ccf46c6ff37df91bb98c2c6fdb55b421b160"
+"kafka-json@2" = "07f39eac352b9e30bbfd8af69002a51339c1750325944c1b2051e163e542e652"
+"opcua-tree@1" = "9eca391cf91074a8f8db717e2b6d85469c7d93e3887edb2eb4345ed7ec0f22fb"
+"openmaint-cmdbuild@1" = "cbd194afc090b2f0b3486eb3d6758ea51fd5bfbce5f73c58ce1b0f2951069b55"
+"parquet-readings@1" = "aeb88bca3a9ca553876b510f6c9b57751d80d919cd0dc331b997672a27f97dd7"
+"parquet-readings@2" = "20e6c8d13c31b9f5e986c6f96bb9a8ef0b7110a75ac47d891a25070c5b99aa6b"
+"postgres-context@1" = "23415e9667a02745113e3b2961683ca24b9f3b8dd6049ccad403b5d88ba2eda9"
+"sparkplug-paths@3" = "a9321cd09c1c3c665463707cd8ec887174b73ffc354b6bd13962e893fe0cd618"
+"sparkplug-paths@4" = "978c49cf98bbbd2c9883c468eeea0c4c6c8a6bbcc2a84ac5410acb93f7020a8d"
+"sql-context@1" = "dbc9c1c0f484713da0d10c894b887ff3840bc044dee95745838b28cd52c32cb4"
+"sql-context@2" = "33fdf79697468b104133e4a3f508d92e809c3b22a6ecef8d812aab18df4a1b22"
+"uns-isa95@1" = "b772103212a1a50e5de1e8e20dede662db821cbb8919b8a64115a278307f4dba"
+"uns-isa95@2" = "ff5e6af3ea617dca685e623e93d75a271f2b80eee9abf234f9a61efb76f11500"
+"webhook-json@1" = "454094e989c00787bc8101e1306812bbe5f4737e7a8a117cdb2da0dbbc2c563c"
+"webhook-json@2" = "db04025a4a5cac726de2a64b81b9c4ecaa0b88982e7ea85a97f6b880335c98ba"
