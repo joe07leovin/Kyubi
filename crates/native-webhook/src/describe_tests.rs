@@ -366,6 +366,18 @@ async fn without_a_receiver_schema_only_what_the_body_holds_is_answered() {
         field: field.into(),
         layout_column: false,
     };
+    kyubi_sink_process::conformance::describe_claims_only_what_is_written(
+        &manifest(
+            "native-webhook".into(),
+            "0000000000000000000000000000000000000000000000000000000000000000".into(),
+            1,
+        )
+        .unwrap(),
+        &mut native,
+        line("value", "readable.value"),
+        vec!["readable".into()],
+    )
+    .await;
     native.lines(vec![
         line("value", "readable.value"),
         line("signal", "readable.tag"),
@@ -384,16 +396,4 @@ async fn without_a_receiver_schema_only_what_the_body_holds_is_answered() {
     assert!(body["readable"].get("value").is_some(), "{body}");
     assert!(body["readable"].get("tag").is_some(), "{body}");
     assert!(body["readable"].get("unit").is_none(), "{body}");
-    kyubi_sink_process::conformance::describe_claims_only_what_is_written(
-        &manifest(
-            "native-webhook".into(),
-            "0000000000000000000000000000000000000000000000000000000000000000".into(),
-            1,
-        )
-        .unwrap(),
-        &mut native,
-        line("value", "readable.value"),
-        vec!["readable".into()],
-    )
-    .await;
 }
