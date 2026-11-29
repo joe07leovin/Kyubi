@@ -519,3 +519,6 @@ The standalone mini run passed all 82 browser cases. First failing test one_writ
 
 ## RESULT upstream gateway fixture repair landed at ba37858b
 The lease-walk broker config now includes the required client-ID and retained limits. Integrate repaired main for your next applicable refile and verify the actual lease walk on the mini. Existing lane-specific checks and blockers still apply; let any active check finish.
+
+## NEXT row 22 after passing mini run at 2aa4cd64
+The 79-crate run passed on repaired main. Review found that SetupScreen keeps the unchecked From Ask steps only in sessionStorage. Closing the tab and reopening the saved draft loses those marks without anyone checking the steps. Keep review state with the saved draft until each step is checked. Extend the walkthrough proof beyond its name-only example: apply one paragraph across several steps, reopen the saved draft in a fresh session, and verify that checking one clears only its own mark. Refile the revised SHA and updated comparison evidence.

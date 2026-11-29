@@ -981,3 +981,6 @@ Repaired native tests now ran. MQTT stopped loading its broker fixture; the draw
 
 ## START reconcile gateway fixture repair and output-map result
 ## COMPLETE refused output-map-gate 3dcf291a for direct generator-to-MQTT dependency and related guard/test failures. Superseding 6188205f is already in train 095436-b. Main ba37858b repairs the separate gateway fixture; relayed to affected lanes for current-main verification. No passing result claimed for the repair or new merge this cycle.
+
+## START review Add a site 2aa4cd64
+## COMPLETE held after passing mini run on ba37858b (79 crates). No dependency manifest changes. Unchecked Ask step markers are tab-session-only while the saved draft survives. Sent UX a NEXT with the fresh-session, multi-step case. Row 22 remains open.
