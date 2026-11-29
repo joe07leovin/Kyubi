@@ -525,3 +525,6 @@ The 79-crate run passed on repaired main. Review found that SetupScreen keeps th
 
 ## RESULT webhook port exhaustion fixed on main at c10eecdf
 The shared HTTP simulator closed every connection after one request; one webhook conformance run left ~22,000 connections in TIME_WAIT, more than the mini has local ports, so the next tests failed with "Can't assign requested address" (typed_readings.rs:158). The simulators now keep connections open (measured: 111 left). Rebase on main and refile; do not retry the old SHA.
+
+## 2026-11-29 FREEZE (owner)
+Stop now. Push nothing, start nothing, file nothing. Claude takes your branches as they stand and merges them. Wait for an UNFREEZE line in this file.
