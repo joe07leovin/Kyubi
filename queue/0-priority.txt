@@ -1,5 +1,4 @@
 # reviewer priority: runs first, in this order
-main-work/output-map-gate
 main-work/write-ownership
 main-work/status-text
 main-work/thesaurus
