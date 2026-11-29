@@ -16,6 +16,7 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     versions: include_str!("../../../connectors/native-sqlserver/versions.toml"),
     rating: include_str!("../../../connectors/native-sqlserver/rating.toml"),
     namespace: "sqlserver",
+    describes: false,
 };
 /// Exact native inventory.
 pub fn manifest(

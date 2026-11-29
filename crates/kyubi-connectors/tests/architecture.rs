@@ -3459,7 +3459,8 @@ fn every_output_with_a_contract_describes_its_target() {
             let own = source.contains("enable_describe(");
             // The shared SQL runner declares describe when the package's SQL data asks the
             // database for its catalog.
-            let sql_catalog = source.contains("kyubi_sql_sink::profile::run_cli")
+            let sql_catalog = (source.contains("kyubi_sql_sink::profile::run_cli")
+                || source.contains("kyubi_sql_sink::profile::declare("))
                 && source
                     .match_indices("connectors/")
                     .filter_map(|(at, _)| {

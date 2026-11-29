@@ -1247,6 +1247,7 @@ impl Profile {
             delivery: &self.delivery,
             rating: &self.rating,
             namespace: &self.definition.namespace,
+            describes: false,
         }
     }
     /// Emit a native manifest inventorying both executable and exact profile bytes.
@@ -1332,8 +1333,8 @@ pub fn arguments(args: &[String]) -> Result<(Option<PathBuf>, &[String]), String
     }
 }
 /// What every SQL output on the shared runner declares beside its documents' manifest, whichever
-/// way its binary starts: a package that reads its own catalog describes its target (its
-/// contract is checked before each batch); each writes from its contract's lines and shows what
+/// way its binary starts: a package that reads its own catalog, or whose own backend describes
+/// (`Documents::describes`), describes its target (its contract is checked before each batch); each writes from its contract's lines and shows what
 /// it would send; one whose plan reads its table back (or that has no plan) shows what arrived.
 ///
 /// # Errors
@@ -1345,9 +1346,10 @@ pub fn declare(
     context: bool,
 ) -> Result<(), String> {
     if !profiled
-        && docs
-            .sql_plan()?
-            .is_some_and(|plan| plan.catalog_columns.is_some())
+        && match docs.sql_plan()? {
+            Some(plan) => plan.catalog_columns.is_some(),
+            None => docs.describes,
+        }
     {
         kyubi_sink_process::package::enable_describe(m)?;
     }
@@ -1593,6 +1595,7 @@ default="evidence"
             versions: include_str!("../../../connectors/native-postgres/versions.toml"),
             rating: include_str!("../../../connectors/native-postgres/rating.toml"),
             namespace: "sql",
+            describes: false,
         };
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("profile.toml");

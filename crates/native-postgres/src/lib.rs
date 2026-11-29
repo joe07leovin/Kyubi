@@ -13,6 +13,7 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     versions: include_str!("../../../connectors/native-postgres/versions.toml"),
     rating: include_str!("../../../connectors/native-postgres/rating.toml"),
     namespace: "postgres",
+    describes: false,
 };
 /// Exact immutable package inventory.
 pub fn manifest(

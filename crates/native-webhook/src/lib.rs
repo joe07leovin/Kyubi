@@ -16,6 +16,7 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     versions: include_str!("../../../connectors/native-webhook/versions.toml"),
     rating: include_str!("../../../connectors/native-webhook/rating.toml"),
     namespace: "webhook",
+    describes: true,
 };
 /// Exact native inventory.
 pub fn manifest(

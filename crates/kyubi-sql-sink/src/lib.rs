@@ -345,6 +345,9 @@ pub struct Documents<'a> {
     pub rating: &'a str,
     /// Package namespace.
     pub namespace: &'a str,
+    /// The package's own backend (without a SQL plan) answers "describe yourself" for its
+    /// contract check; a SQL plan describes by its catalog question instead.
+    pub describes: bool,
 }
 /// Read a concrete package's runtime policy through the standard data port.
 pub fn policy(default: &str) -> Result<toml::Value, String> {
