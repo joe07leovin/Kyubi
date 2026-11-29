@@ -158,7 +158,10 @@ async fn describe_reads_the_receivers_schema_keeps_it_by_etag_and_refuses_one_to
                 } else {
                     let body = serde_json::json!({"components": {"schemas": {"Reading": {
                         "properties": {"readable": {"properties": {
-                            "value": {"type": "number"}, "point": {"type": "string"}
+                            "value": {"type": "number"}, "point": {"type": "string"},
+                            // The receiver takes the shared check's second line too, so only
+                            // what the body holds decides the answer.
+                            "kyubi_never_written": {"type": "number"}
                         }}}
                     }}}})
                     .to_string();
@@ -325,4 +328,72 @@ async fn an_unannounced_oversize_schema_and_a_not_modified_without_a_kept_one_ar
     mode.store(1, Ordering::SeqCst);
     let said = native.describe(Vec::new()).await.unwrap_err();
     assert!(said.to_string().contains("304"), "{said}");
+}
+
+/// With no receiver schema named, each mapped field the body really holds is answered as this
+/// output's own (unchecked): a part the readings layout does not write (unit) is not answered,
+/// and of two lines for one part only the last, where the reshaped body holds it, is answered.
+#[tokio::test]
+async fn without_a_receiver_schema_only_what_the_body_holds_is_answered() {
+    use kyubi_adapter_contract::adapter_sink::DescribedSource;
+    let mut settings = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+    settings
+        .values
+        .insert("endpoint".into(), "http://127.0.0.1:9/in".into());
+    settings.values.remove("schema");
+    let mut credentials = CredentialValues::new();
+    credentials.insert(
+        "token".into(),
+        kyubi_credentials::SecretValue::new(
+            "secret-token".into(),
+            std::num::NonZeroUsize::new(64).unwrap(),
+        )
+        .unwrap(),
+    );
+    let mut native = Native::default();
+    native
+        .open(
+            kyubi_core::testing::sample_log(),
+            settings,
+            Vec::new(),
+            credentials,
+        )
+        .await
+        .unwrap();
+    assert!(native.schema.is_none());
+    let line = |part: &str, field: &str| MappedLine {
+        part: part.into(),
+        field: field.into(),
+        layout_column: false,
+    };
+    native.lines(vec![
+        line("value", "readable.value"),
+        line("signal", "readable.tag"),
+        line("unit", "readable.unit"),
+    ]);
+    let got = native.describe(vec!["readable".into()]).await.unwrap();
+    let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["readable.value", "readable.tag"], "{got:?}");
+    assert!(got.iter().all(|f| f.source == DescribedSource::SelfMade));
+    // And the body really holds them there, and no unit.
+    let layout = kyubi_sql_sink::mapped::apply(native.layout.as_ref().unwrap(), &native.lines)
+        .unwrap();
+    let log = kyubi_core::testing::sample_log();
+    let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
+    let body = body(&layout, &log, Some("Site"), &envelope).unwrap();
+    assert!(body["readable"].get("value").is_some(), "{body}");
+    assert!(body["readable"].get("tag").is_some(), "{body}");
+    assert!(body["readable"].get("unit").is_none(), "{body}");
+    kyubi_sink_process::conformance::describe_claims_only_what_is_written(
+        &manifest(
+            "native-webhook".into(),
+            "0000000000000000000000000000000000000000000000000000000000000000".into(),
+            1,
+        )
+        .unwrap(),
+        &mut native,
+        line("value", "readable.value"),
+        vec!["readable".into()],
+    )
+    .await;
 }
