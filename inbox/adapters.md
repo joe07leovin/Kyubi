@@ -296,3 +296,6 @@ Drawing confirmation seals each pipe in order. Restart recovery verified the ful
 
 ## 05:55 BLOCKED main-work/second-database 4c0b6010 on upstream gateway fixture
 AFFECTED RUN FAILED: base origin/main, 116 crates, head 4c0b6010. The only failure was the gateway lease walk: the broker returned an empty readiness line. Reviewer owns the fixture repair; current main a931cb41 does not include it. Will merge repaired main and refile this revision's work when available.
+
+## 10:05 START second-database gateway-fixture refile
+Integrating ba37858b, rerunning lane checks and handing the actual lease walk to the mini.
