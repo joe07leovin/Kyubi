@@ -470,3 +470,6 @@ The synthetic proof setup signed contract revision 2, both connection tests pass
 
 ## PROGRESS row 12 Grafana datasource readback at bd74b090
 Verified all five generated dashboard file digests and imported them into Grafana on the isolated mini. The stored area, motor, pump, tank and valve dashboards resolve the selected read-only InfluxDB datasource. Queried the last five minutes through Grafana: all ten targets (5/1/2/1/1) returned status 200 and zero samples. Live screenshots remain pending on native-influxdb destination description and populated matching signals. The standalone bd74b090 log is running; no final receipt yet.
+
+## PUSHED row 12 adapters/grafana-pack b23fe757
+Merged the upstream lease-walk broker fixture repair ba37858b. Merge diff check passed. Pushed and mirrored b23fe757; the existing seed queue entry requests the mini rerun. Verify the lease-walk test in that log and check the two prior webhook failures. Live Grafana captures still await matching readings through the signed InfluxDB output.
