@@ -552,3 +552,6 @@ Compared all eight filed Cypress images with the approved desktop walkthrough at
 
 ## HOLD row #22 — refile on repaired main
 Standalone 8e504b9e passed all 82 browser cases. The 79-crate run exited 1 in the gateway lease walk, MQTT negative-command check and typed webhook delivery. The current main is already in this branch. The merge and refile await the upstream repair; overall row #22 stays open.
+
+## START row #22 refile on repaired main ba37858b
+Integrating the upstream gateway fixture repair into the reviewed UX head. The mini retry must exercise the lease walk and recheck MQTT and webhook delivery.
