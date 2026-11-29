@@ -383,7 +383,7 @@ async fn one_output_that_cannot_start_is_held_with_why_and_the_others_deliver() 
     .unwrap();
     let (prepared, receipt, metrics) = prepare(
         root,
-        vec![healthy, named("contract"), credential, profile],
+        vec![healthy.clone(), named("contract"), credential, profile],
         &runtime,
     );
     let held: BTreeMap<String, String> = prepared.held().iter().cloned().collect();
@@ -466,7 +466,7 @@ async fn collector_delivery_follows_synced_appends_without_reopening_or_waiting_
     .unwrap();
     let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
     let destination = install(root.path(), "1.0.0");
-    let (prepared, receipt, metrics) = prepare(root.path(), destination, &runtime);
+    let (prepared, receipt, metrics) = prepare(root.path(), vec![destination], &runtime);
     // Reproduce the former binding on the same disk. Without an ACKED update,
     // its view deterministically stays empty, regardless of waiting or timing.
     let detached = crate::log_view::open_with_policy(
