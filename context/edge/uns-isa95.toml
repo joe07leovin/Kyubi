@@ -1,5 +1,5 @@
 id = "uns-isa95"
-version = 1
+version = 2
 title = "ISA-95 UNS over MQTT"
 directions = ["out"]
 style = "topic"
@@ -34,3 +34,7 @@ from = "kind"
 name = "payload"
 title = "Message"
 each = "reading"
+
+# The version this one replaces (kept in retired/): a contract on it is re-signed onto this one.
+[[replaces]]
+base = "uns-isa95@1"

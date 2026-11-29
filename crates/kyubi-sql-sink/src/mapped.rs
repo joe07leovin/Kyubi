@@ -40,15 +40,27 @@ pub(crate) fn column<'a>(
         .map(|c| c.name.as_str())
 }
 
-/// [`column`] with the shipped central fields.
+/// [`column`] with the shipped central fields; a line written to the layout's own column whose
+/// part the layout draws no column for is refused, never skipped.
 ///
 /// # Errors
-/// The central fields do not read.
+/// The central fields do not read, or a layout line has no column.
 pub(crate) fn column_in<'a>(
     layout: &'a Layout,
     line: &'a MappedLine,
 ) -> Result<Option<&'a str>, Error> {
-    Ok(column(layout, &parts()?, line))
+    let found = column(layout, &parts()?, line);
+    if line.layout_column && found.is_none() {
+        return Err(no_layout_column(line));
+    }
+    Ok(found)
+}
+
+fn no_layout_column(line: &MappedLine) -> Error {
+    Error::Detail(format!(
+        "contract line `{} -> {}` is written to the layout's own column, but the layout draws none for {}",
+        line.part, line.field, line.part
+    ))
 }
 
 /// What happens to a column carrying a central part that no line maps.
@@ -84,14 +96,24 @@ pub fn reshape(layout: &Layout, lines: &[MappedLine], unmapped: Unmapped) -> Res
     let mut carried: BTreeMap<Field, &str> = BTreeMap::new();
     for line in lines {
         let Some(fields) = parts.get(&line.part) else {
+            if line.layout_column {
+                return Err(no_layout_column(line));
+            }
+            // Not a central part (a `table:` or `renamed:` line): no column of its own.
             continue;
         };
         if line.layout_column {
-            // Written where the layout draws it: the layout's own column, never renamed.
+            // Written where the layout draws it: the layout's own column, never renamed; a
+            // part the layout draws no column for is refused, never dropped.
+            let mut drawn = false;
             for field in fields {
                 if let Some(c) = layout.column.iter().find(|c| c.field == *field) {
                     carried.insert(*field, c.name.as_str());
+                    drawn = true;
                 }
+            }
+            if !drawn {
+                return Err(no_layout_column(line));
             }
             continue;
         }

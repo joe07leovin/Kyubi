@@ -1,14 +1,23 @@
 //! Each output's signed mapping contract (docs/designs/output-mapping.md), handed to its host
 //! so the target's own description is checked against it before every batch. The host knows
 //! no schema; this module reads the contract, its edge schema and the limits, and nothing else.
+//!
+//! The master copy of every signed contract version, and of the exact edge schema each was
+//! signed on, is the site's definitions log (`OutputContractSigned`, `EdgeSchemaFrozen`), as for
+//! rules. The contracts folder is a cache rebuilt from the log at start and written on signing.
 use anyhow::{Context, Result};
 use kyubi_adapter_contract::adapter_sink::DescribedField;
-use kyubi_output_mapping::{Central, Contract, Description, EdgeSchema, Library, Settings};
+use kyubi_output_mapping::{Central, Cited, Contract, Description, EdgeSchema, Library, Settings};
 use std::{collections::BTreeSet, path::Path, sync::Arc, time::Duration};
 
 /// The folder, in the state folder, that holds each output's signed contract
 /// (`<output>.json`).
 pub const FOLDER: &str = "output-contracts";
+
+/// The folder, beside the contracts, that keeps every edge schema a contract was signed on,
+/// frozen as it was then and named by its fingerprint (`<sha256>.json`): content-addressed, so
+/// a site, another site and the cloud replica read the same schema for the same contract.
+pub const SCHEMAS: &str = "schemas";
 
 /// Where the signed contracts live for a site with the default delivery state folder: the
 /// one the output hosts read (`<state>/kokonoe/output-contracts`).
@@ -85,6 +94,10 @@ pub fn library() -> Result<(Library, Settings)> {
 /// # Errors
 /// The contract does not read or is over the settings' byte limit.
 pub fn signed(state: &Path, output: &str, settings: &Settings) -> Result<Option<Contract>> {
+    signed_at(state, output, settings)
+}
+
+fn signed_at(state: &Path, output: &str, settings: &Settings) -> Result<Option<Contract>> {
     let path = state.join(FOLDER).join(format!("{output}.json"));
     let limit = std::num::NonZeroUsize::new(settings.max_bytes).context("max_bytes is zero")?;
     let text = match kyubi_fs::read_bounded(&path, limit) {
@@ -130,16 +143,194 @@ pub fn newer(
         return Ok(None);
     };
     let (library, settings) = library()?;
-    let id = contract.base.split('@').next().unwrap_or_default();
-    let schema = library
-        .get(id)
-        .cloned()
-        .with_context(|| format!("contract of {output}: no edge schema {id}"))?;
+    let schema = schema_of(state, &library, &settings, &contract.base)
+        .with_context(|| format!("contract of {output} cannot be checked"))?;
     Ok(Some(Arc::new(Check {
         contract,
         schema,
         settings,
     })))
+}
+
+/// The exact edge schema a contract's `base` was signed on: the one frozen beside the
+/// contracts at signing when the base carries a fingerprint, else the library's kept version
+/// (current or retired). `state` holds the contracts folder ([`FOLDER`]).
+///
+/// # Errors
+/// The base does not read; the frozen schema is not the one its name says (changed); or the
+/// version is neither frozen nor kept, or does not read under this version of Kyubi (said with
+/// the version to re-sign on).
+pub fn schema_of(
+    state: &Path,
+    library: &Library,
+    settings: &Settings,
+    base: &str,
+) -> Result<EdgeSchema> {
+    let cited = Cited::parse(base).map_err(anyhow::Error::msg)?;
+    if let Some(fingerprint) = cited.fingerprint {
+        let path = state
+            .join(FOLDER)
+            .join(SCHEMAS)
+            .join(format!("{fingerprint}.json"));
+        let limit = std::num::NonZeroUsize::new(settings.max_bytes).context("max_bytes is zero")?;
+        match kyubi_fs::read_bounded(&path, limit) {
+            Ok(bytes) => {
+                let central = Central::shipped().map_err(anyhow::Error::msg)?;
+                let schema = EdgeSchema::parse_frozen(&bytes, &central, settings)
+                    .map_err(anyhow::Error::msg)
+                    .with_context(|| {
+                        format!("the frozen schema {} does not read", path.display())
+                    })?;
+                anyhow::ensure!(
+                    schema.fingerprint() == fingerprint && schema.cite() == cited.cite(),
+                    "the frozen schema {} is not {base}: it was changed",
+                    path.display()
+                );
+                return Ok(schema);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
+        }
+    }
+    library.resolve(base).cloned().map_err(anyhow::Error::msg)
+}
+
+/// Seal one signed contract version and the exact schema it was signed on in the definitions
+/// log `log` (the master copy), then write both to the cache in `contracts` ([`folder`]).
+///
+/// # Errors
+/// The records are refused, the log cannot be written, or the cache cannot be written (the
+/// log already holds the version; the next start rebuilds the cache from it).
+pub fn seal_signed(
+    log: &crate::definitions_log::Writing,
+    contracts: &Path,
+    contract: &Contract,
+    schema: &EdgeSchema,
+    before: Option<String>,
+    by: &str,
+    at_ms: i64,
+) -> Result<()> {
+    use kyubi_output_mapping::records::{EdgeSchemaFrozen, OutputContractSigned};
+    anyhow::ensure!(
+        schema.is_cited_by(&contract.base),
+        "contract of {} is not signed on {}",
+        contract.output,
+        schema.pin()
+    );
+    // Sealed pinned to the exact schema, whatever version name it was proposed under.
+    let contract = Contract {
+        base: schema.pin(),
+        ..contract.clone()
+    };
+    let records = vec![
+        kyubi_core::Record::of(&EdgeSchemaFrozen::of(schema, by, at_ms))?,
+        kyubi_core::Record::of(&OutputContractSigned::of(&contract, before, by, at_ms))?,
+    ];
+    log.seal(records)?;
+    cache(contracts, &contract, schema)
+}
+
+/// Write one contract and its schema to the cache in `contracts`.
+fn cache(contracts: &Path, contract: &Contract, schema: &EdgeSchema) -> Result<()> {
+    let schemas = contracts.join(SCHEMAS);
+    std::fs::create_dir_all(&schemas)?;
+    let frozen = schemas.join(format!("{}.json", schema.fingerprint()));
+    if !frozen.exists() {
+        kyubi_fs::save(&frozen, &serde_json::to_vec_pretty(schema)?)
+            .with_context(|| format!("the schema {} was not cached", schema.cite()))?;
+    }
+    kyubi_fs::save(
+        &contracts.join(format!("{}.json", contract.output)),
+        &serde_json::to_vec_pretty(contract)?,
+    )
+    .with_context(|| format!("the contract of {} was not cached", contract.output))
+}
+
+/// Every signed contract version in the definitions log, per output and oldest first, and every
+/// schema frozen by a signing, by fingerprint (each checked against its fingerprint).
+#[derive(Debug, Clone, Default)]
+pub struct Signed {
+    /// Each output's signed versions, oldest first.
+    pub contracts: std::collections::BTreeMap<String, Vec<Contract>>,
+    /// Each frozen schema by fingerprint.
+    pub schemas: std::collections::BTreeMap<String, EdgeSchema>,
+}
+
+impl Signed {
+    /// The version of `output` signed as `version`.
+    #[must_use]
+    pub fn version(&self, output: &str, version: u32) -> Option<&Contract> {
+        self.contracts
+            .get(output)?
+            .iter()
+            .rev()
+            .find(|c| c.version == version)
+    }
+}
+
+/// Replay the definitions log of `config`: every signed contract version and frozen schema.
+///
+/// # Errors
+/// The log cannot be read, or a record of these kinds is damaged (refused, never guessed).
+pub fn replay(config: &Path, settings: &Settings) -> Result<Signed> {
+    use kyubi_output_mapping::records::{EdgeSchemaFrozen, OutputContractSigned};
+    let rows =
+        crate::definitions_log::read(config, kyubi_core::Limit::new(settings.log_page_records)?)?;
+    let mut signed = Signed::default();
+    for row in &rows {
+        if let Some(frozen) = row.record().open::<EdgeSchemaFrozen>() {
+            let frozen = frozen.map_err(|e| anyhow::anyhow!("a frozen schema is damaged: {e}"))?;
+            let schema = frozen.schema().map_err(anyhow::Error::msg)?;
+            signed.schemas.insert(frozen.fingerprint, schema);
+        } else if let Some(version) = row.record().open::<OutputContractSigned>() {
+            let version =
+                version.map_err(|e| anyhow::anyhow!("a signed contract is damaged: {e}"))?;
+            let contract = version.contract().map_err(anyhow::Error::msg)?;
+            signed
+                .contracts
+                .entry(contract.output.clone())
+                .or_default()
+                .push(contract);
+        }
+    }
+    Ok(signed)
+}
+
+/// Rebuild the contracts cache in `contracts` from the definitions log of `config`: the latest
+/// signed version of each output and every frozen schema. A contract file the log does not
+/// hold (signed before contracts were sealed) is left as it is.
+///
+/// # Errors
+/// The log cannot be read or the cache cannot be written.
+pub fn rebuild(config: &Path, contracts: &Path) -> Result<()> {
+    let settings = Settings::shipped().map_err(anyhow::Error::msg)?;
+    let signed = replay(config, &settings)?;
+    for versions in signed.contracts.values() {
+        let Some(latest) = versions.last() else {
+            continue;
+        };
+        let Some(schema) = Cited::parse(&latest.base)
+            .ok()
+            .and_then(|c| c.fingerprint)
+            .and_then(|f| signed.schemas.get(f))
+        else {
+            continue;
+        };
+        let state = contracts.parent().unwrap_or(contracts);
+        let cached = signed_at(state, &latest.output, &settings)?;
+        if cached
+            .as_ref()
+            .is_some_and(|c| c.digest() == latest.digest())
+            && contracts
+                .join(SCHEMAS)
+                .join(format!("{}.json", schema.fingerprint()))
+                .exists()
+        {
+            continue;
+        }
+        cache(contracts, latest, schema)?;
+    }
+    Ok(())
 }
 
 /// A contract's lines as its package receives them: each central part to its field, with the
@@ -158,7 +349,11 @@ pub fn mapped_lines(
         .map(|l| MappedLine {
             part: l.part.clone(),
             field: l.field.clone(),
-            layout_column: schema.field(&l.field).is_some_and(|f| f.layout_column),
+            // The layout's own column only for the part the edge field is made for: a person
+            // who maps another part onto it names a column of its own, never the layout's.
+            layout_column: schema
+                .field(&l.field)
+                .is_some_and(|f| f.layout_column && f.from.as_deref() == Some(l.part.as_str())),
         })
         .collect();
     // Table names travel as lines too (the package reads `table:` and `renamed:` parts;

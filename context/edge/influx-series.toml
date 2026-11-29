@@ -1,5 +1,5 @@
 id = "influx-series"
-version = 1
+version = 2
 title = "InfluxDB series (measurement, tags, fields)"
 directions = ["out"]
 style = "series"
@@ -45,3 +45,7 @@ each = "reading"
 name = "stamp"
 title = "Timestamp"
 each = "reading"
+
+# The version this one replaces (kept in retired/): a contract on it is re-signed onto this one.
+[[replaces]]
+base = "influx-series@1"

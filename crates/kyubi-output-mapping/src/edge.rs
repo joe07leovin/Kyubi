@@ -182,6 +182,67 @@ pub struct EdgeSchema {
     /// The target's own objects its fields belong to, in the order the map shows them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub object: Vec<EdgeObject>,
+    /// Earlier versions (of this or another schema) a contract on them is re-signed onto this
+    /// one from: a proposal through review, never applied by itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replaces: Vec<Replaces>,
+}
+
+/// An earlier edge schema version this one replaces, and where each of its fields went.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Replaces {
+    /// The version replaced, `id@version`.
+    pub base: String,
+    /// An old field's name to its name here; a field not listed keeps its name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub field: BTreeMap<String, String>,
+}
+
+/// What a contract's `base` names: an edge schema's id, its version and, for a contract signed
+/// since schemas are pinned, the fingerprint of the exact schema it was signed on
+/// (`id@version#sha256`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cited<'a> {
+    /// The schema's id.
+    pub id: &'a str,
+    /// Its version.
+    pub version: u32,
+    /// The fingerprint of the exact schema signed on ([`EdgeSchema::fingerprint`]).
+    pub fingerprint: Option<&'a str>,
+}
+
+impl<'a> Cited<'a> {
+    /// Read a contract's `base`.
+    ///
+    /// # Errors
+    /// Not `id@version` or `id@version#fingerprint`.
+    pub fn parse(base: &'a str) -> Result<Self, Refused> {
+        let (cite, fingerprint) = match base.split_once('#') {
+            Some((cite, hash)) => (cite, Some(hash)),
+            None => (base, None),
+        };
+        let (id, version) = cite
+            .split_once('@')
+            .and_then(|(id, v)| Some((id, v.parse().ok()?)))
+            .ok_or_else(|| Refused::new(format!("{base} does not name an edge schema version")))?;
+        if fingerprint.is_some_and(|f| f.len() != 64 || !f.chars().all(|c| c.is_ascii_hexdigit())) {
+            return Err(Refused::new(format!(
+                "{base}: its fingerprint is not a SHA-256"
+            )));
+        }
+        Ok(Self {
+            id,
+            version,
+            fingerprint,
+        })
+    }
+
+    /// `id@version`.
+    #[must_use]
+    pub fn cite(&self) -> String {
+        format!("{}@{}", self.id, self.version)
+    }
 }
 
 /// How to read a REST catalog's own description of itself: the paths the output asks, and
@@ -227,6 +288,24 @@ impl EdgeSchema {
             kyubi_strict::Limits::shipped(),
         )
         .map_err(|e| Refused::new(format!("edge schema: {e}")))?;
+        schema.check(central, settings)?;
+        Ok(schema)
+    }
+
+    /// An edge schema frozen at signing (its canonical JSON form), checked like a pack.
+    ///
+    /// # Errors
+    /// Too large, not an edge schema, or refused by the central schema.
+    pub fn parse_frozen(
+        bytes: &[u8],
+        central: &Central,
+        settings: &Settings,
+    ) -> Result<Self, Refused> {
+        if bytes.len() > settings.max_bytes {
+            return Err(Refused::new("edge schema: larger than max_bytes"));
+        }
+        let schema: Self =
+            serde_json::from_slice(bytes).map_err(|e| Refused::new(format!("edge schema: {e}")))?;
         schema.check(central, settings)?;
         Ok(schema)
     }
@@ -354,6 +433,44 @@ impl EdgeSchema {
     pub fn cite(&self) -> String {
         format!("{}@{}", self.id, self.version)
     }
+
+    /// The SHA-256 of the schema as parsed, in its canonical form (never the file's bytes: a
+    /// checkout's line endings differ by platform). Equal on every site and the cloud replica.
+    #[must_use]
+    pub fn fingerprint(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let canonical = serde_json::to_vec(self).unwrap_or_default();
+        Sha256::digest(&canonical)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
+    /// `id@version#fingerprint`: what a contract signed on this exact schema cites.
+    #[must_use]
+    pub fn pin(&self) -> String {
+        format!("{}#{}", self.cite(), self.fingerprint())
+    }
+
+    /// Whether a contract's `base` names this exact schema: the same id and version, and, when
+    /// the base carries a fingerprint, the same content.
+    #[must_use]
+    pub fn is_cited_by(&self, base: &str) -> bool {
+        Cited::parse(base).is_ok_and(|c| {
+            c.id == self.id
+                && c.version == self.version
+                && c.fingerprint.is_none_or(|f| f == self.fingerprint())
+        })
+    }
+}
+
+/// The `id@version` a schema file declares, when that much of it reads (to say which contracts
+/// a file that does not read holds).
+fn declared(text: &str) -> Option<String> {
+    let value: toml::Value = toml::from_str(text).ok()?;
+    let id = value.get("id")?.as_str()?;
+    let version = value.get("version")?.as_integer()?;
+    Some(format!("{id}@{version}"))
 }
 
 /// The `{name}`s of a template.
@@ -374,52 +491,195 @@ pub(crate) fn placeholders(template: &str) -> Result<Vec<&str>, Refused> {
     Ok(out)
 }
 
-/// The one edge-schema library: every pack in a folder, by id.
+/// The folder, inside the library's folder, that keeps every released version a newer one
+/// replaced: never edited, never offered for a new contract, read for contracts signed on it.
+pub const RETIRED: &str = "retired";
+
+/// An edge schema file the library could not take, and why: only the contracts citing it are
+/// held; every other schema loads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    /// The file.
+    pub file: String,
+    /// The `id@version` it declares, when that much of it reads.
+    pub cite: Option<String>,
+    /// Why it was refused.
+    pub why: String,
+}
+
+/// The one edge-schema library: the current version of every schema by id, every version kept
+/// (current and retired) by `id@version`, and the files that could not be read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Library {
     schemas: BTreeMap<String, EdgeSchema>,
+    versions: BTreeMap<(String, u32), EdgeSchema>,
+    unread: Vec<Unread>,
 }
 
 impl Library {
-    /// Every `*.toml` in `folder`, each checked; a bad pack is refused with its file name.
+    /// Every `*.toml` in `folder` (the current versions) and in its [`RETIRED`] folder (the
+    /// versions they replaced), each checked. A file that does not read is listed with its
+    /// reason ([`Library::unread`]) and the others still load: one bad schema holds only the
+    /// contracts that cite it.
     ///
     /// # Errors
-    /// The folder can't be read, a pack is refused, or two packs share an id.
+    /// The folder can't be read.
     pub fn load(folder: &Path, central: &Central, settings: &Settings) -> Result<Self, Refused> {
-        let mut files: Vec<_> = std::fs::read_dir(folder)
-            .map_err(|e| Refused::new(format!("edge schemas: {}: {e}", folder.display())))?
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "toml"))
-            .collect();
-        files.sort();
         let mut library = Self::default();
-        for path in files {
-            let text = std::fs::read_to_string(&path)
-                .map_err(|e| Refused::new(format!("{}: {e}", path.display())))?;
-            let schema = EdgeSchema::parse(&text, central, settings)
-                .map_err(|e| Refused::new(format!("{}: {e}", path.display())))?;
-            library.add(schema)?;
+        for (dir, current) in [(folder.to_path_buf(), true), (folder.join(RETIRED), false)] {
+            let entries = match std::fs::read_dir(&dir) {
+                Ok(entries) => entries,
+                Err(e) if !current && e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => {
+                    return Err(Refused::new(format!(
+                        "edge schemas: {}: {e}",
+                        dir.display()
+                    )));
+                }
+            };
+            let mut files: Vec<_> = entries
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+                .collect();
+            files.sort();
+            for path in files {
+                let file = path.display().to_string();
+                let text = match std::fs::read_to_string(&path) {
+                    Ok(text) => text,
+                    Err(e) => {
+                        library.unread.push(Unread {
+                            file,
+                            cite: None,
+                            why: e.to_string(),
+                        });
+                        continue;
+                    }
+                };
+                let added = EdgeSchema::parse(&text, central, settings).and_then(|schema| {
+                    if current {
+                        library.add(schema)
+                    } else {
+                        library.retire(schema)
+                    }
+                });
+                if let Err(e) = added {
+                    library.unread.push(Unread {
+                        file,
+                        cite: declared(&text),
+                        why: e.to_string(),
+                    });
+                }
+            }
         }
         Ok(library)
     }
 
-    /// Add one edge schema (an upload, a confirmed tag pattern, a discovered target).
+    /// Add one edge schema as the current version of its id (an upload, a confirmed tag
+    /// pattern, a discovered target).
     ///
     /// # Errors
-    /// Its id is taken.
+    /// Its id is taken, or its version is already kept with other content.
     pub fn add(&mut self, schema: EdgeSchema) -> Result<(), Refused> {
         if self.schemas.contains_key(&schema.id) {
             return Err(Refused::new(format!("edge schemas: {} twice", schema.id)));
         }
+        self.keep(schema.clone())?;
         self.schemas.insert(schema.id.clone(), schema);
         Ok(())
     }
 
-    /// One edge schema by id.
+    /// Keep one released version a newer one replaced: read for contracts signed on it, never
+    /// offered for a new one.
+    ///
+    /// # Errors
+    /// That version is already kept with other content.
+    pub fn retire(&mut self, schema: EdgeSchema) -> Result<(), Refused> {
+        self.keep(schema)
+    }
+
+    fn keep(&mut self, schema: EdgeSchema) -> Result<(), Refused> {
+        let key = (schema.id.clone(), schema.version);
+        match self.versions.get(&key) {
+            Some(kept) if kept != &schema => Err(Refused::new(format!(
+                "edge schemas: {} is kept twice with different content",
+                schema.cite()
+            ))),
+            Some(_) => Ok(()),
+            None => {
+                self.versions.insert(key, schema);
+                Ok(())
+            }
+        }
+    }
+
+    /// The current version of an edge schema, by id: what a new contract is proposed from.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&EdgeSchema> {
         self.schemas.get(id)
+    }
+
+    /// One kept version, current or retired.
+    #[must_use]
+    pub fn version(&self, id: &str, version: u32) -> Option<&EdgeSchema> {
+        self.versions.get(&(id.to_owned(), version))
+    }
+
+    /// Every kept version, current and retired.
+    pub fn versions(&self) -> impl Iterator<Item = &EdgeSchema> {
+        self.versions.values()
+    }
+
+    /// The files the library could not take, with why.
+    #[must_use]
+    pub fn unread(&self) -> &[Unread] {
+        &self.unread
+    }
+
+    /// The exact schema a contract's `base` was signed on.
+    ///
+    /// # Errors
+    /// The base does not read; that version is not kept, or does not read under this version
+    /// of Kyubi (said, with why: re-sign); or its content differs from the fingerprint signed.
+    pub fn resolve(&self, base: &str) -> Result<&EdgeSchema, Refused> {
+        let cited = Cited::parse(base)?;
+        let cite = cited.cite();
+        let Some(schema) = self.version(cited.id, cited.version) else {
+            let newest = self
+                .successor(base)
+                .or_else(|| self.get(cited.id))
+                .map_or_else(String::new, |s| format!(": re-sign on {}", s.cite()));
+            return Err(
+                match self
+                    .unread
+                    .iter()
+                    .find(|u| u.cite.as_deref() == Some(&cite))
+                {
+                    Some(u) => Refused::new(format!(
+                        "edge schema {cite} does not read under this version of Kyubi ({}){newest}",
+                        u.why
+                    )),
+                    None => Refused::new(format!("edge schema {cite} is not kept here{newest}")),
+                },
+            );
+        };
+        if let Some(signed) = cited.fingerprint
+            && signed != schema.fingerprint()
+        {
+            return Err(Refused::new(format!(
+                "edge schema {cite} is not the one signed on (its content changed)"
+            )));
+        }
+        Ok(schema)
+    }
+
+    /// The current version that replaces `base` (its `replaces` names it), if any.
+    #[must_use]
+    pub fn successor(&self, base: &str) -> Option<&EdgeSchema> {
+        let cite = Cited::parse(base).ok()?.cite();
+        self.schemas
+            .values()
+            .find(|s| s.replaces.iter().any(|r| r.base == cite))
     }
 
     /// Every edge schema used in `direction`, by id.

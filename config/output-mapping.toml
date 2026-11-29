@@ -9,6 +9,9 @@ max_fields = 2048
 # How long a target's own description is trusted before it is read again (it is also read again
 # on any refusal from the target).
 describe_every_ms = 300000
+# Records read from the definitions log at once when the signed contracts and the edge schemas
+# they were signed on are replayed (the log is their master copy; the contracts folder a cache).
+log_page_records = 4096
 
 [arrived]
 # What arrived: payloads or rows shown by default, and the most one page may ask for.

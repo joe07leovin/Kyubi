@@ -168,3 +168,11 @@ each = "reading"
 name = "current"
 title = "Current values"
 each = "signal"
+
+# The versions this one replaces (kept in retired/): a contract on either is re-signed onto this
+# one; the field names are the same.
+[[replaces]]
+base = "sql-context@1"
+
+[[replaces]]
+base = "postgres-context@1"

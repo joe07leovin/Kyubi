@@ -1,5 +1,5 @@
 id = "sparkplug-paths"
-version = 3
+version = 4
 title = "Sparkplug B paths (group / edge node / device / metric)"
 directions = ["in", "out"]
 style = "topic"
@@ -77,3 +77,7 @@ each = "kind"
 name = "metric"
 title = "Metric"
 each = "reading"
+
+# The version this one replaces (kept in retired/): a contract on it is re-signed onto this one.
+[[replaces]]
+base = "sparkplug-paths@3"

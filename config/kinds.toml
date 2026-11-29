@@ -230,6 +230,22 @@ code = 35
 name = "SchemaDefinition"
 owner = "kyubi-context"
 logs = ["definitions"]
+# An edge schema exactly as an output's contract was signed on it (canonical form, named by its
+# fingerprint): what the contract is checked and delivered against, on every site and the replica.
+[[kind]]
+code = 39
+name = "EdgeSchemaFrozen"
+owner = "kyubi-output-mapping"
+logs = ["definitions"]
+
+# One signed version of an output's mapping contract (canonical JSON), who, when, and the digest
+# of the version it replaced. The contracts folder is a cache rebuilt from these records.
+[[kind]]
+code = 40
+name = "OutputContractSigned"
+owner = "kyubi-output-mapping"
+logs = ["definitions"]
+
 # A record encrypted at rest: its data key, algorithm, nonce and the ciphertext of the inner
 # record's canonical encoding. The envelope chains over the ciphertext, so the log verifies
 # without the key. It goes in every log; the inner record's own log rule is checked before it

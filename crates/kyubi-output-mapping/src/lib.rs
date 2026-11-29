@@ -28,6 +28,7 @@ mod edge;
 mod export;
 mod fit;
 mod names;
+pub mod records;
 mod settings;
 mod source;
 mod view;
@@ -35,11 +36,12 @@ mod view;
 pub use arrived::{Arrived, Page};
 pub use card::Target;
 pub use central::{Central, Group, Part};
-pub use contract::{Change, Contract, Line, Proposal, TableLine};
+pub use contract::{Change, Contract, Line, Proposal, Resign, Retyped, TableLine};
 pub use describe::{Description, FieldDesc};
 pub use drift::{Break, Gate, Next, drift};
 pub use edge::{
-    Address, Direction, Discover, EdgeField, EdgeObject, EdgeSchema, EdgeTable, Library,
+    Address, Cited, Direction, Discover, EdgeField, EdgeObject, EdgeSchema, EdgeTable, Library,
+    RETIRED, Replaces, Unread,
 };
 pub use export::{Exported, export};
 pub use fit::{Fit, fit};

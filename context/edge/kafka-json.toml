@@ -1,5 +1,5 @@
 id = "kafka-json"
-version = 1
+version = 2
 title = "JSON records on Kafka (topic plus key)"
 directions = ["out"]
 style = "topic"
@@ -58,3 +58,7 @@ from = "parent"
 name = "body"
 title = "Message body"
 each = "reading"
+
+# The version this one replaces (kept in retired/): a contract on it is re-signed onto this one.
+[[replaces]]
+base = "kafka-json@1"

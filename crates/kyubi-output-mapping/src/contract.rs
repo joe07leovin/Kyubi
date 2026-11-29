@@ -52,7 +52,9 @@ pub struct Contract {
     pub direction: Direction,
     /// Its version: 1 for the first signed contract, one more for each applied change.
     pub version: u32,
-    /// The edge schema it maps to, `id@version`.
+    /// The edge schema it maps to: `id@version#fingerprint`, the exact schema it was signed
+    /// on ([`crate::EdgeSchema::pin`]); a contract signed before schemas were pinned says
+    /// `id@version`.
     pub base: String,
     /// Model groups the signer accepted losing ("loses"), recorded in the signed contract.
     #[serde(default)]
@@ -75,6 +77,30 @@ pub struct Proposal {
     pub removed: Vec<Line>,
     /// Tables whose name is new or changes (a rename keeps the table's rows).
     pub renamed: Vec<TableLine>,
+}
+
+/// A re-sign proposal: a contract on a version a newer one replaces, moved onto the newer one
+/// line by line. Never applied by itself; it goes through review like any change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resign {
+    /// The contract proposed on the newer version.
+    pub contract: Contract,
+    /// Lines with no place on the newer version (shown, never silently dropped).
+    pub dropped: Vec<Line>,
+    /// Fields whose type on the target changes: a table that already exists cannot take them
+    /// in place; they need a new versioned table first (hole 46).
+    pub retyped: Vec<Retyped>,
+}
+
+/// One field whose type on the target changes between the version signed and the newer one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Retyped {
+    /// The field on the newer version.
+    pub field: String,
+    /// The type the target held it as.
+    pub was: String,
+    /// The type the newer version holds it as.
+    pub now: String,
 }
 
 /// An applied change, for the log to seal: who, the digests before and after, the version.
@@ -203,7 +229,7 @@ impl Contract {
             output: output.into(),
             direction: Direction::Out,
             version: 0,
-            base: schema.cite(),
+            base: schema.pin(),
             losses: BTreeSet::new(),
             line,
             table,
@@ -287,12 +313,12 @@ impl Contract {
                 )));
             }
         }
-        if self.base != schema.cite() {
+        if !schema.is_cited_by(&self.base) {
             return Err(Refused::new(format!(
                 "mapping for {}: made for {}, not {}",
                 self.output,
                 self.base,
-                schema.cite()
+                schema.pin()
             )));
         }
         let mut by_field: BTreeMap<&str, &str> = BTreeMap::new();
@@ -359,6 +385,73 @@ impl Contract {
                 "mapping for {}: {at} is not a central part",
                 self.output
             ))
+        })
+    }
+
+    /// Move a contract signed on `old` onto `new`, which replaces it (`new.replaces` names
+    /// `old`): each line to the field `new` gives it (renamed by the replacement's field map,
+    /// or the same name), kept only where the part still fits; the lines that do not are
+    /// listed, never dropped silently. The proposal cites `new` exactly; the person reviews
+    /// and signs it.
+    ///
+    /// # Errors
+    /// `new` does not replace `old`.
+    pub fn resign(
+        &self,
+        old: &EdgeSchema,
+        new: &EdgeSchema,
+        central: &Central,
+    ) -> Result<Resign, Refused> {
+        let replaced = new
+            .replaces
+            .iter()
+            .find(|r| r.base == old.cite())
+            .ok_or_else(|| {
+                Refused::new(format!(
+                    "mapping for {}: {} does not replace {}",
+                    self.output,
+                    new.cite(),
+                    old.cite()
+                ))
+            })?;
+        let mut line = Vec::new();
+        let mut dropped = Vec::new();
+        let mut retyped = Vec::new();
+        for l in &self.line {
+            let name = replaced.field.get(&l.field).unwrap_or(&l.field);
+            let fits = new.field(name).filter(|f| {
+                central
+                    .part(&l.part)
+                    .is_some_and(|p| Central::fits(&p.kind, &f.kind))
+            });
+            let Some(field) = fits else {
+                dropped.push(l.clone());
+                continue;
+            };
+            if let Some(before) = old.field(&l.field)
+                && before.described() != field.described()
+            {
+                retyped.push(Retyped {
+                    field: field.name.clone(),
+                    was: before.described().to_owned(),
+                    now: field.described().to_owned(),
+                });
+            }
+            line.push(Line {
+                part: l.part.clone(),
+                field: field.name.clone(),
+                by: l.by.clone(),
+            });
+        }
+        line.sort();
+        Ok(Resign {
+            contract: Self {
+                base: new.pin(),
+                line,
+                ..self.clone()
+            },
+            dropped,
+            retyped,
         })
     }
 

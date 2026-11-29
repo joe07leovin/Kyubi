@@ -1,5 +1,5 @@
 id = "webhook-json"
-version = 1
+version = 2
 title = "JSON over a webhook"
 directions = ["out"]
 style = "path"
@@ -58,3 +58,7 @@ from = "parent"
 name = "body"
 title = "Message body"
 each = "reading"
+
+# The version this one replaces (kept in retired/): a contract on it is re-signed onto this one.
+[[replaces]]
+base = "webhook-json@1"
