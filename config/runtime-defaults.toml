@@ -28,6 +28,7 @@ discovery_shutdown_ms = 1000
 telemetry_batch_bytes = 1048576
 business_batch_bytes = 2097152
 operations_max_bytes = 262144
+operations_text_bytes = 512
 operations_interval_ms = 1000
 inspect_index_capacity = 100000
 

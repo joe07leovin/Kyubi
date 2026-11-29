@@ -99,12 +99,16 @@ fn rate_json(rate: Option<Rate>) -> Value {
         |r| json!({"per_second":r.per_second,"window_us":micros(r.window)}),
     )
 }
-/// Longest status text (a cause, a state word), bytes: the reader refuses longer, so the writer
-/// shortens to it. One bound for both sides.
-pub const STATUS_TEXT_BYTES: usize = 512;
+/// Longest status text (a cause, a state word), bytes: the runtime setting both sides read.
+fn text_bytes() -> usize {
+    crate::settings::bootstrap()
+        .runtime
+        .operations_text_bytes
+        .get()
+}
 
 /// A status text as the snapshot carries it: control characters made spaces, cut at a character
-/// boundary to [`STATUS_TEXT_BYTES`] with an ellipsis. A long cause is shortened, never allowed
+/// boundary to the setting `operations_text_bytes` with an ellipsis. A long cause is shortened, never allowed
 /// to make the whole snapshot unreadable (2026-11-29: one long "contract broken" cause hid every
 /// output's status from the screens).
 fn status_text(text: &str) -> String {
@@ -113,10 +117,11 @@ fn status_text(text: &str) -> String {
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
-    if clean.len() <= STATUS_TEXT_BYTES {
+    let most = text_bytes();
+    if clean.len() <= most {
         return clean;
     }
-    let mut end = STATUS_TEXT_BYTES - MORE.len();
+    let mut end = most.saturating_sub(MORE.len());
     while !clean.is_char_boundary(end) {
         end -= 1;
     }
@@ -177,7 +182,7 @@ fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
         .as_str()
         .ok_or_else(|| anyhow!("invalid status field {k}"))?;
     ensure!(
-        s.len() <= STATUS_TEXT_BYTES && !s.chars().any(char::is_control),
+        s.len() <= text_bytes() && !s.chars().any(char::is_control),
         "invalid status text"
     );
     Ok(s)
@@ -752,7 +757,7 @@ mod tests {
         ));
         let read = decode(&encode(&long)).unwrap();
         let shown = read.sources[0].diagnostic.as_deref().unwrap();
-        assert!(shown.len() <= STATUS_TEXT_BYTES, "{}", shown.len());
+        assert!(shown.len() <= text_bytes(), "{}", shown.len());
         assert!(shown.starts_with("contract broken: `area.name`"));
         assert!(shown.ends_with('…'));
         let mut legacy = encode(&snapshot);
