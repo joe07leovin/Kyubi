@@ -49,6 +49,10 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time",
 tracing.workspace = true
 
 [dev-dependencies]
+# Real owner-flow assembly only; production dependencies stay unchanged.
+kyubi-broker = { path = "../kyubi-broker" }
+kyubi-source-process.workspace = true
+template-source = { path = "../template-source" }
 kyubi-observation-contract = { workspace = true, features = ["test-support"] }
 kyubi-context-contract = { workspace = true, features = ["test-support"] }
 prost.workspace = true

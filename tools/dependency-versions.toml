@@ -1,0 +1,44 @@
+# Locked all-platform duplicate-version inventory at main d6ec3aab.
+# Repeated build/target occurrences are counted once per package version.
+version = 1
+
+[duplicates]
+"base64" = 2
+"block-buffer" = 2
+"const-oid" = 2
+"convert_case" = 2
+"cpufeatures" = 2
+"crossterm" = 2
+"crypto-common" = 2
+"der" = 2
+"der_derive" = 2
+"digest" = 2
+"fallible-iterator" = 2
+"foldhash" = 2
+"getrandom" = 3
+"hashbrown" = 2
+"heck" = 2
+"hmac" = 2
+"linux-raw-sys" = 2
+"num-bigint" = 2
+"pem-rfc7468" = 2
+"pkcs1" = 2
+"pkcs8" = 2
+"r-efi" = 2
+"rand" = 3
+"rand_chacha" = 2
+"rand_core" = 3
+"rsa" = 2
+"rustix" = 2
+"rustls-webpki" = 2
+"sha1" = 2
+"sha2" = 2
+"signature" = 2
+"spki" = 2
+"syn" = 3
+"thiserror" = 2
+"thiserror-impl" = 2
+"unicode-width" = 2
+"wasi" = 2
+"windows-sys" = 3
+"x509-cert" = 2

@@ -568,3 +568,50 @@ Integration:main09d37c34 merged before COMPLETE;single audit-history conflict re
 Local checks:requested14process controls PASS3.424s and diff --check PASS;receipt target/port-errno-controls.log. No repeated54test preflight,widegate,ignoredtest or laptopRustbuild.
 Tutorial:existing shared-network-checks.md command and behavior unchanged;no new operator step. No data/WAL/credential/cache deletion.
 Handoff:requeue repaired port head first andcarry exactcorrection into coupling;samelease andboth-live-worker adoption requirement remains. Native/webhook/Linux/macOSacceptance not claimed until receipts.
+
+## Result — owner flow tests and dependency-version ratchet (2026-11-29)
+Status: BRIEF; tests/guard candidate in progress, native flows not executed locally or marked BUILT.
+Authority: newest FIRST coordaa05f047, interop.md rules4/5, ahead of coupling and architecture rows.
+Flows: real drawing confirmation through independent generator/WAL read to FUXA machine/glyph/pipe artifacts; existing real-engine site/source/sign walk and release packager reused; real TCP source adapter, disk WAL, production MQTT projection/publisher, own broker, then a retained subscriber.
+Boundary: live flow is a required pass assertion and intentionally exposes the current broker incompatibility; never ignored, expected-panic or fake-broker substitution. Broker implementation remains reviewer-owned.
+Wiring: affected inputs select both sides' real flow consumers and the site walk; version guard always runs. Native Rust assembly adds four local dev-only edges, no runtime dependency or third-party version change.
+Version measure: locked all-platform tree gives39 duplicated packages/83 distinct versions after deduplicating repeated target/build entries; the reported89 printed lines were not a portable count. Captured table is data; it must shrink with reductions and cannot grow through Git history, including a merge DAG.
+Local: actual version guard PASS39/83; eleven focused Python controls PASS29.453s, including committed policy growth, independent branch reductions, failed graph/step refusal and affected flow ownership. Native Rust compilation/test/Clippy and real Cypress walk not run on laptop.
+Selector diagnosis: existing exact check-set assertions omitted the new mandatory always-on version guard; updated those expected sets to include it, preserving every prior owner/check assertion. Generator ownership now explicitly includes the drawing-flow consumer.
+Selector proof: all26 associated selector tests PASS34.849s after updating that intended expectation; no owner/check assertion removed. Both changed Rust roots fmt --check and git diff --check PASS.
+Limits: disposable broker bounds/deadline are testdata/owner-live-flow.toml. Existing host admission and existing Cargo target reused; no state/WAL/credentials or other-lane cleanup.
+Preview: current affected policy selects132crates for the ownership/lockfile edits, not a narrow two-crate gate. No such full gate started locally. Native scope and known broker red are explicit in coord handoff.
+Tutorial: docs/tutorials/owner-flow-checks.md. Rows closed:none; row13 remains reviewer-owned. Coupling checkpoint5b87eeac preserved on its branch.
+FOUND: the main selector broadens ownership/lockfile edits to every crate; no selector refactor added to this tests-only assignment.
+
+
+## Result — exact owner-flow mini repairs (2026-11-29)
+Status: repaired candidate; fresh mini proof pending, not BUILT and no row closed.
+Previous exact revision: f6c9a414, final mini exit1. Dependency-version ratchet PASS; Clippy failed on nested if; native suite stopped on the new drawing test's missing BTreeSet import.
+Flow outcomes: drawing/FUXA and retained live delivery have no passing receipt; site/source/sign stopped before the walk because the runner could not find Mosquitto. These are failures, not skipped passes or confirmed broker incompatibility.
+Repairs: explicit test-module BTreeSet import; equivalent let-chain retaining the exact topic/value/retained assertions; runner-control program and cleanup assertions compare canonical paths. Its lexical alias fixture exercises resolution on every OS, including macOS /var aliases.
+Local proof: two changed runner controls PASS0.012s (mocked subprocess controls only, no real site-flow claim); both changed Rust roots fmt --check and git diff --check PASS. Prior unchanged Python suites not repeated.
+Integration: main a931cb41 merged at d5d872d2, conflict-free; all12 incoming paths retained from main, no broker implementation edited by audit.
+Runner prerequisite filed on coord: real Mosquitto executable/password/publish tools via PATH or existing KYUBI_E2E_* variables; existing real TLS harness/OpenSSL retained. No fake broker, skip, wider timeout, ignored test or weakened assertion.
+Handoff: same branch/queue slot, one repaired revision for normal mini qualification. No laptop compile/test/Clippy or new target. Tutorial unchanged: owner-flow-checks.md; exact native and three real-flow outcomes still owed.
+
+
+## Result — owner-flow fixture admission repairs (2026-11-29)
+Status: repaired candidate, native proof pending; not BUILT and no row closed.
+Exact evidence: combined train044958-a at74bf4360 compiled both flows; live failed fixture deserialization (client_id_bytes missing), drawing failed4 mapping validations, site could not find Mosquitto; dependency guard PASS. Neither failure proves a broker transport or FUXA rendering fault.
+Broker fixture: declare current mandatory client_id_bytes, retained_topics and retained_bytes in testdata; production limits/defaults unchanged.
+Mapping cause: config_in/stored_prefill persisted no sources; the screen's demo preparation supplies its catalogue only in memory. The independent generator loads the persisted empty source catalogue, so each confirmed row has an unconfigured address.
+Mapping repair: only the new flow persists the same full demo catalogue before importing. Existing plant/drawing fixture delegates to the unchanged body; other tests retain their original configurations. Negative control prints each original address refusal; positive control checks confirmed rows against persisted source declarations. All generator, machine, glyph, pipe and import-file assertions remain unchanged.
+Local proof: both changed Rust roots fmt --check and git diff --check PASS; no local compile/test/Clippy or unchanged Python/version-suite repeats. Exact negative/positive mapping runtime diagnostics and all3 flow passes remain owed on mini.
+Integration: current origin/main a931cb41 already included at d5d872d2; no new merge needed. Queued individual74bf4360 checks preserved; repaired revision uses the same branch and queue slot.
+Runner prerequisite: real Mosquitto tools still missing; coordfda9fc69 repeats the documented PATH/KYUBI_E2E_MOSQUITTO* setup for reviewer. No fake partner, skipped test, assertion relaxation or deadline change. Tutorial owner-flow-checks.md unchanged.
+
+
+## Result — complete source draft and rendering membership proof (2026-11-29)
+Status: repaired candidate for fresh mini qualification; not BUILT, no row closed.
+Final1b04a1b9 receipt: individual exit1 after20min; first failing native test is unchanged main-owned lease_walk.rs213 empty broker readiness. Clippy, architecture, version ratchet and runner controls PASS. Both owned runtime failures confirmed; site/source/sign still stopped for missing Mosquitto, no flow success claimed.
+Source cause/fix: draft manually omitted the declared replay setting. Reuse the adapter's initial_draft (as its golden session does), override endpoint only, validate the complete declaration before actual Open. No production fallback or default changed.
+Drawing cause:76 counts rendered occurrences across area/ancestor overview pages and incident neighbors;26 counts distinct model machines. Pipes likewise occur on multiple pages. These are different units, not evidence of duplicated model assets.
+Drawing proof: every area's SVG has exactly its declared number of glyphs; each machine's unique caption/group contains its own glyph; page machine identities are unique and model-owned, and their union equals every model machine. Page pipe identities are unique/model-owned, each has a rendered SVG route count, and the union equals every confirmed model pipe. FUXA import-file assertion retained. No relaxed inequality, count exemption or changed generator/rendering code.
+Local: two Rust roots fmt --check and git diff --check PASS; no laptop native compilation/test/Clippy or repeated unchanged passing suites. Fresh runtime/machine/pipe receipts remain owed on mini.
+Integration: origin/main a931cb41 remains included at d5d872d2; no unrelated main fault edited. Final run observed before this refile, original receipts retained. Same branch/queue slot; real Mosquitto prerequisite remains filed with reviewer. Tutorial owner-flow-checks.md unchanged.

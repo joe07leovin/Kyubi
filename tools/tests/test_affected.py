@@ -52,6 +52,23 @@ class Owners(unittest.TestCase):
     def picked(self, names):
         return select(names, self.dirs, ROOT, self.policy)
 
+    def test_owner_flow_parts_select_their_real_consumers_and_version_guard(self):
+        self.assertIn("dependency-versions", self.policy["always"]["checks"])
+        for path in ["crates/kyubi-documents/src/lib.rs", "crates/kyubi-role-generate/src/lib.rs",
+                     "generate/packs/fuxa-process/area.svg"]:
+            with self.subTest(path=path):
+                self.assertIn("kyubi-role-screen", self.picked([path]).crates)
+        for path in ["crates/kyubi-broker/src/server.rs", "crates/template-source/src/lib.rs",
+                     "testdata/owner-live-flow.toml"]:
+            with self.subTest(path=path):
+                self.assertIn("kyubi-mqtt", self.picked([path]).crates)
+        for path in ["crates/kyubi-role-screen/src/front_door.rs", "web/src/App.tsx",
+                     "crates/native-mqtt-in/src/lib.rs", "tools/owner_flows.py"]:
+            with self.subTest(path=path):
+                selected = self.picked([path])
+                self.assertIn("owner-site-flow", selected.checks)
+                self.assertTrue({"kyubi-bin", "native-mqtt-in", "kyubi-mqtt", "native-webhook"} <= selected.crates)
+
     def test_idle_target_cache_inputs_select_their_real_checks_without_rust(self):
         for path in ["tools/trim_target.py", "tools/trim_build.py", "tools/tests/test_trim_target.py",
                      "tools/build-budget.toml", "tools/smoke/storage.py"]:
@@ -123,7 +140,7 @@ class Owners(unittest.TestCase):
         for name in ["generate/limits.toml", "generate/packs/new-format/deep/template.json",
                      "generate/packs/another-format/new-file.bin"]:
             with self.subTest(name=name):
-                self.assertEqual(self.picked([name]).crates, generators)
+                self.assertEqual(self.picked([name]).crates, generators | {"kyubi-role-screen"})
         fixtures = generators | {"kyubi-ingest-json", "kyubi-collector", "kyubi-rules-contract"}
         for name in ["fixtures/perspective-process/context-links.json",
                      "fixtures/new-family/deep/new-file.bin"]:
@@ -140,7 +157,7 @@ class Owners(unittest.TestCase):
                 picked = self.picked([name])
                 self.assertFalse(picked.crates)
                 self.assertFalse(picked.web)
-                self.assertEqual(picked.checks, {"affected"})
+                self.assertEqual(picked.checks, {"affected", "dependency-versions"})
         with self.assertRaisesRegex(SelectionError, "unclassified"):
             self.picked(["tasks/lanes/new-behavior/hidden.py"])
 
@@ -186,7 +203,7 @@ class Owners(unittest.TestCase):
             "kyubi-role-screen", "kyubi-role-rules", "kyubi-bin",
         })
         self.assertTrue(picked.web)
-        self.assertTrue({"affected", "build-tools", "check-accounting", "checkout-bytes",
+        self.assertTrue({"affected", "dependency-versions", "build-tools", "check-accounting", "checkout-bytes",
                          "smoke-reporting"}.issubset(picked.checks))
         self.assertLess(picked.crates, set(self.dirs))
 
@@ -194,7 +211,7 @@ class Owners(unittest.TestCase):
         picked = self.picked(["tools/tests/test_smoke_reporting.py"])
         self.assertEqual(picked.crates, set())
         self.assertFalse(picked.web)
-        self.assertEqual(picked.checks, {"affected", "smoke-reporting"})
+        self.assertEqual(picked.checks, {"affected", "dependency-versions", "smoke-reporting"})
         self.assertEqual(self.policy["checks"]["smoke-reporting"]["command"],
                          ["{python}", "-m", "unittest", "tools.tests.test_smoke_reporting"])
 
@@ -220,7 +237,7 @@ class Owners(unittest.TestCase):
         picked = self.picked(["README.md", "tasks/lanes/audit-p2.md", "docs/reviews/audit.md"])
         self.assertFalse(picked.crates)
         self.assertFalse(picked.web)
-        self.assertEqual(picked.checks, {"affected"})
+        self.assertEqual(picked.checks, {"affected", "dependency-versions"})
 
     def test_cargo_and_web_selection_accumulate_in_any_order(self):
         for names in [["Cargo.toml", "web/src/App.tsx"], ["web/src/App.tsx", "Cargo.lock"]]:
@@ -237,7 +254,7 @@ class Owners(unittest.TestCase):
         names = list(REGRESSIONS) * 200
         picked = self.picked(names)
         self.assertTrue(set(REGRESSIONS.values()) <= picked.crates)
-        self.assertEqual(picked.checks, {"affected", "package", "cloud"})
+        self.assertEqual(picked.checks, {"affected", "dependency-versions", "package", "cloud"})
 
     def test_literal_external_includes_select_the_reader_even_when_documentation(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -255,7 +272,7 @@ class Owners(unittest.TestCase):
 
     def test_main_seed_and_sector_inputs_keep_their_checks_and_consumers(self):
         seed = self.picked(["tools/seed_ontology/import_seed.py"])
-        self.assertEqual(seed.checks, {"affected", "seed-ontology"})
+        self.assertEqual(seed.checks, {"affected", "dependency-versions", "seed-ontology"})
         self.assertFalse(seed.crates)
         self.assertEqual(self.policy["checks"]["seed-ontology"]["command"],
                          ["{python}", "tools/seed_ontology/check.py"])
@@ -263,7 +280,7 @@ class Owners(unittest.TestCase):
                      "ontology/packs/manufacturing/pack.json"]:
             with self.subTest(path=path):
                 picked = self.picked([path])
-                expected = {"affected", "seed-ontology", "sector-packs"}
+                expected = {"affected", "dependency-versions", "seed-ontology", "sector-packs"}
                 if path == "ontology/ont-001.json":
                     expected.add("language-survey")
                 self.assertEqual(picked.checks, expected)
@@ -272,7 +289,7 @@ class Owners(unittest.TestCase):
         self.assertIn("seed-ontology", dictionary.checks)
         self.assertIn("kyubi-context", dictionary.crates)
         sectors = self.picked(["tools/tests/test_sector_packs.py"])
-        self.assertEqual(sectors.checks, {"affected", "sector-packs"})
+        self.assertEqual(sectors.checks, {"affected", "dependency-versions", "sector-packs"})
         self.assertEqual(sectors.crates, {"kyubi-context", "kyubi-collector"})
 
     def test_additional_map_owner_and_check_need_no_selector_edit(self):
@@ -281,7 +298,7 @@ class Owners(unittest.TestCase):
                                  "checks": ["package"], "reason": "company parser fixtures"})
         picked = select(["company/custom.json"], self.dirs, ROOT, policy)
         self.assertEqual(picked.crates, {"kyubi-documents"})
-        self.assertEqual(picked.checks, {"affected", "package"})
+        self.assertEqual(picked.checks, {"affected", "dependency-versions", "package"})
 
     def test_unknown_owner_check_and_silent_rules_are_refused(self):
         for entry in [dict(crates=["not-a-crate"]), dict(checks=["not-a-check"]), {},

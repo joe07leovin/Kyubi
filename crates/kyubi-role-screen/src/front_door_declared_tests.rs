@@ -4,6 +4,7 @@
 use super::*;
 use api::Uploads as _;
 use base64::Engine as _;
+use std::collections::BTreeSet;
 
 const HALL: &str = include_str!("../../../testdata/documents/filter-hall.dexpi.xml");
 const ITEMS: usize = 24;
@@ -52,7 +53,10 @@ fn named<'a>(machines: &'a [api::MachineView], label: &str) -> &'a api::MachineV
 /// A plant with two mapped machines, and the drawing: its 24 invented items plus those two
 /// machines under their own names, tied by one more pipe.
 fn plant_and_drawing(dir: &Path) -> (Arc<Ports>, Vec<api::MachineView>, String) {
-    let config = stored_prefill(dir);
+    plant_and_drawing_with_config(stored_prefill(dir))
+}
+
+fn plant_and_drawing_with_config(config: PathBuf) -> (Arc<Ports>, Vec<api::MachineView>, String) {
     crate::ask_setup::data_keys(&config);
     let ports = ports(&config);
     confirm_two_machines(&ports);
@@ -578,4 +582,216 @@ fn a_drawing_confirmed_before_its_pipes_were_approved_with_it_has_them_approved_
     // A second start approves nothing more.
     assert_eq!(reopened.approve_confirmed_drawings().unwrap(), 0);
     stop(reopened);
+}
+
+/// Owner flow: the normal confirm path seals the drawing; an independent generator read
+/// sees all its machines and pipes and emits their real FUXA files.
+#[test]
+fn owner_flow_drawing_confirm_machines_pipes_and_fuxa_set() {
+    use kyubi_adapter_contract::{
+        adapter_source::{WireChannel, WireProtocol},
+        connection_setup::SetupDraft,
+        installed_sources::InstalledConnection,
+    };
+    let dir = TempDir::new().unwrap();
+    let config = config_in(dir.path());
+    let channels = kyubi_collector::workspace::load(&config).unwrap();
+    assert!(kyubi_collector::workspace::sources(&channels).is_empty());
+    let catalog = kyubi_base::mapping_import::configured_channels(&channels, true).unwrap();
+    let first = catalog.first().unwrap();
+    // The screen's demo mode alone does not configure a source for an independent reader.
+    // Persist the same complete catalogue before importing; no demo exception in the generator.
+    let source = InstalledConnection {
+        resource: Default::default(),
+        id: first.device.to_string(),
+        adapter: first.adapter.clone(),
+        version: "1.0.0".into(),
+        digest: "ab".repeat(32),
+        runtime: None,
+        enabled: true,
+        settings: SetupDraft {
+            adapter: first.adapter.clone(),
+            values: BTreeMap::new(),
+        },
+        channels: catalog
+            .iter()
+            .map(|channel| WireChannel {
+                protocol: WireProtocol {
+                    namespace: channel.adapter.clone(),
+                },
+                address: channel.address.to_string(),
+                encoding: channel.encoding.name().into(),
+                settings: BTreeMap::new(),
+            })
+            .collect(),
+        policy: kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS).unwrap(),
+    };
+    let mut document: toml::Value =
+        toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    document.as_table_mut().unwrap().insert(
+        "source".into(),
+        toml::Value::try_from(vec![source]).unwrap(),
+    );
+    std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
+    let config = stored_prefill_with(dir.path(), config);
+    let (ports, before, version) = plant_and_drawing_with_config(config.clone());
+    let prepared = ports.prepared().unwrap();
+    let confirmed: Vec<_> = prepared
+        .rows
+        .iter()
+        .filter(|row| {
+            kyubi_context::mapping_rules::MappingStatus::parse(&row.status)
+                == Some(kyubi_context::mapping_rules::MappingStatus::Confirmed)
+        })
+        .cloned()
+        .collect();
+    // Diagnose the original four problems without accepting orphaned mappings: with the
+    // old empty catalogue each confirmed row fails only for its unconfigured address.
+    let missing =
+        kyubi_context::context_mapping::check(&prepared.context, &[], &confirmed).unwrap_err();
+    assert_eq!(missing.len(), confirmed.len(), "{missing:?}");
+    assert!(
+        missing.iter().all(|problem| matches!(&problem.kind,
+        kyubi_context::mapping_rules::MappingProblemKind::Context { field, reason }
+            if field == "address" && reason == "channel is not configured")),
+        "{missing:?}"
+    );
+    eprintln!("original unconfigured-catalogue mapping problems: {missing:?}");
+    let channels = kyubi_collector::workspace::load(&config).unwrap();
+    let checked = kyubi_context::context_mapping::check(
+        &channels.context,
+        &kyubi_collector::workspace::sources(&channels),
+        &confirmed,
+    );
+    assert!(checked.is_ok(), "configured test site mapping: {checked:?}");
+    assert_eq!(
+        kyubi_role_generate::views(&config).unwrap().machines.len(),
+        before.len()
+    );
+    decide(&ports, &version, true);
+    let model = kyubi_role_generate::views(&config).unwrap();
+    assert_eq!(model.machines.len(), before.len() + ITEMS);
+    assert!(
+        !model.relations.is_empty(),
+        "the confirmed drawing's pipes must reach the generator"
+    );
+    let out = dir.path().join("fuxa-owner-flow");
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generate");
+    assert!(kyubi_role_generate::write_set(&config, &packs, "fuxa-process", &out).unwrap() > 0);
+    let site: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("site.json")).unwrap()).unwrap();
+    let generated: BTreeSet<_> = site["machines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    let expected: BTreeSet<_> = model.machines.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(
+        generated, expected,
+        "every declared-only machine must be emitted too"
+    );
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("generated-set.json")).unwrap()).unwrap();
+    let expected_edges: BTreeSet<_> = model
+        .relations
+        .iter()
+        .map(|edge| (edge.from.clone(), edge.to.clone(), edge.kind.clone()))
+        .collect();
+    let mut rendered_edges = BTreeSet::new();
+    let mut rendered_machines = BTreeSet::new();
+    let mut glyphs = 0;
+    for file in manifest["files"].as_array().unwrap() {
+        let relative = file["path"].as_str().unwrap();
+        let path = out.join(relative);
+        if path.file_name().and_then(|name| name.to_str()) != Some("area.json") {
+            continue;
+        }
+        let area: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let svg = std::fs::read_to_string(path.with_extension("svg")).unwrap();
+        let members = area["machines"].as_array().unwrap();
+        // A machine appears in its own area and ancestor overview pages. Check every
+        // occurrence's SVG, then compare unique identities, not all-page glyph totals.
+        assert_eq!(svg.matches("<use ").count(), members.len(), "{relative}");
+        glyphs += members.len();
+        let mut page_machines = BTreeSet::new();
+        for machine in members {
+            let id = machine["id"].as_str().unwrap();
+            assert!(generated.contains(id), "unexpected rendered machine {id}");
+            assert!(
+                page_machines.insert(id),
+                "duplicate machine {id} in {relative}"
+            );
+            let xid = machine["xid"].as_str().unwrap();
+            let caption = format!("<tspan id=\"caption-{xid}\"/>");
+            assert_eq!(
+                svg.matches(caption.as_str()).count(),
+                1,
+                "{id} in {relative}"
+            );
+            let prefix = svg.split_once(caption.as_str()).unwrap().0;
+            let block = &prefix[prefix.rfind("<g transform=\"translate(").unwrap()..];
+            let glyph = machine["glyph"].as_str().unwrap();
+            assert!(
+                block.contains(&format!("<use xlink:href=\"#{glyph}\"")),
+                "machine {id} must have its own glyph in {relative}"
+            );
+            rendered_machines.insert(id.to_owned());
+        }
+        let edges = area["edges"].as_array().unwrap();
+        let mut page_edges = BTreeSet::new();
+        for edge in edges {
+            let key = (
+                edge["from"].as_str().unwrap().to_owned(),
+                edge["to"].as_str().unwrap().to_owned(),
+                edge["kind"].as_str().unwrap().to_owned(),
+            );
+            assert!(
+                expected_edges.contains(&key),
+                "unexpected pipe {key:?} in {relative}"
+            );
+            assert!(
+                page_edges.insert(key.clone()),
+                "duplicate pipe {key:?} in {relative}"
+            );
+            rendered_edges.insert(key);
+        }
+        // Pipe elements precede machine groups and follow symbol definitions; do not count
+        // a symbol's internal paths. Overview pages legitimately show the same pipe again.
+        let routes = svg
+            .split_once("</defs>")
+            .unwrap()
+            .1
+            .split("<g transform=")
+            .next()
+            .unwrap();
+        assert_eq!(
+            routes.matches("<path ").count() + routes.matches("<polyline ").count(),
+            edges.len(),
+            "every pipe in {relative} must have its rendered path"
+        );
+    }
+    assert_eq!(
+        rendered_machines,
+        expected
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<BTreeSet<_>>(),
+        "every measured or declared-only machine must actually be drawn"
+    );
+    assert_eq!(
+        rendered_edges, expected_edges,
+        "every confirmed pipe must reach a generated process view"
+    );
+    eprintln!(
+        "FUXA: {} unique machines, {glyphs} page glyphs, {} unique pipes",
+        rendered_machines.len(),
+        rendered_edges.len()
+    );
+    assert!(
+        out.join("project.sql").is_file(),
+        "the FUXA import must be produced"
+    );
+    stop(ports);
 }

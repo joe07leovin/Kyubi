@@ -57,6 +57,8 @@ tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync
 tokio-util.workspace = true
 
 [dev-dependencies]
+# Owner-flow composition proof only; no runtime role-to-role dependency.
+kyubi-role-generate = { path = "../kyubi-role-generate" }
 kyubi-observation-contract = {workspace=true, features=["test-support"]}
 kyubi-collector = { workspace = true, features = ["test-support"] }
 kyubi-base = { path = "../kyubi-base", features = ["test-support"] }
