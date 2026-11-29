@@ -1727,6 +1727,9 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
   .band .fault-actions { grid-column: 2 / -1; grid-row: 2; flex-wrap: wrap; }
 }
 .setup .step-list { padding: 0; border: 0; }
+/* One row: the steps, then when it was saved, Describe the plant and Close at the end. */
+.setup-head { display: flex; flex-flow: row wrap; align-items: center; gap: var(--space-3); }
+.setup-head .acts { margin-inline-start: auto; display: flex; align-items: center; gap: var(--space-3); }
 .setup .step-list ol { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); }
 .setup .step-item { display: flex; gap: var(--space-1); border: 0; padding: var(--space-1) var(--space-2); }
 .setup .step-list .s { display: none; }

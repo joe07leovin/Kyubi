@@ -233,7 +233,7 @@ describe('SetupScreen', () => {
   it('after a reload or a restart, opens where the kept draft left off; the list opens a done step', async () => {
     const { fake, node } = engineFor(draftEngine(named), <SetupScreen />);
     render(node);
-    expect(await screen.findByText(t.draftChanged('engineer', en.at24(AT, NOW)))).toBeTruthy();
+    expect(await screen.findByText(t.draftChanged(en.at24(AT, NOW)))).toBeTruthy();
     expect(page().textContent).toBe(at('schema'));
     fireEvent.click(within(list()).getByRole('button', { name: t.open(t.step.name, 'Cork packaging') }));
     const field = await screen.findByLabelText(t.siteName);

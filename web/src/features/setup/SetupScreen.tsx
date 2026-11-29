@@ -2,7 +2,7 @@
 // progress and summary in one; the current step alone is at the right with Back and the way on
 // at its foot. Every step edits one set-up draft that the engine holds; Close keeps it; nothing
 // runs until the reviewed draft is signed.
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import type { SetupDraftView } from '../../api/types';
 import { usePoll, useEngine } from '../../app/engine';
 import { DraftCanLeave, DraftEdits, useDiscardGuard, useDraftEdits } from '../../app/dirtyDraft';
@@ -46,27 +46,28 @@ function SetupDraftScreen() {
   const edits = useDraftEdits();
   const nameDirty = typed !== null && typed !== (draft?.site_name ?? '');
   const canLeave = useDiscardGuard(edits.dirty || nameDirty);
+  // One row above the step: when it was saved (who, on hover), an unsaved mark, and Close. While
+  // the draft loads it stands alone; once it is there it shares the row with the steps.
+  const actions = <>
+    {draft === null ? null : <span className="help" title={changed === null ? savedRevision : t.draftBy(changed.by, en.at24(changed.at_ms, now()))}>{changed === null ? t.draftKept : t.draftChanged(en.at24(changed.at_ms, now()))}</span>}
+    {edits.dirty || nameDirty ? <span className="field-problem" role="status">{en.unsaved.indicator}</span> : null}
+    <a className="btn-2" href="#/site" aria-label={t.closeName}>{t.close}</a>
+  </>;
   return <>
-    <ScreenHeader
-      title={t.heading}
-      actions={<>
-        {draft === null ? null : <span className="help" title={savedRevision}>{changed === null ? t.draftKept : t.draftChanged(changed.by, en.at24(changed.at_ms, now()))}</span>}
-        {edits.dirty || nameDirty ? <span className="field-problem" role="status">{en.unsaved.indicator}</span> : null}
-        <a className="btn-2" href="#/site" aria-label={t.closeName}>{t.close}</a>
-      </>}
-    />
+    <ScreenHeader title={t.heading} actions={state.kind === 'ready' ? undefined : actions} />
     {notRead === null || kept === null ? null : <p className="help" role="status">{notRead}</p>}
     <DraftCanLeave.Provider value={canLeave}><DraftEdits.Provider value={edits.register}><Show state={state}>
-      {(view) => <Steps view={view} typed={typed} onType={setTyped} reload={reload} />}
+      {(view) => <Steps view={view} typed={typed} onType={setTyped} reload={reload} actions={actions} />}
     </Show></DraftEdits.Provider></DraftCanLeave.Provider>
   </>;
 }
 
-function Steps({ view, typed, onType, reload }: {
+function Steps({ view, typed, onType, reload, actions }: {
   readonly view: SetupDraftView;
   readonly typed: string | null;
   readonly onType: (value: string | null) => void;
   readonly reload: () => void;
+  readonly actions: ReactNode;
 }) {
   const canLeave = useContext(DraftCanLeave);
   const [asked, setStep] = useUrlState('step');
@@ -125,11 +126,16 @@ function Steps({ view, typed, onType, reload }: {
   })();
   return (
     <div className="setup">
-      <StepList label={t.steps} steps={steps} doneWord={t.done} tick={t.tick} />
-      <button className="linkish site-ask-toggle" type="button" aria-expanded={showAsk} onClick={() => { setShowAsk(!showAsk); }}>{t.siteAsk.title}</button>
+      <div className="setup-head">
+        <StepList label={t.steps} steps={steps} doneWord={t.done} tick={t.tick} />
+        <div className="acts">
+          <button className="btn-2 site-ask-toggle" type="button" aria-expanded={showAsk} onClick={() => { setShowAsk(!showAsk); }}>{t.siteAsk.title}</button>
+          {actions}
+        </div>
+      </div>
       <div className="site-setup-body">{showAsk && <SiteSetupAsk view={view} reload={reload} onNameFilled={() => { onType(null); }} />}
       {review.problem && <p role="alert">{review.problem}</p>}
-      <StepPage key={current} title={t.step[current]} headingText={heading}>
+      <StepPage key={current} title={t.step[current]} headingText={heading} shown={current === 'sign'}>
         {body}
       </StepPage></div>
     </div>
