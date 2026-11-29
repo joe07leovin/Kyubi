@@ -673,3 +673,10 @@ Merged current main afba8a8b into a follow-up of reviewer candidate 9a540b09. Re
 
 ## START row 9 — main-work/language-in-out
 Starting the public language folding API for naming and autocomplete. Next are the signed source language order and output labels with fallback evidence. Row 6 is on main. The separate registration fixture remains queued.
+
+## RESULT main-work/registration-catalog-revision 1b39aa2a
+AFFECTED RUN PASSED: base origin/main, 132 crates, head d59e9683
+The standalone mini check exited 0 in 26.4 minutes. The registration catalog follow-up is ready for reviewer merge.
+
+## STATUS row 9 — main-work/language-in-out
+The dictionary now loads per-language folding profiles, indexes equipment and measure words by language, counts matches in a sample, and returns the matching language with candidate concept IDs in the selected source order. Windows all-target Clippy passed. Source confirmation and output labels remain in progress.
