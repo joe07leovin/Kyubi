@@ -2,3 +2,4 @@
 main-work/output-map-gate
 main-work/write-ownership
 main-work/status-text
+main-work/opcua-write-secure
