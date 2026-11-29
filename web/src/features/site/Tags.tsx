@@ -206,7 +206,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
   const [fixing, setFixing] = useState(false);
   const [from, setFrom] = useState('');
   const fromMs = new Date(from).getTime();
-  const { now } = useEngine();
+  const { now, settings } = useEngine();
   const invalidTime = fixing && (!Number.isFinite(fromMs) || fromMs > now());
   // More than one page at once is checked by the person before it goes (review 2026-11-29: Postel's law).
   const [countChecked, setCountChecked] = useState(false);
