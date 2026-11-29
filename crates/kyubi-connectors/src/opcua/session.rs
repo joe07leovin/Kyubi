@@ -1495,7 +1495,7 @@ mod credential_snapshot_tests {
             password: "test:password".into(),
         };
         match identity_token(&identity, &values).unwrap() {
-            IdentityToken::UserName(user, Password(password)) => {
+            IdentityToken::UserName(user, opcua::client::Password(password)) => {
                 assert_eq!(user, crate::credential_tests::CANARY);
                 assert_eq!(password, crate::credential_tests::CANARY);
             }
