@@ -47,6 +47,26 @@ describe('App', () => {
     expect(asked()).toBe(1);
   });
 
+  it('asks again on the next page load while the box is still starting', async () => {
+    let answers = 0;
+    const fake = fakeEngine({ '/v1/first-run': () => { answers += 1; return answers === 1 ? { status: 503, body: {} } : { status: 410, body: { error: 'finished' } }; } });
+    const asked = () => fake.calls.filter((call) => call.path === '/v1/first-run').length;
+    const first = render(<App fetcher={fake.fetcher} now={() => NOW} />);
+    expect(await screen.findByRole('heading', { name: en.firstRun.starting })).toBeTruthy();
+    first.unmount();
+    const second = render(<App fetcher={fake.fetcher} now={() => NOW} />);
+    expect(await screen.findByRole('heading', { name: en.password.title })).toBeTruthy();
+    second.unmount();
+    expect(asked()).toBe(2);
+  });
+
+  it('forgets the kept answer when the box refuses the remembered session', async () => {
+    window.sessionStorage.setItem('kyubi.first-run.settled', 'finished');
+    window.sessionStorage.setItem('kyubi.front-door', 'stale-token');
+    const fake = fakeEngine({ 'look:screens': refuse(401, 'unauthorized'), '/v1/first-run': refuse(410, 'finished') });
+    render(<App fetcher={fake.fetcher} now={() => NOW} />);
+    await waitFor(() => { expect(window.sessionStorage.getItem('kyubi.first-run.settled')).toBeNull(); });
+  });
   it('shows no "Site not named" crumb while the site has no name yet (set-up names it when signed)', async () => {
     const unnamed = { ...sources, overview: { ...sources.overview, site: null } };
     await logIn({ 'look:sources': ok(unnamed) });

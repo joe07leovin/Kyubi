@@ -22,7 +22,7 @@ import { useLocationHash } from './url';
 import { Nav, type NavItem } from '../components/Nav';
 import { Login, type Session } from '../features/auth/Login';
 import { FirstRun } from '../features/auth/FirstRun';
-import { firstRunState, type FirstRunState } from '../api/firstRun';
+import { forgetFirstRun, firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
 import { EngineContext, usePoll, type Engine } from './engine';
 import { useSite } from './site';
@@ -107,6 +107,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
         if (!live) { return; }
         if (error instanceof Refused && error.code === 'unauthorized') {
           remember(null);
+          forgetFirstRun();
           setHandoff(null);
         } else {
           setHandoff({ ...handoff, failed: true });

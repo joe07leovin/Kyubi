@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import bootstrap from './bootstrap.json';
-import { finishFirstRun, firstRunState } from './firstRun';
+import { finishFirstRun, firstRunState, forgetFirstRun } from './firstRun';
 
 describe('first-run discovery', () => {
   afterEach(() => { vi.useRealTimers(); });
@@ -42,11 +42,22 @@ describe('first-run discovery', () => {
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
-  it('asks once per session on a door that serves no wizard', async () => {
-    const asked = vi.fn(() => Promise.resolve(new Response(null, { status: 404 })));
+  it('asks again after "no wizard here": a door still starting or a proxy may say so', async () => {
+    const answers = [new Response(null, { status: 404 }), new Response(null, { status: 501 }), Response.json({ step: 'admin' })];
+    const asked = vi.fn(() => Promise.resolve(answers.shift() ?? new Response(null, { status: 410 })));
     await expect(firstRunState(asked)).resolves.toBe('none');
     await expect(firstRunState(asked)).resolves.toBe('none');
-    expect(asked).toHaveBeenCalledTimes(1);
+    await expect(firstRunState(asked)).resolves.toBe('admin');
+    expect(asked).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks again once the kept answer is forgotten (the box refused the session; it may be reset)', async () => {
+    const answers = [new Response(null, { status: 410 }), Response.json({ step: 'admin' })];
+    const asked = vi.fn(() => Promise.resolve(answers.shift() ?? new Response(null, { status: 410 })));
+    await expect(firstRunState(asked)).resolves.toBe('finished');
+    forgetFirstRun();
+    await expect(firstRunState(asked)).resolves.toBe('admin');
+    expect(asked).toHaveBeenCalledTimes(2);
   });
 
   it('keeps asking while the box is starting or in the wizard', async () => {

@@ -73,24 +73,34 @@ async function ok(fetcher: Fetch, path: string, body: unknown, token: string | n
   return answer.value;
 }
 
-// The box's settled answer, kept for this tab's session: set-up over (finished) or never offered
-// (none) does not change while the tab is open, so a page load asks the box once, not each time.
+// The box's confirmed answer that set-up is over (410), kept for this tab's session, so a page
+// load asks the box once, not each time. Only that answer is kept: "no wizard here" (404, 501)
+// may be a front door that is still starting or a proxy in between, so it is asked again.
 const SETTLED_KEY = 'kyubi.first-run.settled';
 
 function settled(): FirstRunState | null {
   try {
-    const kept = window.sessionStorage.getItem(SETTLED_KEY);
-    return kept === 'finished' || kept === 'none' ? kept : null;
+    return window.sessionStorage.getItem(SETTLED_KEY) === 'finished' ? 'finished' : null;
   } catch {
     return null;
   }
 }
 
-function settle(state: 'finished' | 'none'): void {
+function settle(): void {
   try {
-    window.sessionStorage.setItem(SETTLED_KEY, state);
+    window.sessionStorage.setItem(SETTLED_KEY, 'finished');
   } catch {
     // A private or read-only browser still works; it asks again on the next page load.
+  }
+}
+
+/** Forget the kept answer: the box refused this tab's session (it may have been reset), so
+ * the next page load asks it again whether set-up is running. */
+export function forgetFirstRun(): void {
+  try {
+    window.sessionStorage.removeItem(SETTLED_KEY);
+  } catch {
+    // Nothing was kept in a browser that keeps nothing.
   }
 }
 
@@ -107,12 +117,11 @@ export async function firstRunState(fetcher: Fetch = defaultFetch): Promise<Firs
     return 'starting';
   }
   if (answer.status === GONE) {
-    settle('finished');
+    settle();
     return 'finished';
   }
   // No wizard on this door (it does not serve the route, or does not know it): the token login.
   if (answer.status === NOT_HERE || answer.status === NOT_KNOWN) {
-    settle('none');
     return 'none';
   }
   if (answer.status !== OK) {
@@ -149,7 +158,7 @@ export async function codeDigits(fetcher: Fetch = defaultFetch): Promise<number 
 
 export async function finishFirstRun(token: string, fetcher: Fetch = defaultFetch): Promise<void> {
   await ok(fetcher, '/v1/first-run/finish', { stored: true }, token);
-  settle('finished');
+  settle();
 }
 
 export async function signIn(name: string, password: string, fetcher: Fetch = defaultFetch): Promise<Signed> {
