@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import type { Fault } from '../lib/notifications';
 import { after } from '../lib/timers';
 
-const TOAST_MS = 4000;
 const keyOf = (fault: Fault) => JSON.stringify([fault.id, fault.since]);
 
-/** An initial poll reports existing notices. A subsequent transition may announce a new one. */
-export function useFaultToast(faults: readonly Fault[], ready: boolean, panelOpen: boolean) {
+/** An initial poll reports existing notices. A subsequent transition may announce a new one, for
+ * `noticeMs` (the engine's screen setting); the fault banner on Home and Site stays meanwhile. */
+export function useFaultToast(faults: readonly Fault[], ready: boolean, panelOpen: boolean, noticeMs: number) {
   const [seen, setSeen] = useState<readonly string[] | null>(null);
   const [active, setActive] = useState<Fault | null>(null);
   const keys = faults.map(keyOf);
@@ -19,7 +19,7 @@ export function useFaultToast(faults: readonly Fault[], ready: boolean, panelOpe
   if (panelOpen && active !== null) { setActive(null); }
   useEffect(() => {
     if (active === null) { return; }
-    return after(TOAST_MS, () => { setActive(null); });
-  }, [active]);
+    return after(noticeMs, () => { setActive(null); });
+  }, [active, noticeMs]);
   return { fault: panelOpen ? null : active, dismiss: () => { setActive(null); } };
 }

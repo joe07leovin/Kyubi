@@ -17,13 +17,13 @@ describe('the shared flow map', () => {
     expect(select).toHaveBeenCalledWith('a');
     expectAccessible(view.container);
   });
-  it('lays out fifty nodes from data and describes broken and testing links without colour', () => {
+  it('lays out fifty nodes from data and describes broken and off links without colour', () => {
     const inputs = Array.from({ length: 49 }, (_, index) => ({ ...node, id: `n${String(index)}`, name: `Press ${String(index)}`, state: index === 0 ? 'stopped' : 'ok' } satisfies FlowNode));
-    const links = inputs.map((input, index) => ({ id: input.id, from: input.id, to: node.id, state: index === 0 ? 'broken' : 'testing' } satisfies import('./FlowMap').FlowLink));
+    const links = inputs.map((input, index) => ({ id: input.id, from: input.id, to: node.id, state: index === 0 ? 'broken' : 'off' } satisfies import('./FlowMap').FlowLink));
     const view = render(<FlowMap columns={[{ id: 'in', title: 'Sources', nodes: inputs }, { id: 'out', title: 'Edge', nodes: [node] }]} links={links} selected="" onSelect={() => undefined} />);
     expect(screen.getAllByRole('button')).toHaveLength(50);
     expect(view.container.querySelectorAll('.wire-broken > path')).toHaveLength(1);
-    expect(view.container.querySelectorAll('.wire-testing path')).toHaveLength(48);
+    expect(view.container.querySelectorAll('.wire-off path')).toHaveLength(48);
     expect(view.container.querySelector('.node-stopped')?.textContent).toContain(en.r2.flowStates.stopped);
     expect(within(screen.getByRole('list', { name: en.r2.links })).getAllByRole('listitem')).toHaveLength(49);
     expectAccessible(view.container);

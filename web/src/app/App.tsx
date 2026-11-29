@@ -1,5 +1,4 @@
 import { PageTabsHost } from '../components/TabPanel';
-import { isOld } from '../components/Age';
 import { Brand } from '../components/Brand';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Client, Refused, type Fetch } from '../api/client';
@@ -13,6 +12,7 @@ import { RightPanel } from '../components/RightPanel';
 import { NotificationsPanel } from '../components/NotificationsPanel';
 import { TopBar, type Crumb } from '../components/TopBar';
 import { FaultToast } from '../components/FaultToast';
+import { FaultBanner } from '../components/FaultBanner';
 import { useFaultToast } from './faultToast';
 import { useAttention } from './Faults';
 import type { Fault } from '../lib/notifications';
@@ -223,7 +223,7 @@ function Workspace() {
   const waitingTags = useWaitingTagCount();
   const attention = useAttention();
   const faults = attention.state.kind === 'faults' ? attention.state.faults : [];
-  const toast = useFaultToast(faults, attention.ready, active !== null || leaving);
+  const toast = useFaultToast(faults, attention.ready, active !== null || leaving, settings.notice_ms);
   const [priorFaults, setPriorFaults] = useState<readonly Fault[]>([]);
   const [earlier, setEarlier] = useState<readonly Fault[]>([]);
   if (attention.ready && attention.state.kind !== 'offline' && (
@@ -233,7 +233,7 @@ function Workspace() {
     setPriorFaults(faults);
     if (resolved.length > 0) { setEarlier([...resolved, ...earlier.filter((prior) => !resolved.some((fault) => prior.id === fault.id))].slice(0, settings.page_items)); }
   }
-  const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined });
+  const item = (s: (typeof screens)[number]): NavItem => ({ id: s.id, label: en.nav[s.id], href: s.route, icon: icon(s), state: s.Screen === null ? 'later' : 'ready', soon: en.site.soon, countDescription: s.id === 'decisions' && waiting !== undefined ? en.shell.decisions(waiting) : undefined, fault: s.id === 'site' && faults.length > 0 ? en.shell.siteFault(faults.length) : undefined });
   const Screen = entry.Screen;
   // No crumb for a site not named yet (set-up names it when signed): never "Site not named".
   const siteLabel = site.kind === 'ready' ? (site.data.overview.site?.label ?? null) : null;
@@ -241,9 +241,7 @@ function Workspace() {
     ...(siteLabel === null || entry.id === 'site' ? [] : [{ label: siteLabel, href: '#/site' }]),
     { label: entry.id === 'site' ? (siteLabel ?? en.nav.site) : en.nav[entry.id] },
   ];
-  const connection = attention.state.kind === 'offline' ? 'offline'
-    : site.kind !== 'ready' ? null
-    : attention.state.kind === 'stale' || isOld(site.data.sampled_ms, site.at, settings.stale_after_ms) ? 'stale' : 'live';
+  const connection = attention.connection;
   return (
     <div className={`shell shell-ask-${active !== null ? 'open' : 'closed'}`}>
       <TopBar tabsRef={setTabsHost} connection={connection} crumb={crumb} box={site.kind === 'ready' ? site.data.overview.collector : null} askOpen={active === 'ask'} onAsk={() => {
@@ -262,6 +260,8 @@ function Workspace() {
         end={screens.filter((s) => s.placement === 'end').map(item)}
       />
       <main id="view">
+        {/* Kyubi not answering, or every value old, bands every screen (design skill, banners). */}
+        {attention.state.kind === 'offline' || attention.state.kind === 'stale' ? <FaultBanner state={attention.state} now={attention.now} /> : null}
         <DropAnywhere client={client}>
         <PageTabsHost.Provider value={tabsHost}>{Screen === null ? null : <Screen key={entry.route} />}</PageTabsHost.Provider>
         </DropAnywhere>

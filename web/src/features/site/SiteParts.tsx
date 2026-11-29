@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useEngine, usePoll } from '../../app/engine';
 import { useUrlState } from '../../app/url';
-import type { DestinationView, FlowsView, KeptView, SourceView, SourcesView } from '../../api/types';
+import type { DestinationView, FitView, FlowsView, KeptView, OutputContractView, SourceView, SourcesView } from '../../api/types';
 import { AdapterIcon } from '../../components/AdapterIcon';
 import { Age } from '../../components/Age';
 import { DetailList } from '../../components/DetailList';
@@ -46,11 +46,11 @@ function Split({ ends, empty, add, children }: {
 }
 
 /** A picked box's head: its icon, name, what it speaks and how it is now. */
-function Head({ end }: { readonly end: FlowEnd }) {
+function Head({ end, held = false }: { readonly end: FlowEnd; readonly held?: boolean }) {
   return (
     <div className="detail-head">
       <h2 className="detail-name"><AdapterIcon paths={end.icon} />{end.name}<small>{end.kind}</small></h2>
-      <StatusBadge tone={tone(end.state)} label={t.states[end.state]} />
+      <StatusBadge tone={held ? 'fault' : tone(end.state)} label={held ? s.map.held : t.states[end.state]} />
     </div>
   );
 }
@@ -132,18 +132,49 @@ export function Outbound({ view, at }: { readonly view: SourcesView; readonly at
   );
 }
 
+/** This output's map, once the engine has answered; null before, or when it has none. */
+function useContract(output: string): OutputContractView | null {
+  const [contracts] = usePoll((client, signal) => client.outputContracts(signal), 'output-contracts');
+  return contracts.kind === 'ready' ? contracts.data.outputs.find((x) => x.output === output) ?? null : null;
+}
+
+const fitTone = { takes_everything: 'ok', loses: 'warn', cant_take: 'fault', unknown: 'none' } as const satisfies Record<FitView['state'], 'ok' | 'warn' | 'fault' | 'none'>;
+
+/** Held or not, and how the map fits the model: the reason, the parts lost and the one fix (design: output-mapping.md §3). */
+export function OutputMap({ output, contract }: { readonly output: string; readonly contract: OutputContractView }) {
+  const m = s.map;
+  const fit = contract.fit;
+  const fix = `#/setup?step=outputs&change=${encodeURIComponent(output)}`;
+  return (
+    <section aria-labelledby="output-map">
+      <h3 id="output-map" className="caption">{m.title}</h3>
+      {contract.paused === null ? null : <p className="field-problem" role="alert"><strong>{m.heldBecause}</strong>{en.r3.colon}{contract.paused}</p>}
+      <DetailList rows={[
+        { label: m.fit, value: <StatusBadge tone={fitTone[fit.state]} label={m.fits[fit.state]} /> },
+        ...(fit.state === 'loses' ? [{ label: m.fits.loses, value: m.loses(fit.parts) }] : []),
+        ...(fit.state === 'cant_take' ? [{ label: m.fits.cant_take, value: fit.why }] : []),
+      ]} />
+      {contract.paused === null && fit.state !== 'cant_take' ? null : <p className="acts"><a className="btn-2" href={fix}>{m.fix}</a><span className="help">{m.fixHelp}</span></p>}
+    </section>
+  );
+}
+
 function Output({ output, end, at }: { readonly output: DestinationView; readonly end: FlowEnd; readonly at: number }) {
   const p = output.profile;
   const flow = useFlows()?.outputs.find((x) => x.output === output.id);
+  const contract = useContract(output.id);
   const delivery = [
     ...(flow?.acknowledged == null ? [] : [{ label: f.confirmed, value: <span className="figure">{f.record(flow.acknowledged)}</span> }]),
     ...(output.backlog === null ? [] : [{ label: t.facts.backlog, value: <span className="figure">{en.count(output.backlog)}</span> }]),
     ...(output.at_ms === null ? [] : [{ label: t.facts.delivered, value: <Age at={output.at_ms} now={at} /> }]),
     ...(flow?.records_per_second == null ? [] : [{ label: f.sentPerSecond, value: <span className="figure">{f.perSecond(flow.records_per_second)}</span> }]),
   ];
+  const held = contract?.paused != null;
   return <>
-    <Head end={end} />
-    {output.cause === null ? null : <p className="field-problem">{output.cause}</p>}
+    <Head end={end} held={held} />
+    {/* A held output's reason is its map's own line below, said once. */}
+    {output.cause === null || held ? null : <p className="field-problem">{output.cause}</p>}
+    {contract === null ? null : <OutputMap output={output.id} contract={contract} />}
     <div className="cols3 output-facts">
       {delivery.length === 0 ? null : <section aria-labelledby="output-now">
         <h3 id="output-now" className="caption">{s.now}</h3>
@@ -180,6 +211,8 @@ export function Kept({ view, at }: { readonly view: SourcesView; readonly at: nu
   const [polled] = usePoll((client, signal) => client.kept(signal), 'kept');
   const account: KeptView | null = polled.kind === 'ready' ? polled.data : null;
   return <>
+    {/* Data at risk comes first on the tab, above the trends (review 2026-11-29). */}
+    {account?.check.state === 'broken' ? <p className="field-problem" role="alert">{k.broken(account.check.at, account.check.reason)}</p> : null}
     <Trends />
     <div className="detail-head">
       <h2 className="detail-name">{k.log}<small>{k.here}</small></h2>
@@ -198,7 +231,6 @@ export function Kept({ view, at }: { readonly view: SourcesView; readonly at: nu
         {account === null ? null : <LogAccount account={account} />}
       </div>
     )}
-    {account?.check.state === 'broken' ? <p className="field-problem" role="alert">{k.broken(account.check.at, account.check.reason)}</p> : null}
   </>;
 }
 

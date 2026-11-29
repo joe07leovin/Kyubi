@@ -22,6 +22,8 @@ pub(crate) struct PlantSettings {
     pub change_wait_ms: NonZeroU64,
     /// Values a name-position card shows before "Show all".
     pub card_values: NonZeroUsize,
+    /// How long a new fault's notice stays in the top bar.
+    pub notice_ms: NonZeroU64,
     pub review_ms: NonZeroU64,
     pub unsure_tags: NonZeroUsize,
     pub jobs: NonZeroUsize,
@@ -695,6 +697,7 @@ impl Plant {
                 change_wait_ms: self.settings.change_wait_ms,
                 card_values: self.settings.card_values,
                 calls_at_once: budget.calls,
+                notice_ms: self.settings.notice_ms,
             })),
             LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
                 overview: self.overview(&state),

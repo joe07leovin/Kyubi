@@ -30,10 +30,12 @@ export function TopBar({ tabsRef, connection, crumb, box, askOpen, onAsk, notice
       </nav>
       <div className="page-tabs" ref={tabsRef} />
       <div className="top-right">
-        {connection === undefined || connection === null ? null : <StatusBadge tone={connection === 'live' ? 'ok' : connection === 'offline' ? 'fault' : 'warn'} label={en.shell.connection[connection]} />}
+        {/* Quiet when normal (review 2026-11-29): live says nothing on screen; colour only on a change. */}
+        {connection === undefined || connection === null ? null : connection === 'live' ? <span className="sr-only">{en.shell.connection.live}</span> : <StatusBadge tone={connection === 'offline' ? 'fault' : 'warn'} label={en.shell.connection[connection]} />}
         {box === null ? null : <span className="mono" title={en.shell.box}>{box}</span>}
-        <button type="button" id="notifications-toggle" className="linkish notification-bell" aria-expanded={noticesOpen} aria-label={en.notifications.title} aria-describedby={hasFault || hasWarning ? "notifications-summary" : undefined} onClick={onNotices}>
+        <button type="button" id="notifications-toggle" className="linkish notification-bell" aria-expanded={noticesOpen} aria-describedby={hasFault || hasWarning ? "notifications-summary" : undefined} onClick={onNotices}>
           <Icon name="bell" />
+          <span>{en.notifications.title}</span>
           {hasFault || hasWarning ? <span className="notification-dot" {...tone(hasFault ? 'fault' : 'warn')} /> : null}
         </button>
         {hasFault || hasWarning ? <span id="notifications-summary" className="sr-only">{en.notifications.summary(faultCount, warningCount)}</span> : null}

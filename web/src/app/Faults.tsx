@@ -3,7 +3,7 @@ import { isOld } from '../components/Age';
 import { en } from '../strings/en';
 import { useReachability, useEngine, usePages, usePoll } from './engine';
 import { useUrlState, useLocationHash } from './url';
-import { outputNodeState, useSite, useReadings } from './site';
+import { outputNodeState, useSite, useReadings, type Connection } from './site';
 
 export function useAttention() {
   const [site] = useSite();
@@ -21,21 +21,28 @@ export function useAttention() {
   const now = site.kind === 'ready' ? site.at : reach.lastAnswer ?? 0;
   if (site.kind === 'ready') {
     const view = site.data;
-    const faults: Fault[] = view.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state], since: source.down_since_ms, affectedOutputs: view.overview.outputs.map((output) => output.id), reaches: `${en.r2.routing} ${en.list(view.overview.outputs.map((output) => output.id))}`, action: { label: en.r2.openSource, href: `#/site?tab=in&selected=${encodeURIComponent(`source:${source.source}`)}` } }));
+    // Every reading goes to every running output (the output's map picks the parts); one switched
+    // off gets nothing anyway, so it is not counted as reached.
+    const running = view.overview.outputs.filter((output) => output.profile.enabled).map((output) => output.id);
+    const faults: Fault[] = view.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state], since: source.down_since_ms, affectedOutputs: running, reaches: `${en.r2.routing} ${en.list(running)}`, action: { label: en.r2.openSource, href: `#/site?tab=in&selected=${encodeURIComponent(`source:${source.source}`)}` } }));
     for (const output of view.overview.outputs) {
       if (outputNodeState(output, now, settings.stale_after_ms) === 'stopped') { faults.push({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r2.stopped, since: null, reaches: view.overview.collector, action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${output.id}`)}` } }); }
     }
-    if (faults.length > 0) {
-      const warnings = [
-        ...view.sources.filter((source) => source.state === 'stale' || source.state === 'unknown').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state] })),
-        ...view.overview.outputs.filter((output) => outputNodeState(output, now, settings.stale_after_ms) === 'warning').map((output) => ({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r3.late })),
-      ];
-      state = { kind: 'faults', faults, warnings, impact: `#/?selected=${encodeURIComponent(`site:${view.overview.site?.id ?? view.overview.collector}`)}` };
-    }
+    const warnings = [
+      ...view.sources.filter((source) => source.state === 'stale' || source.state === 'unknown').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state] })),
+      ...view.overview.outputs.filter((output) => outputNodeState(output, now, settings.stale_after_ms) === 'warning').map((output) => ({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r3.late })),
+    ];
+    const impact = `#/?selected=${encodeURIComponent(`site:${view.overview.site?.id ?? view.overview.collector}`)}`;
+    // Faults first; a whole view gone old next; warnings on their own when nothing worse is open.
+    if (faults.length > 0) { state = { kind: 'faults', faults, warnings, impact }; }
     else if (isOld(view.sampled_ms, site.at, settings.stale_after_ms)) { state = { kind: 'stale', at: view.sampled_ms }; }
+    else if (warnings.length > 0) { state = { kind: 'faults', faults: [], warnings, impact }; }
   }
   const visibleReadings = readings.kind === 'ready' ? readings.data.page.items : measures.kind === 'ready' ? measures.data.page.items.flatMap((item) => item.reading === null ? [] : [item.reading]) : [];
   if (state.kind === 'clear' && visibleReadings.length > 0 && visibleReadings.every((reading) => reading.gap === null && isOld(reading.at_ms, now, settings.stale_after_ms))) { state = { kind: 'stale', at: Math.max(...visibleReadings.flatMap((reading) => reading.at_ms === null ? [] : [reading.at_ms])) }; }
   if (reach.offline) { state = { kind: 'offline', lastAnswer: reach.lastAnswer }; }
-  return { state, now, ready: site.kind === 'ready' };
+  const connection: Connection | null = state.kind === 'offline' ? 'offline'
+    : site.kind !== 'ready' ? null
+    : state.kind === 'stale' || isOld(site.data.sampled_ms, site.at, settings.stale_after_ms) ? 'stale' : 'live';
+  return { state, now, ready: site.kind === 'ready', connection };
 }

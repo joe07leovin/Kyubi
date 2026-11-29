@@ -44,6 +44,8 @@ pub struct FakeSettings {
     pub change_wait_ms: NonZeroU64,
     /// Values a name-position card shows before "Show all".
     pub card_values: NonZeroUsize,
+    /// How long a new fault's notice stays in the top bar.
+    pub notice_ms: NonZeroU64,
     /// How long a simulated mapping review stays valid.
     pub review_ms: NonZeroU64,
     /// Simulated tags in the mapping, all unsure at start.
@@ -178,6 +180,7 @@ impl FakeEngine {
             stale_after_ms: config.stale_after_ms,
             change_wait_ms: config.change_wait_ms,
             card_values: config.card_values,
+            notice_ms: config.notice_ms,
             review_ms: config.review_ms,
             unsure_tags: config.unsure_tags,
             jobs: config.jobs,

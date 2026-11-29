@@ -103,7 +103,7 @@ describe('App', () => {
 
   it('shows Home with the sources reading and what needs a person', async () => {
     const { container } = await logIn({ 'look:sources': ok(sources), 'look:unsure': ok(unsure([tag('TT1')])) });
-    expect(await screen.findByText(en.r2.siteSummary(2, 1, 0))).toBeTruthy();
+    expect(await screen.findByText(en.r2.siteSummary(1, 1, 0))).toBeTruthy();
     expect(screen.getByRole('button', { name: en.notifications.title }).getAttribute('aria-describedby')).toBe('notifications-summary');
     expect(screen.getByText(en.notifications.summary(1, 0))).toBeTruthy();
     expect(openNotifications().getByText(/press-2/u)).toBeTruthy();
@@ -153,7 +153,7 @@ describe('App', () => {
         'look:sources': () => (hanging ? 'hang' : { status: 200, body: sources }),
         'look:readings': () => (hanging ? 'hang' : { status: 200, body: readings }),
       },
-      { refresh_ms: 20, page_items: 50, stale_after_ms: 120, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4 },
+      { refresh_ms: 20, page_items: 50, stale_after_ms: 120, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4, notice_ms: 8_000 },
     );
     go('#/site?tab=in&selected=source%3Apress-1');
     expect(await screen.findByText('oil temperature')).toBeTruthy();
@@ -183,7 +183,7 @@ describe('App', () => {
         }, 60);
       });
     };
-    const fake = fakeEngine({ 'look:screens': ok({ refresh_ms: 5, page_items: 50, stale_after_ms: 1_000, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4 }), 'look:unsure': ok(unsure([])) });
+    const fake = fakeEngine({ 'look:screens': ok({ refresh_ms: 5, page_items: 50, stale_after_ms: 1_000, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4, notice_ms: 8_000 }), 'look:unsure': ok(unsure([])) });
     render(
       <App
         now={() => NOW}
@@ -192,7 +192,7 @@ describe('App', () => {
     );
     fireEvent.change(await screen.findByLabelText(en.login.token), { target: { value: 'good-token' } });
     fireEvent.click(screen.getByRole('button', { name: en.login.submit }));
-    await screen.findByText(en.r2.siteSummary(2, 1, 0));
+    await screen.findByText(en.r2.siteSummary(1, 1, 0));
     await new Promise((r) => window.setTimeout(r, 300));
     expect(most).toBe(1);
   });

@@ -41,7 +41,7 @@ const background: Record<string, Handler> = {
 };
 
 const cases: readonly Case[] = [
-  { panel: en.r2.sites, Screen: HomeScreen, view: 'look:sources', empty: { ...sources, sources: [] }, emptyText: en.r2.siteSummary(0, 0, 0), full: sources, fullText: en.r2.siteSummary(2, 1, 0), old: null },
+  { panel: en.r2.sites, Screen: HomeScreen, view: 'look:sources', empty: { ...sources, sources: [] }, emptyText: en.r2.siteSummary(1, 0, 0), full: sources, fullText: en.r2.siteSummary(1, 1, 0), old: null },
   {
     panel: en.nav.site,
     Screen: SiteScreen,

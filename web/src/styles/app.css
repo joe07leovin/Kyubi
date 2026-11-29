@@ -530,7 +530,7 @@ textarea { min-height: var(--control); border: var(--rule) solid var(--border-st
 .wire-broken path { stroke: var(--status-error); stroke-dasharray: var(--link-dash); }
 .wire-break path { stroke-dasharray: none; stroke-width: var(--focus); }
 .wire-late path { stroke: var(--status-warning); }
-.wire-testing path { stroke-dasharray: var(--link-dash); }
+.wire-off path { stroke-dasharray: var(--link-dash); }
 .sr-only { position: absolute; width: var(--sr-size); height: var(--sr-size); padding: 0; margin: 0; overflow: hidden; clip-path: inset(100%); white-space: nowrap; }
 .table-compact { font: var(--type-body-sm); }
 .table-compact th, .table-compact td { padding: var(--space-2); }
@@ -568,6 +568,8 @@ h3, .node-select strong { font-family: var(--font-heading); }
 .rail-label { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 var(--space-1); }
 .nav-note { font: var(--type-caption); font-family: var(--font-data); font-variant-numeric: var(--figures); color: var(--text-muted); }
 .rail a { position: relative; }
+/* A fault open behind Site (design skill, banners): a small red dot by the icon, never a number. */
+.rail-dot { position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-3); width: var(--space-2); aspect-ratio: 1; border-radius: 50%; background: var(--status-error); }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control); height: var(--control); padding: var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); cursor: pointer; }
 .icon-button svg { width: var(--icon); height: var(--icon); stroke: currentColor; stroke-width: var(--icon-stroke); fill: none; }
 .band { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-md); }
@@ -1498,7 +1500,7 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 .shell:has(.site-overview) .crumb li { min-width: 0; }
 .shell:has(.site-overview) .crumb [aria-current] { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-.notification-bell { position: relative; }
+.notification-bell { position: relative; display: inline-flex; align-items: center; gap: var(--space-1); }
 .notification-bell svg { width: var(--space-4); height: var(--space-4); fill: none; stroke: currentcolor; }
 .notification-dot { position: absolute; inset-block-start: 0; inset-inline-end: 0; width: var(--space-2); aspect-ratio: 1; border-radius: 50%; }
 .notification-dot[data-tone='fault'] { background: var(--status-error); }

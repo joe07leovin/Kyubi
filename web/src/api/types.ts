@@ -30,6 +30,8 @@ export interface ScreenSettings {
   readonly card_values: number;
   /** Calls this page may have in flight at once: the door's per-caller limit. */
   readonly calls_at_once: number;
+  /** How long a new fault's notice stays in the top bar before it folds into the bell. */
+  readonly notice_ms: number;
 }
 
 export type SourceState = 'up' | 'stale' | 'retrying' | 'stopped' | 'unknown';

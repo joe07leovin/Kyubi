@@ -7,7 +7,7 @@ import { en } from '../strings/en';
 import { AdapterIcon } from './AdapterIcon';
 import { useBoxes } from './useBoxes';
 
-/** flowing: readings arrive or leave; stale: late; down: stopped or failing; off: not started. */
+/** flowing: readings arrive or leave; stale: late; down: stopped or failing; off: switched off on purpose. */
 export type EndState = 'flowing' | 'stale' | 'down' | 'off' | 'unknown';
 
 /** One adapter at the edge of the site: its own box, its own arrow, its own state. */

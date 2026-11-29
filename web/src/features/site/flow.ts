@@ -28,7 +28,7 @@ export function sideSummary(ends: readonly FlowEnd[]): string {
     ...(c.down > 0 ? [en.site.failing(c.down)] : []),
     ...(c.stale > 0 ? [en.site.stale(c.stale)] : []),
     ...(c.unknown > 0 ? [en.site.notKnown(c.unknown)] : []),
-    ...(c.off > 0 ? [en.site.notStarted(c.off)] : []),
+    ...(c.off > 0 ? [en.site.off(c.off)] : []),
   ]);
 }
 
