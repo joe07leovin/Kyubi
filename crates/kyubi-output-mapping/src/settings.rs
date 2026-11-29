@@ -15,6 +15,8 @@ pub struct Settings {
     pub max_fields: usize,
     /// How long a target's description is trusted.
     pub describe_every_ms: u64,
+    /// Levels of nested objects the agreement check reads into a JSON body (`agree::json`).
+    pub json_depth: usize,
     /// What arrived.
     pub arrived: ArrivedSettings,
     /// Inbound: how a source's names are read and mapped in.
