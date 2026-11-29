@@ -179,8 +179,30 @@ pub fn within(name: &str, plan: &SqlPlan) -> Result<(), Error> {
 mod tests {
     use super::*;
 
+    /// A plan with only what these rules read (a package's own data is tested in its crate).
+    fn plan(identifier_bytes: usize) -> SqlPlan {
+        toml::from_str(&format!(
+            r#"
+identifier_bytes = {identifier_bytes}
+version_query = "SELECT 1"
+prepare = []
+put = []
+true_literal = "1"
+false_literal = "0"
+replay = "exact"
+catalog_aliases = {{ varchar = "character varying", int = "integer" }}
+catalog_widening = {{ "character varying" = ["text"], integer = ["bigint"] }}
+readings_widen = {{ integer = ["bigint"] }}
+readings_alter_column = ["ALTER TABLE {{readings}} ALTER COLUMN {{column}} TYPE {{type}}"]
+[values]
+mode = "bound"
+placeholder = "$"
+"#
+        ))
+        .unwrap()
+    }
     fn pg() -> SqlPlan {
-        toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap()
+        plan(63)
     }
     fn col(name: &str, ty: &str, nullable: bool) -> Found {
         Found {
@@ -270,10 +292,7 @@ mod tests {
         let w = want(&[("t", "BIGINT")]);
         let shape = shape(&w, &versions).unwrap();
         assert_eq!(shape.len(), 16);
-        let sqlserver: SqlPlan = toml::from_str(include_str!(
-            "../../../connectors/native-sqlserver/sql.toml"
-        ))
-        .unwrap();
+        let sqlserver = plan(128);
         let long = "r".repeat(120);
         let refused = named(&versions, &long, &shape, &sqlserver)
             .unwrap_err()
