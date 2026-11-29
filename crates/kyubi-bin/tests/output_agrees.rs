@@ -196,7 +196,18 @@ fn the_webhook_posts_the_body_its_edge_schema_describes() {
         println!("BODY webhook {body}");
         assert_agrees("webhook", &schema, &agree::json(&body));
     }
-    assert_never("webhook", &schema, &["?"]);
+    // The readings body carries no machine, kind or parent (the plant model goes out as context
+    // documents) and no unit (a reading's record has none): known gaps, pinned here.
+    assert_never(
+        "webhook",
+        &schema,
+        &[
+            "readable.machine",
+            "readable.unit",
+            "readable.machine_kind",
+            "readable.parent",
+        ],
+    );
 }
 
 #[test]
@@ -221,7 +232,18 @@ fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_in_head
         assert_eq!(m.format, kyubi_kafka::readings_format().unwrap());
         assert_eq!(m.format, format!("{}@{}", schema.id, schema.version));
     }
-    assert_never("kafka", &schema, &["?"]);
+    // The readings body carries no machine, kind or parent (the plant model goes out as context
+    // documents) and no unit (a reading's record has none): known gaps, pinned here.
+    assert_never(
+        "kafka",
+        &schema,
+        &[
+            "readable.machine",
+            "readable.unit",
+            "readable.machine_kind",
+            "readable.parent",
+        ],
+    );
 }
 
 #[test]
