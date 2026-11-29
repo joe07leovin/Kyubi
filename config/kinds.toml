@@ -246,6 +246,9 @@ name = "OutputContractSigned"
 owner = "kyubi-output-mapping"
 logs = ["definitions"]
 
+# Code 41 is reserved for the stored answer a generated screen is made from (what an output
+# tells a screen to read, keyed by its signed map), sealed beside codes 39 and 40.
+
 # A record encrypted at rest: its data key, algorithm, nonce and the ciphertext of the inner
 # record's canonical encoding. The envelope chains over the ciphertext, so the log verifies
 # without the key. It goes in every log; the inner record's own log rule is checked before it

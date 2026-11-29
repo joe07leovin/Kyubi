@@ -59,7 +59,10 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
    fingerprint of the schema's canonical (parsed) form, never the file's bytes. Its digest covers
    it. A schema whose content differs from the fingerprint is refused.
 4. **The definitions log is the master copy**, as for rules: every signed contract version is an
-   `OutputContractSigned` record and the schema it was signed on an `EdgeSchemaFrozen` record.
+   `OutputContractSigned` record (kind 40) and the schema it was signed on an `EdgeSchemaFrozen`
+   record (kind 39); kind 41 is reserved for the stored answer a generated screen is made from.
+   Signing goes through `output_contracts::seal_signed`; the contract in force for an output is
+   `output_contracts::signed` (both in kyubi-collector), the only two doors.
    Versions come from the log, one signer at a time (the log's writer lock): a version that is not
    the next is refused (review again), the same contract signed twice seals once, and any other
    content takes the next version, so no two contents ever share `output@N`. A record stays
