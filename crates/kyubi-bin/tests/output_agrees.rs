@@ -173,7 +173,6 @@ fn assert_never(output: &str, schema: &EdgeSchema, expected: &[&str]) {
         .get(output)
         .cloned()
         .unwrap_or_default();
-    println!("WRITTEN {output}: {written:?}");
     assert_eq!(
         agree::never(schema, &written),
         expected,
@@ -193,7 +192,6 @@ fn the_webhook_posts_the_body_its_edge_schema_describes() {
     let log = kyubi_core::testing::sample_log();
     for envelope in readings() {
         let body = native_webhook::body(&layout, &log, Some("Site"), &envelope).unwrap();
-        println!("BODY webhook {body}");
         assert_agrees("webhook", &schema, &agree::json(&body));
     }
     // The readings body carries no machine, kind or parent (the plant model goes out as context
@@ -323,7 +321,6 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
     assert_eq!(landed.len(), envelopes.len(), "one message per reading");
     for (m, envelope) in landed.iter().zip(&envelopes) {
         let body: serde_json::Value = serde_json::from_slice(&m.body).unwrap();
-        println!("BODY kafka {body}");
         assert_agrees("kafka", &schema, &agree::json(&body));
         assert_eq!(m.headers["kyubi-position"], envelope.id().get().to_string());
         assert_eq!(m.headers["kyubi-hash"], envelope.hash().to_string());
@@ -412,7 +409,6 @@ fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
             .named(Some("Site"));
         let body = layout.influx_lines(&row).unwrap();
         for line in body.lines().filter(|l| !l.trim().is_empty()) {
-            println!("LINE influxdb {line}");
             assert_agrees("influxdb", &schema, &line_protocol(line));
         }
     }
