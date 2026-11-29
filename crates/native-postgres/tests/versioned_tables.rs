@@ -6,6 +6,7 @@
 //! Run: KYUBI_TEST_POSTGRES_BIN=<bin dir> cargo test -p native-postgres --test versioned_tables -- --ignored
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout)]
 use kyubi_credentials::{CredentialValues, SecretValue};
+use kyubi_sink_process::server::Backend;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 

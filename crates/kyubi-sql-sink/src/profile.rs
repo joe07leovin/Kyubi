@@ -2394,7 +2394,10 @@ mod existing_tests {
             params: &[Param],
         ) -> Result<Option<String>, Error> {
             assert_eq!(params.len(), 1);
-            if sql.contains("pg_index") {
+            if sql.contains("attnotnull") {
+                // The readings table's catalog (hole 46): not made yet in these fixtures.
+                Ok(Some("[]".into()))
+            } else if sql.contains("pg_index") {
                 Ok(Some(r#"[["log","id","version"]]"#.into()))
             } else if sql.contains("has_table_privilege") {
                 Ok(Some(if self.permission { "1" } else { "0" }.into()))
@@ -2590,6 +2593,11 @@ mod added_column_tests {
         async fn statement(&mut self, sql: &str) -> Result<(), Error> {
             self.statements.push(sql.into());
             Ok(())
+        }
+        async fn query(&mut self, sql: &str, _: &[Param]) -> Result<Option<String>, Error> {
+            // Only the readings table's catalog is asked (hole 46); it takes the layout.
+            assert!(sql.contains("attnotnull"), "{sql}");
+            Ok(Some("[]".into()))
         }
     }
     async fn prepared(profile: &str, there: &'static str) -> Vec<String> {
