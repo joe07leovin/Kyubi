@@ -411,6 +411,7 @@ mod tests {
         let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
             part: part.into(),
             field: field.into(),
+            layout_column: false,
         };
         for lines in [vec![], vec![line("value", "payload.measured")]] {
             let mut p = projection(&a);

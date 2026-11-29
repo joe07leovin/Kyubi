@@ -303,6 +303,7 @@ mod tests {
         let contract = [kyubi_adapter_contract::adapter_sink::MappedLine {
             part: "point_id".into(),
             field: "tag.stable_id".into(),
+            layout_column: false,
         }];
         let body = ReadingLayout::signed(&layout, &contract)
             .unwrap()
@@ -333,6 +334,7 @@ mod tests {
             &[MappedLine {
                 part: "unit".into(),
                 field: "tag.unit_code".into(),
+                layout_column: false,
             }],
         )
         .unwrap();

@@ -205,13 +205,16 @@ async fn plant_values_reach_postgresql_under_the_contract_the_setup_signs() {
     let state = tempfile::tempdir().unwrap();
     // 3. The contract, signed as the set-up signs it, and the host's own check of it.
     let contract = sign_as_setup_does(state.path());
-    let check = kyubi_collector::output_contracts::check(state.path(), OUTPUT)
+    // The set-up seals the signed map before keeping its file; the host trusts only that one.
+    let digest = contract.digest();
+    let sealed = move |_: &str| Ok(Some(digest.clone()));
+    let check = kyubi_collector::output_contracts::check(state.path(), OUTPUT, &sealed)
         .unwrap()
         .expect("a signed contract gives the host a check");
     assert_eq!(check.cite(), contract.cite());
     let root = state.path().to_path_buf();
     let updates: Arc<kyubi_sink_process::ContractUpdate> = Arc::new(move |current| {
-        kyubi_collector::output_contracts::newer(&root, OUTPUT, current)
+        kyubi_collector::output_contracts::newer(&root, OUTPUT, current, &sealed)
             .map_err(|e| format!("contract of {OUTPUT} cannot be checked: {e:#}"))
     });
     // 2. The output's host, composed as the program composes it.
