@@ -670,3 +670,6 @@ Following up reviewer candidate 9a540b09 on current main after row 6 landed. Ref
 
 ## COMPLETE main-work/registration-catalog-revision 1b39aa2a (row 6 integration follow-up)
 Merged current main afba8a8b into a follow-up of reviewer candidate 9a540b09. Regenerated the catalog revision from the combined language table. It agrees with the term-page revision and the generated mini contract at 0bce4d46…. Only the catalog fixture line changed after the merge. Web typechecking and lint passed. Queued on the mini; the existing reviewer job continues. Row 6 landed at fee56925.
+
+## START row 9 — main-work/language-in-out
+Starting the public language folding API for naming and autocomplete. Next are the signed source language order and output labels with fallback evidence. Row 6 is on main. The separate registration fixture remains queued.
