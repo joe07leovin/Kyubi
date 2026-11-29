@@ -32,6 +32,49 @@ Status: design, to be built by Claude. Found on the plant: a database output sto
    names from the output's signed map, through the generator's `outputs` view (as Grafana
    does); a fixed topic format in a pack is refused by the pack check.
 
+## Describe: what every output answers (hole 49, built 2026-11-29)
+Decision 4 is built. Every output whose card has `[target]` answers "describe yourself"; the
+architecture guard reads the cards and fails when one does not
+(`every_output_with_a_contract_describes_its_target`). An answer says two things:
+
+1. **Can it deliver.** The target is there and this login may use it: the SQL catalog answers;
+   the InfluxDB bucket is listed for this token; the Parquet folder exists and is writable, or
+   the bucket answers HEAD for these keys. A target that does not answer is retried like a
+   failed delivery for `describe_patience_ms` (config/output-mapping.toml), then the output
+   pauses with the reason (no person is needed for a blip; a silence is said).
+2. **The mapped fields, each with where its answer comes from** (`DescribedField.source`):
+   - `target`: the target described it, with its own type name. Checked, type included.
+   - `created`: the target keeps no schema before data arrives (an InfluxDB key not written
+     yet, a readings column the writer adds): the first write creates it. Never "gone".
+   - `self_made`: the target cannot describe itself (an MQTT broker, Kafka without a registry,
+     a webhook receiver with no schema named, Kyubi's own Parquet files). The field passes,
+     and the output's contract view lists it under `unchecked`: never "takes everything".
+   A field outside any container (`time`, `point`) is answered too; the host asks only about
+   containers but checks every line.
+
+Per output:
+- **SQL**: the catalog (`catalog_columns` in each dialect's `sql.toml`); a Kyubi-made readings
+  column not there yet is `created`.
+- **InfluxDB**: bucket-wide questions in `connectors/native-influxdb/describe.toml` (Flux):
+  tag keys, and each field key with the type its newest value has. A key held with a type
+  other than the one written is reported, so the check sees the conflict. The containers are
+  the line-protocol kinds (`tag.`, `field.`), not measurements: a measurement per signal would
+  be thousands of questions.
+- **Webhook**: the receiver's own OpenAPI document when the setup's `schema` names one
+  (`https://host/openapi.json#/components/schemas/Body`): only on the endpoint's own host and
+  scheme, read with the delivery's token, at most `max_bytes`, `$ref`s followed inside the
+  document only and at most `max_ref_depth` deep, kept by ETag. A mapped field the schema lacks
+  is not answered, so the check says it is gone. Without a schema: `self_made`.
+- **MQTT JSON and Sparkplug**: `self_made` (a broker keeps no schema).
+- **Parquet folder and S3**: reachable and writable, then `self_made` (its own files).
+- **Kafka**: the topic exists with partitions and no error for this login; fields `self_made`.
+
+Not built yet (listed in docs/designs/architecture.md): Kafka's schema registry (with its own
+login, and its compatibility mode deciding drift), Kafka's `max.message.bytes` and write
+rights, InfluxDB 3 (SQL `information_schema`), a Parquet catalog schema, free disk space on a
+folder, and showing `unchecked` on a screen (the contract view carries it; no screen reads the
+contract view yet).
+
 ## Found while building (2026-11-29 04:00)
 - Decision 3 is built (main-work/output-map-gate): a sign leaves a running, untouched output
   without a first map.
