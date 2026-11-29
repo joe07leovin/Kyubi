@@ -85,24 +85,15 @@ pub fn review_candidate(
     String,
 )> {
     let policy = kyubi_collector::settings::effective(config)?;
-    let repository = kyubi_config::packages::DirectoryPackages::in_state(
-        &kyubi_collector::state::dir(config),
-        policy.packages,
-    )
-    .map_err(anyhow::Error::msg)?;
+    let state = kyubi_collector::state::dir(config);
+    let repository = kyubi_config::packages::DirectoryPackages::in_state(&state, policy.packages)
+        .map_err(anyhow::Error::msg)?;
     let packages = repository.installed().map_err(anyhow::Error::msg)?;
     let head = kyubi_collector::workspace::collection_head(
         config,
         &kyubi_collector::state::store(config),
     )?;
-    let current = kyubi_collector::workspace::load(config).ok();
-    let checked = |desired: &kyubi_adapter_contract::installed_sources::InstalledSources| {
-        kyubi_collector::output_checks::admitted(
-            desired,
-            current.as_ref().map(|c| &c.installed),
-            also,
-        )
-    };
+    let checked = kyubi_collector::output_checks::admitting(config, also);
     let review = kyubi_integration::sources::review(
         &candidate,
         &text,
@@ -116,7 +107,7 @@ pub fn review_candidate(
     part.validate_readiness(policy.runtime.handover_timeout_ms)
         .map_err(anyhow::Error::msg)?;
     let launches = kyubi_config::installed_sources::resolve_all(
-        &kyubi_collector::state::dir(config),
+        &state,
         &part,
         policy.packages,
         policy.packages.executable_bytes,

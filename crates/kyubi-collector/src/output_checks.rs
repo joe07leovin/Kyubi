@@ -59,6 +59,17 @@ pub fn admitted(
     }
 }
 
+/// `admitted` against the revision running at `config` now (none readable: every output is
+/// checked), for admitting candidates.
+pub fn admitting(
+    config: &Path,
+    also: Option<&str>,
+) -> Box<dyn Fn(&InstalledSources) -> InstalledSources> {
+    let current = crate::workspace::load(config).ok().map(|c| c.installed);
+    let also = also.map(str::to_owned);
+    Box::new(move |candidate| admitted(candidate, current.as_ref(), also.as_deref()))
+}
+
 /// One output alone, with every check reading gets as a whole: a name of its own, settings
 /// within admission, a known runtime, its pinned package installed, valid credential
 /// declarations, a valid delivery declaration and no selected channels. `repeated` says an

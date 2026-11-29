@@ -359,7 +359,10 @@ fn parse_collection_document(
     channels.load_context(config)?;
     if let Some(installed) = &collection.installed {
         let policy = crate::settings::effective(config)?;
-        installed
+        // Reading as a whole; each output alone, by its host (an output that cannot start is
+        // held there and never stops loading the revision). Admitting a change checks the
+        // outputs it changes (`admit_packages`).
+        crate::output_checks::reading(installed)
             .validate(policy.admission)
             .map_err(anyhow::Error::msg)?;
         channels.installed = installed.clone();
@@ -378,7 +381,9 @@ fn parse_collection_document(
                         .installed_channels
                         .push(channel.source_channel(&device)?);
                 }
-            } else if source.enabled {
+            } else if source.enabled
+                && source.resource != kyubi_adapter_contract::adapter::ResourceKind::Sink
+            {
                 channels.installed_channels.extend(
                     source
                         .validate(policy.admission)
@@ -690,12 +695,7 @@ pub fn admit_packages(
         let state = crate::state::dir(config);
         // Reading and the outputs this change touches; an unchanged output that cannot start
         // is held by its host and never refuses this change.
-        let current = load(config).ok();
-        let checked = crate::output_checks::admitted(
-            &active.installed,
-            current.as_ref().map(|c| &c.installed),
-            None,
-        );
+        let checked = crate::output_checks::admitting(config, None)(&active.installed);
         checked
             .validate_readiness(policy.runtime.handover_timeout_ms)
             .map_err(anyhow::Error::msg)?;

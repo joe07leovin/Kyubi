@@ -397,8 +397,7 @@ mod tests {
     /// check ends.
     #[test]
     fn a_stop_during_a_slow_check_returns_at_once_and_starts_nothing() {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(1)
+        let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
