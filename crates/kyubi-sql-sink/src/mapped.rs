@@ -100,11 +100,15 @@ pub fn influx_keys(layout: &Layout, lines: &[MappedLine]) -> Result<Vec<InfluxKe
         let Some(fields) = parts.get(&line.part) else {
             continue;
         };
-        if let Some(c) = applied
-            .column
-            .iter()
-            .find(|c| c.point.is_none() && fields.contains(&c.field))
-        {
+        // The column every reading writes this part to; a part written only for some points
+        // (a point's own projection) is answered by that column, rather than left as gone.
+        let carrying = |general: bool| {
+            applied
+                .column
+                .iter()
+                .find(|c| c.point.is_none() == general && fields.contains(&c.field))
+        };
+        if let Some(c) = carrying(true).or_else(|| carrying(false)) {
             out.push(InfluxKey {
                 field: line.field.clone(),
                 tag: c.tag,
