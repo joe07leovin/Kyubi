@@ -539,16 +539,22 @@ impl Dictionary {
                 }
             }
         }
-        // Check 1 (docs/designs/thesaurus.md): in each language, a word names one meaning per
-        // group. Two meanings of one group sharing a word is refused, naming both numbers.
-        for (tag, index) in &result.names_by_language {
-            for (word, ids) in index {
-                let mut groups = BTreeMap::new();
-                for &id in ids {
-                    let Some((group, _)) = result.concept_ids.name(id) else {
+        // Check 1 (docs/designs/thesaurus.md): in every language file, base or not, a word names
+        // one meaning per group. Two meanings of one group sharing a word is refused, naming both.
+        for (tag, rows) in &result.wordings {
+            let Some(rules) = result.folds.get(tag) else {
+                continue;
+            };
+            let mut owner: BTreeMap<(ConceptGroup, String), NonZeroU32> = BTreeMap::new();
+            for (&id, row) in rows {
+                for spelling in std::iter::once(&row.label).chain(&row.synonyms) {
+                    let word = crate::fold(spelling, rules);
+                    if word.is_empty() {
                         continue;
-                    };
-                    if let Some(other) = groups.insert(group, id) {
+                    }
+                    if let Some(other) = owner.insert((row.group, word.clone()), id)
+                        && other != id
+                    {
                         return Err(format!(
                             "{tag}: the word \"{word}\" names both #{other} and #{id}: one word, one meaning per group"
                         ));

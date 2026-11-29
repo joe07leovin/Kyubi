@@ -1189,3 +1189,78 @@ fn a_word_names_one_meaning_per_group_and_two_groups_are_listed_as_ambiguous() {
         "{ambiguous:?}"
     );
 }
+
+/// A copy of the shipped dictionary folder with one more language file: data only, no code.
+fn with_language(file: &str) -> tempfile::TempDir {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/dictionary"),
+        dir.path(),
+    );
+    std::fs::write(dir.path().join("languages/ja.toml"), file).unwrap();
+    dir
+}
+
+/// A fourth language, in another script, works from its file alone; both checks hold in it.
+#[test]
+fn a_fourth_language_is_data_only_and_keeps_one_word_one_meaning() {
+    let shipped = sample();
+    let id = |group, name: &str| shipped.concept_ids.id(group, name).unwrap();
+    let pump = id(ConceptGroup::EquipmentClass, "centrifugal-pump");
+    let tank = id(ConceptGroup::EquipmentClass, "tank");
+    let level = id(ConceptGroup::SignalProperty, "level");
+    let file = |tank_words: &str| {
+        format!(
+            "language = \"ja\"\nname = \"日本語\"\ndictionary = \"ONT-001\"\n\n[fold]\ncase = false\nstrip_marks = false\nreplace = []\nseparators = [\"_\", \"-\", \".\", \" \", \"・\"]\n\n\
+             [[equipment_classes]]\nid = {pump}\nlabel = \"遠心ポンプ\"\nsynonyms = [\"ポンプ\"]\n\n\
+             [[equipment_classes]]\nid = {tank}\nlabel = \"タンク\"\nsynonyms = [{tank_words}]\n\n\
+             [[signal_properties]]\nid = {level}\nlabel = \"レベル\"\nsynonyms = [\"タンク\"]\n"
+        )
+    };
+    // A valid fourth language: loaded, its words name its meanings, and a word shared across
+    // groups (the tank and the level) is listed as ambiguous, never refused.
+    let ok = with_language(&file("\"槽\""));
+    let mut dictionary = Dictionary::load(ok.path(), &["ONT-001".into()], budget()).unwrap();
+    assert!(dictionary.language_coverage().contains_key("ja"));
+    let accepted: Vec<_> = [pump, tank, level]
+        .into_iter()
+        .map(|id| {
+            let w = dictionary.wording("ja", id).unwrap();
+            (id, w.label.clone(), w.synonyms.clone())
+        })
+        .collect();
+    assert!(dictionary.set_accepted_words("ja", accepted).is_empty());
+    assert_eq!(
+        dictionary
+            .concepts_for_word("ja", "ポンプ")
+            .map(|ids| ids.iter().copied().collect::<Vec<_>>()),
+        Some(vec![pump])
+    );
+    assert!(
+        dictionary
+            .ambiguous_words("ja")
+            .iter()
+            .any(|(_, ids)| ids.contains(&tank) && ids.contains(&level))
+    );
+    // The same file with the tank taking the pump's word: refused, naming both numbers.
+    let clash = with_language(&file("\"ポンプ\""));
+    let refused = Dictionary::load(clash.path(), &["ONT-001".into()], budget()).unwrap_err();
+    assert!(
+        refused.contains("one word, one meaning per group")
+            && refused.contains(&format!("#{pump}"))
+            && refused.contains(&format!("#{tank}")),
+        "{refused}"
+    );
+}
