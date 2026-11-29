@@ -93,7 +93,7 @@ use std::sync::Arc;
 
 use kyubi_adapter_contract::sample_reading::Sources;
 use kyubi_context_contract::context_rows::{Definition, Snapshot};
-use kyubi_core::{Envelope, LogId, PayloadEncoding, QualityClass, ScalarValue, SeqId};
+use kyubi_core::{Envelope, Hash32, LogId, PayloadEncoding, QualityClass, ScalarValue, SeqId};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -235,7 +235,17 @@ struct InForce {
 pub struct ReadContext {
     log: LogId,
     in_force: Option<InForce>,
+    given: Option<Given>,
+    refused: Option<&'static str>,
     samples: Sources,
+}
+
+/// A context record given to a reader, not yet linked to the records it reads.
+#[derive(Debug, Clone)]
+struct Given {
+    position: u64,
+    hash: Hash32,
+    index: Arc<ContextIndex>,
 }
 
 impl ReadContext {
@@ -246,12 +256,19 @@ impl ReadContext {
         Self {
             log,
             in_force: None,
+            given: None,
+            refused: None,
             samples,
         }
     }
 
-    /// The context in force from the context record `envelope` of `log` on (a replay that starts
-    /// after it begins with it): the only way to give a reader context besides reading the log.
+    /// The context record `envelope` of `log`, for a replay that starts after it: the only way
+    /// to give a reader context besides reading the log. It is in force only once the log links
+    /// to it: the first record this reader then reads is that record itself, or the one after
+    /// it sealed with its hash as the previous one. Until then it resolves nothing; when the
+    /// first record read does not link to it (another site's log, a hand-sealed record, a
+    /// position the log does not have) it is dropped, never in force, and the readings read
+    /// without context say why. It never blocks the log's own records.
     ///
     /// # Errors
     /// `log` is not this reader's log, the record is not a context record or does not open, a
@@ -278,8 +295,31 @@ impl ReadContext {
                 "a context at or after this position is already in force",
             ));
         }
-        self.held(&snapshot, position);
+        self.given = Some(Given {
+            position,
+            hash: *envelope.hash(),
+            index: Arc::new(ContextIndex::of(&snapshot)),
+        });
         Ok(self)
+    }
+
+    /// The first record read decides a given context: in force when `envelope` is it or links
+    /// to it, dropped otherwise.
+    fn link(&mut self, envelope: &Envelope) {
+        let Some(given) = self.given.take() else {
+            return;
+        };
+        let id = envelope.id().get();
+        let linked = (id == given.position && *envelope.hash() == given.hash)
+            || (id.checked_sub(1) == Some(given.position) && *envelope.prev_hash() == given.hash);
+        if linked {
+            self.in_force = Some(InForce {
+                position: given.position,
+                index: given.index,
+            });
+        } else {
+            self.refused = Some("the context given to the reader does not link to its log");
+        }
     }
 
     /// A context record read at `position`: in force from there when newer than the one held.
@@ -299,7 +339,7 @@ impl ReadContext {
     /// The context in force for a reading at `position`, or why there is none.
     fn at(&self, position: u64) -> Result<Arc<ContextIndex>, &'static str> {
         match &self.in_force {
-            None => Err("no context is in force"),
+            None => Err(self.refused.unwrap_or("no context is in force")),
             Some(f) if f.position >= position => {
                 Err("the context in force at this position is not known")
             }
@@ -380,6 +420,7 @@ impl OutputRecord {
         let message_count = kyubi_observation_contract::message_count(envelope.record())
             .map_err(|_| Error::Wire("the record's fold receipt does not open"))?;
         let position = envelope.id().get();
+        read.link(envelope);
         if let Some(snapshot) = &context {
             read.sealed(snapshot, position);
         }
@@ -671,6 +712,27 @@ pub struct ValueRules {
     pub json: JsonRule,
     /// Non-finite floats.
     pub non_finite: NonFinite,
+    /// Row profiles: text holding NUL (U+0000).
+    #[serde(default, skip_serializing_if = "TextNul::is_keep")]
+    pub text_nul: TextNul,
+}
+
+/// How a row profile writes text that holds NUL (U+0000).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextNul {
+    /// As it is, where every target's text holds NUL.
+    #[default]
+    Keep,
+    /// As no value, recorded as a loss with the record, where a target's text cannot hold NUL
+    /// (PostgreSQL `text` refuses it): the insert never fails on it.
+    NoValue,
+}
+
+impl TextNul {
+    fn is_keep(&self) -> bool {
+        *self == Self::Keep
+    }
 }
 
 /// The declared type of a row column or a typed null.
@@ -1713,11 +1775,28 @@ pub enum Escape {
     /// One REST path segment ([`rest_path_segment`], RFC 3986 section 3.3).
     RestPath,
     /// A Kafka topic name ([`kafka_topic_name`]): Kafka has no escape, so what it cannot
-    /// represent is refused.
+    /// represent is refused. A Kafka topic is one name, so its addressing names exactly one
+    /// topic part; parts are never joined, and more than one is refused.
     KafkaTopic {
-        /// The longest topic name the cluster takes (Kafka's own limit is 249).
+        /// The longest topic name the cluster takes, 1 to Kafka's own limit of 249 (checked
+        /// when the addressing loads).
+        #[serde(deserialize_with = "kafka_topic_bound")]
         max_bytes: usize,
     },
+}
+
+/// Kafka's own limit on a topic name's length.
+const KAFKA_TOPIC_MAX_BYTES: usize = 249;
+
+fn kafka_topic_bound<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D::Error> {
+    let bound = usize::deserialize(d)?;
+    if (1..=KAFKA_TOPIC_MAX_BYTES).contains(&bound) {
+        Ok(bound)
+    } else {
+        Err(serde::de::Error::custom(
+            "a Kafka topic bound is 1 to 249 bytes",
+        ))
+    }
 }
 
 impl Escape {
@@ -1768,7 +1847,7 @@ pub fn rest_path_segment(value: &str) -> Result<String, Refused> {
 }
 
 /// A Kafka topic name as it is: only `A-Z a-z 0-9 . _ -` (Kafka's legal set), at most
-/// `max_bytes` bytes.
+/// `max_bytes` bytes and never over Kafka's own 249.
 ///
 /// # Errors
 /// The value is empty, `.` or `..`, longer than `max_bytes`, or holds a character Kafka's
@@ -1777,7 +1856,7 @@ pub fn kafka_topic_name(value: &str, max_bytes: usize) -> Result<String, Refused
     if matches!(value, "" | "." | "..") {
         return Err(Refused::Escape("an empty, `.` or `..` Kafka topic name"));
     }
-    if value.len() > max_bytes {
+    if value.len() > max_bytes.min(KAFKA_TOPIC_MAX_BYTES) {
         return Err(Refused::Escape("a Kafka topic name over its bound"));
     }
     if !value
@@ -2522,6 +2601,9 @@ pub fn encode_message(
         .as_ref()
         .map(|p| address(record, profile, p))
         .transpose()?;
+    if matches!(addressing.escape, Escape::KafkaTopic { .. }) && addressing.topic.len() > 1 {
+        return Err(Refused::Escape("a Kafka topic name of more than one part"));
+    }
     let topic = addressing
         .topic
         .iter()
@@ -2596,6 +2678,13 @@ pub fn encode_row(record: &OutputRecord, profile: &Compiled) -> Result<TypedRow,
                     if f.max_bytes.is_some_and(|max| c.size() > max) =>
                 {
                     l.add("the value is over the target's cell limit");
+                    Cell::Null(t)
+                }
+                (Cell::Text(s), t)
+                    if profile.profile.values.text_nul == TextNul::NoValue
+                        && s.contains('\0') =>
+                {
+                    l.add("the text holds NUL, which the target's text cannot");
                     Cell::Null(t)
                 }
                 (Cell::Text(s), ColumnType::Text) => Cell::Text(s),

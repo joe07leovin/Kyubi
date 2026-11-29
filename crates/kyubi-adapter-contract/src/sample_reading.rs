@@ -10,6 +10,9 @@ use serde::Deserialize;
 /// birth seen yet): the value is kept, its quality at most uncertain.
 pub const BEFORE_DESCRIPTION: &str = "no_birth_seen";
 
+// The shipped `context/formats/sample-sources.toml`, read by the build (build.rs).
+include!(concat!(env!("OUT_DIR"), "/sample_sources.rs"));
+
 /// A sample document's value, typed.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -138,9 +141,13 @@ impl Sources {
     /// `kyubi_clr::output::ReadContext::new`): every read side holds the same set, none has a
     /// default of its own, and no preview parses it again.
     pub fn shipped() -> Self {
-        // The shipped document is proven to read by this module's tests.
-        Self::from_document(include_str!("../../../context/formats/sample-sources.toml"))
-            .unwrap_or_default()
+        // Read by the build: a broken shipped document fails the build, never reads as none.
+        Self {
+            adapters: SHIPPED_SAMPLE_SOURCES
+                .iter()
+                .map(|a| (*a).to_owned())
+                .collect(),
+        }
     }
 
     /// The sample a reading's payload holds, when its source seals samples.
@@ -173,7 +180,9 @@ mod tests {
         let text = kyubi_core::PayloadEncoding::Utf8;
         assert!(sources.read(&channel("sampler", text), doc).is_none());
         assert!(Sources::from_document("adapters = 1").is_err());
-        // The shipped document reads (a broken one would silently read no samples).
+        // The shipped set is the shipped document as this module reads it, and not empty.
+        let document = include_str!("../../../context/formats/sample-sources.toml");
+        assert_eq!(Sources::shipped(), Sources::from_document(document).unwrap());
         assert_ne!(Sources::shipped(), Sources::default());
     }
 

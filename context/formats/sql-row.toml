@@ -2,7 +2,7 @@
 # columns hold no NaN or infinity, so a non-finite number is written as no value and recorded as
 # a loss (docs/designs/output-tables.md).
 id = "sql-row"
-version = 2
+version = 3
 label = "SQL row"
 family = "row"
 
@@ -25,8 +25,10 @@ context = "context_sets"
 # Each target's own type per column type, so no value is cut: MySQL and MariaDB keep unsigned
 # types (u64 is BIGINT UNSIGNED); SQL Server has none beyond 8 bits, so u64 is DECIMAL(20,0)
 # (0 to 18446744073709551615 exactly) and u8 its TINYINT (0 to 255). Times are whole milliseconds.
+# Text is utf8mb4 on MySQL and MariaDB (their utf8 is 3-byte utf8mb3, which refuses or cuts a
+# 4-byte character such as an emoji); SQL Server NVARCHAR holds every character as UTF-16.
 [native.mysql]
-text = "LONGTEXT"
+text = "LONGTEXT CHARACTER SET utf8mb4"
 bytes = "LONGBLOB"
 bool = "BOOLEAN"
 u8 = "TINYINT UNSIGNED"
@@ -36,7 +38,7 @@ f64 = "DOUBLE"
 time_ms = "BIGINT"
 
 [native.mariadb]
-text = "LONGTEXT"
+text = "LONGTEXT CHARACTER SET utf8mb4"
 bytes = "LONGBLOB"
 bool = "BOOLEAN"
 u8 = "TINYINT UNSIGNED"

@@ -129,9 +129,20 @@ fn samples() -> ReadContext {
 
 /// A reader whose context in force is `snapshot`, sealed at `position` of `log()`.
 fn in_force(snapshot: &Snapshot, position: u64) -> ReadContext {
-    reader()
-        .with_snapshot(&log(), &sealed_at(position, Record::of(snapshot).unwrap()))
-        .unwrap()
+    let context = sealed_at(position, Record::of(snapshot).unwrap());
+    let mut read = reader().with_snapshot(&log(), &context).unwrap();
+    // In force once the log's next record links to it.
+    read_with(&linked(&context, reading_record()), &mut read);
+    read
+}
+
+/// The record after `before` in its chain.
+fn linked(before: &Envelope, record: Record) -> Envelope {
+    Envelope::seal(before.id().next().unwrap(), *before.hash(), record)
+}
+
+fn reading_record() -> Record {
+    Record::RawPayload(raw(&Typed::F32(1.0), None, "fixture"))
 }
 
 fn sealed(record: Record) -> Envelope {
@@ -802,6 +813,63 @@ fn context_is_given_only_by_a_context_record_of_this_log_at_its_sealed_position(
 }
 
 #[test]
+fn a_given_context_is_in_force_only_when_the_log_links_to_it_and_never_blocks_the_log() {
+    let context = || Record::of(&snapshot("r", "L")).unwrap();
+    let why = |r: &OutputRecord| {
+        encode_message(r, &profile("readable-json"), &no_address())
+            .unwrap()
+            .losses()
+            .iter()
+            .map(|l| l.reason)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let unlinked = "the context given to the reader does not link to its log";
+    // This log: a reading at 1, a reading at 2, a reading at 3.
+    let a1 = sealed_at(1, reading_record());
+    let a2 = linked(&a1, reading_record());
+    let a3 = linked(&a2, reading_record());
+    // The log's own context record at 2, given: in force once its next record links to it,
+    // or once it is read itself.
+    let real = linked(&a1, context());
+    let mut read = reader().with_snapshot(&log(), &real).unwrap();
+    let next = read_with(&linked(&real, reading_record()), &mut read);
+    assert_eq!(body(&next)["context"]["label"], "L");
+    let mut read = reader().with_snapshot(&log(), &real).unwrap();
+    read_with(&real, &mut read);
+    assert_eq!(
+        body(&read_with(&linked(&real, reading_record()), &mut read))["context"]["label"],
+        "L"
+    );
+    // A context record from another site's log at the same position, a hand-sealed context
+    // record linked to this log's record 1, and a forged high position: none links to the
+    // log's record 3, so none is ever in force and the readings say why.
+    let other = LogId::raw(EdgeId::new("site-b").unwrap());
+    let b1 = Envelope::seal(SeqId::FIRST, other.genesis(), reading_record());
+    let foreign = linked(&b1, context());
+    let forged = linked(&a1, context());
+    let high = sealed_at(1_000_000, context());
+    for given in [&foreign, &forged, &high] {
+        let mut read = reader().with_snapshot(&log(), given).unwrap();
+        let r = read_with(&a3, &mut read);
+        assert!(body(&r)["context"]["label"].is_null());
+        assert_eq!(why(&r), [unlinked].into(), "{given:?}");
+    }
+    // A forged high position blocks nothing: the log's own context record after it is in
+    // force, read or given.
+    let mut read = reader().with_snapshot(&log(), &high).unwrap();
+    read_with(&a2, &mut read);
+    let c3 = linked(&a2, context());
+    read_with(&c3, &mut read);
+    let r = read_with(&linked(&c3, reading_record()), &mut read);
+    assert_eq!(body(&r)["context"]["label"], "L");
+    let mut read = reader().with_snapshot(&log(), &high).unwrap();
+    read_with(&a2, &mut read);
+    let mut read = read.with_snapshot(&log(), &c3).unwrap();
+    let r = read_with(&linked(&c3, reading_record()), &mut read);
+    assert_eq!(body(&r)["context"]["label"], "L");
+}
+
+#[test]
 fn context_paths_are_checked_against_the_context_model_when_a_profile_loads() {
     let text = profile_text("readable-json");
     let unknown = text.replace("path = \"asset.kind\"", "path = \"asset.colour\"");
@@ -902,7 +970,7 @@ fn a_message_carries_its_addressing_values_and_a_missing_part_is_refused() {
             &profile("readable-json"),
             &unit
         ),
-        Err(Refused::Address(_))
+        Err(Refused::Address("addressing part"))
     ));
 }
 
@@ -1235,16 +1303,41 @@ fn the_transports_addressing_names_its_escape_and_an_unrepresentable_part_is_ref
     };
     assert_eq!(topic("a b?", Escape::MqttTopic).unwrap(), "a%20b%3F");
     assert_eq!(topic("a b?", Escape::RestPath).unwrap(), "a%20b%3F");
-    assert!(matches!(
+    assert_eq!(
         topic("..", Escape::RestPath),
-        Err(Refused::Escape(_))
-    ));
+        Err(Refused::Escape("an empty, `.` or `..` path segment"))
+    );
     let kafka = Escape::KafkaTopic { max_bytes: 249 };
     assert_eq!(topic("tank.level", kafka).unwrap(), "tank.level");
-    assert!(matches!(
+    assert_eq!(
         topic("tank/level", kafka),
-        Err(Refused::Escape(_))
-    ));
+        Err(Refused::Escape("a character a Kafka topic name cannot hold"))
+    );
+    // A Kafka topic is one name: its parts are never joined, a second part is refused.
+    let mut two = by(kafka);
+    two.topic.push(AddressPart {
+        part: Part::Site,
+        path: None,
+    });
+    assert_eq!(
+        encode_message(&r("tank"), &json, &two).map(|m| m.topic().to_vec()),
+        Err(Refused::Escape("a Kafka topic name of more than one part"))
+    );
+    // The bound is 1 to Kafka's own 249 when the addressing loads, and never over 249 in use.
+    for bound in [0, 250] {
+        let e = toml::from_str::<Addressing>(&format!(
+            "escape = {{ rule = \"kafka_topic\", max_bytes = {bound} }}\n"
+        ))
+        .unwrap_err();
+        assert!(
+            e.message().contains("a Kafka topic bound is 1 to 249 bytes"),
+            "{e}"
+        );
+    }
+    assert_eq!(
+        kafka_topic_name(&"a".repeat(250), 1000),
+        Err(Refused::Escape("a Kafka topic name over its bound"))
+    );
     // The rule is the transport's data, and it has to name one.
     let addressing: Addressing = toml::from_str(
         "escape = { rule = \"kafka_topic\", max_bytes = 249 }\n[[topic]]\npart = \"site\"\n",
@@ -1387,6 +1480,15 @@ fn every_row_profile_names_each_targets_type_for_every_column_and_no_integer_is_
         "INT64 (INTEGER(64, false))",
         "unsigned",
     ];
+    // Text types that hold every character, 4-byte UTF-8 included (MySQL's and MariaDB's utf8
+    // is 3-byte utf8mb3, so their text names utf8mb4).
+    let holds_text = [
+        "text",
+        "BYTE_ARRAY (STRING)",
+        "LONGTEXT CHARACTER SET utf8mb4",
+        "NVARCHAR(MAX)",
+        "string",
+    ];
     let targets: [(&str, &[&str]); 3] = [
         ("readable-row", &["parquet", "postgresql"]),
         ("sql-row", &["mariadb", "mysql", "sqlserver"]),
@@ -1405,10 +1507,16 @@ fn every_row_profile_names_each_targets_type_for_every_column_and_no_integer_is_
                 match t {
                     ColumnType::U8 => assert!(holds_u8.contains(&native), "{target} {native}"),
                     ColumnType::U64 => assert!(holds_u64.contains(&native), "{target} {native}"),
+                    ColumnType::Text => assert!(holds_text.contains(&native), "{target} {native}"),
                     _ => {}
                 }
             }
         }
+        // A 4-byte character (an emoji) is written as it is, to a type that holds it.
+        let row = encode_row(&record(&Typed::Utf8("tank \u{1F6E2}".into())), &p).unwrap();
+        let text = row.cells().iter().find(|c| c.name() == "value_text").unwrap();
+        assert_eq!(text.cell(), &Cell::Text("tank \u{1F6E2}".into()), "{name}");
+        assert!(row.losses().iter().all(|l| l.field != "value_text"), "{name}");
     }
     assert_eq!(
         profile("readable-row").native("postgresql", ColumnType::U8),
@@ -1439,4 +1547,32 @@ fn every_row_profile_names_each_targets_type_for_every_column_and_no_integer_is_
         formats().load(json.as_bytes()),
         "only a row profile names native column types",
     );
+}
+
+#[test]
+fn text_holding_nul_is_a_recorded_loss_where_the_target_text_cannot_hold_it() {
+    let nul = Typed::Utf8("a\0b".into());
+    let text = |row: &kyubi_clr::output::TypedRow| {
+        row.cells()
+            .iter()
+            .find(|c| c.name() == "value_text")
+            .unwrap()
+            .cell()
+            .clone()
+    };
+    // PostgreSQL text refuses NUL: no value and a recorded loss, never a failed insert.
+    let row = encode_row(&record(&nul), &profile("readable-row")).unwrap();
+    assert_eq!(text(&row), Cell::Null(ColumnType::Text));
+    let lost: Vec<_> = row
+        .losses()
+        .iter()
+        .filter(|l| l.field == "value_text")
+        .map(|l| l.reason)
+        .collect();
+    assert_eq!(lost, ["the text holds NUL, which the target's text cannot"]);
+    // Text without NUL is kept, and a profile that keeps NUL writes it as it is.
+    let row = encode_row(&record(&Typed::Utf8("ab".into())), &profile("readable-row")).unwrap();
+    assert_eq!(text(&row), Cell::Text("ab".into()));
+    let row = encode_row(&record(&nul), &profile("sql-row")).unwrap();
+    assert_eq!(text(&row), Cell::Text("a\0b".into()));
 }

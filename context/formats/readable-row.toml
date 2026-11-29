@@ -3,7 +3,7 @@
 # record; the value goes to the column whose kinds take its kind, the others stay a typed null
 # (docs/designs/output-tables.md). InfluxDB writes influx-row, MySQL and SQL Server sql-row.
 id = "readable-row"
-version = 2
+version = 3
 label = "Readable row"
 family = "row"
 
@@ -13,6 +13,9 @@ safe_integer_bits = 53
 bytes = "raw"
 json = "text"
 non_finite = "keep"
+# PostgreSQL text cannot hold NUL (U+0000): text holding one is written as no value and recorded
+# as a loss, never a failed insert. Parquet takes the same rows, so it gets the same loss.
+text_nul = "no_value"
 
 [context]
 root = "point"
