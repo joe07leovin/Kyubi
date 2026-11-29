@@ -215,6 +215,8 @@ label {
 /* The reading is the row's biggest value, its unit quiet beside it (big values, quiet labels). */
 .reading-big .figure { font-size: var(--size-review-value); }
 .reading-big small { color: var(--fg-2); }
+/* A gap's cause is read whole, never cut to one line (review 2026-11-29). */
+.gap-cause { white-space: normal; overflow-wrap: anywhere; }
 .field {
   display: flex;
   flex-direction: column;
