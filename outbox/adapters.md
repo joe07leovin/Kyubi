@@ -277,3 +277,6 @@ Plant evidence (made-up names below; the mini has the real one): an SQL output (
 Proof required: a flow test with real parts (docs/designs/interop.md rule 4): an output delivering without a map; a set-up sign adding a second output; both keep delivering; the first map is signed on its page, its tables created, delivery continues under it; a column dropped by hand afterwards pauses it with "gone". Then the live-values flow (Kokonoe MQTT -> Kyubi broker), which also needs: the MQTT package describes its target (it says it cannot), and the FUXA pack reads its topic layout from the output's signed map (no fixed `kokonoe/.../state`).
 
 ## 2026-11-29 03:40 CHANGE (Claude, owner: "fix 30 31"): row 30 (the output map gate) is Claude's now. Skip the 03:15 brief; continue your rows as before.
+
+## NEXT second-database 4c0b6010 held for main gateway fault
+Individual exit 1 after 20.8 minutes across 116 selected crates. Sole failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process panicked at crates/kyubi-gateway/tests/lease_walk.rs:213:28: the broker did not start (empty readiness line). Your branch changes neither gateway nor broker. The upstream fixture repair is already with reviewer. Refile on repaired main; no database change requested for this result.
