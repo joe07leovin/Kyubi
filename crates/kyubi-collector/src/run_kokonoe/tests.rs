@@ -970,7 +970,10 @@ fn site_settings_that_do_not_read_hold_only_the_outputs_they_concern() {
         "the site's output settings file cannot be read"
     );
     assert!(
-        held[0].1.details.contains("destination-host settings are invalid"),
+        held[0]
+            .1
+            .details
+            .contains("destination-host settings are invalid"),
         "{:?}",
         held[0].1
     );
@@ -997,7 +1000,11 @@ fn site_settings_that_do_not_read_hold_only_the_outputs_they_concern() {
     let (prepared, held) = pinned(&first).assemble(None, None).unwrap();
     assert!(prepared.sinks.is_empty());
     assert_eq!(held[0].1.reason, "the output schemas file cannot be read");
-    assert!(held[0].1.details.contains("output schemas:"), "{:?}", held[0].1);
+    assert!(
+        held[0].1.details.contains("output schemas:"),
+        "{:?}",
+        held[0].1
+    );
 }
 
 /// An output with the name of a source is held with why; an output repeating an earlier

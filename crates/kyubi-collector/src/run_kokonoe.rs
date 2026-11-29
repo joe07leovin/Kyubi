@@ -415,7 +415,8 @@ impl Pinned {
                 (|| -> Result<(Destination, Arc<kyubi_sink_process::Host>, Duration)> {
                     let store = Arc::new(positions(&root));
                     let positions: Arc<dyn PositionStore> = store.clone();
-                    let unreadable = || Plain("the site's output settings file cannot be read".into());
+                    let unreadable =
+                        || Plain("the site's output settings file cannot be read".into());
                     let site = site
                         .as_ref()
                         .map_err(|e| anyhow::anyhow!("{e}"))

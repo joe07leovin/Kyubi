@@ -15,9 +15,8 @@ use std::path::Path;
 /// ones only outputs use (each output checks its own runtime alone, and is held if it fails).
 #[must_use]
 pub fn reading(installed: &InstalledSources) -> InstalledSources {
-    let uses = |c: &InstalledConnection, runtime: &RuntimeProfile| {
-        c.runtime.as_ref() == Some(&runtime.id)
-    };
+    let uses =
+        |c: &InstalledConnection, runtime: &RuntimeProfile| c.runtime.as_ref() == Some(&runtime.id);
     let connections: Vec<_> = installed
         .connections
         .iter()
@@ -314,12 +313,16 @@ mod tests {
             runtimes: vec![edited],
             ..sources(vec![plc, lake.clone()])
         };
-        assert!(admitted(&edited, Some(&current), None)
-            .connections
-            .contains(&lake));
-        assert!(!admitted(&current, Some(&current), None)
-            .connections
-            .contains(&lake));
+        assert!(
+            admitted(&edited, Some(&current), None)
+                .connections
+                .contains(&lake)
+        );
+        assert!(
+            !admitted(&current, Some(&current), None)
+                .connections
+                .contains(&lake)
+        );
     }
 
     /// The host and the screens hold the same one of two outputs with one name: the later.

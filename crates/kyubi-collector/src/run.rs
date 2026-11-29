@@ -2320,7 +2320,10 @@ mod held_outputs {
     /// why; it never stops the start.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_output_slower_than_readiness_is_held_and_reading_starts() {
-        let whole = crate::settings::bootstrap().runtime.handover_timeout_ms.get();
+        let whole = crate::settings::bootstrap()
+            .runtime
+            .handover_timeout_ms
+            .get();
         held_while_reading(
             "lake",
             Some(whole + 1),
