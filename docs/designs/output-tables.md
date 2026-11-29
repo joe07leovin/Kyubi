@@ -60,3 +60,13 @@ version is refused, never carried over (`Contract::check`, contract.rs; `source.
 and the Outputs screen shows the reason: "made for kafka-json@1, not kafka-json@2; the edge schema
 changed, sign the mapping again". Nothing is lost while it waits: the log holds every reading and
 the output resumes from its bookmark once the new mapping is signed.
+
+## Rows from the CLR (hole 60)
+
+A schema-bound target receives `kyubi_clr::output::TypedRow`: every column has a fixed declared
+type and role (tag, field, time) from its write profile (`context/formats/*.toml`), the same for
+every record. The value goes to the column whose `kinds` take its kind; the other value columns
+are typed nulls. A value that does not fit its column exactly is refused, never narrowed. A
+non-finite number is kept where the profile says the target carries it, else written as no value
+and reported as a loss with the row. A context record is written with the profile's context
+fields, or refused as a loss; it is never a row of nulls.

@@ -1,14 +1,21 @@
-# The readable JSON body (Kafka, webhook, MQTT JSON): the reading and its context fields.
+# The readable JSON body (Kafka, webhook, MQTT JSON): the reading, its confirmed context and the
+# contract it is written under; a context record carries its whole set.
 id = "readable-json"
 version = 1
 label = "Readable JSON"
 family = "json"
+content_type = "application/json"
 
 [values]
 large_integers = "text"
 safe_integer_bits = 53
 bytes = "base64"
 json = "embed"
+non_finite = "no_value"
+
+# Readings resolve their context from the channel's point thing (common.toml shape.point).
+[context]
+root = "point"
 
 [[field]]
 name = "readable.point"
@@ -35,6 +42,25 @@ part = "unit"
 name = "readable.time"
 part = "time"
 [[field]]
+name = "readable.messages"
+part = "message_count"
+[[field]]
+name = "context.label"
+part = "context"
+path = "label"
+[[field]]
+name = "context.measure"
+part = "context"
+path = "measure"
+[[field]]
+name = "context.machine"
+part = "context"
+path = "asset.label"
+[[field]]
+name = "context.machine_kind"
+part = "context"
+path = "asset.kind"
+[[field]]
 name = "site"
 part = "site"
 [[field]]
@@ -44,5 +70,30 @@ part = "position"
 name = "contract"
 part = "contract"
 [[field]]
+name = "contract_version"
+part = "contract_version"
+
+[[context_field]]
+name = "context.version"
+part = "context_version"
+[[context_field]]
+name = "context.valid_from"
+part = "context_valid_from"
+[[context_field]]
+name = "context.things"
+part = "context_things"
+[[context_field]]
+name = "context.set"
+part = "context_document"
+[[context_field]]
+name = "site"
+part = "site"
+[[context_field]]
+name = "position"
+part = "position"
+[[context_field]]
+name = "contract"
+part = "contract"
+[[context_field]]
 name = "contract_version"
 part = "contract_version"

@@ -1,18 +1,53 @@
 //! The outbound half of the CLR (hole 60, docs/designs/output-formats.md): one output record
 //! read from the sealed log, one write profile (data) that says how each field and each value
 //! kind is written, and three sealed output forms only this module can build. A transport sends
-//! what it is given; it never renders a value or builds a body itself.
+//! what it is given; it never renders a value, builds a body or reads the record itself.
 //!
-//! - [`EncodedMessage`]: bytes plus the audit set, for message transports (Kafka, MQTT JSON,
-//!   webhook and REST).
-//! - [`TypedRow`]: named typed cells, for schema-bound targets (SQL, Parquet, InfluxDB) whose
-//!   own driver writes the cells.
-//! - [`MetricList`]: metrics with their Sparkplug datatype and properties; framing, births and
-//!   sequence numbers stay in the Sparkplug session code.
-use std::collections::BTreeMap;
-use std::fmt::Write as _;
+//! - [`EncodedMessage`]: bytes, the addressing values and the audit set, for message transports
+//!   (Kafka, MQTT JSON, webhook and REST).
+//! - [`TypedRow`]: named cells of a fixed declared type and role, for schema-bound targets (SQL,
+//!   Parquet, InfluxDB) whose own driver writes the cells.
+//! - [`MetricList`]: metrics with their Sparkplug datatype name, source time and properties;
+//!   framing, births and sequence numbers stay in the Sparkplug session code, which maps the
+//!   datatype names to their codes (one table, `kyubi_sparkplug::DataType`).
+//!
+//! Only this module builds a record, an audit set or a metric:
+//!
+//! ```compile_fail
+//! let _ = kyubi_clr::output::Audit {
+//!     log: String::new(),
+//!     position: 1,
+//!     hash: String::new(),
+//!     format: String::new(),
+//!     contract: String::new(),
+//! };
+//! ```
+//!
+//! ```compile_fail
+//! let _ = kyubi_clr::output::Metric {
+//!     name: String::new(),
+//!     datatype: String::new(),
+//!     value: kyubi_clr::output::Cell::Bool(true),
+//!     timestamp_ms: None,
+//!     alias: None,
+//!     is_null: false,
+//!     properties: Vec::new(),
+//! };
+//! ```
+//!
+//! ```compile_fail
+//! let _ = kyubi_clr::output::OutputRecord {
+//!     kind: 0,
+//!     site: String::new(),
+//!     position: 1,
+//! };
+//! ```
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use kyubi_core::{Envelope, LogId, PayloadEncoding, ScalarValue};
+use kyubi_context_contract::context_rows::Snapshot;
+use kyubi_core::{Envelope, LogId, PayloadEncoding, QualityClass, ScalarValue};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -66,55 +101,131 @@ pub struct ContractRef {
     pub version: u64,
 }
 
-/// One record as every output sees it: the reading's typed value, the resolved context fields,
-/// the log identity and the contract it is written under. Built once per sealed record.
+/// The confirmed context a reading's fields are resolved from: every thing of one context
+/// snapshot by (entity, id), and each entity's reference attributes.
+#[derive(Debug, Clone, Default)]
+pub struct ContextIndex {
+    things: BTreeMap<(String, String), BTreeMap<String, Option<String>>>,
+    references: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+impl ContextIndex {
+    /// The index of one context snapshot.
+    pub fn of(snapshot: &Snapshot) -> Self {
+        Self {
+            things: snapshot
+                .things
+                .iter()
+                .map(|t| ((t.entity.clone(), t.id.clone()), t.fields.clone()))
+                .collect(),
+            references: snapshot
+                .schema
+                .iter()
+                .map(|(entity, d)| (entity.clone(), d.references.clone()))
+                .collect(),
+        }
+    }
+
+    /// The value at `path` (reference attributes, then one attribute; `id` names the thing's
+    /// identity) from the thing `id` of `entity`; `None` when any step is absent.
+    fn resolve(&self, entity: &str, id: &str, path: &str) -> Option<String> {
+        let mut entity = entity.to_owned();
+        let mut id = id.to_owned();
+        let mut steps = path.split('.').peekable();
+        while let Some(step) = steps.next() {
+            let fields = self.things.get(&(entity.clone(), id.clone()))?;
+            if steps.peek().is_none() {
+                return if step == "id" {
+                    Some(id)
+                } else {
+                    fields.get(step).cloned().flatten()
+                };
+            }
+            let target = self.references.get(&entity)?.get(step)?.clone();
+            id = fields.get(step).cloned().flatten()?;
+            entity = target;
+        }
+        None
+    }
+}
+
+/// What reading a record needs besides the record: the context its reading fields resolve from,
+/// and which sources seal self-describing sample documents (data, not a guess from the shape).
+#[derive(Debug, Clone, Default)]
+pub struct ReadContext {
+    index: Option<Arc<ContextIndex>>,
+    sample_adapters: BTreeSet<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SampleSources {
+    adapters: Vec<String>,
+}
+
+impl ReadContext {
+    /// No context, no sample sources.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The sample sources of a `sample-sources.toml` document (context/formats).
+    ///
+    /// # Errors
+    /// The document does not read.
+    pub fn with_sample_sources(mut self, document: &str) -> Result<Self, Error> {
+        let sources: SampleSources =
+            toml::from_str(document).map_err(|_| Error::Document("sample sources do not read"))?;
+        self.sample_adapters = sources.adapters.into_iter().collect();
+        Ok(self)
+    }
+
+    /// The context readings resolve their fields from.
+    #[must_use]
+    pub fn with_snapshot(mut self, snapshot: &Snapshot) -> Self {
+        self.index = Some(Arc::new(ContextIndex::of(snapshot)));
+        self
+    }
+}
+
+/// One record as every output sees it: the reading's typed value, the context it resolves
+/// against, the log identity and the contract it is written under. Built once per sealed record,
+/// only by [`OutputRecord::from_envelope`]; read through its accessors.
 #[derive(Debug, Clone)]
 pub struct OutputRecord {
-    /// Record kind code (reading, context, gap, other).
-    pub kind: u8,
-    /// Immutable site identity.
-    pub site: String,
-    /// The site's signed name, when one was signed.
-    pub site_name: Option<String>,
-    /// Complete log name.
-    pub log_name: String,
-    /// The log's genesis identity.
-    pub log: String,
-    /// Position in the log.
-    pub position: u64,
-    /// The record's own hash, hex.
-    pub hash: String,
-    /// The sealed envelope bytes, exactly.
-    pub evidence: Vec<u8>,
-    /// Device clock, never replaced by receipt time.
-    pub source_time_ms: Option<i64>,
-    /// Host receipt clock.
-    pub observed_time_ms: Option<i64>,
-    /// Device identity.
-    pub device: Option<String>,
-    /// Native point address.
-    pub point: Option<String>,
-    /// Stable channel identity.
-    pub point_id: Option<String>,
-    /// The reading's value, typed; `None` when the record carries none.
-    pub value: Option<Typed>,
-    /// Quality class code.
-    pub quality: Option<u8>,
-    /// Native status bits.
-    pub native_status: Option<u32>,
-    /// Engineering unit.
-    pub unit: Option<String>,
-    /// The sealed context set, when this record carries one.
-    pub context: Option<kyubi_context_contract::context_rows::Snapshot>,
-    /// The contract this record is written under.
-    pub contract: ContractRef,
+    kind: u8,
+    site: String,
+    site_name: Option<String>,
+    log_name: String,
+    log: String,
+    position: u64,
+    hash: String,
+    envelope: Envelope,
+    source_time_ms: Option<i64>,
+    observed_time_ms: Option<i64>,
+    device: Option<String>,
+    point: Option<String>,
+    point_id: Option<String>,
+    value: Option<Typed>,
+    quality: Option<u8>,
+    native_status: Option<u32>,
+    unit: Option<String>,
+    sample_key: Option<String>,
+    status: Vec<String>,
+    quality_refused: bool,
+    message_count: u64,
+    context: Option<Snapshot>,
+    index: Option<Arc<ContextIndex>>,
+    contract: ContractRef,
 }
 
 impl OutputRecord {
     /// The record of `envelope` in `log`, written under `contract`.
     ///
-    /// A self-describing source's sample document (a JSON payload in the sample shape) gives its
-    /// own typed value, time, quality and unit: one value rule for every output (hole 58).
+    /// A sample document sealed by a source `read` names as a sample source gives its own typed
+    /// value, time, quality, unit, key and status words: one value rule for every output
+    /// (hole 58). A value read before the source described the point is at most uncertain.
     ///
     /// # Errors
     /// The record's site is unknown, its observation does not open, its context does not open,
@@ -123,15 +234,18 @@ impl OutputRecord {
         log: &LogId,
         envelope: &Envelope,
         contract: ContractRef,
+        read: &ReadContext,
     ) -> Result<Self, Error> {
         let site = envelope
             .site(log)
             .map_err(|_| Error::Wire("the record's site is unknown to this reader"))?
             .to_string();
         let context = envelope
-            .open::<kyubi_context_contract::context_rows::Snapshot>()
+            .open::<Snapshot>()
             .transpose()
             .map_err(|_| Error::Wire("the record's context does not open"))?;
+        let message_count = kyubi_observation_contract::message_count(envelope.record())
+            .map_err(|_| Error::Wire("the record's fold receipt does not open"))?;
         let mut record = Self {
             kind: envelope.record().kind().code(),
             site,
@@ -140,7 +254,7 @@ impl OutputRecord {
             log: log.genesis().to_string(),
             position: envelope.id().get(),
             hash: envelope.hash().to_string(),
-            evidence: envelope.to_bytes(),
+            envelope: envelope.clone(),
             source_time_ms: None,
             observed_time_ms: None,
             device: None,
@@ -150,7 +264,12 @@ impl OutputRecord {
             quality: None,
             native_status: None,
             unit: None,
+            sample_key: None,
+            status: Vec::new(),
+            quality_refused: false,
+            message_count,
             context,
+            index: read.index.clone(),
             contract,
         };
         let reading = kyubi_observation_contract::latest(envelope.record())
@@ -164,27 +283,44 @@ impl OutputRecord {
             record.quality = v.source_quality.map(|q| q.class.code());
             record.native_status = v.source_quality.and_then(|q| q.native);
             let bytes = v.payload.as_bytes();
-            if v.channel.encoding == PayloadEncoding::Json
-                && let Some(sample) = kyubi_adapter_contract::sample_reading::read(bytes)
-            {
-                use kyubi_adapter_contract::sample_reading::Value as V;
-                record.source_time_ms = record.source_time_ms.or(sample.time_ms);
-                record.quality = record.quality.or(sample.quality);
-                record.unit = sample.unit;
-                record.value = Some(match sample.value {
-                    V::Scalar(ScalarValue::Signed(x)) => Typed::I64(x),
-                    V::Scalar(ScalarValue::Unsigned(x)) => Typed::U64(x),
-                    V::Scalar(ScalarValue::Boolean(x)) => Typed::Bool(x),
-                    V::Scalar(ScalarValue::Float32(x)) => Typed::F32(x),
-                    V::Scalar(ScalarValue::Float64(x)) => Typed::F64(x),
-                    V::Text(x) => Typed::Utf8(x),
-                    V::Json(x) => Typed::Json(x),
-                });
-            } else {
-                record.value = Some(typed_from_sealed(v.channel.encoding, bytes)?);
+            let sample = (v.channel.encoding == PayloadEncoding::Json
+                && read.sample_adapters.contains(&v.channel.adapter))
+            .then(|| kyubi_adapter_contract::sample_reading::read(bytes))
+            .flatten();
+            match sample {
+                Some(sample) => record.sample(sample),
+                None => record.value = Some(typed_from_sealed(v.channel.encoding, bytes)?),
             }
         }
         Ok(record)
+    }
+
+    fn sample(&mut self, sample: kyubi_adapter_contract::sample_reading::Reading) {
+        use kyubi_adapter_contract::sample_reading::Value as V;
+        self.source_time_ms = self.source_time_ms.or(sample.time_ms);
+        if self.quality.is_none() {
+            match sample.quality.map(QualityClass::from_code) {
+                Some(Some(class)) => self.quality = Some(class.code()),
+                Some(None) => self.quality_refused = true,
+                None => {}
+            }
+        }
+        if sample.before_description() {
+            let uncertain = QualityClass::Uncertain.code();
+            self.quality = Some(self.quality.map_or(uncertain, |q| q.max(uncertain)));
+        }
+        self.unit.clone_from(&sample.unit);
+        self.value = Some(match sample.value {
+            V::Scalar(ScalarValue::Signed(x)) => Typed::I64(x),
+            V::Scalar(ScalarValue::Unsigned(x)) => Typed::U64(x),
+            V::Scalar(ScalarValue::Boolean(x)) => Typed::Bool(x),
+            V::Scalar(ScalarValue::Float32(x)) => Typed::F32(x),
+            V::Scalar(ScalarValue::Float64(x)) => Typed::F64(x),
+            V::Text(x) => Typed::Utf8(x),
+            V::Json(x) => Typed::Json(x),
+        });
+        self.sample_key = Some(sample.key);
+        self.status = sample.status;
     }
 
     /// The same record carrying the site's signed name.
@@ -192,6 +328,47 @@ impl OutputRecord {
     pub fn named(mut self, site_name: Option<&str>) -> Self {
         self.site_name = site_name.map(str::to_owned);
         self
+    }
+
+    /// Record kind code.
+    pub fn kind(&self) -> u8 {
+        self.kind
+    }
+    /// Position in the log.
+    pub fn position(&self) -> u64 {
+        self.position
+    }
+    /// The reading's value, typed; `None` when the record carries none.
+    pub fn value(&self) -> Option<&Typed> {
+        self.value.as_ref()
+    }
+    /// Quality class code.
+    pub fn quality(&self) -> Option<u8> {
+        self.quality
+    }
+    /// Engineering unit.
+    pub fn unit(&self) -> Option<&str> {
+        self.unit.as_deref()
+    }
+    /// Device clock, never replaced by receipt time.
+    pub fn source_time_ms(&self) -> Option<i64> {
+        self.source_time_ms
+    }
+    /// The sample document's key, when the reading came from one.
+    pub fn sample_key(&self) -> Option<&str> {
+        self.sample_key.as_deref()
+    }
+    /// The source's status words.
+    pub fn status(&self) -> &[String] {
+        &self.status
+    }
+    /// Messages a fold receipt stands for (1 for a reading, 0 for other records).
+    pub fn message_count(&self) -> u64 {
+        self.message_count
+    }
+    /// The sealed context set, when this record carries one.
+    pub fn context(&self) -> Option<&Snapshot> {
+        self.context.as_ref()
     }
 }
 
@@ -211,7 +388,7 @@ pub enum Part {
     Position,
     /// Record hash.
     Hash,
-    /// The sealed envelope, as text the profile chooses (bytes rule).
+    /// The sealed envelope, under the bytes rule.
     Evidence,
     /// Record kind code.
     Kind,
@@ -237,10 +414,62 @@ pub enum Part {
     NativeStatus,
     /// Engineering unit.
     Unit,
+    /// A sample document's key.
+    SampleKey,
+    /// The source's status words, comma separated.
+    Status,
+    /// Messages a fold receipt stands for.
+    MessageCount,
+    /// A field of the reading's confirmed context: the field's `path` from the profile's
+    /// context root (reference attributes, then one attribute).
+    Context,
+    /// A context record's revision.
+    ContextVersion,
+    /// A context record's effective time.
+    ContextValidFrom,
+    /// A context record's whole set, as JSON (under the JSON rule).
+    ContextDocument,
+    /// How many things a context record holds.
+    ContextThings,
     /// Contract name.
     Contract,
     /// Contract version.
     ContractVersion,
+}
+
+impl Part {
+    /// A part only a context record has.
+    fn of_context_record(self) -> bool {
+        matches!(
+            self,
+            Self::ContextVersion
+                | Self::ContextValidFrom
+                | Self::ContextDocument
+                | Self::ContextThings
+        )
+    }
+
+    /// A part only a reading has.
+    fn of_reading(self) -> bool {
+        matches!(
+            self,
+            Self::SourceTime
+                | Self::ObservedTime
+                | Self::Time
+                | Self::Device
+                | Self::Point
+                | Self::PointId
+                | Self::Value
+                | Self::ValueKind
+                | Self::Quality
+                | Self::NativeStatus
+                | Self::Unit
+                | Self::SampleKey
+                | Self::Status
+                | Self::MessageCount
+                | Self::Context
+        )
+    }
 }
 
 /// How large integers are written in a text format whose readers keep 53-bit numbers.
@@ -249,7 +478,7 @@ pub enum Part {
 pub enum LargeIntegers {
     /// As numbers, whatever their size.
     Number,
-    /// As text beyond ±2^53.
+    /// As text beyond ±2^`safe_integer_bits`.
     Text,
 }
 
@@ -257,9 +486,11 @@ pub enum LargeIntegers {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BytesRule {
-    /// Standard base64.
+    /// As the bytes themselves, where the format carries bytes (rows, Sparkplug).
+    Raw,
+    /// Standard base64 text.
     Base64,
-    /// Lower-case hex.
+    /// Lower-case hex text.
     Hex,
     /// Not written: the reading is refused and recorded as a loss at signing.
     Refuse,
@@ -269,17 +500,27 @@ pub enum BytesRule {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JsonRule {
-    /// As a JSON value in a JSON format (text cell elsewhere).
+    /// As a JSON value in a JSON format (text elsewhere).
     Embed,
     /// As text holding the JSON.
     Text,
+}
+
+/// How a non-finite float (NaN, ±infinity) is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NonFinite {
+    /// As it is, in a format that carries it (Sparkplug, Parquet, SQL).
+    Keep,
+    /// As no value, recorded as a loss with the record.
+    NoValue,
 }
 
 /// The value rules of a write profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ValueRules {
-    /// Large integers (JSON-like formats only).
+    /// Large integers (JSON formats only).
     pub large_integers: LargeIntegers,
     /// With `large_integers = "text"`: integers beyond ±2^bits are written as text (53 for
     /// readers that keep IEEE doubles, as JavaScript does).
@@ -288,16 +529,80 @@ pub struct ValueRules {
     pub bytes: BytesRule,
     /// JSON values.
     pub json: JsonRule,
+    /// Non-finite floats.
+    pub non_finite: NonFinite,
 }
 
-/// One field a profile writes: its output name (a dotted path nests in JSON) and the record part.
+/// The declared type of a row column or a typed null.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColumnType {
+    /// Boolean.
+    Bool,
+    /// Signed 8-bit.
+    I8,
+    /// Signed 16-bit.
+    I16,
+    /// Signed 32-bit.
+    I32,
+    /// Signed 64-bit.
+    I64,
+    /// Unsigned 8-bit.
+    U8,
+    /// Unsigned 16-bit.
+    U16,
+    /// Unsigned 32-bit.
+    U32,
+    /// Unsigned 64-bit.
+    U64,
+    /// Single-precision float.
+    F32,
+    /// Double-precision float.
+    F64,
+    /// Text.
+    Text,
+    /// Bytes.
+    Bytes,
+    /// Milliseconds since the Unix epoch.
+    TimeMs,
+}
+
+/// A field's role in its target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// An identifying column (an InfluxDB tag).
+    Tag,
+    /// A value column (an InfluxDB field).
+    Field,
+    /// The record's time column.
+    Time,
+    /// A Sparkplug metric.
+    Metric,
+    /// A property of the profile's value metric.
+    Property,
+}
+
+/// One field a profile writes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldRule {
-    /// The output name.
+    /// The output name (a dotted name nests in JSON).
     pub name: String,
     /// The record part written there.
     pub part: Part,
+    /// For `part = "context"`: the path from the context root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Row profiles: the column's declared type.
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub column_type: Option<ColumnType>,
+    /// Row and Sparkplug profiles: the field's role.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<Role>,
+    /// Row value columns: the value kinds written to this column (others leave it null).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<String>>,
 }
 
 /// The output form a profile produces.
@@ -312,22 +617,32 @@ pub enum Family {
     Sparkplug,
 }
 
-/// Sparkplug datatype codes per value kind, and quality property values per quality class: data,
-/// so the codes live in the profile, not in code.
+/// Sparkplug datatype names per value kind (the specification's names; the session maps them to
+/// codes), and the Sparkplug language whose quality table the quality property uses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SparkplugRules {
-    /// Value kind name → Sparkplug datatype code.
-    pub datatypes: BTreeMap<String, u32>,
-    /// Quality class code (as text: TOML keys are text) → the Int32 `Quality` property value.
-    pub quality: BTreeMap<String, i32>,
-    /// The Sparkplug datatype code of an Int32 property.
-    pub int32: u32,
-    /// The name of the quality property.
-    pub quality_property: String,
+    /// Value kind name (`i64`, `text`, ... and `time`) → Sparkplug datatype name.
+    pub datatypes: BTreeMap<String, String>,
+    /// The datatype name of an Int32 property.
+    pub int32: String,
+    /// The Sparkplug language (context/languages/<name>.json) whose numeric quality rule gives
+    /// the property's name and the code each quality class is sent as: one table, read and write.
+    pub quality_language: String,
+}
+
+/// Where a reading's context fields resolve from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContextRules {
+    /// The entity whose things are the readings' channels (their id is the point id).
+    pub root: String,
 }
 
 /// A write profile: how one output format writes a record. Data, versioned, fingerprinted.
+///
+/// Fingerprint rule: the digest covers the parsed profile without its `label`; a field added to
+/// this type later is an `Option` left out when absent, so existing profiles keep their digest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WriteProfile {
@@ -339,18 +654,32 @@ pub struct WriteProfile {
     pub label: String,
     /// The output form.
     pub family: Family,
+    /// The content type of an encoded message (family `json`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
     /// Value rules.
     pub values: ValueRules,
-    /// Sparkplug codes (family `sparkplug` only).
+    /// Sparkplug datatypes and quality (family `sparkplug` only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sparkplug: Option<SparkplugRules>,
-    /// Fields, in output order.
+    /// Context resolution, when a field writes a reading's context.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<ContextRules>,
+    /// A reading's fields, in output order.
     #[serde(rename = "field")]
     pub fields: Vec<FieldRule>,
+    /// A context record's fields, in output order; none: context records are refused (a loss).
+    #[serde(
+        default,
+        rename = "context_field",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub context_fields: Vec<FieldRule>,
 }
 
-/// Bounds on a write profile and on one encoded record.
-#[derive(Debug, Clone, Copy)]
+/// Bounds on a write profile and on one encoded record: settings (config/output-formats.toml).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OutputLimits {
     /// Most fields a profile may declare.
     pub max_fields: usize,
@@ -358,8 +687,150 @@ pub struct OutputLimits {
     pub max_depth: usize,
     /// Most bytes of a profile document.
     pub max_profile_bytes: usize,
-    /// Most bytes of one encoded record.
+    /// Most bytes of one encoded record (message bytes, or the cells' sizes of a row or metrics).
     pub max_record_bytes: usize,
+    /// Most bytes of a Sparkplug language document a profile reads its quality table from.
+    pub max_language_bytes: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OutputSettings {
+    limits: OutputLimits,
+}
+
+impl OutputLimits {
+    /// The limits of an output-formats settings document.
+    ///
+    /// # Errors
+    /// The document does not read, or a limit is zero.
+    pub fn from_settings(document: &str) -> Result<Self, Error> {
+        let settings: OutputSettings = toml::from_str(document)
+            .map_err(|_| Error::Document("output-format settings do not read"))?;
+        let l = settings.limits;
+        if [
+            l.max_fields,
+            l.max_depth,
+            l.max_profile_bytes,
+            l.max_record_bytes,
+            l.max_language_bytes,
+        ]
+        .contains(&0)
+        {
+            return Err(Error::Budget("zero output-format limit"));
+        }
+        Ok(l)
+    }
+}
+
+/// The loading path of write profiles: the limits from settings, and the folder the Sparkplug
+/// languages are read from.
+#[derive(Debug, Clone)]
+pub struct Formats {
+    limits: OutputLimits,
+    languages: PathBuf,
+}
+
+impl Formats {
+    /// Profiles loaded under `settings` (an output-formats settings document), reading languages
+    /// from `languages` (context/languages).
+    ///
+    /// # Errors
+    /// The settings do not read.
+    pub fn new(settings: &str, languages: &Path) -> Result<Self, Error> {
+        Ok(Self {
+            limits: OutputLimits::from_settings(settings)?,
+            languages: languages.to_owned(),
+        })
+    }
+
+    /// The limits in force.
+    pub fn limits(&self) -> OutputLimits {
+        self.limits
+    }
+
+    /// Load and compile a profile document.
+    ///
+    /// # Errors
+    /// As [`Compiled::load`]; a language that cannot be read within its bound.
+    pub fn load(&self, profile: &[u8]) -> Result<Compiled, Error> {
+        let limit = std::num::NonZeroUsize::new(self.limits.max_language_bytes)
+            .ok_or(Error::Budget("zero output-format limit"))?;
+        Compiled::load(profile, self.limits, &|name: &str| {
+            if name.is_empty() || name.contains(['/', '\\', '.']) {
+                return Err(Error::Document("a language name is a plain name"));
+            }
+            let bytes = kyubi_fs::read_bounded(&self.languages.join(format!("{name}.json")), limit)
+                .map_err(Error::Pin)?;
+            String::from_utf8(bytes).map_err(|_| Error::Document("language is not UTF-8"))
+        })
+    }
+}
+
+/// The quality property of a Sparkplug language: its name and the code each class is sent as,
+/// the first code a class is listed with (a reader may know several, all legitimate).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct QualityCodes {
+    property: String,
+    codes: BTreeMap<u8, i32>,
+}
+
+impl QualityCodes {
+    fn from_language(text: &str) -> Result<Self, Error> {
+        struct Ordered(Vec<(String, u8)>);
+        impl<'de> Deserialize<'de> for Ordered {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                struct Visit;
+                impl<'de> serde::de::Visitor<'de> for Visit {
+                    type Value = Ordered;
+                    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        f.write_str("a table of quality codes to classes")
+                    }
+                    fn visit_map<A: serde::de::MapAccess<'de>>(
+                        self,
+                        mut map: A,
+                    ) -> Result<Ordered, A::Error> {
+                        let mut out = Vec::new();
+                        while let Some(entry) = map.next_entry::<String, u8>()? {
+                            out.push(entry);
+                        }
+                        Ok(Ordered(out))
+                    }
+                }
+                d.deserialize_map(Visit)
+            }
+        }
+        #[derive(Deserialize)]
+        struct Rule {
+            property: String,
+            table: Ordered,
+        }
+        #[derive(Deserialize)]
+        struct Language {
+            #[serde(default)]
+            quality: Vec<Rule>,
+        }
+        let language: Language = serde_json::from_str(text)
+            .map_err(|_| Error::Document("Sparkplug language does not read"))?;
+        let rule = language
+            .quality
+            .into_iter()
+            .find(|r| r.table.0.iter().all(|(k, _)| k.parse::<i32>().is_ok()))
+            .ok_or(Error::Document(
+                "the Sparkplug language has no numeric quality rule",
+            ))?;
+        let mut codes = BTreeMap::new();
+        for (code, class) in rule.table.0 {
+            let code: i32 = code
+                .parse()
+                .map_err(|_| Error::Document("a quality code is no Int32"))?;
+            codes.entry(class).or_insert(code);
+        }
+        Ok(Self {
+            property: rule.property,
+            codes,
+        })
+    }
 }
 
 /// A loaded, checked, compiled write profile. Compiled once per signed contract.
@@ -368,22 +839,57 @@ pub struct Compiled {
     profile: WriteProfile,
     digest: String,
     tree: Vec<Node>,
+    context_tree: Vec<Node>,
+    quality: Option<QualityCodes>,
     limits: OutputLimits,
 }
 
 #[derive(Debug, Clone)]
 enum Node {
-    Leaf(String, Part),
+    Leaf(String, FieldRule),
     Object(String, Vec<Node>),
 }
 
+fn natural_type(part: Part) -> Option<ColumnType> {
+    use ColumnType as C;
+    Some(match part {
+        Part::Site
+        | Part::SiteName
+        | Part::Log
+        | Part::LogName
+        | Part::Hash
+        | Part::Device
+        | Part::Point
+        | Part::PointId
+        | Part::ValueKind
+        | Part::Unit
+        | Part::SampleKey
+        | Part::Status
+        | Part::Context
+        | Part::ContextVersion
+        | Part::ContextDocument
+        | Part::Contract => C::Text,
+        Part::Position | Part::MessageCount | Part::ContractVersion | Part::ContextThings => C::U64,
+        Part::Kind | Part::Quality => C::U8,
+        Part::NativeStatus => C::U32,
+        Part::SourceTime | Part::ObservedTime | Part::Time | Part::ContextValidFrom => C::TimeMs,
+        Part::Evidence => C::Bytes,
+        Part::Value => return None,
+    })
+}
+
 impl Compiled {
-    /// Load and compile a profile document.
+    /// Load and compile a profile document; `language` gives a named Sparkplug language's text.
     ///
     /// # Errors
     /// Malformed, over its bounds, a field name empty or repeated, a nesting conflict (a name
-    /// both a leaf and an object), or a Sparkplug profile without its codes.
-    pub fn load(bytes: &[u8], limits: OutputLimits) -> Result<Self, Error> {
+    /// both a leaf and an object, or one object's fields not listed together), a rule the family
+    /// cannot carry, or a Sparkplug profile without its datatypes or quality language.
+    pub fn load(
+        bytes: &[u8],
+        limits: OutputLimits,
+        language: &dyn Fn(&str) -> Result<String, Error>,
+    ) -> Result<Self, Error> {
         if bytes.len() > limits.max_profile_bytes {
             return Err(Error::Budget("write profile bytes"));
         }
@@ -391,47 +897,148 @@ impl Compiled {
             std::str::from_utf8(bytes).map_err(|_| Error::Document("profile is not UTF-8"))?;
         let profile: WriteProfile =
             toml::from_str(text).map_err(|_| Error::Document("write profile does not read"))?;
-        Self::new(profile, limits)
+        Self::new(profile, limits, language)
     }
 
     /// Compile a profile.
     ///
     /// # Errors
     /// As [`Compiled::load`].
-    pub fn new(profile: WriteProfile, limits: OutputLimits) -> Result<Self, Error> {
+    pub fn new(
+        profile: WriteProfile,
+        limits: OutputLimits,
+        language: &dyn Fn(&str) -> Result<String, Error>,
+    ) -> Result<Self, Error> {
         if profile.fields.is_empty() {
             return Err(Error::Document("a write profile writes at least one field"));
         }
-        if profile.fields.len() > limits.max_fields {
+        if profile.fields.len() + profile.context_fields.len() > limits.max_fields {
             return Err(Error::Budget("write profile fields"));
         }
-        if profile.family == Family::Sparkplug && profile.sparkplug.is_none() {
-            return Err(Error::Document(
-                "a Sparkplug profile names its datatype codes",
-            ));
-        }
-        let mut tree = Vec::new();
-        for field in &profile.fields {
-            let path: Vec<&str> = if profile.family == Family::Json {
-                field.name.split('.').collect()
-            } else {
-                vec![field.name.as_str()]
-            };
-            if path.iter().any(|p| p.is_empty()) {
-                return Err(Error::Document("a field name has an empty part"));
+        let family = profile.family;
+        let values = &profile.values;
+        if family == Family::Json {
+            if values.non_finite == NonFinite::Keep {
+                return Err(Error::Document("JSON carries no non-finite numbers"));
             }
-            if path.len() > limits.max_depth {
-                return Err(Error::Budget("write profile nesting"));
+            if values.bytes == BytesRule::Raw {
+                return Err(Error::Document("JSON carries no raw bytes"));
             }
-            insert(&mut tree, &path, field.part)?;
+            if profile.content_type.as_deref().is_none_or(str::is_empty) {
+                return Err(Error::Document("a JSON profile names its content type"));
+            }
         }
-        let canonical = serde_json::to_vec(&profile)
+        let quality = match (family, &profile.sparkplug) {
+            (Family::Sparkplug, None) => {
+                return Err(Error::Document(
+                    "a Sparkplug profile names its datatypes and quality language",
+                ));
+            }
+            (Family::Sparkplug, Some(sp)) => {
+                let codes = QualityCodes::from_language(&language(&sp.quality_language)?)?;
+                if text_bound(&codes.property, limits).is_err() {
+                    return Err(Error::Budget("quality property name"));
+                }
+                Some(codes)
+            }
+            _ => None,
+        };
+        let check = |f: &FieldRule, reading: bool| -> Result<(), Error> {
+            if (reading && f.part.of_context_record()) || (!reading && f.part.of_reading()) {
+                return Err(Error::Document(
+                    "a reading field writes no context-record part; a context field no reading part",
+                ));
+            }
+            if (f.part == Part::Context) != f.path.is_some() {
+                return Err(Error::Document(
+                    "a context field, and only one, names a path",
+                ));
+            }
+            if f.part == Part::Context && profile.context.is_none() {
+                return Err(Error::Document(
+                    "a context field needs the profile's context root",
+                ));
+            }
+            match family {
+                Family::Json => {
+                    if f.column_type.is_some() || f.role.is_some() || f.kinds.is_some() {
+                        return Err(Error::Document("a JSON field has no type, role or kinds"));
+                    }
+                }
+                Family::Row => {
+                    let declared = f
+                        .column_type
+                        .ok_or(Error::Document("a row field declares its column type"))?;
+                    if matches!(f.role, Some(Role::Metric | Role::Property)) {
+                        return Err(Error::Document("a row field is a tag, field or time"));
+                    }
+                    match (f.part, &f.kinds) {
+                        (Part::Value, None) => {
+                            return Err(Error::Document("a row value column names its kinds"));
+                        }
+                        (Part::Value, Some(kinds)) => {
+                            for k in kinds {
+                                let kind = KIND_NAMES.iter().find(|n| **n == k.as_str()).ok_or(
+                                    Error::Document("a row value column names an unknown kind"),
+                                )?;
+                                if !fits_kind(kind, declared, values) {
+                                    return Err(Error::Document(
+                                        "a row value column's kind does not fit its type",
+                                    ));
+                                }
+                            }
+                        }
+                        (_, Some(_)) => {
+                            return Err(Error::Document("only a value column names kinds"));
+                        }
+                        (part, None) => {
+                            let natural = natural_type(part)
+                                .ok_or(Error::Document("a row column's part has no type"))?;
+                            if !widens(natural, declared, values) {
+                                return Err(Error::Document(
+                                    "a row column's type does not hold its part",
+                                ));
+                            }
+                        }
+                    }
+                }
+                Family::Sparkplug => {
+                    if f.column_type.is_some() || f.kinds.is_some() {
+                        return Err(Error::Document("a Sparkplug field has no type or kinds"));
+                    }
+                    if matches!(f.role, Some(Role::Tag | Role::Field | Role::Time)) {
+                        return Err(Error::Document(
+                            "a Sparkplug field is a metric or a property",
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        };
+        let tree = build_tree(&profile.fields, family, limits, |f| check(f, true))?;
+        let context_tree =
+            build_tree(&profile.context_fields, family, limits, |f| check(f, false))?;
+        if family == Family::Row
+            && profile
+                .fields
+                .iter()
+                .filter(|f| f.role == Some(Role::Time))
+                .count()
+                > 1
+        {
+            return Err(Error::Document("a row has at most one time column"));
+        }
+        let mut canonical = profile.clone();
+        canonical.label = String::new();
+        let canonical = serde_json::to_vec(&canonical)
             .map_err(|_| Error::Document("write profile does not serialise"))?;
         let digest = kyubi_fs::hex::encode(&Sha256::digest(&canonical));
         Ok(Self {
             profile,
             digest,
             tree,
+            context_tree,
+            quality,
             limits,
         })
     }
@@ -441,8 +1048,8 @@ impl Compiled {
         &self.profile
     }
 
-    /// The fingerprint of the profile's canonical form (parsed, not file bytes: the same on
-    /// every platform).
+    /// The fingerprint of the profile's canonical form (parsed, without its label: the same on
+    /// every platform and through a relabel).
     pub fn digest(&self) -> &str {
         &self.digest
     }
@@ -453,7 +1060,40 @@ impl Compiled {
     }
 }
 
-fn insert(nodes: &mut Vec<Node>, path: &[&str], part: Part) -> Result<(), Error> {
+fn text_bound(text: &str, limits: OutputLimits) -> Result<(), Error> {
+    if text.len() > limits.max_record_bytes {
+        Err(Error::Budget("text bound"))
+    } else {
+        Ok(())
+    }
+}
+
+fn build_tree(
+    fields: &[FieldRule],
+    family: Family,
+    limits: OutputLimits,
+    check: impl Fn(&FieldRule) -> Result<(), Error>,
+) -> Result<Vec<Node>, Error> {
+    let mut tree = Vec::new();
+    for field in fields {
+        check(field)?;
+        let path: Vec<&str> = if family == Family::Json {
+            field.name.split('.').collect()
+        } else {
+            vec![field.name.as_str()]
+        };
+        if path.iter().any(|p| p.is_empty()) {
+            return Err(Error::Document("a field name has an empty part"));
+        }
+        if path.len() > limits.max_depth {
+            return Err(Error::Budget("write profile nesting"));
+        }
+        insert(&mut tree, &path, field)?;
+    }
+    Ok(tree)
+}
+
+fn insert(nodes: &mut Vec<Node>, path: &[&str], field: &FieldRule) -> Result<(), Error> {
     let (head, rest) = path
         .split_first()
         .ok_or(Error::Document("empty field name"))?;
@@ -464,24 +1104,34 @@ fn insert(nodes: &mut Vec<Node>, path: &[&str], part: Part) -> Result<(), Error>
         if at.is_some() {
             return Err(Error::Collision(format!("field {head} is written twice")));
         }
-        nodes.push(Node::Leaf((*head).to_owned(), part));
+        nodes.push(Node::Leaf((*head).to_owned(), field.clone()));
         return Ok(());
     }
     match at {
+        // Output order is the profile's: an object's fields are listed together.
+        Some(i) if i + 1 != nodes.len() => Err(Error::Collision(format!(
+            "the fields of {head} are not listed together"
+        ))),
         Some(i) => match &mut nodes[i] {
-            Node::Object(_, children) => insert(children, rest, part),
+            Node::Object(_, children) => insert(children, rest, field),
             Node::Leaf(..) => Err(Error::Collision(format!(
                 "field {head} is both a value and an object"
             ))),
         },
         None => {
             let mut children = Vec::new();
-            insert(&mut children, rest, part)?;
+            insert(&mut children, rest, field)?;
             nodes.push(Node::Object((*head).to_owned(), children));
             Ok(())
         }
     }
 }
+
+/// Value kind names, as profiles and losses name them.
+const KIND_NAMES: [&str; 14] = [
+    "bool", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "text", "json",
+    "bytes",
+];
 
 /// The name of a value's kind, as profiles and losses name it.
 pub fn kind_name(value: &Typed) -> &'static str {
@@ -503,19 +1153,63 @@ pub fn kind_name(value: &Typed) -> &'static str {
     }
 }
 
+fn kind_type(kind: &str) -> ColumnType {
+    use ColumnType as C;
+    match kind {
+        "bool" => C::Bool,
+        "i8" => C::I8,
+        "u8" => C::U8,
+        "i16" => C::I16,
+        "u16" => C::U16,
+        "i32" => C::I32,
+        "u32" => C::U32,
+        "i64" => C::I64,
+        "u64" => C::U64,
+        "f32" => C::F32,
+        "f64" => C::F64,
+        "bytes" => C::Bytes,
+        _ => C::Text,
+    }
+}
+
+fn fits_kind(kind: &str, declared: ColumnType, rules: &ValueRules) -> bool {
+    widens(kind_type(kind), declared, rules)
+}
+
+/// Whether a value of type `from` is written exactly in a column of type `to`.
+fn widens(from: ColumnType, to: ColumnType, rules: &ValueRules) -> bool {
+    use ColumnType as C;
+    let rank_signed = |t| match t {
+        C::I8 => Some(1),
+        C::I16 => Some(2),
+        C::I32 => Some(3),
+        C::I64 => Some(4),
+        _ => None,
+    };
+    let rank_unsigned = |t| match t {
+        C::U8 => Some(1),
+        C::U16 => Some(2),
+        C::U32 => Some(3),
+        C::U64 => Some(4),
+        _ => None,
+    };
+    from == to
+        || matches!((from, to), (C::F32, C::F64) | (C::I64, C::TimeMs) | (C::TimeMs, C::I64))
+        || matches!((rank_signed(from), rank_signed(to)), (Some(a), Some(b)) if a <= b)
+        || matches!((rank_unsigned(from), rank_unsigned(to)), (Some(a), Some(b)) if a <= b)
+        // An unsigned value fits a strictly wider signed column.
+        || matches!((rank_unsigned(from), rank_signed(to)), (Some(a), Some(b)) if a < b)
+        || (from == C::Bytes && to == C::Text && rules.bytes != BytesRule::Raw)
+}
+
 /// The audit set every transport carries where it has headers, properties, columns or metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Audit {
-    /// The log's genesis identity (`kyubi-log`).
-    pub log: String,
-    /// The record's position (`kyubi-position`).
-    pub position: u64,
-    /// The record's hash (`kyubi-hash`).
-    pub hash: String,
-    /// The write profile, `<id>@<version>` (`kyubi-format`).
-    pub format: String,
-    /// The contract, `<name>@<version>` (`kyubi-contract`).
-    pub contract: String,
+    log: String,
+    position: u64,
+    hash: String,
+    format: String,
+    contract: String,
 }
 
 impl Audit {
@@ -544,7 +1238,7 @@ impl Audit {
 /// Why a record was not written: the loss recorded against the output.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
-    /// The profile refuses this value kind (a recorded loss at signing).
+    /// The profile refuses this value or record kind (a recorded loss at signing).
     #[error("this format does not carry {0} values")]
     Kind(&'static str),
     /// The profile is not of the form asked for.
@@ -553,13 +1247,54 @@ pub enum Refused {
     /// The encoded record is over its bound.
     #[error("one record is {0} bytes, over the bound of {1}")]
     TooLarge(usize, usize),
+    /// An addressing part has no value in this record.
+    #[error("the record has no {0} to address it by")]
+    Address(&'static str),
 }
 
-/// Bytes plus the audit set: only [`encode_message`] builds one.
+/// A part of a record written as no value (a non-finite float, a quality the format has no code
+/// for): recorded beside the record so the output reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loss {
+    /// The output field.
+    pub field: String,
+    /// Why.
+    pub reason: &'static str,
+}
+
+/// A part of the record an address is built from: transport addressing data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddressPart {
+    /// The record part.
+    pub part: Part,
+    /// For `part = "context"`: the path from the profile's context root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+/// How a message transport addresses a record (its key and its topic or path parts): the
+/// transport's own data; the CLR computes the values, so the transport never reads the record.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Addressing {
+    /// The message key (Kafka key, ordering key).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<AddressPart>,
+    /// The topic or path parts, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub topic: Vec<AddressPart>,
+}
+
+/// Bytes, addressing values and the audit set: only [`encode_message`] builds one.
 #[derive(Debug, Clone)]
 pub struct EncodedMessage {
     bytes: Vec<u8>,
+    key: Option<String>,
+    topic: Vec<String>,
+    content_type: String,
     audit: Audit,
+    losses: Vec<Loss>,
 }
 
 impl EncodedMessage {
@@ -567,58 +1302,272 @@ impl EncodedMessage {
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
+    /// The message key, when the transport's addressing names one.
+    pub fn key(&self) -> Option<&str> {
+        self.key.as_deref()
+    }
+    /// The topic or path parts, in order.
+    pub fn topic(&self) -> &[String] {
+        &self.topic
+    }
+    /// The content type.
+    pub fn content_type(&self) -> &str {
+        &self.content_type
+    }
     /// The audit set to carry beside it.
     pub fn audit(&self) -> &Audit {
         &self.audit
     }
+    /// What of the record was written as no value, and why.
+    pub fn losses(&self) -> &[Loss] {
+        &self.losses
+    }
 }
 
-/// A typed cell of a [`TypedRow`].
+/// A typed cell of a [`TypedRow`] or a metric's value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cell {
-    /// No value.
-    Null,
+    /// No value, of a declared type.
+    Null(ColumnType),
     /// Boolean.
     Bool(bool),
-    /// Signed integer.
+    /// Signed 8-bit.
+    I8(i8),
+    /// Signed 16-bit.
+    I16(i16),
+    /// Signed 32-bit.
+    I32(i32),
+    /// Signed 64-bit.
     I64(i64),
-    /// Unsigned integer, exact through u64::MAX.
+    /// Unsigned 8-bit.
+    U8(u8),
+    /// Unsigned 16-bit.
+    U16(u16),
+    /// Unsigned 32-bit.
+    U32(u32),
+    /// Unsigned 64-bit, exact through u64::MAX.
     U64(u64),
-    /// Finite float.
+    /// Single-precision float.
+    F32(f32),
+    /// Double-precision float.
     F64(f64),
     /// Text.
     Text(String),
+    /// Bytes.
+    Bytes(Vec<u8>),
+    /// Milliseconds since the Unix epoch.
+    TimeMs(i64),
+}
+
+impl Cell {
+    fn size(&self) -> usize {
+        match self {
+            Self::Text(s) => s.len(),
+            Self::Bytes(b) => b.len(),
+            _ => 8,
+        }
+    }
+
+    fn type_of(&self) -> ColumnType {
+        use ColumnType as C;
+        match self {
+            Self::Null(t) => *t,
+            Self::Bool(_) => C::Bool,
+            Self::I8(_) => C::I8,
+            Self::I16(_) => C::I16,
+            Self::I32(_) => C::I32,
+            Self::I64(_) => C::I64,
+            Self::U8(_) => C::U8,
+            Self::U16(_) => C::U16,
+            Self::U32(_) => C::U32,
+            Self::U64(_) => C::U64,
+            Self::F32(_) => C::F32,
+            Self::F64(_) => C::F64,
+            Self::Text(_) => C::Text,
+            Self::Bytes(_) => C::Bytes,
+            Self::TimeMs(_) => C::TimeMs,
+        }
+    }
+
+    /// The cell as plain text (addressing values).
+    fn text(&self) -> Option<String> {
+        Some(match self {
+            Self::Null(_) => return None,
+            Self::Bool(x) => x.to_string(),
+            Self::I8(x) => x.to_string(),
+            Self::I16(x) => x.to_string(),
+            Self::I32(x) => x.to_string(),
+            Self::I64(x) | Self::TimeMs(x) => x.to_string(),
+            Self::U8(x) => x.to_string(),
+            Self::U16(x) => x.to_string(),
+            Self::U32(x) => x.to_string(),
+            Self::U64(x) => x.to_string(),
+            Self::F32(x) => format!("{x:?}"),
+            Self::F64(x) => format!("{x:?}"),
+            Self::Text(s) => s.clone(),
+            Self::Bytes(b) => kyubi_fs::hex::encode(b),
+        })
+    }
+
+    /// The cell widened exactly to `to`; `None` when it does not fit.
+    fn widen(self, to: ColumnType) -> Option<Self> {
+        use ColumnType as C;
+        if self.type_of() == to {
+            return Some(self);
+        }
+        let signed = |x: i64| -> Option<Self> {
+            Some(match to {
+                C::I8 => Self::I8(i8::try_from(x).ok()?),
+                C::I16 => Self::I16(i16::try_from(x).ok()?),
+                C::I32 => Self::I32(i32::try_from(x).ok()?),
+                C::I64 => Self::I64(x),
+                C::TimeMs => Self::TimeMs(x),
+                _ => return None,
+            })
+        };
+        let unsigned = |x: u64| -> Option<Self> {
+            Some(match to {
+                C::U8 => Self::U8(u8::try_from(x).ok()?),
+                C::U16 => Self::U16(u16::try_from(x).ok()?),
+                C::U32 => Self::U32(u32::try_from(x).ok()?),
+                C::U64 => Self::U64(x),
+                C::I16 => Self::I16(i16::try_from(x).ok()?),
+                C::I32 => Self::I32(i32::try_from(x).ok()?),
+                C::I64 => Self::I64(i64::try_from(x).ok()?),
+                _ => return None,
+            })
+        };
+        match self {
+            Self::Null(_) => Some(Self::Null(to)),
+            Self::I8(x) => signed(i64::from(x)),
+            Self::I16(x) => signed(i64::from(x)),
+            Self::I32(x) => signed(i64::from(x)),
+            Self::I64(x) | Self::TimeMs(x) => signed(x),
+            Self::U8(x) => unsigned(u64::from(x)),
+            Self::U16(x) => unsigned(u64::from(x)),
+            Self::U32(x) => unsigned(u64::from(x)),
+            Self::U64(x) => unsigned(x),
+            Self::F32(x) if to == C::F64 => Some(Self::F64(f64::from(x))),
+            _ => None,
+        }
+    }
+}
+
+/// One cell of a [`TypedRow`]: its column name, declared type, role and value.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RowCell {
+    name: String,
+    column_type: ColumnType,
+    role: Role,
+    cell: Cell,
+}
+
+impl RowCell {
+    /// The column name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    /// The column's declared type (fixed by the profile, the same for every record).
+    pub fn column_type(&self) -> ColumnType {
+        self.column_type
+    }
+    /// The column's role.
+    pub fn role(&self) -> Role {
+        self.role
+    }
+    /// The value.
+    pub fn cell(&self) -> &Cell {
+        &self.cell
+    }
 }
 
 /// Named typed cells plus the audit set: only [`encode_row`] builds one.
 #[derive(Debug, Clone)]
 pub struct TypedRow {
-    cells: Vec<(String, Cell)>,
+    cells: Vec<RowCell>,
     audit: Audit,
+    losses: Vec<Loss>,
 }
 
 impl TypedRow {
     /// The cells, in profile order.
-    pub fn cells(&self) -> &[(String, Cell)] {
+    pub fn cells(&self) -> &[RowCell] {
         &self.cells
     }
     /// The audit set (written as columns or metadata by the target).
     pub fn audit(&self) -> &Audit {
         &self.audit
     }
+    /// What of the record was written as no value, and why.
+    pub fn losses(&self) -> &[Loss] {
+        &self.losses
+    }
 }
 
-/// One Sparkplug metric: name, datatype code, typed value and properties.
+/// A property of a Sparkplug metric: name, datatype name, value.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Property {
+    name: String,
+    datatype: String,
+    value: Cell,
+}
+
+impl Property {
+    /// The property's name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    /// Its Sparkplug datatype name.
+    pub fn datatype(&self) -> &str {
+        &self.datatype
+    }
+    /// Its value.
+    pub fn value(&self) -> &Cell {
+        &self.value
+    }
+}
+
+/// One Sparkplug metric: name, datatype name, typed value, source time, alias and properties.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Metric {
+    name: String,
+    datatype: String,
+    value: Cell,
+    timestamp_ms: Option<i64>,
+    alias: Option<u64>,
+    is_null: bool,
+    properties: Vec<Property>,
+}
+
+impl Metric {
     /// Metric name.
-    pub name: String,
-    /// Sparkplug datatype code, from the profile.
-    pub datatype: u32,
-    /// The value.
-    pub value: Cell,
-    /// Properties: name, datatype code, value.
-    pub properties: Vec<(String, u32, Cell)>,
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    /// Sparkplug datatype name (the session maps it to its code).
+    pub fn datatype(&self) -> &str {
+        &self.datatype
+    }
+    /// The value (a typed null when the metric is null).
+    pub fn value(&self) -> &Cell {
+        &self.value
+    }
+    /// The reading's source time.
+    pub fn timestamp_ms(&self) -> Option<i64> {
+        self.timestamp_ms
+    }
+    /// The alias the session gave this metric in its birth.
+    pub fn alias(&self) -> Option<u64> {
+        self.alias
+    }
+    /// Whether the metric carries no value.
+    pub fn is_null(&self) -> bool {
+        self.is_null
+    }
+    /// Properties.
+    pub fn properties(&self) -> &[Property] {
+        &self.properties
+    }
 }
 
 /// Sparkplug metrics plus the audit set: only [`encode_metrics`] builds one.
@@ -626,6 +1575,7 @@ pub struct Metric {
 pub struct MetricList {
     metrics: Vec<Metric>,
     audit: Audit,
+    losses: Vec<Loss>,
 }
 
 impl MetricList {
@@ -637,72 +1587,167 @@ impl MetricList {
     pub fn audit(&self) -> &Audit {
         &self.audit
     }
+    /// What of the record was written as no value, and why.
+    pub fn losses(&self) -> &[Loss] {
+        &self.losses
+    }
+    /// The same metrics carrying the aliases the Sparkplug session announced in its birth (the
+    /// session owns aliases; it changes nothing else).
+    #[must_use]
+    pub fn aliased(mut self, alias: impl Fn(&str) -> Option<u64>) -> Self {
+        for m in &mut self.metrics {
+            m.alias = alias(&m.name);
+        }
+        self
+    }
 }
 
-fn bytes_text(rule: BytesRule, bytes: &[u8]) -> Result<String, Refused> {
+fn bytes_cell(rule: BytesRule, bytes: &[u8]) -> Result<Cell, Refused> {
     match rule {
-        BytesRule::Base64 => Ok(base64(bytes)),
-        BytesRule::Hex => Ok(kyubi_fs::hex::encode(bytes)),
+        BytesRule::Raw => Ok(Cell::Bytes(bytes.to_vec())),
+        BytesRule::Base64 => Ok(Cell::Text(base64(bytes))),
+        BytesRule::Hex => Ok(Cell::Text(kyubi_fs::hex::encode(bytes))),
         BytesRule::Refuse => Err(Refused::Kind("bytes")),
     }
 }
 
-/// A value as a typed cell, under the profile's rules. Non-finite floats carry no value.
-fn cell(value: Option<&Typed>, rules: &ValueRules) -> Result<Cell, Refused> {
+/// Collects what is written as no value while one record is encoded.
+struct Losses<'a> {
+    field: &'a str,
+    out: &'a mut Vec<Loss>,
+}
+
+impl Losses<'_> {
+    fn add(&mut self, reason: &'static str) {
+        self.out.push(Loss {
+            field: self.field.to_owned(),
+            reason,
+        });
+    }
+}
+
+/// A value as a cell of its own kind, under the profile's rules.
+fn value_cell(value: &Typed, rules: &ValueRules, losses: &mut Losses<'_>) -> Result<Cell, Refused> {
+    let non_finite = |c: Cell, t: ColumnType, losses: &mut Losses<'_>| match rules.non_finite {
+        NonFinite::Keep => c,
+        NonFinite::NoValue => {
+            losses.add("a non-finite number written as no value");
+            Cell::Null(t)
+        }
+    };
     Ok(match value {
-        None => Cell::Null,
-        Some(v) => match v {
-            Typed::Bool(x) => Cell::Bool(*x),
-            Typed::I8(x) => Cell::I64(i64::from(*x)),
-            Typed::I16(x) => Cell::I64(i64::from(*x)),
-            Typed::I32(x) => Cell::I64(i64::from(*x)),
-            Typed::I64(x) => Cell::I64(*x),
-            Typed::U8(x) => Cell::U64(u64::from(*x)),
-            Typed::U16(x) => Cell::U64(u64::from(*x)),
-            Typed::U32(x) => Cell::U64(u64::from(*x)),
-            Typed::U64(x) => Cell::U64(*x),
-            Typed::F32(x) if x.is_finite() => Cell::F64(f64::from(*x)),
-            Typed::F64(x) if x.is_finite() => Cell::F64(*x),
-            Typed::F32(_) | Typed::F64(_) => Cell::Null,
-            Typed::Utf8(x) | Typed::Json(x) => Cell::Text(x.clone()),
-            Typed::Bytes(x) => Cell::Text(bytes_text(rules.bytes, x)?),
-        },
+        Typed::Bool(x) => Cell::Bool(*x),
+        Typed::I8(x) => Cell::I8(*x),
+        Typed::I16(x) => Cell::I16(*x),
+        Typed::I32(x) => Cell::I32(*x),
+        Typed::I64(x) => Cell::I64(*x),
+        Typed::U8(x) => Cell::U8(*x),
+        Typed::U16(x) => Cell::U16(*x),
+        Typed::U32(x) => Cell::U32(*x),
+        Typed::U64(x) => Cell::U64(*x),
+        Typed::F32(x) if x.is_finite() => Cell::F32(*x),
+        Typed::F64(x) if x.is_finite() => Cell::F64(*x),
+        Typed::F32(x) => non_finite(Cell::F32(*x), ColumnType::F32, losses),
+        Typed::F64(x) => non_finite(Cell::F64(*x), ColumnType::F64, losses),
+        Typed::Utf8(x) | Typed::Json(x) => Cell::Text(x.clone()),
+        Typed::Bytes(x) => bytes_cell(rules.bytes, x)?,
     })
 }
 
-fn part_cell(record: &OutputRecord, part: Part, rules: &ValueRules) -> Result<Cell, Refused> {
-    let text = |v: &Option<String>| v.clone().map_or(Cell::Null, Cell::Text);
-    let time = |v: Option<i64>| v.map_or(Cell::Null, Cell::I64);
-    Ok(match part {
+fn context_value(record: &OutputRecord, profile: &Compiled, path: Option<&str>) -> Cell {
+    let found = (|| {
+        let root = &profile.profile.context.as_ref()?.root;
+        let index = record.index.as_ref()?;
+        index.resolve(root, record.point_id.as_ref()?, path?)
+    })();
+    found.map_or(Cell::Null(ColumnType::Text), Cell::Text)
+}
+
+/// One part of the record as a cell of its natural type.
+fn part_cell(
+    record: &OutputRecord,
+    field: &FieldRule,
+    profile: &Compiled,
+    losses: &mut Losses<'_>,
+) -> Result<Cell, Refused> {
+    use ColumnType as C;
+    let rules = &profile.profile.values;
+    let text = |v: &Option<String>| v.clone().map_or(Cell::Null(C::Text), Cell::Text);
+    let time = |v: Option<i64>| v.map_or(Cell::Null(C::TimeMs), Cell::TimeMs);
+    let snapshot = record.context.as_ref();
+    Ok(match field.part {
         Part::Site => Cell::Text(record.site.clone()),
         Part::SiteName => text(&record.site_name),
         Part::Log => Cell::Text(record.log.clone()),
         Part::LogName => Cell::Text(record.log_name.clone()),
         Part::Position => Cell::U64(record.position),
         Part::Hash => Cell::Text(record.hash.clone()),
-        Part::Evidence => Cell::Text(bytes_text(rules.bytes, &record.evidence)?),
-        Part::Kind => Cell::U64(u64::from(record.kind)),
+        // Built only when a profile writes it.
+        Part::Evidence => bytes_cell(rules.bytes, &record.envelope.to_bytes())?,
+        Part::Kind => Cell::U8(record.kind),
         Part::SourceTime => time(record.source_time_ms),
         Part::ObservedTime => time(record.observed_time_ms),
         Part::Time => time(record.source_time_ms.or(record.observed_time_ms)),
         Part::Device => text(&record.device),
         Part::Point => text(&record.point),
         Part::PointId => text(&record.point_id),
-        Part::Value => cell(record.value.as_ref(), rules)?,
+        Part::Value => match &record.value {
+            None => Cell::Null(C::Text),
+            Some(v) => value_cell(v, rules, losses)?,
+        },
         Part::ValueKind => record
             .value
             .as_ref()
-            .map_or(Cell::Null, |v| Cell::Text(kind_name(v).to_owned())),
-        Part::Quality => record
-            .quality
-            .map_or(Cell::Null, |q| Cell::U64(u64::from(q))),
-        Part::NativeStatus => record
-            .native_status
-            .map_or(Cell::Null, |s| Cell::U64(u64::from(s))),
+            .map_or(Cell::Null(C::Text), |v| Cell::Text(kind_name(v).to_owned())),
+        Part::Quality => {
+            if record.quality_refused {
+                losses.add("the source's quality is no quality class");
+            }
+            record.quality.map_or(Cell::Null(C::U8), Cell::U8)
+        }
+        Part::NativeStatus => record.native_status.map_or(Cell::Null(C::U32), Cell::U32),
         Part::Unit => text(&record.unit),
+        Part::SampleKey => text(&record.sample_key),
+        Part::Status => {
+            if record.status.is_empty() {
+                Cell::Null(C::Text)
+            } else {
+                Cell::Text(record.status.join(","))
+            }
+        }
+        Part::MessageCount => Cell::U64(record.message_count),
+        Part::Context => context_value(record, profile, field.path.as_deref()),
+        Part::ContextVersion => {
+            snapshot.map_or(Cell::Null(C::Text), |s| Cell::Text(s.version.clone()))
+        }
+        Part::ContextValidFrom => {
+            snapshot.map_or(Cell::Null(C::TimeMs), |s| Cell::TimeMs(s.valid_from))
+        }
+        Part::ContextDocument => match snapshot {
+            None => Cell::Null(C::Text),
+            Some(s) => Cell::Text(serde_json::to_string(s).map_err(|_| Refused::Kind("context"))?),
+        },
+        Part::ContextThings => snapshot.map_or(Cell::Null(C::U64), |s| {
+            Cell::U64(u64::try_from(s.things.len()).unwrap_or(u64::MAX))
+        }),
         Part::Contract => Cell::Text(record.contract.name.clone()),
         Part::ContractVersion => Cell::U64(record.contract.version),
     })
+}
+
+/// The fields a record is written with: a reading's, or a context record's (none: refused).
+fn fields_of<'a>(
+    record: &OutputRecord,
+    profile: &'a Compiled,
+) -> Result<(&'a [Node], &'a [FieldRule]), Refused> {
+    if record.context.is_some() {
+        if profile.profile.context_fields.is_empty() {
+            return Err(Refused::Kind("context"));
+        }
+        Ok((&profile.context_tree, &profile.profile.context_fields))
+    } else {
+        Ok((&profile.tree, &profile.profile.fields))
+    }
 }
 
 /// The largest integer written as a number under `large_integers = "text"`.
@@ -711,71 +1756,124 @@ fn safe(rules: &ValueRules) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
+fn write_json_text(out: &mut Vec<u8>, s: &str) {
+    // serde_json escapes exactly (quotes, backslashes, control characters); writing a &str to a
+    // Vec never fails.
+    let _ = serde_json::to_writer(&mut *out, s);
+}
+
+fn write_signed(out: &mut Vec<u8>, x: i64, rules: &ValueRules) {
+    if rules.large_integers == LargeIntegers::Text && x.unsigned_abs() > safe(rules) {
+        write_json_text(out, &x.to_string());
+    } else {
+        out.extend_from_slice(x.to_string().as_bytes());
+    }
+}
+
+fn write_unsigned(out: &mut Vec<u8>, x: u64, rules: &ValueRules) {
+    if rules.large_integers == LargeIntegers::Text && x > safe(rules) {
+        write_json_text(out, &x.to_string());
+    } else {
+        out.extend_from_slice(x.to_string().as_bytes());
+    }
+}
+
 fn write_json_cell(out: &mut Vec<u8>, cell: &Cell, rules: &ValueRules) {
-    let quote = |out: &mut Vec<u8>, s: &str| {
-        // serde_json escapes exactly; writing a &str never fails.
-        let _ = serde_json::to_writer(&mut *out, s);
-    };
     match cell {
-        Cell::Null => out.extend_from_slice(b"null"),
+        Cell::Null(_) => out.extend_from_slice(b"null"),
         Cell::Bool(true) => out.extend_from_slice(b"true"),
         Cell::Bool(false) => out.extend_from_slice(b"false"),
-        Cell::I64(x) => {
-            if rules.large_integers == LargeIntegers::Text && x.unsigned_abs() > safe(rules) {
-                quote(out, &x.to_string());
-            } else {
-                out.extend_from_slice(x.to_string().as_bytes());
-            }
-        }
-        Cell::U64(x) => {
-            if rules.large_integers == LargeIntegers::Text && *x > safe(rules) {
-                quote(out, &x.to_string());
-            } else {
-                out.extend_from_slice(x.to_string().as_bytes());
-            }
-        }
-        Cell::F64(x) => {
-            let mut s = String::new();
-            let _ = write!(s, "{x:?}");
-            out.extend_from_slice(s.as_bytes());
-        }
-        Cell::Text(s) => quote(out, s),
+        Cell::I8(x) => write_signed(out, i64::from(*x), rules),
+        Cell::I16(x) => write_signed(out, i64::from(*x), rules),
+        Cell::I32(x) => write_signed(out, i64::from(*x), rules),
+        Cell::I64(x) | Cell::TimeMs(x) => write_signed(out, *x, rules),
+        Cell::U8(x) => write_unsigned(out, u64::from(*x), rules),
+        Cell::U16(x) => write_unsigned(out, u64::from(*x), rules),
+        Cell::U32(x) => write_unsigned(out, u64::from(*x), rules),
+        Cell::U64(x) => write_unsigned(out, *x, rules),
+        // Each float in its own shortest form; a JSON profile never keeps a non-finite one.
+        Cell::F32(x) => out.extend_from_slice(format!("{x:?}").as_bytes()),
+        Cell::F64(x) => out.extend_from_slice(format!("{x:?}").as_bytes()),
+        Cell::Text(s) => write_json_text(out, s),
+        // A JSON profile never writes raw bytes (refused at load).
+        Cell::Bytes(b) => write_json_text(out, &base64(b)),
     }
+}
+
+/// A sealed JSON document embedded as JSON; under `large_integers = "text"` its integers beyond
+/// the safe bound are written as text, as every other integer is.
+fn embedded_json(doc: &str, rules: &ValueRules) -> Option<Vec<u8>> {
+    if rules.large_integers == LargeIntegers::Number {
+        let raw = serde_json::from_str::<&serde_json::value::RawValue>(doc).ok()?;
+        return Some(raw.get().as_bytes().to_vec());
+    }
+    fn walk(v: &mut serde_json::Value, rules: &ValueRules) {
+        match v {
+            serde_json::Value::Number(n) => {
+                let big = n
+                    .as_u64()
+                    .map(|x| x > safe(rules))
+                    .or_else(|| n.as_i64().map(|x| x.unsigned_abs() > safe(rules)))
+                    .unwrap_or(false);
+                if big {
+                    *v = serde_json::Value::String(n.to_string());
+                }
+            }
+            serde_json::Value::Array(items) => items.iter_mut().for_each(|i| walk(i, rules)),
+            serde_json::Value::Object(map) => map.values_mut().for_each(|i| walk(i, rules)),
+            _ => {}
+        }
+    }
+    let mut value: serde_json::Value = serde_json::from_str(doc).ok()?;
+    walk(&mut value, rules);
+    serde_json::to_vec(&value).ok()
 }
 
 fn write_nodes(
     out: &mut Vec<u8>,
     nodes: &[Node],
     record: &OutputRecord,
-    rules: &ValueRules,
+    profile: &Compiled,
+    losses: &mut Vec<Loss>,
 ) -> Result<(), Refused> {
+    let rules = &profile.profile.values;
     out.push(b'{');
     for (i, node) in nodes.iter().enumerate() {
         if i > 0 {
             out.push(b',');
         }
         match node {
-            Node::Leaf(name, part) => {
-                let _ = serde_json::to_writer(&mut *out, name);
+            Node::Leaf(name, field) => {
+                write_json_text(out, name);
                 out.push(b':');
-                let embedded = match (part, record.value.as_ref(), rules.json) {
-                    (Part::Value, Some(Typed::Json(doc)), JsonRule::Embed) => {
-                        serde_json::from_str::<&serde_json::value::RawValue>(doc)
-                            .ok()
-                            .map(|raw| raw.get().to_owned())
-                    }
+                let doc = match (field.part, record.value.as_ref()) {
+                    (Part::Value, Some(Typed::Json(doc))) => Some(doc.clone()),
+                    (Part::ContextDocument, _) => record
+                        .context
+                        .as_ref()
+                        .and_then(|s| serde_json::to_string(s).ok()),
+                    _ => None,
+                };
+                let embedded = match (doc, rules.json) {
+                    (Some(doc), JsonRule::Embed) => embedded_json(&doc, rules),
                     _ => None,
                 };
                 match embedded {
-                    // A sealed JSON value is embedded as it is; one that does not parse stays text.
-                    Some(raw) => out.extend_from_slice(raw.as_bytes()),
-                    None => write_json_cell(out, &part_cell(record, *part, rules)?, rules),
+                    // A JSON value is embedded; one that does not parse stays text.
+                    Some(raw) => out.extend_from_slice(&raw),
+                    None => {
+                        let mut l = Losses {
+                            field: &field.name,
+                            out: losses,
+                        };
+                        write_json_cell(out, &part_cell(record, field, profile, &mut l)?, rules);
+                    }
                 }
             }
             Node::Object(name, children) => {
-                let _ = serde_json::to_writer(&mut *out, name);
+                write_json_text(out, name);
                 out.push(b':');
-                write_nodes(out, children, record, rules)?;
+                write_nodes(out, children, record, profile, losses)?;
             }
         }
     }
@@ -783,112 +1881,245 @@ fn write_nodes(
     Ok(())
 }
 
-/// The record as one JSON message, under a `json` profile.
+fn address(
+    record: &OutputRecord,
+    profile: &Compiled,
+    part: &AddressPart,
+) -> Result<String, Refused> {
+    let field = FieldRule {
+        name: String::new(),
+        part: part.part,
+        path: part.path.clone(),
+        column_type: None,
+        role: None,
+        kinds: None,
+    };
+    let mut ignored = Vec::new();
+    let mut l = Losses {
+        field: "",
+        out: &mut ignored,
+    };
+    part_cell(record, &field, profile, &mut l)?
+        .text()
+        .ok_or(Refused::Address("addressing part"))
+}
+
+fn bounded(size: usize, profile: &Compiled) -> Result<(), Refused> {
+    if size > profile.limits.max_record_bytes {
+        Err(Refused::TooLarge(size, profile.limits.max_record_bytes))
+    } else {
+        Ok(())
+    }
+}
+
+/// The record as one JSON message under a `json` profile, addressed by the transport's
+/// `addressing`.
 ///
 /// # Errors
-/// The profile is not a `json` profile, refuses the value's kind, or the record is over its bound.
+/// The profile is not a `json` profile, refuses the value's or record's kind, an addressing part
+/// has no value, or the record is over its bound.
 pub fn encode_message(
     record: &OutputRecord,
     profile: &Compiled,
+    addressing: &Addressing,
 ) -> Result<EncodedMessage, Refused> {
     if profile.profile.family != Family::Json {
         return Err(Refused::Family(profile.profile.family));
     }
+    let (tree, _) = fields_of(record, profile)?;
     let mut bytes = Vec::with_capacity(256);
-    write_nodes(&mut bytes, &profile.tree, record, &profile.profile.values)?;
-    if bytes.len() > profile.limits.max_record_bytes {
-        return Err(Refused::TooLarge(
-            bytes.len(),
-            profile.limits.max_record_bytes,
-        ));
-    }
+    let mut losses = Vec::new();
+    write_nodes(&mut bytes, tree, record, profile, &mut losses)?;
+    bounded(bytes.len(), profile)?;
+    let key = addressing
+        .key
+        .as_ref()
+        .map(|p| address(record, profile, p))
+        .transpose()?;
+    let topic = addressing
+        .topic
+        .iter()
+        .map(|p| address(record, profile, p))
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(EncodedMessage {
         bytes,
+        key,
+        topic,
+        content_type: profile.profile.content_type.clone().unwrap_or_default(),
         audit: Audit::of(record, profile),
+        losses,
     })
 }
 
-/// The record as named typed cells, under a `row` profile.
+/// The record as named cells of their declared types, under a `row` profile.
 ///
 /// # Errors
-/// The profile is not a `row` profile, or refuses the value's kind.
+/// The profile is not a `row` profile, refuses the value's or record's kind, no value column
+/// takes the value's kind, or the row is over its bound.
 pub fn encode_row(record: &OutputRecord, profile: &Compiled) -> Result<TypedRow, Refused> {
     if profile.profile.family != Family::Row {
         return Err(Refused::Family(profile.profile.family));
     }
-    let rules = &profile.profile.values;
-    let cells = profile
-        .profile
-        .fields
-        .iter()
-        .map(|f| Ok((f.name.clone(), part_cell(record, f.part, rules)?)))
-        .collect::<Result<Vec<_>, Refused>>()?;
+    let (_, fields) = fields_of(record, profile)?;
+    let kind = record.value.as_ref().map(kind_name);
+    if let Some(kind) = kind
+        && fields.iter().any(|f| f.part == Part::Value)
+        && !fields.iter().any(|f| {
+            f.kinds
+                .as_ref()
+                .is_some_and(|k| k.iter().any(|k| k == kind))
+        })
+    {
+        return Err(Refused::Kind(kind));
+    }
+    let mut losses = Vec::new();
+    let mut cells = Vec::with_capacity(fields.len());
+    let mut size = 0usize;
+    for f in fields {
+        let declared = f.column_type.ok_or(Refused::Family(Family::Row))?;
+        let takes = f
+            .kinds
+            .as_ref()
+            .is_none_or(|k| kind.is_some_and(|kind| k.iter().any(|k| k == kind)));
+        let cell = if f.part == Part::Value && !takes {
+            Cell::Null(declared)
+        } else {
+            let mut l = Losses {
+                field: &f.name,
+                out: &mut losses,
+            };
+            match (part_cell(record, f, profile, &mut l)?, declared) {
+                (Cell::Text(s), ColumnType::Text) => Cell::Text(s),
+                (c @ Cell::Bytes(_), ColumnType::Bytes) => c,
+                (c, t) => c.widen(t).ok_or(Refused::Kind(kind.unwrap_or("value")))?,
+            }
+        };
+        size += f.name.len() + cell.size();
+        cells.push(RowCell {
+            name: f.name.clone(),
+            column_type: declared,
+            role: f.role.unwrap_or(Role::Field),
+            cell,
+        });
+    }
+    bounded(size, profile)?;
     Ok(TypedRow {
         cells,
         audit: Audit::of(record, profile),
+        losses,
     })
 }
 
-/// The record as Sparkplug metrics, under a `sparkplug` profile: one metric per field, the value
-/// field carrying the value's datatype and the Int32 quality property.
+fn sparkplug_datatype(
+    cell: &Cell,
+    kind: Option<&'static str>,
+    sp: &SparkplugRules,
+) -> Result<String, Refused> {
+    let name = match (kind, cell.type_of()) {
+        (Some(kind), _) => kind,
+        (None, ColumnType::TimeMs) => "time",
+        (None, t) => KIND_NAMES
+            .iter()
+            .copied()
+            .find(|k| kind_type(k) == t && *k != "json")
+            .unwrap_or("text"),
+    };
+    sp.datatypes.get(name).cloned().ok_or(Refused::Kind(
+        KIND_NAMES
+            .iter()
+            .copied()
+            .find(|k| *k == name)
+            .unwrap_or("time"),
+    ))
+}
+
+/// The record as Sparkplug metrics, under a `sparkplug` profile: the metric fields become
+/// metrics (with the reading's source time), the property fields properties of the value metric,
+/// and the value metric carries the Int32 quality property from the profile's quality language.
 ///
 /// # Errors
-/// The profile is not a `sparkplug` profile, has no datatype code for the value's kind, or
-/// refuses it.
+/// The profile is not a `sparkplug` profile, has no datatype for a kind it writes, refuses a
+/// kind, or the metrics are over their bound.
 pub fn encode_metrics(record: &OutputRecord, profile: &Compiled) -> Result<MetricList, Refused> {
-    let (Family::Sparkplug, Some(sp)) =
-        (profile.profile.family, profile.profile.sparkplug.as_ref())
-    else {
+    let (Family::Sparkplug, Some(sp), Some(quality)) = (
+        profile.profile.family,
+        profile.profile.sparkplug.as_ref(),
+        profile.quality.as_ref(),
+    ) else {
         return Err(Refused::Family(profile.profile.family));
     };
-    let rules = &profile.profile.values;
+    let (_, fields) = fields_of(record, profile)?;
+    let mut losses = Vec::new();
     let mut metrics = Vec::new();
-    for field in &profile.profile.fields {
-        let value = part_cell(record, field.part, rules)?;
-        let kind = if field.part == Part::Value {
-            record.value.as_ref().map_or("text", kind_name)
-        } else {
-            match value {
-                Cell::Bool(_) => "bool",
-                Cell::I64(_) => "i64",
-                Cell::U64(_) => "u64",
-                Cell::F64(_) => "f64",
-                Cell::Null | Cell::Text(_) => "text",
-            }
+    let mut properties = Vec::new();
+    let mut size = 0usize;
+    for f in fields {
+        let mut l = Losses {
+            field: &f.name,
+            out: &mut losses,
         };
-        let datatype = *sp
-            .datatypes
-            .get(kind)
-            .ok_or(Refused::Kind(kind_name_static(kind)))?;
-        let mut properties = Vec::new();
-        if field.part == Part::Value
-            && let Some(q) = record.quality.and_then(|q| sp.quality.get(&q.to_string()))
+        let value = part_cell(record, f, profile, &mut l)?;
+        let kind = if f.part == Part::Value {
+            record.value.as_ref().map(kind_name)
+        } else {
+            None
+        };
+        let datatype = sparkplug_datatype(&value, kind, sp)?;
+        size += f.name.len() + value.size();
+        let role = f.role.unwrap_or(if f.part == Part::Value {
+            Role::Metric
+        } else {
+            Role::Property
+        });
+        if role == Role::Property {
+            properties.push(Property {
+                name: f.name.clone(),
+                datatype,
+                value,
+            });
+            continue;
+        }
+        let mut own = Vec::new();
+        if f.part == Part::Value
+            && let Some(q) = record.quality
         {
-            properties.push((
-                sp.quality_property.clone(),
-                sp.int32,
-                Cell::I64(i64::from(*q)),
-            ));
+            match quality.codes.get(&q) {
+                Some(code) => own.push(Property {
+                    name: quality.property.clone(),
+                    datatype: sp.int32.clone(),
+                    value: Cell::I32(*code),
+                }),
+                None => l.add("the quality class has no Sparkplug code"),
+            }
         }
         metrics.push(Metric {
-            name: field.name.clone(),
+            name: f.name.clone(),
             datatype,
+            is_null: matches!(value, Cell::Null(_)),
             value,
-            properties,
+            timestamp_ms: record.source_time_ms.or(record.observed_time_ms),
+            alias: None,
+            properties: own,
         });
     }
+    if let Some(first) = metrics.iter_mut().find(|m| m.name == value_metric(fields)) {
+        first.properties.extend(properties);
+    } else if !properties.is_empty() {
+        return Err(Refused::Kind("value"));
+    }
+    bounded(size, profile)?;
     Ok(MetricList {
         metrics,
         audit: Audit::of(record, profile),
+        losses,
     })
 }
 
-fn kind_name_static(kind: &str) -> &'static str {
-    const KINDS: [&str; 14] = [
-        "bool", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "text", "json",
-        "bytes",
-    ];
-    KINDS.into_iter().find(|k| *k == kind).unwrap_or("unknown")
+fn value_metric(fields: &[FieldRule]) -> &str {
+    fields
+        .iter()
+        .find(|f| f.part == Part::Value)
+        .map_or("", |f| f.name.as_str())
 }
 
 fn base64(bytes: &[u8]) -> String {

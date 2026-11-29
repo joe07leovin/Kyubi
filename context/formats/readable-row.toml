@@ -1,5 +1,6 @@
-# Named typed cells for schema-bound targets (SQL, Parquet, InfluxDB): the target's own driver
-# writes each cell; the column a cell goes to is the layout's (docs/designs/output-tables.md).
+# Named typed cells for schema-bound targets (SQL, Parquet, InfluxDB): every column has a fixed
+# declared type and role, the same for every record; the value goes to the column whose kinds
+# take its kind, the others stay a typed null (docs/designs/output-tables.md).
 id = "readable-row"
 version = 1
 label = "Readable row"
@@ -8,36 +9,118 @@ family = "row"
 [values]
 large_integers = "number"
 safe_integer_bits = 53
-bytes = "hex"
+bytes = "raw"
 json = "text"
+non_finite = "keep"
+
+[context]
+root = "point"
 
 [[field]]
 name = "point"
 part = "point"
+type = "text"
+role = "tag"
 [[field]]
 name = "point_id"
 part = "point_id"
+type = "text"
+role = "tag"
 [[field]]
-name = "value"
+name = "machine"
+part = "context"
+path = "asset.label"
+type = "text"
+role = "tag"
+[[field]]
+name = "value_i64"
 part = "value"
+type = "i64"
+kinds = ["i8", "i16", "i32", "i64", "u8", "u16", "u32"]
+[[field]]
+name = "value_u64"
+part = "value"
+type = "u64"
+kinds = ["u64"]
+[[field]]
+name = "value_f64"
+part = "value"
+type = "f64"
+kinds = ["f32", "f64"]
+[[field]]
+name = "value_bool"
+part = "value"
+type = "bool"
+kinds = ["bool"]
+[[field]]
+name = "value_text"
+part = "value"
+type = "text"
+kinds = ["text", "json"]
+[[field]]
+name = "value_bytes"
+part = "value"
+type = "bytes"
+kinds = ["bytes"]
 [[field]]
 name = "value_kind"
 part = "value_kind"
+type = "text"
 [[field]]
 name = "quality"
 part = "quality"
+type = "u8"
 [[field]]
 name = "unit"
 part = "unit"
+type = "text"
 [[field]]
 name = "source_time_ms"
 part = "source_time"
+type = "time_ms"
+role = "time"
 [[field]]
 name = "observed_time_ms"
 part = "observed_time"
+type = "time_ms"
+[[field]]
+name = "messages"
+part = "message_count"
+type = "u64"
 [[field]]
 name = "contract"
 part = "contract"
+type = "text"
+role = "tag"
 [[field]]
 name = "contract_version"
 part = "contract_version"
+type = "u64"
+
+[[context_field]]
+name = "context_version"
+part = "context_version"
+type = "text"
+role = "tag"
+[[context_field]]
+name = "valid_from_ms"
+part = "context_valid_from"
+type = "time_ms"
+role = "time"
+[[context_field]]
+name = "things"
+part = "context_things"
+type = "u64"
+[[context_field]]
+name = "context_set"
+part = "context_document"
+type = "text"
+[[context_field]]
+name = "contract"
+part = "contract"
+type = "text"
+role = "tag"
+[[context_field]]
+name = "contract_version"
+part = "contract_version"
+type = "u64"
