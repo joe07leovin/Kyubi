@@ -18,6 +18,24 @@ fn a_flux_answer_is_read_table_by_table_and_quoted_cells_kept() {
 }
 
 #[test]
+fn every_path_is_joined_under_the_endpoint_so_a_proxy_prefix_is_kept() {
+    let behind = reqwest::Url::parse("https://proxy.example/influx/").unwrap();
+    assert_eq!(
+        under(&behind, "api/v2/buckets").unwrap().as_str(),
+        "https://proxy.example/influx/api/v2/buckets"
+    );
+    assert_eq!(
+        under(&behind, "/api/v2/query").unwrap().as_str(),
+        "https://proxy.example/influx/api/v2/query"
+    );
+    let root = reqwest::Url::parse("http://127.0.0.1:8086/").unwrap();
+    assert_eq!(
+        under(&root, "api/v2/write").unwrap().as_str(),
+        "http://127.0.0.1:8086/api/v2/write"
+    );
+}
+
+#[test]
 fn a_bucket_name_cannot_leave_its_flux_string() {
     assert_eq!(flux_text(r#"a"b\c"#).unwrap(), r#"a\"b\\c"#);
     assert!(flux_text("a\nb").is_err());
@@ -108,9 +126,40 @@ async fn exchange(socket: &mut tokio::net::TcpStream) -> String {
     }
 }
 
-/// The whole describe against a local HTTP answerer that speaks the two InfluxDB 2.x
-/// endpoints (no InfluxDB server is installed where this runs): the bucket list, then the tag
-/// and field questions; a removed bucket is said, not taken for an empty one.
+/// The text between `start` and the next `"` after it in a Flux question.
+fn quoted_after<'a>(flux: &'a str, start: &str) -> Option<&'a str> {
+    let from = flux.find(start)? + start.len();
+    flux[from..].split('"').next()
+}
+
+/// A small InfluxDB stand-in for one bucket: it answers each Flux question by reading it (the
+/// bucket, and the measurement it filters to), from what each measurement holds. No InfluxDB 2
+/// server runs where these tests run (no arm64 build is published and the x86 one needs
+/// Rosetta), so the questions are answered as the server would, from their own text.
+fn answer(flux: &str, holds: &[(&str, &[(&str, &str)], &[&str])]) -> String {
+    let bucket = quoted_after(flux, "bucket: \"").unwrap_or_default();
+    assert_eq!(bucket, "evidence", "{flux}");
+    let measurement = quoted_after(flux, "measurement: \"")
+        .or_else(|| quoted_after(flux, "r._measurement == \""))
+        .expect("each question names its measurement");
+    let held = holds.iter().find(|(name, _, _)| *name == measurement);
+    if flux.contains("measurementTagKeys") {
+        let mut out = ",result,table,_value\r\n".to_owned();
+        for tag in held.map(|(_, _, tags)| *tags).unwrap_or_default() {
+            out.push_str(&format!(",_result,0,{tag}\r\n"));
+        }
+        return out;
+    }
+    let mut out = ",result,table,_field,_value\r\n".to_owned();
+    for (field, kind) in held.map(|(_, fields, _)| *fields).unwrap_or_default() {
+        out.push_str(&format!(",_result,0,{field},{kind}\r\n"));
+    }
+    out
+}
+
+/// The whole describe against the stand-in ([`answer`]): the bucket list, then the tag and
+/// field questions of the measurement the readings are written to; a key another measurement
+/// holds with another type is no break; a removed bucket is said, not taken for an empty one.
 #[tokio::test]
 async fn describe_asks_the_bucket_and_a_removed_bucket_is_said() {
     use tokio::io::AsyncWriteExt;
@@ -135,11 +184,21 @@ async fn describe_asks_the_bucket_and_a_removed_bucket_is_said() {
                     } else {
                         r#"{"buckets":[]}"#.to_owned()
                     }
-                } else if text.contains("schema.tagKeys") {
-                    ",result,table,_value\r\n,_result,0,site\r\n".to_owned()
                 } else {
-                    assert!(text.contains(r#"from(bucket: "evidence")"#), "{text}");
-                    ",result,table,_field,_value\r\n,_result,0,value,long\r\n".to_owned()
+                    // The readings' measurement holds the value as an integer; another
+                    // measurement holds a key of the same name as text.
+                    let flux = text.split("\r\n\r\n").nth(1).unwrap_or_default();
+                    answer(
+                        flux,
+                        &[
+                            ("kyubi_readings", &[("value", "long")], &["site"]),
+                            (
+                                "site_notes",
+                                &[("value", "string"), ("site", "string")],
+                                &["note"],
+                            ),
+                        ],
+                    )
                 };
                 let reply = format!(
                     "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",

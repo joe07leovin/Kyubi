@@ -131,6 +131,12 @@ fn csv_pairs(text: &str, first: &str, second: &str) -> Result<Vec<(String, Strin
     Ok(out)
 }
 
+/// `path` under the configured endpoint, joined relatively, as the write path is: an endpoint
+/// behind a proxy prefix (`https://proxy/influx/`) keeps its prefix.
+fn under(endpoint: &reqwest::Url, path: &str) -> Result<reqwest::Url, Error> {
+    endpoint.join(path.trim_start_matches('/')).map_err(failure)
+}
+
 /// The type name the bucket holds for a key this output writes as `written`.
 fn flux_type(written: kyubi_sql_sink::layout::Type) -> &'static str {
     use kyubi_sql_sink::layout::Type;
@@ -193,6 +199,8 @@ fn described(
 pub struct Native {
     client: Option<reqwest::Client>,
     url: Option<reqwest::Url>,
+    /// The configured endpoint every path is joined under (relatively).
+    endpoint: Option<reqwest::Url>,
     log: Option<LogId>,
     credentials: CredentialValues,
     org: String,
@@ -237,11 +245,9 @@ impl Backend for Native {
         self.layout = Some(kyubi_sql_sink::layout::Layout::selected(&s)?);
         self.sent = kyubi_sink_process::sent::Sent::from_env()?;
         credential(&credentials, "token")?;
-        self.url = Some(
-            kyubi_http_sink::endpoint(&s.values["endpoint"])?
-                .join("api/v2/write")
-                .map_err(failure)?,
-        );
+        let endpoint = kyubi_http_sink::endpoint(&s.values["endpoint"])?;
+        self.url = Some(under(&endpoint, "api/v2/write")?);
+        self.endpoint = Some(endpoint);
         self.client = Some(kyubi_http_sink::client(
             &DOCUMENTS.delivery().map_err(failure)?,
         )?);
@@ -305,9 +311,9 @@ impl Backend for Native {
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
         let d = describe_data()?;
         let client = self.client.as_ref().ok_or(Error::Io)?;
-        let base = self.url.as_ref().ok_or(Error::Io)?;
+        let base = self.endpoint.as_ref().ok_or(Error::Io)?;
         let token = format!("Token {}", credential(&self.credentials, "token")?);
-        let at = |path: &str| base.join(&format!("/{path}")).map_err(failure);
+        let at = |path: &str| under(base, path);
         let read = |request: reqwest::RequestBuilder| async {
             kyubi_http_sink::confirmed_body(request, d.max_bytes)
                 .await
@@ -331,6 +337,10 @@ impl Backend for Native {
             )));
         }
         let bucket = flux_text(&self.bucket)?;
+        // Types are asked of the measurement the readings are written to, not bucket-wide:
+        // another measurement may hold the same key with another type, and that is no break.
+        let layout = self.layout.as_ref().ok_or(Error::Protocol)?;
+        let measurement = flux_text(&layout.influx.measurement)?;
         let ask = |flux: &str| -> Result<reqwest::RequestBuilder, Error> {
             Ok(client
                 .post(at(&d.flux.query)?)
@@ -340,6 +350,7 @@ impl Backend for Native {
                 .header("Content-Type", "application/vnd.flux")
                 .body(
                     flux.replace("{bucket}", &bucket)
+                        .replace("{measurement}", &measurement)
                         .replace("{start}", &d.start),
                 ))
         };
@@ -355,10 +366,7 @@ impl Backend for Native {
         for (key, kind) in csv_pairs(&String::from_utf8_lossy(&held), "_field", "_value")? {
             fields.entry(key).or_default().insert(kind);
         }
-        let keys = kyubi_sql_sink::mapped::influx_keys(
-            self.layout.as_ref().ok_or(Error::Protocol)?,
-            &self.lines,
-        )?;
+        let keys = kyubi_sql_sink::mapped::influx_keys(layout, &self.lines)?;
         Ok(described(&self.lines, keys, &only, &tags, &fields))
     }
     async fn preview(
