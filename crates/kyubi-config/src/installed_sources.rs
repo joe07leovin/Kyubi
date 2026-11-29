@@ -48,6 +48,8 @@ pub struct Launch {
     pub arguments: Vec<OsString>,
     /// Exact captured connection and policy.
     pub connection: InstalledConnection,
+    /// The package's files and its runtime, checked again right before every start.
+    pub checked: Vec<kyubi_fs::PinnedFile>,
 }
 
 /// Verified invocation of one package capability; no live source is fabricated
@@ -61,6 +63,8 @@ pub struct PackageLaunch {
     pub executable: PathBuf,
     /// Reviewed arguments expanded with this invocation's captured budgets.
     pub arguments: Vec<OsString>,
+    /// The package's files and its runtime, checked again right before every start.
+    pub checked: Vec<kyubi_fs::PinnedFile>,
 }
 
 /// Resolve an exact captured package/runtime pin independently of its capability.
@@ -91,6 +95,12 @@ pub fn resolve_instance(
     )?;
     Ok(PackageLaunch {
         data_environment: data_environment(&package, &artifact)?,
+        checked: checked_files(
+            &package,
+            &artifact,
+            instance.runtime_profile.as_ref(),
+            executable_limit,
+        )?,
         package,
         executable,
         arguments,
@@ -142,6 +152,7 @@ pub fn resolve_native(
         .map_err(|error| format!("{}: {error}", artifact.display()))?;
     Ok(PackageLaunch {
         data_environment: data_environment(&package, &artifact)?,
+        checked: checked_files(&package, &artifact, None, NonZeroUsize::MIN)?,
         arguments: arguments.iter().map(OsString::from).collect(),
         package,
         executable,
@@ -196,6 +207,55 @@ fn invocation(
     };
     argv.extend(arguments(entry, artifact, &policy)?);
     Ok((executable, argv))
+}
+
+/// Every file of a pinned package, and the runtime that runs it, as reviewed: a start checks
+/// them again right before it spawns, however long after resolution that is. The entry file
+/// keeps the spelling the start uses, so the start can run the checked open file itself.
+fn checked_files(
+    package: &InstalledAdapter,
+    artifact: &Path,
+    runtime: Option<&RuntimeProfile>,
+    executable_limit: NonZeroUsize,
+) -> Result<Vec<kyubi_fs::PinnedFile>, String> {
+    let artifact = artifact
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", artifact.display()))?;
+    let entry = package.manifest.entry.artifact();
+    let mut root = artifact.clone();
+    for _ in Path::new(entry).components() {
+        root.pop();
+    }
+    let mut checked = package
+        .manifest
+        .files
+        .iter()
+        .map(|file| {
+            let path = if file.path == entry {
+                artifact.clone()
+            } else {
+                Path::new(&file.path)
+                    .components()
+                    .fold(root.clone(), |path, part| path.join(part))
+            };
+            Ok(kyubi_fs::PinnedFile {
+                path,
+                sha256: file.sha256.clone(),
+                limit: usize::try_from(file.bytes)
+                    .ok()
+                    .and_then(|bytes| NonZeroUsize::new(bytes.max(1)))
+                    .ok_or("Package file size overflow")?,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    if let Some(runtime) = runtime {
+        checked.push(kyubi_fs::PinnedFile {
+            path: PathBuf::from(&runtime.executable),
+            sha256: runtime.sha256.clone(),
+            limit: executable_limit,
+        });
+    }
+    Ok(checked)
 }
 
 /// Exact bounded fingerprint of a local executable; no launch or ambient lookup.
@@ -317,6 +377,7 @@ pub fn resolve_all(
                 .transpose()?;
             let (executable, argv) = invocation(package, artifact, runtime, &connection.policy)?;
             Ok(Launch {
+                checked: checked_files(package, artifact, runtime, executable_limit)?,
                 data_environment: data_environment(package, artifact)?,
                 runtime: connection
                     .runtime

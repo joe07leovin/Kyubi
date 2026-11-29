@@ -125,6 +125,7 @@ impl Source {
                 arguments: vec![],
                 // The plugin reads the same reviewed package data as this host.
                 environment: kyubi_process::data::environment(),
+                checked: Vec::new(),
             },
             limits.process,
         )

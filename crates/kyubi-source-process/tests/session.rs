@@ -134,6 +134,7 @@ fn fixture_with_admission(
                 mode.into(),
             ],
             environment,
+            checked: Vec::new(),
         },
         package,
         limits,
@@ -1128,6 +1129,7 @@ fn credential_fixture(
                     BTreeMap::from([("KYUBI_TEST_OPEN_MARKER".into(), p.as_os_str().to_owned())])
                 })
                 .unwrap_or_default(),
+            checked: Vec::new(),
         },
         package,
         Limits {

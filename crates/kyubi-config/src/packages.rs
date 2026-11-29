@@ -1357,6 +1357,53 @@ mod tests {
     }
 
     #[test]
+    fn a_resolved_package_and_its_runtime_are_checked_again_at_the_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        let source = candidate(dir.path(), "recheck-fixture");
+        let mut store = DirectoryPackages::in_state(&state, limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        let package = store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let runtime = dir.path().join("runtime");
+        fs::write(&runtime, b"reviewed runtime").unwrap();
+        let budget = limits().executable_bytes;
+        let instance = kyubi_adapter_contract::adapter_capabilities::PackageInstance {
+            id: "recheck".into(),
+            adapter: package.manifest.id.clone(),
+            version: package.manifest.version.clone(),
+            digest: package.digest.clone(),
+            runtime_profile: Some(kyubi_adapter_contract::installed_sources::RuntimeProfile {
+                id: "java".into(),
+                executable: runtime.to_str().unwrap().into(),
+                sha256: crate::installed_sources::fingerprint(&runtime, budget).unwrap(),
+                arguments: vec!["{artifact}".into()],
+            }),
+            policy: crate::input::parse_toml(crate::installed_sources::DEFAULTS).unwrap(),
+            security: crate::bootstrap_policy().unwrap().security,
+        };
+        let launch =
+            crate::installed_sources::resolve_instance(&state, &instance, limits(), budget)
+                .unwrap();
+        // Every package file and the runtime that runs it; the runtime is what starts.
+        assert_eq!(launch.checked.len(), package.manifest.files.len() + 1);
+        assert_eq!(launch.checked.last().unwrap().path, launch.executable);
+        for pin in &launch.checked {
+            pin.open().unwrap();
+        }
+        // Swapped after resolution and before the start: the start's check refuses it.
+        let artifact = &launch.checked[0];
+        assert!(artifact.path.ends_with("bridge.jar"));
+        let swapped = dir.path().join("swapped");
+        fs::write(&swapped, b"other bytes").unwrap();
+        fs::rename(&swapped, &artifact.path).unwrap();
+        assert!(artifact.open().is_err());
+        fs::write(&runtime, b"replaced runtime").unwrap();
+        assert!(launch.checked.last().unwrap().open().is_err());
+    }
+
+    #[test]
     fn native_package_protects_its_entry_without_making_auxiliary_files_executable() {
         let dir = tempfile::tempdir().unwrap();
         let source = candidate(dir.path(), "native-permissions-fixture");

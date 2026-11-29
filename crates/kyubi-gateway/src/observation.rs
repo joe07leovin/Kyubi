@@ -238,6 +238,7 @@ mod tests {
                 executable: "/nonexistent".into(),
                 arguments: Vec::new(),
                 environment: Default::default(),
+                checked: Vec::new(),
             },
             declaration,
         };

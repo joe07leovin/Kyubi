@@ -83,6 +83,11 @@ pub struct ProcessSpec {
     /// Explicit child environment; ambient credentials and proxies are cleared.
     /// Windows SystemRoot is retained when not explicitly supplied.
     pub environment: BTreeMap<OsString, OsString>,
+    /// Reviewed files (the program and what it loads) checked again right before every
+    /// start, however long after review the start comes; a changed one refuses the start.
+    /// They are held open across the start: on Windows nobody can change them meanwhile, and
+    /// on Linux a native executable among them starts from the checked open file itself.
+    pub checked: Vec<kyubi_fs::PinnedFile>,
 }
 
 /// Admission errors contain no executable, parameters or child output.
@@ -190,9 +195,23 @@ impl ManagedChild {
                 "absolute executable required",
             ));
         }
+        // Held until the start returns, so what was checked is what starts.
+        let held = spec
+            .checked
+            .iter()
+            .map(|pin| pin.open().map(|file| (pin, file)))
+            .collect::<io::Result<Vec<_>>>()
+            .map_err(|error| io::Error::new(error.kind(), "a program file changed since review"))?;
+        #[cfg(target_os = "linux")]
+        let program =
+            held_image(&spec.executable, &held).unwrap_or_else(|| spec.executable.clone());
+        #[cfg(not(target_os = "linux"))]
+        let program = spec.executable.clone();
         // Preserve the reviewed executable spelling. Some runtimes derive their
         // resource location from the launch name; artifact resolution owns normalization.
-        let mut command = tokio::process::Command::new(&spec.executable);
+        let mut command = tokio::process::Command::new(&program);
+        #[cfg(unix)]
+        command.arg0(&spec.executable);
         command
             .args(&spec.arguments)
             .env_clear()
@@ -215,8 +234,10 @@ impl ManagedChild {
                 command.env("SystemRoot", root);
             }
         }
+        let child = command.spawn()?;
+        drop(held);
         Ok(Self {
-            child: Some(command.spawn()?),
+            child: Some(child),
             permit: Some(permit),
         })
     }
@@ -264,6 +285,27 @@ impl ManagedChild {
             .ok_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "child unavailable"))
     }
 }
+/// The checked open executable as a path the kernel starts from the descriptor itself
+/// (Linux `/proc/self/fd`), so a file put at the reviewed path after the check never runs.
+/// A script's interpreter reopens its file by name after the descriptor is closed on exec,
+/// so only a native image starts this way; a script, or no `/proc`, starts by path after the
+/// same check.
+#[cfg(target_os = "linux")]
+fn held_image(
+    executable: &std::path::Path,
+    held: &[(&kyubi_fs::PinnedFile, std::fs::File)],
+) -> Option<PathBuf> {
+    use std::os::{fd::AsRawFd, unix::fs::FileExt};
+    let (_, file) = held.iter().find(|(pin, _)| pin.path == executable)?;
+    let mut magic = [0_u8; 4];
+    file.read_exact_at(&mut magic, 0).ok()?;
+    if &magic != b"\x7fELF" {
+        return None;
+    }
+    let path = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
+    path.exists().then_some(path)
+}
+
 impl Drop for ManagedChild {
     fn drop(&mut self) {
         let Some(mut child) = self.child.take() else {
@@ -311,6 +353,7 @@ mod launch_tests {
                 "--nocapture".into(),
             ],
             environment: BTreeMap::from([("KYUBI_LAUNCH_PROBE".into(), "1".into())]),
+            checked: Vec::new(),
         };
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -333,6 +376,89 @@ mod launch_tests {
                         .contains(&format!("ARGV0={}", program.display()))
                 );
             });
+    }
+
+    /// A reviewed copy of this test program, pinned to its bytes.
+    fn reviewed_copy() -> (tempfile::TempDir, PathBuf, Vec<u8>, kyubi_fs::PinnedFile) {
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir
+            .path()
+            .join(format!("program{}", std::env::consts::EXE_SUFFIX));
+        std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+        let bytes = std::fs::read(&program).unwrap();
+        let pin = kyubi_fs::PinnedFile::reviewed(
+            program.clone(),
+            NonZeroUsize::new(bytes.len()).unwrap(),
+        )
+        .unwrap();
+        (dir, program, bytes, pin)
+    }
+
+    fn probe(program: &std::path::Path, checked: Vec<kyubi_fs::PinnedFile>) -> ProcessSpec {
+        ProcessSpec {
+            executable: program.to_owned(),
+            arguments: vec![
+                "--exact".into(),
+                "launch_tests::launch_path_child".into(),
+                "--nocapture".into(),
+            ],
+            environment: BTreeMap::from([("KYUBI_LAUNCH_PROBE".into(), "1".into())]),
+            checked,
+        }
+    }
+
+    async fn start(spec: &ProcessSpec, admission: &Admission) -> io::Result<String> {
+        let mut owned = ManagedChild::spawn(spec, admission.acquire().unwrap())?;
+        let output = owned.child.take().unwrap().wait_with_output().await?;
+        assert!(output.status.success());
+        Ok(String::from_utf8(output.stdout).unwrap())
+    }
+
+    #[test]
+    fn every_start_checks_the_reviewed_bytes_again() {
+        let (_dir, program, bytes, pin) = reviewed_copy();
+        let spec = probe(&program, vec![pin]);
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let admission = Admission::new(1.try_into().unwrap()).unwrap();
+                let said = start(&spec, &admission).await.unwrap();
+                assert!(said.contains(&format!("ARGV0={}", program.display())));
+                // Swapped after review and before the next start: refused, nothing runs.
+                std::fs::write(&program, b"not the reviewed program").unwrap();
+                let refused = start(&spec, &admission).await.unwrap_err();
+                assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+                assert_eq!(admission.available(), 1, "a refused start keeps no slot");
+                // A restart checks again rather than trusting an earlier answer.
+                std::fs::write(&program, &bytes).unwrap();
+                assert!(start(&spec, &admission).await.is_ok());
+                std::fs::remove_file(&program).unwrap();
+                assert!(start(&spec, &admission).await.is_err());
+            });
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_starts_the_checked_open_file_not_what_is_put_at_its_path_later() {
+        use std::os::unix::{fs::PermissionsExt, process::CommandExt};
+        let (dir, program, _, pin) = reviewed_copy();
+        let held = vec![(&pin, pin.open().unwrap())];
+        let swapped = dir.path().join("swapped");
+        std::fs::write(&swapped, b"#!/bin/sh\necho SWAPPED\n").unwrap();
+        std::fs::set_permissions(&swapped, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::rename(&swapped, &program).unwrap();
+        let image = held_image(&program, &held).unwrap();
+        let output = std::process::Command::new(image)
+            .arg0(&program)
+            .args(probe(&program, Vec::new()).arguments)
+            .env("KYUBI_LAUNCH_PROBE", "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert!(said.contains(&format!("ARGV0={}", program.display())));
+        assert!(!said.contains("SWAPPED"));
     }
 }
 

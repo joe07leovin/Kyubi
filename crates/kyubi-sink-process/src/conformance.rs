@@ -47,6 +47,7 @@ pub fn installed_host(
                 executable: fixture.artifact.clone(),
                 arguments: arguments.iter().map(Into::into).collect(),
                 environment,
+                checked: Vec::new(),
             },
             policy: delivery.clone(),
             settings,

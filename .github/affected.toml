@@ -462,6 +462,11 @@ reason = "Idle Cargo cache cap, process admission, native leases and preserved c
 checks = ["target-cache"]
 
 [[inputs]]
+paths = ["connectors/java-plc4x/tests/*.rs"]
+reason = "The package driver host test is a test target of the connectors crate (named in its manifest)."
+crates = ["kyubi-connectors"]
+
+[[inputs]]
 paths = ["connectors/*/card.toml"]
 reason = "Connector cards describe installed packages, screen presentation and the groups accepted by mapping."
 crates = ["kyubi-role-screen", "kyubi-output-mapping"]

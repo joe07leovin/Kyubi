@@ -38,6 +38,7 @@ async fn the_installed_intake_reports_a_down_broker_and_refuses_bad_settings() {
         executable: launch.executable,
         arguments: launch.arguments,
         environment: launch.data_environment,
+        checked: launch.checked,
     };
     let declaration = manifest.command.clone().unwrap();
     let closed = {

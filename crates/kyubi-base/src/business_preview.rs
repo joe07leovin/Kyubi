@@ -121,10 +121,11 @@ pub(crate) fn preview(config: &Path) -> anyhow::Result<Preview> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let (command, package_digest) = adapter_command(config, &settings, false, None)?;
+    let (command, package_digest, checked) = adapter_command(config, &settings, false, None)?;
     let output = runtime
         .block_on(run_adapter(
             command,
+            &checked,
             settings.timeout_ms,
             settings.max_response_bytes,
         ))
@@ -164,7 +165,7 @@ pub(crate) fn deliver(config: &Path, plan: DeliveryPlan) -> anyhow::Result<Strin
         .delivery
         .as_ref()
         .context("Business delivery is unavailable")?;
-    let (command, package_digest) =
+    let (command, package_digest, checked) =
         adapter_command(config, &settings, true, Some(&plan.profile_digest))?;
     if package_digest != plan.package_digest {
         bail!("Business package changed after review; preview again");
@@ -175,6 +176,7 @@ pub(crate) fn deliver(config: &Path, plan: DeliveryPlan) -> anyhow::Result<Strin
     runtime
         .block_on(run_adapter(
             command,
+            &checked,
             delivery.timeout_ms,
             settings.max_response_bytes,
         ))
@@ -189,7 +191,7 @@ fn adapter_command(
     settings: &Settings,
     delivery: bool,
     profile_digest: Option<&str>,
-) -> anyhow::Result<(tokio::process::Command, String)> {
+) -> anyhow::Result<(tokio::process::Command, String, Vec<kyubi_fs::PinnedFile>)> {
     let channels = kyubi_collector::workspace::load(config)?;
     let policy = kyubi_collector::settings::effective(config)?;
     use kyubi_adapter_contract::adapter::PackageRepository;
@@ -299,17 +301,25 @@ fn adapter_command(
         .stderr(Stdio::null())
         .stdout(Stdio::piped())
         .kill_on_drop(true);
-    Ok((command, launch.package.digest))
+    Ok((command, launch.package.digest, launch.checked))
 }
 
 async fn run_adapter(
     mut command: tokio::process::Command,
+    checked: &[kyubi_fs::PinnedFile],
     timeout_ms: NonZeroU64,
     max_response_bytes: NonZeroU64,
 ) -> anyhow::Result<Vec<u8>> {
+    // The package's bytes are checked again right before the start and held across it.
+    let held = checked
+        .iter()
+        .map(kyubi_fs::PinnedFile::open)
+        .collect::<std::io::Result<Vec<_>>>()
+        .context("Business package changed since review; it was not started")?;
     let mut child = command
         .spawn()
         .context("Cannot launch installed business adapter")?;
+    drop(held);
     let stdout = child
         .stdout
         .take()

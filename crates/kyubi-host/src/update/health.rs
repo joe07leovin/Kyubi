@@ -58,6 +58,7 @@ impl StatusProbe {
             // The signed program has the same configured environment as its updater,
             // matching the preceding Command launch. No environment value is logged.
             environment: std::env::vars_os().collect(),
+            checked: Vec::new(),
         };
         // One owned child is intrinsic to one synchronous probe invocation, not a scheduler.
         let admission = Admission::new(NonZeroUsize::MIN).map_err(|e| e.to_string())?;

@@ -265,6 +265,7 @@ fn launch(
             executable: resolved.executable,
             arguments: resolved.arguments,
             environment: resolved.data_environment,
+            checked: resolved.checked,
         },
         declaration,
     })

@@ -136,6 +136,7 @@ pub fn package_factory(
                         executable: launch.executable,
                         arguments: launch.arguments,
                         environment,
+                        checked: launch.checked,
                     },
                     launch.package,
                     kyubi_source_process::Limits {

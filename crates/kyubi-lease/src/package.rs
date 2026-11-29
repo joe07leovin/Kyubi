@@ -116,6 +116,13 @@ impl PackageWitness {
                 executable: s.executable.clone(),
                 arguments: Vec::new(),
                 environment: std::collections::BTreeMap::new(),
+                // Held across the start, so the bytes just checked are the ones that start.
+                checked: vec![kyubi_fs::PinnedFile {
+                    path: s.executable.clone(),
+                    sha256: s.sha256.clone(),
+                    limit: std::num::NonZeroUsize::new(bytes.len())
+                        .unwrap_or(std::num::NonZeroUsize::MIN),
+                }],
             },
             permit,
         )

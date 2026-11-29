@@ -653,6 +653,7 @@ async fn kill_and_restart_mid_write_does_not_resend_and_releases_only_after_time
                 "--test-threads=1".into(),
             ],
             environment,
+            checked: Vec::new(),
         };
         let admission = Admission::new(std::num::NonZeroUsize::MIN).unwrap();
         let mut child = ManagedChild::spawn(&spec, admission.acquire().unwrap()).unwrap();

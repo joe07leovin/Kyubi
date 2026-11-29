@@ -59,6 +59,7 @@ impl Records {
                 executable: installed.artifact,
                 arguments: vec![],
                 environment: Default::default(),
+                checked: Vec::new(),
             },
             limits.process,
         )

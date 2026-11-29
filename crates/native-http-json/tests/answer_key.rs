@@ -60,6 +60,7 @@ fn native_host() -> PluginHost {
             executable: PathBuf::from(env!("CARGO_BIN_EXE_native-http-json")),
             arguments: vec![],
             environment: Default::default(),
+            checked: Vec::new(),
         },
         native_http_json::policy().unwrap().process,
     )
@@ -187,6 +188,7 @@ fn python_host() -> Option<PluginHost> {
                 executable: PathBuf::from(python),
                 arguments: vec!["-P".into(), "-m".into(), "kyubi_openmaint.host".into()],
                 environment,
+                checked: Vec::new(),
             },
             kyubi_ingest_json::plugin_host::ProcessLimits {
                 timeout_ms: NonZeroU64::new(10000).unwrap(),
