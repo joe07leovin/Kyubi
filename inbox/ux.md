@@ -555,3 +555,6 @@ Standalone 8e504b9e passed all 82 browser cases. The 79-crate run exited 1 in th
 
 ## START row #22 refile on repaired main ba37858b
 Integrating the upstream gateway fixture repair into the reviewed UX head. The mini retry must exercise the lease walk and recheck MQTT and webhook delivery.
+
+## REFILE row #22 main-work/add-a-site 2aa4cd64 — queued on repaired main
+Merged ba37858b without conflicts, confirmed the previously checked web and UX Rust files are identical, and verified the merge diff. Pushed the exact revision to origin and the mini under the existing UX queue entry. Await the lease_walk result and the MQTT and webhook checks before clearing the merge hold.
