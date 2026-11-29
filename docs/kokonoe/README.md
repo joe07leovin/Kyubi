@@ -1,5 +1,9 @@
 # Kokonoe on Mosquitto: ACLs and the manual demo (ADR 0018, step 8)
 
+> **Retired.** The `[kokonoe]` section below is refused by today's settings reader: Kokonoe is
+> now the enabled installed output connections (crates/kyubi-collector/src/kokonoe_config.rs).
+> Kept for ADR 0018's history and for `acl`, which tools/batch-demo copies.
+
 Kokonoe is Kyubi's publishing layer. The existing `[kokonoe]` configuration
 section and MQTT topic names are used throughout this demo.
 

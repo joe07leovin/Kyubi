@@ -29,8 +29,8 @@ an interpreter where the approved package and SDK are installed. It implements
 the [Rust process contract](../../docs/plugin-process.md): vendor read planning,
 response interpretation and the unchanged entity/submission encoder. It does not
 open HTTP, resolve a session value, poll, open an outbox, deliver data or own a WAL.
-Rust owns process supervision and result validation; native HTTP/delivery and
-checkpoint migration remain pending before the TUI switches to this path.
+Rust owns process supervision and result validation. Replaced by
+`connectors/native-openmaint`, a profile over the native HTTP JSON reader.
 
 Both runners share `plan_read`, `decode_page` and `encode`. Compatibility fixtures
 were frozen from the previous runner before extraction, including its profile
@@ -134,7 +134,6 @@ PYTHONPATH=connectors/python:connectors/python-openmaint python3 -m kyubi_openma
 It assumes `kyubi run` already has business ingress enabled, valid session/
 ingress secrets are available, the profile has been adapted to a verified server,
 and HTTPS is configured. It does not install or activate a background worker.
-Recurring scheduling and profile editing in the TUI remain forthcoming work.
 An orchestrator can pass `--expect-profile-digest` to require the exact
 canonical profile it reviewed. A mismatch fails before opening the outbox or
 contacting either endpoint.

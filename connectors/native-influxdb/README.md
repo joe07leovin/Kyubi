@@ -1,9 +1,10 @@
-# Destination layout
+# native-influxdb: destination layout
 
 ## Select a site layout
 
-The `layout` setup field selects `shipped` or an absolute TOML file path. The same
-file controls SQL identifiers/types/clock units, webhook JSON names, and Influx
+The `layout` setup field is a reviewed package data key, never a path: `shipped`
+(evidence and readings tables) or `context` (the plant model's tables). The same
+layout controls SQL identifiers/types/clock units, webhook JSON names, and Influx
 field/tag names. The shipped file keeps the existing schema. See the
 [layout format and validation rules](../../crates/kyubi-sql-sink/layouts/README.md)
 and [renamed example](../../crates/kyubi-sql-sink/layouts/renamed.toml). Missing evidence

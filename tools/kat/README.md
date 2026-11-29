@@ -7,7 +7,8 @@ The freeze guidance below applies after a format is released.
 
 `kat.py` is an independent implementation of canonical encoding v1
 (`docs/adr/0002-canonical-hash-encoding.md`). It computes the expected hashes
-used by `crates/kyubi-core/tests/known_answer.rs`, so the Rust encoder is
+used by the known-answer tests (`crates/kyubi-wal/tests/known_answer.rs`,
+`crates/kyubi-history-contract/tests/known_answer.rs` and others), so the Rust encoder is
 checked against the spec rather than against its own output.
 
 ## Regenerate
@@ -34,7 +35,7 @@ and one WAL frame, segment header and manifest
 ## When to use it
 
 - **Adding a fixture** (for example a new record kind or enum code): add it here
-  first, written from the ADR, then add the same fixture to `known_answer.rs`
+  first, written from the ADR, then add the same fixture to the crate's `known_answer.rs`
   with the printed hash.
 - **A known-answer test fails:** the Rust encoding changed. Do not update the
   constant. Either the change is a bug, or it is a deliberate new encoding
@@ -46,5 +47,5 @@ they are frozen from the first real data onwards.
 
 Amendment 9 adds a separate Write-log genesis and four command audit envelopes
 (request, approval, second request, refusal). `command_*` output is pinned in
-`crates/kyubi-core/tests/fixtures/command-v1.txt` and checked by
-`command_known_answer.rs`. Existing output and fixtures 1–10 remain frozen.
+`crates/kyubi-command-contract/tests/fixtures/command-v1.txt` and checked by
+`crates/kyubi-command-contract/tests/command_known_answer.rs`. Existing output and fixtures 1–10 remain frozen.

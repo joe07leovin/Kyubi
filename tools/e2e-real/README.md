@@ -16,6 +16,6 @@ KYUBI_E2E_PROGRAM=<folder> npm --prefix web run e2e:real            # Cypress: b
 KYUBI_E2E_PROGRAM=<folder> npm --prefix web run e2e:real:playwright # the same walk, Playwright
 ```
 
-Each step is printed (`[e2e-real] hh:mm:ss n/10 …`); a failure prints the engine's last log lines.
+Each step is printed (`[e2e-real] hh:mm:ss i/14 …`, one per step of walk.json); a failure prints the engine's last log lines.
 The steps are data (web/cypress/real/walk.json), played by Cypress (web/cypress/real/play.ts) and
 Playwright (playwright.mjs) alike. A run takes about 75 s.

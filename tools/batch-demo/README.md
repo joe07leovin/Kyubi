@@ -1,3 +1,6 @@
+> **Broken today:** `rehearse.py` passes a broker port that `prepare.py` refuses
+> (`--mqtt-port` is retired), and it reads the retired Kokonoe guide. Not fixed during the freeze.
+
 # Reproducible batch-line workspace demo
 
 This is an illustrative process, not a calibrated physical plant model. Each line
