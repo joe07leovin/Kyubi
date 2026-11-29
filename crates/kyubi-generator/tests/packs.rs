@@ -970,6 +970,7 @@ fn viewers_read_the_same_site_precision_and_state_words() {
     let mut model = demo();
     model.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
     let mut formats = Vec::new();
+    model.outputs = Some(renamed_readings_roles());
     for (name, suffix, field) in [
         (
             "perspective-site-project",
@@ -1055,6 +1056,7 @@ fn filed_points_reach_both_viewers_without_moving_an_unchanged_machine() {
     };
     model.drawing_points.insert(a.into(), point(10, 20));
     model.drawing_points.insert(b.into(), point(30, 40));
+    model.outputs = Some(renamed_readings_roles());
     for move_b in [false, true] {
         if move_b {
             model.drawing_points.insert(b.into(), point(30, 50));
@@ -1389,6 +1391,11 @@ fn renamed_readings_roles() -> std::collections::BTreeMap<String, String> {
         ("field_value", "reading"),
         ("tag_evidence_log", "journal"),
         ("tag_evidence_position", "ordinal"),
+        // A live-values output's wire (MQTT): broker, topic parts and payload keys.
+        ("broker", "mqtts://127.0.0.1:8883"),
+        ("root", "kokonoe"),
+        ("suffix", "state"),
+        ("field_source_time", "sourceTime"),
     ]
     .into_iter()
     .map(|(role, name)| (role.to_owned(), name.to_owned()))
