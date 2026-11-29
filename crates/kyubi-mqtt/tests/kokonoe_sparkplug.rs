@@ -1195,7 +1195,7 @@ mod templates {
         })
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_measure_added_mid_run_gives_exactly_one_rebirth_after_the_pacing_window() {
         let mut site = small_site();
         // tk-1 has a pressure point the model does not yet give a measure.
@@ -1244,22 +1244,23 @@ mod templates {
             ])
             .await
             .unwrap();
-        let changed = std::time::Instant::now();
-        while changed.elapsed() < Duration::from_millis(100) {
-            p.turn(&mut store).await;
-        }
+        // The publisher reads the whole burst first; the pacing window runs from there.
+        settle(&mut p, &mut store).await;
+        let read = now();
+        let poll = config().poll;
+        step(&mut p, &mut store, pace - 2 * poll).await;
         assert_eq!(nbirths(&fake).len(), 1, "nothing inside the pacing window");
-        // The rebirth comes one pace after the publisher read the change: wait for it, then past
-        // one more pace, so a second rebirth for the same burst would show.
         turn_until(&mut p, &mut store, "the rebirth", |_| {
             nbirths(&fake).len() >= 2
         })
         .await;
-        let one_more = std::time::Instant::now() + pace;
-        turn_until(&mut p, &mut store, "one more pace", |_| {
-            std::time::Instant::now() >= one_more
-        })
-        .await;
+        assert!(
+            now() - read <= pace + 3 * poll,
+            "the rebirth comes when the window ends: {:?}",
+            now() - read
+        );
+        // Two more windows: a second rebirth for the same burst would show here.
+        step(&mut p, &mut store, 2 * pace).await;
         settle(&mut p, &mut store).await;
         let births = nbirths(&fake);
         assert_eq!(births.len(), 2, "one rebirth for the burst");
@@ -1440,12 +1441,31 @@ mod templates {
             .push_back((topic.into(), payload));
     }
 
-    /// The longest a test waits for a state before it fails: a bound that fails, never a pass.
+    /// The longest (real) time a test waits for a state before it fails: a bound that fails,
+    /// never a pass.
     const NEVER: Duration = Duration::from_secs(60);
 
-    /// Turns until `reached` holds; fails the test if it never does. The tests wait for the
-    /// state they check, not for a time: on a busy machine a fixed window ends before the
-    /// births are out and later messages are miscounted (races are faults).
+    /// The publisher paces rebirths, stalls and polls by tokio's clock (`tokio::time::Instant`,
+    /// `sleep`, `timeout`). These tests run with that clock paused (`start_paused`), so time moves
+    /// only as the publisher's own polls and timeouts advance it: pacing is checked by stepping
+    /// the clock, never by a wall-clock window a busy machine can overrun (races are faults).
+    fn now() -> tokio::time::Instant {
+        tokio::time::Instant::now()
+    }
+
+    /// Turns the publisher until the paused clock has moved `by` (each turn advances it by the
+    /// publisher's own poll).
+    async fn step(p: &mut SparkplugPublisher<Fake>, store: &mut InMemoryLogStore, by: Duration) {
+        let until = now() + by;
+        let start = std::time::Instant::now();
+        while now() < until {
+            assert!(start.elapsed() < NEVER, "the clock never moved {by:?}");
+            p.turn(store).await;
+        }
+    }
+
+    /// Turns until `reached` holds; fails the test if it never does: the tests wait for the
+    /// state they check.
     async fn turn_until(
         p: &mut SparkplugPublisher<Fake>,
         store: &mut InMemoryLogStore,
@@ -1471,20 +1491,14 @@ mod templates {
         }
     }
 
-    async fn turn_for(p: &mut SparkplugPublisher<Fake>, store: &mut InMemoryLogStore, ms: u64) {
-        let start = std::time::Instant::now();
-        while start.elapsed() < Duration::from_millis(ms) {
-            p.turn(store).await;
-        }
-    }
-
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_host_that_connects_after_the_births_asks_for_rebirth_and_receives_the_templates() {
         let site = small_site();
         let model = snapshot("v1", &site);
         let (mut store, _) = sealed_log(vec![Record::of(&model.clone()).unwrap()]).await;
         let mut t = layout();
         t.rebirth_pace_ms = 100;
+        let pace = Duration::from_millis(t.rebirth_pace_ms);
         let fake = Fake::default();
         let dir = tempfile::tempdir().unwrap();
         let mut p = templated_publisher(&fake, &dir, &site, t, Some(&model));
@@ -1498,12 +1512,14 @@ mod templates {
         // The host joins late and asks.
         send(&fake, NCMD, rebirth_request(true));
         turn_until(&mut p, &mut store, "the request answered", |_| {
-            nbirths(&fake).len() == 2
+            nbirths(&fake).len() >= 2
         })
         .await;
+        // Two more windows: answering the one request twice would show here.
+        step(&mut p, &mut store, 2 * pace).await;
         settle(&mut p, &mut store).await;
         let births = nbirths(&fake);
-        assert_eq!(births.len(), 2, "the request is answered");
+        assert_eq!(births.len(), 2, "the request is answered, once");
         assert!(
             definition(&births[1], "_types_/tank").is_some(),
             "with the templates"
@@ -1536,7 +1552,7 @@ mod templates {
         assert_eq!(record[0].received_ms, 1);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_rebirth_request_is_answered_in_the_flat_shape_too() {
         let (mut store, _) = sealed_log(records()).await;
         let fake = Fake::default();
@@ -1549,11 +1565,13 @@ mod templates {
             nbirths(&fake).len() >= 2
         })
         .await;
+        let pace = Duration::from_millis(Layout::default().sparkplug.unwrap().rebirth_pace_ms);
+        step(&mut p, &mut store, 2 * pace).await;
         settle(&mut p, &mut store).await;
-        assert_eq!(nbirths(&fake).len(), 2);
+        assert_eq!(nbirths(&fake).len(), 2, "answered once");
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_flood_of_rebirth_requests_gives_paced_rebirths_and_a_bounded_record() {
         let site = small_site();
         let model = snapshot("v1", &site);
@@ -1561,33 +1579,35 @@ mod templates {
         let mut t = layout();
         t.rebirth_pace_ms = 100;
         t.rebirth_requests_kept = 5;
-        let pace_ms = t.rebirth_pace_ms;
+        let pace = Duration::from_millis(t.rebirth_pace_ms);
         let fake = Fake::default();
         let dir = tempfile::tempdir().unwrap();
         let mut p = templated_publisher(&fake, &dir, &site, t, Some(&model));
-        p.turn(&mut store).await;
-        p.turn(&mut store).await;
-        let start = std::time::Instant::now();
+        settle(&mut p, &mut store).await;
+        let born = now();
+        // Requests keep coming for six windows of the paused clock.
+        let flood = 6 * pace;
         let mut sent = 0;
-        while sent <= 100 || start.elapsed() < Duration::from_millis(600) {
+        let start = std::time::Instant::now();
+        while now() - born < flood {
+            assert!(start.elapsed() < NEVER, "the clock never moved");
             for _ in 0..20 {
                 send(&fake, NCMD, rebirth_request(true));
                 sent += 1;
             }
             p.turn(&mut store).await;
         }
-        turn_for(&mut p, &mut store, 150).await;
-        let births = nbirths(&fake).len();
-        let elapsed_ms = start.elapsed().as_millis();
-        println!(
-            "{sent} requests and a drain in {elapsed_ms} ms gave {} rebirths",
-            births - 1
-        );
+        // Then one more window with none, for the last paced answer.
+        step(&mut p, &mut store, pace).await;
+        settle(&mut p, &mut store).await;
+        let rebirths = nbirths(&fake).len() - 1;
         assert!(sent > 100);
-        // The first rebirth can be immediate. Each subsequent one needs a full pace interval.
+        // One rebirth per window at most, and a flood that lasts six windows is answered in each
+        // of them: never one per request, never none.
+        let windows = usize::try_from((now() - born).as_millis() / pace.as_millis()).unwrap();
         assert!(
-            births >= 3 && births as u128 <= 2 + elapsed_ms / u128::from(pace_ms),
-            "{births} births in {elapsed_ms} ms"
+            (6..=windows + 1).contains(&rebirths),
+            "{rebirths} rebirths for {sent} requests over {windows} windows"
         );
         let record = kyubi_mqtt::RebirthRequests::beside(
             &PositionFile::new(dir.path().join("sparkplug.pos")),
@@ -1597,7 +1617,7 @@ mod templates {
         assert_eq!(record.len(), 5, "only the newest are kept");
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn other_commands_malformed_and_false_requests_are_refused_and_not_acted_on() {
         let site = small_site();
         let model = snapshot("v1", &site);
@@ -1634,12 +1654,8 @@ mod templates {
             fake.broker.lock().unwrap().inbox.is_empty()
         })
         .await;
-        // A wrongly accepted rebirth would be due after one pace: wait past it, by turns.
-        let pace_over = std::time::Instant::now() + pace;
-        turn_until(&mut p, &mut store, "one pace passed", |_| {
-            std::time::Instant::now() >= pace_over
-        })
-        .await;
+        // A wrongly accepted rebirth would be due within one pace: step two.
+        step(&mut p, &mut store, 2 * pace).await;
         settle(&mut p, &mut store).await;
         assert_eq!(fake.sent().len(), before, "nothing published in answer");
         assert!(fake.broker.lock().unwrap().inbox.is_empty(), "all read");

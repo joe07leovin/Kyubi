@@ -22,6 +22,11 @@
 //! Every message is QoS 1 (a
 //! deliberate deviation from the spec's QoS 0, so the position advances
 //! over `PUBACK`s) and never retained.
+//!
+//! Two clocks, kept apart on purpose: pacing, stalls and polls read tokio's monotonic clock
+//! (`tokio::time::Instant`, `sleep`, `timeout`) and nothing else, so a test pauses and steps it
+//! (`start_paused`) instead of waiting on the wall; message timestamps are wall time in
+//! milliseconds since the epoch ([`SparkplugPublisher::with_clock`]), which Sparkplug carries.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
