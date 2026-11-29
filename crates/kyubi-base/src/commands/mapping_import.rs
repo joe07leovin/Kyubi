@@ -203,6 +203,13 @@ pub(crate) fn process(
         ));
     }
     let (mut rows, rules, answers) = (data.rows, data.rules, data.bulk);
+    // A meaning written in any installed language becomes its key (docs/designs/thesaurus.md);
+    // a word that names more than one meaning is said, never guessed.
+    if let Some(dictionary) = channels.ontology.as_ref() {
+        for word in dictionary.word_keys(&mut rows) {
+            writeln!(problems, "warning: {word}")?;
+        }
+    }
     // Commit the submitted metadata, exactly as review/apply does. Adapter names
     // enrich the diagnostic and diff view below, not the reviewed CSV bytes.
     let bytes = kyubi_mapping_csv::write_mapping_with(&schema, &rows)?;

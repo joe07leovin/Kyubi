@@ -1361,3 +1361,53 @@ fn every_key_is_frozen_to_its_registered_number() {
         );
     }
 }
+
+/// Thesaurus 1c: a meaning typed in any installed language, as a key or as `#number`, imports as
+/// its frozen key; a word naming two meanings of the kind is said, not guessed.
+#[test]
+fn imported_words_in_any_language_become_frozen_keys() {
+    use kyubi_context::mapping_rules::RawMappingRow;
+    let mut dictionary = sample();
+    let pump = dictionary
+        .concept_ids
+        .id(ConceptGroup::EquipmentClass, "centrifugal-pump")
+        .unwrap();
+    let candidate = dictionary.wording("de", pump).unwrap();
+    assert!(
+        dictionary
+            .set_accepted_words(
+                "de",
+                [(pump, candidate.label.clone(), candidate.synonyms.clone())]
+            )
+            .is_empty()
+    );
+    let row = |n: usize, kind: &str, measure: &str| RawMappingRow {
+        row: n,
+        equipment_class: kind.into(),
+        signal_property: measure.into(),
+        ..RawMappingRow::default()
+    };
+    let mut rows = vec![
+        row(2, "Kreiselpumpe", "level"),
+        row(3, &format!("#{pump}"), ""),
+        row(4, "centrifugal-pump", ""),
+        row(5, "no-such-kind", ""),
+        row(6, "#182", ""),
+    ];
+    let said = dictionary.word_keys(&mut rows);
+    let kinds: Vec<&str> = rows.iter().map(|r| r.equipment_class.as_str()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "centrifugal-pump",
+            "centrifugal-pump",
+            "centrifugal-pump",
+            "no-such-kind",
+            "#182"
+        ]
+    );
+    assert_eq!(rows[0].signal_property, "level");
+    // #182 is a measure, not a kind: said, left as typed.
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("row 6"));
+}
