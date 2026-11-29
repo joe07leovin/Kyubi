@@ -15,6 +15,7 @@ fn draft(ports: &Ports) -> api::SetupDraftView {
 
 fn name_it(view: api::Digest, name: &str) -> api::SetupChange {
     api::SetupChange {
+        from_ask: false,
         resource: api::SetupResource::Draft,
         candidate: api::Artifact {
             id: api::Name::new("setup-draft").unwrap(),
@@ -73,9 +74,9 @@ fn a_site_name_is_kept_by_the_engine_across_a_restart_and_the_running_setup_is_u
     assert_eq!(empty.draft, api::SetupDraft::default());
     let alice = person("alice");
     run(async {
-        let reviewed = review_setup(&ports, &alice, name_it(empty.view, " Cork packaging "))
-            .await
-            .unwrap();
+        let mut proposal = name_it(empty.view, " Cork packaging ");
+        proposal.from_ask = true;
+        let reviewed = review_setup(&ports, &alice, proposal).await.unwrap();
         // Reviewed is not stored.
         assert_eq!(draft(&ports), empty);
         assert_eq!(
@@ -103,6 +104,27 @@ fn a_site_name_is_kept_by_the_engine_across_a_restart_and_the_running_setup_is_u
     // Kyubi restarts: the draft is the same, and nothing touched the running configuration.
     let again = super::ports(&config);
     assert_eq!(draft(&again), named);
+    assert!(
+        named
+            .draft
+            .unchecked_ask
+            .contains(&api::AskReviewStep::Name)
+    );
+    run(async {
+        let check = edit_it(
+            named.view,
+            api::SetupEdit::CheckAskStep {
+                step: api::AskReviewStep::Name,
+            },
+        );
+        let reviewed = review_setup(&again, &alice, check).await.unwrap();
+        assert_eq!(
+            apply_setup(&again, &alice, reviewed).await.unwrap(),
+            api::Progress::Complete { result: None }
+        );
+    });
+    drop(again);
+    assert!(draft(&super::ports(&config)).draft.unchecked_ask.is_empty());
     assert_eq!(std::fs::read(&config).unwrap(), running);
 }
 

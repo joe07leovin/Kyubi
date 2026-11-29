@@ -52,15 +52,15 @@ function choicesFor(plan: Plan, offer: SetupChoices, view: SetupDraftView): Choi
   return choices;
 }
 
-export function SiteSetupAsk({ view, reload, onFilled }: {
+export function SiteSetupAsk({ view, reload, onNameFilled }: {
   readonly view: SetupDraftView;
   readonly reload: () => void;
-  readonly onFilled: (steps: readonly StepId[]) => void;
+  readonly onNameFilled: () => void;
 }) {
   const [state] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   const [plan, setPlan] = useState<Plan | null>(null);
   const [sentence, setSentence] = useState('');
-  const edit = useDraftEdit(view, reload);
+  const edit = useDraftEdit(view, reload, true);
   const ask = useTextDraft({ start: (client, paragraph) => client.askSiteStart(paragraph),
     draft: (client, job) => client.askFieldDraft(job) }, (text) => { setPlan(parsePlan(text)); }, t);
   const choices = plan && state.kind === 'ready' ? choicesFor(plan, state.data, view) : [];
@@ -73,8 +73,7 @@ export function SiteSetupAsk({ view, reload, onFilled }: {
       <Button className="btn" busy={edit.busy} onClick={() => { edit.chain(choices.map((c) => c.edit), () => {
         setPlan(null); reload();
       }, undefined, (saved) => {
-        const choice = choices.find((c) => c.edit === saved);
-        if (choice) { onFilled(saved.edit === 'template' && saved.schema !== view.draft.schema ? [choice.step, 'schema'] : [choice.step]); }
+        if (saved.edit === 'site_name') { onNameFilled(); }
       }); }}>{t.apply}</Button></> : <p>{t.noChanges}</p>)}
     {edit.problem && <p role="alert">{edit.problem}</p>}
   </aside>;

@@ -33,7 +33,16 @@ function draftEngine(start: SetupDraftView, extra: Record<string, Handler> = {})
     'look:setup_choices': ok(choices),
     'look:schema_preview': preview,
     '/v1/set-up/review': (body: Record<string, unknown>) => {
+      if (body.edit && typeof body.edit === 'object' && 'edit' in body.edit && body.edit.edit === 'check_ask_step' && 'step' in body.edit) {
+        const step = body.edit.step;
+        next = { view: draft.view + '-checked', draft: { ...draft.draft, unchecked_ask: draft.draft.unchecked_ask?.filter((s) => s !== step) ?? [] } };
+        return reviewed();
+      }
       next = JSON.stringify(body.edit).includes('schema') ? { ...schemaChosen, draft: { ...draft.draft, schema: 'company' } } : { ...named, draft: { ...draft.draft, site_name: 'Cork packaging', changed: named.draft.changed } };
+      if (body.from_ask === true) {
+        const changed = next.draft.schema !== draft.draft.schema ? 'schema' : 'name';
+        next = { ...next, draft: { ...next.draft, unchecked_ask: [...(draft.draft.unchecked_ask ?? []), changed] } };
+      }
       return reviewed();
     },
     '/v1/set-up/apply': () => {
@@ -297,8 +306,8 @@ describe('SetupScreen', () => {
 });
 
 it('previews a paragraph and marks the filled step until the operator checks it', async () => {
-  const sentence = 'Call this site Cork packaging';
-  const plan = { name: 'Cork packaging', template: null, schema: null, sources: [], outputs: [] };
+  const sentence = 'Call this site Cork packaging and use our company structure';
+  const plan = { name: 'Cork packaging', template: null, schema: 'company', sources: [], outputs: [] };
   const { fake, node } = engineFor(draftEngine(empty, {
     '/v1/set-up/ask/site': ok({ id: 'example-draft' }),
     '/v1/set-up/ask/draft': ok({ sentence, state: 'ready', text: JSON.stringify(plan), provider: 'Example', elapsed_ms: 1, problem: null }),
@@ -314,9 +323,13 @@ it('previews a paragraph and marks the filled step until the operator checks it'
   const marked = [t.step.name, t.siteAsk.from].join(' · ');
   expect(await within(list()).findByText(marked)).toBeTruthy();
   expect(screen.getByRole('textbox', { name: t.siteName })).toHaveProperty('value', plan.name);
+  const schemaMark = [t.step.schema, t.siteAsk.from].join(' · ');
+  expect(await within(list()).findByText(schemaMark)).toBeTruthy();
   mounted.unmount();
+  sessionStorage.clear();
   render(node);
   expect(await within(await screen.findByRole('navigation', { name: t.steps })).findByText(marked)).toBeTruthy();
   fireEvent.click(go());
   await waitFor(() => { expect(within(list()).queryByText(marked)).toBeNull(); });
+  expect(within(list()).getByText(schemaMark)).toBeTruthy();
 });

@@ -548,10 +548,10 @@ export class Client {
   }
 
   /** Review an edit on the set-up draft it was made on; a stale draft is refused with `conflict`. */
-  reviewSetup(view: string, edit: SetupEdit): Promise<Review> {
+  reviewSetup(view: string, edit: SetupEdit, fromAsk = false): Promise<Review> {
     return this.call(
       '/v1/set-up/review',
-      { resource: 'draft', candidate: { id: 'setup-draft', digest: view }, edit },
+      { ...(fromAsk && { from_ask: true }), resource: 'draft', candidate: { id: 'setup-draft', digest: view }, edit },
       (v) => d.decode(d.reviewResult, v),
     );
   }

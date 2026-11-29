@@ -818,6 +818,9 @@ impl Ports {
         if change.candidate.digest != view {
             return Err(api::Error::Conflict);
         }
+        if change.from_ask {
+            edit.ask_review_step()?;
+        }
         // An uploaded pack is checked here as a shipped one is; the edit becomes choosing it, and
         // the pack is kept only when the edit is applied.
         let (edit, upload) = match edit {
@@ -940,6 +943,7 @@ impl Ports {
             })?;
         }
         let mut hasher = Sha256::new();
+        hasher.update([u8::from(change.from_ask)]);
         hasher.update(view.0.as_bytes());
         hasher.update(person.as_str().as_bytes());
         // shape: an edit that cannot be written as JSON.
@@ -951,6 +955,7 @@ impl Ports {
             caller,
             api::Group::SetUp,
             Work::Setup {
+                from_ask: change.from_ask,
                 base: view,
                 edit,
                 upload,
@@ -980,6 +985,7 @@ impl Ports {
         caller: &api::Caller,
         base: api::Digest,
         edit: &api::SetupEdit,
+        from_ask: bool,
         report: &(dyn Fn(u64) + Sync),
     ) -> Result<(), api::Error> {
         let person = caller.person.as_ref().ok_or(api::Error::Unauthorized)?;
@@ -1122,13 +1128,16 @@ impl Ports {
                 )?
             }
             None => {
-                let next = draft.edited(
+                let mut next = draft.edited(
                     edit,
                     person,
                     now,
                     self.screens.cell_bytes,
                     &self.packages()?,
                 )?;
+                if from_ask {
+                    next.mark_ask_edit(edit, &draft)?;
+                }
                 let store = || {
                     kyubi_base::secrets::store(&self.config).map_err(|e| {
                         tracing::warn!("{e}");
@@ -1273,7 +1282,13 @@ impl api::SetUp for Ports {
         reviewed: api::Apply,
     ) -> Result<api::JobHandle, api::Error> {
         let pending = self.take(caller, &reviewed, api::Group::SetUp)?;
-        let Work::Setup { base, edit, upload } = pending.work else {
+        let Work::Setup {
+            base,
+            edit,
+            upload,
+            from_ask,
+        } = pending.work
+        else {
             return Err(api::Error::UnknownReview);
         };
         let owner = caller.clone();
@@ -1281,7 +1296,7 @@ impl api::SetUp for Ports {
             if let Some((id, text)) = &upload {
                 me.keep_schema_pack(id, text)?;
             }
-            me.setup_store(&owner, base, &edit, report)
+            me.setup_store(&owner, base, &edit, from_ask, report)
         })
         .await
     }

@@ -19,6 +19,7 @@ import { Tags } from '../../app/TagReview';
 import { StepFoot, StepPage } from './StepPage';
 import { STEPS, chosen, currentStep, firstOpen as openOf, missing, type StepId } from './steps';
 
+import { useDraftEdit } from './useDraftEdit';
 import { SiteSetupAsk } from './SiteSetupAsk';
 import { SiteEntry } from './SiteEntry';
 const t = en.setup;
@@ -61,20 +62,6 @@ function SetupDraftScreen() {
   </>;
 }
 
-const askReviewKey = 'kyubi.setup.ask-review.v1';
-
-function savedReviewSteps(revision: string): readonly StepId[] {
-  try {
-    const saved: unknown = JSON.parse(sessionStorage.getItem(askReviewKey) ?? 'null');
-    if (saved && typeof saved === 'object' && 'revision' in saved && saved.revision === revision
-      && 'steps' in saved && Array.isArray(saved.steps)) {
-      const steps: readonly unknown[] = saved.steps;
-      return STEPS.filter((step) => steps.includes(step));
-    }
-  } catch { /* Storage can be unavailable in a private tab. */ }
-  return [];
-}
-
 function Steps({ view, typed, onType, reload }: {
   readonly view: SetupDraftView;
   readonly typed: string | null;
@@ -84,13 +71,8 @@ function Steps({ view, typed, onType, reload }: {
   const canLeave = useContext(DraftCanLeave);
   const [asked, setStep] = useUrlState('step');
   const [showAsk, setShowAsk] = useState(false);
-  const [fromAsk, setFromAsk] = useState(() => savedReviewSteps(view.view));
-  useEffect(() => {
-    try {
-      if (fromAsk.length) { sessionStorage.setItem(askReviewKey, JSON.stringify({ revision: view.view, steps: fromAsk })); }
-      else { sessionStorage.removeItem(askReviewKey); }
-    } catch { /* Keep the marks in memory when the tab cannot save them. */ }
-  }, [fromAsk, view.view]);
+  const fromAsk: readonly StepId[] = view.draft.unchecked_ask ?? [];
+  const review = useDraftEdit(view, reload);
   const draft = view.draft;
   const firstOpen = openOf(draft);
   const at = (s: StepId) => STEPS.indexOf(s);
@@ -118,13 +100,18 @@ function Steps({ view, typed, onType, reload }: {
   });
   const goTo = (s: StepId | null) => { setStep(s ?? ''); };
   const back = () => { if (canLeave()) { onType(null); goTo(previous); } };
-  const onDone = () => { if (current === 'name' || canLeave()) { setFromAsk(fromAsk.filter((s) => s !== current)); goTo(next); } };
+  const onDone = () => {
+    if (!canLeave()) { return; }
+    if ((current === 'sources' || current === 'outputs') && fromAsk.includes(current)) {
+      review.submit({ edit: 'check_ask_step', step: current }, () => { goTo(next); });
+    } else { goTo(next); }
+  };
   const label = next === null ? t.sign : t.nextTo(t.step[next]);
   const heading = current === 'sign' ? (draft.site_name && firstOpen === 'sign' ? t.readyToStart(draft.site_name) : t.reviewSetup) : t.stepHeading[current];
   const body = (() => {
     switch (current) {
       case 'name':
-        return <NameStep view={view} typed={typed} onType={onType} reload={reload} onDone={onDone} label={label} />;
+        return <NameStep view={view} typed={typed} onType={onType} reload={reload} onDone={() => { goTo(next); }} label={label} />;
       case 'schema':
         return <SchemaStep view={view} reload={reload} back={back} onDone={onDone} label={label} />;
       case 'tags':
@@ -140,7 +127,8 @@ function Steps({ view, typed, onType, reload }: {
     <div className="setup">
       <StepList label={t.steps} steps={steps} doneWord={t.done} tick={t.tick} />
       <button className="linkish site-ask-toggle" type="button" aria-expanded={showAsk} onClick={() => { setShowAsk(!showAsk); }}>{t.siteAsk.title}</button>
-      <div className="site-setup-body">{showAsk && <SiteSetupAsk view={view} reload={reload} onFilled={(steps) => { if (steps.includes('name')) { onType(null); } setFromAsk((old) => [...new Set([...old, ...steps])]); }} />}
+      <div className="site-setup-body">{showAsk && <SiteSetupAsk view={view} reload={reload} onNameFilled={() => { onType(null); }} />}
+      {review.problem && <p role="alert">{review.problem}</p>}
       <StepPage key={current} title={t.step[current]} headingText={heading}>
         {body}
       </StepPage></div>
