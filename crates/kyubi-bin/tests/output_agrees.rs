@@ -210,27 +210,124 @@ fn the_webhook_posts_the_body_its_edge_schema_describes() {
     );
 }
 
-#[test]
-fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_in_headers() {
+/// Kafka through the real Deliver path: the package declares that it writes from the signed
+/// lines, so the host sends them with every batch; its own dispatch loop takes the host's Open,
+/// Deliver (envelopes and lines, as the host sends them) and Close, its producer sends to a
+/// loopback broker, and an independent consumer reads back what landed.
+#[tokio::test]
+async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_in_headers() {
+    use kyubi_adapter_contract::adapter_sink::{
+        Capability, Operation, Outcome, Reply, Request, VERSION, opened_of, to_delivery,
+    };
+    let manifest = kyubi_kafka::manifest("kyubi-kafka".into(), "0".repeat(64), 1).unwrap();
+    assert!(
+        manifest
+            .sink
+            .as_ref()
+            .unwrap()
+            .capabilities
+            .contains(&Capability::Mapped),
+        "the host sends signed lines only to a package that declares it writes from them"
+    );
     let (schema, lines) = signed("native-kafka");
-    let layout = kyubi_sql_sink::mapped::apply(
-        &readings_layout(&kyubi_kafka::declaration().unwrap()),
-        &lines,
-    )
-    .unwrap();
+    assert!(!lines.is_empty());
+    // Readings only: the context topic is not needed (no context snapshot in the batch).
+    let cluster = kyubi_kafka::testing::Loopback::new(&["evidence"]);
+    let declaration = kyubi_kafka::declaration().unwrap();
+    let mut settings = kyubi_adapter_contract::connection_setup::SetupDraft {
+        adapter: declaration.id.clone(),
+        values: declaration
+            .fields
+            .iter()
+            .map(|f| (f.id.clone(), f.default.clone().unwrap_or_default()))
+            .collect(),
+    };
+    settings.values.extend([
+        ("brokers".into(), cluster.brokers().to_owned()),
+        ("topic".into(), "evidence".into()),
+        ("security_protocol".into(), "plaintext".into()),
+    ]);
     let log = kyubi_core::testing::sample_log();
-    for envelope in readings() {
-        let m = kyubi_kafka::reading(&layout, &log, Some("Site"), "evidence", &envelope).unwrap();
+    let envelopes = readings();
+    let (sealed, old_layouts) = to_delivery(&envelopes);
+    let frame = |request_id: u64, operation: Operation| {
+        let mut value = serde_json::to_value(Request {
+            version: VERSION,
+            request_id,
+            operation,
+        })
+        .unwrap();
+        if request_id == 1 {
+            value["operation"]["credentials"] = serde_json::json!({});
+        }
+        let mut bytes = serde_json::to_vec(&value).unwrap();
+        bytes.push(b'\n');
+        bytes
+    };
+    let input = [
+        frame(
+            1,
+            Operation::Open {
+                log: log.to_string(),
+                settings,
+                mappings: Vec::new(),
+            },
+        ),
+        frame(
+            2,
+            Operation::Deliver {
+                envelopes: sealed,
+                window: None,
+                old_layouts,
+                opened: opened_of(&envelopes),
+                contract: Some("agrees@1".into()),
+                lines: lines.clone(),
+            },
+        ),
+        frame(3, Operation::Close {}),
+    ]
+    .concat();
+    let policy = kyubi_kafka::policy().unwrap();
+    let mut producer = kyubi_kafka::Producer::new(policy.clone());
+    let mut output = Vec::new();
+    kyubi_sink_process::server::serve(input.as_slice(), &mut output, &mut producer, policy)
+        .await
+        .unwrap();
+    let replies: Vec<Reply> = output
+        .split(|b| *b == b'\n')
+        .filter(|l| !l.is_empty())
+        .map(|l| serde_json::from_slice(l).unwrap())
+        .collect();
+    assert!(
+        matches!(replies[1].outcome, Outcome::Delivered { through, .. } if through == envelopes.last().unwrap().id().get()),
+        "{:?}",
+        replies[1].outcome
+    );
+    let landed = cluster.read("evidence", std::time::Duration::from_secs(10));
+    assert_eq!(landed.len(), envelopes.len(), "one message per reading");
+    for (m, envelope) in landed.iter().zip(&envelopes) {
         let body: serde_json::Value = serde_json::from_slice(&m.body).unwrap();
+        println!("BODY kafka {body}");
         assert_agrees("kafka", &schema, &agree::json(&body));
-        assert_eq!(m.position, envelope.id().get());
-        assert_eq!(m.hash, envelope.hash().to_string());
+        assert_eq!(m.headers["kyubi-position"], envelope.id().get().to_string());
+        assert_eq!(m.headers["kyubi-hash"], envelope.hash().to_string());
+        assert_eq!(m.headers["kyubi-log"], log.to_string());
         let kyubi_core::Record::RawPayload(raw) = envelope.record() else {
             unreachable!()
         };
-        assert_eq!(m.key, raw.channel.id().to_string(), "keyed by point");
-        assert_eq!(m.format, kyubi_kafka::readings_format().unwrap());
-        assert_eq!(m.format, format!("{}@{}", schema.id, schema.version));
+        assert_eq!(
+            m.key,
+            raw.channel.id().to_string().into_bytes(),
+            "keyed by point"
+        );
+        assert_eq!(
+            m.headers["kyubi-format"],
+            kyubi_kafka::readings_format().unwrap()
+        );
+        assert_eq!(
+            m.headers["kyubi-format"],
+            format!("{}@{}", schema.id, schema.version)
+        );
     }
     // The readings body carries no machine, kind or parent (the plant model goes out as context
     // documents) and no unit (a reading's record has none): known gaps, pinned here.

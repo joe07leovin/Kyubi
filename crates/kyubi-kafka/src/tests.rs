@@ -265,7 +265,7 @@ async fn a_preview_shows_the_encoded_records_and_produces_nothing() {
         .await
         .unwrap();
     let evidence = kyubi_context_contract::testing::evidence();
-    let records = backend.records(&evidence).unwrap();
+    let records = delivered(&backend, &evidence).unwrap();
     let limit = std::num::NonZeroUsize::new(2).unwrap();
     let (items, more) = backend
         .preview(evidence.clone(), vec![], limit)
@@ -341,7 +341,7 @@ async fn every_record_kind_encodes_and_an_oversize_message_is_refused() {
         .into_iter()
         .map(|r| chain.append(r).unwrap())
         .collect();
-    let messages = backend.records(&envelopes).unwrap();
+    let messages = delivered(&backend, &envelopes).unwrap();
     for envelope in &envelopes {
         let m = messages
             .iter()
@@ -352,10 +352,114 @@ async fn every_record_kind_encodes_and_an_oversize_message_is_refused() {
         assert!(body.is_object(), "{body}");
         assert!(!m.format.is_empty());
     }
-    backend.max_message_bytes = 10;
-    let refused = backend.records(&envelopes).unwrap_err().to_string();
+    // The cap counts what Kafka counts: key, headers and body and Kafka's own fields. A message
+    // exactly at the cap goes; one byte less and it is refused, though its body alone fits.
+    let log = sample_log().to_string();
+    let largest = messages
+        .iter()
+        .max_by_key(|m| m.size(&log, backend.overhead))
+        .unwrap();
+    let size = largest.size(&log, backend.overhead);
+    assert!(
+        size > largest.key.len() + largest.body.len() + backend.overhead.record,
+        "headers are counted"
+    );
+    backend.max_message_bytes = size;
+    assert!(delivered(&backend, &envelopes).is_ok());
+    backend.max_message_bytes = size - 1;
+    let refused = delivered(&backend, &envelopes).unwrap_err().to_string();
     assert!(refused.contains("more than this output sends"), "{refused}");
+    assert!(refused.contains(&format!("{size} bytes")), "{refused}");
+    backend.max_message_bytes = largest.body.len();
+    assert!(
+        delivered(&backend, &envelopes).is_err(),
+        "the body alone is not the message"
+    );
     backend.close().await.unwrap();
+}
+
+/// What a delivery would send now: the readings layout as the current lines shaped it.
+fn delivered(backend: &Producer, envelopes: &[Envelope]) -> Result<Vec<Message>, Error> {
+    let readings = backend.readings.as_ref().unwrap().as_ref().unwrap();
+    backend.records(envelopes, readings, &backend.format_of(&backend.lines))
+}
+
+/// The host sends the signed lines with every batch: the body is reshaped once when they change
+/// (the same lines again change nothing), its format is the edge schema's only when written from
+/// lines, and lines that cannot shape a body refuse the delivery with the reason.
+#[tokio::test]
+async fn signed_lines_shape_the_body_once_and_unusable_lines_refuse_with_the_reason() {
+    use kyubi_adapter_contract::adapter_sink::MappedLine;
+    let stream = kyubi_sink_context::publication::Layout::load("layout.toml")
+        .unwrap()
+        .stream;
+    let cluster = MockCluster::new(1).unwrap();
+    cluster.create_topic("evidence", 1, 1).unwrap();
+    cluster.create_topic(&stream, 1, 1).unwrap();
+    let declaration = declaration().unwrap();
+    let mut settings = SetupDraft {
+        adapter: declaration.id,
+        values: declaration
+            .fields
+            .iter()
+            .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
+            .collect(),
+    };
+    settings.values.extend([
+        ("brokers".into(), cluster.bootstrap_servers()),
+        ("topic".into(), "evidence".into()),
+        ("security_protocol".into(), "plaintext".into()),
+    ]);
+    let mut backend = Producer::new(policy().unwrap());
+    backend
+        .open(sample_log(), settings, vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    let envelopes = sealed_chain(&sample_log(), 1);
+    let unshaped = delivered(&backend, &envelopes).unwrap();
+    assert!(
+        unshaped[0].format.starts_with("layout:"),
+        "{:?}",
+        unshaped[0].format
+    );
+    let line = |part: &str, field: &str| MappedLine {
+        part: part.into(),
+        field: field.into(),
+        layout_column: false,
+    };
+    let lines = vec![line("signal", "readable.tag")];
+    backend.lines(lines.clone());
+    let m = &delivered(&backend, &envelopes).unwrap()[0];
+    let body: serde_json::Value = serde_json::from_slice(&m.body).unwrap();
+    assert!(body["readable"].get("tag").is_some(), "{body}");
+    assert_eq!(m.format, readings_format().unwrap());
+    // The same lines again are not reshaped: with the layout taken away, a reshape would leave
+    // nothing to write from.
+    let layout = backend.reading_layout.take();
+    backend.lines(lines);
+    assert!(
+        matches!(backend.readings, Some(Ok(_))),
+        "the same lines again were reshaped"
+    );
+    backend.reading_layout = layout;
+    backend.lines(vec![line("signal", "readable.not a column")]);
+    let refused = backend.deliver(envelopes).await.unwrap_err().to_string();
+    assert!(refused.contains("cannot shape"), "{refused}");
+    assert_eq!(backend.producer.as_ref().unwrap().in_flight_count(), 0);
+    backend.close().await.unwrap();
+}
+
+/// The shape this package says it serves is the body it writes from signed lines: its edge
+/// schema's `id@version`, read from the schema, so a new version cannot leave it behind.
+#[test]
+fn the_served_shape_is_the_edge_schema_the_body_is_written_in() {
+    let served: Vec<String> = compatibility()
+        .unwrap()
+        .serves
+        .into_iter()
+        .map(|s| s.shape)
+        .collect();
+    assert_eq!(served, [readings_format().unwrap()]);
 }
 
 /// "Describe yourself" (hole 49) against librdkafka's own mock cluster: the topic is there
@@ -389,7 +493,7 @@ async fn describe_checks_the_topic_and_answers_its_fields_as_unchecked() {
         .unwrap();
     // The body it sends carries each part where its layout puts it; it does not take the
     // contract's lines, so a map renaming one does not pass: the renamed line is unanswered.
-    let readings = backend.readings.as_ref().unwrap();
+    let readings = backend.readings.as_ref().unwrap().as_ref().unwrap();
     let carried: Vec<(String, String)> = kyubi_sql_sink::mapped::emitted(readings)
         .unwrap()
         .into_iter()

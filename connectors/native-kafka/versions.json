@@ -8,7 +8,7 @@
   "serves": [
     {
       "level": "api-negotiated",
-      "shape": "kyubi-envelope-v1"
+      "shape": "kafka-json@2"
     }
   ]
 }
