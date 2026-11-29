@@ -101,7 +101,6 @@ pub struct LeaseName {
     pub name: String,
 }
 
-/// Whether `topic` starts with `prefix` on whole segments (`a/b` covers `a/b` and `a/b/c`).
 /// Whether `filter` is a valid MQTT topic filter: `+` alone in its level, `#` alone and last.
 pub fn valid_filter(filter: &str) -> bool {
     let levels: Vec<&str> = filter.split('/').collect();
@@ -180,13 +179,6 @@ pub fn allows_filter(entries: &[String], filter: &str) -> bool {
         .iter()
         .flat_map(|e| entry_filters(e))
         .any(|f| covers(&f, filter))
-}
-
-pub fn under(topic: &str, prefix: &str) -> bool {
-    topic == prefix
-        || topic
-            .strip_prefix(prefix)
-            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// The lease topics: requests, each holder's answers, and the retained state.
