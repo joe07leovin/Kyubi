@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import bootstrap from './bootstrap.json';
-import { firstRunState } from './firstRun';
+import { finishFirstRun, firstRunState } from './firstRun';
 
 describe('first-run discovery', () => {
   afterEach(() => { vi.useRealTimers(); });
@@ -32,5 +32,54 @@ describe('first-run discovery', () => {
 
   it('does not mistake an unknown step for a setup wizard', async () => {
     await expect(firstRunState(() => Promise.resolve(Response.json({ step: 'garbage' })))).resolves.toBe('starting');
+  });
+
+  it('asks once per session once set-up is over: every later page load is answered from the tab', async () => {
+    const asked = vi.fn(() => Promise.resolve(new Response(null, { status: 410 })));
+    await expect(firstRunState(asked)).resolves.toBe('finished');
+    await expect(firstRunState(asked)).resolves.toBe('finished');
+    await expect(firstRunState(asked)).resolves.toBe('finished');
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once per session on a door that serves no wizard', async () => {
+    const asked = vi.fn(() => Promise.resolve(new Response(null, { status: 404 })));
+    await expect(firstRunState(asked)).resolves.toBe('none');
+    await expect(firstRunState(asked)).resolves.toBe('none');
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps asking while the box is starting or in the wizard', async () => {
+    const answers = [Response.json({}, { status: 503 }), Response.json({ step: 'admin' }), Response.json({ step: 'admin' })];
+    const asked = vi.fn(() => Promise.resolve(answers.shift() ?? new Response(null, { status: 410 })));
+    await expect(firstRunState(asked)).resolves.toBe('starting');
+    await expect(firstRunState(asked)).resolves.toBe('admin');
+    await expect(firstRunState(asked)).resolves.toBe('admin');
+    expect(asked).toHaveBeenCalledTimes(3);
+  });
+
+  it('finishing the wizard settles the session without asking again', async () => {
+    const asked = vi.fn((path: string) => Promise.resolve(path.endsWith('/finish') ? Response.json({}) : Response.json({ step: 'recovery' })));
+    await finishFirstRun('token', asked);
+    await expect(firstRunState(asked)).resolves.toBe('finished');
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks every time when the browser keeps nothing (private or blocked storage)', async () => {
+    const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    const asked = vi.fn(() => Promise.resolve(new Response(null, { status: 410 })));
+    await expect(firstRunState(asked)).resolves.toBe('finished');
+    await expect(firstRunState(asked)).resolves.toBe('finished');
+    expect(asked).toHaveBeenCalledTimes(2);
+    blocked.mockRestore();
+    refused.mockRestore();
+  });
+
+  it('ignores a kept word it does not know and asks', async () => {
+    window.sessionStorage.setItem('kyubi.first-run.settled', 'admin');
+    const asked = vi.fn(() => Promise.resolve(Response.json({ step: 'recovery' })));
+    await expect(firstRunState(asked)).resolves.toBe('recovery');
+    expect(asked).toHaveBeenCalledTimes(1);
   });
 });

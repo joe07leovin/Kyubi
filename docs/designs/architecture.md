@@ -108,7 +108,7 @@ Status: ASSIGNED = in a lane's brief; MINE = Claude is doing it; OPEN = nobody y
 | 20 | Documents | Scans and drawn symbols/pipes not read | OCR + small CPU symbol model + line tracing (owner writes the network) | AFTER |
 | 21 | Adapters | Writes (Modbus, OPC UA, Sparkplug, HTTP, command inbox) and PLC file readers have no package card | Check if built in; else package them | MINE (after the walk) |
 | 22 | Screens | New-site and add-source screens show codes, hashes, protocol jargon | Screen by screen with the owner, then UX lane | MINE (walk), then UX |
-| 23 | Screens | Every page asks whether first-run set-up is running (410 each time) | Ask once | OPEN (UX) |
+| 23 | Screens | Every page asks whether first-run set-up is running (410 each time) | Ask once | BUILT (main-work/hole-23) |
 | 24 | Screens | Paged document view says "PLC export reader" for drawings; filing button shows raw JSON | Wording per document kind | MINE (with 16) |
 | 25 | Tests | A rule test waits on wall-clock sleeps | Wait on the sealed acknowledgement | ASSIGNED (seed) |
 | 26 | Verification | Six crates placed by name only (broker, core, base, presentation, promotion, integration) | Read and place them | MINE |

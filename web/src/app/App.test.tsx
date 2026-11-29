@@ -36,6 +36,17 @@ beforeEach(() => {
 });
 
 describe('App', () => {
+  it('asks whether first-run set-up is running once per session, not on every page load', async () => {
+    const fake = fakeEngine({ '/v1/first-run': refuse(410, 'finished') });
+    const asked = () => fake.calls.filter((call) => call.path === '/v1/first-run').length;
+    for (let load = 0; load < 3; load += 1) {
+      const view = render(<App fetcher={fake.fetcher} now={() => NOW} />);
+      expect(await screen.findByRole('heading', { name: en.password.title })).toBeTruthy();
+      view.unmount();
+    }
+    expect(asked()).toBe(1);
+  });
+
   it('shows no "Site not named" crumb while the site has no name yet (set-up names it when signed)', async () => {
     const unnamed = { ...sources, overview: { ...sources.overview, site: null } };
     await logIn({ 'look:sources': ok(unnamed) });
