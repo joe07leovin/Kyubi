@@ -412,8 +412,9 @@ fn recovery_signs(public: &str, digest: &[u8; 32], signature: &str) -> bool {
 
 /// Admit `signed` after `head` (none before the first): exactly the next version, signed by the
 /// quorum of the admins in force (its own admins for the first version, trusted on first use),
-/// or by the recovery key at most once per the policy's interval. `last_recovery_ms` is when the
-/// last recovery was sealed; `now_ms` the gateway's clock.
+/// or by the recovery key at most once per the policy's interval. `last_recovery_ms` is what the
+/// interval counts from (the last recovery, or the first policy for the first recovery); `now_ms`
+/// the gateway's clock.
 ///
 /// # Errors
 /// The reason in words; nothing is admitted.
@@ -479,6 +480,29 @@ pub fn admit(
         if admins.len() != 1 || admins[0].keys.len() != 1 || policy.quorum != 1 {
             return Err(PolicyError::Recovery(
                 "a recovery enrols exactly one admin key and sets the quorum to 1".into(),
+            ));
+        }
+        // A recovery replaces the admins and nothing else: the same people, classes, limits,
+        // keys and requesters as the head, and the new admin asks for and approves nothing.
+        let others = |p: &ApprovalPolicy| -> Vec<Person> {
+            p.people.iter().filter(|x| !x.admin).cloned().collect()
+        };
+        let rest_same = ApprovalPolicy {
+            version: head.policy.version,
+            previous: head.policy.previous.clone(),
+            people: head.policy.people.clone(),
+            quorum: head.policy.quorum,
+            kill_clear_approvals: head.policy.kill_clear_approvals,
+            ..policy.clone()
+        } == head.policy;
+        if !rest_same
+            || others(policy) != others(&head.policy)
+            || admins[0].requests
+            || !admins[0].approves.is_empty()
+        {
+            return Err(PolicyError::Recovery(
+                "a recovery may change only the admin; people, classes and limits stay as sealed"
+                    .into(),
             ));
         }
         // The new key proves it is there by signing too.

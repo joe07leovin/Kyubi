@@ -3,10 +3,10 @@
 //! kill switch derived from sealed records, and the digest each signature is checked over.
 use crate::config::{Config, Point, PointRules as _, Roles};
 use anyhow::{Result, anyhow};
-use kyubi_command_contract::command::CommandRequest;
+use kyubi_command_contract::command::{CommandRequest, identity_valid};
 use kyubi_core::{ActorId, Record};
-use kyubi_security::approval::digest::RequestFacts;
-use kyubi_security::approval::policy::admit;
+use kyubi_security::approval::digest::{Purpose, RequestFacts};
+use kyubi_security::approval::policy::{ApprovalPolicy, admit};
 use kyubi_security::approval::trust::{TrustEvent, TrustRecord, TrustState};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -21,21 +21,112 @@ pub(crate) fn lock(trust: &Trust) -> MutexGuard<'_, TrustState> {
     }
 }
 
-/// The trust records, replayed with the commands and checked again as they are read.
-pub(crate) struct Side(pub Trust);
+/// The digest a person signs for a sealed request under an approval policy, and the point's
+/// alias; `None` when the request's target is no point of this gateway.
+pub(crate) type SubjectOf =
+    Arc<dyn Fn(&CommandRequest, &[u8; 32]) -> Option<(String, [u8; 32])> + Send + Sync>;
+
+/// [`SubjectOf`] from the gateway's configuration.
+pub(crate) fn subject_of(config: Arc<Config>) -> SubjectOf {
+    Arc::new(move |request, approval| {
+        let point = config.points.iter().find(|p| {
+            p.target(config.adapter_of(p))
+                .is_ok_and(|t| &t == request.target())
+        })?;
+        Some((
+            point.alias.clone(),
+            subject(&config, point, request, approval),
+        ))
+    })
+}
+
+/// The trust records, replayed with the commands and checked again as they are read. A record
+/// is checked against the state right before it is sealed (under the coordinator), so what is
+/// sealed holds; one that still fails as it is read back is quarantined with its reason and
+/// the gateway goes on (see [`TrustState::quarantine`]).
+pub(crate) struct Side {
+    pub(crate) trust: Trust,
+    pub(crate) subject: SubjectOf,
+}
+
+impl Side {
+    /// An approval or a refusal belongs to the request sealed under its id: the digest it
+    /// signs is computed again from that request and the policy in force, and the point is the
+    /// request's, so a signature cannot be moved onto another command or point.
+    fn bound(
+        &self,
+        state: &TrustState,
+        event: &TrustEvent,
+        sealed: &dyn kyubi_command::SealedRequests,
+    ) -> std::result::Result<(), String> {
+        let TrustEvent::Signed {
+            command,
+            target,
+            purpose,
+            subject,
+            ..
+        } = event
+        else {
+            return Ok(());
+        };
+        if purpose == Purpose::Request.name() {
+            // Sealed before its request: the gateway computed it from that request just now.
+            return Ok(());
+        }
+        let request = sealed
+            .request(command)
+            .ok_or_else(|| format!("{command} is not a sealed request"))?;
+        let approval = state
+            .policy_digest()
+            .ok_or("no approval policy is sealed")?;
+        let (alias, expected) = (self.subject)(request, &approval)
+            .ok_or_else(|| format!("{command} names no point of this gateway"))?;
+        if alias != *target || kyubi_fs::hex::encode(&expected) != *subject {
+            return Err(format!(
+                "the signature is not over {command} as sealed under the policy in force"
+            ));
+        }
+        Ok(())
+    }
+}
+
 impl kyubi_command::SideRecords for Side {
-    fn take(&mut self, envelope: &kyubi_core::Envelope) -> Option<Result<(), &'static str>> {
-        let opened = envelope.open::<TrustRecord>()?;
+    fn admits(
+        &self,
+        record: &Record,
+        sealed: &dyn kyubi_command::SealedRequests,
+    ) -> Option<std::result::Result<(), String>> {
+        let opened = record.open::<TrustRecord>()?;
         Some(match opened {
-            Ok(record) => lock(&self.0).apply(&record.0).map_err(|reason| {
-                eprintln!(
-                    "approval trust record {} does not hold: {reason}",
-                    envelope.id()
-                );
-                "an approval trust record does not hold"
-            }),
-            Err(_) => Err("an approval trust record is unreadable"),
+            Ok(record) => {
+                let state = lock(&self.trust);
+                self.bound(&state, &record.0, sealed)
+                    .and_then(|()| state.admits(&record.0))
+            }
+            Err(_) => Err("an approval trust record does not encode".into()),
         })
+    }
+
+    fn take(
+        &mut self,
+        envelope: &kyubi_core::Envelope,
+        sealed: &dyn kyubi_command::SealedRequests,
+    ) -> Option<std::result::Result<(), &'static str>> {
+        let opened = envelope.open::<TrustRecord>()?;
+        let position = envelope.id().get();
+        let mut state = lock(&self.trust);
+        let failed = match &opened {
+            Ok(record) => self
+                .bound(&state, &record.0, sealed)
+                .and_then(|()| state.apply(&record.0, position))
+                .err(),
+            Err(_) => Some("unreadable".to_owned()),
+        };
+        if let Some(reason) = failed {
+            eprintln!("approval trust record {position} does not hold and is set aside: {reason}");
+            state.quarantine(position, opened.as_ref().ok().map(|r| &r.0), &reason);
+        }
+        Some(Ok(()))
     }
 }
 
@@ -120,12 +211,15 @@ pub(crate) fn next_policy(
         Ok(_) => {}
         Err(error) => return Some(Err(error.into())),
     }
+    if let Err(error) = names_valid(&signed.policy) {
+        return Some(Err(error));
+    }
     Some(
         admit(
             state.head(),
             &signed,
             state.counters(),
-            state.last_recovery_ms(),
+            state.recovery_floor(),
             now_ms,
         )
         .map(|admitted| TrustEvent::Policy {
@@ -135,6 +229,22 @@ pub(crate) fn next_policy(
         })
         .map_err(anyhow::Error::from),
     )
+}
+
+/// Every name in the policy must be one a command review takes, or that person could never act.
+fn names_valid(policy: &ApprovalPolicy) -> Result<()> {
+    match policy
+        .people
+        .iter()
+        .map(|p| &p.name)
+        .chain(&policy.unsigned_requesters)
+        .find(|n| ActorId::new(n.as_str()).map_or(true, |a| !identity_valid(&a)))
+    {
+        Some(bad) => Err(anyhow!(
+            "the approval policy names {bad:?}, which is not an actor name (1 to 128 bytes, no control characters)"
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Every point must be in a class of the policy: a point nobody may approve is a fault.
@@ -155,13 +265,63 @@ pub(crate) fn covered(state: &TrustState, config: &Config) -> Result<()> {
 
 /// What a person or screen sees of the kill switch, printed whenever it changes.
 pub(crate) fn kill_line(state: &TrustState) -> String {
+    let (quarantined, last) = state.quarantined();
     serde_json::json!({
         "kill": if state.kill_engaged() { "engaged" } else { "clear" },
         "record": state.engaged().map(|d| kyubi_fs::hex::encode(&d)),
         "clearers": state.clearers(),
         "recoveryOpen": state.recovery_open(),
+        "recoveredKey": state.recovered_fingerprint(),
+        "writesBlocked": state.writes_blocked(),
+        "quarantined": quarantined,
+        "lastQuarantine": last,
+        "broken": state.broken(),
     })
     .to_string()
+}
+
+/// The file in the gateway's policy archive (`<write_dir>.policies`, beside the write log, not
+/// in it) pinning the admin keys the first approval policy was trusted with.
+const ROOT_PIN: &str = "approval-root";
+
+/// Trust on first use happens once per gateway, not once per write log: the first policy's
+/// admin fingerprints are pinned outside the log, a fresh log's first version is refused while
+/// a pin exists, and a log whose first policy was trusted with other keys is refused. Writes
+/// the pin when the log has a first policy and no pin exists yet.
+///
+/// # Errors
+/// The refusal in words, or the pin cannot be read or written.
+pub(crate) fn pinned_root(
+    directory: &std::path::Path,
+    state: &TrustState,
+    limit: std::num::NonZeroUsize,
+) -> Result<()> {
+    let path = directory.join(ROOT_PIN);
+    let pinned: Option<Vec<String>> = match kyubi_fs::read_bounded(&path, limit) {
+        Ok(bytes) => Some(
+            serde_json::from_slice(&bytes)
+                .map_err(|_| anyhow!("the approval root pin {} is unreadable", path.display()))?,
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(anyhow!("approval root pin {}: {e}", path.display())),
+    };
+    match (pinned, state.head()) {
+        (Some(_), None) => Err(anyhow!(
+            "this gateway's approval root is pinned in {} but its write log holds no policy: a fresh first policy is not trusted again; restore the write log, or remove the pin deliberately",
+            path.display()
+        )),
+        (Some(pin), Some(_)) if pin != state.root_fingerprints() => Err(anyhow!(
+            "the write log's first approval policy was trusted with other admin keys than the ones pinned in {}",
+            path.display()
+        )),
+        (Some(_), Some(_)) | (None, None) => Ok(()),
+        (None, Some(_)) => {
+            std::fs::create_dir_all(directory)?;
+            kyubi_fs::save(&path, &serde_json::to_vec(state.root_fingerprints())?)?;
+            kyubi_fs::sync_dir(directory)?;
+            Ok(())
+        }
+    }
 }
 
 /// The engage event for `by` through `source`, when the switch is not engaged by a record now.
@@ -176,4 +336,332 @@ pub(crate) fn engage(
         source: source.to_owned(),
         at_ms: now_ms,
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(crate) mod tests {
+    //! Hole 63 review: what is checked is what is sealed, a record that fails replay is set
+    //! aside, and a signature belongs to the command it was made for.
+    use super::*;
+    use kyubi_adapter_contract::adapter_write::Assertion;
+    use kyubi_command::{CommandCoordinator, CoordinatorError, LedgerLimits};
+    use kyubi_command_contract::testing as f;
+    use kyubi_core::LogStore as _;
+    use kyubi_core::testing::InMemoryLogStore;
+    use kyubi_security::approval::digest::clear_kill;
+    use kyubi_security::approval::policy::{Person, Recovery, SignedPolicy, TargetClass};
+    use kyubi_security::approval::testing::{SoftKey, limits, sign_policy, site};
+    use kyubi_security::approval::trust::engaged_digest;
+
+    pub(crate) type Store = InMemoryLogStore;
+
+    /// The digest for a fixture request: every request is on point `speed`.
+    pub(crate) fn fixture_subject() -> SubjectOf {
+        Arc::new(|request: &CommandRequest, approval: &[u8; 32]| {
+            Some((
+                "speed".to_owned(),
+                RequestFacts {
+                    id: request.id().as_str(),
+                    target: "speed",
+                    encoding: "i16be",
+                    value: request.value(),
+                    parameters: request.parameters(),
+                    unit: "",
+                    by: request.context().by.as_str(),
+                    issued_at_ms: request.context().issued_at.get(),
+                    expires_at_ms: request.context().expires_at.get(),
+                    gateway_policy: request.context().policy.as_bytes(),
+                    approval_policy: approval,
+                }
+                .digest(),
+            ))
+        })
+    }
+
+    /// Admin `root`; `operator-b` approves class `pumps` (point `speed`) with `key`.
+    pub(crate) fn first(root: &SoftKey, key: &SoftKey) -> ApprovalPolicy {
+        let person = |name: &str, key: &SoftKey, admin: bool, approves: Vec<String>| Person {
+            name: name.into(),
+            keys: vec![key.key()],
+            admin,
+            requests: false,
+            approves,
+        };
+        ApprovalPolicy {
+            version: 1,
+            previous: kyubi_fs::hex::encode(&[0; 32]),
+            site: site(),
+            people: vec![
+                person("root", root, true, vec![]),
+                person("operator-b", key, false, vec!["pumps".into()]),
+                person("cy", &SoftKey::es256("cy"), false, vec!["pumps".into()]),
+            ],
+            quorum: 1,
+            classes: vec![TargetClass {
+                name: "pumps".into(),
+                targets: vec!["speed".into()],
+                approvers: 1,
+                weaker_tier: false,
+            }],
+            unsigned_requesters: vec!["consumer-a".into()],
+            kill_clear_approvals: 1,
+            recovery: Recovery {
+                public: kyubi_fs::hex::encode(&[4; 32]),
+                salt: kyubi_fs::hex::encode(b"walk"),
+                rounds: 1,
+                min_interval_ms: 60_000,
+            },
+            front_door: None,
+            limits: limits(),
+        }
+    }
+
+    pub(crate) fn policy_event(state: &TrustState, signed: SignedPolicy) -> TrustEvent {
+        let admitted = admit(
+            state.head(),
+            &signed,
+            state.counters(),
+            state.recovery_floor(),
+            1,
+        )
+        .unwrap();
+        TrustEvent::Policy {
+            signed,
+            admission: admitted.admission,
+            at_ms: 1,
+        }
+    }
+
+    pub(crate) async fn open(store: Store) -> (CommandCoordinator<Store>, Trust) {
+        let trust: Trust = Arc::new(std::sync::Mutex::new(TrustState::default()));
+        let coordinator = CommandCoordinator::open_with(
+            store,
+            LedgerLimits::new(16).unwrap(),
+            Some(Box::new(Side {
+                trust: trust.clone(),
+                subject: fixture_subject(),
+            })),
+        )
+        .await
+        .unwrap();
+        (coordinator, trust)
+    }
+
+    /// A log with the first policy sealed by `root`, and the next version (not signed yet).
+    pub(crate) async fn sealed(
+        root: &SoftKey,
+        key: &SoftKey,
+    ) -> (CommandCoordinator<Store>, Trust, ApprovalPolicy) {
+        let (mut coordinator, trust) = open(Store::new(f::log())).await;
+        let v1 = first(root, key);
+        let event = policy_event(&lock(&trust), sign_policy(v1.clone(), &[root]));
+        coordinator.seal(record(event).unwrap()).await.unwrap();
+        let digest = lock(&trust).policy_digest().unwrap();
+        let mut v2 = v1;
+        v2.version = 2;
+        v2.previous = kyubi_fs::hex::encode(&digest);
+        (coordinator, trust, v2)
+    }
+
+    pub(crate) async fn seal_next(
+        coordinator: &mut CommandCoordinator<Store>,
+        trust: &Trust,
+        next: ApprovalPolicy,
+        root: &SoftKey,
+    ) {
+        let event = policy_event(&lock(trust), sign_policy(next, &[root]));
+        coordinator.seal(record(event).unwrap()).await.unwrap();
+    }
+
+    fn approval(trust: &Trust, key: &SoftKey, request: &CommandRequest) -> TrustEvent {
+        let state = lock(trust);
+        let (alias, subject) = fixture_subject()(request, &state.policy_digest().unwrap()).unwrap();
+        state
+            .signed(
+                request.id().as_str(),
+                &alias,
+                Purpose::Approve,
+                &subject,
+                Assertion::Key(key.sign(&site(), Purpose::Approve, &subject)),
+                5,
+            )
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_policy_saved_between_check_and_seal_refuses_the_approval_and_the_restart_replays() {
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let (mut coordinator, trust, mut v2) = sealed(&root, &key).await;
+        let request = f::request("w-1");
+        coordinator.submit(request.clone()).await.unwrap();
+        // Checked under v1 (as the intake checks it, before the seal)...
+        let checked = approval(&trust, &key, &request);
+        // ...then a policy save takes the approver's role away before the seal.
+        v2.people[1].approves.clear();
+        seal_next(&mut coordinator, &trust, v2, &root).await;
+        let refused = coordinator.seal(record(checked).unwrap()).await;
+        assert!(
+            matches!(refused, Err(CoordinatorError::Refused(_))),
+            "{refused:?}"
+        );
+        // Nothing appended, the coordinator goes on, and a restart replays every record.
+        assert!(lock(&trust).signers("w-1").is_empty());
+        coordinator.submit(f::request("w-2")).await.unwrap();
+        let (_, trust) = open(coordinator.into_store()).await;
+        assert_eq!(lock(&trust).quarantined().0, 0);
+        assert_eq!(lock(&trust).policy().unwrap().version, 2);
+    }
+
+    #[tokio::test]
+    async fn a_policy_saved_between_check_and_seal_refuses_the_clear_and_the_restart_replays() {
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let (mut coordinator, trust, v2) = sealed(&root, &key).await;
+        let engage = TrustEvent::KillEngaged {
+            by: "kyubi".into(),
+            source: "first start".into(),
+            at_ms: 2,
+        };
+        coordinator.seal(record(engage).unwrap()).await.unwrap();
+        let (engaged, policy) = {
+            let state = lock(&trust);
+            (state.engaged().unwrap(), state.policy_digest().unwrap())
+        };
+        let clear = TrustEvent::KillClearSigned {
+            engaged: kyubi_fs::hex::encode(&engaged),
+            signature: root.sign(&site(), Purpose::ClearKill, &clear_kill(&engaged, &policy)),
+            person: "root".into(),
+            at_ms: 3,
+        };
+        lock(&trust).admits(&clear).unwrap();
+        seal_next(&mut coordinator, &trust, v2, &root).await;
+        let refused = coordinator.seal(record(clear).unwrap()).await;
+        assert!(
+            matches!(refused, Err(CoordinatorError::Refused(_))),
+            "{refused:?}"
+        );
+        let (_, trust) = open(coordinator.into_store()).await;
+        assert_eq!(lock(&trust).quarantined().0, 0);
+        assert!(lock(&trust).kill_engaged());
+    }
+
+    #[tokio::test]
+    async fn a_record_that_fails_replay_is_set_aside_and_the_gateway_still_opens() {
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let (mut coordinator, trust, mut v2) = sealed(&root, &key).await;
+        let request = f::request("w-1");
+        coordinator.submit(request.clone()).await.unwrap();
+        let checked = approval(&trust, &key, &request);
+        v2.people[1].approves.clear();
+        seal_next(&mut coordinator, &trust, v2, &root).await;
+        // The record sealed anyway (as the unchecked seal did): the log holds a bad record.
+        let mut store = coordinator.into_store();
+        store.append(vec![record(checked).unwrap()]).await.unwrap();
+        let (mut coordinator, trust) = open(store).await;
+        {
+            let state = lock(&trust);
+            assert_eq!(state.quarantined().0, 1, "set aside with its reason");
+            assert!(state.signers("w-1").is_empty(), "it does not count");
+            assert!(state.broken().is_none(), "only its command is affected");
+        }
+        // The gateway goes on: the next record seals.
+        coordinator.submit(f::request("w-2")).await.unwrap();
+        // A policy record that fails replay leaves writes blocked, the gateway still opens.
+        let mut store = coordinator.into_store();
+        let mut stale = first(&root, &key);
+        stale.version = 3;
+        stale.previous = kyubi_fs::hex::encode(&[9; 32]);
+        store
+            .append(vec![
+                record(TrustEvent::Policy {
+                    signed: sign_policy(stale, &[&root]),
+                    admission: kyubi_security::approval::policy::Admission::Quorum,
+                    at_ms: 4,
+                })
+                .unwrap(),
+            ])
+            .await
+            .unwrap();
+        let (_, trust) = open(store).await;
+        assert!(lock(&trust).broken().is_some());
+        assert!(lock(&trust).writes_blocked());
+    }
+
+    #[tokio::test]
+    async fn an_approval_cannot_be_moved_onto_another_command() {
+        // A key that keeps no counter: the same signature verifies wherever it is put.
+        let (root, key) = (
+            SoftKey::es256("root"),
+            SoftKey::es256("operator-b").without_counter(),
+        );
+        let (mut coordinator, trust, _) = sealed(&root, &key).await;
+        let (one, two) = (f::request("w-1"), f::request("w-2"));
+        coordinator.submit(one.clone()).await.unwrap();
+        coordinator.submit(two.clone()).await.unwrap();
+        let mut moved = approval(&trust, &key, &one);
+        if let TrustEvent::Signed { command, .. } = &mut moved {
+            *command = "w-2".into();
+        }
+        // Without the binding the trust alone would take it: the signature is good.
+        lock(&trust).admits(&moved).unwrap();
+        let refused = coordinator.seal(record(moved.clone()).unwrap()).await;
+        assert!(
+            matches!(&refused, Err(CoordinatorError::Refused(r)) if r.contains("as sealed")),
+            "{refused:?}"
+        );
+        // And as it is read back from a log that holds it.
+        let mut store = coordinator.into_store();
+        store.append(vec![record(moved).unwrap()]).await.unwrap();
+        let (_, trust) = open(store).await;
+        assert!(lock(&trust).signers("w-2").is_empty());
+        assert_eq!(lock(&trust).quarantined().0, 1);
+    }
+
+    #[test]
+    fn the_root_is_pinned_outside_the_write_log() {
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let directory = tempfile::tempdir().unwrap();
+        let limit = std::num::NonZeroUsize::new(4096).unwrap();
+        let fresh = TrustState::default();
+        pinned_root(directory.path(), &fresh, limit).unwrap();
+        let seal = |root: &SoftKey| {
+            let mut state = TrustState::default();
+            let event = policy_event(&state, sign_policy(first(root, &key), &[root]));
+            state.apply(&event, 1).unwrap();
+            state
+        };
+        let state = seal(&root);
+        pinned_root(directory.path(), &state, limit).unwrap();
+        pinned_root(directory.path(), &state, limit).unwrap();
+        // The write log reset: a fresh first policy is not trusted on first use again.
+        let refused = pinned_root(directory.path(), &fresh, limit).unwrap_err();
+        assert!(refused.to_string().contains("pinned"), "{refused}");
+        // A whole new log trusted with another root key: refused.
+        let other = seal(&SoftKey::es256("intruder"));
+        assert!(pinned_root(directory.path(), &other, limit).is_err());
+    }
+
+    #[test]
+    fn a_policy_name_a_review_would_not_take_is_refused_at_load() {
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let mut policy = first(&root, &key);
+        names_valid(&policy).unwrap();
+        policy.people[1].name = "b".repeat(129);
+        assert!(names_valid(&policy).is_err());
+        let mut policy = first(&root, &key);
+        policy.unsigned_requesters = vec!["r".repeat(129)];
+        assert!(names_valid(&policy).is_err());
+    }
+
+    #[test]
+    fn engaged_digest_is_what_the_kill_line_names() {
+        let mut state = TrustState::default();
+        let engage = TrustEvent::KillEngaged {
+            by: "kyubi".into(),
+            source: "file".into(),
+            at_ms: 2,
+        };
+        state.apply(&engage, 7).unwrap();
+        assert_eq!(state.engaged(), Some(engaged_digest(&engage, 7)));
+    }
 }

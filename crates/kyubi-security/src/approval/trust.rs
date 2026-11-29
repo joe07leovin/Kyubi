@@ -126,11 +126,23 @@ pub struct TrustState {
     head: Option<Head>,
     counters: BTreeMap<String, u32>,
     last_recovery_ms: Option<i64>,
+    first_use_ms: Option<i64>,
+    /// The latest gateway time any sealed record carries: the log's own clock, which a
+    /// gateway clock set back cannot rewind.
+    log_clock: i64,
+    root_fingerprints: Vec<String>,
     recovery_open: bool,
+    /// The fingerprint of the key the open recovery enrolled.
+    recovered: Option<String>,
     any_kill: bool,
     engaged: Option<[u8; 32]>,
     clearers: BTreeSet<String>,
     signed: BTreeMap<String, Vec<Signer>>,
+    quarantined: usize,
+    last_quarantine: Option<String>,
+    /// A policy record (or an unreadable one) failed replay: nothing it decided can be known,
+    /// so writes stay blocked; the reason.
+    broken: Option<String>,
 }
 
 struct Verified {
@@ -145,13 +157,15 @@ enum Effect {
         head: Box<Head>,
         counters: Vec<(String, u32)>,
         recovery: bool,
+        first_use: Option<Vec<String>>,
+        recovered: Option<String>,
     },
     Signed {
         command: String,
         signer: Signer,
         counter: Option<(String, u32)>,
     },
-    Engaged([u8; 32]),
+    Engaged,
     Cleared {
         person: String,
         counter: (String, u32),
@@ -161,12 +175,24 @@ enum Effect {
     },
 }
 
-/// The digest of an engage record: what a clear signs.
-pub fn engaged_digest(event: &TrustEvent) -> [u8; 32] {
+/// The digest of an engage record at its log position: what a clear signs. Two engages with the
+/// same words at the same millisecond are still two records.
+pub fn engaged_digest(event: &TrustEvent, position: u64) -> [u8; 32] {
     let mut hasher = Sha256::new();
-    hasher.update(b"kyubi-kill-engaged-v1\0");
+    hasher.update(b"kyubi-kill-engaged-v2\0");
+    hasher.update(position.to_be_bytes());
     hasher.update(serde_json::to_vec(event).unwrap_or_default());
     hasher.finalize().into()
+}
+
+fn at_ms(event: &TrustEvent) -> i64 {
+    match event {
+        TrustEvent::Policy { at_ms, .. }
+        | TrustEvent::Signed { at_ms, .. }
+        | TrustEvent::KillEngaged { at_ms, .. }
+        | TrustEvent::KillClearSigned { at_ms, .. }
+        | TrustEvent::RecoveryAcknowledged { at_ms, .. } => *at_ms,
+    }
 }
 
 fn hex32(text: &str) -> Result<[u8; 32], String> {
@@ -196,9 +222,53 @@ impl TrustState {
     pub fn last_recovery_ms(&self) -> Option<i64> {
         self.last_recovery_ms
     }
+    /// What the next recovery's interval counts from: the last recovery, else the first policy
+    /// (so the first recovery waits too).
+    pub fn recovery_floor(&self) -> Option<i64> {
+        self.last_recovery_ms.max(self.first_use_ms)
+    }
+    /// The latest gateway time a sealed record carries.
+    pub fn log_clock(&self) -> i64 {
+        self.log_clock
+    }
+    /// The admin key fingerprints the first policy was trusted with.
+    pub fn root_fingerprints(&self) -> &[String] {
+        &self.root_fingerprints
+    }
     /// Whether a recovery waits to be acknowledged (shown on every screen until then).
     pub fn recovery_open(&self) -> bool {
         self.recovery_open
+    }
+    /// The fingerprint of the key the open recovery enrolled: what an acknowledgement confirms.
+    pub fn recovered_fingerprint(&self) -> Option<&str> {
+        self.recovered.as_deref()
+    }
+    /// Whether no write may go: the kill switch, an open recovery, or a policy record that
+    /// failed replay.
+    pub fn writes_blocked(&self) -> bool {
+        self.kill_engaged() || self.recovery_open || self.broken.is_some()
+    }
+    /// Records that failed replay and were set aside, and the last reason.
+    pub fn quarantined(&self) -> (usize, Option<&str>) {
+        (self.quarantined, self.last_quarantine.as_deref())
+    }
+    /// Why the trust is broken (a policy record failed replay), when it is.
+    pub fn broken(&self) -> Option<&str> {
+        self.broken.as_deref()
+    }
+    /// Set aside a sealed record that does not hold (`None`: unreadable), with its reason. A
+    /// signature, clear or acknowledgement simply does not count; a policy record, or one that
+    /// cannot be read, leaves nothing known about the policy, so writes stay blocked.
+    pub fn quarantine(&mut self, position: u64, event: Option<&TrustEvent>, reason: &str) {
+        let reason = format!("record {position}: {reason}");
+        if matches!(event, None | Some(TrustEvent::Policy { .. })) {
+            self.broken = Some(reason.clone());
+        }
+        if let Some(event) = event {
+            self.log_clock = self.log_clock.max(at_ms(event));
+        }
+        self.quarantined += 1;
+        self.last_quarantine = Some(reason);
     }
     /// Whether the kill switch is engaged: before any record, it is.
     pub fn kill_engaged(&self) -> bool {
@@ -257,6 +327,11 @@ impl TrustState {
                     .ok_or("the policy names no front door key")?;
                 let public =
                     kyubi_fs::hex::decode(&key.public).ok_or("unreadable front door key")?;
+                if countersigned.signature.len() > policy.limits.signature_bytes.saturating_mul(2)
+                    || countersigned.person.len() > policy.limits.text_bytes
+                {
+                    return Err("the countersignature is longer than the policy allows".into());
+                }
                 let signature = kyubi_fs::hex::decode(&countersigned.signature)
                     .ok_or("unreadable countersignature")?;
                 ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, public)
@@ -292,12 +367,23 @@ impl TrustState {
                 }
             }
         }
-        if self
-            .signers(command)
+        // Once per person, purpose and policy: a signature under an earlier policy no longer
+        // counts, so its signer may sign again under this one.
+        let earlier = self.signers(command);
+        if earlier
             .iter()
-            .any(|s| s.person == signer.name && s.purpose == purpose)
+            .any(|s| s.person == signer.name && s.purpose == purpose && s.policy == head.digest)
         {
             return Err(format!("{} already signed this", signer.name));
+        }
+        // The front door is one signer: its countersignature counts once per command, never as
+        // two people.
+        if is_weaker
+            && earlier
+                .iter()
+                .any(|s| s.weaker && s.purpose == purpose && s.policy == head.digest)
+        {
+            return Err("the front door's countersignature already counts for this command".into());
         }
         Ok(Verified {
             signer: Signer {
@@ -351,18 +437,43 @@ impl TrustState {
                 admission,
                 at_ms,
             } => {
+                if let Some(broken) = &self.broken {
+                    return Err(format!("the approval trust is broken: {broken}"));
+                }
+                if signed.recovery.is_some() && *at_ms < self.log_clock {
+                    return Err(
+                        "the gateway clock is behind the log; a recovery waits until it is not"
+                            .into(),
+                    );
+                }
                 let admitted = admit(
                     self.head.as_ref(),
                     signed,
                     &self.counters,
-                    self.last_recovery_ms,
+                    self.recovery_floor(),
                     *at_ms,
                 )
                 .map_err(|e| e.to_string())?;
                 if admitted.admission != *admission {
                     return Err("the sealed admission does not match the policy".into());
                 }
+                let recovered = match admission {
+                    Admission::Recovery { .. } => signed
+                        .policy
+                        .people
+                        .iter()
+                        .filter(|p| p.admin)
+                        .flat_map(|p| &p.keys)
+                        .next()
+                        .and_then(|k| k.public.fingerprint().ok()),
+                    _ => None,
+                };
                 Ok(Effect::Policy {
+                    first_use: match admission {
+                        Admission::FirstUse { fingerprints } => Some(fingerprints.clone()),
+                        _ => None,
+                    },
+                    recovered,
                     recovery: matches!(admission, Admission::Recovery { .. }),
                     head: Box::new(Head {
                         policy: signed.policy.clone(),
@@ -398,13 +509,16 @@ impl TrustState {
                     counter: verified.moved,
                 })
             }
-            TrustEvent::KillEngaged { .. } => Ok(Effect::Engaged(engaged_digest(event))),
+            TrustEvent::KillEngaged { .. } => Ok(Effect::Engaged),
             TrustEvent::KillClearSigned {
                 engaged,
                 signature,
                 person,
                 ..
             } => {
+                if let Some(broken) = &self.broken {
+                    return Err(format!("the approval trust is broken: {broken}"));
+                }
                 let head = self.head.as_ref().ok_or("no approval policy is sealed")?;
                 let engaged = hex32(engaged)?;
                 if self.engaged != Some(engaged) {
@@ -440,12 +554,18 @@ impl TrustState {
                 if !self.recovery_open {
                     return Err("no recovery waits to be acknowledged".into());
                 }
+                // The admin confirms the key the recovery enrolled, by its fingerprint as the
+                // enrolment screen shows it: the digest names both.
+                let fingerprint = self
+                    .recovered
+                    .as_deref()
+                    .ok_or("the recovered key has no fingerprint")?;
                 let (who, checked) = head
                     .policy
                     .check(
                         signature,
                         Purpose::AcknowledgeRecovery,
-                        &head.digest,
+                        &digest::acknowledge_recovery(&head.digest, fingerprint),
                         &self.counters,
                     )
                     .map_err(|e| e.to_string())?;
@@ -467,24 +587,35 @@ impl TrustState {
         self.check(event).map(|_| ())
     }
 
-    /// Apply a sealed (or replayed) event, checked again.
+    /// Apply a sealed (or replayed) event at its log `position`, checked again.
     ///
     /// # Errors
-    /// The event does not hold against the state: the log is not to be believed.
-    pub fn apply(&mut self, event: &TrustEvent) -> Result<(), String> {
-        match self.check(event)? {
+    /// The event does not hold against the state; nothing changed (the caller quarantines it,
+    /// see [`Self::quarantine`]).
+    pub fn apply(&mut self, event: &TrustEvent, position: u64) -> Result<(), String> {
+        let effect = self.check(event)?;
+        let at = at_ms(event);
+        self.log_clock = self.log_clock.max(at);
+        match effect {
             Effect::Policy {
                 head,
                 counters,
                 recovery,
+                first_use,
+                recovered,
             } => {
                 self.counters.extend(counters);
                 if recovery {
-                    if let TrustEvent::Policy { at_ms, .. } = event {
-                        self.last_recovery_ms = Some(*at_ms);
-                    }
+                    self.last_recovery_ms = Some(at);
                     self.recovery_open = true;
+                    self.recovered = recovered;
                 }
+                if let Some(fingerprints) = first_use {
+                    self.first_use_ms = Some(at);
+                    self.root_fingerprints = fingerprints;
+                }
+                // Clear signatures were made under the old policy: they start again.
+                self.clearers.clear();
                 self.head = Some(*head);
             }
             Effect::Signed {
@@ -495,9 +626,9 @@ impl TrustState {
                 self.counters.extend(counter);
                 self.signed.entry(command).or_default().push(signer);
             }
-            Effect::Engaged(digest) => {
+            Effect::Engaged => {
                 self.any_kill = true;
-                self.engaged = Some(digest);
+                self.engaged = Some(engaged_digest(event, position));
                 self.clearers.clear();
             }
             Effect::Cleared { person, counter } => {
@@ -514,6 +645,7 @@ impl TrustState {
             Effect::Acknowledged { counter } => {
                 self.counters.extend([counter]);
                 self.recovery_open = false;
+                self.recovered = None;
             }
         }
         Ok(())

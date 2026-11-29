@@ -114,6 +114,16 @@ impl RequestFacts<'_> {
     }
 }
 
+/// The digest of a recovery's acknowledgement: the recovered policy and the fingerprint of the
+/// key the recovery enrolled, as the enrolment screen shows it, so the person confirms that key.
+pub fn acknowledge_recovery(approval_policy: &[u8; 32], fingerprint: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"kyubi-acknowledge-recovery-v1\0");
+    hasher.update(approval_policy);
+    hasher.update(fingerprint.as_bytes());
+    hasher.finalize().into()
+}
+
 /// The digest of a kill-switch clear: the engaged record it clears under the policy in force.
 pub fn clear_kill(engaged: &[u8; 32], approval_policy: &[u8; 32]) -> [u8; 32] {
     let mut hasher = Sha256::new();

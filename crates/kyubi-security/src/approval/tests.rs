@@ -2,7 +2,7 @@
 //! Hole 63: every check of a signature, a registration, the policy chain and the kill switch,
 //! with the hostile case for each.
 use super::cbor::{self, CborError, CborLimits, Value};
-use super::digest::{Purpose, RequestFacts, challenge, clear_kill};
+use super::digest::{Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill};
 use super::policy::{
     Admission, ApprovalPolicy, FrontDoorKey, Head, Person, PolicyError, Recovery,
     RecoverySignature, SignedPolicy, TargetClass, admit,
@@ -589,11 +589,14 @@ fn sealed(root: &SoftKey, bea: &SoftKey) -> (TrustState, ApprovalPolicy) {
         .admission;
     let mut state = TrustState::default();
     state
-        .apply(&TrustEvent::Policy {
-            signed,
-            admission,
-            at_ms: 0,
-        })
+        .apply(
+            &TrustEvent::Policy {
+                signed,
+                admission,
+                at_ms: 0,
+            },
+            0,
+        )
         .unwrap();
     (state, first)
 }
@@ -609,8 +612,8 @@ fn the_kill_switch_is_engaged_until_a_signed_clear_names_the_engage_in_force() {
         at_ms: at,
     };
     let first = engage(1);
-    state.apply(&first).unwrap();
-    let digest = engaged_digest(&first);
+    state.apply(&first, 1).unwrap();
+    let digest = engaged_digest(&first, 1);
     let policy = state.policy_digest().unwrap();
     let clear = |key: &SoftKey, person: &str, engaged: [u8; 32]| TrustEvent::KillClearSigned {
         engaged: kyubi_fs::hex::encode(&engaged),
@@ -622,17 +625,17 @@ fn the_kill_switch_is_engaged_until_a_signed_clear_names_the_engage_in_force() {
     assert!(state.admits(&clear(&bea, "bea", digest)).is_err());
     assert!(state.admits(&clear(&root, "root", [5; 32])).is_err());
     let signed = clear(&root, "root", digest);
-    state.apply(&signed).unwrap();
+    state.apply(&signed, 2).unwrap();
     assert!(!state.kill_engaged());
     // Engaged again: the earlier clear, replayed, clears nothing.
     let second = engage(3);
-    state.apply(&second).unwrap();
+    state.apply(&second, 3).unwrap();
     assert!(state.kill_engaged());
     assert!(state.admits(&signed).is_err());
     let replay_new_counter = clear(&root, "root", digest);
     assert!(state.admits(&replay_new_counter).is_err());
     state
-        .apply(&clear(&root, "root", engaged_digest(&second)))
+        .apply(&clear(&root, "root", engaged_digest(&second, 3)), 4)
         .unwrap();
     assert!(!state.kill_engaged());
 }
@@ -667,7 +670,7 @@ fn a_command_is_signed_by_people_whose_role_and_class_allow_it_once_each() {
             .is_err()
     );
     state
-        .apply(&signed(&bea, "bea", Purpose::Approve, true))
+        .apply(&signed(&bea, "bea", Purpose::Approve, true), 5)
         .unwrap();
     assert_eq!(state.signers("w-1").len(), 1);
     // The same person again (a replay with a new counter): refused.
@@ -708,14 +711,17 @@ fn a_command_is_signed_by_people_whose_role_and_class_allow_it_once_each() {
     });
     let signed_policy = sign_policy(allowing, &[&root]);
     state
-        .apply(&TrustEvent::Policy {
-            signed: signed_policy,
-            admission: Admission::Quorum,
-            at_ms: 6,
-        })
+        .apply(
+            &TrustEvent::Policy {
+                signed: signed_policy,
+                admission: Admission::Quorum,
+                at_ms: 6,
+            },
+            6,
+        )
         .unwrap();
     // The subject named the old policy; the countersignature is checked over it all the same.
-    state.apply(&weak).unwrap();
+    state.apply(&weak, 7).unwrap();
     assert!(state.signers("w-2")[0].weaker);
 }
 
@@ -732,11 +738,14 @@ fn a_replayed_log_is_checked_again_and_a_doctored_record_stops_it() {
     let mut state = TrustState::default();
     assert!(
         state
-            .apply(&TrustEvent::Policy {
-                signed: signed.clone(),
-                admission: Admission::Quorum,
-                at_ms: 0,
-            })
+            .apply(
+                &TrustEvent::Policy {
+                    signed: signed.clone(),
+                    admission: Admission::Quorum,
+                    at_ms: 0,
+                },
+                0
+            )
             .is_err()
     );
     // A tampered policy under the same signatures.
@@ -749,11 +758,385 @@ fn a_replayed_log_is_checked_again_and_a_doctored_record_stops_it() {
     };
     assert!(
         state
-            .apply(&TrustEvent::Policy {
-                signed: tampered,
-                admission,
-                at_ms: 0,
-            })
+            .apply(
+                &TrustEvent::Policy {
+                    signed: tampered,
+                    admission,
+                    at_ms: 0,
+                },
+                0
+            )
             .is_err()
     );
+}
+
+// ---- Review fixes (hole 63, gateway piece) ----
+
+/// A recovery to `recovered`, signed by the recovery code and the new admin key.
+fn recovery_of(recovered: ApprovalPolicy, new_admin: &SoftKey) -> SignedPolicy {
+    let digest = recovered.digest().unwrap();
+    SignedPolicy {
+        signatures: vec![new_admin.sign(&site(), Purpose::Policy, &digest)],
+        recovery: Some(RecoverySignature {
+            reason: "the admin key was lost in the flood".into(),
+            signature: countersign(&recovery_pair(), Purpose::Recover, &digest),
+        }),
+        policy: recovered,
+    }
+}
+
+fn recovered_from(of: &ApprovalPolicy, previous: [u8; 32], new_admin: &SoftKey) -> ApprovalPolicy {
+    let mut recovered = next(of, previous);
+    recovered.people[0].name = "new-root".into();
+    recovered.people[0].keys = vec![new_admin.key()];
+    recovered
+}
+
+fn recovery_event(signed: &SignedPolicy, at_ms: i64) -> TrustEvent {
+    TrustEvent::Policy {
+        signed: signed.clone(),
+        admission: Admission::Recovery {
+            reason: "the admin key was lost in the flood".into(),
+        },
+        at_ms,
+    }
+}
+
+#[test]
+fn a_recovery_changes_only_the_admin_and_blocks_writes_until_acknowledged() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (mut state, first) = sealed(&root, &bea);
+    let head = state.head().unwrap().clone();
+    let new_admin = SoftKey::ed25519("new-root");
+    // A recovery that adds an approver, lets the new admin approve, or changes a class: refused.
+    let mut adds = recovered_from(&first, head.digest, &new_admin);
+    adds.people.push(Person {
+        name: "mallory".into(),
+        keys: vec![SoftKey::es256("mallory").key()],
+        admin: false,
+        requests: true,
+        approves: vec!["pumps".into()],
+    });
+    let mut approves = recovered_from(&first, head.digest, &new_admin);
+    approves.people[0].approves = vec!["pumps".into()];
+    let mut class = recovered_from(&first, head.digest, &new_admin);
+    class.classes[0].targets.push("valve".into());
+    for hostile in [adds, approves, class] {
+        let refused = admit(
+            state.head(),
+            &recovery_of(hostile, &new_admin),
+            state.counters(),
+            state.recovery_floor(),
+            120_000,
+        )
+        .unwrap_err();
+        assert!(refused.to_string().contains("only the admin"), "{refused}");
+    }
+    // The first recovery waits its interval too, counted from the first policy (sealed at 0).
+    let good = recovery_of(recovered_from(&first, head.digest, &new_admin), &new_admin);
+    assert!(
+        state
+            .admits(&recovery_event(&good, 100))
+            .unwrap_err()
+            .contains("next may follow")
+    );
+    // Engaged and cleared: writes may go, until the recovery.
+    let engage = TrustEvent::KillEngaged {
+        by: "kyubi".into(),
+        source: "first start".into(),
+        at_ms: 1,
+    };
+    state.apply(&engage, 2).unwrap();
+    let engaged = engaged_digest(&engage, 2);
+    state
+        .apply(
+            &TrustEvent::KillClearSigned {
+                engaged: kyubi_fs::hex::encode(&engaged),
+                signature: root.sign(
+                    &site(),
+                    Purpose::ClearKill,
+                    &clear_kill(&engaged, &head.digest),
+                ),
+                person: "root".into(),
+                at_ms: 2,
+            },
+            3,
+        )
+        .unwrap();
+    assert!(!state.writes_blocked());
+    state.apply(&recovery_event(&good, 60_000), 4).unwrap();
+    assert!(state.recovery_open());
+    assert!(!state.kill_engaged());
+    assert!(state.writes_blocked(), "an open recovery blocks writes");
+    // The acknowledgement confirms the enrolled key by its fingerprint: a signature over the
+    // policy alone is refused.
+    let policy = state.policy_digest().unwrap();
+    let fingerprint = new_admin.public().fingerprint().unwrap();
+    assert_eq!(state.recovered_fingerprint(), Some(fingerprint.as_str()));
+    let ack = |subject: &[u8; 32]| TrustEvent::RecoveryAcknowledged {
+        signature: new_admin.sign(&site(), Purpose::AcknowledgeRecovery, subject),
+        person: "new-root".into(),
+        at_ms: 60_001,
+    };
+    assert!(state.admits(&ack(&policy)).is_err());
+    state
+        .apply(&ack(&acknowledge_recovery(&policy, &fingerprint)), 5)
+        .unwrap();
+    assert!(!state.writes_blocked());
+}
+
+#[test]
+fn a_recovery_is_limited_by_the_log_clock_not_only_the_gateway_clock() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (mut state, first) = sealed(&root, &bea);
+    let head = state.head().unwrap().clone();
+    // A record sealed late, then the gateway clock set back: the recovery waits.
+    state
+        .apply(
+            &TrustEvent::KillEngaged {
+                by: "kyubi".into(),
+                source: "first start".into(),
+                at_ms: 500_000,
+            },
+            2,
+        )
+        .unwrap();
+    let new_admin = SoftKey::ed25519("new-root");
+    let good = recovery_of(recovered_from(&first, head.digest, &new_admin), &new_admin);
+    assert!(
+        state
+            .admits(&recovery_event(&good, 120_000))
+            .unwrap_err()
+            .contains("behind the log")
+    );
+    state.admits(&recovery_event(&good, 500_000)).unwrap();
+}
+
+/// A policy whose class `pumps` takes the front door's countersignature, two approvers needed.
+fn weaker(
+    root: &SoftKey,
+    bea: &SoftKey,
+    cy: &SoftKey,
+) -> (TrustState, ring::signature::Ed25519KeyPair) {
+    let front = ring::signature::Ed25519KeyPair::from_seed_unchecked(&[8; 32]).unwrap();
+    let mut first = policy(&[("root", root)], &[("bea", bea), ("cy", cy)], 2);
+    first.classes[0].weaker_tier = true;
+    first.front_door = Some(FrontDoorKey {
+        public: kyubi_fs::hex::encode(front.public_key().as_ref()),
+    });
+    let signed = sign_policy(first, &[root]);
+    let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
+        .unwrap()
+        .admission;
+    let mut state = TrustState::default();
+    state
+        .apply(
+            &TrustEvent::Policy {
+                signed,
+                admission,
+                at_ms: 0,
+            },
+            1,
+        )
+        .unwrap();
+    (state, front)
+}
+
+fn countersigned(
+    front: &ring::signature::Ed25519KeyPair,
+    person: &str,
+    subject: &[u8; 32],
+) -> TrustEvent {
+    TrustEvent::Signed {
+        command: "w-1".into(),
+        target: "speed".into(),
+        purpose: "approve".into(),
+        subject: kyubi_fs::hex::encode(subject),
+        assertion: Assertion::FrontDoor(FrontDoorSignature {
+            person: person.into(),
+            signature: countersign(front, Purpose::Approve, subject),
+        }),
+        person: person.into(),
+        weaker: true,
+        counter: false,
+        at_ms: 5,
+    }
+}
+
+#[test]
+fn the_front_door_counts_as_one_signer_per_command() {
+    let (root, bea, cy) = (
+        SoftKey::es256("root"),
+        SoftKey::es256("bea"),
+        SoftKey::es256("cy"),
+    );
+    let (mut state, front) = weaker(&root, &bea, &cy);
+    let policy = state.policy_digest().unwrap();
+    let subject = facts(5, &policy).digest();
+    state
+        .apply(&countersigned(&front, "bea", &subject), 2)
+        .unwrap();
+    // The front door again, naming another person: not a second approver.
+    let refused = state
+        .admits(&countersigned(&front, "cy", &subject))
+        .unwrap_err();
+    assert!(refused.contains("already counts"), "{refused}");
+    // A person's own key is.
+    state
+        .apply(
+            &TrustEvent::Signed {
+                command: "w-1".into(),
+                target: "speed".into(),
+                purpose: "approve".into(),
+                subject: kyubi_fs::hex::encode(&subject),
+                assertion: Assertion::Key(cy.sign(&site(), Purpose::Approve, &subject)),
+                person: "cy".into(),
+                weaker: false,
+                counter: true,
+                at_ms: 6,
+            },
+            3,
+        )
+        .unwrap();
+    assert_eq!(state.signers("w-1").len(), 2);
+    // A countersignature longer than the policy's bound is refused before it is decoded.
+    let mut long = countersigned(&front, "cy", &subject);
+    if let TrustEvent::Signed {
+        command,
+        assertion: Assertion::FrontDoor(f),
+        ..
+    } = &mut long
+    {
+        *command = "w-2".into();
+        f.signature = "ab".repeat(10_000);
+    }
+    assert!(state.admits(&long).unwrap_err().contains("longer"));
+}
+
+#[test]
+fn a_signature_under_an_earlier_policy_can_be_given_again_under_the_next() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (mut state, _) = sealed(&root, &bea);
+    let sign = |state: &TrustState| {
+        let policy = state.policy_digest().unwrap();
+        let subject = facts(5, &policy).digest();
+        TrustEvent::Signed {
+            command: "w-1".into(),
+            target: "speed".into(),
+            purpose: "approve".into(),
+            subject: kyubi_fs::hex::encode(&subject),
+            assertion: Assertion::Key(bea.sign(&site(), Purpose::Approve, &subject)),
+            person: "bea".into(),
+            weaker: false,
+            counter: true,
+            at_ms: 5,
+        }
+    };
+    state.apply(&sign(&state), 2).unwrap();
+    assert!(state.admits(&sign(&state)).is_err(), "once per policy");
+    let second = next(&policy_of(&state), state.policy_digest().unwrap());
+    state
+        .apply(
+            &TrustEvent::Policy {
+                signed: sign_policy(second, &[&root]),
+                admission: Admission::Quorum,
+                at_ms: 6,
+            },
+            3,
+        )
+        .unwrap();
+    state.apply(&sign(&state), 4).unwrap();
+    assert_eq!(state.signers("w-1").len(), 2);
+}
+
+#[test]
+fn an_engage_is_named_by_its_log_position_and_clears_start_again_under_a_new_policy() {
+    let (root, ada, bea) = (
+        SoftKey::es256("root"),
+        SoftKey::es256("ada"),
+        SoftKey::es256("bea"),
+    );
+    let engage = TrustEvent::KillEngaged {
+        by: "kyubi".into(),
+        source: "file".into(),
+        at_ms: 1,
+    };
+    assert_ne!(engaged_digest(&engage, 2), engaged_digest(&engage, 3));
+    let mut first = policy(&[("root", &root), ("ada", &ada)], &[("bea", &bea)], 1);
+    first.kill_clear_approvals = 2;
+    let signed = sign_policy(first.clone(), &[&root]);
+    let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
+        .unwrap()
+        .admission;
+    let mut state = TrustState::default();
+    state
+        .apply(
+            &TrustEvent::Policy {
+                signed,
+                admission,
+                at_ms: 0,
+            },
+            1,
+        )
+        .unwrap();
+    state.apply(&engage, 2).unwrap();
+    let engaged = engaged_digest(&engage, 2);
+    let policy = state.policy_digest().unwrap();
+    state
+        .apply(
+            &TrustEvent::KillClearSigned {
+                engaged: kyubi_fs::hex::encode(&engaged),
+                signature: root.sign(&site(), Purpose::ClearKill, &clear_kill(&engaged, &policy)),
+                person: "root".into(),
+                at_ms: 2,
+            },
+            3,
+        )
+        .unwrap();
+    assert_eq!(state.clearers(), 1);
+    state
+        .apply(
+            &TrustEvent::Policy {
+                signed: sign_policy(next(&first, policy), &[&root]),
+                admission: Admission::Quorum,
+                at_ms: 3,
+            },
+            4,
+        )
+        .unwrap();
+    assert_eq!(
+        state.clearers(),
+        0,
+        "clears made under the old policy start again"
+    );
+    assert!(state.kill_engaged());
+}
+
+#[test]
+fn a_record_set_aside_affects_only_what_it_decided() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (mut state, first) = sealed(&root, &bea);
+    let engage = TrustEvent::KillEngaged {
+        by: "kyubi".into(),
+        source: "file".into(),
+        at_ms: 1,
+    };
+    state.quarantine(2, Some(&engage), "does not hold");
+    assert_eq!(state.quarantined().0, 1);
+    assert!(
+        state.broken().is_none(),
+        "a record set aside breaks nothing"
+    );
+    let policy = TrustEvent::Policy {
+        signed: sign_policy(next(&first, [7; 32]), &[&root]),
+        admission: Admission::Quorum,
+        at_ms: 2,
+    };
+    state.quarantine(3, Some(&policy), "out of sequence");
+    assert!(state.broken().is_some());
+    assert!(
+        state.writes_blocked(),
+        "nothing is known about the policy: no writes"
+    );
+    assert!(state.admits(&policy).is_err());
 }

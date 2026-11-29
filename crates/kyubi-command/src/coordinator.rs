@@ -57,6 +57,9 @@ pub enum CoordinatorError {
     /// Business parameter retention exceeded the configured aggregate budget.
     #[error("business parameter byte budget reached; increase the budget before retrying")]
     ParameterCapacity,
+    /// A side record its owner does not take now; nothing was appended.
+    #[error("side record refused: {0}")]
+    Refused(String),
     /// No matching durable request.
     #[error("unknown command request")]
     UnknownRequest,
@@ -106,13 +109,23 @@ impl<L: LogStore> CommandCoordinator<L> {
         }
         Ok(Self { journal })
     }
-    /// Seal one side record (see [`Self::open_with`]) in order with the commands; its owner
-    /// checks and applies it as it is sealed.
+    /// Seal one side record (see [`Self::open_with`]) in order with the commands. Its owner
+    /// checks it against the state right before the append, under this exclusive borrow, so
+    /// what was checked is what is sealed; a record it does not take is refused and nothing is
+    /// appended.
     ///
     /// # Errors
-    /// Storage, or the record is not one its owner takes (the coordinator then stops).
+    /// [`CoordinatorError::Refused`] with the owner's reason (the coordinator keeps running), or
+    /// storage.
     pub async fn seal(&mut self, record: Record) -> Result<(), CoordinatorError> {
-        self.commit(record).await
+        self.ensure_running()?;
+        match self.journal.state.side_admits(&record) {
+            Some(Ok(())) => self.commit(record).await,
+            Some(Err(reason)) => Err(CoordinatorError::Refused(reason)),
+            None => Err(CoordinatorError::Refused(
+                "the record is not one a side owner takes".into(),
+            )),
+        }
     }
     /// Cancel an approved command that no longer passes a check made outside the command
     /// policy (its approver's key or role was withdrawn, its approval policy changed): sealed as

@@ -60,15 +60,21 @@ struct Queue {
 }
 type Queues = HashMap<String, Arc<Queue>>;
 impl Shared {
-    /// Engaged by a sealed record, or by the file asking (the next tick seals it).
+    /// No write may go: the kill switch engaged by a sealed record or by the file asking (the
+    /// next tick seals it), a recovery not yet acknowledged, or a policy record set aside.
     fn kill_engaged(&self) -> bool {
-        trust::lock(&self.trust).kill_engaged() || self.config.kill_file_engages()
+        trust::lock(&self.trust).writes_blocked() || self.config.kill_file_engages()
     }
-    /// Seal one trust event in the write log, in order with the commands.
-    async fn seal(&self, event: TrustEvent) -> Result<()> {
+    /// Seal one trust event in the write log, in order with the commands. It is checked against
+    /// the state again right before the append, under the coordinator: `Ok(Err(reason))` when it
+    /// no longer holds (a policy sealed meanwhile, say); nothing is appended then.
+    async fn seal(&self, event: TrustEvent) -> Result<std::result::Result<(), String>> {
         let record = trust::record(event)?;
-        self.coordinator.lock().await.seal(record).await?;
-        Ok(())
+        match self.coordinator.lock().await.seal(record).await {
+            Ok(()) => Ok(Ok(())),
+            Err(kyubi_command::CoordinatorError::Refused(reason)) => Ok(Err(reason)),
+            Err(error) => Err(error.into()),
+        }
     }
     /// The point's command policy, with who may ask and approve as the policy in force says.
     fn command_policy(&self, point: &Point) -> Result<CommandPolicy> {
@@ -201,14 +207,18 @@ pub(crate) async fn run(
     .build()?;
     let writer = WalWriter::<Sealing>::open(cfg).await?;
     config.persist()?;
-    // The approval trust replays with the commands, every record checked again: a log whose
-    // trust does not hold stops the start (hole 63).
+    let config = Arc::new(config);
+    // The approval trust replays with the commands, every record checked again; one that does
+    // not hold is set aside with its reason, and only what it decided is lost (hole 63).
     let trust: Trust = Arc::new(std::sync::Mutex::new(TrustState::default()));
     let coordinator = CommandCoordinator::open_with(
         writer,
         LedgerLimits::new(policy.ledger_capacity.get())
             .ok_or_else(|| anyhow!("invalid capacity"))?,
-        Some(Box::new(trust::Side(trust.clone()))),
+        Some(Box::new(trust::Side {
+            trust: trust.clone(),
+            subject: trust::subject_of(config.clone()),
+        })),
     )
     .await?;
     let mut coordinator = coordinator;
@@ -227,13 +237,26 @@ pub(crate) async fn run(
         .runtime_input_max_bytes
         .min(std::num::NonZeroUsize::from(std::num::NonZeroU16::MAX));
     // The signed approval policy: the sealed one, or exactly the next valid one; anything else
-    // (unsigned, wrongly signed, older, skipped) and the gateway does not start.
+    // (unsigned, wrongly signed, older, skipped) and the gateway does not start. A fresh log
+    // on a gateway whose root is pinned is not trusted on first use again.
+    trust::pinned_root(
+        &config.write_dir.with_extension("policies"),
+        &trust::lock(&trust),
+        policy_limit,
+    )
+    .map_err(|e| anyhow!("refusing to start: {e}"))?;
     let next = trust::next_policy(&trust::lock(&trust), &config, policy_limit, now().get());
     match next {
         None => {}
         Some(Ok(event)) => coordinator.seal(trust::record(event)?).await?,
         Some(Err(error)) => return Err(anyhow!("refusing to start: {error}")),
     }
+    trust::pinned_root(
+        &config.write_dir.with_extension("policies"),
+        &trust::lock(&trust),
+        policy_limit,
+    )
+    .map_err(|e| anyhow!("refusing to start: {e}"))?;
     trust::covered(&trust::lock(&trust), &config)?;
     // No kill-switch record yet: the first start engages it; the file may ask to engage too.
     let first = {
@@ -287,7 +310,7 @@ pub(crate) async fn run(
     .await?;
     let shared = Shared {
         uncertain_release_ms: settings.fault_controls.uncertain_release_ms,
-        config: Arc::new(config),
+        config,
         policy,
         digest,
         coordinator: Arc::new(Mutex::new(coordinator)),
@@ -433,8 +456,10 @@ async fn intake(
                 "asked to engage",
                 now().get(),
             );
-            if let Some(event) = event {
-                shared.seal(event).await?;
+            if let Some(event) = event
+                && let Err(reason) = shared.seal(event).await?
+            {
+                eprintln!("kill switch engage not sealed: {reason}");
             }
             println!("{}", trust::kill_line(&trust::lock(&shared.trust)));
             Ok(())
@@ -584,8 +609,12 @@ async fn request(shared: &Shared, delivery: Delivery) -> Result<()> {
             }
             other => other,
         };
-        match event {
+        let event = match event {
             Ok(event) => shared.seal(event).await?,
+            Err(reason) => Err(reason),
+        };
+        match event {
+            Ok(()) => {}
             Err(reason) => {
                 return shared
                     .refused(
@@ -744,7 +773,16 @@ async fn decide(
         }
     };
     let weaker = matches!(event, TrustEvent::Signed { weaker: true, .. });
-    shared.seal(event).await?;
+    if let Err(reason) = shared.seal(event).await? {
+        return shared
+            .refused(
+                actor,
+                &delivery,
+                Some(id),
+                &format!("{what} refused: {reason}"),
+            )
+            .await;
+    }
     let approver = ActorId::new(actor)?;
     if purpose == Purpose::Refuse {
         let receipt = shared
@@ -756,12 +794,15 @@ async fn decide(
         shared.publish(&by, id.as_str(), Some(receipt), None).await;
         return Ok(());
     }
-    // Distinct approvers under the policy in force, never the requester.
+    // Distinct people approving under the policy in force, never the requester; the front
+    // door's countersignature is at most one of them (the trust refuses a second).
     let counted = trust::lock(&shared.trust)
         .signers(id.as_str())
         .iter()
         .filter(|s| s.purpose == Purpose::Approve && s.policy == approval && s.person != by)
-        .count();
+        .map(|s| s.person.as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
     if usize::try_from(needed).is_ok_and(|n| counted < n) {
         let note = format!(
             "approval {counted} of {needed} counted{}; waiting for another approver",
@@ -835,13 +876,13 @@ async fn clear(shared: &Shared, delivery: Delivery) -> Result<()> {
         person: actor.to_owned(),
         at_ms: now().get(),
     };
-    let admitted = trust::lock(&shared.trust).admits(&event);
-    if let Err(reason) = admitted {
+    // Checked and sealed in one step under the coordinator: a policy or an engage sealed
+    // meanwhile makes this clear refused, never a record that fails at the next start.
+    if let Err(reason) = shared.seal(event).await? {
         return shared
             .refused(actor, &delivery, None, &format!("clear refused: {reason}"))
             .await;
     }
-    shared.seal(event).await?;
     println!("{}", trust::kill_line(&trust::lock(&shared.trust)));
     Ok(())
 }
@@ -864,8 +905,7 @@ async fn acknowledge(shared: &Shared, delivery: Delivery) -> Result<()> {
         person: actor.to_owned(),
         at_ms: now().get(),
     };
-    let admitted = trust::lock(&shared.trust).admits(&event);
-    if let Err(reason) = admitted {
+    if let Err(reason) = shared.seal(event).await? {
         return shared
             .refused(
                 actor,
@@ -875,7 +915,6 @@ async fn acknowledge(shared: &Shared, delivery: Delivery) -> Result<()> {
             )
             .await;
     }
-    shared.seal(event).await?;
     println!("{}", trust::kill_line(&trust::lock(&shared.trust)));
     Ok(())
 }
@@ -904,34 +943,7 @@ async fn worker(
                 queue.jobs.lock().await.pop_front();
                 continue;
             };
-            // At send, with compare-before-write: the approval still holds under the policy
-            // in force (same policy, every approver's key and role still there), else it is
-            // withdrawn and the person approves again (hole 63).
-            if !still_holds(&shared, &point, &job) {
-                queue.jobs.lock().await.pop_front();
-                let receipt = shared
-                    .coordinator
-                    .lock()
-                    .await
-                    .withdraw(
-                        &job.id,
-                        CommandRefusal::ApprovalWithdrawn,
-                        actor.clone(),
-                        now(),
-                    )
-                    .await?;
-                shared
-                    .publish(
-                        request.context().by.as_str(),
-                        job.id.as_str(),
-                        Some(receipt),
-                        None,
-                    )
-                    .await;
-                continue;
-            }
-            let policy = shared.command_policy(&point)?;
-            let state = shared.review(&request, job.approver).await;
+            let mut state = shared.review(&request, job.approver.clone()).await;
             let remaining = request
                 .context()
                 .expires_at
@@ -942,12 +954,18 @@ async fn worker(
                 .unwrap_or(u32::MAX)
                 .min(point.write_timeout_ms);
             let budget = WriteTimeout::from_millis(ms).ok_or_else(|| anyhow!("invalid budget"))?;
-            let decided = shared
-                .coordinator
-                .lock()
-                .await
-                .dispatch(&job.id, Some(&policy), &state, actor.clone(), budget)
-                .await?;
+            let decided = send_or_withdraw(
+                &mut *shared.coordinator.lock().await,
+                &shared.trust,
+                &point.alias,
+                &job,
+                || shared.command_policy(&point),
+                shared.config.kill_file_engages(),
+                &mut state,
+                actor.clone(),
+                budget,
+            )
+            .await?;
             let by = request.context().by.as_str();
             match decided {
                 Dispatch::Wait => break,
@@ -1242,12 +1260,12 @@ async fn settle(
 /// Whether an approved command's approval still holds now: the approval policy it was approved
 /// under is still the one in force, and every person who approved it still has their key and
 /// may still approve the point's class.
-fn still_holds(shared: &Shared, point: &Point, job: &Job) -> bool {
-    let state = trust::lock(&shared.trust);
+fn still_holds(trust: &Trust, alias: &str, job: &Job) -> bool {
+    let state = trust::lock(trust);
     let Some(policy) = state.policy() else {
         return false;
     };
-    let Some(class) = policy.class_of(&point.alias) else {
+    let Some(class) = policy.class_of(alias) else {
         return false;
     };
     state.policy_digest() == Some(job.approval)
@@ -1261,6 +1279,36 @@ fn still_holds(shared: &Shared, point: &Point, job: &Job) -> bool {
                         && (s.weaker || p.keys.iter().any(|k| k.credential == s.credential))
                 })
             })
+}
+
+/// At send, with compare-before-write: under the coordinator's exclusive borrow (every change
+/// to the trust is sealed through it, so none can come between), the approval still holds under
+/// the policy in force (same policy, every approver's key and role still there) and no write is
+/// blocked, and only then is the send claimed; else the approval is withdrawn and the person
+/// approves again (hole 63).
+#[allow(clippy::too_many_arguments)]
+async fn send_or_withdraw<L: kyubi_core::LogStore>(
+    coordinator: &mut CommandCoordinator<L>,
+    trust: &Trust,
+    alias: &str,
+    job: &Job,
+    policy: impl FnOnce() -> Result<CommandPolicy>,
+    kill_file: bool,
+    review: &mut CommandReview,
+    actor: ActorId,
+    budget: WriteTimeout,
+) -> Result<Dispatch> {
+    if !still_holds(trust, alias, job) {
+        let receipt = coordinator
+            .withdraw(&job.id, CommandRefusal::ApprovalWithdrawn, actor, now())
+            .await?;
+        return Ok(Dispatch::Done(receipt));
+    }
+    review.kill_switch = Some(trust::lock(trust).writes_blocked() || kill_file);
+    let policy = policy()?;
+    Ok(coordinator
+        .dispatch(&job.id, Some(&policy), review, actor, budget)
+        .await?)
 }
 
 /// The approval policy in force, for the screens: its digest beside the gateway policy's.
@@ -1287,7 +1335,9 @@ async fn watch_trust(shared: &Shared) -> Result<()> {
             now().get(),
         );
         if let Some(event) = event {
-            shared.seal(event).await?;
+            if let Err(reason) = shared.seal(event).await? {
+                eprintln!("kill switch engage not sealed: {reason}");
+            }
             println!("{}", trust::kill_line(&trust::lock(&shared.trust)));
         }
     }
@@ -1297,10 +1347,19 @@ async fn watch_trust(shared: &Shared) -> Result<()> {
         shared.policy_limit,
         now().get(),
     );
+    // Checked again as it is sealed: a signature or clear sealed meanwhile may have moved a
+    // counter, and the record is then refused, said once and tried at the next tick.
+    let next = match next {
+        Some(Ok(event)) => match shared.seal(event).await? {
+            Ok(()) => Some(Ok(())),
+            Err(reason) => Some(Err(anyhow!(reason))),
+        },
+        Some(Err(error)) => Some(Err(error)),
+        None => None,
+    };
     match next {
         None => {}
-        Some(Ok(event)) => {
-            shared.seal(event).await?;
+        Some(Ok(())) => {
             let state = trust::lock(&shared.trust);
             persist_approval(&shared.config, &state)?;
             println!(
@@ -1404,6 +1463,103 @@ mod tests {
             .unwrap();
         policy.gateway.dispatch_per_s = std::num::NonZeroU32::new(above).unwrap();
         assert!(policy.validate().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_policy_change_before_the_send_withdraws_the_approval_in_the_same_step() {
+        use crate::trust::tests as t;
+        use kyubi_command_contract::command_execution::CancelReason;
+        use kyubi_command_contract::testing as f;
+        use kyubi_security::approval::digest::clear_kill;
+        use kyubi_security::approval::testing::{SoftKey, site};
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let (mut coordinator, trust, v2) = t::sealed(&root, &key).await;
+        // The kill switch engaged and cleared: writes may go.
+        let engage = TrustEvent::KillEngaged {
+            by: "kyubi".into(),
+            source: "first start".into(),
+            at_ms: 2,
+        };
+        coordinator
+            .seal(trust::record(engage).unwrap())
+            .await
+            .unwrap();
+        let (engaged, v1) = {
+            let state = trust::lock(&trust);
+            (state.engaged().unwrap(), state.policy_digest().unwrap())
+        };
+        let clear = TrustEvent::KillClearSigned {
+            engaged: kyubi_fs::hex::encode(&engaged),
+            signature: root.sign(&site(), Purpose::ClearKill, &clear_kill(&engaged, &v1)),
+            person: "root".into(),
+            at_ms: 3,
+        };
+        coordinator
+            .seal(trust::record(clear).unwrap())
+            .await
+            .unwrap();
+        let gateway = ActorId::new("gateway").unwrap();
+        let budget = WriteTimeout::from_millis(1000).unwrap();
+        let approved = |id: &str| {
+            let request = f::request(id);
+            let job = Job {
+                id: request.id().clone(),
+                approver: ActorId::new("operator-b").unwrap(),
+                approval: v1,
+            };
+            (request, job)
+        };
+        let (one, first_job) = approved("w-1");
+        let (two, second_job) = approved("w-2");
+        for request in [&one, &two] {
+            coordinator.submit(request.clone()).await.unwrap();
+            coordinator
+                .review(
+                    request.id(),
+                    Some(&f::policy()),
+                    &f::state(),
+                    gateway.clone(),
+                )
+                .await
+                .unwrap();
+        }
+        // Under the policy it was approved with: sent.
+        let sent = send_or_withdraw(
+            &mut coordinator,
+            &trust,
+            "speed",
+            &first_job,
+            || Ok(f::policy()),
+            false,
+            &mut f::state(),
+            gateway.clone(),
+            budget,
+        )
+        .await
+        .unwrap();
+        assert!(matches!(sent, Dispatch::Send(..)), "{sent:?}");
+        // A policy sealed after the approval: the check made with the dispatch withdraws it.
+        t::seal_next(&mut coordinator, &trust, v2, &root).await;
+        let withdrawn = send_or_withdraw(
+            &mut coordinator,
+            &trust,
+            "speed",
+            &second_job,
+            || Ok(f::policy()),
+            false,
+            &mut f::state(),
+            gateway,
+            budget,
+        )
+        .await
+        .unwrap();
+        assert!(
+            matches!(
+                &withdrawn,
+                Dispatch::Done(r) if r.state == CommandState::Cancelled(CancelReason::Rechecked(CommandRefusal::ApprovalWithdrawn))
+            ),
+            "{withdrawn:?}"
+        );
     }
 
     #[test]

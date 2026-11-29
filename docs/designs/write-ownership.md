@@ -70,6 +70,25 @@ other value, stranger's key, replay, revoked between approval and send, forged r
 approval, policy rollback, tampered policy, recovery, replayed clear after a new engage, and the
 standby refusing another box's signature.
 
+Review fixes (same piece): each trust record is checked and sealed in one step under the write
+log's lock, and the check at send and the claim of the send are one step too, so a policy saved
+meanwhile refuses the record or withdraws the approval instead of sealing something the next
+start cannot believe; a record that still fails replay is set aside with its reason and only
+what it decided is lost (a failed policy record blocks writes). An approval is bound to its
+sealed request at the seal and at replay. A recovery may change only the admin, its first use is
+rate-limited too, the wait follows the log's own clock, and writes stay blocked until an admin
+confirms the enrolled key's fingerprint. The front door's countersignature counts once per
+command; a person may sign again under a new policy; clears start again after a policy change;
+an engage is named with its log position. Trust on first use is pinned outside the write log
+(`<write_dir>.policies/approval-root`): a reset log refuses a new first policy while the pin
+exists; the pin is only as safe as that folder's owner-only permissions.
+
+Assumed, not proven by the gateway: the key signs the digest the front door hands the browser,
+so the person approves what they saw only if the front door shows that digest beside the facts
+it stands for (front door piece). User present, user verified and "not synced" are the
+authenticator's own claims; registration takes "none" attestation, so no maker vouches for the
+key.
+
 Still to build (front door piece): key registration and admin enrolment screens (fingerprint
 confirmed on first use), the approval ceremony in the browser, the site host name and local CA
 for the front door's TLS with an IP-only browser refused, the SSO link at registration, and the

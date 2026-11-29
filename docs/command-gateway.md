@@ -218,33 +218,90 @@ names requesters or approvers.
   host name hash, user present and PIN verified, not a synced passkey, the
   signature with the registered ES256 or Ed25519 key, and a counter that must rise
   once it was ever non-zero (a key that always reports 0 is sealed as "no counter").
+  User present, user verified and "not synced" (the BE/BS flags) are claims the
+  authenticator makes about itself: registration takes "none" attestation, so no
+  manufacturer vouches for the key, and the gateway cannot tell a real hardware key
+  from software that sets those bits. What the gateway proves is that the key
+  registered for that person signed this digest.
   Every verified signature is sealed (`ApprovalTrust` records) before the review it
   allows; a refused one is sealed as a refusal with its reason.
+- **The front door is trusted to show what is signed.** The key signs a challenge
+  the browser hands it; the browser gets the digest from the front door. The gateway
+  computes the digest again from the request it sealed, so a signature over any other
+  digest is refused, but the person can only know what they approve if the screen
+  shows the facts that digest stands for. That assumes an honest front door: the
+  approval screen shows the digest beside the summary it was computed from (front
+  door piece), and a compromised front door could still show one summary and ask
+  for another digest.
+- **Checked and sealed in one step.** Each trust record (a signature, a clear, an
+  acknowledgement, a policy version) is checked against the state again right before
+  it is appended, under the same lock as the append, so a policy saved meanwhile
+  makes it refused, never a sealed record that fails at the next start. An approval
+  or refusal is bound to the sealed request: its digest is computed again from that
+  request under the policy in force and its point is the request's point, at the seal
+  and at every replay, so a signature (even from a key that keeps no counter) cannot
+  be moved to another command. A request's own signature is sealed just before the
+  request it was checked against; replay does not bind it again (it permits nothing:
+  approvals do).
+- **A record that fails replay is set aside, not fatal.** A trust record that no
+  longer holds when the log is read back is quarantined with its reason (printed
+  once, counted on the kill line as `quarantined` and `lastQuarantine`) and only what
+  it decided is lost: a signature does not count, a clear does not clear, an
+  acknowledgement does not acknowledge. A policy record or an unreadable trust record
+  leaves nothing known about the policy, so the trust is `broken` and writes stay
+  blocked until the log is restored. A broken hash chain still stops the start.
 - **Transports carry, never vouch.** A delivery and an inbox command carry the
   signature (`intake-v2`); an approval without a verified one is refused. The MQTT
   intake carries none, so a broker principal can only ask. Rules and command-line
   tools are `unsigned_requesters` in the signed policy: they may ask, never approve.
 - **Two-person rule.** A class needing N approvers waits for N distinct people under
-  the policy in force; the requester never counts.
+  the policy in force; the requester never counts. The front door's countersignature
+  (the weaker tier, where a class allows it) counts at most once per command, never
+  as two people.
 - **Replay.** The command id is the nonce: a decided command answers a replayed
-  approval with its old receipt and nothing new; the same person twice is refused.
+  approval with its old receipt and nothing new; the same person twice under one
+  policy is refused. A signature given under an earlier policy no longer counts, so
+  that person may sign again under the new one.
   A standby verifies against its own sealed policy and its own requests, so a
   signature for another box's request is refused there.
 - **At send.** With compare-before-write, an approved command still waiting is sent
   only while its approval holds: same approval policy, every approver's key and role
-  still in it. Otherwise it is cancelled as `Rechecked(ApprovalWithdrawn)`.
+  still in it, no write blocked. The check and the claim of the send are one step
+  under the write log's lock, so no policy change falls between them. Otherwise it
+  is cancelled as `Rechecked(ApprovalWithdrawn)`.
 - **Kill switch from records.** The first start seals an engage. Engaging needs no
   signature: the kill-switch file saying anything but `off` (missing or unreadable
   too), or an `engage-kill` command, seals an engage. Clearing is an admin's signed
   `clear-kill` naming the digest of the engage record in force (as many distinct
   admins as `kill_clear_approvals`); a clear for an earlier engage clears nothing.
-  The file can no longer clear. Hardwired emergency stops are outside Kyubi and
-  never wait on it.
+  The engage digest covers the record and its position in the log, so two engages
+  with the same words are two records. Clear signatures given before a policy change
+  start again under the new policy. The file can no longer clear. Hardwired
+  emergency stops are outside Kyubi and never wait on it.
 - **Recovery.** A recovery policy version is signed by the Ed25519 key derived from
   the site's recovery key (only its public half is in the policy); it enrols exactly
-  one admin key (which signs too), sets the quorum to 1 with a sealed reason, and is
-  taken at most once per `recovery.min_interval_ms`. It stays open until an admin
-  acknowledges it with their key.
+  one admin key (which signs too), sets the quorum to 1 with a sealed reason, and
+  changes nothing else: the other people, classes, limits, keys and requesters must
+  equal the sealed version, and the new admin asks for and approves nothing. It is
+  taken at most once per `recovery.min_interval_ms`, the first one counted from the
+  first policy, and only when the gateway clock is not behind the latest time any
+  sealed record carries (setting the clock back does not shorten the wait). Until an
+  admin acknowledges it, no write goes (`writesBlocked` on the kill line): the
+  acknowledgement is an admin key's signature over the recovered policy and the
+  enrolled key's fingerprint (`recoveredKey` on the kill line, the same text the
+  enrolment screen shows), so the person confirms that key.
+- **Trust on first use, once per gateway.** The first version is trusted because its
+  own admins signed it. When it is sealed, its admin key fingerprints are pinned in
+  `<write_dir>.policies/approval-root`, beside the write log and not in it. While that
+  pin exists, a write log with no policy (reset or deleted) refuses to start instead
+  of trusting a new first version, and a log whose first policy was trusted with other
+  admin keys refuses too. The pin is only as strong as the folder: it must be writable
+  by the gateway's own account only (installer sets owner-only permissions); anyone who
+  can delete it and the write log can still start over with a new root. Removing the
+  pin is the deliberate act that allows a new first use.
+- **Names.** Every person and unsigned requester name in the policy must be an actor
+  name a review takes (1 to 128 bytes, no control characters), checked when the file
+  is read; otherwise the version is refused.
 
 Not built yet: the front door's key registration, admin enrolment (trust on first
 use with the fingerprint shown) and approval ceremony in the browser, the site host

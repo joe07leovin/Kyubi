@@ -4,7 +4,7 @@ use kyubi_command_contract::command::{CommandAudit, CommandId, CommandRefusal, C
 use kyubi_command_contract::command_execution::{
     CancelReason, CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
-use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, RecordRef};
+use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, Record, RecordRef};
 use kyubi_core::{ChannelId, TimestampMs};
 use std::collections::HashMap;
 
@@ -12,9 +12,32 @@ use std::collections::HashMap;
 /// the ledger hands each envelope it does not own to them first, so they replay in log order
 /// and are checked again as they are read back. Injected by the composition root.
 pub trait SideRecords: Send {
-    /// `None` when the envelope is not one of these records; else whether it holds (an error
-    /// stops the replay: the log is not to be believed).
-    fn take(&mut self, envelope: &Envelope) -> Option<Result<(), &'static str>>;
+    /// Whether `record` holds against the state now, asked under the coordinator's exclusive
+    /// borrow right before it is appended, so nothing can change the state between this check
+    /// and the seal. `None` when the record is not one of these.
+    fn admits(&self, record: &Record, sealed: &dyn SealedRequests) -> Option<Result<(), String>>;
+    /// `None` when the envelope is not one of these records; else whether it holds. A record
+    /// that does not hold is the owner's to quarantine (it is sealed and cannot be unsealed);
+    /// an error stops the replay and is kept for a log that is not to be believed at all.
+    fn take(
+        &mut self,
+        envelope: &Envelope,
+        sealed: &dyn SealedRequests,
+    ) -> Option<Result<(), &'static str>>;
+}
+
+/// The command requests sealed so far, for a side record that names one.
+pub trait SealedRequests {
+    /// The sealed request with this id.
+    fn request(&self, id: &str) -> Option<&CommandRequest>;
+}
+
+struct Sealed<'a>(&'a HashMap<CommandId, Entry>);
+impl SealedRequests for Sealed<'_> {
+    fn request(&self, id: &str) -> Option<&CommandRequest> {
+        let id = CommandId::new(id).ok()?;
+        self.0.get(&id).map(|e| &e.request)
+    }
 }
 /// Bounded retained command identities; no automatic eviction or unsafe replay.
 #[derive(Debug, Clone, Copy)]
@@ -102,6 +125,12 @@ impl Ledger {
             side,
         })
     }
+    /// Whether the side owner takes `record` now (`None`: not a side record, or no owner).
+    pub(crate) fn side_admits(&self, record: &Record) -> Option<Result<(), String>> {
+        self.side
+            .as_ref()
+            .and_then(|side| side.admits(record, &Sealed(&self.entries)))
+    }
     pub(crate) fn admission(
         &self,
         request: &CommandRequest,
@@ -120,7 +149,12 @@ impl Ledger {
     pub(crate) fn apply(&mut self, envelope: &Envelope) -> Result<(), CoordinatorError> {
         let next = crate::journal::next_head(&self.log, self.head, envelope)?;
         let unreadable = || CoordinatorError::InvalidHistory("unreadable command record");
-        if let Some(taken) = self.side.as_mut().and_then(|side| side.take(envelope)) {
+        let sealed = Sealed(&self.entries);
+        if let Some(taken) = self
+            .side
+            .as_mut()
+            .and_then(|side| side.take(envelope, &sealed))
+        {
             taken.map_err(CoordinatorError::InvalidHistory)?;
             self.head = Some(next);
             return Ok(());
