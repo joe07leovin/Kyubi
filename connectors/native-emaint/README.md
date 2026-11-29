@@ -96,5 +96,4 @@ See the tutorial: `docs/tutorials/adapter-native-emaint.md`.
 ```
 native-http-json --plan connectors/native-emaint/settings.json [offset]
 native-http-json --simulate 127.0.0.1:PORT connectors/native-emaint record.json --login-require username env:U --login-require password env:P --login-require XT-UserAgent env:A
-native-http-json --sendable connectors/native-emaint/settings.json
 ```

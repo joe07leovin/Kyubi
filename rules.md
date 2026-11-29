@@ -64,3 +64,7 @@
    one that changes an architecture or dependency rule to pass, is not reviewed; it is REDO.
    The reviewer merges on the same affected run on the laptop; the whole workspace and smoke
    set run once a night on main as the safety net, not before every merge.
+17. One language (owner 2026-11-29, after a Python tool slipped in unasked). Kyubi and every
+   tool, script, generator and check that produces or reads Kyubi's files is Rust; the web app is
+   TypeScript. A brief that asks for a tool names its language. Anything else needs a stated
+   reason the owner approved, written in the brief; without it the work is REDO.

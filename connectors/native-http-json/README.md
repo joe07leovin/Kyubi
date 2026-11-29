@@ -127,7 +127,6 @@ Other commands:
 --simulate host:port <profile folder> <record.json> [--settings file] [--also records.json]
            [--require header env:NAME] [--require-basic env:USER env:PASSWORD] [--login-require header env:NAME]
 --plan <settings.json> [cursor]     print the request a page would send (method, path, query, body)
---sendable <settings.json>          fail when this build cannot send the profile's request
 --preview <installed artifact> <endpoint> <settings.json> <mapping.json>   read one page, deliver nothing
 --package-manifest artifact hash bytes
 ```

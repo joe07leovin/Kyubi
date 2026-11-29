@@ -119,7 +119,7 @@ impl Backend for Native {
         &self,
         settings: &SetupDraft,
         lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
-        shared_addresses: bool,
+        signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
     ) -> Result<std::collections::BTreeMap<String, String>, Error> {
         let layout = kyubi_sql_sink::layout::Layout::selected(settings)?;
         let mut roles = kyubi_sql_sink::mapped::apply(&layout, lines)?.influx_roles()?;
@@ -132,7 +132,9 @@ impl Backend for Native {
                 roles.insert(role.into(), name);
             }
         }
-        if shared_addresses && !roles.contains_key("source") {
+        if kyubi_adapter_contract::adapter_sink::shares_addresses(signals)
+            && !roles.contains_key("source")
+        {
             return Err(Error::Detail(
                 "this layout has no source column to distinguish shared point addresses".into(),
             ));

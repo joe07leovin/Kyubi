@@ -145,27 +145,7 @@ impl Installed {
 #[async_trait]
 impl DeliveryFactory for Installed {
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
-        let declaration = package::declaration(self.format).unwrap();
-        let mut settings = kyubi_adapter_contract::connection_setup::SetupDraft {
-            adapter: declaration.id.clone(),
-            values: declaration
-                .fields
-                .iter()
-                .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
-                .collect(),
-        };
-        for (key, value) in [
-            ("host", "127.0.0.1"),
-            ("port", "1883"),
-            ("client_id", "fixture"),
-            ("tls", "false"),
-            ("group", "group"),
-            ("edge_node", "node"),
-        ] {
-            if declaration.fields.iter().any(|field| field.id == key) {
-                settings.values.insert(key.into(), value.into());
-            }
-        }
+        let mut settings = fixture_settings(self.format);
         if self.deny_context {
             settings.values.insert("deny".into(), "2".into());
         }
@@ -298,6 +278,73 @@ fn received(publications: &[(String, Vec<u8>, bool)]) -> Vec<conformance::Receiv
     }
     out
 }
+/// The fixture output's settings: the declared defaults, a loopback broker and Sparkplug names.
+fn fixture_settings(format: Format) -> kyubi_adapter_contract::connection_setup::SetupDraft {
+    let declaration = package::declaration(format).unwrap();
+    let mut settings = kyubi_adapter_contract::connection_setup::SetupDraft {
+        adapter: declaration.id.clone(),
+        values: declaration
+            .fields
+            .iter()
+            .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
+            .collect(),
+    };
+    for (key, value) in [
+        ("host", "127.0.0.1"),
+        ("port", "1883"),
+        ("client_id", "fixture"),
+        ("tls", "false"),
+        ("group", "group"),
+        ("edge_node", "node"),
+    ] {
+        if declaration.fields.iter().any(|field| field.id == key) {
+            settings.values.insert(key.into(), value.into());
+        }
+    }
+    settings
+}
+
+/// What a generated screen is told (the QueryRoles answer) is what this output publishes, in
+/// both formats: its endpoint, and each reading's topic (JSON root and leaf with the value key in
+/// the payload; Sparkplug data under the answered `data_topic`). No setting or credential field
+/// is passed through.
+#[tokio::test]
+async fn the_answer_a_screen_gets_is_what_each_format_publishes() {
+    for format in [Format::Json, Format::Sparkplug] {
+        let installed = Installed::new(format);
+        conformance::context_contract(installed.as_ref(), &installed.policy()).await;
+        let settings = fixture_settings(format);
+        let roles = package::query_roles(format, &settings, &[]).unwrap();
+        assert_eq!(
+            (
+                &roles["endpoint_host"][..],
+                &roles["endpoint_port"][..],
+                &roles["endpoint_tls"][..]
+            ),
+            ("127.0.0.1", "1883", "false")
+        );
+        assert!(
+            roles.keys().all(|role| !role.starts_with("setting_")
+                && !["username", "password", "client_key"].contains(&role.as_str())),
+            "{roles:?}"
+        );
+        let messages = installed.publications.lock().unwrap();
+        let read = match format {
+            Format::Json => messages.iter().any(|(topic, body, _)| {
+                topic.starts_with(&format!("{}/", roles["root"]))
+                    && topic.ends_with(&format!("/{}", roles["suffix"]))
+                    && serde_json::from_slice::<serde_json::Value>(body)
+                        .ok()
+                        .is_some_and(|v| v.get(&roles["field_value"]).is_some())
+            }),
+            Format::Sparkplug => messages
+                .iter()
+                .any(|(topic, _, _)| topic.starts_with(&format!("{}/", roles["data_topic"]))),
+        };
+        assert!(read, "nothing published where the answer says: {roles:?}");
+    }
+}
+
 #[tokio::test]
 async fn installed_json_delivery_contract() {
     conformance::contract(

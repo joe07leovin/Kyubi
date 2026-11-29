@@ -251,10 +251,11 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
     let dir = tempfile::tempdir().unwrap();
     let broker = Broker::start(settings(dir.path()), &resolve).await.unwrap();
     let mut raw = Raw::connect(&broker, "box-a", "box-a-password").await;
-    // Wildcard, shared and unauthorized subscriptions: one SUBACK, a code each, why.
+    // A wildcard within its rights is granted (hole 40); shared and unauthorized subscriptions
+    // are refused: one SUBACK, a code each, why.
     let mut sub = 3u16.to_be_bytes().to_vec();
     sub.push(0);
-    for filter in ["example/in/#", "$share/g/example/in", "example/secret"] {
+    for filter in ["example/in/#", "$share/g/example/in", "example/secret/#"] {
         binary(&mut sub, filter.as_bytes());
         sub.push(1);
     }
@@ -265,7 +266,7 @@ async fn what_this_broker_does_not_take_is_refused_with_a_reason_the_client_sees
     assert_eq!(
         codes,
         [
-            codec::Reason::WildcardSubscriptionsNotSupported.code(),
+            1,
             codec::Reason::SharedSubscriptionsNotSupported.code(),
             codec::Reason::NotAuthorized.code()
         ]

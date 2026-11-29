@@ -1,7 +1,7 @@
 //! `kyubi update` end to end with the real program: a program folder holding a copy of `kyubi`,
 //! a signed release whose new version is a small script answering the health probe, and the
 //! data folder hashed before and after. Unix only (the stand-in versions are shell scripts); the
-//! Windows steps are listed in tasks/lanes/self-update.md for the laptop.
+//! Windows steps are listed in tasks/done/self-update.md for the laptop.
 #![cfg(unix)]
 // Test-only file: a failed fixture should fail the test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

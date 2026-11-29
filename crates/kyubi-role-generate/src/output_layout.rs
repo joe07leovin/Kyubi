@@ -53,12 +53,13 @@ pub(super) fn roles(
         schema.cite() == contract.base,
         "signed map's edge schema version changed"
     );
-    let mut devices = BTreeMap::new();
-    let shared_addresses = signals.iter().any(|signal| {
-        devices
-            .insert(&signal.address, &signal.device)
-            .is_some_and(|previous| previous != &signal.device)
-    });
+    let identities = signals
+        .iter()
+        .map(|s| kyubi_adapter_contract::adapter_sink::SignalIdentity {
+            device: s.device.clone(),
+            address: s.address.clone(),
+        })
+        .collect();
     let roles = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -66,7 +67,8 @@ pub(super) fn roles(
             config,
             launch,
             output_contracts::mapped_lines(&contract),
-            shared_addresses,
-        ))?;
+            identities,
+        ))
+        .with_context(|| format!("output {output} cannot tell a generated screen what to read"))?;
     Ok((roles, contract.language))
 }

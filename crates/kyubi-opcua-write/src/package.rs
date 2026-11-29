@@ -88,13 +88,45 @@ pub fn settings(open: &DriverOpen) -> Result<WriteSettings, String> {
 /// Build the driver for `channel` from the open frame; returns it and the
 /// canonical settings (JSON text) the gateway binds into its policy digest.
 ///
+/// With the person's simulator consent (`acknowledge_insecure`) the driver keeps the loopback
+/// simulator profile; without it only the production profile opens: the settings document's
+/// `[opcua_write_security]` (signed and encrypted, the certificate store, a login that is not
+/// anonymous), its user name and password resolved from the open frame's secrets by reference.
+///
 /// # Errors
-/// Invalid settings, or a target or endpoint the loopback simulator profile refuses.
+/// Invalid settings, or a target or endpoint the chosen profile refuses.
 pub fn open(
     channel: SourceChannel,
     open: &DriverOpen,
 ) -> Result<(OpcUaWriteDriver, String), String> {
     let settings = settings(open)?;
+    if !open.acknowledge_insecure {
+        let security = kyubi_opcua_common::secure::WriteSecurity::from_document(
+            open.document.as_deref().unwrap_or_default(),
+        )?;
+        let login = match &security.identity {
+            kyubi_opcua_common::secure::Identity::UserName { user, password } => {
+                let secret = |reference: &String| {
+                    open.secrets
+                        .0
+                        .get(reference)
+                        .cloned()
+                        .ok_or_else(|| format!("credential {reference} was not delivered"))
+                };
+                Some((secret(user)?, secret(password)?))
+            }
+            _ => None,
+        };
+        let canonical = serde_json::json!({
+            "operating": settings,
+            "security": security.canonical(),
+        })
+        .to_string();
+        let driver =
+            OpcUaWriteDriver::production(open.endpoint.clone(), channel, settings, security, login)
+                .map_err(|error| error.to_string())?;
+        return Ok((driver, canonical));
+    }
     let driver = OpcUaWriteDriver::demo_with_settings(
         open.endpoint.clone(),
         channel,
@@ -105,4 +137,72 @@ pub fn open(
     .map_err(|error| error.to_string())?;
     let canonical = serde_json::to_string(&settings).map_err(|error| error.to_string())?;
     Ok((driver, canonical))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn frame(acknowledge: bool, document: Option<&str>) -> DriverOpen {
+        DriverOpen {
+            device: "plc".into(),
+            address: "nsu=urn:plant;s=SP".into(),
+            endpoint: "opc.tcp://10.0.0.1:4840".into(),
+            state: std::env::temp_dir().display().to_string(),
+            acknowledge_insecure: acknowledge,
+            document: document.map(str::to_owned),
+            saved: None,
+            encoding: Some("i16be".into()),
+            secrets: Default::default(),
+        }
+    }
+    fn channel() -> SourceChannel {
+        let mut target = kyubi_command_contract::testing::target();
+        target.adapter = "opcua".into();
+        target
+    }
+
+    #[test]
+    fn without_simulator_consent_only_a_secured_signed_in_session_opens() {
+        // No consent, no security table: refused, never opened anonymously.
+        let error = open(channel(), &frame(false, None)).err().unwrap();
+        assert!(error.contains("secured session"), "{error}");
+        // Consent keeps the loopback simulator profile: a plant address is refused.
+        assert!(open(channel(), &frame(true, None)).is_err());
+        let document = format!(
+            "[opcua_write_security]\nmode = 'sign_and_encrypt'\npki_dir = '{}'\nusername = 'env:W_USER'\npassword = 'env:W_PASSWORD'\n",
+            std::env::temp_dir()
+                .display()
+                .to_string()
+                .replace('\\', "/")
+        );
+        // Signing alone is refused at open, with its reason.
+        let error = open(
+            channel(),
+            &frame(false, Some(&document.replace("sign_and_encrypt", "sign"))),
+        )
+        .err()
+        .unwrap();
+        assert!(error.contains("signed and encrypted"), "{error}");
+        // The login's values are not in the frame: refused.
+        let error = open(channel(), &frame(false, Some(&document)))
+            .err()
+            .unwrap();
+        assert!(error.contains("not delivered"), "{error}");
+        let mut secured = frame(false, Some(&document));
+        secured
+            .secrets
+            .0
+            .insert("env:W_USER".into(), "writer".into());
+        secured
+            .secrets
+            .0
+            .insert("env:W_PASSWORD".into(), "secret".into());
+        let (_, canonical) = open(channel(), &secured).unwrap();
+        // The policy the gateway binds names the profile, never the secret.
+        assert!(
+            canonical.contains("\"mode\":\"sign_and_encrypt\"") && !canonical.contains("secret")
+        );
+    }
 }

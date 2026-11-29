@@ -538,7 +538,7 @@ pub async fn query_roles(
     config: &Path,
     launch: kyubi_config::installed_sources::Launch,
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
-    shared_addresses: bool,
+    signals: Vec<kyubi_adapter_contract::adapter_sink::SignalIdentity>,
 ) -> Result<std::collections::BTreeMap<String, String>> {
     let policy = crate::settings::effective(config)?;
     let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
@@ -548,14 +548,10 @@ pub async fn query_roles(
     let root = std::path::absolute(crate::state::dir(config).join(DIR))?;
     let (configuration, ceiling) =
         host_configuration((&edge).into(), launch, Default::default(), &root, vec![])?;
-    Ok(kyubi_sink_process::Host::offline_query(
-        configuration,
-        &ceiling,
-        admission,
-        lines,
-        shared_addresses,
+    Ok(
+        kyubi_sink_process::Host::offline_query(configuration, &ceiling, admission, lines, signals)
+            .await?,
     )
-    .await?)
 }
 
 fn host_configuration(

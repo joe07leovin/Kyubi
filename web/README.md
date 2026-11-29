@@ -32,7 +32,7 @@ time: no CDN, no outside font, no analytics. It works in a plant with no interne
   (site, tab, selection and opaque paging cursors). One preferences context remembers theme, Ask open/closed and the latest dismissed fault in this browser profile and front-door origin; no token is put in local storage. Ask starts closed.
 - `src/app/registry.tsx` screens and the navigation as data: id, route, engine views, screen.
   Adding a screen adds an entry and its parts.
-- `src/features/` one folder per screen: `home`, `site` (Site and Source detail), `model`, `setup` (the set-up Form), `settings`, and `auth` for the login. Model opens on the plant; its naming queue has its own tab.
+- `src/features/` one folder per screen: `home`, `site` (Site and Source detail), `model`, `setup` (the set-up Form), `settings`, `rules`, `decisions`, `learning`, `ask-data`, and `auth` for the login. Model opens on the plant; its naming queue has its own tab.
   The naming table (`components/NamingTable.tsx`) is one part, mounted by Model and by the Tag
   names step (`#/setup/tag-names`); look-alike counts come from the engine, never a browser pattern matcher.
   Site draws each source and output as its own box and arrow (`components/SiteFlow.tsx`); a
@@ -44,7 +44,7 @@ time: no CDN, no outside font, no analytics. It works in a plant with no interne
 - Screen numbers (refresh, page size, stale time) come from the engine (`config/screens.toml`).
 - Tests: `src/app/states.test.tsx` (every data panel loading, empty, refused, no answer, full,
   old), `src/app/keyboard.test.tsx` (the six goal steps by keyboard alone),
-  `src/features/model/load.test.tsx` (2,000 unsure tags, each page turn timed).
+  `src/features/site/load.test.tsx` (2,000 unsure tags, each page turn timed).
 
 ## Checks
 

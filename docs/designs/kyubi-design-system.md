@@ -96,7 +96,7 @@ error and stale states for every part.
 ## Before / After / Why (verified 2026-11-18)
 
 Review evidence and the complete v26/role token comparison are in
-[tasks/lanes/first-slice-web.md](../../tasks/lanes/first-slice-web.md#result-review-3).
+[tasks/done/first-slice-web.md](../../tasks/done/first-slice-web.md#result-review-3).
 The owner-provided design-system scale and shapes take precedence over the older prototype.
 
 | Area | Before (Review 2) | After, measured or declared | Why |

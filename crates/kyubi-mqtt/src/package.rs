@@ -120,8 +120,13 @@ pub fn manifest(
     // take them yet, so it is not sent them. Both show what they will send.
     if matches!(format, Format::Json) {
         kyubi_sink_process::package::enable_mapped(&mut manifest)?;
+        // Its topics and payloads are Kyubi's own: it describes them from the signed map
+        // (docs/designs/output-map-gate.md, decision 4).
+        kyubi_sink_process::package::enable_describe(&mut manifest)?;
     }
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
+    // A generated screen asks this output what it reads, offline (both formats).
+    kyubi_sink_process::package::enable_query_roles(&mut manifest)?;
     Ok(manifest)
 }
 enum Publisher<T: KokonoeTransport> {
@@ -605,6 +610,33 @@ impl<T: KokonoeTransport> Backend for Package<T> {
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
     }
+    /// The target as this output makes it: every topic and payload field is created by the
+    /// publisher from the signed map, so each mapped field of the asked containers is there,
+    /// with no native type of its own (a broker has no schema to drift from).
+    async fn describe(
+        &mut self,
+        only: Vec<String>,
+    ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        if !matches!(self.format, Format::Json) {
+            return Err(Error::Detail(
+                "this output cannot describe its target".into(),
+            ));
+        }
+        Ok(self
+            .lines
+            .iter()
+            .filter(|l| !l.part.starts_with("table:") && !l.part.starts_with("renamed:"))
+            .filter(|l| {
+                l.field
+                    .split_once('.')
+                    .is_some_and(|(container, _)| only.iter().any(|o| o == container))
+            })
+            .map(|l| kyubi_adapter_contract::adapter_sink::DescribedField {
+                name: l.field.clone(),
+                native: String::new(),
+            })
+            .collect())
+    }
     async fn preview(
         &mut self,
         envelopes: Vec<Envelope>,
@@ -850,6 +882,92 @@ pub fn validate_settings(format: Format, settings: &SetupDraft) -> Result<(), Er
         SparkplugId::new(value("edge_node")).map_err(|_| Error::Protocol)?;
     }
     Ok(())
+}
+
+/// What a generated screen reads from this output (docs/designs/output-map-gate.md): where it
+/// connects, as neutral endpoint roles (`endpoint_host`, `endpoint_port`, `endpoint_tls`, the
+/// first broker), and how each reading is spelled, by the same layout and signed lines the
+/// publisher uses. Never a raw setting and never a credential field.
+///
+/// JSON: `root` and `suffix` of each reading's topic and `field_<role>` for every payload key.
+/// Sparkplug: `group`, `edge_node` and `data_topic` (`spBv1.0/<group>/DDATA/<edge_node>`; each
+/// device's topic is under it). A device's and a metric's own names come from the site's
+/// mapping, which this offline answer does not take: a screen reads them from the births.
+///
+/// # Errors
+/// Settings this output refuses, or a layout or line it cannot spell.
+pub fn query_roles(
+    format: Format,
+    settings: &SetupDraft,
+    lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+) -> Result<BTreeMap<String, String>, Error> {
+    validate_settings(format, settings)?;
+    let broker = brokers(settings)?
+        .into_iter()
+        .next()
+        .ok_or(Error::Protocol)?;
+    let mut roles = BTreeMap::from([
+        ("endpoint_host".to_owned(), broker.host().to_owned()),
+        ("endpoint_port".to_owned(), broker.port().to_string()),
+        ("endpoint_tls".to_owned(), broker.tls().to_string()),
+    ]);
+    let value = |key: &str| settings.values.get(key).cloned().ok_or(Error::Protocol);
+    match format {
+        Format::Json => {
+            let layout = crate::layout::Layout::load(
+                settings
+                    .values
+                    .get("layout")
+                    .map(String::as_str)
+                    .unwrap_or("layout.toml"),
+            )
+            .map_err(Error::Detail)?;
+            roles.extend(json_roles(&layout, lines).map_err(Error::Detail)?);
+        }
+        Format::Sparkplug => {
+            let (group, node) = (value("group")?, value("edge_node")?);
+            roles.insert(
+                "data_topic".into(),
+                kyubi_sparkplug::topic::format(
+                    &group,
+                    kyubi_sparkplug::MessageType::DData,
+                    &node,
+                    None,
+                ),
+            );
+            roles.insert("group".into(), group);
+            roles.insert("edge_node".into(), node);
+        }
+    }
+    Ok(roles)
+}
+
+/// The JSON publisher's spelling under `lines`: the topic root and leaf of every reading and
+/// each payload key under its role, from the same mapped layout delivery publishes with.
+///
+/// # Errors
+/// A line gives an empty key, or two roles the same key.
+pub fn json_roles(
+    layout: &crate::layout::Layout,
+    lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+) -> Result<BTreeMap<String, String>, String> {
+    let layout = if lines.is_empty() {
+        layout.clone()
+    } else {
+        crate::kokonoe_projection::mapped_layout(layout, lines)?
+    };
+    Ok([
+        ("root".to_owned(), layout.topics.values.clone()),
+        ("suffix".to_owned(), layout.topics.state.clone()),
+    ]
+    .into_iter()
+    .chain(
+        layout
+            .keys
+            .iter()
+            .map(|(role, key)| (format!("field_{role}"), key.clone())),
+    )
+    .collect())
 }
 
 /// Decode the package-owned ordered failover declaration; the host never parses broker URLs.

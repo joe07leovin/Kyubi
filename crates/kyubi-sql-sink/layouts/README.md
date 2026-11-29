@@ -32,8 +32,7 @@ Types: `signed`, `unsigned`, `float`, `boolean`, `text`, `timestamp`. Clock fiel
 require a unit: `seconds`, `milliseconds`, `microseconds`, `nanoseconds`; conversion
 must neither discard precision nor overflow. Native `timestamp` uses the neutral
 millisecond clock, rendered as a UTC SQL timestamp with millisecond precision.
-Missing clocks remain NULL. QuestDB's type map uses exact text where its nullable
-numeric/boolean types cannot represent every input value. No integer is silently
+Missing clocks remain NULL. No integer is silently
 rounded to a float. Use separate point selectors/type choices for mixed point types.
 
 For webhook JSON, `json_scope` selects an object (empty means root); names are the
@@ -51,7 +50,8 @@ observer data. Tutorials run the same three sealed records through both layouts,
 replay them, and get 21, 22, 23 once each under each layout's names.
 
 Layouts create missing tables; they do not migrate or rewrite existing tables.
-Choose a new readable table for a changed schema. ClickHouse stores readable fields
-in its wide evidence table: use a fresh evidence table setting as well when changing
-its layout on an existing deployment. Keep the old layout/table for old data. This
+Choose a new readable table for a changed schema. Keep the old layout/table for old data. This
 preserves everything already written; no destructive migration is performed.
+
+The plant model's tables use the `context` layouts in this folder: `context.toml`,
+`context-site.toml` (with the site's name) and `context-renamed.toml` (a renamed example).
