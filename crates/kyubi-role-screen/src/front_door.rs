@@ -399,6 +399,8 @@ struct Prepared {
     /// The context engine and configured channels the import's check uses.
     context: kyubi_context::schema_pack::Engine,
     configured: Vec<kyubi_core::SourceChannel>,
+    /// Installed output identifiers whose signed contracts can select label languages.
+    outputs: Vec<String>,
     /// The count of changes the open declarations were read at: a later count rebuilds.
     declared_changes: u64,
     /// What every mapped thing shares from the top, for placing a declared item.
@@ -582,13 +584,30 @@ fn prepare(
         })
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
+    let folders = channels.pack_folders(config);
+    let mut dictionary = channels.ontology;
+    if let Some(d) = &mut dictionary {
+        let state = kyubi_collector::state::dir(config);
+        let limit = kyubi_collector::settings::effective(config)?
+            .runtime
+            .operations_max_bytes;
+        kyubi_collector::site_language::apply_words(d, &state, limit)
+            .map_err(|e| anyhow!("{e}"))?;
+    }
     Ok(Prepared {
         identity,
-        folders: channels.pack_folders(config),
-        dictionary: channels.ontology,
+        folders,
+        dictionary,
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
+        outputs: channels
+            .installed
+            .connections
+            .iter()
+            .filter(|c| c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink)
+            .map(|c| c.id.clone())
+            .collect(),
         weights,
         naming,
         view,
@@ -2489,6 +2508,34 @@ impl Ports {
                         crate::language_table::site_coverage(dictionary, pack, site.decisions());
                     }
                 }
+                if !view.packs.is_empty() && !prepared.outputs.is_empty() {
+                    let settings = kyubi_output_mapping::Settings::shipped()
+                        .map_err(|_| api::Error::Unavailable)?;
+                    let folder = kyubi_collector::output_contracts::folder(&self.config);
+                    let state = folder.parent().ok_or(api::Error::Unavailable)?;
+                    let mut selections = Vec::new();
+                    for output in &prepared.outputs {
+                        let signed =
+                            kyubi_collector::output_contracts::signed(state, output, &settings)
+                                .map_err(|_| api::Error::Unavailable)?;
+                        if let Some(contract) = signed {
+                            if contract.output != *output
+                                || !contract.direction.is_out()
+                                || contract.version == 0
+                            {
+                                return Err(api::Error::Unavailable);
+                            }
+                            if let Some(language) = contract.language {
+                                selections.push((output.as_str(), language));
+                            }
+                        }
+                    }
+                    view.set_outputs(
+                        selections
+                            .iter()
+                            .map(|(output, language)| (*output, language.as_str())),
+                    );
+                }
                 Ok(R::LanguagePacks(view))
             }
             Q::LanguageTerms(query) => {
@@ -2498,7 +2545,7 @@ impl Ports {
                     &query,
                     site.revision,
                     prepared.dictionary.as_ref(),
-                    &crate::language_table::Decisions::for_language(
+                    &kyubi_collector::language_words::Decisions::for_language(
                         &query.language,
                         site.decisions(),
                     ),
@@ -2507,12 +2554,16 @@ impl Ports {
             Q::LanguageTerm { language, id } => {
                 let prepared = self.prepared()?;
                 let site = self.site_language(&prepared, &language)?;
-                let decisions =
-                    crate::language_table::Decisions::for_language(&language, site.decisions());
+                let decisions = kyubi_collector::language_words::Decisions::for_language(
+                    &language,
+                    site.decisions(),
+                );
                 let wording = prepared
                     .dictionary
                     .as_ref()
-                    .and_then(|d| crate::language_table::exact(d, &language, id, &decisions))
+                    .and_then(|d| {
+                        kyubi_collector::language_words::exact(d, &language, id, &decisions)
+                    })
                     .and_then(|row| row.accepted.or_else(|| row.candidates.into_iter().next()));
                 Ok(R::LanguageTerm(api::LanguageTermView {
                     language,
@@ -2913,13 +2964,13 @@ impl Ports {
         &self,
         prepared: &Prepared,
         tag: &str,
-    ) -> Result<crate::site_language::SiteLanguage, api::Error> {
+    ) -> Result<kyubi_collector::site_language::SiteLanguage, api::Error> {
         let limit = kyubi_collector::settings::effective(&self.config)
             .map_err(|_| api::Error::Unavailable)?
             .runtime
             .operations_max_bytes;
         let dictionary = prepared.dictionary.as_ref().map_or("", |d| d.id.as_str());
-        crate::site_language::SiteLanguage::load(
+        kyubi_collector::site_language::SiteLanguage::load(
             &kyubi_collector::state::dir(&self.config),
             dictionary,
             tag,
@@ -2933,7 +2984,13 @@ impl Ports {
         revision: api::Digest,
         decision: &api::LanguageDecision,
         person: &api::Name,
-    ) -> Result<(crate::site_language::SiteLanguage, api::SiteWordingDecision), api::Error> {
+    ) -> Result<
+        (
+            kyubi_collector::site_language::SiteLanguage,
+            api::SiteWordingDecision,
+        ),
+        api::Error,
+    > {
         let prepared = self.prepared()?;
         let dictionary = prepared.dictionary.as_ref().ok_or(api::Error::NotFound)?;
         let language = decision.language();
@@ -2944,14 +3001,15 @@ impl Ports {
         if site.revision != revision {
             return Err(api::Error::Conflict);
         }
-        let current = crate::language_table::Decisions::for_language(language, site.decisions());
+        let current =
+            kyubi_collector::language_words::Decisions::for_language(language, site.decisions());
         let budget = api::ReadBudget {
             items: self.screens.page_items,
             bytes: self.screens.cell_bytes,
             calls: self.screens.jobs,
         };
         let rows = decision.resolve(budget, |id| {
-            crate::language_table::exact(dictionary, language, id, &current)
+            kyubi_collector::language_words::exact(dictionary, language, id, &current)
         })?;
         Ok((
             site,
@@ -3618,7 +3676,12 @@ impl api::Context for Ports {
             return self
                 .submit(caller, api::Group::Context, move |me| {
                     let (site, change) = me.language_change(revision, &decision, &person)?;
-                    site.append(change)
+                    site.append(change)?;
+                    me.prepared
+                        .lock()
+                        .map_err(|_| api::Error::Unavailable)?
+                        .take();
+                    Ok(())
                 })
                 .await;
         }

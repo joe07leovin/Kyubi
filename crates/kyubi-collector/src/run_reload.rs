@@ -150,6 +150,57 @@ fn fingerprint(parts: &[Option<Vec<u8>>]) -> Hash32 {
     }
     Hash32::from_bytes(h.finalize().into())
 }
+/// Signed contract and wording files are atomically replaced. Directory metadata signals
+/// a new snapshot; only the language selection of each contract affects publication here.
+fn label_revision(config: &Path, limit: std::num::NonZeroUsize) -> Result<Option<Vec<u8>>> {
+    let mut selected = std::collections::BTreeMap::new();
+    for (folder, extension) in [
+        (crate::output_contracts::folder(config), "json"),
+        (
+            crate::site_language::folder(&crate::state::dir(config)),
+            "toml",
+        ),
+    ] {
+        let entries = match std::fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.into()),
+        };
+        for entry in entries {
+            let path = entry?.path();
+            if path.extension().and_then(|v| v.to_str()) != Some(extension) {
+                continue;
+            }
+            let bytes = kyubi_fs::read_bounded(&path, limit)?;
+            let digest = if extension == "json" {
+                #[derive(serde::Deserialize)]
+                struct Selection {
+                    language: Option<String>,
+                }
+                let selection: Selection = serde_json::from_slice(&bytes)?;
+                // A first signature activates the site's fallback even without an output tag.
+                hash(&serde_json::to_vec(&selection.language)?)
+            } else {
+                hash(&bytes)
+            };
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or_else(|| anyhow!("invalid language input filename"))?;
+            selected.insert(name.to_owned(), digest.as_bytes().to_vec());
+        }
+    }
+    if selected.is_empty() {
+        return Ok(None);
+    }
+    let policy = crate::site_language::LabelPolicy::for_config(config, limit)?;
+    Ok(Some(serde_json::to_vec(&(
+        "language-output-v1",
+        selected,
+        policy,
+    ))?))
+}
+
 // Poll only small file metadata; hash/parse complete inputs when it changes.
 // Normal imports publish immutable bundles under a new current name.
 #[derive(PartialEq, Eq)]
@@ -172,6 +223,9 @@ impl Probe {
             collection,
             Some(crate::mapping_bundle::marker_path(store)),
             Some(crate::context_links::path(store)),
+            Some(crate::output_contracts::folder(config)),
+            Some(crate::site_language::folder(&crate::state::dir(config))),
+            Some(config.with_file_name("screens.toml")),
         ];
         let files = paths
             .into_iter()
@@ -242,6 +296,9 @@ impl Snapshot {
         ];
         if let Some(policy) = policy {
             parts.push(Some(policy.as_bytes().to_vec()));
+        }
+        if let Some(labels) = label_revision(config, runtime.operations_max_bytes)? {
+            parts.push(Some(labels));
         }
         let digest = fingerprint(&parts);
         let imported = import_ref(
@@ -1680,6 +1737,32 @@ log_dir={:?}
         assert_eq!(rows[0].record(), &request.events[0]);
         assert!(kyubi_core::verify(reader.log(), rows).unwrap().is_some());
     }
+    #[test]
+    fn signed_output_language_and_wording_changes_refresh_publication() {
+        let (_dir, watch) = fixture();
+        let capture = || {
+            Snapshot::capture(&watch.config, &watch.store, &watch.owners, &watch.logs)
+                .unwrap()
+                .digest
+        };
+        let directory = crate::output_contracts::folder(&watch.config);
+        std::fs::create_dir_all(&directory).unwrap();
+        let contract = directory.join("export.json");
+        let initial = capture();
+        kyubi_fs::save(&contract, br#"{"version":1,"language":"pt"}"#).unwrap();
+        let selected = capture();
+        assert_ne!(initial, selected);
+        kyubi_fs::save(&contract, br#"{"version":2,"language":"pt"}"#).unwrap();
+        assert_eq!(selected, capture());
+        kyubi_fs::save(&contract, br#"{"version":3,"language":"de"}"#).unwrap();
+        let changed = capture();
+        assert_ne!(selected, changed);
+        let decisions = crate::site_language::folder(&crate::state::dir(&watch.config));
+        std::fs::create_dir_all(&decisions).unwrap();
+        kyubi_fs::save(&decisions.join("fixture.toml"), b"decisions = []").unwrap();
+        assert_ne!(changed, capture());
+    }
+
     #[test]
     fn context_uses_the_sealed_approval_time_and_exact_immutable_mapping_bundle() {
         let (_dir, watch) = fixture();

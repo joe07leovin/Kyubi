@@ -654,7 +654,11 @@ impl Plant {
         let state = self.state.lock().map_err(|_| Error::Unavailable)?;
         let at = self.settings.at_ms;
         match query {
-            LookQuery::LanguagePacks {} => Ok(LookReply::LanguagePacks(state.languages.packs()?)),
+            LookQuery::LanguagePacks {} => {
+                let mut view = state.languages.packs()?;
+                view.set_outputs(state.contracts.languages());
+                Ok(LookReply::LanguagePacks(view))
+            }
             LookQuery::LanguageTerms(query) => {
                 Ok(LookReply::LanguageTerms(state.languages.page(query)?))
             }
@@ -2876,6 +2880,7 @@ impl Plant {
             SetupEdit::ContractLine { .. }
             | SetupEdit::ContractLines { .. }
             | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractLanguage { .. }
             | SetupEdit::ContractTable { .. } => {}
             SetupEdit::SourceContractLine { source, .. }
             | SetupEdit::SourceContractLines { source, .. }
@@ -3017,6 +3022,10 @@ impl Plant {
                     part,
                 } => {
                     state.contracts.line(output, field, part.as_deref());
+                    state.setup.clone()
+                }
+                SetupEdit::ContractLanguage { output, language } => {
+                    state.contracts.language(output, language.as_deref())?;
                     state.setup.clone()
                 }
                 SetupEdit::ContractTable {

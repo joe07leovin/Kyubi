@@ -50,6 +50,12 @@ pub struct Contract {
     /// Which way it maps: out of the central schema (the default, left out of the file), or in.
     #[serde(default, skip_serializing_if = "Direction::is_out")]
     pub direction: Direction,
+    /// Confirmed source naming languages, in lookup order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
+    /// Preferred display language for labels delivered to this output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// Its version: 1 for the first signed contract, one more for each applied change.
     pub version: u32,
     /// The edge schema it maps to, `id@version`.
@@ -132,6 +138,16 @@ impl Contract {
             hasher.update(t.from.as_deref().unwrap_or_default().as_bytes());
             hasher.update([0]);
         }
+        // 0xff cannot occur in the preceding UTF-8 fields. Absent language
+        // settings contribute no bytes, preserving previously signed digests.
+        for tag in &self.languages {
+            hasher.update([0xff, 1]);
+            hasher.update(tag.as_bytes());
+        }
+        if let Some(tag) = &self.language {
+            hasher.update([0xff, 2]);
+            hasher.update(tag.as_bytes());
+        }
         kyubi_fs::hex::encode(&hasher.finalize())
     }
 
@@ -202,6 +218,8 @@ impl Contract {
         Self {
             output: output.into(),
             direction: Direction::Out,
+            languages: Vec::new(),
+            language: None,
             version: 0,
             base: schema.cite(),
             losses: BTreeSet::new(),
@@ -254,6 +272,22 @@ impl Contract {
         central: &Central,
         settings: &Settings,
     ) -> Result<(), Refused> {
+        if (self.direction == Direction::In && self.language.is_some())
+            || (self.direction == Direction::Out && !self.languages.is_empty())
+        {
+            return Err(Refused::new(
+                "language setting belongs to the other mapping direction",
+            ));
+        }
+        let mut tags = BTreeSet::new();
+        for tag in self.languages.iter().chain(&self.language) {
+            if oxilangtag::LanguageTag::parse(tag.as_str()).is_err() {
+                return Err(Refused::new(format!("invalid mapping language {tag:?}")));
+            }
+            if !tags.insert(tag.to_ascii_lowercase()) {
+                return Err(Refused::new(format!("duplicate mapping language {tag:?}")));
+            }
+        }
         if self.direction == Direction::In {
             return crate::source::check_in(self, schema, central, settings);
         }

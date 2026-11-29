@@ -7,10 +7,10 @@ use std::{collections::BTreeMap, path::Path};
 
 pub(super) fn roles(
     config: &Path,
+    mut installed: kyubi_adapter_contract::installed_sources::InstalledSources,
     output: &str,
     signals: &[kyubi_generator::views::Signal],
-) -> Result<BTreeMap<String, String>> {
-    let mut installed = kyubi_collector::workspace::load(config)?.installed;
+) -> Result<(BTreeMap<String, String>, Option<String>)> {
     installed
         .connections
         .retain(|c| c.enabled && c.id == output && c.resource == ResourceKind::Sink);
@@ -59,7 +59,7 @@ pub(super) fn roles(
             .insert(&signal.address, &signal.device)
             .is_some_and(|previous| previous != &signal.device)
     });
-    tokio::runtime::Builder::new_current_thread()
+    let roles = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
         .block_on(kyubi_collector::run_kokonoe::query_roles(
@@ -67,5 +67,6 @@ pub(super) fn roles(
             launch,
             output_contracts::mapped_lines(&contract),
             shared_addresses,
-        ))
+        ))?;
+    Ok((roles, contract.language))
 }

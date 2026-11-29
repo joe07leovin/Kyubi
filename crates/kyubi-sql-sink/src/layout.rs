@@ -17,6 +17,8 @@ pub enum Field {
     Device,
     Point,
     PointIdentity,
+    MeasureLabel,
+    MeasureLabelSource,
     Encoding,
     SignedValue,
     UnsignedValue,
@@ -398,6 +400,10 @@ impl Layout {
             Field::Device => serde_json::json!(r.device),
             Field::Point => serde_json::json!(r.point),
             Field::PointIdentity => serde_json::json!(r.point_id),
+            Field::MeasureLabel => serde_json::json!(r.measure_label.as_ref().map(|l| &l.text)),
+            Field::MeasureLabelSource => {
+                serde_json::json!(r.measure_label.as_ref().map(|l| l.source))
+            }
             Field::Encoding => serde_json::json!(r.value_type),
             Field::SignedValue => serde_json::json!(r.value_i64),
             Field::UnsignedValue => serde_json::json!(r.value_u64),
@@ -711,6 +717,36 @@ mod tests {
             let bad = BTreeMap::from([(key.into(), value.into())]);
             assert!(layout.influx_lines_with_tags(&row, &bad).is_err());
         }
+    }
+
+    #[test]
+    fn context_readings_write_the_opened_channels_label_and_fallback_source() {
+        use kyubi_adapter_contract::adapter_sink::{MEASURE_LABEL, MappingRow};
+        let layout = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+        let mut reading = row();
+        reading.readable.point_id = Some("channel-id".into());
+        let input = MappingRow {
+            channel: "channel-id".into(),
+            fields: BTreeMap::from([(
+                MEASURE_LABEL.into(),
+                r#"{"text":"Temperatura","source":"output"}"#.into(),
+            )]),
+        };
+        let labels = crate::measure_labels(&[input]).unwrap();
+        crate::apply_label(&mut reading, &labels);
+        for (field, expected) in [
+            (Field::MeasureLabel, "Temperatura"),
+            (Field::MeasureLabelSource, "output"),
+        ] {
+            let column = layout.column.iter().find(|c| c.field == field).unwrap();
+            assert_eq!(
+                layout.value(column, &reading).unwrap(),
+                serde_json::json!(expected)
+            );
+        }
+        reading.readable.point_id = Some("other-channel".into());
+        crate::apply_label(&mut reading, &labels);
+        assert!(Layout::field(&reading, Field::MeasureLabel, "").is_null());
     }
 
     #[test]

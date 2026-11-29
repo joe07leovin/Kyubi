@@ -231,3 +231,19 @@ relation_keys = ["log","version"]
 table = "{table}_current_{entity}_{shape}"
 register = "{table}_point_register"
 kinds = {entity="asset", attribute="kind", view="{table}_kind_{kind}"}
+
+[[column]]
+name = "measure_label"
+field = "measure_label"
+type = "text"
+sql_type = "text"
+json_scope = "readable"
+added = true
+
+[[column]]
+name = "measure_label_source"
+field = "measure_label_source"
+type = "text"
+sql_type = "short_text"
+json_scope = "readable"
+added = true

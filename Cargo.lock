@@ -2786,6 +2786,7 @@ dependencies = [
 name = "kyubi-context"
 version = "0.1.0"
 dependencies = [
+ "icu_properties",
  "kyubi-adapter-contract",
  "kyubi-context-contract",
  "kyubi-core",
@@ -2800,6 +2801,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "toml",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -2963,6 +2965,7 @@ dependencies = [
  "async-trait",
  "kyubi-adapter-contract",
  "kyubi-command-contract",
+ "kyubi-context-contract",
  "kyubi-core",
  "serde",
  "serde_json",
@@ -3128,6 +3131,7 @@ version = "0.1.0"
 dependencies = [
  "kyubi-clr",
  "kyubi-context",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-documents",
  "kyubi-drawing",
@@ -3135,6 +3139,7 @@ dependencies = [
  "kyubi-strict",
  "kyubi-templates",
  "proc-macro2",
+ "quote",
  "regex",
  "serde",
  "serde_json",
@@ -3567,6 +3572,7 @@ dependencies = [
  "kyubi-engine-api",
  "kyubi-fs",
  "kyubi-strict",
+ "oxilangtag",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -5567,6 +5573,15 @@ name = "outref"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
+
+[[package]]
+name = "oxilangtag"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d3b4eb570abd4a1dcb062c31fd37b832264d9dc7292c3e69acfe926c87b063f"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "palette"

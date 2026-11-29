@@ -19,6 +19,34 @@ pub mod context_rows;
 pub mod evidence;
 /// Approved changes to directed model links.
 pub mod model_edition;
+/// Sources a renderer may consult for the label of a permanent concept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LabelSource {
+    /// Accepted wording in the output's requested language.
+    Output,
+    /// Accepted wording in the site's configured language.
+    Site,
+    /// Wording from the selected dictionary's base file.
+    Dictionary,
+    /// Permanent concept alias.
+    Alias,
+}
+/// Whether a character can hide or reorder a concept label on screen.
+/// Includes all Unicode Bidi_Control code points.
+pub fn wording_control(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Human-facing wording and the fallback step that supplied it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RenderedLabel {
+    /// Wording shown to the reader.
+    pub text: String,
+    /// Why this wording was selected.
+    pub source: LabelSource,
+}
 #[cfg(feature = "test-support")]
 pub mod testing;
 

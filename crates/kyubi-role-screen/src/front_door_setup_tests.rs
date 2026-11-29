@@ -1741,6 +1741,7 @@ fn placed_tags_upgrade_to_a_signed_inbound_contract_and_a_name_it_does_not_read_
             &ports,
             &alice,
             api::SetupEdit::SourceContractProposal {
+                languages: None,
                 source: one.source.clone(),
                 digest: proposal.digest.clone(),
             },

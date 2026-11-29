@@ -1694,6 +1694,9 @@ pub enum SetupEdit {
         source: String,
         /// The digest of the proposal as shown.
         digest: String,
+        /// Languages confirmed in lookup order. Omit to keep the proposed order.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        languages: Option<Vec<String>>,
     },
     /// Sign the map as a person left it: every line they changed at once, applied as the
     /// contract's next version after the fit check (never one the output can't take). Engine
@@ -1703,6 +1706,13 @@ pub enum SetupEdit {
         output: String,
         /// The changed lines, bounded by the output-mapping settings.
         lines: Vec<crate::LineChange>,
+    },
+    /// Select the language used for labels on this output.
+    ContractLanguage {
+        /// The output whose contract is signed.
+        output: String,
+        /// A language tag, or null to resume the configured fallback.
+        language: Option<String>,
     },
     /// Rename one table of a signed SQL output's contract. Engine work: reviewed, applied as the
     /// contract's next version and sealed; the output renames the table keeping its rows (never
@@ -2277,6 +2287,7 @@ impl SetupDraft {
             SetupEdit::ContractLine { .. }
             | SetupEdit::ContractLines { .. }
             | SetupEdit::ContractProposal { .. }
+            | SetupEdit::ContractLanguage { .. }
             | SetupEdit::ContractTable { .. }
             | SetupEdit::SourceContractLine { .. }
             | SetupEdit::SourceContractLines { .. }
@@ -2337,6 +2348,7 @@ impl SetupDraft {
             | SetupEdit::SourceContractLine { .. }
             | SetupEdit::SourceContractLines { .. }
             | SetupEdit::SourceContractProposal { .. }
+            | SetupEdit::ContractLanguage { .. }
             | SetupEdit::ContractTable { .. }
             | SetupEdit::CheckAskStep { .. }
             | SetupEdit::Sign {} => "",
