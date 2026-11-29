@@ -698,3 +698,6 @@ Local checkpoint 6e2b1dc5 reads the label language from the same signed contract
 
 ## STATUS row 9 — SQL context readings
 Local ddb79c5e resolves each channel's measurement label from its signed output contract when preparing delivery. The SQL context layout writes measure_label and measure_label_source, and preview uses the same channel lookup. Windows all-target Clippy passed for collector, SQL sink and native Postgres. Refreshing an already running session after a language change, inbound naming and end-to-end mini proof remain open.
+
+## STATUS row 9 — source naming
+Local 82b2051d uses accepted words from the signed source languages to propose equipment class and measure in the schema's configured columns. A word that names several concepts shows its matches and leaves the affected cell undecided. Placement keeps explicit edits. Each signed source reader is prepared once per scan. The German regression compiles under Windows all-target Clippy; the mini has yet to run it. Live SQL refresh and end-to-end proof remain open.
