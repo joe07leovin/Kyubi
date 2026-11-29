@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { usePoll } from '../app/engine';
+import { usePoll } from './engine';
 
 /**
  * Labels for meanings, from the one words read (docs/designs/thesaurus.md): the site's accepted
