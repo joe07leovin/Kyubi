@@ -4,7 +4,7 @@
 
 [[output]]
 name = "simulated-output"
-edge_schema = "postgres-context"
+edge_schema = "sql-context"
 shared = true
 
 [[output]]
@@ -14,5 +14,5 @@ paused = "contract broken: `payload.value` is gone"
 
 [[output]]
 name = "simulated-archive"
-edge_schema = "postgres-context"
+edge_schema = "sql-context"
 shared = true

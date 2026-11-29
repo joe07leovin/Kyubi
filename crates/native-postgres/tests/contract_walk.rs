@@ -277,6 +277,7 @@ async fn a_changed_line_changes_the_column_written_and_what_arrived_reads_it_bac
     let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
         part: part.into(),
         field: field.into(),
+        layout_column: false,
     };
     sink.lines(vec![
         line("value", "example_m_readings.measured"),

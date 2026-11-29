@@ -34,7 +34,7 @@ from = "unit"
 [[field]]
 name = "quality"
 object = "body"
-type = "text"
+type = "integer"
 from = "quality"
 [[field]]
 name = "time"

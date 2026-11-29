@@ -20,7 +20,7 @@ fn name<'a>(c: &'a Contract, role: &str) -> &'a TableLine {
 #[test]
 fn sql_contracts_propose_readable_names_and_a_clash_alone_gets_a_suffix_with_its_reason() {
     let (central, settings, library) = setup();
-    for id in ["postgres-context", "sql-context"] {
+    for id in ["sql-context"] {
         let schema = library.get(id).unwrap();
         let first = Contract::propose("plant-db", schema, &central, None);
         for (role, want) in [
@@ -98,7 +98,7 @@ fn only_outputs_of_one_package_with_the_same_database_settings_share_a_database(
 #[test]
 fn a_rename_is_a_reviewed_change_that_names_what_the_table_was_called() {
     let (central, settings, library) = setup();
-    let schema = library.get("postgres-context").unwrap();
+    let schema = library.get("sql-context").unwrap();
     // An output signed before names existed: no table lines, it keeps its own names.
     let mut old = Contract::propose("plant-db", schema, &central, None);
     old.table.clear();
@@ -142,7 +142,7 @@ fn a_rename_is_a_reviewed_change_that_names_what_the_table_was_called() {
 #[test]
 fn hostile_or_unfit_table_names_are_refused_at_review() {
     let (central, settings, library) = setup();
-    let schema = library.get("postgres-context").unwrap();
+    let schema = library.get("sql-context").unwrap();
     let base = Contract::propose("plant-db", schema, &central, None);
     let long = "a".repeat(settings.names.max_chars + 1);
     for bad in [

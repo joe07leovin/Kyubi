@@ -26,8 +26,10 @@ from = "time"
 required = true
 [[field]]
 name = "metric.quality"
-type = "text"
+type = "integer"
 from = "quality"
+# The class code written as its word, from the label file (config/quality-words.toml).
+described = "text"
 
 [[field]]
 name = "template.name"

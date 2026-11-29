@@ -5,7 +5,7 @@ Status: design, to be built by Claude. Found on the plant: a database output sto
 ## What happened
 1. An SQL output delivered for days with no signed map.
 2. A set-up sign that only added another output signed a **first map for the database too**
-   (`keep_contracts`), base `postgres-context@1`.
+   (`keep_contracts`), base `postgres-context@1` (since hole 42: `sql-context@2`, one field set for every SQL database).
 3. Before each batch the gate asks the target to describe the map's fields. It asks for the
    map's **logical objects** (`area`, `machine`, `reading`), but a context-layout database
    writes **entity tables** (`assets_history`, `points_history`...). Nothing matches, every

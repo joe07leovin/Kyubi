@@ -122,7 +122,7 @@ pub(super) fn roles(
         .block_on(kyubi_collector::run_kokonoe::query_roles(
             config,
             launch,
-            output_contracts::mapped_lines(&contract),
+            output_contracts::mapped_lines(&contract, schema),
             identities,
             mappings,
         ))
@@ -162,7 +162,7 @@ mod tests {
         .unwrap();
         let central = kyubi_output_mapping::Central::shipped().unwrap();
         let (library, settings) = output_contracts::library().unwrap();
-        let schema = library.get("postgres-context").unwrap();
+        let schema = library.get("sql-context").unwrap();
         let mut contract = kyubi_output_mapping::Contract::propose("db", schema, &central, None);
         contract.version = 1;
         let folder = output_contracts::folder(&config);

@@ -34,7 +34,7 @@ impl kyubi_sink_process::ContractCheck for Check {
         self.contract.language.as_deref()
     }
     fn lines(&self) -> Vec<kyubi_adapter_contract::adapter_sink::MappedLine> {
-        mapped_lines(&self.contract)
+        mapped_lines(&self.contract, &self.schema)
     }
     fn describe_every(&self) -> Duration {
         Duration::from_millis(self.settings.describe_every_ms)
@@ -56,7 +56,7 @@ impl kyubi_sink_process::ContractCheck for Check {
         )
         .map_err(|e| format!("contract cannot be checked: {e}"))?;
         let breaks = kyubi_output_mapping::drift(&self.contract, &described, |f| {
-            self.schema.field(f).map(|x| x.kind.clone())
+            self.schema.field(f).map(|x| x.described().to_owned())
         });
         if breaks.is_empty() {
             Ok(())
@@ -195,11 +195,14 @@ pub fn newer(
     })))
 }
 
-/// A contract's lines as its package receives them: each central part to its field, and the
-/// table names as `table:` and `renamed:` lines.
+/// A contract's lines as its package receives them: each central part to its field, with the
+/// layout column the edge schema says that field is written to (`schema`, the contract's base),
+/// and the table names as `table:` and `renamed:` lines. A field a person renamed is no edge
+/// field: it carries no column, and the package names its column after the field.
 #[must_use]
 pub fn mapped_lines(
     contract: &kyubi_output_mapping::Contract,
+    schema: &kyubi_output_mapping::EdgeSchema,
 ) -> Vec<kyubi_adapter_contract::adapter_sink::MappedLine> {
     use kyubi_adapter_contract::adapter_sink::MappedLine;
     let mut lines: Vec<MappedLine> = contract
@@ -208,6 +211,7 @@ pub fn mapped_lines(
         .map(|l| MappedLine {
             part: l.part.clone(),
             field: l.field.clone(),
+            layout_column: schema.field(&l.field).is_some_and(|f| f.layout_column),
         })
         .collect();
     // Table names travel as lines too (the package reads `table:` and `renamed:` parts;
@@ -216,11 +220,13 @@ pub fn mapped_lines(
         lines.push(MappedLine {
             part: format!("table:{}", t.role),
             field: t.name.clone(),
+            layout_column: false,
         });
         if let Some(from) = &t.from {
             lines.push(MappedLine {
                 part: format!("renamed:{}", t.role),
                 field: from.clone(),
+                layout_column: false,
             });
         }
     }
@@ -237,7 +243,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let central = Central::shipped().unwrap();
         let (library, _) = library().unwrap();
-        let schema = library.get("postgres-context").unwrap();
+        let schema = library.get("sql-context").unwrap();
         let mut contract = Contract::propose("test-db", schema, &central, None);
         contract.version = 1;
         let digest = contract.digest();
@@ -273,7 +279,7 @@ mod tests {
             .iter()
             .map(|l| DescribedField {
                 name: l.field.clone(),
-                native: native_of(&schema.field(&l.field).unwrap().kind),
+                native: native_of(schema.field(&l.field).unwrap().described()),
             })
             .collect();
         assert_eq!(check.check(&fields), Ok(()));
@@ -317,7 +323,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let central = Central::shipped().unwrap();
         let (library, _) = library().unwrap();
-        let schema = library.get("postgres-context").unwrap();
+        let schema = library.get("sql-context").unwrap();
         let mut contract = Contract::propose("test-db", schema, &central, None);
         contract.version = 1;
         let sealed_digest = contract.digest();

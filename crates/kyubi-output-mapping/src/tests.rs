@@ -156,7 +156,7 @@ fn fit_states_takes_loses_cant_take_and_unknown() {
 #[test]
 fn review_shows_the_changed_line_and_a_stale_review_is_refused() {
     let (central, settings, library) = setup();
-    let schema = library.get("postgres-context").unwrap();
+    let schema = library.get("sql-context").unwrap();
     let first = Contract::review(
         None,
         Contract::propose("test-db", schema, &central, None),
@@ -190,7 +190,7 @@ fn review_shows_the_changed_line_and_a_stale_review_is_refused() {
 #[test]
 fn hostile_mappings_are_refused_whole() {
     let (central, settings, library) = setup();
-    let schema = library.get("postgres-context").unwrap();
+    let schema = library.get("sql-context").unwrap();
     let good = Contract::propose("test-db", schema, &central, None);
     let refuse = |c: Contract| {
         Contract::review(None, c, schema, &central, &settings)
@@ -283,13 +283,16 @@ fn hostile_packs_and_descriptions_are_refused() {
 #[test]
 fn sql_discovery_proposes_from_both_sides_and_drift_pauses_on_a_dropped_or_changed_column() {
     let (central, settings, library) = setup();
-    let schema = library.get("postgres-context").unwrap();
+    let schema = library.get("sql-context").unwrap();
     let rows = schema.field.iter().map(|f| {
         let (table, column) = f.name.split_once('.').unwrap();
-        let native = match f.kind.as_str() {
+        // The target as it describes itself: each field's described type.
+        let native = match f.described() {
             "number" => "double precision",
             "time" => "timestamp with time zone",
             "ref" => "reference",
+            "integer" => "bigint",
+            "flag" => "boolean",
             _ => "text",
         };
         (table, column, native)
@@ -304,7 +307,7 @@ fn sql_discovery_proposes_from_both_sides_and_drift_pauses_on_a_dropped_or_chang
         },
     );
     let contract = Contract::propose("test-db", schema, &central, Some(&described));
-    let expected = |f: &str| schema.field(f).map(|x| x.kind.clone());
+    let expected = |f: &str| schema.field(f).map(|x| x.described().to_owned());
     assert!(drift(&contract, &described, expected).is_empty());
     // A column dropped on the target.
     let mut dropped = described.clone();
@@ -334,8 +337,8 @@ fn sql_discovery_proposes_from_both_sides_and_drift_pauses_on_a_dropped_or_chang
 #[test]
 fn a_broken_contract_pauses_only_its_output_which_resumes_in_order_from_its_bookmark() {
     let (central, settings, library) = setup();
-    let schema = library.get("postgres-context").unwrap();
-    let expected = |f: &str| schema.field(f).map(|x| x.kind.clone());
+    let schema = library.get("sql-context").unwrap();
+    let expected = |f: &str| schema.field(f).map(|x| x.described().to_owned());
     let full = Description::from_columns(
         schema
             .field
@@ -345,14 +348,13 @@ fn a_broken_contract_pauses_only_its_output_which_resumes_in_order_from_its_book
                 (
                     t,
                     c,
-                    if f.kind == "number" {
-                        "double precision"
-                    } else if f.kind == "time" {
-                        "timestamp with time zone"
-                    } else if f.kind == "ref" {
-                        "reference"
-                    } else {
-                        "text"
+                    match f.described() {
+                        "number" => "double precision",
+                        "time" => "timestamp with time zone",
+                        "ref" => "reference",
+                        "integer" => "bigint",
+                        "flag" => "boolean",
+                        _ => "text",
                     },
                 )
             })
@@ -514,7 +516,7 @@ fn openmaint_profile_proposes_from_a_fake_cmdbuild_server_and_pauses_when_a_clas
         Some("number")
     );
     let contract = Contract::propose("cmms", schema, &central, Some(&described));
-    let expected = |f: &str| schema.field(f).map(|x| x.kind.clone());
+    let expected = |f: &str| schema.field(f).map(|x| x.described().to_owned());
     assert!(
         drift(&contract, &described, expected).is_empty(),
         "every proposed line is on the server"

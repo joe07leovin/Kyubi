@@ -394,6 +394,11 @@ pub struct MappedLine {
     pub part: String,
     /// The output field it lands in, named the way the edge schema names it.
     pub field: String,
+    /// For a target Kyubi makes itself: the field is written to the column the package's own
+    /// layout gives its part, as the edge schema says (the layout is the one drawing of the
+    /// table). False: the column is named after the field.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub layout_column: bool,
 }
 /// One row or payload that landed, read back from the target.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

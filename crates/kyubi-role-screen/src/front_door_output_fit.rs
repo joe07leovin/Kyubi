@@ -256,7 +256,7 @@ impl Ports {
             std::num::NonZeroUsize::new(settings.preview.records).ok_or(api::Error::Unavailable)?,
             std::num::NonZeroUsize::new(settings.preview.items).ok_or(api::Error::Unavailable)?,
         );
-        let mapped = kyubi_collector::output_contracts::mapped_lines(&contract);
+        let mapped = kyubi_collector::output_contracts::mapped_lines(&contract, schema);
         let credentials = kyubi_base::secrets::resolver(&self.config);
         let rendered = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -736,7 +736,7 @@ mod tests {
             languages: Vec::new(),
             language: None,
             version: 1,
-            base: "postgres-context@1".into(),
+            base: "sql-context@2".into(),
             losses: BTreeSet::new(),
             line: vec![],
             table: vec![],

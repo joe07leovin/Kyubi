@@ -653,6 +653,8 @@ pub fn propose_source(
         direction: Some(Direction::In),
         object: None,
         guess: None,
+        layout_column: false,
+        described: None,
     }];
     for level in &address.levels {
         field.push(EdgeField {
@@ -667,6 +669,8 @@ pub fn propose_source(
             direction: Some(Direction::In),
             object: None,
             guess: None,
+            layout_column: false,
+            described: None,
         });
     }
     let mut schema = EdgeSchema {
