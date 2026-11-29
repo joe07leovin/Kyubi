@@ -510,3 +510,6 @@ Today the sentence box (web/src/app/CheckedText.tsx, kyubi-syntax `names.near`) 
 - Word folding (case, accents, separators) is ONE function, `fold`, built in kyubi-context by the fs-split lane (row #9, docs/designs/language-packs.md "Folding"). Use it; do not write your own. If it is not on main when you start #28, ask in inbox which branch has it and build on that, or do #14 first and come back.
 - kyubi-syntax stays free of workspace dependencies: the read side (front_door_syntax.rs) folds and hands the engine labels through the existing `Names` port, widened to carry each name's concept and its labels. The engine builds its meaning index from what the port gives.
 - Labels come from the dictionary's language files (rows #6, #9), never a list in the web or the engine.
+
+## NEXT row 22 adapter card version check in train 014512-a
+In design-system.cy.ts:511, the card version layout test at 1280 and 1024 failed: AssertionError: Expected to find element: .pkg-top small, but never found it. f0861512 suppresses that badge when Details is present. Align the check with the approved screen: verify the version is accessible under Details and still fits at both widths; preserve coverage where versions stay beside titles. Refile with the walkthrough captures. Individual run can finish.

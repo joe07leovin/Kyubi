@@ -932,3 +932,7 @@ Verified exact member receipts and main ancestry. The train passed architecture 
 ## START review database conflict and registration integration failure
 ## COMPLETE returned bd1c8f9f for front_door_links.rs conflict; held 9a540b09 for main updater fault
 The individual integration result failed three unchanged host updater tests. First panic and main-check request are in the reviewer outbox. Removed the superseded integration check; catalog-corrected 1b39aa2a is already queued. No merge.
+
+## START review broker and Grafana/Add a site train
+## COMPLETE returned UX browser finding; broker e7255707 superseded
+Train 014512-a failed on a branch-owned adapter-card selector. Exact assertion sent to UX; individual outcomes pending. Broker e7255707 passed one crate; current head e48343af changes client identifier handling and is already running. No merge of the older revision. The sole manifest addition was the existing workspace MQTT client as a test dependency.
