@@ -1180,7 +1180,9 @@ impl ProcessSink {
                 }
             }
         }
-        session.cite(Some(check.cite()), check.lines());
+        if !stale {
+            session.cite(Some(check.cite()), check.lines());
+        }
         Ok(())
     }
     /// The target refused or failed: trust its description no longer.
