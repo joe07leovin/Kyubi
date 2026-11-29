@@ -318,20 +318,9 @@ impl Backend for Producer {
                 .create_with_context(context)
                 .map_err(|error| Error::Detail(error.to_string()))?,
         );
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct ConnectionPolicy {
-            metadata_timeout_ms: std::num::NonZeroU64,
-            preview_bytes: std::num::NonZeroUsize,
-            max_message_bytes: std::num::NonZeroUsize,
-            record_overhead_bytes: usize,
-            header_overhead_bytes: usize,
-        }
-        let connection: ConnectionPolicy = kyubi_sink_process::data::toml(
-            "connection.toml",
-            include_str!("../../../connectors/native-kafka/connection.toml"),
-        )
-        .map_err(Error::Detail)?;
+        let connection = ConnectionPolicy::load(include_str!(
+            "../../../connectors/native-kafka/connection.toml"
+        ))?;
         // The metadata attempt uses at most half the enclosing exchange so its
         // own failure can be returned before the host's confirmation deadline.
         self.metadata_timeout = std::time::Duration::from_millis(
@@ -343,8 +332,8 @@ impl Backend for Producer {
         self.preview_bytes = connection.preview_bytes.get();
         self.max_message_bytes = connection.max_message_bytes.get();
         self.overhead = Overhead {
-            record: connection.record_overhead_bytes,
-            header: connection.header_overhead_bytes,
+            record: connection.record_overhead_bytes.get(),
+            header: connection.header_overhead_bytes.get(),
         };
         self.context_ready = false;
         self.require_topic(self.topic.clone(), |_| {
@@ -575,6 +564,23 @@ fn context_format() -> String {
         .unwrap_or_default()
 }
 
+/// The package's own `connection.toml`. Every number is counted against a real message or a
+/// real deadline, so a zero is refused when the file is read, never taken as "nothing".
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConnectionPolicy {
+    metadata_timeout_ms: std::num::NonZeroU64,
+    preview_bytes: std::num::NonZeroUsize,
+    max_message_bytes: std::num::NonZeroUsize,
+    record_overhead_bytes: std::num::NonZeroUsize,
+    header_overhead_bytes: std::num::NonZeroUsize,
+}
+impl ConnectionPolicy {
+    /// Read through the package data path (`connection.toml`), `default` when none is selected.
+    fn load(default: &str) -> Result<Self, Error> {
+        kyubi_sink_process::data::toml("connection.toml", default).map_err(Error::Detail)
+    }
+}
 /// What Kafka adds to a message beyond its key, headers and body, in bytes (`connection.toml`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Overhead {

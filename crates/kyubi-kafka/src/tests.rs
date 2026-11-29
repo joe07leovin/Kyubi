@@ -461,3 +461,27 @@ fn the_served_shape_is_the_edge_schema_the_body_is_written_in() {
         .collect();
     assert_eq!(served, [readings_format().unwrap()]);
 }
+
+#[test]
+fn a_zero_overhead_in_connection_toml_is_refused_at_load() {
+    let shipped = include_str!("../../../connectors/native-kafka/connection.toml");
+    let policy = ConnectionPolicy::load(shipped).unwrap();
+    assert!(policy.record_overhead_bytes.get() > 0 && policy.header_overhead_bytes.get() > 0);
+    for key in ["record_overhead_bytes", "header_overhead_bytes"] {
+        let zeroed: String = shipped
+            .lines()
+            .map(|line| {
+                if line.starts_with(&format!("{key} =")) {
+                    format!("{key} = 0\n")
+                } else {
+                    format!("{line}\n")
+                }
+            })
+            .collect();
+        assert_ne!(zeroed, shipped, "{key} is in the shipped file");
+        assert!(
+            ConnectionPolicy::load(&zeroed).is_err(),
+            "{key} = 0 must be refused when connection.toml is read"
+        );
+    }
+}
