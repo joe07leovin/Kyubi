@@ -48,20 +48,6 @@ language_folder = "languages"
 base_language = "en"
 version = "0.2"
 sorts = ["reading", "setpoint", "state", "alarm"]
-sentences = [
-  "tank is a vessel",
-  "tank must have level",
-  "tank can have temperature",
-  "vessel can have level",
-  "vessel can have temperature",
-  "vessel can have pressure",
-  "vessel can have weight",
-  "reactor is a vessel",
-  "crystallizer is a vessel",
-  "boiler is a vessel",
-  "ph is a analysis",
-  "conductivity is a analysis",
-]
 
 [bindings]
 kind = "equipment_class"
@@ -95,42 +81,48 @@ min = 1
 name = "tank"
 description = "An open or closed container that holds a liquid or solid between process steps."
 id = 134
+broader = 146
+must_have = [182]
+can_have = [218]
 
 [[equipment_classes]]
 name = "vessel"
 description = "An open or closed container that holds material, often under pressure or temperature."
 id = 146
-advisory.parent = "process-equipment"
+can_have = [182, 218, 201, 229]
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "reactor"
 description = "A vessel in which a chemical reaction takes place."
 id = 100
+broader = 146
 
 [[equipment_classes]]
 name = "crystallizer"
 description = "A vessel in which a dissolved substance is made to form crystals."
 id = 40
+broader = 146
 
 [[equipment_classes]]
 name = "centrifuge"
 description = "A machine that separates solids from liquid by spinning."
 id = 21
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "pump"
 description = "A machine that moves liquid through pipework."
 id = 97
-advisory.parent = "process-equipment"
-advisory.can_have = ["ambient-humidity", "ambient-temperature", "axial-load-of-pump-rotor", "axial-rotor-position", "back-pressure", "bearing-temperature", "clearance-flow", "coolant-temperature", "density", "differential-pressure", "dynamic-viscosity", "electronic-temperature", "fluid-temperature", "housing-temperature", "hydraulic-efficiency", "inlet-pressure-of-the-installation", "installation-total-head", "kinematic-viscosity", "leakage-rate-of-flow", "level", "lubricating-oil-consumption", "lubricating-oil-pressure", "mass-flow-rate", "mean-velocity-at-throat", "mechanical-efficiency", "net-positive-inlet-pressure", "net-positive-suction-head", "number-of-starts", "outlet-pressure-of-the-installation", "overall-efficiency", "power-loss-due-to-internal-leakage", "process-pressure", "pump-efficiency", "pump-humidity", "pump-power-input", "pump-power-output", "pump-temperature", "pump-total-head", "radial-load-of-pump-rotor", "sound-energy", "sound-energy-level", "sound-power", "sound-power-level", "sound-pressure", "sound-pressure-level", "speed", "throughput", "total-head-at-inlet-area-of-the-installation", "total-head-at-outlet-area-of-the-installation", "volumetric-efficiency"]
+advisory.broader = 95
+advisory.can_have = [152, 153, 155, 156, 157, 158, 159, 162, 164, 165, 167, 169, 173, 175, 176, 177, 178, 179, 180, 182, 184, 185, 187, 188, 189, 191, 192, 193, 194, 196, 200, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 219, 221, 222, 228]
 
 [[equipment_classes]]
 name = "agitator"
 description = "A driven stirrer that mixes the contents of a tank or vessel."
 id = 3
-advisory.parent = "process-equipment"
-advisory.parts = ["agitator-rotor"]
+advisory.broader = 95
+advisory.parts = [4]
 
 [[equipment_classes]]
 name = "valve"
@@ -141,18 +133,19 @@ id = 144
 name = "boiler"
 description = "A vessel that heats water to make hot water or steam."
 id = 15
+broader = 146
 
 [[equipment_classes]]
 name = "heat-exchanger"
 description = "A device that moves heat from one stream to another without mixing them."
 id = 69
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "compressor"
 description = "A machine that raises the pressure of a gas."
 id = 31
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "scrubber"
@@ -163,13 +156,13 @@ id = 113
 name = "chamber"
 description = "Chamber"
 id = 22
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "chamber-owner"
 description = "ChamberOwner"
 id = 23
-advisory.parts = ["chamber"]
+advisory.parts = [22]
 
 [[equipment_classes]]
 name = "nozzle"
@@ -180,25 +173,25 @@ id = 88
 name = "access-nozzle"
 description = "AccessNozzle"
 id = 1
-advisory.parent = "nozzle"
+advisory.broader = 88
 
 [[equipment_classes]]
 name = "instrument-nozzle"
 description = "InstrumentNozzle"
 id = 74
-advisory.parent = "nozzle"
+advisory.broader = 88
 
 [[equipment_classes]]
 name = "process-nozzle"
 description = "ProcessNozzle"
 id = 96
-advisory.parent = "nozzle"
+advisory.broader = 88
 
 [[equipment_classes]]
 name = "nozzle-owner"
 description = "NozzleOwner"
 id = 89
-advisory.parts = ["nozzle"]
+advisory.parts = [88]
 
 [[equipment_classes]]
 name = "tagged-plant-item"
@@ -214,51 +207,51 @@ id = 136
 name = "transmission-system"
 description = "TransmissionSystem"
 id = 137
-advisory.parent = "transmission-driver"
-advisory.parts = ["gear-box"]
+advisory.broader = 136
+advisory.parts = [65]
 
 [[equipment_classes]]
 name = "gear-box"
 description = "GearBox"
 id = 65
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "process-equipment"
 description = "ProcessEquipment"
 id = 95
-advisory.parts = ["drying-chamber", "motor-as-component", "mount", "spray-nozzle", "transmission-system", "equipment-vent"]
+advisory.parts = [47, 86, 87, 124, 137, 52]
 
 [[equipment_classes]]
 name = "agitator-rotor"
 description = "AgitatorRotor"
 id = 4
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "column-internals-arrangement"
 description = "ColumnInternalsArrangement"
 id = 25
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "column-packings-arrangement"
 description = "ColumnPackingsArrangement"
 id = 26
-advisory.parent = "column-internals-arrangement"
+advisory.broader = 25
 
 [[equipment_classes]]
 name = "column-section"
 description = "ColumnSection"
 id = 27
-advisory.parent = "conceptual-object"
-advisory.parts = ["column-internals-arrangement"]
+advisory.broader = 303
+advisory.parts = [25]
 
 [[equipment_classes]]
 name = "column-trays-arrangement"
 description = "ColumnTraysArrangement"
 id = 28
-advisory.parent = "column-internals-arrangement"
+advisory.broader = 25
 
 [[equipment_classes]]
 name = "tagged-column-section"
@@ -269,37 +262,37 @@ id = 132
 name = "sub-tagged-column-section"
 description = "SubTaggedColumnSection"
 id = 130
-advisory.parent = "column-section"
+advisory.broader = 27
 
 [[equipment_classes]]
 name = "displacer"
 description = "Displacer"
 id = 44
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "filter-unit"
 description = "FilterUnit"
 id = 57
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "heat-exchanger-rotor"
 description = "HeatExchangerRotor"
 id = 70
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "impeller"
 description = "Impeller"
 id = 73
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "mixing-element-assembly"
 description = "MixingElementAssembly"
 id = 83
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "mount"
@@ -310,667 +303,667 @@ id = 87
 name = "tube-bundle"
 description = "TubeBundle"
 id = 141
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "pressure-vessel"
 description = "PressureVessel"
 id = 93
-advisory.parent = "vessel"
+advisory.broader = 146
 
 [[equipment_classes]]
 name = "silo"
 description = "Silo"
 id = 121
-advisory.parent = "vessel"
+advisory.broader = 146
 
 [[equipment_classes]]
 name = "process-column"
 description = "ProcessColumn"
 id = 94
-advisory.parent = "process-equipment"
-advisory.parts = ["sub-tagged-column-section"]
+advisory.broader = 95
+advisory.parts = [130]
 
 [[equipment_classes]]
 name = "air-cooling-system"
 description = "AirCoolingSystem"
 id = 5
-advisory.parent = "heat-exchanger"
-advisory.parts = ["heat-exchanger-rotor"]
+advisory.broader = 69
+advisory.parts = [70]
 
 [[equipment_classes]]
 name = "plate-heat-exchanger"
 description = "PlateHeatExchanger"
 id = 92
-advisory.parent = "heat-exchanger"
+advisory.broader = 69
 
 [[equipment_classes]]
 name = "spiral-heat-exchanger"
 description = "SpiralHeatExchanger"
 id = 122
-advisory.parent = "heat-exchanger"
+advisory.broader = 69
 
 [[equipment_classes]]
 name = "thin-film-evaporator"
 description = "ThinFilmEvaporator"
 id = 135
-advisory.parent = "heat-exchanger"
-advisory.parts = ["heat-exchanger-rotor"]
+advisory.broader = 69
+advisory.parts = [70]
 
 [[equipment_classes]]
 name = "tubular-heat-exchanger"
 description = "TubularHeatExchanger"
 id = 142
-advisory.parent = "heat-exchanger"
+advisory.broader = 69
 
 [[equipment_classes]]
 name = "heater"
 description = "Heater"
 id = 72
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "furnace"
 description = "Furnace"
 id = 62
-advisory.parent = "heater"
+advisory.broader = 72
 
 [[equipment_classes]]
 name = "steam-generator"
 description = "SteamGenerator"
 id = 128
-advisory.parent = "heater"
+advisory.broader = 72
 
 [[equipment_classes]]
 name = "burner"
 description = "Burner"
 id = 17
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "electric-heater"
 description = "ElectricHeater"
 id = 50
-advisory.parent = "heater"
+advisory.broader = 72
 
 [[equipment_classes]]
 name = "waste-gas-emitter"
 description = "WasteGasEmitter"
 id = 148
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "chimney"
 description = "Chimney"
 id = 24
-advisory.parent = "waste-gas-emitter"
+advisory.broader = 148
 
 [[equipment_classes]]
 name = "flare"
 description = "Flare"
 id = 60
-advisory.parent = "waste-gas-emitter"
+advisory.broader = 148
 
 [[equipment_classes]]
 name = "filter"
 description = "Filter"
 id = 56
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "liquid-filter"
 description = "LiquidFilter"
 id = 77
-advisory.parent = "filter"
+advisory.broader = 56
 
 [[equipment_classes]]
 name = "gas-filter"
 description = "GasFilter"
 id = 63
-advisory.parent = "filter"
+advisory.broader = 56
 
 [[equipment_classes]]
 name = "mixer"
 description = "Mixer"
 id = 82
-advisory.parent = "process-equipment"
-advisory.parts = ["mixing-element-assembly"]
+advisory.broader = 95
+advisory.parts = [83]
 
 [[equipment_classes]]
 name = "static-mixer"
 description = "StaticMixer"
 id = 125
-advisory.parent = "mixer"
+advisory.broader = 82
 
 [[equipment_classes]]
 name = "rotary-mixer"
 description = "RotaryMixer"
 id = 107
-advisory.parent = "mixer"
+advisory.broader = 82
 
 [[equipment_classes]]
 name = "kneader"
 description = "Kneader"
 id = 75
-advisory.parent = "mixer"
+advisory.broader = 82
 
 [[equipment_classes]]
 name = "centrifugal-pump"
 description = "CentrifugalPump"
 id = 20
-advisory.parent = "pump"
+advisory.broader = 97
 
 [[equipment_classes]]
 name = "rotary-pump"
 description = "RotaryPump"
 id = 108
-advisory.parent = "pump"
+advisory.broader = 97
 
 [[equipment_classes]]
 name = "reciprocating-pump"
 description = "ReciprocatingPump"
 id = 104
-advisory.parent = "pump"
+advisory.broader = 97
 
 [[equipment_classes]]
 name = "ejector-pump"
 description = "EjectorPump"
 id = 48
-advisory.parent = "pump"
+advisory.broader = 97
 
 [[equipment_classes]]
 name = "air-ejector"
 description = "AirEjector"
 id = 6
-advisory.parent = "compressor"
+advisory.broader = 31
 
 [[equipment_classes]]
 name = "axial-compressor"
 description = "AxialCompressor"
 id = 11
-advisory.parent = "compressor"
+advisory.broader = 31
 
 [[equipment_classes]]
 name = "centrifugal-compressor"
 description = "CentrifugalCompressor"
 id = 19
-advisory.parent = "compressor"
+advisory.broader = 31
 
 [[equipment_classes]]
 name = "reciprocating-compressor"
 description = "ReciprocatingCompressor"
 id = 101
-advisory.parent = "compressor"
+advisory.broader = 31
 
 [[equipment_classes]]
 name = "rotary-compressor"
 description = "RotaryCompressor"
 id = 106
-advisory.parent = "compressor"
+advisory.broader = 31
 
 [[equipment_classes]]
 name = "stationary-transport-system"
 description = "StationaryTransportSystem"
 id = 127
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "conveyor"
 description = "Conveyor"
 id = 35
-advisory.parent = "stationary-transport-system"
+advisory.broader = 127
 
 [[equipment_classes]]
 name = "lift"
 description = "Lift"
 id = 76
-advisory.parent = "stationary-transport-system"
+advisory.broader = 127
 
 [[equipment_classes]]
 name = "loading-unloading-system"
 description = "LoadingUnloadingSystem"
 id = 78
-advisory.parent = "stationary-transport-system"
+advisory.broader = 127
 
 [[equipment_classes]]
 name = "mobile-transport-system"
 description = "MobileTransportSystem"
 id = 84
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "forklift-truck"
 description = "ForkliftTruck"
 id = 61
-advisory.parent = "mobile-transport-system"
+advisory.broader = 84
 
 [[equipment_classes]]
 name = "rail-waggon"
 description = "RailWaggon"
 id = 99
-advisory.parent = "mobile-transport-system"
+advisory.broader = 84
 
 [[equipment_classes]]
 name = "ship"
 description = "Ship"
 id = 118
-advisory.parent = "mobile-transport-system"
+advisory.broader = 84
 
 [[equipment_classes]]
 name = "transportable-container"
 description = "TransportableContainer"
 id = 139
-advisory.parent = "mobile-transport-system"
+advisory.broader = 84
 
 [[equipment_classes]]
 name = "truck"
 description = "Truck"
 id = 140
-advisory.parent = "mobile-transport-system"
+advisory.broader = 84
 
 [[equipment_classes]]
 name = "packaging-system"
 description = "PackagingSystem"
 id = 90
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "feeder"
 description = "Feeder"
 id = 55
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "spray-nozzle"
 description = "SprayNozzle"
 id = 124
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "blower"
 description = "Blower"
 id = 14
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "fan"
 description = "Fan"
 id = 54
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "axial-blower"
 description = "AxialBlower"
 id = 10
-advisory.parent = "blower"
+advisory.broader = 14
 
 [[equipment_classes]]
 name = "centrifugal-blower"
 description = "CentrifugalBlower"
 id = 18
-advisory.parent = "blower"
+advisory.broader = 14
 
 [[equipment_classes]]
 name = "axial-fan"
 description = "AxialFan"
 id = 12
-advisory.parent = "fan"
+advisory.broader = 54
 
 [[equipment_classes]]
 name = "radial-fan"
 description = "RadialFan"
 id = 98
-advisory.parent = "fan"
+advisory.broader = 54
 
 [[equipment_classes]]
 name = "screw"
 description = "Screw"
 id = 112
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "extruder"
 description = "Extruder"
 id = 53
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "rotating-extruder"
 description = "RotatingExtruder"
 id = 109
-advisory.parent = "extruder"
-advisory.parts = ["screw"]
+advisory.broader = 53
+advisory.parts = [112]
 
 [[equipment_classes]]
 name = "reciprocating-extruder"
 description = "ReciprocatingExtruder"
 id = 102
-advisory.parent = "extruder"
+advisory.broader = 53
 
 [[equipment_classes]]
 name = "agglomerator"
 description = "Agglomerator"
 id = 2
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "briquetting-roller"
 description = "BriquettingRoller"
 id = 16
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "rotating-pressure-agglomerator"
 description = "RotatingPressureAgglomerator"
 id = 111
-advisory.parent = "agglomerator"
-advisory.parts = ["briquetting-roller"]
+advisory.broader = 2
+advisory.parts = [16]
 
 [[equipment_classes]]
 name = "reciprocating-pressure-agglomerator"
 description = "ReciprocatingPressureAgglomerator"
 id = 103
-advisory.parent = "agglomerator"
+advisory.broader = 2
 
 [[equipment_classes]]
 name = "pelletizer-disc"
 description = "PelletizerDisc"
 id = 91
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "rotating-growth-agglomerator"
 description = "RotatingGrowthAgglomerator"
 id = 110
-advisory.parent = "agglomerator"
-advisory.parts = ["pelletizer-disc"]
+advisory.broader = 2
+advisory.parts = [91]
 
 [[equipment_classes]]
 name = "mill"
 description = "Mill"
 id = 81
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "crusher"
 description = "Crusher"
 id = 38
-advisory.parent = "mill"
-advisory.parts = ["crusher-element"]
+advisory.broader = 81
+advisory.parts = [39]
 
 [[equipment_classes]]
 name = "crusher-element"
 description = "CrusherElement"
 id = 39
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "grinder"
 description = "Grinder"
 id = 67
-advisory.parent = "mill"
-advisory.parts = ["grinding-element"]
+advisory.broader = 81
+advisory.parts = [68]
 
 [[equipment_classes]]
 name = "grinding-element"
 description = "GrindingElement"
 id = 68
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "filtering-centrifuge-drum"
 description = "FilteringCentrifugeDrum"
 id = 59
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "filtering-centrifuge"
 description = "FilteringCentrifuge"
 id = 58
-advisory.parent = "centrifuge"
-advisory.parts = ["filtering-centrifuge-drum"]
+advisory.broader = 21
+advisory.parts = [59]
 
 [[equipment_classes]]
 name = "sedimental-centrifuge"
 description = "SedimentalCentrifuge"
 id = 115
-advisory.parent = "centrifuge"
-advisory.parts = ["sedimental-centrifuge-drum"]
+advisory.broader = 21
+advisory.parts = [116]
 
 [[equipment_classes]]
 name = "sedimental-centrifuge-drum"
 description = "SedimentalCentrifugeDrum"
 id = 116
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "drying-chamber"
 description = "DryingChamber"
 id = 47
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "dryer"
 description = "Dryer"
 id = 46
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "convection-dryer"
 description = "ConvectionDryer"
 id = 34
-advisory.parent = "dryer"
+advisory.broader = 46
 
 [[equipment_classes]]
 name = "heated-surface-dryer"
 description = "HeatedSurfaceDryer"
 id = 71
-advisory.parent = "dryer"
+advisory.broader = 46
 
 [[equipment_classes]]
 name = "separator"
 description = "Separator"
 id = 117
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "electrical-separator"
 description = "ElectricalSeparator"
 id = 51
-advisory.parent = "separator"
+advisory.broader = 117
 
 [[equipment_classes]]
 name = "gravitational-separator"
 description = "GravitationalSeparator"
 id = 66
-advisory.parent = "separator"
+advisory.broader = 117
 
 [[equipment_classes]]
 name = "mechanical-separator"
 description = "MechanicalSeparator"
 id = 80
-advisory.parent = "separator"
+advisory.broader = 117
 
 [[equipment_classes]]
 name = "scrubbing-separator"
 description = "ScrubbingSeparator"
 id = 114
-advisory.parent = "separator"
+advisory.broader = 117
 
 [[equipment_classes]]
 name = "cooling-tower"
 description = "CoolingTower"
 id = 36
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "cooling-tower-rotor"
 description = "CoolingTowerRotor"
 id = 37
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "dry-cooling-tower"
 description = "DryCoolingTower"
 id = 45
-advisory.parent = "cooling-tower"
+advisory.broader = 36
 
 [[equipment_classes]]
 name = "spray-cooler"
 description = "SprayCooler"
 id = 123
-advisory.parent = "cooling-tower"
+advisory.broader = 36
 
 [[equipment_classes]]
 name = "wet-cooling-tower"
 description = "WetCoolingTower"
 id = 150
-advisory.parent = "cooling-tower"
+advisory.broader = 36
 
 [[equipment_classes]]
 name = "sieve-element"
 description = "SieveElement"
 id = 120
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "sieve"
 description = "Sieve"
 id = 119
-advisory.parent = "process-equipment"
-advisory.parts = ["sieve-element"]
+advisory.broader = 95
+advisory.parts = [120]
 
 [[equipment_classes]]
 name = "revolving-sieve"
 description = "RevolvingSieve"
 id = 105
-advisory.parent = "sieve"
+advisory.broader = 119
 
 [[equipment_classes]]
 name = "stationary-sieve"
 description = "StationarySieve"
 id = 126
-advisory.parent = "sieve"
+advisory.broader = 119
 
 [[equipment_classes]]
 name = "vibrating-sieve"
 description = "VibratingSieve"
 id = 147
-advisory.parent = "sieve"
+advisory.broader = 119
 
 [[equipment_classes]]
 name = "weigher"
 description = "Weigher"
 id = 149
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "batch-weigher"
 description = "BatchWeigher"
 id = 13
-advisory.parent = "weigher"
+advisory.broader = 149
 
 [[equipment_classes]]
 name = "continuous-weigher"
 description = "ContinuousWeigher"
 id = 32
-advisory.parent = "weigher"
+advisory.broader = 149
 
 [[equipment_classes]]
 name = "motor"
 description = "Motor"
 id = 85
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "alternating-current-motor"
 description = "AlternatingCurrentMotor"
 id = 8
-advisory.parent = "motor"
+advisory.broader = 85
 
 [[equipment_classes]]
 name = "combustion-engine"
 description = "CombustionEngine"
 id = 29
-advisory.parent = "motor"
+advisory.broader = 85
 
 [[equipment_classes]]
 name = "direct-current-motor"
 description = "DirectCurrentMotor"
 id = 42
-advisory.parent = "motor"
+advisory.broader = 85
 
 [[equipment_classes]]
 name = "motor-as-component"
 description = "MotorAsComponent"
 id = 86
-advisory.parent = "transmission-driver"
+advisory.broader = 136
 
 [[equipment_classes]]
 name = "alternating-current-motor-as-component"
 description = "AlternatingCurrentMotorAsComponent"
 id = 9
-advisory.parent = "motor-as-component"
+advisory.broader = 86
 
 [[equipment_classes]]
 name = "combustion-engine-as-component"
 description = "CombustionEngineAsComponent"
 id = 30
-advisory.parent = "motor-as-component"
+advisory.broader = 86
 
 [[equipment_classes]]
 name = "direct-current-motor-as-component"
 description = "DirectCurrentMotorAsComponent"
 id = 43
-advisory.parent = "motor-as-component"
+advisory.broader = 86
 
 [[equipment_classes]]
 name = "electric-generator"
 description = "ElectricGenerator"
 id = 49
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "alternating-current-generator"
 description = "AlternatingCurrentGenerator"
 id = 7
-advisory.parent = "electric-generator"
+advisory.broader = 49
 
 [[equipment_classes]]
 name = "direct-current-generator"
 description = "DirectCurrentGenerator"
 id = 41
-advisory.parent = "electric-generator"
+advisory.broader = 49
 
 [[equipment_classes]]
 name = "turbine"
 description = "Turbine"
 id = 143
-advisory.parent = "process-equipment"
+advisory.broader = 95
 
 [[equipment_classes]]
 name = "gas-turbine"
 description = "GasTurbine"
 id = 64
-advisory.parent = "turbine"
+advisory.broader = 143
 
 [[equipment_classes]]
 name = "steam-turbine"
 description = "SteamTurbine"
 id = 129
-advisory.parent = "turbine"
+advisory.broader = 143
 
 [[equipment_classes]]
 name = "vent"
 description = "Vent"
 id = 145
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "equipment-vent"
 description = "EquipmentVent"
 id = 52
-advisory.parent = "vent"
+advisory.broader = 145
 
 [[equipment_classes]]
 name = "piping-component"
@@ -981,361 +974,361 @@ id = 356
 name = "operated-valve"
 description = "OperatedValve"
 id = 341
-advisory.parent = "piping-component"
+advisory.broader = 356
 
 [[equipment_classes]]
 name = "angle-ball-valve"
 description = "AngleBallValve"
 id = 291
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "angle-globe-valve"
 description = "AngleGlobeValve"
 id = 292
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "angle-plug-valve"
 description = "AnglePlugValve"
 id = 293
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "angle-valve"
 description = "AngleValve"
 id = 294
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "ball-valve"
 description = "BallValve"
 id = 295
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "butterfly-valve"
 description = "ButterflyValve"
 id = 298
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "gate-valve"
 description = "GateValve"
 id = 322
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "globe-valve"
 description = "GlobeValve"
 id = 324
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "needle-valve"
 description = "NeedleValve"
 id = 338
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "plug-valve"
 description = "PlugValve"
 id = 375
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "straightway-valve"
 description = "StraightwayValve"
 id = 407
-advisory.parent = "operated-valve"
+advisory.broader = 341
 
 [[equipment_classes]]
 name = "check-valve"
 description = "CheckValve"
 id = 299
-advisory.parent = "piping-component"
+advisory.broader = 356
 
 [[equipment_classes]]
 name = "globe-check-valve"
 description = "GlobeCheckValve"
 id = 323
-advisory.parent = "check-valve"
+advisory.broader = 299
 
 [[equipment_classes]]
 name = "swing-check-valve"
 description = "SwingCheckValve"
 id = 409
-advisory.parent = "check-valve"
+advisory.broader = 299
 
 [[equipment_classes]]
 name = "safety-valve-or-fitting"
 description = "SafetyValveOrFitting"
 id = 389
-advisory.parent = "piping-component"
+advisory.broader = 356
 
 [[equipment_classes]]
 name = "breather-valve"
 description = "BreatherValve"
 id = 297
-advisory.parent = "safety-valve-or-fitting"
+advisory.broader = 389
 
 [[equipment_classes]]
 name = "flame-arrestor"
 description = "FlameArrestor"
 id = 311
-advisory.parent = "safety-valve-or-fitting"
+advisory.broader = 389
 
 [[equipment_classes]]
 name = "rupture-disc"
 description = "RuptureDisc"
 id = 388
-advisory.parent = "safety-valve-or-fitting"
+advisory.broader = 389
 
 [[equipment_classes]]
 name = "spring-loaded-angle-globe-safety-valve"
 description = "SpringLoadedAngleGlobeSafetyValve"
 id = 404
-advisory.parent = "safety-valve-or-fitting"
+advisory.broader = 389
 
 [[equipment_classes]]
 name = "spring-loaded-globe-safety-valve"
 description = "SpringLoadedGlobeSafetyValve"
 id = 405
-advisory.parent = "safety-valve-or-fitting"
+advisory.broader = 389
 
 [[equipment_classes]]
 name = "pipe-fitting"
 description = "PipeFitting"
 id = 347
-advisory.parent = "piping-component"
+advisory.broader = 356
 
 [[equipment_classes]]
 name = "blind-flange"
 description = "BlindFlange"
 id = 296
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "clamped-flange-coupling"
 description = "ClampedFlangeCoupling"
 id = 300
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "compensator"
 description = "Compensator"
 id = 301
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "conical-strainer"
 description = "ConicalStrainer"
 id = 304
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "flange"
 description = "Flange"
 id = 312
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "flanged-connection"
 description = "FlangedConnection"
 id = 313
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "funnel"
 description = "Funnel"
 id = 321
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "hose"
 description = "Hose"
 id = 325
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "illuminated-sight-glass"
 description = "IlluminatedSightGlass"
 id = 326
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "in-line-mixer"
 description = "InLineMixer"
 id = 327
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "line-blind"
 description = "LineBlind"
 id = 333
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "penetration"
 description = "Penetration"
 id = 343
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "pipe-coupling"
 description = "PipeCoupling"
 id = 346
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "pipe-flange-spacer"
 description = "PipeFlangeSpacer"
 id = 348
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "pipe-flange-spade"
 description = "PipeFlangeSpade"
 id = 349
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "pipe-reducer"
 description = "PipeReducer"
 id = 354
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "pipe-tee"
 description = "PipeTee"
 id = 355
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "restriction-orifice"
 description = "RestrictionOrifice"
 id = 386
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "sensorwell"
 description = "Sensorwell"
 id = 391
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "sight-glass"
 description = "SightGlass"
 id = 393
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "silencer"
 description = "Silencer"
 id = 402
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "steam-trap"
 description = "SteamTrap"
 id = 406
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "strainer"
 description = "Strainer"
 id = 408
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "vent-line"
 description = "VentLine"
 id = 414
-advisory.parent = "pipe-fitting"
+advisory.broader = 347
 
 [[equipment_classes]]
 name = "inline-measuring-element"
 description = "InlineMeasuringElement"
 id = 330
-advisory.parent = "piping-component"
+advisory.broader = 356
 
 [[equipment_classes]]
 name = "electromagnetic-flow-meter"
 description = "ElectromagneticFlowMeter"
 id = 307
-advisory.parent = "inline-measuring-element"
+advisory.broader = 330
 
 [[equipment_classes]]
 name = "flow-measuring-element"
 description = "FlowMeasuringElement"
 id = 317
-advisory.parent = "inline-measuring-element"
+advisory.broader = 330
 
 [[equipment_classes]]
 name = "flow-nozzle"
 description = "FlowNozzle"
 id = 318
-advisory.parent = "inline-measuring-element"
+advisory.broader = 330
 
 [[equipment_classes]]
 name = "mass-flow-measuring-element"
 description = "MassFlowMeasuringElement"
 id = 334
-advisory.parent = "inline-measuring-element"
+advisory.broader = 330
 
 [[equipment_classes]]
 name = "positive-displacement-flow-meter"
 description = "PositiveDisplacementFlowMeter"
 id = 377
-advisory.parent = "inline-measuring-element"
+advisory.broader = 330
 
 [[equipment_classes]]
 name = "turbine-flow-meter"
 description = "TurbineFlowMeter"
 id = 412
-advisory.parent = "inline-measuring-element"
+advisory.broader = 330
 
 [[equipment_classes]]
 name = "variable-area-flow-meter"
 description = "VariableAreaFlowMeter"
 id = 413
-advisory.parent = "inline-measuring-element"
+advisory.broader = 330
 
 [[equipment_classes]]
 name = "venturi-tube"
 description = "VenturiTube"
 id = 415
-advisory.parent = "inline-measuring-element"
+advisory.broader = 330
 
 [[equipment_classes]]
 name = "volume-flow-measuring-element"
 description = "VolumeFlowMeasuringElement"
 id = 416
-advisory.parent = "inline-measuring-element"
+advisory.broader = 330
 
 [[equipment_classes]]
 name = "pipe-off-page-connector"
 description = "PipeOffPageConnector"
 id = 350
-advisory.parts = ["pipe-off-page-connector-reference"]
+advisory.parts = [352]
 
 [[equipment_classes]]
 name = "pipe-off-page-connector-reference"
 description = "PipeOffPageConnectorReference"
 id = 352
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "pipe-off-page-connector-reference-by-number"
 description = "PipeOffPageConnectorReferenceByNumber"
 id = 353
-advisory.parent = "pipe-off-page-connector-reference"
+advisory.broader = 352
 
 [[equipment_classes]]
 name = "pipe-off-page-connector-object-reference"
 description = "PipeOffPageConnectorObjectReference"
 id = 351
-advisory.parent = "pipe-off-page-connector-reference"
+advisory.broader = 352
 
 [[equipment_classes]]
 name = "flow-in-pipe-off-page-connector"
@@ -1356,13 +1349,13 @@ id = 384
 name = "piping-node"
 description = "PipingNode"
 id = 361
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "piping-node-owner"
 description = "PipingNodeOwner"
 id = 362
-advisory.parts = ["piping-node"]
+advisory.parts = [361]
 
 [[equipment_classes]]
 name = "piping-source-item"
@@ -1383,13 +1376,13 @@ id = 357
 name = "direct-piping-connection"
 description = "DirectPipingConnection"
 id = 306
-advisory.parent = "piping-connection"
+advisory.broader = 357
 
 [[equipment_classes]]
 name = "pipe"
 description = "Pipe"
 id = 345
-advisory.parent = "piping-connection"
+advisory.broader = 357
 
 [[equipment_classes]]
 name = "piping-network-segment-item"
@@ -1400,97 +1393,97 @@ id = 359
 name = "piping-network-segment"
 description = "PipingNetworkSegment"
 id = 358
-advisory.parts = ["piping-network-segment-item", "piping-connection"]
+advisory.parts = [359, 357]
 
 [[equipment_classes]]
 name = "piping-network-system"
 description = "PipingNetworkSystem"
 id = 360
-advisory.parts = ["piping-network-segment"]
+advisory.parts = [358]
 
 [[equipment_classes]]
 name = "measuring-element"
 description = "MeasuringElement"
 id = 335
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "inline-measuring-element-reference"
 description = "InlineMeasuringElementReference"
 id = 331
-advisory.parent = "measuring-element"
+advisory.broader = 335
 
 [[equipment_classes]]
 name = "offline-measuring-element"
 description = "OfflineMeasuringElement"
 id = 340
-advisory.parent = "measuring-element"
+advisory.broader = 335
 
 [[equipment_classes]]
 name = "sensorwell-reference"
 description = "SensorwellReference"
 id = 392
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "transmitter"
 description = "An instrument that measures one quantity and sends it as a signal."
 id = 138
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "measuring-system"
 description = "MeasuringSystem"
 id = 337
-advisory.parts = ["measuring-element", "transmitter", "sensorwell-reference"]
+advisory.parts = [335, 138, 392]
 
 [[equipment_classes]]
 name = "flow-detector"
 description = "FlowDetector"
 id = 314
-advisory.parent = "measuring-system"
+advisory.broader = 337
 
 [[equipment_classes]]
 name = "controlled-actuator"
 description = "ControlledActuator"
 id = 305
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "operated-valve-reference"
 description = "OperatedValveReference"
 id = 342
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "positioner"
 description = "Positioner"
 id = 376
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "actuating-electrical-system"
 description = "ActuatingElectricalSystem"
 id = 288
-advisory.parts = ["electronic-frequency-converter"]
+advisory.parts = [308]
 
 [[equipment_classes]]
 name = "electronic-frequency-converter"
 description = "ElectronicFrequencyConverter"
 id = 308
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "actuating-system"
 description = "ActuatingSystem"
 id = 290
-advisory.parts = ["controlled-actuator", "operated-valve-reference", "positioner"]
+advisory.parts = [305, 342, 376]
 
 [[equipment_classes]]
 name = "process-signal-generating-function"
 description = "ProcessSignalGeneratingFunction"
 id = 383
-advisory.parent = "signal-conveying-function-source"
+advisory.broader = 395
 
 [[equipment_classes]]
 name = "sensing-location"
@@ -1501,7 +1494,7 @@ id = 390
 name = "actuating-electrical-function"
 description = "ActuatingElectricalFunction"
 id = 286
-advisory.parent = "signal-conveying-function-target"
+advisory.broader = 396
 
 [[equipment_classes]]
 name = "actuating-electrical-location"
@@ -1517,25 +1510,25 @@ id = 289
 name = "signal-conveying-function"
 description = "SignalConveyingFunction"
 id = 394
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "signal-line-function"
 description = "SignalLineFunction"
 id = 397
-advisory.parent = "signal-conveying-function"
+advisory.broader = 394
 
 [[equipment_classes]]
 name = "measuring-line-function"
 description = "MeasuringLineFunction"
 id = 336
-advisory.parent = "signal-conveying-function"
+advisory.broader = 394
 
 [[equipment_classes]]
 name = "process-instrumentation-function"
 description = "ProcessInstrumentationFunction"
 id = 379
-advisory.parts = ["actuating-function", "actuating-electrical-function", "process-signal-generating-function", "signal-conveying-function", "signal-off-page-connector"]
+advisory.parts = [289, 286, 383, 394, 398]
 
 [[equipment_classes]]
 name = "signal-conveying-function-source"
@@ -1551,26 +1544,26 @@ id = 396
 name = "signal-off-page-connector"
 description = "SignalOffPageConnector"
 id = 398
-advisory.parent = "conceptual-object"
-advisory.parts = ["signal-off-page-connector-reference"]
+advisory.broader = 303
+advisory.parts = [400]
 
 [[equipment_classes]]
 name = "signal-off-page-connector-reference"
 description = "SignalOffPageConnectorReference"
 id = 400
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "signal-off-page-connector-reference-by-number"
 description = "SignalOffPageConnectorReferenceByNumber"
 id = 401
-advisory.parent = "signal-off-page-connector-reference"
+advisory.broader = 400
 
 [[equipment_classes]]
 name = "signal-off-page-connector-object-reference"
 description = "SignalOffPageConnectorObjectReference"
 id = 399
-advisory.parent = "signal-off-page-connector-reference"
+advisory.broader = 400
 
 [[equipment_classes]]
 name = "flow-out-signal-off-page-connector"
@@ -1586,13 +1579,13 @@ id = 316
 name = "process-control-function"
 description = "ProcessControlFunction"
 id = 378
-advisory.parent = "process-instrumentation-function"
+advisory.broader = 379
 
 [[equipment_classes]]
 name = "process-safety-function"
 description = "ProcessSafetyFunction"
 id = 382
-advisory.parent = "process-instrumentation-function"
+advisory.broader = 379
 
 [[equipment_classes]]
 name = "instrumentation-loop-function"
@@ -1603,13 +1596,13 @@ id = 332
 name = "plant-structure-item"
 description = "PlantStructureItem"
 id = 370
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "plant-area"
 description = "PlantArea"
 id = 365
-advisory.parent = "plant-structure-item"
+advisory.broader = 370
 
 [[equipment_classes]]
 name = "plant-area-located-structure"
@@ -1620,7 +1613,7 @@ id = 366
 name = "plant-system"
 description = "PlantSystem"
 id = 371
-advisory.parent = "plant-structure-item"
+advisory.broader = 370
 
 [[equipment_classes]]
 name = "plant-system-located-structure"
@@ -1631,7 +1624,7 @@ id = 372
 name = "plant-train"
 description = "PlantTrain"
 id = 373
-advisory.parent = "plant-structure-item"
+advisory.broader = 370
 
 [[equipment_classes]]
 name = "plant-train-located-structure"
@@ -1692,33 +1685,33 @@ id = 411
 name = "plant-model"
 description = "PlantModel"
 id = 367
-advisory.parent = "conceptual-model"
-advisory.parts = ["actuating-electrical-system", "actuating-system", "instrumentation-loop-function", "measuring-system", "piping-network-system", "plant-structure-item", "process-instrumentation-function", "tagged-plant-item"]
+advisory.broader = 302
+advisory.parts = [288, 290, 332, 337, 360, 370, 379, 133]
 
 [[equipment_classes]]
 name = "engineering-model"
 description = "EngineeringModel"
 id = 309
-advisory.parts = ["conceptual-model"]
+advisory.parts = [302]
 
 [[equipment_classes]]
 name = "conceptual-model"
 description = "ConceptualModel"
 id = 302
-advisory.parent = "conceptual-object"
-advisory.parts = ["note", "role"]
+advisory.broader = 303
+advisory.parts = [339, 387]
 
 [[equipment_classes]]
 name = "conceptual-object"
 description = "ConceptualObject"
 id = 303
-advisory.parts = ["persistent-identifier"]
+advisory.parts = [344]
 
 [[equipment_classes]]
 name = "note"
 description = "Note"
 id = 339
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "persistent-identifier"
@@ -1729,7 +1722,7 @@ id = 344
 name = "qualified-value"
 description = "QualifiedValue"
 id = 385
-advisory.parent = "conceptual-object"
+advisory.broader = 303
 
 [[equipment_classes]]
 name = "role"
@@ -1740,7 +1733,7 @@ id = 387
 name = "machinery-equipment"
 description = "IMachineryEquipmentType"
 id = 79
-advisory.can_have = ["equipment-life"]
+advisory.can_have = [171]
 
 [[equipment_classes]]
 name = "controller"
@@ -1812,12 +1805,14 @@ name = "ph"
 semantic_role = "measure"
 description = "Acidity or alkalinity of a liquid."
 id = 197
+broader = 154
 
 [[signal_properties]]
 name = "conductivity"
 semantic_role = "measure"
 description = "How well a liquid carries electric current."
 id = 161
+broader = 154
 
 [[signal_properties]]
 name = "weight"
