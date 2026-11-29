@@ -77,6 +77,25 @@ fn decide(ports: &Ports, version: &str, confirmed: bool) {
         .unwrap();
 }
 
+/// A drawing confirmed the way it was before 2026-11-29, with its pipes left waiting one by
+/// one: what a site that confirmed a drawing then still holds, and how the waiting
+/// proposals behave.
+fn decide_leaving_pipes(ports: &Ports, version: &str) {
+    let doc = shown(ports, version);
+    ports
+        .documents
+        .decide(
+            version,
+            true,
+            "engineer",
+            doc.digest,
+            AT,
+            &ports.filing_targets(),
+        )
+        .unwrap();
+    ports.declare_items("engineer", AT).unwrap();
+}
+
 fn proposals_until(
     ports: &Ports,
     ready: impl Fn(&api::LinkProposalsView) -> bool,
@@ -263,26 +282,26 @@ fn every_item_of_a_confirmed_drawing_is_in_the_tree_and_two_declared_items_can_b
         }
         other => panic!("{other:?}"),
     }
-    // The drawing's pipes between two declared items wait as proposals, like any other.
-    let between = |view: &api::LinkProposalsView| {
-        view.items
+    // The drawing's pipes between two declared items are approved with the drawing (the
+    // owner, 2026-11-29), each the confirming person's own claim; none waits.
+    assert!(
+        relationships_of(&ports, &pump.id)
+            .links_out
             .iter()
-            .find(|item| item.from.id == pump.id && item.to.id == filter.id)
-            .cloned()
-    };
-    let waiting = proposals_until(&ports, |view| between(view).is_some());
-    let proposal = between(&waiting).expect("the pipe from P-311 to F-321 is proposed");
-    assert!(proposal.why.contains(&version));
-    assert!(ports.confirmed_links().unwrap().is_empty());
-    assert!(decide_link(&ports, waiting.digest, &proposal.id, true));
-    assert_eq!(ports.confirmed_links().unwrap().len(), 1);
-    assert_eq!(
-        relationships_of(&ports, &pump.id).links_out[0].node.id,
-        filter.id
+            .any(|link| link.node.id == filter.id),
+        "the pipe from P-311 to F-321 is approved with its drawing"
     );
+    assert_eq!(link_proposals(&ports).total, 0);
     // An item never relates to itself, whatever the drawing says.
-    let waiting = proposals_until(&ports, |view| view.total > 0);
-    assert!(waiting.items.iter().all(|item| item.from.id != item.to.id));
+    let paths = ports.prepared().unwrap().paths.clone();
+    assert!(
+        ports
+            .confirmed_links()
+            .unwrap()
+            .iter()
+            .all(|link| link.from != link.to)
+    );
+    assert!(!paths.is_empty());
     // The declarations are in the log, not in memory: a restart shows the same tree.
     stop(ports);
     let reopened = self::ports(&dir.path().join("channels.toml"));
@@ -351,7 +370,7 @@ fn map_a_tag_to(ports: &Ports, place: &[(String, String)], class: &str) {
 fn a_tag_mapped_later_to_a_declared_machine_is_the_same_machine_and_a_withdrawal_closes_the_rest() {
     let dir = TempDir::new().unwrap();
     let (ports, before, version) = plant_and_drawing(dir.path());
-    decide(&ports, &version, true);
+    decide_leaving_pipes(&ports, &version);
     let declared = machines(&ports);
     let tank = named(&declared, "t-302").clone();
     let pump = named(&declared, "p-313").clone();
@@ -431,7 +450,7 @@ fn a_source_withdrawn_while_a_relationship_to_its_item_is_being_confirmed_refuse
 {
     let dir = TempDir::new().unwrap();
     let (ports, _, version) = plant_and_drawing(dir.path());
-    decide(&ports, &version, true);
+    decide_leaving_pipes(&ports, &version);
     let all = machines(&ports);
     let (pump, filter) = (
         named(&all, "p-311").node.id.clone(),
@@ -515,22 +534,20 @@ fn a_hostile_drawing_declares_only_what_is_sound_and_never_ties_a_machine_to_its
         .with_filed_documents(|documents| documents.declared().count())
         .unwrap();
     assert_eq!(declared, 3, "X-900 twice and K-1");
-    // The one sound tie is proposed; the tie between two items that are one machine and the
-    // tie of an item to itself propose nothing.
+    // The one sound tie is approved with the drawing; the tie between two items that are one machine and the
+    // tie of an item to itself make nothing.
     let (sound, same) = (
         named(&after, "k-1").node.id.clone(),
         named(&after, "x-900").node.id.clone(),
     );
-    let waiting = proposals_until(&ports, |view| {
-        view.items
+    let ties = &relationships_of(&ports, &sound).links_out;
+    assert_eq!(ties.len(), 1, "{ties:?}");
+    assert_eq!(ties[0].node.id, same);
+    assert!(
+        ports
+            .confirmed_links()
+            .unwrap()
             .iter()
-            .any(|item| item.from.id == sound && item.to.id == same)
-    });
-    let ours: Vec<_> = waiting
-        .items
-        .iter()
-        .filter(|item| item.why.contains(&version))
-        .collect();
-    assert_eq!(ours.len(), 1, "{ours:?}");
-    assert!(waiting.items.iter().all(|item| item.from.id != item.to.id));
+            .all(|link| link.from != link.to)
+    );
 }
