@@ -1,5 +1,24 @@
 # Roadmap
 
+## Order from 2026-11-29 (owner): fix first, then build
+Codex is frozen; Claude fixes, with one cloud agent on holes. Milestones below keep their
+targets; this is the order of work toward them.
+
+| Step | When | What |
+|---|---|---|
+| Now | this week | Land: live values to FUXA (hole 30), safe writes (31), all finished Codex work; owner's go, then the plant updated |
+| 1 | Dec 1-8 | Clean base (M0/M1): holes 35-38, drift (32), high-rate log (34), rules core M1 |
+| 2 | Dec 8-15 | Thesaurus phase 1: numbers inside, duplicate checks (docs/designs/thesaurus.md) |
+| 3 | Dec 15 - Jan | Ready to install (M2); OPC UA server (archive/adapters/opcua-server) |
+| 4 | January | Closed loop (M3): alarm to CMMS once, production write profile on a real encrypted OPC UA server, warm standby; thesaurus phase 2 |
+| 5 | February | Many sites (M4); thesaurus phase 3 (screens) |
+| 6 | Feb 16 | Pilot-ready (M5) |
+| 7 | March | Pilot (M6) |
+
+Lanes when Codex returns: three (Core, Screens, Connect), each owning named holes, one branch
+each. Step 1 starts about a week after the old M1 date; the rest holds if main stays green.
+
+
 Set 2026-11-17 with the owner, after going through WANT.md, the known-holes list and the
 closest competitor (MaestroHub, docs v3.1). Changed only by the owner. New ideas go to the
 parked list in known-holes.md, never straight into a lane.
