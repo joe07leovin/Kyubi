@@ -1332,7 +1332,7 @@ fn a_schema_chosen_without_a_template_gets_the_packs_its_templates_agree_on() {
     );
 }
 
-fn install_example_output(config: &Path, dir: &Path) {
+fn install_example_output(config: &Path, dir: &Path, schema: &kyubi_output_mapping::EdgeSchema) {
     use kyubi_adapter_contract::{
         adapter::{AdapterManifest, PackageFile, ResourceKind},
         adapter_sink::{CONTRACT, Capability, Declaration},
@@ -1345,12 +1345,24 @@ fn install_example_output(config: &Path, dir: &Path) {
         &candidate,
         &artifact,
         |path, sha256, bytes| {
-            let mut setup: SetupAdapter = toml::from_str(include_str!(
-                "../../../connectors/native-postgres/setup.toml"
-            ))
+            let setup: SetupAdapter = toml::from_str(
+                r#"
+                id = "fixture-output"
+                label = "Fixture output"
+                description = "Metadata for the contract review test"
+                actions = []
+                [[fields]]
+                id = "host"
+                label = "Host"
+                help = "Fixture address"
+                required = true
+                max_bytes = 64
+                default = "localhost"
+                [fields.kind]
+                type = "text"
+            "#,
+            )
             .unwrap();
-            setup.id = "example-postgres".into();
-            setup.fields.retain(|field| field.id == "host");
             let mut manifest = AdapterManifest::native(
                 setup,
                 PackageFile {
@@ -1366,22 +1378,31 @@ fn install_example_output(config: &Path, dir: &Path) {
             manifest.protocols = vec!["fixture".into()];
             manifest.sink = Some(Declaration {
                 capabilities: [Capability::Validate, Capability::Deliver].into(),
-                policy: toml::from_str(include_str!(
-                    "../../../connectors/native-postgres/delivery.toml"
-                ))
+                policy: toml::from_str(
+                    r#"
+                    batch_records = 1
+                    request_bytes = 4096
+                    response_bytes = 4096
+                    in_flight = 1
+                    ack_timeout_ms = 1000
+                    retry_ms = 100
+                    idle_ms = 10
+                    json_depth = 8
+                "#,
+                )
                 .unwrap(),
             });
             manifest.performance = Some(
-                toml::from_str(include_str!(
-                    "../../../connectors/native-postgres/rating.toml"
-                ))
-                .unwrap(),
+                serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap(),
             );
             Ok(manifest)
         },
         &[(
             crate::presentation::KEY,
-            include_str!("../../../connectors/native-postgres/card.toml"),
+            &format!(
+                "edge_schema = {:?}\n[target]\naccepts = [\"reading\"]\nstyle = {:?}",
+                schema.id, schema.style
+            ),
         )],
     )
     .unwrap();
@@ -1402,7 +1423,7 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
     signed.site_name = Some("Example site".into());
     signed.outputs = vec![
         serde_json::from_value(serde_json::json!({
-            "id": "example-db", "adapter": "example-postgres", "version": "1.0.0",
+            "id": "example-db", "adapter": "fixture-output", "version": "1.0.0",
             "values": {}, "secrets": {}, "points": [], "found": [], "test": null, "replaces": false
         }))
         .unwrap(),
@@ -1414,7 +1435,14 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
     .unwrap();
     let central = kyubi_output_mapping::Central::shipped().unwrap();
     let (library, _) = kyubi_collector::output_contracts::library().unwrap();
-    let schema = library.get("postgres-context").unwrap();
+    let schema = library
+        .facing(kyubi_output_mapping::Direction::Out)
+        .find(|s| {
+            s.style == "tables"
+                && s.field.iter().any(|f| f.required && f.from.is_some())
+                && s.field.iter().any(|f| !f.required && f.from.is_some())
+        })
+        .unwrap();
     let mut contract =
         kyubi_output_mapping::Contract::propose("example-db", schema, &central, None);
     contract.version = 1;
@@ -1515,7 +1543,7 @@ fn an_outputs_contract_is_shown_with_its_map_and_a_line_changes_it_through_revie
         view(&ports).outputs[0].contract.as_ref().unwrap().cite,
         "example-db@2"
     );
-    install_example_output(&config, dir.path());
+    install_example_output(&config, dir.path(), schema);
     run(async {
         step(&ports, &alice, restore()).await.unwrap();
     });
