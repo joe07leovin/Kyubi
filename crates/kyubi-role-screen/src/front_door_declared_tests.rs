@@ -551,3 +551,30 @@ fn a_hostile_drawing_declares_only_what_is_sound_and_never_ties_a_machine_to_its
             .all(|link| link.from != link.to)
     );
 }
+
+#[test]
+fn a_drawing_confirmed_before_its_pipes_were_approved_with_it_has_them_approved_at_the_next_start()
+{
+    let dir = TempDir::new().unwrap();
+    let (ports, _, version) = plant_and_drawing(dir.path());
+    decide_leaving_pipes(&ports, &version);
+    let waiting = proposals_until(&ports, |view| view.total > 0);
+    assert!(waiting.total > 0);
+    assert!(ports.confirmed_links().unwrap().is_empty());
+    let config = ports.config.clone();
+    stop(ports);
+    let reopened = self::ports(&config);
+    let mut links = reopened.confirmed_links().unwrap();
+    for _ in 0..1200 {
+        if !links.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        links = reopened.confirmed_links().unwrap();
+    }
+    assert_eq!(links.len(), waiting.total as usize);
+    assert_eq!(link_proposals(&reopened).total, 0);
+    // A second start approves nothing more.
+    assert_eq!(reopened.approve_confirmed_drawings().unwrap(), 0);
+    stop(reopened);
+}

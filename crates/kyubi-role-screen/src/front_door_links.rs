@@ -399,6 +399,26 @@ impl Ports {
         Ok(approved)
     }
 
+    /// Every confirmed drawing's pipes, approved by the person who confirmed it at the time
+    /// they did (a drawing confirmed before 2026-11-29 left them waiting). Ties someone has
+    /// answered already are not touched.
+    pub(super) fn approve_confirmed_drawings(&self) -> Result<usize, api::Error> {
+        let confirmed: Vec<(String, String, i64)> = self.documents.with_filed_documents(|d| {
+            d.versions()
+                .into_iter()
+                .filter_map(|(version, _)| match &d.get(&version)?.decision {
+                    Some((true, by, at)) => Some((version, by.clone(), *at)),
+                    _ => None,
+                })
+                .collect()
+        })?;
+        let mut approved = 0;
+        for (version, by, at) in confirmed {
+            approved += self.approve_drawn_links(&version, &by, at)?;
+        }
+        Ok(approved)
+    }
+
     /// The confirmed relations, as the collector reads them.
     pub(super) fn confirmed_links(&self) -> Result<Vec<ConfirmedLink>, api::Error> {
         kyubi_collector::context_links::read(&self.links_store(), self.read_limit())
