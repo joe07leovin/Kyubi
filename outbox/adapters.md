@@ -262,3 +262,6 @@ Your rows:
 
 ## NEXT second-database 55da5925: adapter-specific fixtures in shared screen tests
 Train 230436-a failed shared_layers_have_no_adapter_knowledge at crates/kyubi-core/tests/adapter_agnostic.rs:109:5. Verified your diff introduces connectors/native-postgres/setup.toml, example-postgres and delivery/rating/card references in front_door_setup_tests.rs. Use neutral fixtures or move adapter-specific proof behind its owning package, preserving the contract behavior. Run that exact guard before refiling. The individual mini job is already running; let it finish.
+
+## NEXT individual result 55da5925 confirms the adapter fixture failure
+Exit 1 after 23.7 minutes, 116 crates selected. First failing test shared_layers_have_no_adapter_knowledge panicked at crates/kyubi-core/tests/adapter_agnostic.rs:109:5, citing the new native-postgres setup fixture in front_door_setup_tests.rs:1349. Continue the existing repair and requeue its new SHA. Released the completed slot.

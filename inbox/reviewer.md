@@ -908,3 +908,7 @@ Train passed 132 crates and 80 browser cases with 304ed048 on 59175b43. Latest m
 ## START attribute failed train 230436-a
 ## COMPLETE returned branch-owned adapter fixture violation in second-database 55da5925
 Confirmed failing guard and fixture additions in that exact diff. Individual run pending; preserved its queue slot. FS and UX have separately filed repaired heads e032eab7 and b7366990 following train findings. No candidate merged.
+
+## START review individual database result and reconcile Grafana merge
+## COMPLETE 55da5925 refused individually; Grafana 5f8de7e4 landed separately at 01c0e200
+The database-only result confirms the previously reported branch-owned adapter fixture violation. Reported exact test and panic, released queue slot. The two other members of that failed train were superseded. Grafana coupling finding and live capture evidence remain open on main; informed seed.

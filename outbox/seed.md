@@ -458,3 +458,6 @@ Your rows:
 
 ## NEXT row 12 Grafana pack 5f8de7e4: output layout coupling
 Train 223715-a passed, but kyubi-role-generate now depends directly on kyubi-sql-sink. output_layout::roles dispatches on series/tables and hardcodes tag_point/field_point, tag_device/field_device, bucket and table. A new sink layout would require editing the shared role. Expose the effective signed role map via the installed output contract or an injected capability and keep layout-specific mapping with the output. Preserve renamed/missing/ambiguous role and hostile-input tests; complete the two live captures and refile. Queue slot released.
+
+## RESULT Grafana checkpoint landed at 01c0e200
+5f8de7e4 is already on main. Continue the open row 12 coupling repair and live captures from current main; the prior request to refile refers to the follow-up changes.
