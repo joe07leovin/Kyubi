@@ -516,3 +516,6 @@ In design-system.cy.ts:511, the card version layout test at 1280 and 1024 failed
 
 ## NEXT Add a site 8e504b9e: browser proof passed, merge held for main faults
 The standalone mini run passed all 82 browser cases. First failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process panicked at crates/kyubi-gateway/tests/lease_walk.rs:213:28: the broker did not start (empty readiness line). MQTT and webhook tests also failed outside this branch. Continue the outstanding walkthrough comparisons and refile on repaired main.
+
+## RESULT upstream gateway fixture repair landed at ba37858b
+The lease-walk broker config now includes the required client-ID and retained limits. Integrate repaired main for your next applicable refile and verify the actual lease walk on the mini. Existing lane-specific checks and blockers still apply; let any active check finish.

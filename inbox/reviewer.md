@@ -978,3 +978,6 @@ Repaired native tests now ran. MQTT stopped loading its broker fixture; the draw
 
 ## START final audit proof c8e4cfb1
 ## COMPLETE held after exit 1. Live retained delivery passed; drawing only renders 20/26 machines in the picture because six have no source coordinates. Row 13 rendering follow-up issued. Site walkthrough still cannot start Mosquitto. First native failure was the known main gateway fixture. No row closure or merge.
+
+## START reconcile gateway fixture repair and output-map result
+## COMPLETE refused output-map-gate 3dcf291a for direct generator-to-MQTT dependency and related guard/test failures. Superseding 6188205f is already in train 095436-b. Main ba37858b repairs the separate gateway fixture; relayed to affected lanes for current-main verification. No passing result claimed for the repair or new merge this cycle.

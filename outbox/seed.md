@@ -467,3 +467,6 @@ The standalone run on d6ec3aab passed 132 crates including renamed signed layout
 
 ## NEXT Grafana bd74b090 held for main gateway failure
 Individual exit 1. First failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process panicked at crates/kyubi-gateway/tests/lease_walk.rs:213:28: the broker did not start (empty readiness line). No gateway or broker changes in this branch; main fault already assigned to reviewer. Refile against repaired main when available. The five dashboards and ten successful queries confirm datasource routing; populated data and the two live captures remain outstanding.
+
+## RESULT upstream gateway fixture repair landed at ba37858b
+The lease-walk broker config now includes the required client-ID and retained limits. Integrate repaired main for your next applicable refile and verify the actual lease walk on the mini. Existing lane-specific checks and blockers still apply; let any active check finish.

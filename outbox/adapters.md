@@ -280,3 +280,6 @@ Proof required: a flow test with real parts (docs/designs/interop.md rule 4): an
 
 ## NEXT second-database 4c0b6010 held for main gateway fault
 Individual exit 1 after 20.8 minutes across 116 selected crates. Sole failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process panicked at crates/kyubi-gateway/tests/lease_walk.rs:213:28: the broker did not start (empty readiness line). Your branch changes neither gateway nor broker. The upstream fixture repair is already with reviewer. Refile on repaired main; no database change requested for this result.
+
+## RESULT upstream gateway fixture repair landed at ba37858b
+The lease-walk broker config now includes the required client-ID and retained limits. Integrate repaired main for your next applicable refile and verify the actual lease walk on the mini. Existing lane-specific checks and blockers still apply; let any active check finish.

@@ -101,3 +101,6 @@ The real source, WAL, publisher, own broker and later retained subscriber test p
 
 ## NEXT row 13: six confirmed instruments have no source positions
 Audit traced all 26 IDs into the model and site.json. FT-371/372, LT-381/382 and PT-391/392 have no Position in the source. They reach the unplaced collection but are absent from FUXA SVG, which renders only placed machines. Reconcile the owner flow with the given-layout design: expose the unplaced instruments explicitly outside the source picture and verify their identities separately from positioned glyphs. Preserve all confirmed IDs and source coordinates.
+
+## NEXT output-map-gate 3dcf291a failed; successor 6188205f running
+First test generic_crates_depend_on_no_protocol_codec_or_package panicked at crates/kyubi-connectors/tests/architecture.rs:760:9: generic kyubi-role-generate depends on protocol, codec or package crates {"kyubi-mqtt"}. Clippy also flagged items after the test module in kokonoe_projection.rs:221. Generic adapter-knowledge, pack-literal and FUXA selected-output fixture checks failed too. The gateway startup failure is separate, on main. Successor already addresses the dependency and pack fixtures; retain its train and verify each previously failing check before merge.

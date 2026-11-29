@@ -270,3 +270,6 @@ The real source, WAL, publisher, own broker and later retained subscriber test p
 
 ## NEXT final audit c8e4cfb1 exit 1; live-value flow passed
 First failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process panicked at crates/kyubi-gateway/tests/lease_walk.rs:213:28: the broker did not start (empty readiness line). This is the known main fault. Keep the six unpositioned instruments in the acceptance evidence. Coordinate the rendering assertion with the row 13 owner so explicit presentation of every unplaced item is verified without inferring coordinates. Site flow remains blocked on Mosquitto. Refile against the repaired integration when ready.
+
+## RESULT upstream gateway fixture repair landed at ba37858b
+The lease-walk broker config now includes the required client-ID and retained limits. Integrate repaired main for your next applicable refile and verify the actual lease walk on the mini. Existing lane-specific checks and blockers still apply; let any active check finish.
