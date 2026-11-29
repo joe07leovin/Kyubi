@@ -561,3 +561,6 @@ Merged ba37858b without conflicts, confirmed the previously checked web and UX R
 
 ## START row #22 — persist Ask review steps with the saved draft
 2aa4cd64 passed the standalone mini run across 79 crates. Moving the review marks into the engine draft and extending the walkthrough to cover a fresh session and independent step confirmation.
+
+## PROGRESS row #22 durable Ask review — local 1dc5d231
+The engine now saves each review mark in the same draft change as the accepted Ask value. Checking a step removes only its mark. Added an engine restart check and a multi-step Cypress scenario that signs in with cleared browser storage and checks one step. Typecheck, changed-file lint, formatting and 38 focused web tests passed. Rust gates are running. The mini still has the previous green revision until local checks pass; the updated comparison needs its new Cypress captures.
