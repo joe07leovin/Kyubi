@@ -273,9 +273,8 @@ mod tests {
         let schema = library.get("sql-context").unwrap();
         let older = format!("sql-context@{}", schema.version.saturating_sub(1));
         let newer = format!("sql-context@{}", schema.version + 1);
-        let said = |base: &str, signed: bool| {
-            current_schema(&library, base, "lake", signed).unwrap_err()
-        };
+        let said =
+            |base: &str, signed: bool| current_schema(&library, base, "lake", signed).unwrap_err();
         if schema.version > 0 {
             assert_eq!(
                 said(&older, true).to_string(),

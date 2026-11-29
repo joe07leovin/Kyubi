@@ -330,7 +330,10 @@ impl Ports {
     /// The running launch of one configured output, checked alone as its host checks it
     /// (its credentials are checked when its package opens): another output that cannot
     /// start never stops this one's view.
-    fn output_launch(&self, output: &str) -> anyhow::Result<kyubi_config::installed_sources::Launch> {
+    fn output_launch(
+        &self,
+        output: &str,
+    ) -> anyhow::Result<kyubi_config::installed_sources::Launch> {
         kyubi_collector::output_checks::launch(&self.config, output)
     }
 
@@ -464,12 +467,16 @@ impl Ports {
         .ok_or(api::Error::NotFound)?;
         // A line edit or a proposal on a contract signed on another edge-schema version is
         // refused: it is re-signed first (its view says so).
-        let schema =
-            kyubi_collector::output_contracts::current_schema(&library, &current.base, output, true)
-                .map_err(|e| {
-                    tracing::info!("contract change for {output} refused: {}", e.details());
-                    api::Error::Conflict
-                })?;
+        let schema = kyubi_collector::output_contracts::current_schema(
+            &library,
+            &current.base,
+            output,
+            true,
+        )
+        .map_err(|e| {
+            tracing::info!("contract change for {output} refused: {}", e.details());
+            api::Error::Conflict
+        })?;
         let schema = &schema;
         let (_, draft) = self.setup_draft()?;
         let taken = shared_names(&draft, output, &[], &folder, &settings)

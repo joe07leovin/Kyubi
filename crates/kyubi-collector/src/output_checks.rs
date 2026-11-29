@@ -157,8 +157,8 @@ mod tests {
     use super::*;
 
     fn connection(id: &str, resource: ResourceKind) -> InstalledConnection {
-        let policy = kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS)
-            .unwrap();
+        let policy =
+            kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS).unwrap();
         InstalledConnection {
             resource,
             id: id.into(),
@@ -203,7 +203,11 @@ mod tests {
         let mut changed = lake.clone();
         changed.version = "2.0.0".into();
         assert_eq!(
-            ids(admitted(&sources(vec![plc.clone(), changed]), Some(&current), None)),
+            ids(admitted(
+                &sources(vec![plc.clone(), changed]),
+                Some(&current),
+                None
+            )),
             ["plc", "lake"]
         );
         let clash = connection("lake", ResourceKind::Signals);
@@ -220,14 +224,15 @@ mod tests {
         let plc = connection("plc", ResourceKind::Signals);
         let output = connection("plc", ResourceKind::Sink);
         let installed = sources(vec![plc, output.clone()]);
-        let why = super::output(
+        let Err(why) = super::output(
             dir.path(),
             &installed,
             &output,
             false,
             &crate::settings::bootstrap(),
-        )
-        .unwrap_err();
+        ) else {
+            panic!("an output named like a source is held");
+        };
         assert_eq!(
             why.reason,
             "plc has the same name as another connection: rename one of them"
