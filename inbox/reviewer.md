@@ -962,3 +962,7 @@ Sent the first test and panic to seed. All 82 browser cases passed in the preced
 
 ## START review standalone Add a site 8e504b9e
 ## COMPLETE held after exit 1 across 79 selected crates. All 82 browser cases passed. Gateway, MQTT negative-command check and typed webhook delivery failed in unchanged code; details sent to UX and reviewer. No merge.
+
+## START inspect flow train 044958-a
+## COMPLETE sent first native flow diagnostics to audit; individual results pending
+Repaired native tests now ran. MQTT stopped loading its broker fixture; the drawing test stopped on four mapping validation problems. Site walk still lacks Mosquitto. No row closure or merge. New database and flow candidates retain their individual queue slots.
