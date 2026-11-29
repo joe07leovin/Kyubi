@@ -183,6 +183,11 @@ pub enum Reason {
     /// A machine kind the site's packs do not define.
     #[error("That kind is not one the site's packs define: choose one of the kinds they list.")]
     KindUnknown,
+    /// A word that already names another meaning of the same kind in that language.
+    #[error(
+        "That word already names another meaning of the same kind in this language: choose another word."
+    )]
+    WordTaken,
 }
 impl Reason {
     /// Every reason, for reply budgets and tests.
@@ -219,6 +224,7 @@ impl Reason {
         Self::SpanInvalid,
         Self::NoDataKeys,
         Self::KindUnknown,
+        Self::WordTaken,
     ];
 }
 impl From<Reason> for Error {

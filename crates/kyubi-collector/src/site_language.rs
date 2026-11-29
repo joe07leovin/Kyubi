@@ -86,7 +86,10 @@ pub fn apply_words(
         accepted.push((tag, words));
     }
     for (tag, words) in accepted {
-        dictionary.set_accepted_words(&tag, words);
+        // Signed before check 1 existed: such a word stays out of naming, and is said.
+        for refused in dictionary.set_accepted_words(&tag, words) {
+            eprintln!("site wording not taken: {refused}");
+        }
     }
     Ok(())
 }

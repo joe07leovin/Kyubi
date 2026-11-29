@@ -1136,3 +1136,56 @@ fn a_generic_word_is_never_read_from_a_name_and_status_is_a_state() {
         "it is still a word cards can name"
     );
 }
+
+/// Check 1 and 2 (docs/designs/thesaurus.md): one word, one meaning per group; a word in two
+/// groups is listed, not refused.
+#[test]
+fn a_word_names_one_meaning_per_group_and_two_groups_are_listed_as_ambiguous() {
+    let mut dictionary = sample();
+    let class = |name: &str| {
+        dictionary
+            .concept_ids
+            .id(ConceptGroup::EquipmentClass, name)
+            .unwrap()
+    };
+    let (pump, tank) = (class("centrifugal-pump"), class("tank"));
+    let level = dictionary
+        .concept_ids
+        .id(ConceptGroup::SignalProperty, "level")
+        .unwrap();
+    let refused = dictionary.set_accepted_words(
+        "de",
+        [
+            (pump, "Kreiselpumpe".to_owned(), vec!["Pumpe".to_owned()]),
+            (tank, "Behälter".to_owned(), vec!["PUMPE".to_owned()]),
+            (level, "Füllstand".to_owned(), vec!["Behälter".to_owned()]),
+        ],
+    );
+    // The tank may not take the pump's word; the level (another group) may share the tank's.
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(refused[0].contains(&format!("#{pump}")));
+    assert_eq!(
+        dictionary
+            .concepts_for_word("de", "pumpe")
+            .map(|ids| ids.len()),
+        Some(1)
+    );
+    assert_eq!(
+        dictionary.word_taken("de", tank, &["pumpe".to_owned()]),
+        Some(("pumpe".to_owned(), pump))
+    );
+    assert_eq!(
+        dictionary.word_taken("de", level, &["pumpe".to_owned()]),
+        None
+    );
+    let ambiguous = dictionary.ambiguous_words("de");
+    assert!(
+        ambiguous
+            .iter()
+            .any(|(word, ids)| *word == "behalter" || (*word == "behälter" && ids.len() == 2))
+            || ambiguous
+                .iter()
+                .any(|(_, ids)| ids.contains(&tank) && ids.contains(&level)),
+        "{ambiguous:?}"
+    );
+}

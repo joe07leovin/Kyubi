@@ -1556,7 +1556,8 @@
     "rule_names_unknown",
     "span_invalid",
     "no_data_keys",
-    "kind_unknown"
+    "kind_unknown",
+    "word_taken"
   ],
   "refusal": {
     "code": "required_level_empty",

@@ -267,11 +267,14 @@ impl Dictionary {
 
     /// Rebuild naming for an exact language from its currently accepted labels
     /// and synonyms. Review candidates remain separately available via `wording`.
+    /// A spelling that would name a second meaning of the same group is not taken (check 1,
+    /// docs/designs/thesaurus.md); each one refused is returned, in plain words.
     pub fn set_accepted_words(
         &mut self,
         language: &str,
         rows: impl IntoIterator<Item = (NonZeroU32, String, Vec<String>)>,
-    ) {
+    ) -> Vec<String> {
+        let mut refused = Vec::new();
         let labels = self.active_labels.entry(language.to_owned()).or_default();
         labels.clear();
         let index = self
@@ -295,11 +298,65 @@ impl Dictionary {
             }
             for spelling in std::iter::once(&*label).chain(&synonyms) {
                 let key = crate::fold(spelling, rules);
-                if !key.is_empty() {
-                    index.entry(key).or_default().insert(id);
+                if key.is_empty() {
+                    continue;
                 }
+                let taken = index.get(&key).and_then(|ids| {
+                    ids.iter().copied().find(|&other| {
+                        other != id && self.concept_ids.name(other).map(|(g, _)| g) == Some(group)
+                    })
+                });
+                if let Some(other) = taken {
+                    refused.push(format!(
+                        "{language}: \"{spelling}\" already names #{other}; not taken for #{id}"
+                    ));
+                    continue;
+                }
+                index.entry(key).or_default().insert(id);
             }
         }
+        refused
+    }
+
+    /// Check 1 before a site signs a word: the first of `spellings` that already names another
+    /// meaning of `id`'s group in `language`, with that meaning's number.
+    pub fn word_taken(
+        &self,
+        language: &str,
+        id: NonZeroU32,
+        spellings: &[String],
+    ) -> Option<(String, NonZeroU32)> {
+        let (group, _) = self.concept_ids.name(id)?;
+        let rules = self.fold_rules(language)?;
+        let index = self.names_by_language.get(language)?;
+        spellings.iter().find_map(|spelling| {
+            index
+                .get(&crate::fold(spelling, rules))?
+                .iter()
+                .copied()
+                .find(|&other| {
+                    other != id && self.concept_ids.name(other).map(|(g, _)| g) == Some(group)
+                })
+                .map(|other| (spelling.clone(), other))
+        })
+    }
+
+    /// Check 2: words of `language` that name meanings in more than one group, with those
+    /// meanings. Allowed; whoever uses such a word asks which meaning, never guesses.
+    pub fn ambiguous_words(&self, language: &str) -> Vec<(&str, Vec<NonZeroU32>)> {
+        self.names_by_language
+            .get(language)
+            .into_iter()
+            .flatten()
+            .filter(|(_, ids)| {
+                ids.iter()
+                    .filter_map(|&id| self.concept_ids.name(id).map(|(g, _)| g))
+                    .collect::<BTreeSet<_>>()
+                    .len()
+                    > 1
+            })
+            .map(|(word, ids)| (word.as_str(), ids.iter().copied().collect()))
+            .collect()
     }
 
     /// Resolve a label in policy order and report which source supplied it.
@@ -478,6 +535,23 @@ impl Dictionary {
                     let key = crate::fold(spelling, rules);
                     if !key.is_empty() {
                         index.entry(key).or_default().insert(id);
+                    }
+                }
+            }
+        }
+        // Check 1 (docs/designs/thesaurus.md): in each language, a word names one meaning per
+        // group. Two meanings of one group sharing a word is refused, naming both numbers.
+        for (tag, index) in &result.names_by_language {
+            for (word, ids) in index {
+                let mut groups = BTreeMap::new();
+                for &id in ids {
+                    let Some((group, _)) = result.concept_ids.name(id) else {
+                        continue;
+                    };
+                    if let Some(other) = groups.insert(group, id) {
+                        return Err(format!(
+                            "{tag}: the word \"{word}\" names both #{other} and #{id}: one word, one meaning per group"
+                        ));
                     }
                 }
             }
