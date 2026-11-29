@@ -394,7 +394,10 @@ fn child(sentence: &str) -> String {
         .as_table_mut()
         .unwrap()
         .insert("extends".into(), toml::Value::Array(vec!["ONT-001".into()]));
-    value["sentences"] = toml::Value::Array(vec![sentence.into()]);
+    value.as_table_mut().unwrap().insert(
+        "sentences".into(),
+        toml::Value::Array(vec![sentence.into()]),
+    );
     toml::to_string(&value).unwrap()
 }
 #[test]
