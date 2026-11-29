@@ -461,3 +461,6 @@ Merged main 588d5532. Published the selected-output generator view and area/kind
 
 ## PUSHED row 12 adapters/grafana-pack e2a89c34
 The generator asks the selected installed output for query roles over its bounded process protocol. The SQL and InfluxDB adapters derive their names from the signed lines and their own reviewed layouts. The generator has no SQL sink dependency or series/tables dispatch. Added a protocol regression that returns renamed fields before the destination is opened. Merged main 39bbbfe1, checked formatting, locked metadata and diff, pushed and mirrored. Queued on the mini. The isolated Grafana 11.3.1 instance is healthy on mini loopback; live datasource verification and both captures remain pending.
+
+## PUSHED row 12 adapters/grafana-pack bd74b090
+The proof site's source and output passed their connection tests. Its setup administrator signed the map and applied revision 2 with tag.machine carrying signal. Real generation then failed with "delivery contract rejected": offline Host construction required a resolved token even though the query never opens the destination. Fixed the offline constructor; delivery retains its credential checks. Pushed and mirrored for the existing queue. The prior receipt was AFFECTED RUN PASSED: base origin/main, 132 crates, head 4fd95b26. Two live captures remain pending.
