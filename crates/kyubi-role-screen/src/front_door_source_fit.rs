@@ -585,7 +585,7 @@ mod language_tests {
         let reviewed = Contract::review(None, p.contract, &p.schema, &central, &settings).unwrap();
         let (signed, _) = Contract::apply(None, reviewed, "reviewer").unwrap();
         let inbound = Inbound::new(&signed, &p.schema, &central, &settings).unwrap();
-        let output_schema = library.get("postgres-context").unwrap();
+        let output_schema = library.get("sql-context").unwrap();
         let mut output = Contract::propose("lab-db", output_schema, &central, None);
         output.language = Some("pt".into());
         let reviewed = Contract::review(None, output, output_schema, &central, &settings).unwrap();
