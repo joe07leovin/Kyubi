@@ -14,9 +14,6 @@ use kyubi_core::{DecodeError, Decoder, Encoder, Record};
 use sha2::{Digest as _, Sha256};
 use std::path::Path;
 
-/// The longest output id, principal or digest a record carries, in bytes.
-const MAX_NAME_BYTES: usize = 256;
-
 /// One signed version of one output's map.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutputMapSigned {
@@ -80,11 +77,12 @@ pub struct ScreenAnswerSealed {
     pub at_ms: i64,
 }
 
+/// A name a record carries is never empty and never spans lines (the log's frame bounds its
+/// size; the answer's size is bounded by the settings when it is made, see [`make`]).
 fn name_ok(what: &str, value: &str) -> Result<(), String> {
-    if value.is_empty() || value.len() > MAX_NAME_BYTES {
-        return Err(format!(
-            "{what} is empty or longer than {MAX_NAME_BYTES} bytes"
-        ));
+    if value.is_empty() || value.contains(['
+', '']) {
+        return Err(format!("{what} is empty or spans lines"));
     }
     Ok(())
 }
