@@ -739,7 +739,8 @@ mod tests {
             l.added(&plan.types).unwrap(),
             vec![("box".to_owned(), "box VARCHAR(256)".to_owned())]
         );
-        // The plant model's readings carry the same two, both added to its older tables.
+        // The plant model's readings carry the same two and the measure label with its source,
+        // all added to its older tables.
         let context = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
         let named_context = context.object(&named, "fixture/raw", true).unwrap();
         assert_eq!(named_context["site"], "Porto Plant");
@@ -751,7 +752,7 @@ mod tests {
                 .into_iter()
                 .map(|(name, _)| name)
                 .collect::<Vec<_>>(),
-            ["site", "box"]
+            ["site", "box", "measure_label", "measure_label_source"]
         );
     }
     #[test]
