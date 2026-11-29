@@ -1216,6 +1216,7 @@ mod templates {
         .await;
         let mut t = layout();
         t.rebirth_pace_ms = 150;
+        let pace = Duration::from_millis(t.rebirth_pace_ms);
         let fake = Fake::default();
         let dir = tempfile::tempdir().unwrap();
         let mut p = templated_publisher(&fake, &dir, &site, t, Some(&first));
@@ -1248,9 +1249,18 @@ mod templates {
             p.turn(&mut store).await;
         }
         assert_eq!(nbirths(&fake).len(), 1, "nothing inside the pacing window");
-        while changed.elapsed() < Duration::from_millis(600) {
-            p.turn(&mut store).await;
-        }
+        // The rebirth comes one pace after the publisher read the change: wait for it, then past
+        // one more pace, so a second rebirth for the same burst would show.
+        turn_until(&mut p, &mut store, "the rebirth", |_| {
+            nbirths(&fake).len() >= 2
+        })
+        .await;
+        let one_more = std::time::Instant::now() + pace;
+        turn_until(&mut p, &mut store, "one more pace", |_| {
+            std::time::Instant::now() >= one_more
+        })
+        .await;
+        settle(&mut p, &mut store).await;
         let births = nbirths(&fake);
         assert_eq!(births.len(), 2, "one rebirth for the burst");
         assert_eq!(births[1].seq, Some(0));
