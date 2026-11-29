@@ -88,8 +88,9 @@ pub fn library() -> Result<(Library, Settings)> {
 pub type Sealed<'a> = &'a (dyn Fn(&str) -> Result<Option<String>> + Send + Sync);
 
 /// The sealed digests of `config`'s site (its definitions log).
-#[must_use]
-pub fn sealed_digests(config: &Path) -> impl Fn(&str) -> Result<Option<String>> + Send + Sync + use<> {
+pub fn sealed_digests(
+    config: &Path,
+) -> impl Fn(&str) -> Result<Option<String>> + Send + Sync + use<> {
     let config = config.to_owned();
     move |output| Ok(crate::output_records::signed_record(&config, output)?.map(|r| r.digest))
 }
