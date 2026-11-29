@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
+import type { FindingMeaning, WordView, WordsView, LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -879,6 +879,10 @@ export const languagePacksView = object<LanguagePacksView>({
       group: languageGroup, total: count, accepted: count, proposed: count,
     })),
   })),
+});
+export const wordsView = object<WordsView>({
+  language: nullable(text),
+  words: list(object<WordView>({ id: count, group: languageGroup, key: text, label: text })),
 });
 const languageWording = object<NonNullable<LanguageTermView['wording']>>({
   group: languageGroup, label: text, synonyms: list(text), base: flag, back: absent<string | undefined>(text, undefined),
