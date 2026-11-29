@@ -427,13 +427,13 @@ impl Host {
             lines,
             shared_addresses,
         };
-        let result = match session.exchange(operation, None).await {
-            Ok(Outcome::QueryRoles { names }) => Ok(names),
-            Ok(_) => Err(Error::Protocol),
-            Err(error) => Err(session.explained(error).await),
+        let names = match session.exchange(operation, None).await {
+            Ok(Outcome::QueryRoles { names }) => names,
+            Ok(_) => return Err(Error::Protocol),
+            Err(error) => return Err(session.explained(error).await),
         };
         session.close().await?;
-        result
+        Ok(names)
     }
     /// Validate using the same reviewed artifact without delivering or altering progress.
     pub async fn validate(&self) -> Result<(), Error> {
