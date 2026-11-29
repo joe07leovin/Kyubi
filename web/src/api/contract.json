@@ -1207,7 +1207,13 @@
           "tables": []
         },
         "schema": "PostgreSQL context tables",
-        "template": null
+        "template": null,
+        "unchecked": [
+          {
+            "field": "reading.unit",
+            "why": "created"
+          }
+        ]
       },
       {
         "contract": null,
@@ -1221,7 +1227,8 @@
         "paused": null,
         "proposal": null,
         "schema": null,
-        "template": "{site}/{area}/{machine}/{signal}"
+        "template": "{site}/{area}/{machine}/{signal}",
+        "unchecked": []
       },
       {
         "contract": null,
@@ -1236,7 +1243,8 @@
         "paused": null,
         "proposal": null,
         "schema": null,
-        "template": null
+        "template": null,
+        "unchecked": []
       },
       {
         "contract": null,
@@ -1250,7 +1258,8 @@
         "paused": null,
         "proposal": null,
         "schema": null,
-        "template": null
+        "template": null,
+        "unchecked": []
       }
     ]
   },
