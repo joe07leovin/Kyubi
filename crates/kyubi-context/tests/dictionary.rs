@@ -37,6 +37,28 @@ fn sample() -> Dictionary {
     .unwrap()
 }
 #[test]
+fn language_files_reject_direction_controls_and_invalid_utf8() {
+    let folder = dictionary_fixture();
+    std::fs::write(folder.path().join("ont-001.toml"), SAMPLE).unwrap();
+    let path = folder.path().join("languages/en.toml");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let anchor = "label = \"Access nozzle\"";
+    assert!(original.contains(anchor));
+    for control in ['\u{061c}', '\u{200f}', '\u{202e}', '\u{2066}'] {
+        std::fs::write(
+            &path,
+            original.replace(anchor, &format!("label = \"A{control}B\"")),
+        )
+        .unwrap();
+        assert!(Dictionary::load(folder.path(), &["ONT-001".into()], budget()).is_err());
+    }
+    let mut invalid = original.into_bytes();
+    invalid.push(0xff);
+    std::fs::write(&path, invalid).unwrap();
+    assert!(Dictionary::load(folder.path(), &["ONT-001".into()], budget()).is_err());
+}
+
+#[test]
 fn language_name_parts_resolve_published_labels_and_synonyms_in_the_selected_language() {
     let mut dictionary = sample();
     let id = dictionary

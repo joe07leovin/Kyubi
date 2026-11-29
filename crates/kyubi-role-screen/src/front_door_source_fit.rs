@@ -513,6 +513,127 @@ mod language_tests {
     use kyubi_context::dictionary_pack::ConceptGroup;
     #[test]
     #[allow(clippy::unwrap_used)]
+    fn german_source_contract_names_equipment_and_measures_for_a_portuguese_output() {
+        use kyubi_collector::{language_words, site_language};
+        use kyubi_output_mapping::{Contract, Inbound, SourceTag};
+        let root = tempfile::tempdir().unwrap();
+        let budget = api::ReadBudget {
+            bytes: NonZeroUsize::new(8192).unwrap(),
+            items: NonZeroUsize::new(16).unwrap(),
+            calls: NonZeroUsize::MIN,
+        };
+        let mut dictionary = kyubi_collector::ontology::test_dictionary();
+        let revision = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+        for (language, ids) in [("de", &[20, 21, 151, 166][..]), ("pt", &[20, 151][..])] {
+            for &number in ids {
+                let id = std::num::NonZeroU32::new(number).unwrap();
+                let site = site_language::SiteLanguage::load(
+                    root.path(),
+                    &dictionary.id,
+                    language,
+                    revision,
+                    budget.bytes,
+                )
+                .unwrap();
+                let decisions = language_words::Decisions::for_language(language, site.decisions());
+                let lookup = |id| language_words::exact(&dictionary, language, id, &decisions);
+                let candidate = lookup(id).unwrap().candidates.remove(0);
+                let decision = api::LanguageDecision::LanguageAccept {
+                    language: language.into(),
+                    row: candidate.review_candidate(language, id).unwrap(),
+                };
+                let rows = decision.resolve(budget, lookup).unwrap();
+                site.append(api::SiteWordingDecision {
+                    language: language.into(),
+                    refused: false,
+                    signed: api::WordingAcceptance {
+                        by: "reviewer".into(),
+                        at_ms: 1,
+                    },
+                    rows,
+                })
+                .unwrap();
+            }
+        }
+        site_language::apply_words(&mut dictionary, root.path(), budget.bytes).unwrap();
+        let central = Central::shipped().unwrap();
+        let (library, settings) = kyubi_collector::output_contracts::library().unwrap();
+        let tags: Vec<_> = [
+            "Objects/Labor/Zelle/Kreiselpumpe/Beschleunigung",
+            "Objects/Labor/Zelle/Zentrifuge/Zeit",
+        ]
+        .into_iter()
+        .map(|name| SourceTag {
+            name: name.into(),
+            ..SourceTag::default()
+        })
+        .collect();
+        let mut p = kyubi_output_mapping::propose_source(
+            "lab",
+            &tags,
+            &[library.get("opcua-tree").unwrap()],
+            None,
+            None,
+            &central,
+            &settings,
+        )
+        .unwrap();
+        p.contract.languages = vec!["de".into()];
+        let reviewed = Contract::review(None, p.contract, &p.schema, &central, &settings).unwrap();
+        let (signed, _) = Contract::apply(None, reviewed, "reviewer").unwrap();
+        let inbound = Inbound::new(&signed, &p.schema, &central, &settings).unwrap();
+        let output_schema = library.get("postgres-context").unwrap();
+        let mut output = Contract::propose("lab-db", output_schema, &central, None);
+        output.language = Some("pt".into());
+        let reviewed = Contract::review(None, output, output_schema, &central, &settings).unwrap();
+        let (output, _) = Contract::apply(None, reviewed, "reviewer").unwrap();
+        let policy =
+            site_language::LabelPolicy::for_config(&root.path().join("plant.toml"), budget.bytes)
+                .unwrap();
+        let cols = kyubi_collector::behaviour::Columns {
+            object: "machine".into(),
+            class: "kind".into(),
+            property: "measure".into(),
+        };
+        for (tag, (equipment, property, translated)) in
+            tags.iter().zip([(20, 151, true), (21, 166, false)])
+        {
+            let parts = inbound
+                .segments(&tag.name)
+                .into_iter()
+                .filter_map(|(word, field)| field.map(|_| word));
+            let guess = LanguageGuess::from_parts(&dictionary, &signed.languages, parts, &cols);
+            for (id, column, group) in [
+                (equipment, &cols.class, ConceptGroup::EquipmentClass),
+                (property, &cols.property, ConceptGroup::SignalProperty),
+            ] {
+                let id = std::num::NonZeroU32::new(id).unwrap();
+                let alias = &guess.cells[column];
+                assert_eq!(dictionary.concept_ids.id(group, alias), Some(id));
+                let label = policy
+                    .label(&dictionary, group, alias, output.language.as_deref())
+                    .unwrap();
+                let expected = if translated {
+                    dictionary.wording("pt", id)
+                } else {
+                    dictionary.base_wording(id)
+                }
+                .unwrap();
+                assert_eq!(label.text, expected.label);
+                assert_eq!(
+                    label.source,
+                    if translated {
+                        kyubi_context_contract::LabelSource::Output
+                    } else {
+                        kyubi_context_contract::LabelSource::Dictionary
+                    }
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
     fn accepted_german_parts_propose_schema_cells_and_ambiguous_words_stay_unplaced() {
         let mut dictionary = kyubi_collector::ontology::test_dictionary();
         let pump = dictionary

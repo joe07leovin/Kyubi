@@ -464,7 +464,7 @@ impl LanguageDecision {
                         .ok_or(crate::Error::Budget)?;
                     if reverse.is_empty()
                         || reverse.trim() != reverse
-                        || reverse.chars().any(char::is_control)
+                        || reverse.chars().any(kyubi_context_contract::wording_control)
                     {
                         return Err(crate::Error::InvalidRequest);
                     }
@@ -476,7 +476,7 @@ impl LanguageDecision {
                         .ok_or(crate::Error::Budget)?;
                     if form.is_empty()
                         || form.trim() != form
-                        || form.chars().any(char::is_control)
+                        || form.chars().any(kyubi_context_contract::wording_control)
                         || !distinct.insert(form)
                     {
                         return Err(crate::Error::InvalidRequest);

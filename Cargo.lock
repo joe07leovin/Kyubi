@@ -2964,6 +2964,7 @@ dependencies = [
  "async-trait",
  "kyubi-adapter-contract",
  "kyubi-command-contract",
+ "kyubi-context-contract",
  "kyubi-core",
  "serde",
  "serde_json",

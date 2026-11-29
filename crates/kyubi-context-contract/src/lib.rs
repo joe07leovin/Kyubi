@@ -30,6 +30,13 @@ pub enum LabelSource {
     /// Permanent concept alias.
     Alias,
 }
+/// Whether a character can hide or reorder a concept label on screen.
+/// Includes all Unicode Bidi_Control code points.
+pub fn wording_control(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Human-facing wording and the fallback step that supplied it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RenderedLabel {
