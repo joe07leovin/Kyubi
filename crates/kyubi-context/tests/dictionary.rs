@@ -1264,3 +1264,37 @@ fn a_fourth_language_is_data_only_and_keeps_one_word_one_meaning() {
         "{refused}"
     );
 }
+
+/// A company pack in German: its own grammar and the dictionary's German words, no English.
+/// Its sentences compile to the same meanings as the English names would.
+#[test]
+fn a_company_pack_writes_its_rules_in_its_own_language() {
+    let dir = with_language(
+        "language = \"ja\"\nname = \"日本語\"\ndictionary = \"ONT-001\"\n\n[fold]\ncase = false\nstrip_marks = false\nreplace = []\nseparators = [\" \"]\n",
+    );
+    std::fs::create_dir(dir.path().join("site-languages")).unwrap();
+    std::fs::write(
+        dir.path().join("site-languages/de.toml"),
+        "language = \"de\"\nname = \"Deutsch\"\ndictionary = \"SITE-DE\"\n\n[fold]\ncase = true\nstrip_marks = true\nreplace = []\nseparators = [\"_\", \"-\", \".\", \" \"]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("site-de.toml"),
+        "id = \"SITE-DE\"\nversion = \"1\"\nextends = [\"ONT-001\"]\nlanguage_folder = \"site-languages\"\nbase_language = \"de\"\n\
+         sentences = [\"Pumpe kann haben Beschleunigung\", \"Zentrifuge muss haben Zeit\"]\n\n\
+         [grammar]\ncondition = \"wenn es hat\"\none_of = \"eines von\"\nseparator = \"oder\"\nsort = \"als\"\n\
+         verbs = [{ \"text\" = \"muss haben\", \"action\" = \"required\" }, { \"text\" = \"kann haben\", \"action\" = \"allowed\" }, { \"text\" = \"ist ein\", \"action\" = \"parent\" }]\n",
+    )
+    .unwrap();
+    let dictionary =
+        Dictionary::load(dir.path(), &["ONT-001".into(), "SITE-DE".into()], budget()).unwrap();
+    let port: &dyn ContextResolver = &dictionary.ontology;
+    let rule = |kind: &str| {
+        port.expected(kind)
+            .into_iter()
+            .map(|e| (e.effect, e.alternatives[0].measure.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert!(rule("pump").contains(&(ExpectationEffect::Allowed, "acceleration".into())));
+    assert!(rule("centrifuge").contains(&(ExpectationEffect::Required, "duration".into())));
+}
