@@ -182,7 +182,10 @@ mod tests {
         assert!(Sources::from_document("adapters = 1").is_err());
         // The shipped set is the shipped document as this module reads it, and not empty.
         let document = include_str!("../../../context/formats/sample-sources.toml");
-        assert_eq!(Sources::shipped(), Sources::from_document(document).unwrap());
+        assert_eq!(
+            Sources::shipped(),
+            Sources::from_document(document).unwrap()
+        );
         assert_ne!(Sources::shipped(), Sources::default());
     }
 

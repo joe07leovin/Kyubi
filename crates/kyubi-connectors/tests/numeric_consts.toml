@@ -129,6 +129,11 @@ file = "kyubi-clr/src/proof.rs"
 reason = "passes of the proof workload (measurement method)"
 
 [[accepted]]
+name = "KAFKA_TOPIC_MAX_BYTES"
+file = "kyubi-clr/src/output.rs"
+reason = "Kafka's own topic-name length limit (a protocol fact); the cluster's bound is addressing data within it"
+
+[[accepted]]
 name = "MAX_DOCUMENT_BYTES"
 file = "kyubi-config/src/document.rs"
 reason = "limit that predates this check (2026-11-22); to move into settings with its own lane"

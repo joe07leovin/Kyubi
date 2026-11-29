@@ -1311,7 +1311,9 @@ fn the_transports_addressing_names_its_escape_and_an_unrepresentable_part_is_ref
     assert_eq!(topic("tank.level", kafka).unwrap(), "tank.level");
     assert_eq!(
         topic("tank/level", kafka),
-        Err(Refused::Escape("a character a Kafka topic name cannot hold"))
+        Err(Refused::Escape(
+            "a character a Kafka topic name cannot hold"
+        ))
     );
     // A Kafka topic is one name: its parts are never joined, a second part is refused.
     let mut two = by(kafka);
@@ -1330,7 +1332,8 @@ fn the_transports_addressing_names_its_escape_and_an_unrepresentable_part_is_ref
         ))
         .unwrap_err();
         assert!(
-            e.message().contains("a Kafka topic bound is 1 to 249 bytes"),
+            e.message()
+                .contains("a Kafka topic bound is 1 to 249 bytes"),
             "{e}"
         );
     }
@@ -1514,9 +1517,16 @@ fn every_row_profile_names_each_targets_type_for_every_column_and_no_integer_is_
         }
         // A 4-byte character (an emoji) is written as it is, to a type that holds it.
         let row = encode_row(&record(&Typed::Utf8("tank \u{1F6E2}".into())), &p).unwrap();
-        let text = row.cells().iter().find(|c| c.name() == "value_text").unwrap();
+        let text = row
+            .cells()
+            .iter()
+            .find(|c| c.name() == "value_text")
+            .unwrap();
         assert_eq!(text.cell(), &Cell::Text("tank \u{1F6E2}".into()), "{name}");
-        assert!(row.losses().iter().all(|l| l.field != "value_text"), "{name}");
+        assert!(
+            row.losses().iter().all(|l| l.field != "value_text"),
+            "{name}"
+        );
     }
     assert_eq!(
         profile("readable-row").native("postgresql", ColumnType::U8),

@@ -2681,8 +2681,7 @@ pub fn encode_row(record: &OutputRecord, profile: &Compiled) -> Result<TypedRow,
                     Cell::Null(t)
                 }
                 (Cell::Text(s), t)
-                    if profile.profile.values.text_nul == TextNul::NoValue
-                        && s.contains('\0') =>
+                    if profile.profile.values.text_nul == TextNul::NoValue && s.contains('\0') =>
                 {
                     l.add("the text holds NUL, which the target's text cannot");
                     Cell::Null(t)
