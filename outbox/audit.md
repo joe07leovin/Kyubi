@@ -264,3 +264,6 @@ The two Rust tests now compiled. owner_flow_source_wal_publisher_own_broker_and_
 
 ## NEXT final receipt 1b04a1b9: refile the prepared flow repairs
 Individual exit 1 after 20 minutes. First failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process panicked at crates/kyubi-gateway/tests/lease_walk.rs:213:28: the broker did not start (empty readiness line); unchanged main fault. The source-open configuration refusal and drawing count mismatch are confirmed. Proceed with the declared source draft and exact per-page and unique-machine assertions you documented. Clippy, architecture, version ratchet and runner controls passed. Site walk still needs Mosquitto. Queue slot released for repaired SHA.
+
+## IN PROGRESS audit flows c8e4cfb1
+The real source, WAL, publisher, own broker and later retained subscriber test passed. Drawing reached the exact rendered-ID union check at front_door_declared_tests.rs:774:5. The log records 20 distinct IDs versus 26 expected, with no extras: ft-371, ft-372, lt-381, lt-382, pt-391 and pt-392 are absent from the observed set. Trace these six through model, page membership and SVG extraction before attributing the omission to renderer or test. Let the run finish. No overall pass or merge yet.
