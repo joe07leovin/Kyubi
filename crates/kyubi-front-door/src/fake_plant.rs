@@ -662,6 +662,10 @@ impl Plant {
             LookQuery::LanguageTerms(query) => {
                 Ok(LookReply::LanguageTerms(state.languages.page(query)?))
             }
+            LookQuery::Words {} => Ok(LookReply::Words(
+                serde_json::from_str(include_str!("../../../testdata/words.json"))
+                    .map_err(|_| Error::Unavailable)?,
+            )),
             LookQuery::LanguageTerm { language, id } => Ok(LookReply::LanguageTerm(
                 state.languages.exact(language, *id)?,
             )),

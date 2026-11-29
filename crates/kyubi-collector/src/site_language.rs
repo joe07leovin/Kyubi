@@ -128,6 +128,26 @@ impl LabelPolicy {
         }
     }
 
+    /// Every meaning as the screens show it (docs/designs/thesaurus.md): its number, frozen key
+    /// and label by this policy (the site's accepted word, else the dictionary's, else the key).
+    pub fn words(&self, dictionary: &kyubi_context::dictionary_pack::Dictionary) -> api::WordsView {
+        api::WordsView {
+            language: self.site_language.clone(),
+            words: dictionary
+                .concept_ids
+                .after(None)
+                .map(|(id, group, key)| api::WordView {
+                    id,
+                    group: super::language_words::group(group),
+                    key: key.to_owned(),
+                    label: dictionary
+                        .label(id, None, self.site_language.as_deref(), &self.order)
+                        .map_or_else(|| key.to_owned(), |(text, _)| text.to_owned()),
+                })
+                .collect(),
+        }
+    }
+
     /// Resolve a concept by its stable alias using the signed output and site preferences.
     pub fn label(
         &self,
