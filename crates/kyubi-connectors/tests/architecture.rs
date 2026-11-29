@@ -2733,7 +2733,7 @@ fn no_retry_by_counted_sleeps() {
 
 /// Pairs of production files sharing more than half of their lines (at least 30 shared lines
 /// of 20 characters or more). May only shrink: one copy, used by both.
-const COPIED_FILES: [(&str, &str); 4] = [
+const COPIED_FILES: [(&str, &str); 3] = [
     (
         "kyubi-collector/src/run_recovery.rs",
         "kyubi-connectors/src/opcua/backfill.rs",
