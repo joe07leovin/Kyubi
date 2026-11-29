@@ -1,4 +1,4 @@
-# Build budgets (tasks/lanes/build-diet.md). Read by tools/build_budget.py, tools/affected.py,
+# Build budgets (tasks/done/build-diet.md). Read by tools/build_budget.py, tools/affected.py,
 # tools/build_setup.py and the CI build budget check. Change the numbers here, never in code.
 
 # Room a build needs on the target folder's drive, in GB. Below it, stale parts of the target
