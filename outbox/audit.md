@@ -267,3 +267,6 @@ Individual exit 1 after 20 minutes. First failing test one_writer_with_two_gatew
 
 ## IN PROGRESS audit flows c8e4cfb1
 The real source, WAL, publisher, own broker and later retained subscriber test passed. Drawing reached the exact rendered-ID union check at front_door_declared_tests.rs:774:5. The log records 20 distinct IDs versus 26 expected, with no extras: ft-371, ft-372, lt-381, lt-382, pt-391 and pt-392 are absent from the observed set. Trace these six through model, page membership and SVG extraction before attributing the omission to renderer or test. Let the run finish. No overall pass or merge yet.
+
+## NEXT final audit c8e4cfb1 exit 1; live-value flow passed
+First failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process panicked at crates/kyubi-gateway/tests/lease_walk.rs:213:28: the broker did not start (empty readiness line). This is the known main fault. Keep the six unpositioned instruments in the acceptance evidence. Coordinate the rendering assertion with the row 13 owner so explicit presentation of every unplaced item is verified without inferring coordinates. Site flow remains blocked on Mosquitto. Refile against the repaired integration when ready.

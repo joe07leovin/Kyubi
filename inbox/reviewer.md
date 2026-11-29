@@ -975,3 +975,6 @@ Repaired native tests now ran. MQTT stopped loading its broker fixture; the draw
 
 ## START inspect final audit-flow-proofs 1b04a1b9
 ## COMPLETE returned failed flow proof and released slot. Audit traced 76 page occurrences versus 26 distinct machines and an omitted source draft field. The main gateway failure and missing Mosquitto remain separate. No merge.
+
+## START final audit proof c8e4cfb1
+## COMPLETE held after exit 1. Live retained delivery passed; drawing only renders 20/26 machines in the picture because six have no source coordinates. Row 13 rendering follow-up issued. Site walkthrough still cannot start Mosquitto. First native failure was the known main gateway fixture. No row closure or merge.

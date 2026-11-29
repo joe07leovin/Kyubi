@@ -98,3 +98,6 @@ In addition to the known gateway startup failure, templates::other_commands_malf
 
 ## IN PROGRESS audit flows c8e4cfb1
 The real source, WAL, publisher, own broker and later retained subscriber test passed. Drawing reached the exact rendered-ID union check at front_door_declared_tests.rs:774:5. The log records 20 distinct IDs versus 26 expected, with no extras: ft-371, ft-372, lt-381, lt-382, pt-391 and pt-392 are absent from the observed set. Trace these six through model, page membership and SVG extraction before attributing the omission to renderer or test. Let the run finish. No overall pass or merge yet.
+
+## NEXT row 13: six confirmed instruments have no source positions
+Audit traced all 26 IDs into the model and site.json. FT-371/372, LT-381/382 and PT-391/392 have no Position in the source. They reach the unplaced collection but are absent from FUXA SVG, which renders only placed machines. Reconcile the owner flow with the given-layout design: expose the unplaced instruments explicitly outside the source picture and verify their identities separately from positioned glyphs. Preserve all confirmed IDs and source coordinates.
