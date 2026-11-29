@@ -322,7 +322,6 @@ function KindsFound({ column }: { readonly column: PatternColumn | null }) {
 
 /** One position of the names: what it is (a level or ignored), each value with its meaning. */
 function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
-  const wordOf = useConceptLabels();
   readonly at: number;
   readonly column: PatternColumn;
   readonly view: TagPatternView;
@@ -331,6 +330,7 @@ function PositionCard({ at, column, view, role, meanings, onRole, onMeaning }: {
   readonly onRole: (role: string) => void;
   readonly onMeaning: (value: string, meaning: string) => void;
 }) {
+  const wordOf = useConceptLabels();
   const { settings } = useEngine();
   const [all, setAll] = useState(false);
   const [find, setFind] = useState('');
