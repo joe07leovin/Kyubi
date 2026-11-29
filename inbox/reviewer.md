@@ -984,3 +984,6 @@ Repaired native tests now ran. MQTT stopped loading its broker fixture; the draw
 
 ## START review Add a site 2aa4cd64
 ## COMPLETE held after passing mini run on ba37858b (79 crates). No dependency manifest changes. Unchecked Ask step markers are tab-session-only while the saved draft survives. Sent UX a NEXT with the fresh-session, multi-step case. Row 22 remains open.
+
+## START review output-map-gate 6188205f
+## COMPLETE held after exit 1. Sent generator MQTT literal diagnostic and separate recurring main webhook failure to reviewer outbox. Replacement f600a289 is already running with the newer ownership, status-text and secure OPC UA write revisions.
