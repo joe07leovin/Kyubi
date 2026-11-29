@@ -2533,12 +2533,17 @@ mod clock_tests {
 
 /// "Describe yourself" held to what the package really does (hole 49), run by every output
 /// package's tests against its own (opened) backend: the manifest declares describe; the line
-/// it really writes (`written`) is answered, alone; with a second line for the same part, a
-/// package that takes the contract's lines answers the part under one of the two (its body holds
-/// a part once) and any other package still answers `written`; a line naming a field it never writes is not
-/// answered by a package that does not take the contract's lines (no `mapped` capability), so
-/// a blanket "everything is mine" answer fails here; nothing is answered that was not asked,
-/// and no field twice. Leaves the backend holding `written` and the never-written line.
+/// it really writes (`written`) is answered, alone. Then a second line for the same part, under
+/// a field it never writes (`never`), is sent after it:
+/// - a package that takes the contract's lines (`mapped` capability) writes its body through the
+///   shared renderer (`kyubi_sql_sink::mapped::reshape`, the one renderer for those outputs),
+///   where the last line for a part wins and the body holds the part once: it must answer
+///   `never` (the field its body really holds) and must not answer `written` (overwritten);
+/// - a package that does not take the lines still writes the part where it did: it must answer
+///   `written` and must not answer `never`.
+///
+/// So a blanket "everything asked is mine" answer fails either way. Nothing is answered that was
+/// not asked, and no field twice. Leaves the backend holding `written` and the never-written line.
 ///
 /// # Panics
 /// When the package claims more, or other, than it writes.
@@ -2577,35 +2582,29 @@ pub async fn describe_claims_only_what_is_written(
         alone.iter().any(|f| f.name == written.field),
         "the line it writes is answered: {alone:?}"
     );
-    // With a second line for the same part under a field it never writes. A package that does
-    // not take the contract's lines still writes the part where it did: that line is answered.
-    // A package that takes the lines writes the part from them, so it is answered under one of
-    // the two: a body reshaped by the lines holds a part once (the last line for it wins, the
-    // shared renderer `kyubi_sql_sink::mapped::reshape`), so the first may truly be gone.
+    // With a second line for the same part under a field it never wrote before.
     backend.lines(vec![written.clone(), never.clone()]);
     let got = backend
         .describe(only)
         .await
         .expect("an open package answers describe");
     let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
-    if takes_lines {
-        assert!(
-            names.contains(&written.field.as_str()) || names.contains(&never.field.as_str()),
-            "a package that takes the contract's lines answers the part under a line for it: \
-             {names:?}"
-        );
+    let (held, gone) = if takes_lines {
+        // Reshaped by the lines: the last line for the part is where the body holds it.
+        (&never.field, &written.field)
     } else {
-        assert!(
-            names.contains(&written.field.as_str()),
-            "the line it writes is answered: {names:?}"
-        );
-    }
-    if !takes_lines {
-        assert!(
-            !names.contains(&never.field.as_str()),
-            "a package that does not take the contract's lines claims a field it never writes: {names:?}"
-        );
-    }
+        (&written.field, &never.field)
+    };
+    assert!(
+        names.contains(&held.as_str()),
+        "the field the body holds for the part (`{held}`) is answered (takes lines: \
+         {takes_lines}): {names:?}"
+    );
+    assert!(
+        !names.contains(&gone.as_str()),
+        "a field the body does not hold for the part (`{gone}`) is not answered (takes lines: \
+         {takes_lines}): {names:?}"
+    );
     assert!(
         names
             .iter()
