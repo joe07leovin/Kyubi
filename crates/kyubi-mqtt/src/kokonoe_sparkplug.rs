@@ -1073,9 +1073,10 @@ mod tests {
         let m = &g.payload.metrics[0];
         assert_eq!(m.value, None);
         assert!(!m.is_historical);
+        // Bad, as the Sparkplug language's Int32 code a SCADA reads.
         assert_eq!(
             m.properties[0].value,
-            PropertyValue::String(Some("bad".into()))
+            PropertyValue::Int32(f.layout.sparkplug_quality.code(QualityClass::Bad))
         );
         // The next birth carries the gap, not 7.
         let birth = f.birth(BdSeq::new(0), TimestampMs::new(3));
