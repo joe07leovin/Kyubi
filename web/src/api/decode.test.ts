@@ -98,6 +98,7 @@ describe('the engine contract', () => {
     expect(contracts.outputs[0]?.contract?.cite).toBe('example-db@2');
     expect(contract.output_contracts_query).toEqual({ operation: 'output_contracts' });
     const sources = d.decode(d.sourceContractsView, contract.source_contracts);
+    expect(sources.sources[0]?.language_sample).toEqual(contract.source_contracts.sources[0]?.language_sample);
     expect(sources.sources.map((s) => s.verdict.state)).toEqual(['some_wait', 'not_signed']);
     expect(sources.sources[0]?.rows.map((r) => [r.group, r.part, r.field, r.example, r.decided])).toEqual([['tree', 'machine', 'device', 'P-101', true], ['reading', 'unit', null, null, false]]);
     expect(sources.sources[0]?.broken[0]?.why).toMatch(/^contract broken:/);

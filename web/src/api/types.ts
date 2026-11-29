@@ -1091,6 +1091,7 @@ export type SourceVerdict =
 export interface SourceMapRow { readonly group: string; readonly part: string; readonly field: string | null; readonly example: string | null; readonly names: number; readonly decided: boolean }
 export interface BrokenTag { readonly name: string; readonly why: string }
 export interface SourceContractView {
+  readonly language_sample?: { readonly parts: number; readonly languages: readonly { readonly language: string; readonly matched: number }[] };
   readonly source: string;
   readonly verdict: SourceVerdict;
   readonly rows: readonly SourceMapRow[];

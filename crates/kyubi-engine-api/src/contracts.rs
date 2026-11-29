@@ -305,6 +305,9 @@ pub struct SourceContractsView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceContractView {
+    /// Evidence from the signed naming pattern, or the proposed pattern before signing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language_sample: Option<SourceLanguageSample>,
     /// The source's name.
     pub source: String,
     /// The one line at the top: not signed yet, places every tag, or some tags wait.
@@ -331,6 +334,26 @@ pub struct SourceContractView {
     pub broken: Vec<BrokenTag>,
     /// How many tags wait because the contract does not read them.
     pub broken_total: u64,
+}
+
+/// Dictionary matches across a source's nonblank name parts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceLanguageSample {
+    /// All parts considered, including those no installed language recognized.
+    pub parts: usize,
+    /// Installed languages in descending match order. A part may match several languages.
+    pub languages: Vec<SourceLanguageHits>,
+}
+
+/// How often one language matched the sampled name parts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceLanguageHits {
+    /// Language pack tag.
+    pub language: String,
+    /// Parts recognized by this language.
+    pub matched: usize,
 }
 
 /// One tag the source's contract does not read.

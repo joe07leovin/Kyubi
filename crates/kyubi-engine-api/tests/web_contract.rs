@@ -692,6 +692,7 @@ fn samples() -> serde_json::Value {
         }] },
         "source_contracts_query": LookQuery::SourceContracts {},
         "source_contracts": SourceContractsView { sources: vec![SourceContractView {
+            language_sample: Some(SourceLanguageSample { parts: 5, languages: vec![SourceLanguageHits { language: "de".into(), matched: 3 }, SourceLanguageHits { language: "en".into(), matched: 1 }] }),
             source: "example-plc".into(),
             verdict: SourceVerdict::SomeWait { waiting: 1 },
             rows: vec![
@@ -706,6 +707,7 @@ fn samples() -> serde_json::Value {
             broken: vec![BrokenTag { name: "G/N/D8/speed".into(), why: "contract broken: `G/N/D8/speed`: device `D8` is not in the contract".into() }],
             broken_total: 1,
         }, SourceContractView {
+            language_sample: None,
             source: "example-mqtt".into(), verdict: SourceVerdict::NotSigned {}, rows: vec![], contract: None,
             proposal: Some(ContractView { languages: vec![], language: None, cite: "example-mqtt@1".into(), base: "source-example-mqtt@1".into(), digest: "12".repeat(32), losses: vec![], lines: vec![], tables: vec![] }),
             fields: vec![], parts: vec![], placed: 0, kept: 0, broken: vec![], broken_total: 0,

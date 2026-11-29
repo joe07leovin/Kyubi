@@ -104,7 +104,10 @@ impl Ports {
         pattern: Option<&api::NamePattern>,
         dictionary: Option<&kyubi_context::dictionary_pack::Dictionary>,
         (central, library, settings): (&Central, &Library, &Settings),
-    ) -> Option<kyubi_output_mapping::SourceProposal> {
+    ) -> (
+        Option<kyubi_output_mapping::SourceProposal>,
+        Option<api::SourceLanguageSample>,
+    ) {
         let mut proposal = kyubi_output_mapping::propose_for(
             &one.source,
             &one.tags,
@@ -114,29 +117,46 @@ impl Ports {
             signed,
             central,
             settings,
-        )?;
-        if signed.is_none()
-            && let Some(dictionary) = dictionary
-            && let Ok(reader) = kyubi_output_mapping::Inbound::new(
-                &proposal.contract,
-                &proposal.schema,
-                central,
-                settings,
-            )
-        {
-            let parts = one
+        );
+        let active = signed
+            .map(|s| (&s.contract, &s.schema))
+            .or_else(|| proposal.as_ref().map(|p| (&p.contract, &p.schema)));
+        let sample = active.and_then(|(contract, schema)| {
+            let dictionary = dictionary?;
+            let reader =
+                kyubi_output_mapping::Inbound::new(contract, schema, central, settings).ok()?;
+            let words = one
                 .tags
                 .iter()
                 .filter(|tag| tag.name.len() <= settings.source.max_name_bytes)
                 .flat_map(|tag| reader.segments(&tag.name))
                 .filter_map(|(text, field)| field.map(|_| text));
-            let (_, hits) = dictionary.language_shares(parts);
-            let mut matched: Vec<_> = hits.into_iter().filter(|(_, count)| *count > 0).collect();
-            matched.sort_by_key(|(tag, count)| (std::cmp::Reverse(*count), *tag));
-            proposal.contract.languages =
-                matched.into_iter().map(|(tag, _)| tag.to_owned()).collect();
+            let (parts, hits) = dictionary.language_shares(words);
+            let mut languages: Vec<_> = hits
+                .into_iter()
+                .map(|(language, matched)| api::SourceLanguageHits {
+                    language: language.to_owned(),
+                    matched,
+                })
+                .collect();
+            languages.sort_by(|a, b| {
+                b.matched
+                    .cmp(&a.matched)
+                    .then_with(|| a.language.cmp(&b.language))
+            });
+            Some(api::SourceLanguageSample { parts, languages })
+        });
+        if signed.is_none()
+            && let (Some(candidate), Some(evidence)) = (&mut proposal, &sample)
+        {
+            candidate.contract.languages = evidence
+                .languages
+                .iter()
+                .filter(|h| h.matched > 0)
+                .map(|h| h.language.clone())
+                .collect();
         }
-        Some(proposal)
+        (proposal, sample)
     }
 
     /// Every source's inbound contract as the screens show it.
@@ -154,21 +174,23 @@ impl Ports {
                     tracing::warn!("{e:#}");
                     api::Error::Unavailable
                 })?;
-            let proposal = self.proposal_of(
+            let (proposal, sample) = self.proposal_of(
                 &one,
                 signed.as_ref(),
                 pattern.as_ref(),
                 p.dictionary.as_ref(),
                 (&central, &library, &settings),
             );
-            sources.push(kyubi_output_mapping::source_view(
+            let mut view = kyubi_output_mapping::source_view(
                 &one.source,
                 signed.as_ref(),
                 proposal.as_ref(),
                 &one.tags,
                 &central,
                 &settings,
-            ));
+            );
+            view.language_sample = sample;
+            sources.push(view);
         }
         Ok(api::SourceContractsView { sources })
     }
@@ -224,6 +246,7 @@ impl Ports {
                     p.dictionary.as_ref(),
                     (&central, &library, &settings),
                 )
+                .0
             });
         let prefix = format!("{source} ");
         let items = records
@@ -311,7 +334,7 @@ impl Ports {
         let current = kyubi_collector::source_contracts::signed(&folder, source, &settings)
             .map_err(|_| api::Error::Unavailable)?;
         let pattern = self.read_pattern();
-        let proposal = self.proposal_of(
+        let (proposal, _) = self.proposal_of(
             &one,
             current.as_ref(),
             pattern.as_ref(),

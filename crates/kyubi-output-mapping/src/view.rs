@@ -252,6 +252,7 @@ pub fn source_view(
 ) -> api::SourceContractView {
     let shown = signed.map(|s| &s.schema).or(proposal.map(|p| &p.schema));
     let mut view = api::SourceContractView {
+        language_sample: None,
         source: source.into(),
         verdict: api::SourceVerdict::NotSigned {},
         rows: source_rows(signed, proposal, tags, central, settings),

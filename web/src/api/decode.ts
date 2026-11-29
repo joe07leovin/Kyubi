@@ -860,6 +860,9 @@ export const sourceCameInView = object<SourceCameInView>({
 export const sourceContractsView = object<SourceContractsView>({
   sources: list(object<SourceContractView>({
     source: text, verdict: sourceVerdict,
+    language_sample: absent<SourceContractView['language_sample']>(object<NonNullable<SourceContractView['language_sample']>>({
+      parts: count, languages: list(object<{ language: string; matched: number }>({ language: text, matched: count })),
+    }), undefined),
     rows: list(object<SourceMapRow>({ group: text, part: text, field: nullable(text), example: nullable(text), names: count, decided: flag })),
     contract: nullable(contractView), proposal: nullable(contractView),
     fields: list(mapField),
