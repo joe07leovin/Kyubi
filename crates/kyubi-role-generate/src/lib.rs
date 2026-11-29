@@ -328,16 +328,30 @@ fn write_selected_set(
     out: &Path,
     output: Option<&str>,
 ) -> anyhow::Result<usize> {
+    let model = views_for_output(config, output)?;
+    write_model_set(&model, folder, pack, out)
+}
+
+/// Write `pack`'s set from `model` (the views of one site, with the selected output's answer when
+/// the pack reads an output) into the new folder `out`.
+///
+/// # Errors
+/// `out` exists, the pack or the model is refused, or a file cannot be written.
+pub fn write_model_set(
+    model: &Views,
+    folder: &Path,
+    pack: &str,
+    out: &Path,
+) -> anyhow::Result<usize> {
     ensure!(
         !out.exists(),
         "{} exists already; give a new folder",
         out.display()
     );
     let (pack, limits) = load(folder, pack)?;
-    let model = views_for_output(config, output)?;
     // Read from the confirmed files, not at a log position: 0 until the engine reads the model
     // on the bus (generator-engine step 5), where the set is sealed with its position.
-    let (set, files) = pack.generate(&model, 0, limits)?;
+    let (set, files) = pack.generate(model, 0, limits)?;
     std::fs::create_dir_all(out).with_context(|| format!("cannot make {}", out.display()))?;
     for (path, bytes) in &files {
         let target = out.join(path);

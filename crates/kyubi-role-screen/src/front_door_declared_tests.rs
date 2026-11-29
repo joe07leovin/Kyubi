@@ -677,7 +677,26 @@ fn owner_flow_drawing_confirm_machines_pipes_and_fuxa_set() {
     );
     let out = dir.path().join("fuxa-owner-flow");
     let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generate");
-    assert!(kyubi_role_generate::write_set(&config, &packs, "fuxa-process", &out).unwrap() > 0);
+    // The FUXA pack reads a selected output (its broker, topics and keys); the output's own
+    // answer is proven in the MQTT package's tests, so it is stated here as that answer.
+    let mut screen = model.clone();
+    screen.outputs = Some(
+        [
+            ("endpoint_host", "127.0.0.1"),
+            ("endpoint_port", "8883"),
+            ("endpoint_tls", "true"),
+            ("root", "kokonoe"),
+            ("suffix", "state"),
+            ("field_value", "value"),
+            ("field_source_time", "source_time"),
+        ]
+        .into_iter()
+        .map(|(role, name)| (role.to_owned(), name.to_owned()))
+        .collect(),
+    );
+    assert!(
+        kyubi_role_generate::write_model_set(&screen, &packs, "fuxa-process", &out).unwrap() > 0
+    );
     let site: serde_json::Value =
         serde_json::from_slice(&std::fs::read(out.join("site.json")).unwrap()).unwrap();
     let generated: BTreeSet<_> = site["machines"]
