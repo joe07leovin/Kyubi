@@ -197,6 +197,12 @@ pub struct Replaces {
     /// An old field's name to its name here; a field not listed keeps its name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub field: BTreeMap<String, String>,
+    /// Fingerprints of other content that was released under `base`'s name by mistake (a change
+    /// shipped without a new version): a contract pinned to one of them was signed on this
+    /// version's fields, so it resolves here. A contract citing `base` without a fingerprint is
+    /// read as `base` itself (the content released first).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shipped: Vec<String>,
 }
 
 /// What a contract's `base` names: an edge schema's id, its version and, for a contract signed
@@ -438,9 +444,7 @@ impl EdgeSchema {
     /// checkout's line endings differ by platform). Equal on every site and the cloud replica.
     #[must_use]
     pub fn fingerprint(&self) -> String {
-        use sha2::{Digest, Sha256};
-        let canonical = serde_json::to_vec(self).unwrap_or_default();
-        kyubi_fs::hex::encode(&Sha256::digest(&canonical))
+        sha256_hex(&serde_json::to_vec(self).unwrap_or_default())
     }
 
     /// `id@version#fingerprint`: what a contract signed on this exact schema cites.
@@ -459,6 +463,12 @@ impl EdgeSchema {
                 && c.fingerprint.is_none_or(|f| f == self.fingerprint())
         })
     }
+}
+
+/// The SHA-256 of `bytes`, hex: a schema's fingerprint over its canonical form.
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    kyubi_fs::hex::encode(&Sha256::digest(bytes))
 }
 
 /// The `id@version` a schema file declares, when that much of it reads (to say which contracts
@@ -663,6 +673,14 @@ impl Library {
         if let Some(signed) = cited.fingerprint
             && signed != schema.fingerprint()
         {
+            // Content released under this name by mistake resolves to the version that holds it.
+            if let Some(holder) = self.schemas.values().find(|s| {
+                s.replaces
+                    .iter()
+                    .any(|r| r.base == cite && r.shipped.iter().any(|f| f == signed))
+            }) {
+                return Ok(holder);
+            }
             return Err(Refused::new(format!(
                 "edge schema {cite} is not the one signed on (its content changed)"
             )));

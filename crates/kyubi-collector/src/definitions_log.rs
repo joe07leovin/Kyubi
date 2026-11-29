@@ -88,6 +88,35 @@ pub fn read(config: &Path, page: Limit) -> Result<Vec<Envelope>> {
     read_at(config, dir(config), LogKind::Definitions, page)
 }
 
+/// Every record of the log, oldest first, handed to `each` one page (`page` records) at a time
+/// and never held whole; none when there is no log. `each` stops the reading by returning false.
+///
+/// # Errors
+/// The log cannot be opened or read, or `each` fails.
+pub fn for_each_page(
+    config: &Path,
+    page: Limit,
+    mut each: impl FnMut(&[Envelope]) -> Result<bool>,
+) -> Result<()> {
+    let folder = dir(config);
+    if !folder.exists() {
+        return Ok(());
+    }
+    let kind = LogKind::Definitions;
+    let reader = WalReader::open_detached(wal_at(config, folder, kind)?)
+        .with_context(|| format!("cannot open the {} log", kind.as_str()))?;
+    let mut after = None;
+    loop {
+        let batch = reader.rows_since_blocking(after, page)?;
+        let Some(last) = batch.last() else { break };
+        after = Some(last.id());
+        if !each(&batch)? {
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// A sealing log of `kind` in `folder`, for this box's edge.
 pub(crate) fn wal_at(config: &Path, folder: PathBuf, kind: LogKind) -> Result<WalConfig> {
     let edge = crate::channels::Channels::load(config)?.edge_id(None)?;

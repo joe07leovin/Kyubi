@@ -6,6 +6,11 @@
 //!   canonical form, named by its fingerprint.
 //! - `OutputContractSigned` (kind 40): one signed contract version (canonical JSON), with who,
 //!   when, and the digest of the version it replaced.
+//!
+//! A record stays readable by every later build: the limits of the mapping settings apply when
+//! one is written, never when one is read (the log's frame bounds it), and a frozen schema is
+//! checked against its fingerprint over the bytes stored, without parsing them. What a record
+//! holds is parsed where it is used; one this build cannot read holds only its output.
 
 use crate::{Contract, EdgeSchema};
 use kyubi_core::{DecodeError, Decoder, Encoder};
@@ -63,9 +68,15 @@ impl EdgeSchemaFrozen {
     /// The schema it holds (not yet checked against the central schema).
     ///
     /// # Errors
-    /// The canonical text is not an edge schema.
+    /// The canonical text is not an edge schema this build reads.
     pub fn schema(&self) -> Result<EdgeSchema, String> {
         serde_json::from_str(&self.canonical).map_err(|e| e.to_string())
+    }
+
+    /// Whether the stored bytes are the ones its fingerprint names.
+    #[must_use]
+    pub fn intact(&self) -> bool {
+        crate::edge::sha256_hex(self.canonical.as_bytes()) == self.fingerprint
     }
 }
 
@@ -77,7 +88,7 @@ impl kyubi_core::RecordKind for EdgeSchemaFrozen {
             return Err("the frozen schema is over the mapping settings' max_bytes".into());
         }
         let schema = self.schema()?;
-        if schema.fingerprint() != self.fingerprint {
+        if !self.intact() || schema.fingerprint() != self.fingerprint {
             return Err(format!(
                 "the frozen schema {} is not the one its fingerprint names",
                 schema.cite()
@@ -92,15 +103,20 @@ impl kyubi_core::RecordKind for EdgeSchemaFrozen {
             .i64(self.at_ms);
     }
     fn decode_body(_: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        // Read as written, bounded by the log's frame only: a later build's limits never make
+        // an earlier record unreadable. Its bytes are checked against its fingerprint.
         let value = Self {
-            fingerprint: dec.text_within(64, "fingerprint")?.to_owned(),
-            canonical: dec
-                .text_within(max_text_bytes(), "frozen schema")?
-                .to_owned(),
-            by: dec.text_within(max_by_bytes(), "by")?.to_owned(),
+            fingerprint: dec.text()?.to_owned(),
+            canonical: dec.text()?.to_owned(),
+            by: dec.text()?.to_owned(),
             at_ms: dec.i64()?,
         };
-        kyubi_core::RecordKind::check(&value).map_err(|r| refused("EdgeSchemaFrozen", r))?;
+        if !value.intact() {
+            return Err(refused(
+                "EdgeSchemaFrozen",
+                "its bytes are not the ones its fingerprint names".into(),
+            ));
+        }
         Ok(value)
     }
 }
@@ -163,20 +179,19 @@ impl kyubi_core::RecordKind for OutputContractSigned {
         enc.text(&self.by).i64(self.at_ms);
     }
     fn decode_body(_: &str, _: u32, dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let canonical = dec.text_within(max_text_bytes(), "contract")?.to_owned();
+        // Read as written (see the module note); what it holds is checked where it is used.
+        let canonical = dec.text()?.to_owned();
         let before = if dec.option_tag()? {
-            Some(dec.text_within(64, "before")?.to_owned())
+            Some(dec.text()?.to_owned())
         } else {
             None
         };
-        let value = Self {
+        Ok(Self {
             canonical,
             before,
-            by: dec.text_within(max_by_bytes(), "by")?.to_owned(),
+            by: dec.text()?.to_owned(),
             at_ms: dec.i64()?,
-        };
-        kyubi_core::RecordKind::check(&value).map_err(|r| refused("OutputContractSigned", r))?;
-        Ok(value)
+        })
     }
 }
 
