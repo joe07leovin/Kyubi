@@ -532,3 +532,6 @@ Train 030440-a failed the closed-state visibility assertion at design-system.cy.
 
 ## COMPLETE row #22 native disclosure check repair — main-work/add-a-site 8e504b9e
 Merged origin/main, passed typecheck and changed-file ESLint, and published the revision to origin and the mini. The existing queue entry tracks it. The test checks closed/open/closed state, version placement outside the summary, and the visible version bounds after opening. The inline badge test remains in place. The exact Cypress verdict and the overall row remain open.
+
+## VERIFIED row #22 adapter version check — main-work/add-a-site 8e504b9e
+Mini train 033759-a passed all 82 browser checks, including the native Details version and inline learning-card badge at both widths. The full train failed the kyubi-gateway lease_walk test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process. No individual verdict for 8e504b9e yet. The eight walkthrough captures remain filed; the visual differences and whole-row review are still open.
