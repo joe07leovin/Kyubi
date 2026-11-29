@@ -1,7 +1,5 @@
 # reviewer priority: runs first, in this order
 main-work/write-ownership
-main-work/status-text
 main-work/thesaurus
 main-work/setup-compact
-main-work/broker-wildcards
 main-work/hole-42
