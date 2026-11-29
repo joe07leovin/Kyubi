@@ -332,6 +332,33 @@ fn close_named_object(
     schema["additionalProperties"] = Value::Bool(false);
 }
 
+/// A rule's id is written in one case (it names files, topics and addresses, and two ids that
+/// differ only in case would be one file on Windows and macOS). Nobody types it: it is made
+/// from the sentence, so a model's capital letters are put in lower case here, and the same
+/// id where the rule repeats it (its result's name, its tests' file), instead of refusing a
+/// rule over its spelling.
+fn one_case(rule: &str) -> String {
+    let Ok(mut value) = serde_json::from_str::<Value>(rule) else {
+        return rule.to_owned();
+    };
+    let Some(id) = value["id"].as_str().map(str::to_owned) else {
+        return rule.to_owned();
+    };
+    let lower = id.to_lowercase();
+    if lower == id {
+        return rule.to_owned();
+    }
+    value["id"] = Value::String(lower.clone());
+    if value["result"]["name"].as_str() == Some(id.as_str()) {
+        value["result"]["name"] = Value::String(lower.clone());
+    }
+    if let Some(tests) = value["tests"].as_str() {
+        let renamed = tests.replace(&id, &lower);
+        value["tests"] = Value::String(renamed);
+    }
+    value.to_string()
+}
+
 fn check(
     text: &str,
     sentence: &str,
@@ -341,9 +368,10 @@ fn check(
 ) -> Result<Checked, Cow<'static, str>> {
     let answer: Answer<'_> = serde_json::from_str(text)
         .map_err(|_| "Return a JSON rule, assumptions and test cases.")?;
+    let written = one_case(answer.rule.get());
     let rule = Document::from_json(
         Kind::Rule,
-        answer.rule.get(),
+        &written,
         DocumentLimits {
             bytes: limits.response_bytes,
             depth: limits.document_depth,
