@@ -1392,7 +1392,9 @@ fn renamed_readings_roles() -> std::collections::BTreeMap<String, String> {
         ("tag_evidence_log", "journal"),
         ("tag_evidence_position", "ordinal"),
         // A live-values output's wire (MQTT): broker, topic parts and payload keys.
-        ("broker", "mqtts://127.0.0.1:8883"),
+        ("setting_host", "127.0.0.1"),
+        ("setting_port", "8883"),
+        ("setting_tls", "true"),
         ("root", "kokonoe"),
         ("suffix", "state"),
         ("field_source_time", "sourceTime"),

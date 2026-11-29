@@ -96,9 +96,10 @@ pub(super) fn roles(
             Ok(mapped::reshape(&layout, &lines, mapped::Unmapped::Keep)?.sql_roles(table)?)
         }
         "topic" => {
-            // What a subscribing screen needs: the broker, the topic each reading is published
-            // on (values root, the reading's publication path, state leaf) and the payload keys
-            // of the value and its time, exactly as the publisher spells them under this map.
+            // What a subscribing screen needs: where the output connects (its own settings,
+            // `setting_<id>`; the pack spells the address in its protocol), the topic each
+            // reading is published on (values root, the reading's publication path, state leaf)
+            // and the payload keys, exactly as the publisher spells them under this map.
             let layout = match setup.values.get("layout").map(String::as_str) {
                 None | Some("layout.toml") => {
                     kyubi_payload::wire::Wire::shipped().map_err(anyhow::Error::msg)?
@@ -112,20 +113,7 @@ pub(super) fn roles(
                 lines.iter().map(|l| (l.part.as_str(), l.field.as_str())),
             )
             .map_err(anyhow::Error::msg)?;
-            let host = setup
-                .values
-                .get("host")
-                .context("selected output has no broker host")?;
-            let port = setup
-                .values
-                .get("port")
-                .context("selected output has no broker port")?;
-            let tls = setup.values.get("tls").is_none_or(|v| v != "false");
             Ok(BTreeMap::from([
-                (
-                    "broker".to_owned(),
-                    format!("{}://{host}:{port}", if tls { "mqtts" } else { "mqtt" }),
-                ),
                 ("root".to_owned(), layout.topics.values.clone()),
                 ("suffix".to_owned(), layout.topics.state.clone()),
             ])
@@ -135,6 +123,12 @@ pub(super) fn roles(
             .chain(
                 keys.iter()
                     .map(|(role, key)| (format!("field_{role}"), key.clone())),
+            )
+            .chain(
+                setup
+                    .values
+                    .iter()
+                    .map(|(id, value)| (format!("setting_{id}"), value.clone())),
             )
             .collect())
         }

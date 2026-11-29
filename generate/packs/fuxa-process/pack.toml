@@ -6,7 +6,7 @@ cites = ["https://github.com/frangoteam/FUXA/blob/v1.3.6/server/runtime/project/
 
 # Where and how live values arrive is the selected output's signed map, never a copy here:
 # generate with --output <the MQTT output>.
-output_roles = ["broker", "root", "suffix", "field_value", "field_source_time"]
+output_roles = ["setting_host", "setting_port", "setting_tls", "root", "suffix", "field_value", "field_source_time"]
 
 [views]
 outputs = 1
