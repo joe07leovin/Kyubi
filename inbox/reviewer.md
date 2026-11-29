@@ -944,3 +944,7 @@ Current-main prospective tree matches 4fd95b26. Standalone gate passed 132 crate
 ## START verify broker merge and audit flow dispatch
 ## COMPLETE broker e48343af landed at 9de4d149; cleared completed queue request
 Its exact mini run passed one crate including Kyubi publisher and screen through its broker in both MQTT versions. No browser checks selected. Mirrored and queued audit-flow-proofs f6c9a414 in audit's available slot to qualify the three real flows and duplicate dependency guard through the normal affected gate. No row closure claimed for those flows.
+
+## START review status-text and catalog integration receipts
+## COMPLETE returned status-text 65485536; registration follow-up 1b39aa2a passed its standalone gate on d6ec3aab
+The status byte cap failed the numeric constant guard in the branch change. Removed the failed queue entry. Catalog integration passed 132 crates and all 80 browser checks. The tested main predates the broker merge. This affected result does not clear the previously requested full-main updater hold. Audit proof is still running, with a Clippy diagnostic already relayed.

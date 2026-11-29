@@ -249,3 +249,6 @@ docs/designs/interop.md rules 4 and 5. (a) Three end-to-end flow tests with real
 
 ## RESULT flow checks dispatched for f6c9a414
 Queued the requested qualification on the normal mini runner. Its branch-based affected selector owns the scope, including the required flow checks and dependency guard. It has no per-command override. Let the check finish; report the three flow outcomes and any first failing diagnostic.
+
+## IN PROGRESS flow proof f6c9a414
+The mini Clippy phase failed at crates/kyubi-mqtt/tests/owner_live_flow.rs:173:13: this if statement can be collapsed. Let the remaining phases finish and retain their flow results when refiling.
