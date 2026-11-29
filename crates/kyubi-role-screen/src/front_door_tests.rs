@@ -2216,7 +2216,7 @@ fn documents_in_the_folder_are_kept_encrypted_searched_and_confirmed_through_the
         let tank = said("T-100");
         assert_eq!(tank.value, "Tank");
         let meaning = tank.meaning.expect("the dictionary names a tank");
-        assert_eq!(meaning.label, "tank");
+        assert_eq!(meaning.label, "Tank");
         assert_eq!(
             Some(meaning.id),
             ports
@@ -3985,8 +3985,8 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
     // bare tag.
     let t10 = by_tag("T-10");
     assert_eq!(t10.tag.as_deref(), Some("T-10"));
-    assert_ne!(t10.name, "T-10");
-    assert_eq!(Some(&t10.name), t10.kind.as_ref());
+    assert_eq!(t10.name, "Tank");
+    assert_eq!(by_tag("LT-12").name, "Instrument");
     // Four pipes and the instrument on its tank, each as the dictionary names the link.
     let links: Vec<_> = drawing.ties.iter().map(|t| t.link.as_str()).collect();
     assert_eq!(
@@ -4017,7 +4017,7 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
     let symbol = |wanted: &str| by_tag(wanted).symbol.clone();
     assert_eq!(symbol("T-10"), symbol("T-12"));
     assert_ne!(symbol("T-10"), symbol("P-10"));
-    assert_eq!(by_tag("T-10").kind.as_deref(), Some("tank"));
+    assert_eq!(t10.kind.as_deref(), Some("Tank"));
     assert_eq!(drawing.left_out, 0);
     // A version nobody kept is not found.
     assert_eq!(
@@ -4031,6 +4031,58 @@ fn a_kept_drawing_is_drawn_whole_with_its_ties_and_symbols_before_anyone_confirm
             .err(),
         Some(api::Error::NotFound)
     );
+    stop(ports);
+}
+
+#[test]
+fn confirming_a_drawing_approves_its_pipes_as_the_confirmers_own_claims() {
+    use api::Uploads as _;
+    use base64::Engine as _;
+    let dir = TempDir::new().unwrap();
+    let config = stored_prefill(dir.path());
+    crate::ask_setup::data_keys(&config);
+    let ports = ports(&config);
+    confirm_two_machines(&ports);
+    let machines = ports.prepared().unwrap().machines.clone();
+    let (a, b) = (&machines[0].node, &machines[1].node);
+    let xml = format!(
+        "<PlantModel><Equipment ID='a' TagName='{}'/><Equipment ID='b' TagName='{}'/><Connection ID='out' FromID='a' ToID='b'/><Connection ID='return' FromID='b' ToID='a'/></PlantModel>",
+        a.label, b.label
+    );
+    let version = run(ports.upload(
+        &person("engineer"),
+        api::DocumentUpload {
+            name: "example.dexpi.xml".into(),
+            kind: Some("dexpi".into()),
+            from: None,
+            content: base64::engine::general_purpose::STANDARD.encode(xml.as_bytes()),
+        },
+    ))
+    .unwrap()
+    .version;
+    let doc = shown(&ports, &version);
+    // Confirmed through the screen's decision: the drawing's two connections are approved
+    // with it, by the person who confirmed it; none waits on its own.
+    ports
+        .decide_document(&version, true, "engineer", doc.digest, 1234)
+        .unwrap();
+    assert_eq!(ports.confirmed_links().unwrap().len(), 2);
+    assert_eq!(link_proposals(&ports).total, 0);
+    let claims: Vec<String> = ports
+        .hub_links()
+        .unwrap()
+        .into_iter()
+        .map(|(_, value)| value)
+        .collect();
+    assert_eq!(claims, vec!["confirmed".to_owned(); 2]);
+    // Confirming again approves nothing twice.
+    assert_eq!(
+        ports
+            .approve_drawn_links(&version, "engineer", 1235)
+            .unwrap(),
+        0
+    );
+    assert_eq!(ports.confirmed_links().unwrap().len(), 2);
     stop(ports);
 }
 

@@ -1,0 +1,23 @@
+name = "grafana-readings"
+version = "1.0.0"
+licence = "Apache-2.0"
+description = "Process area and machine kind dashboards for a selected InfluxDB readings output."
+cites = ["https://grafana.com/docs/grafana/latest/reference/dashboard/", "https://docs.influxdata.com/flux/v0/stdlib/universe/pivot/"]
+output_roles = ["bucket", "measurement", "time", "point", "field_value", "tag_evidence_log", "tag_evidence_position"]
+
+optional_output_roles = ["source"]
+
+[views]
+outputs = 1
+area_signals = 1
+kind_signals = 1
+
+[[file]]
+template = "dashboard.json"
+out = "dashboard.json"
+each = "area_signals"
+
+[[file]]
+template = "dashboard.json"
+out = "dashboard.json"
+each = "kind_signals"

@@ -212,7 +212,6 @@ async fn hostile_answers_are_refused_even_when_the_sentence_matches() {
         ("/rule/inputs/temp/sort", json!("setpoint")),
         ("/rule/result/condition", json!("execute(temp)")),
         ("/rule/scope/for_each/kind", json!("another site")),
-        ("/rule/tests", json!("../../other-site.yaml")),
     ] {
         let mut invalid = answer();
         *invalid.pointer_mut(path).unwrap() = replacement;
@@ -230,6 +229,21 @@ async fn hostile_answers_are_refused_even_when_the_sentence_matches() {
         );
         assert_eq!(provider.corrections.lock().unwrap().len(), 2);
     }
+    // A tests file the model names is never used: Kyubi writes it from the id, so a path out
+    // of the rules folder cannot reach anything.
+    let mut hostile = answer();
+    hostile["rule"]["tests"] = json!("../../other-site.yaml");
+    let provider = Recorded::new(vec![Ok(hostile.to_string())]);
+    let checked = draft_one(
+        &provider,
+        &site(&limits),
+        "Pump 1 too hot",
+        &limits,
+        &pack(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(checked.rule.value()["tests"], "rules/hot-pump.test.yaml");
     let mut invalid = answer();
     invalid["rule"]["actions"] =
         json!([{"name":"Send","on":"enter","do":{"notify":{"target":"other-site"}}}]);
@@ -911,4 +925,20 @@ async fn an_edge_expression_cannot_read_an_unapproved_site_setting() {
     )
     .await;
     assert!(answer.is_err());
+}
+
+#[tokio::test]
+async fn a_rule_id_in_capital_letters_is_written_in_one_case_not_refused() {
+    let rule = tank_draft(
+        "Flag tank TK-201 above 80 degrees Celsius",
+        "Hot TK_201.",
+        json!({"on_change":["input_1"]}),
+        "input_1 > 80",
+    )
+    .await
+    .unwrap();
+    let text = String::from_utf8(rule).unwrap();
+    assert!(text.contains("hot-tk-201"), "{text}");
+    assert!(text.contains("rules/hot-tk-201.test.yaml"), "{text}");
+    assert!(!text.contains("Hot TK_201."), "{text}");
 }

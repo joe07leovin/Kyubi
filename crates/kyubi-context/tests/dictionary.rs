@@ -168,6 +168,12 @@ fn selected_base_language_supplies_synonyms_and_must_fit_the_dictionary_budget()
         .find(|term| term.name == "tank")
         .unwrap();
     assert!(tank.synonyms.iter().any(|word| word == "test-tank-alias"));
+    assert!(
+        !tank
+            .synonyms
+            .iter()
+            .any(|word| word.eq_ignore_ascii_case("tank"))
+    );
     assert!(!tank.synonyms.iter().any(|word| word == "tnk"));
     let short = NonZeroUsize::new(SAMPLE.len() + edited.len() - 1).unwrap();
     assert!(Dictionary::load(dir.path(), &ids, short).is_err());

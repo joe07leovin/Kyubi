@@ -19,7 +19,10 @@ pub fn text(key: &str, default: &str) -> Result<String, String> {
         .transpose()?;
     selected(text, key, default)
 }
-fn selected(document: Option<&str>, key: &str, default: &str) -> Result<String, String> {
+
+/// Read a document from one resolved package's captured pin envelope. Host-side consumers
+/// can use the same verified bytes as a child without setting process-wide environment.
+pub fn selected(document: Option<&str>, key: &str, default: &str) -> Result<String, String> {
     let Some(document) = document else {
         return Ok(default.to_owned());
     };
