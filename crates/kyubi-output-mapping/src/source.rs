@@ -173,7 +173,7 @@ pub(crate) fn check_in(
     }
     if contract.base != schema.cite() {
         return Err(Refused::new(format!(
-            "contract for {who}: made for {}, not {}; the edge schema changed, sign the contract again",
+            "contract for {who}: made for {}, not {}; the edge schema changed, re-sign the contract",
             contract.base,
             schema.cite()
         )));

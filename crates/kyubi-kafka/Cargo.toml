@@ -9,6 +9,10 @@ publish.workspace = true
 [package.metadata.kyubi]
 package = true
 
+[features]
+# The loopback broker and topic readback for tests (src/testing.rs); never in a package.
+test-support = []
+
 [[bin]]
 name = "kyubi-kafka-adapter"
 path = "src/main.rs"
@@ -36,6 +40,7 @@ tokio = { workspace = true, features = ["test-util"] }
 serde_json.workspace = true
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
+kyubi-kafka = { path = ".", features = ["test-support"] }
 
 [lints]
 workspace = true
