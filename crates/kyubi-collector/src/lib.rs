@@ -26,6 +26,8 @@ pub mod engine_ports;
 pub mod files;
 /// Kokonoe publishing settings.
 pub(crate) mod kokonoe_config;
+/// Language decisions projected onto dictionary concepts.
+pub mod language_words;
 /// The learning log: what the learning engine was told, sealed beside the state.
 pub mod learning_log;
 /// Reading the logs: names, latest values and the lines a viewer shows.
@@ -69,6 +71,8 @@ pub(crate) mod run_sources;
 pub(crate) mod schema_settings;
 /// The site settings.
 pub mod settings;
+/// Signed wording storage and dictionary activation.
+pub mod site_language;
 pub(crate) mod site_settings;
 pub mod site_vocabulary;
 pub mod source_contracts;

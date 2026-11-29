@@ -2701,6 +2701,19 @@
           }
         ],
         "kept": 1,
+        "language_sample": {
+          "languages": [
+            {
+              "language": "de",
+              "matched": 3
+            },
+            {
+              "language": "en",
+              "matched": 1
+            }
+          ],
+          "parts": 5
+        },
         "parts": [
           {
             "group": "tree",

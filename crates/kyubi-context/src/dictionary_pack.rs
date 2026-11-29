@@ -127,6 +127,9 @@ pub struct Dictionary {
     /// Permanent numeric identities declared by the selected packs.
     pub concept_ids: ConceptIds,
     wordings: base_language::Wordings,
+    folds: BTreeMap<String, crate::Fold>,
+    names_by_language: BTreeMap<String, BTreeMap<String, BTreeSet<NonZeroU32>>>,
+    active_labels: BTreeMap<String, BTreeMap<NonZeroU32, String>>,
     /// Selected wording directories contributing to the captured dictionary.
     pub language_folders: BTreeSet<std::path::PathBuf>,
     /// Representation data from the last selected layer that declares a folder.
@@ -147,6 +150,9 @@ impl Default for Dictionary {
         Self {
             concept_ids: ConceptIds::default(),
             wordings: BTreeMap::new(),
+            folds: BTreeMap::new(),
+            names_by_language: BTreeMap::new(),
+            active_labels: BTreeMap::new(),
             language_folders: BTreeSet::new(),
             representation_folder: None,
             id: String::new(),
@@ -254,6 +260,118 @@ impl Dictionary {
         self.wordings.get(language)?.get(&id)
     }
 
+    /// Comparison settings for this exact language from the selected dictionaries.
+    pub fn fold_rules(&self, language: &str) -> Option<&crate::Fold> {
+        self.folds.get(language)
+    }
+
+    /// Rebuild naming for an exact language from its currently accepted labels
+    /// and synonyms. Review candidates remain separately available via `wording`.
+    pub fn set_accepted_words(
+        &mut self,
+        language: &str,
+        rows: impl IntoIterator<Item = (NonZeroU32, String, Vec<String>)>,
+    ) {
+        let labels = self.active_labels.entry(language.to_owned()).or_default();
+        labels.clear();
+        let index = self
+            .names_by_language
+            .entry(language.to_owned())
+            .or_default();
+        index.clear();
+        for (id, label, synonyms) in rows {
+            let Some((group, _)) = self.concept_ids.name(id) else {
+                continue;
+            };
+            let label = labels.entry(id).or_insert(label);
+            let Some(rules) = self.folds.get(language) else {
+                continue;
+            };
+            if !matches!(
+                group,
+                ConceptGroup::EquipmentClass | ConceptGroup::SignalProperty
+            ) {
+                continue;
+            }
+            for spelling in std::iter::once(&*label).chain(&synonyms) {
+                let key = crate::fold(spelling, rules);
+                if !key.is_empty() {
+                    index.entry(key).or_default().insert(id);
+                }
+            }
+        }
+    }
+
+    /// Resolve a label in policy order and report which source supplied it.
+    /// An untranslated or unaccepted wording leaves the next step eligible.
+    pub fn label(
+        &self,
+        id: NonZeroU32,
+        output: Option<&str>,
+        site: Option<&str>,
+        order: &[kyubi_context_contract::LabelSource],
+    ) -> Option<(&str, kyubi_context_contract::LabelSource)> {
+        use kyubi_context_contract::LabelSource;
+        order.iter().find_map(|&step| {
+            let exact = |tag: &str| self.active_labels.get(tag)?.get(&id).map(String::as_str);
+            let text = match step {
+                LabelSource::Output => output.and_then(exact),
+                LabelSource::Site => site.and_then(exact),
+                LabelSource::Dictionary => self.base_wording(id).map(|w| w.label.as_str()),
+                LabelSource::Alias => self.concept_ids.name(id).map(|(_, alias)| alias),
+            }?;
+            Some((text, step))
+        })
+    }
+
+    /// Equipment and measure concepts matching a name part in this exact language.
+    /// A shared spelling returns all candidates in permanent ID order.
+    pub fn concepts_for_word(&self, language: &str, word: &str) -> Option<&BTreeSet<NonZeroU32>> {
+        if word.chars().any(kyubi_context_contract::wording_control) {
+            return None;
+        }
+        let rules = self.fold_rules(language)?;
+        self.names_by_language
+            .get(language)?
+            .get(&crate::fold(word, rules))
+    }
+
+    /// Look up a source name part in its confirmed language order. Return the
+    /// matching tag with every candidate from the first language that matched.
+    pub fn source_word<'a, 'b>(
+        &'a self,
+        languages: &'b [String],
+        word: &str,
+    ) -> Option<(&'b str, &'a BTreeSet<NonZeroU32>)> {
+        languages
+            .iter()
+            .find_map(|tag| Some((tag.as_str(), self.concepts_for_word(tag, word)?)))
+    }
+
+    /// Count matching nonblank name parts per installed language and the total
+    /// sampled. One ambiguous word still counts as just one hit for that language.
+    /// Counts for different languages may overlap. A caller chooses the sample.
+    pub fn language_shares<S: AsRef<str>>(
+        &self,
+        parts: impl IntoIterator<Item = S>,
+    ) -> (usize, BTreeMap<&str, usize>) {
+        let mut hits: BTreeMap<_, _> = self.folds.keys().map(|tag| (tag.as_str(), 0)).collect();
+        let mut total = 0;
+        for part in parts {
+            let part = part.as_ref();
+            if part.trim().is_empty() {
+                continue;
+            }
+            total += 1;
+            for (tag, count) in &mut hits {
+                if self.concepts_for_word(tag, part).is_some() {
+                    *count += 1;
+                }
+            }
+        }
+        (total, hits)
+    }
+
     /// Reuse regular-file discovery and the shared total byte budget. Empty selects nothing.
     pub fn load(directory: &Path, ids: &[String], budget: NonZeroUsize) -> Result<Self, String> {
         if ids.is_empty() {
@@ -305,8 +423,14 @@ impl Dictionary {
                 }
                 result.representation_folder = Some(directory.join(folder));
             }
-            base_language::apply(directory, pack, &mut remaining, &mut result.wordings)
-                .map_err(|e| format!("{source}: {e}"))?;
+            base_language::apply(
+                directory,
+                pack,
+                &mut remaining,
+                &mut result.wordings,
+                &mut result.folds,
+            )
+            .map_err(|e| format!("{source}: {e}"))?;
             if let Some(folder) = &pack.language_folder {
                 result.language_folders.insert(directory.join(folder));
             }
@@ -329,9 +453,44 @@ impl Dictionary {
                 current = result.ontology.parent_of(name);
             }
         }
+        for (tag, rows) in &result.wordings {
+            result.active_labels.insert(
+                tag.clone(),
+                rows.iter()
+                    .filter(|(_, w)| w.base)
+                    .map(|(&id, w)| (id, w.label.clone()))
+                    .collect(),
+            );
+            let Some(rules) = result.folds.get(tag) else {
+                continue;
+            };
+            let index = result.names_by_language.entry(tag.clone()).or_default();
+            for (&id, row) in rows {
+                if !row.base
+                    || !matches!(
+                        row.group,
+                        ConceptGroup::EquipmentClass | ConceptGroup::SignalProperty
+                    )
+                {
+                    continue;
+                }
+                for spelling in std::iter::once(&row.label).chain(&row.synonyms) {
+                    let key = crate::fold(spelling, rules);
+                    if !key.is_empty() {
+                        index.entry(key).or_default().insert(id);
+                    }
+                }
+            }
+        }
         Ok(result)
     }
     fn apply(&mut self, pack: &Pack, source: &str) -> Result<(), String> {
+        let rules = pack
+            .base_language
+            .as_deref()
+            .and_then(|tag| self.folds.get(tag))
+            .cloned()
+            .map(std::sync::Arc::new);
         let ontology = &mut self.ontology;
         for (old, new) in [
             (&mut ontology.bindings.kind, &pack.bindings.kind),
@@ -383,6 +542,7 @@ impl Dictionary {
                     }
                 } else {
                     let mut term = Term::new(&word.name).with_synonyms(word.synonyms.clone());
+                    term.word_fold.clone_from(&rules);
                     term.semantic_role = word.semantic_role.clone();
                     term.isa_letter = word.isa_letter;
                     term.generic = word.generic;

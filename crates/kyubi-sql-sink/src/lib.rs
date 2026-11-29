@@ -22,6 +22,39 @@ pub mod site_mapping;
 pub mod values;
 pub use values::Param;
 
+type MeasureLabels = std::collections::BTreeMap<String, kyubi_context_contract::RenderedLabel>;
+
+fn measure_labels(
+    rows: &[kyubi_adapter_contract::adapter_sink::MappingRow],
+) -> Result<MeasureLabels, Error> {
+    let mut labels = MeasureLabels::new();
+    for row in rows {
+        if let Some(text) = row
+            .fields
+            .get(kyubi_adapter_contract::adapter_sink::MEASURE_LABEL)
+        {
+            let label = serde_json::from_str(text)
+                .map_err(|e| Error::Detail(format!("invalid measure label: {e}")))?;
+            if labels.insert(row.channel.clone(), label).is_some() {
+                return Err(Error::Detail(format!(
+                    "duplicate measurement label for channel {}",
+                    row.channel
+                )));
+            }
+        }
+    }
+    Ok(labels)
+}
+
+fn apply_label(row: &mut Row, labels: &MeasureLabels) {
+    row.readable.measure_label = row
+        .readable
+        .point_id
+        .as_ref()
+        .and_then(|id| labels.get(id))
+        .cloned();
+}
+
 /// Exact evidence under a stable log/position key. A conflicting value must fail.
 pub struct Row {
     /// This row accounts input, and must not become a history sample.
@@ -263,12 +296,22 @@ pub async fn deliver_named(
     site_name: Option<&str>,
     envelopes: Vec<Envelope>,
 ) -> Result<SeqId, Error> {
+    deliver_with_labels(database, log, site_name, &MeasureLabels::new(), envelopes).await
+}
+
+async fn deliver_with_labels(
+    database: &mut dyn Database,
+    log: &LogId,
+    site_name: Option<&str>,
+    labels: &MeasureLabels,
+    envelopes: Vec<Envelope>,
+) -> Result<SeqId, Error> {
     let through = envelopes.last().ok_or(Error::Protocol)?.id();
-    match transaction(database, log, site_name, &envelopes).await {
+    match transaction(database, log, site_name, labels, &envelopes).await {
         Ok(()) => Ok(through),
         Err((index, error)) if index < envelopes.len() && database.refused(&error) => {
             if index > 0 {
-                transaction(database, log, site_name, &envelopes[..index])
+                transaction(database, log, site_name, labels, &envelopes[..index])
                     .await
                     .map_err(|(_, error)| error)?;
             }
@@ -301,11 +344,15 @@ async fn transaction(
     database: &mut dyn Database,
     log: &LogId,
     site_name: Option<&str>,
+    labels: &MeasureLabels,
     envelopes: &[Envelope],
 ) -> Result<(), (usize, Error)> {
     let row = |index: usize, envelope: &Envelope| {
         Row::from_envelope(log, envelope)
-            .map(|row| row.named(site_name))
+            .map(|mut row| {
+                apply_label(&mut row, labels);
+                row.named(site_name)
+            })
             .map_err(|e| (index, site_refused(e)))
     };
     for (index, envelope) in envelopes.iter().enumerate() {
@@ -527,6 +574,7 @@ pub struct Sql<'a, D> {
     _driver: std::marker::PhantomData<D>,
     log: Option<LogId>,
     site_name: Option<String>,
+    labels: MeasureLabels,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     /// The signed contract's lines the next delivery is written from.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
@@ -546,6 +594,7 @@ impl<'a, D> Sql<'a, D> {
             _driver: std::marker::PhantomData,
             log: None,
             site_name: None,
+            labels: MeasureLabels::new(),
             peers: Vec::new(),
             lines: Vec::new(),
         }
@@ -603,9 +652,10 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         &mut self,
         log: LogId,
         settings: kyubi_adapter_contract::connection_setup::SetupDraft,
-        _: Vec<kyubi_adapter_contract::adapter_sink::MappingRow>,
+        mappings: Vec<kyubi_adapter_contract::adapter_sink::MappingRow>,
         credentials: kyubi_credentials::CredentialValues,
     ) -> Result<(), Error> {
+        let labels = measure_labels(&mappings)?;
         self.validate(settings.clone())
             .await
             .map_err(|error| Error::Detail(format!("Destination settings: {error}")))?;
@@ -643,6 +693,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         self.database = Some(database);
         self.log = Some(log);
         self.site_name = site_name();
+        self.labels = labels;
         Ok(())
     }
     async fn describe(
@@ -682,12 +733,15 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         limit: std::num::NonZeroUsize,
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
         let database = self.database.as_ref().ok_or(Error::Io)?;
-        mapped::preview::all(
+        mapped::preview::all_mut(
             self.log.as_ref().ok_or(Error::Protocol)?,
             self.site_name.as_deref(),
             &envelopes,
             limit,
-            |row| database.preview(&lines, row),
+            |row| {
+                apply_label(row, &self.labels);
+                database.preview(&lines, row)
+            },
         )
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
@@ -696,10 +750,11 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             .ok_or(Error::Io)?
             .map(&self.lines)
             .await?;
-        let result = deliver_named(
+        let result = deliver_with_labels(
             self.database.as_mut().ok_or(Error::Io)?.as_mut(),
             self.log.as_ref().ok_or(Error::Protocol)?,
             self.site_name.as_deref(),
+            &self.labels,
             envelopes,
         )
         .await;
