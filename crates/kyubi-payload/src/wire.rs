@@ -62,6 +62,27 @@ pub fn mapped_keys<'a>(
     Ok(keys)
 }
 
+/// What a payload spelled with `keys` (as [`mapped_keys`] gives them) really holds: each
+/// central part a role of it carries, with the payload key that holds it. A line is held only
+/// where its part is carried under the key its field gives, so of two lines for one part only
+/// the last (the one [`mapped_keys`] kept) is.
+///
+/// # Errors
+/// The shipped central roles do not read.
+pub fn emitted(keys: &BTreeMap<String, String>) -> Result<BTreeSet<(String, String)>, String> {
+    let roles: BTreeMap<String, Vec<String>> =
+        toml::from_str(include_str!("../central-roles.toml")).map_err(|e| e.to_string())?;
+    Ok(roles
+        .into_iter()
+        .flat_map(|(part, carried)| {
+            carried
+                .into_iter()
+                .filter_map(|role| keys.get(&role).cloned())
+                .map(move |key| (part.clone(), key))
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

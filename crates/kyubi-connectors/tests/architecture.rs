@@ -1379,7 +1379,8 @@ fn the_shared_check_guard_rejects_what_does_not_run_the_check() {
             true,
         ),
     ];
-    let base = std::env::temp_dir().join(format!("kyubi-shared-check-guard-{}", std::process::id()));
+    let base =
+        std::env::temp_dir().join(format!("kyubi-shared-check-guard-{}", std::process::id()));
     for (n, (name, file, text, accepted)) in cases.iter().enumerate() {
         let dir = base.join(n.to_string());
         let _ = std::fs::remove_dir_all(&dir);

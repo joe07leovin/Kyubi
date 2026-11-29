@@ -307,9 +307,10 @@ impl Backend for Native {
             self.layout.as_ref().ok_or(Error::Protocol)?,
             &self.lines,
         )?)?;
-        let held: Vec<&kyubi_adapter_contract::adapter_sink::MappedLine> = asked(&self.lines, &only)
-            .filter(|l| emitted.contains(&(l.part.clone(), l.field.clone())))
-            .collect();
+        let held: Vec<&kyubi_adapter_contract::adapter_sink::MappedLine> =
+            asked(&self.lines, &only)
+                .filter(|l| emitted.contains(&(l.part.clone(), l.field.clone())))
+                .collect();
         let Some((document, pointer)) = self.schema.clone() else {
             return Ok(held
                 .into_iter()

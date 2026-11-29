@@ -217,6 +217,8 @@ pub struct Package<T: KokonoeTransport> {
     applied: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
     /// The Sparkplug quality property's name when the opened layout renamed it.
     renamed_quality: Option<String>,
+    /// The publication layout opened (`layout` setting); before Open, the shipped default.
+    layout: Option<crate::layout::Layout>,
 }
 /// The most publishes awaiting `PUBACK` the client takes: its admission, in-flight and
 /// acknowledgement limits from the shipped MQTT settings. The host's window stays below it.
@@ -257,6 +259,7 @@ impl<T: KokonoeTransport> Package<T> {
             lines: Vec::new(),
             applied: Vec::new(),
             renamed_quality: None,
+            layout: None,
         }
     }
     fn context_messages(
@@ -498,6 +501,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         layout.context_identity = layout.context.is_some();
         self.context_layout = layout.context.clone();
         self.renamed_quality = renamed_quality(&layout);
+        self.layout = Some(layout.clone());
         let (topics, points) = topic_maps(
             &mappings,
             &selection,
@@ -661,25 +665,43 @@ impl<T: KokonoeTransport> Backend for Package<T> {
     }
     /// The target as this output makes it: a broker keeps no schema, so a field is the
     /// publisher's own, answered as unchecked, never as the target's description. JSON writes
-    /// from the contract's lines, so each asked line is answered. Sparkplug does not take them
-    /// (its metric shape is fixed): only a line naming a field it really writes for that part
-    /// ([`sparkplug_writes`]) is answered; another is left unanswered, so the check says it is
-    /// gone rather than claim a rename the publisher ignores.
+    /// from the contract's lines: a line is answered only where the payload they spell holds its
+    /// part under that line's key (`kyubi_payload::wire::emitted` of the layout's keys respelt
+    /// by the lines, as the publisher writes them), so of two lines for one part only the last
+    /// is. Sparkplug does not take them (its metric shape is fixed): only a line naming a field
+    /// it really writes for that part ([`sparkplug_writes`]) is answered; another is left
+    /// unanswered, so the check says it is gone rather than claim a rename the publisher ignores.
     async fn describe(
         &mut self,
         only: Vec<String>,
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
         let writes = match self.format {
-            Format::Json => None,
-            Format::Sparkplug => Some(sparkplug_writes(self.renamed_quality.as_deref())?),
+            Format::Json => {
+                let opened = match &self.layout {
+                    Some(layout) => layout.clone(),
+                    None => crate::layout::Layout::load("layout.toml").map_err(Error::Detail)?,
+                };
+                let spelt = crate::kokonoe_projection::mapped_layout(&opened, &self.lines)
+                    .map_err(Error::Detail)?;
+                // The payload key a line's field gives is the part after its container.
+                let held = kyubi_payload::wire::emitted(&spelt.keys).map_err(Error::Detail)?;
+                self.lines
+                    .iter()
+                    .filter(|l| {
+                        let key = l
+                            .field
+                            .rsplit_once('.')
+                            .map_or(l.field.as_str(), |(_, k)| k);
+                        held.contains(&(l.part.clone(), key.to_owned()))
+                    })
+                    .map(|l| (l.part.clone(), l.field.clone()))
+                    .collect()
+            }
+            Format::Sparkplug => sparkplug_writes(self.renamed_quality.as_deref())?,
         };
         Ok(
             kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
-                .filter(|l| {
-                    writes
-                        .as_ref()
-                        .is_none_or(|w| w.contains(&(l.part.clone(), l.field.clone())))
-                })
+                .filter(|l| writes.contains(&(l.part.clone(), l.field.clone())))
                 .map(|l| {
                     kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
                 })

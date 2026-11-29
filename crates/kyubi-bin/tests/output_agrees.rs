@@ -215,7 +215,11 @@ fn assert_tied(
     );
     let answered: Vec<&str> = answered.iter().map(|f| f.name.as_str()).collect();
     let unique: BTreeSet<&str> = answered.iter().copied().collect();
-    assert_eq!(unique.len(), answered.len(), "{output}: a field answered twice");
+    assert_eq!(
+        unique.len(),
+        answered.len(),
+        "{output}: a field answered twice"
+    );
     let expected: BTreeSet<&str> = lines
         .iter()
         .filter(|l| {
@@ -510,9 +514,10 @@ async fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
         .unwrap()
         .initial_draft()
         .unwrap();
-    settings
-        .values
-        .insert("endpoint".into(), format!("http://{}/", empty_bucket().await));
+    settings.values.insert(
+        "endpoint".into(),
+        format!("http://{}/", empty_bucket().await),
+    );
     let mut native = native_influxdb::Native::default();
     native
         .open(log.clone(), settings, Vec::new(), token())

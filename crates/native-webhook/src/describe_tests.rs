@@ -388,8 +388,8 @@ async fn without_a_receiver_schema_only_what_the_body_holds_is_answered() {
     assert_eq!(names, ["readable.value", "readable.tag"], "{got:?}");
     assert!(got.iter().all(|f| f.source == DescribedSource::SelfMade));
     // And the body really holds them there, and no unit.
-    let layout = kyubi_sql_sink::mapped::apply(native.layout.as_ref().unwrap(), &native.lines)
-        .unwrap();
+    let layout =
+        kyubi_sql_sink::mapped::apply(native.layout.as_ref().unwrap(), &native.lines).unwrap();
     let log = kyubi_core::testing::sample_log();
     let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
     let body = body(&layout, &log, Some("Site"), &envelope).unwrap();
