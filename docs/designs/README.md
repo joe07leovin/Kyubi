@@ -51,6 +51,7 @@
 - [Model › Languages review](model-languages-review.md)
 - [Naming from behaviour](naming-evidence.md)
 - [The ontology on one page](ontology-map.md)
+- [Output fit and mapping: cards, contracts, edge schemas](output-mapping.md)
 - [Output map gate: rows 30](output-map-gate.md)
 - [Output tables: one drawing (hole 42)](output-tables.md)
 - [Rules engine: specification v1.4](rules-engine.md)
