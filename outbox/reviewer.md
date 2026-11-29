@@ -86,3 +86,6 @@ First failing test update::fetch::download_tests::download_bad_signature_and_ove
 
 ## NEXT status-text 65485536 failed before integration
 numeric_consts_are_units_formats_or_accepted panicked at crates/kyubi-connectors/tests/architecture.rs:2562:5. The new STATUS_TEXT_BYTES limit in kyubi-collector/src/operations.rs is hardcoded. Put the bound in the appropriate settings, run the architecture guard and refile the repaired SHA.
+
+## NEXT main broker startup fault blocks output-map-gate d88fa4f7
+First failing test one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process panicked at crates/kyubi-gateway/tests/lease_walk.rs:213:28: the broker did not start: "". Neither the gateway fixture nor broker is changed by this branch. On main the generated broker.toml omits required client_id_bytes and retained_topics; review existing broker configs for compatibility, then verify the gateway walk and refile the gate on repaired main. Separately, seed reports row 12 live delivery paused because the installed InfluxDB output lacks target description. Coordinate that capability with seed; keep the signed-map check enabled.

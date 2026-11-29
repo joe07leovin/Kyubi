@@ -948,3 +948,7 @@ Its exact mini run passed one crate including Kyubi publisher and screen through
 ## START review status-text and catalog integration receipts
 ## COMPLETE returned status-text 65485536; registration follow-up 1b39aa2a passed its standalone gate on d6ec3aab
 The status byte cap failed the numeric constant guard in the branch change. Removed the failed queue entry. Catalog integration passed 132 crates and all 80 browser checks. The tested main predates the broker merge. This affected result does not clear the previously requested full-main updater hold. Audit proof is still running, with a Clippy diagnostic already relayed.
+
+## START review standalone output map gate d88fa4f7
+## COMPLETE held after 103-crate check failed in unchanged gateway/broker integration on main
+First failing test and panic sent to reviewer outbox, with the missing config fields found on main. Seed also reported a separate live InfluxDB target-description blocker. Add a site has a replacement disclosure check at 8e504b9e. No qualifying new merge.
