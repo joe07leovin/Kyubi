@@ -1,35 +1,44 @@
 id = "sql-context"
-version = 1
-title = "SQL context tables (MySQL, MariaDB, SQL Server)"
+version = 2
+title = "SQL context tables (PostgreSQL, TimescaleDB, MySQL, MariaDB, SQL Server)"
 directions = ["out"]
 style = "tables"
 
+# Every SQL database's own type names, as its information_schema reports them, and the central
+# type each reads as. One field set for every dialect: a dialect's names never collide here.
 [native]
+"text" = "text"
+"character varying" = "text"
 "varchar" = "text"
 "nvarchar" = "text"
+"longtext" = "text"
+"double precision" = "number"
 "double" = "number"
 "float" = "number"
+"numeric" = "number"
 "decimal" = "number"
+"bigint" = "integer"
+"integer" = "integer"
+"int" = "integer"
+"timestamp with time zone" = "time"
 "datetime2" = "time"
 "datetimeoffset" = "time"
 "datetime" = "time"
 "timestamp" = "time"
+"boolean" = "flag"
 "tinyint" = "flag"
 "bit" = "flag"
-"text" = "text"
-"character varying" = "text"
-"double precision" = "number"
-"numeric" = "number"
-"bigint" = "integer"
-"integer" = "integer"
-"timestamp with time zone" = "time"
-"boolean" = "flag"
 "reference" = "ref"
 
+# `layout_column`: a field of the readings table is written to the column the package's own
+# layout (crates/kyubi-sql-sink/layouts) gives its part; the layout is the one drawing of that
+# table (docs/designs/output-tables.md). `described`: how the database describes it when that
+# differs from the field's type (a time held as whole milliseconds describes as integer).
 [[field]]
 name = "site.name"
 type = "text"
 from = "site"
+layout_column = true
 [[field]]
 name = "area.name"
 type = "text"
@@ -58,23 +67,28 @@ from = "related"
 name = "reading.signal"
 type = "text"
 from = "signal"
+layout_column = true
 [[field]]
 name = "reading.value"
 type = "number"
 from = "value"
+layout_column = true
 [[field]]
 name = "reading.unit"
 type = "text"
 from = "unit"
 [[field]]
 name = "reading.quality"
-type = "text"
+type = "integer"
 from = "quality"
+layout_column = true
 [[field]]
 name = "reading.time"
 type = "time"
 from = "time"
 required = true
+layout_column = true
+described = "integer"
 [[field]]
 name = "current.value"
 type = "number"

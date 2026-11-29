@@ -56,7 +56,7 @@ pub(super) fn roles(
     );
     let setup = &launch.connection.settings;
     let layout = Layout::selected_from_launch(setup, &launch.data_environment)?;
-    let lines = output_contracts::mapped_lines(&contract);
+    let lines = output_contracts::mapped_lines(&contract, schema);
     match schema.style.as_str() {
         "series" => {
             let mut roles = mapped::apply(&layout, &lines)?.influx_roles()?;

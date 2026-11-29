@@ -16,8 +16,39 @@ fn parts() -> Result<BTreeMap<String, Vec<Field>>, Error> {
 
 /// The column name a line's output field gives: the part after its container
 /// (`reading.measured` gives `measured`), or the whole field when it has no container.
-pub(crate) fn column(field: &str) -> &str {
+fn named(field: &str) -> &str {
     field.rsplit_once('.').map_or(field, |(_, c)| c)
+}
+
+/// The column a line writes in `layout`: for a line the edge schema writes to the layout's own
+/// column ([`MappedLine::layout_column`]: `site.name` is the readings table's `site` column,
+/// never a column called `name`), the column `layout` gives the line's part; otherwise the name
+/// its field gives (a field a person named). None: the layout has no column for that part.
+pub(crate) fn column<'a>(
+    layout: &'a Layout,
+    parts: &BTreeMap<String, Vec<Field>>,
+    line: &'a MappedLine,
+) -> Option<&'a str> {
+    if !line.layout_column {
+        return Some(named(&line.field));
+    }
+    let fields = parts.get(&line.part)?;
+    layout
+        .column
+        .iter()
+        .find(|c| fields.contains(&c.field))
+        .map(|c| c.name.as_str())
+}
+
+/// [`column`] with the shipped central fields.
+///
+/// # Errors
+/// The central fields do not read.
+pub(crate) fn column_in<'a>(
+    layout: &'a Layout,
+    line: &'a MappedLine,
+) -> Result<Option<&'a str>, Error> {
+    Ok(column(layout, &parts()?, line))
 }
 
 /// What happens to a column carrying a central part that no line maps.
@@ -55,7 +86,16 @@ pub fn reshape(layout: &Layout, lines: &[MappedLine], unmapped: Unmapped) -> Res
         let Some(fields) = parts.get(&line.part) else {
             continue;
         };
-        let name = column(&line.field);
+        if line.layout_column {
+            // Written where the layout draws it: the layout's own column, never renamed.
+            for field in fields {
+                if let Some(c) = layout.column.iter().find(|c| c.field == *field) {
+                    carried.insert(*field, c.name.as_str());
+                }
+            }
+            continue;
+        }
+        let name = named(&line.field);
         if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             return Err(Error::Detail(format!(
                 "contract line `{} -> {}` names no usable column",
@@ -101,7 +141,7 @@ pub fn reshape(layout: &Layout, lines: &[MappedLine], unmapped: Unmapped) -> Res
 pub mod preview {
     use crate::{Error, Row, layout::Layout};
     use kyubi_adapter_contract::adapter_sink::{MappedLine, PreviewItem, PreviewPiece};
-    use kyubi_sink_process::preview::{column, plain, push};
+    use kyubi_sink_process::preview::{plain, push};
 
     /// A table row (SQL family) as the delivery binds it: each column with the value
     /// [`Layout::value`] gives it, one per line, marked with the line that produced it: the
@@ -124,7 +164,7 @@ pub mod preview {
             let produced = lines
                 .iter()
                 .find(|l| {
-                    column(&l.field) == c.name
+                    super::column(layout, &parts, l) == Some(c.name.as_str())
                         && parts.get(&l.part).is_some_and(|f| f.contains(&c.field))
                 })
                 .map(|l| l.field.as_str());
@@ -255,6 +295,7 @@ mod tests {
         MappedLine {
             part: part.into(),
             field: field.into(),
+            layout_column: false,
         }
     }
 

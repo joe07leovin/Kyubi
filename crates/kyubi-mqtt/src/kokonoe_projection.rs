@@ -383,6 +383,7 @@ mod tests {
         let line = |field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
             part: "value".into(),
             field: field.into(),
+            layout_column: false,
         };
         let json = |p: &mut KokonoeProjection| {
             let Projection::Publish(m) = p.project(&envelope) else {

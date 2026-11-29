@@ -52,6 +52,7 @@
 - [Naming from behaviour](naming-evidence.md)
 - [The ontology on one page](ontology-map.md)
 - [Output map gate: rows 30](output-map-gate.md)
+- [Output tables: one drawing (hole 42)](output-tables.md)
 - [Rules engine: specification v1.4](rules-engine.md)
 - [Seed ontology licence review](seed-ontology.md)
 - [Site exclusion: one writer per site, settled by a witness](site-exclusion.md)

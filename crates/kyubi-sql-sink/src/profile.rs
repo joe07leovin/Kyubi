@@ -774,14 +774,16 @@ impl<D: Driver> Database for Planned<D> {
                     .split_once('.')
                     .is_some_and(|(container, _)| only.iter().any(|o| o == container))
             })
-            .map(|l| kyubi_adapter_contract::adapter_sink::DescribedField {
-                name: l.field.clone(),
-                native: physical
-                    .get(&format!("{readings}.{}", crate::mapped::column(&l.field)))
-                    .cloned()
-                    .unwrap_or_default(),
+            .map(|l| {
+                Ok(kyubi_adapter_contract::adapter_sink::DescribedField {
+                    name: l.field.clone(),
+                    native: crate::mapped::column_in(&own, l)?
+                        .and_then(|c| physical.get(&format!("{readings}.{c}")))
+                        .cloned()
+                        .unwrap_or_default(),
+                })
             })
-            .collect())
+            .collect::<Result<Vec<_>, Error>>()?)
     }
     async fn arrived(
         &mut self,
@@ -1877,6 +1879,7 @@ mod register_tests {
         let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
             part: part.into(),
             field: field.into(),
+            layout_column: false,
         };
         let lines = [
             line("table:asset.current", "assets_current"),
@@ -1929,6 +1932,7 @@ mod register_tests {
         let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
             part: part.into(),
             field: field.into(),
+            layout_column: false,
         };
         database
             .map(&[
