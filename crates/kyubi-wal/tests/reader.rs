@@ -531,9 +531,8 @@ async fn a_writer_that_stops_appending_records_its_acked_head_by_itself() {
                 .acked_interval(Duration::from_millis(20)),
         )
         .await;
-    let envs = sample_records(1..4);
     let mut w = w;
-    w.append(envs.clone()).await.unwrap();
+    let envs = w.append(sample_records(1..4)).await.unwrap();
     let r = e.detached();
     // The keeper wakes every interval; the bound is many intervals, so a busy machine passes.
     let mut seen = None;
