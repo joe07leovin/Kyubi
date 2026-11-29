@@ -683,3 +683,6 @@ The dictionary now loads per-language folding profiles, indexes equipment and me
 
 ## STATUS row 9 — source and output contracts
 The working copy carries source language order through proposal and confirmation. The signed output contract now accepts a language selection or a return to fallback. Rebuilding an output proposal keeps that selection. The real and simulated edit paths passed Windows all-target Clippy and the web API typecheck passed. The renderer and SQL output still need to consume the selection. Row 9 remains open and has not been queued.
+
+## STATUS row 9 — evidence for source languages
+Local checkpoint 0c2f8eb2 exposes language_sample on the source contract read. It reports the total name parts considered and the matched count for each installed language, including zero matches. A signed source keeps its chosen language order when the sample changes. Windows all-target Clippy, web typecheck and lint passed. The mini run awaits the remaining row 9 work.
