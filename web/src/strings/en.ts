@@ -190,7 +190,7 @@ export const en = {
     routing: 'Known outputs of this collector; effects beyond it are not established.', oldView: 'This view is not live: its observations are old.',
     flowEmpty: 'No connections to show.', link: (from: string, to: string, state: string) => `${from} to ${to}: ${state}`, links: 'Connections in this picture',
     flowStates: { ok: 'Working', warning: 'Needs attention', held: 'Held until fixed', stopped: 'Stopped', not_set_up: 'Not set up', testing: 'In testing' },
-    linkStates: { ok: 'Working', broken: 'Broken', late: 'Late', testing: 'In testing' }, brokenMark: '\u00d7',
+    linkStates: { ok: 'Working', broken: 'Broken', late: 'Late', held: 'Held until fixed', testing: 'In testing' }, brokenMark: '\u00d7',
     askMissing: 'Ask is not set up here', askSetUp: 'Set up Ask in Settings', askWhy: (reason: string) => `${reason}.`, askNotHere: 'Ask answers on the Rules screen.', beside: (screen: string) => `Beside you on ${screen}`, askInput: 'Ask about this screen', send: 'Send', newAsk: 'New',
     rolesMissing: 'Roles are not set up here', dark: 'Dark', light: 'Light', lastKnown: 'Last observed', loadMore: 'More items are outside this page.',
   },

@@ -284,6 +284,12 @@ impl OutputSchemas {
             .collect()
     }
 
+    /// The settings file read: which output sends in which schema is known.
+    #[must_use]
+    pub fn readable(&self) -> bool {
+        self.all.is_none()
+    }
+
     /// The names `output` sends in, when it has a schema of its own.
     pub fn names_for(&self, output: &str) -> Option<&Names> {
         self.outputs.get(output).and_then(|s| self.names.get(s))

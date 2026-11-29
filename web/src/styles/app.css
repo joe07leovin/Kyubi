@@ -530,6 +530,7 @@ textarea { min-height: var(--control); border: var(--rule) solid var(--border-st
 .wire-broken path { stroke: var(--status-error); stroke-dasharray: var(--link-dash); }
 .wire-break path { stroke-dasharray: none; stroke-width: var(--focus); }
 .wire-late path { stroke: var(--status-warning); }
+.wire-held path { stroke: var(--status-warning); stroke-dasharray: var(--link-dash); }
 .wire-testing path { stroke-dasharray: var(--link-dash); }
 .sr-only { position: absolute; width: var(--sr-size); height: var(--sr-size); padding: 0; margin: 0; overflow: hidden; clip-path: inset(100%); white-space: nowrap; }
 .table-compact { font: var(--type-body-sm); }
@@ -644,7 +645,7 @@ caption { padding: var(--space-2) 0; }
 .stats-card .facts dd { white-space: nowrap; }
 .arrow path { fill: var(--border-strong); }
 .arrow-broken path { fill: var(--status-error); }
-.arrow-late path { fill: var(--status-warning); }
+.arrow-late path, .arrow-held path { fill: var(--status-warning); }
 
 /* Set up a site (v27 setup.html): the step list at the left, one thin rule, the current step at
    the right; Back at the left of its foot and the way on at the right. */

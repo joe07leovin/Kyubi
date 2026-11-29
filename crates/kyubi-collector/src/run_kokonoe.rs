@@ -305,7 +305,7 @@ impl Pinned {
             {
                 continue;
             }
-            let repeated = self.destinations[..n].iter().any(|d| d.id == connection.id);
+            let repeated = crate::output_checks::repeated(&self.destinations, n);
             match crate::output_checks::output(
                 &crate::state::dir(&self.path),
                 &self.channels.installed,
@@ -415,13 +415,22 @@ impl Pinned {
                 (|| -> Result<(Destination, Arc<kyubi_sink_process::Host>, Duration)> {
                     let store = Arc::new(positions(&root));
                     let positions: Arc<dyn PositionStore> = store.clone();
-                    let site = site.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
-                    let site_host = site_host.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
+                    let unreadable = || Plain("the site's output settings file cannot be read".into());
+                    let site = site
+                        .as_ref()
+                        .map_err(|e| anyhow::anyhow!("{e}"))
+                        .context(unreadable())?;
+                    let site_host = site_host
+                        .as_ref()
+                        .map_err(|e| anyhow::anyhow!("{e}"))
+                        .context(unreadable())?;
                     let aside = kyubi_config::installed_sinks::set_aside(site.as_deref(), &id)
-                        .context("set-aside settings are invalid")?;
+                        .context("set-aside settings are invalid")
+                        .context(unreadable())?;
                     let host_policy =
                         kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
-                            .context("destination-host settings are invalid")?;
+                            .context("destination-host settings are invalid")
+                            .context(unreadable())?;
                     // A site file fixed while the output was held: its waits and limits apply
                     // now; the one memory budget of the host only after a restart.
                     if rechecking
@@ -443,7 +452,11 @@ impl Pinned {
                         launch,
                         provider,
                         &root,
-                        schemas.rows(&id, &mappings)?,
+                        schemas.rows(&id, &mappings).context(Plain(if schemas.readable() {
+                            format!("{id}'s output schema cannot name its signals: correct the schema")
+                        } else {
+                            "the output schemas file cannot be read".into()
+                        }))?,
                         shared.admission.clone(),
                         &self.owners,
                     )?;
@@ -532,16 +545,36 @@ impl Pinned {
 fn not_the_rules_logs(id: &str) -> String {
     format!("{id} does not take rule results, so the rules log does not deliver to it")
 }
+/// What the screens say about a cause, in plain words; the cause it wraps goes to the log.
+#[derive(Debug)]
+struct Plain(String);
+impl std::fmt::Display for Plain {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 /// Why an output is held: the plain reason a known cause gives (a contract signed on another
-/// form), else the cause as it reads; the details keep the output's id for the log.
+/// form, a login that cannot be reached, a site file that does not read), else a plain
+/// pointer to the log. Never the raw chain: it carries reference ids, file and setting names;
+/// the details keep it, with the output's id, for the log.
 fn held(id: &str, why: &anyhow::Error) -> kyubi_sink_process::Held {
-    match why.downcast_ref::<crate::output_contracts::OtherForm>() {
-        Some(other) => kyubi_sink_process::Held::new(
+    if let Some(other) = why.downcast_ref::<crate::output_contracts::OtherForm>() {
+        return kyubi_sink_process::Held::new(
             other.to_string(),
             format!("output {id}: mapping contract: {}", other.details()),
-        ),
-        None => kyubi_sink_process::Held::new(format!("{why:#}"), format!("output {id}: {why:#}")),
+        );
     }
+    let reason = if let Some(plain) = why.downcast_ref::<Plain>() {
+        plain.0.clone()
+    } else if why
+        .downcast_ref::<kyubi_credentials::CredentialError>()
+        .is_some()
+    {
+        format!("{id} cannot reach its login: add it on the output's set-up page")
+    } else {
+        format!("{id} cannot start: the program's log says why")
+    };
+    kyubi_sink_process::Held::new(reason, format!("output {id}: {why:#}"))
 }
 fn mapping_rows(
     configured: &[SourceChannel],

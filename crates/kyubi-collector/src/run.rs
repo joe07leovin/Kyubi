@@ -2194,8 +2194,8 @@ mod held_outputs {
 
     /// A site with one source (an inert installed package; the readings come from the
     /// injected factory, as the program injects its own) and an output whose package is not
-    /// installed, called `output`.
-    fn site(dir: &Path, output: &str) -> PathBuf {
+    /// installed, called `output`; `exchange_ms`, when given, is that output's wait for an answer.
+    fn site(dir: &Path, output: &str, exchange_ms: Option<u64>) -> PathBuf {
         use kyubi_adapter_contract::adapter::PackageRepository as _;
         use kyubi_adapter_contract::installed_sources::{InstalledConnection, SourcePolicy};
         let config = dir.join("channels.toml");
@@ -2285,7 +2285,12 @@ mod held_outputs {
                 values: Default::default(),
             },
             channels: vec![],
-            policy,
+            policy: SourcePolicy {
+                request_timeout_ms: exchange_ms
+                    .and_then(std::num::NonZeroU64::new)
+                    .unwrap_or(policy.request_timeout_ms),
+                ..policy
+            },
         };
         let text = format!(
             "[edge]\nid=\"held-edge\"\nstate_dir={:?}\nlog_dir={:?}\n",
@@ -2308,7 +2313,20 @@ mod held_outputs {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn reading_starts_and_goes_on_when_every_output_is_held() {
-        held_while_reading("lake", "Pinned adapter package is unavailable").await;
+        held_while_reading("lake", None, "Pinned adapter package is unavailable").await;
+    }
+
+    /// An output that waits longer for an answer than start waits for readiness is held with
+    /// why; it never stops the start.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_output_slower_than_readiness_is_held_and_reading_starts() {
+        let whole = crate::settings::bootstrap().runtime.handover_timeout_ms.get();
+        held_while_reading(
+            "lake",
+            Some(whole + 1),
+            "lake waits longer for an answer than Kyubi waits for it to be ready:              shorten its wait on the output's set-up page",
+        )
+        .await;
     }
 
     /// The checks reading gets as a whole run for each output alone: an output with the name
@@ -2317,14 +2335,15 @@ mod held_outputs {
     async fn an_output_named_like_a_source_is_held_and_the_source_reads() {
         held_while_reading(
             "plc",
+            None,
             "plc has the same name as another connection: rename one of them",
         )
         .await;
     }
 
-    async fn held_while_reading(output: &str, reason: &str) {
+    async fn held_while_reading(output: &str, exchange_ms: Option<u64>, reason: &str) {
         let dir = tempfile::tempdir().unwrap();
-        let config = site(dir.path(), output);
+        let config = site(dir.path(), output, exchange_ms);
         let setup = prepare_setup(
             &config,
             &RunOptions::default(),

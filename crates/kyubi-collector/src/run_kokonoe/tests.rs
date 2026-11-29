@@ -752,9 +752,8 @@ async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
         held("other-version").unwrap(),
         "other-version was signed on a newer form: sign it again"
     );
-    let no_token_reason = format!(
-        "credential reference {TOKEN}: credential unavailable; check the declared reference"
-    );
+    // The credential reference stays in the program's log.
+    let no_token_reason = "no-token cannot reach its login: add it on the output's set-up page";
     assert_eq!(held("no-token").unwrap(), no_token_reason);
 
     // Re-signed on this version, without a restart: on its next check it starts and checks
@@ -804,7 +803,7 @@ async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
     credentials.revoke(TOKEN);
     std::fs::write(far_side_moved(root, "1.1.0"), "").unwrap();
     until(&metrics, "a recovered output held again shows held", || {
-        held("no-token").as_deref() == Some(no_token_reason.as_str())
+        held("no-token").as_deref() == Some(no_token_reason)
     })
     .await;
     assert!(
@@ -965,11 +964,13 @@ fn site_settings_that_do_not_read_hold_only_the_outputs_they_concern() {
     let held_pinned = pinned(&first);
     let (prepared, held) = held_pinned.assemble(None, None).unwrap();
     assert!(prepared.sinks.is_empty());
+    // In plain words; the file's name only in the program's log.
+    assert_eq!(
+        held[0].1.reason,
+        "the site's output settings file cannot be read"
+    );
     assert!(
-        held[0]
-            .1
-            .reason
-            .starts_with("destination-host settings are invalid"),
+        held[0].1.details.contains("destination-host settings are invalid"),
         "{:?}",
         held[0].1
     );
@@ -995,11 +996,8 @@ fn site_settings_that_do_not_read_hold_only_the_outputs_they_concern() {
     std::fs::write(crate::output_schemas::file(&path), "[limits\n").unwrap();
     let (prepared, held) = pinned(&first).assemble(None, None).unwrap();
     assert!(prepared.sinks.is_empty());
-    assert!(
-        held[0].1.reason.starts_with("output schemas:"),
-        "{:?}",
-        held[0].1
-    );
+    assert_eq!(held[0].1.reason, "the output schemas file cannot be read");
+    assert!(held[0].1.details.contains("output schemas:"), "{:?}", held[0].1);
 }
 
 /// An output with the name of a source is held with why; an output repeating an earlier

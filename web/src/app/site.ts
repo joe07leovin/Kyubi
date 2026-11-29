@@ -22,7 +22,8 @@ export function siteName(view: SourcesView): string { return view.overview.site?
  */
 export interface NexoLink { readonly id: string; readonly name: string; readonly state: NodeState; readonly outputs: readonly DestinationView[] }
 type FlowNodeOf = import('../components/FlowMap').FlowNode;
-const linkOf = (state: NodeState): FlowLink['state'] => state === 'stopped' ? 'broken' : state === 'testing' ? 'testing' : state === 'warning' || state === 'held' ? 'late' : 'ok';
+/** A link drawn from the state of the node it leads to: a held output's link is held, never late. */
+const linkOf = (state: NodeState): FlowLink['state'] => state === 'stopped' ? 'broken' : state === 'testing' ? 'testing' : state === 'held' ? 'held' : state === 'warning' ? 'late' : 'ok';
 /** Where a Nexo is set up: Settings, until a screen of its own exists. */
 export const NEXO_SETUP_HREF = '#/settings';
 /**
@@ -68,7 +69,7 @@ export function siteFlow(view: SourcesView, variant: 'sources' | 'sites', now: n
   ] } satisfies import('../components/FlowMap').FlowNode;
   return { columns: [{ id: 'sources', title: en.r2.sources, nodes: inputs }, { id: 'edge', title: en.r2.edge, nodes: [edge] }, { id: 'outputs', title: en.r2.outputs, nodes: outputs }], links: [
     ...inputs.map((source) => ({ id: source.id, from: source.id, to: edge.id, state: source.state === 'stopped' ? 'broken' : source.state === 'warning' ? 'late' : 'ok' } satisfies FlowLink)),
-    ...outputs.map((output) => ({ id: output.id, from: edge.id, to: output.id, state: output.state === 'stopped' ? 'broken' : output.state === 'testing' ? 'testing' : output.state === 'held' ? 'late' : 'ok' } satisfies FlowLink)),
+    ...outputs.map((output) => ({ id: output.id, from: edge.id, to: output.id, state: output.state === 'stopped' ? 'broken' : output.state === 'testing' ? 'testing' : output.state === 'held' ? 'held' : 'ok' } satisfies FlowLink)),
   ] };
 }
 
