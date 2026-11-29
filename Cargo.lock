@@ -2519,6 +2519,7 @@ name = "kyubi-bin"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "clap",
  "crc32c",
  "kyubi-adapter-contract",
@@ -2540,6 +2541,7 @@ dependencies = [
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-observation-contract",
+ "kyubi-output-mapping",
  "kyubi-role-central",
  "kyubi-role-deploy",
  "kyubi-role-exports",
@@ -2551,14 +2553,17 @@ dependencies = [
  "kyubi-rules-contract",
  "kyubi-sandbox",
  "kyubi-security",
+ "kyubi-sink-process",
  "kyubi-sql-sink",
  "kyubi-wal",
+ "native-postgres",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
  "tokio",
+ "tokio-postgres",
  "toml",
 ]
 
@@ -3831,6 +3836,7 @@ dependencies = [
  "kyubi-documents",
  "kyubi-fs",
  "kyubi-generator",
+ "kyubi-output-mapping",
  "kyubi-wal",
  "serde",
  "serde_json",

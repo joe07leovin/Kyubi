@@ -15,8 +15,10 @@ type = "text"
 from = "unit"
 [[field]]
 name = "payload.quality"
-type = "text"
+type = "integer"
 from = "quality"
+# The class code written as its word, from the label file (config/quality-words.toml).
+described = "text"
 [[field]]
 name = "payload.time"
 type = "time"

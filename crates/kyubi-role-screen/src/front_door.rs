@@ -2514,13 +2514,17 @@ impl Ports {
                 if !view.packs.is_empty() && !prepared.outputs.is_empty() {
                     let settings = kyubi_output_mapping::Settings::shipped()
                         .map_err(|_| api::Error::Unavailable)?;
-                    let folder = kyubi_collector::output_contracts::folder(&self.config);
-                    let state = folder.parent().ok_or(api::Error::Unavailable)?;
                     let mut selections = Vec::new();
                     for output in &prepared.outputs {
-                        let signed =
-                            kyubi_collector::output_contracts::signed(state, output, &settings)
-                                .map_err(|_| api::Error::Unavailable)?;
+                        let signed = kyubi_collector::output_contracts::verified(
+                            &self.config,
+                            output,
+                            &settings,
+                        )
+                        .map_err(|e| {
+                            tracing::warn!("{e:#}");
+                            api::Error::Unavailable
+                        })?;
                         if let Some(contract) = signed {
                             if contract.output != *output
                                 || !contract.direction.is_out()

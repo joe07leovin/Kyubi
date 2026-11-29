@@ -607,7 +607,9 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         settings: &kyubi_adapter_contract::connection_setup::SetupDraft,
         lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
         _signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
-    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        _mappings: &[kyubi_adapter_contract::adapter_sink::MappingRow],
+    ) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer, Error> {
+        // Every reading is a row of the same tables: its names are roles, not per point.
         let plan = self
             .profile
             .clone()
@@ -617,7 +619,10 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         let proposal = layout::Layout::selected(settings)?;
         let layout = mapped::reshape(&proposal, &columns, mapped::Unmapped::Keep)?;
         let table = settings.values.get("table").ok_or(Error::Protocol)?;
-        names.apply(&layout, None).sql_roles(table)
+        Ok(kyubi_adapter_contract::adapter_sink::ScreenAnswer {
+            names: names.apply(&layout, None).sql_roles(table)?,
+            ..Default::default()
+        })
     }
 
     fn speaks(&self) -> Vec<kyubi_adapter_contract::adapter_versions::PeerVersion> {

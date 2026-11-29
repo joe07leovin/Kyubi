@@ -51,10 +51,13 @@ type = "number"
 name = "unit"
 group = "reading"
 type = "text"
+# Quality is the class code every sealed record carries (good / uncertain / bad); its word is a
+# label, read from the label file (config/quality-words.toml), never stored as the part. An
+# edge that writes the word says so with `described = "text"` on its field.
 [[part]]
 name = "quality"
 group = "reading"
-type = "text"
+type = "integer"
 [[part]]
 name = "time"
 group = "reading"

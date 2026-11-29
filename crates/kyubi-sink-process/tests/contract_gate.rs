@@ -73,11 +73,13 @@ impl ContractCheck for Maps {
         let mut lines = vec![MappedLine {
             part: "value".into(),
             field: "reading.value".into(),
+            layout_column: false,
         }];
         if self.1 == 2 {
             lines.push(MappedLine {
                 part: "kind".into(),
                 field: "template.name".into(),
+                layout_column: false,
             });
         }
         lines
@@ -225,7 +227,8 @@ async fn a_running_package_receives_the_new_revision_without_the_removed_line() 
         maps[1],
         [MappedLine {
             part: "value".into(),
-            field: "reading.value".into()
+            field: "reading.value".into(),
+            layout_column: false,
         }]
     );
 }

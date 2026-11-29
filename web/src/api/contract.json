@@ -1114,7 +1114,7 @@
     "outputs": [
       {
         "contract": {
-          "base": "postgres-context@1",
+          "base": "sql-context@2",
           "cite": "example-db@2",
           "digest": "abababababababababababababababababababababababababababababababab",
           "lines": [
@@ -1199,7 +1199,7 @@
         ],
         "paused": "contract broken: `reading.value` is gone",
         "proposal": {
-          "base": "postgres-context@1",
+          "base": "sql-context@2",
           "cite": "example-db@3",
           "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
           "lines": [],

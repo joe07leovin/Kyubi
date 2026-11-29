@@ -161,6 +161,14 @@ pub struct DrawingPoint {
 pub struct Views {
     /// Physical names by role from the selected output. Absent until its layout is verified.
     pub outputs: Option<BTreeMap<String, String>>,
+    /// Each point as the selected output publishes it (`source_device`, `source_address` and how a
+    /// screen reads it: `topic`, `device`, `metric`...), from the output's own answer.
+    #[serde(skip)]
+    pub output_points: Vec<BTreeMap<String, String>>,
+    /// What the selected output's answer was made from (`map`, `settings`, `mapping`, `package`
+    /// digests): stamped into the set so a screen knows the map it was made from.
+    #[serde(skip)]
+    pub made_from: Option<BTreeMap<String, String>>,
     /// Drawing points indexed by the explicitly confirmed machine path.
     #[serde(skip)]
     pub drawing_points: BTreeMap<String, DrawingPoint>,
@@ -243,6 +251,8 @@ impl Views {
             .collect();
         let mut views = Self {
             outputs: None,
+            output_points: Vec::new(),
+            made_from: None,
             drawing_points: BTreeMap::new(),
             display_names: BTreeMap::new(),
             representation_folder: None,

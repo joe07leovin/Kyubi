@@ -884,23 +884,28 @@ pub fn validate_settings(format: Format, settings: &SetupDraft) -> Result<(), Er
     Ok(())
 }
 
-/// What a generated screen reads from this output (docs/designs/output-map-gate.md): where it
-/// connects, as neutral endpoint roles (`endpoint_host`, `endpoint_port`, `endpoint_tls`, the
-/// first broker), and how each reading is spelled, by the same layout and signed lines the
-/// publisher uses. Never a raw setting and never a credential field.
+/// What a generated screen reads from this output (docs/designs/output-map-gate.md, "Screens
+/// from every output"): where it connects, as neutral endpoint roles (`endpoint_host`,
+/// `endpoint_port`, `endpoint_tls`, the first broker), and each point exactly as the publisher
+/// names it, from the same mapped rows, layout and signed lines delivery opens with. Never a raw
+/// setting and never a credential field.
 ///
-/// JSON: `root` and `suffix` of each reading's topic and `field_<role>` for every payload key.
-/// Sparkplug: `group`, `edge_node` and `data_topic` (`spBv1.0/<group>/DDATA/<edge_node>`; each
-/// device's topic is under it). A device's and a metric's own names come from the site's
-/// mapping, which this offline answer does not take: a screen reads them from the births.
+/// JSON: `root` and `suffix` of each reading's topic, `field_<role>` for every payload key, and
+/// each point's `topic`. Sparkplug: `group`, `edge_node`, `data_topic`, and each point's
+/// `device`, `device_topic`, `metric` and `alias` (the names its births announce); with the
+/// templates shape on, `template_prefix` (template definitions are announced in the births, built
+/// from the sealed model, which this offline answer does not read).
 ///
 /// # Errors
-/// Settings this output refuses, or a layout or line it cannot spell.
+/// Settings this output refuses, or a layout, line or mapped row it cannot spell.
 pub fn query_roles(
     format: Format,
     settings: &SetupDraft,
     lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
-) -> Result<BTreeMap<String, String>, Error> {
+    signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
+    mappings: &[MappingRow],
+) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer, Error> {
+    use kyubi_adapter_contract::adapter_sink::{ScreenAnswer, ScreenPoint};
     validate_settings(format, settings)?;
     let broker = brokers(settings)?
         .into_iter()
@@ -912,34 +917,102 @@ pub fn query_roles(
         ("endpoint_tls".to_owned(), broker.tls().to_string()),
     ]);
     let value = |key: &str| settings.values.get(key).cloned().ok_or(Error::Protocol);
+    let mut layout = crate::layout::Layout::load(
+        settings
+            .values
+            .get("layout")
+            .map(String::as_str)
+            .unwrap_or("layout.toml"),
+    )
+    .map_err(Error::Detail)?;
+    // As delivery opens it: readings carry the context's identity when the layout has one.
+    layout.context_identity = layout.context.is_some();
+    let selection = crate::selection::Selection::parse(settings)?;
+    let structured = matches!(format, Format::Sparkplug);
+    let (topics, sparkplug_points) = topic_maps(mappings, &selection, structured, layout.clone())?;
+    // Only the signals the screen reads, when it names them.
+    let wanted = |device: &str, address: &str| {
+        signals.is_empty()
+            || signals
+                .iter()
+                .any(|s| s.device == device && s.address == address)
+    };
+    let identity = |row: &MappingRow| {
+        (
+            row.fields.get("device").cloned().unwrap_or_default(),
+            row.fields.get("address").cloned().unwrap_or_default(),
+        )
+    };
+    let mut points = Vec::new();
     match format {
         Format::Json => {
-            let layout = crate::layout::Layout::load(
-                settings
-                    .values
-                    .get("layout")
-                    .map(String::as_str)
-                    .unwrap_or("layout.toml"),
-            )
-            .map_err(Error::Detail)?;
             roles.extend(json_roles(&layout, lines).map_err(Error::Detail)?);
+            for row in mappings {
+                let (device, address) = identity(row);
+                let channel = row.channel_id().map_err(|_| Error::Protocol)?;
+                if let Some(topic) = topics.state(&channel)
+                    && wanted(&device, &address)
+                {
+                    points.push(ScreenPoint {
+                        device,
+                        address,
+                        read: BTreeMap::from([("topic".to_owned(), topic.as_str().to_owned())]),
+                    });
+                }
+            }
         }
         Format::Sparkplug => {
             let (group, node) = (value("group")?, value("edge_node")?);
+            let map = SparkplugMap::build(
+                SparkplugId::new(group.clone()).map_err(|_| Error::Protocol)?,
+                SparkplugId::new(node.clone()).map_err(|_| Error::Protocol)?,
+                sparkplug_points,
+            )
+            .map_err(|e| Error::Detail(e.to_string()))?;
             roles.insert(
                 "data_topic".into(),
-                kyubi_sparkplug::topic::format(
-                    &group,
-                    kyubi_sparkplug::MessageType::DData,
-                    &node,
-                    None,
-                ),
+                map.topic(kyubi_sparkplug::MessageType::DData, None),
             );
             roles.insert("group".into(), group);
             roles.insert("edge_node".into(), node);
+            if let Some(templates) = layout.sparkplug.as_ref().filter(|t| t.templates()) {
+                roles.insert(
+                    "template_prefix".into(),
+                    templates.definition_prefix.clone(),
+                );
+            }
+            for row in mappings {
+                let (device, address) = identity(row);
+                let channel = row.channel_id().map_err(|_| Error::Protocol)?;
+                if let Some(metric) = map.metric(&channel)
+                    && wanted(&device, &address)
+                {
+                    points.push(ScreenPoint {
+                        device,
+                        address,
+                        read: BTreeMap::from([
+                            ("device".to_owned(), metric.device().to_owned()),
+                            (
+                                "device_topic".to_owned(),
+                                map.topic(
+                                    kyubi_sparkplug::MessageType::DData,
+                                    Some(metric.device()),
+                                ),
+                            ),
+                            ("metric".to_owned(), metric.name().to_owned()),
+                            ("alias".to_owned(), metric.alias().to_string()),
+                        ]),
+                    });
+                }
+            }
         }
     }
-    Ok(roles)
+    points.sort();
+    Ok(ScreenAnswer {
+        names: roles,
+        points,
+        templates: Vec::new(),
+    })
 }
 
 /// The JSON publisher's spelling under `lines`: the topic root and leaf of every reading and

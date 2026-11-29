@@ -120,7 +120,9 @@ impl Backend for Native {
         settings: &SetupDraft,
         lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
         signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
-    ) -> Result<std::collections::BTreeMap<String, String>, Error> {
+        _mappings: &[kyubi_adapter_contract::adapter_sink::MappingRow],
+    ) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer, Error> {
+        // Every reading is a point of the same measurement: its names are roles.
         let layout = kyubi_sql_sink::layout::Layout::selected(settings)?;
         let mut roles = kyubi_sql_sink::mapped::apply(&layout, lines)?.influx_roles()?;
         // Both tags and fields are columns after a pivot.
@@ -141,7 +143,10 @@ impl Backend for Native {
         }
         let bucket = settings.values.get("bucket").ok_or(Error::Protocol)?;
         roles.insert("bucket".into(), bucket.clone());
-        Ok(roles)
+        Ok(kyubi_adapter_contract::adapter_sink::ScreenAnswer {
+            names: roles,
+            ..Default::default()
+        })
     }
     async fn validate(&mut self, s: SetupDraft) -> Result<(), Error> {
         DOCUMENTS.validate(&s)?;
@@ -298,6 +303,7 @@ mod tests {
         let contract = [kyubi_adapter_contract::adapter_sink::MappedLine {
             part: "point_id".into(),
             field: "tag.stable_id".into(),
+            layout_column: false,
         }];
         let body = ReadingLayout::signed(&layout, &contract)
             .unwrap()
@@ -328,6 +334,7 @@ mod tests {
             &[MappedLine {
                 part: "unit".into(),
                 field: "tag.unit_code".into(),
+                layout_column: false,
             }],
         )
         .unwrap();

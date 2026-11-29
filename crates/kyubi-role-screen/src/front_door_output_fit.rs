@@ -113,6 +113,7 @@ impl Ports {
                 // It keeps delivering as it did; its first map is signed on its own page.
                 out.push(OutputFit {
                     output: output.id.clone(),
+                    target: Some(target),
                     fit: Fit::Unknown,
                     contract: None,
                 });
@@ -255,7 +256,7 @@ impl Ports {
             std::num::NonZeroUsize::new(settings.preview.records).ok_or(api::Error::Unavailable)?,
             std::num::NonZeroUsize::new(settings.preview.items).ok_or(api::Error::Unavailable)?,
         );
-        let mapped = kyubi_collector::output_contracts::mapped_lines(&contract);
+        let mapped = kyubi_collector::output_contracts::mapped_lines(&contract, schema);
         let credentials = kyubi_base::secrets::resolver(&self.config);
         let rendered = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -519,6 +520,7 @@ impl Ports {
             Contract::apply(Some(&current), reviewed, by).map_err(|_| api::Error::Conflict)?;
         keep(
             &folder,
+            &self.sealer(),
             &settings,
             &[OutputFit {
                 output: output.clone(),
@@ -548,10 +550,28 @@ impl Ports {
         let settings = kyubi_output_mapping::Settings::shipped().map_err(|e| e.to_string())?;
         keep(
             &kyubi_collector::output_contracts::folder(&self.config),
+            &self.sealer(),
             &settings,
             fits,
             by,
         )
+    }
+
+    /// Seal a signed map in the site's definitions log (before its file is kept), unless the
+    /// latest sealed map of that output is this one already.
+    fn sealer(&self) -> impl Fn(&Contract, &str) -> Result<(), String> + '_ {
+        |contract, by| {
+            let unsealed =
+                |e: anyhow::Error| format!("the map of {} was not sealed: {e:#}", contract.output);
+            let latest =
+                kyubi_collector::output_records::signed_record(&self.config, &contract.output)
+                    .map_err(unsealed)?;
+            if latest.is_some_and(|r| r.digest == contract.digest()) {
+                return Ok(());
+            }
+            kyubi_collector::output_records::seal_signed(&self.definitions, contract, by)
+                .map_err(unsealed)
+        }
     }
 }
 
@@ -623,10 +643,13 @@ fn shared_names(
     Ok(kyubi_output_mapping::taken(&held))
 }
 
-/// Keep each output's contract in `folder`, with the loss the signer accepted recorded in it.
-/// An unchanged contract is not written again.
+/// Keep each output's contract in `folder`, with the loss the signer accepted recorded in it,
+/// after `seal` has sealed it (the file is a cache of the sealed map: a file never precedes its
+/// record; `seal` keeps no second record of a map already sealed). An unchanged contract is not
+/// written again.
 pub(crate) fn keep(
     folder: &std::path::Path,
+    seal: &dyn Fn(&Contract, &str) -> Result<(), String>,
     settings: &kyubi_output_mapping::Settings,
     fits: &[OutputFit],
     by: &str,
@@ -639,6 +662,9 @@ pub(crate) fn keep(
         if let Fit::Loses(parts) = &f.fit {
             contract.losses = parts.clone();
         }
+        // Sealed first, even when the file already holds it: a map kept before maps were sealed
+        // gets its record when it is signed again.
+        seal(&contract, by)?;
         let before = kyubi_collector::output_contracts::signed(
             folder.parent().unwrap_or(folder),
             &f.output,
@@ -710,7 +736,7 @@ mod tests {
             languages: Vec::new(),
             language: None,
             version: 1,
-            base: "postgres-context@1".into(),
+            base: "sql-context@2".into(),
             losses: BTreeSet::new(),
             line: vec![],
             table: vec![],
@@ -722,7 +748,22 @@ mod tests {
             contract: Some(contract),
         };
         assert_eq!(loses.line(), "test-db: loses relationship");
-        keep(&folder, &settings, std::slice::from_ref(&loses), "alice").unwrap();
+        let sealed = std::sync::Mutex::new(Vec::new());
+        let seal = |c: &Contract, by: &str| {
+            let mut sealed = sealed.lock().unwrap();
+            if sealed.last().is_none_or(|(d, _)| d != &c.digest()) {
+                sealed.push((c.digest(), by.to_owned()));
+            }
+            Ok(())
+        };
+        keep(
+            &folder,
+            &seal,
+            &settings,
+            std::slice::from_ref(&loses),
+            "alice",
+        )
+        .unwrap();
         let kept = kyubi_collector::output_contracts::signed(dir.path(), "test-db", &settings)
             .unwrap()
             .unwrap();
@@ -730,7 +771,19 @@ mod tests {
         // Kept again unchanged: the file is not rewritten.
         let path = folder.join("test-db.json");
         let before = std::fs::metadata(&path).unwrap().modified().unwrap();
-        keep(&folder, &settings, std::slice::from_ref(&loses), "alice").unwrap();
+        keep(
+            &folder,
+            &seal,
+            &settings,
+            std::slice::from_ref(&loses),
+            "alice",
+        )
+        .unwrap();
+        // Sealed once, before the file, and not again when unchanged.
+        assert_eq!(
+            sealed.lock().unwrap().as_slice(),
+            [(kept.digest(), "alice".to_owned())]
+        );
         assert_eq!(
             std::fs::metadata(&path).unwrap().modified().unwrap(),
             before
@@ -742,7 +795,7 @@ mod tests {
             fit: Fit::Unknown,
             contract: None,
         };
-        keep(&folder, &settings, &[unknown], "alice").unwrap();
+        keep(&folder, &seal, &settings, &[unknown], "alice").unwrap();
         assert!(!folder.join("other.json").exists());
     }
 

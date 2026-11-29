@@ -5,7 +5,7 @@ Status: design, to be built by Claude. Found on the plant: a database output sto
 ## What happened
 1. An SQL output delivered for days with no signed map.
 2. A set-up sign that only added another output signed a **first map for the database too**
-   (`keep_contracts`), base `postgres-context@1`.
+   (`keep_contracts`), base `postgres-context@1` (since hole 42: `sql-context@2`, one field set for every SQL database).
 3. Before each batch the gate asks the target to describe the map's fields. It asks for the
    map's **logical objects** (`area`, `machine`, `reading`), but a context-layout database
    writes **entity tables** (`assets_history`, `points_history`...). Nothing matches, every
@@ -53,3 +53,27 @@ Status: design, to be built by Claude. Found on the plant: a database output sto
 - A mapped column dropped by hand: that output pauses with "gone"; the other keeps going.
 - The MQTT output describes its topics; a screen generated from its map receives live values.
 - Every output package passes the describe check (one test over all cards).
+
+## Screens from every output (2026-11-29; closes hole 37)
+A generated screen reads exactly what an output writes, and knows what it was made from.
+- The output's own package answers `QueryRoles` from the same signed lines, settings and
+  mapped rows delivery opens with: roles by name, each point as published (JSON: its topic;
+  Sparkplug: device, device topic, metric, alias), and reusable shapes. Parquet answers once for
+  a folder and an S3 bucket (location, the readings directory, manifest, file pattern, window,
+  every column). An output that cannot answer is refused with why.
+- Signed maps are sealed: `OutputMapSigned` (kind 40) in the definitions log, before the map's
+  file is written. Hosts, the generator and the screens use a map only when its file equals the
+  latest sealed one (`output_contracts::verified`); a file put there by hand or edited after
+  signing is refused, and a map signed before maps were sealed is refused with "sign it again".
+- The answer is sealed too: `ScreenAnswerSealed` (kind 41), keyed by four digests: the signed
+  map, the output's settings (references only), the mapped rows and the package. The file
+  `<output>.screen.json` is only its cache; a cache that differs from the record is refused.
+- A host without the package (another site, the cloud copy) generates from the sealed answer;
+  it is refused, with which digest changed ("made from an older map / older output settings /
+  an older mapping / another package version"), when the map, settings or mapping it can see
+  differ. Its size is bounded by the output-mapping settings' `max_bytes` (data).
+- Every generated set records `made_from` (the four digests) in `generated-set.json`, and packs
+  get `outputs.made_from` and `outputs.points`.
+- Open: Sparkplug template (UDT) definitions are built from the sealed model at publish time,
+  so the offline answer gives `template_prefix` only; the definitions come with the births.
+  Whether the definitions log reaches the cloud copy with the segments is not yet proven.

@@ -134,29 +134,8 @@ impl Installed {
             batch: 2,
         })
     }
-    /// A JSON destination with `lines` mapped channels taking `batch` records per delivery.
-    fn lines(lines: usize, batch: usize) -> Arc<Self> {
-        let mut installed = Arc::into_inner(Self::new(Format::Json)).unwrap();
-        installed.lines = lines;
-        installed.batch = batch;
-        Arc::new(installed)
-    }
-}
-#[async_trait]
-impl DeliveryFactory for Installed {
-    async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
-        let mut settings = fixture_settings(self.format);
-        if self.deny_context {
-            settings.values.insert("deny".into(), "2".into());
-        }
-        let transport = Fake {
-            available: self.available.clone(),
-            acks: VecDeque::new(),
-            next: 0,
-            session: false,
-            publications: self.publications.clone(),
-            retained: self.retained.clone(),
-        };
+    /// The mapped rows this destination opens with (delivery's `Open` mappings).
+    fn mappings(&self) -> Vec<kyubi_adapter_contract::adapter_sink::MappingRow> {
         let mut mappings = conformance::mappings();
         let row = kyubi_context_contract::testing::snapshot("fixture", 1000, "temperature");
         let context = kyubi_context_contract::context::ResolvedContext {
@@ -191,12 +170,41 @@ impl DeliveryFactory for Installed {
             };
             kyubi_adapter_contract::adapter_sink::MappingRow {
                 channel: line_channel(line).id().to_string(),
+                // As delivery builds every row: the source identity, its context, its encoding.
                 fields: std::collections::BTreeMap::from([
+                    ("device".into(), "device".into()),
+                    ("address".into(), format!("line-{line}")),
                     ("context".into(), serde_json::to_string(&context).unwrap()),
                     ("encoding".into(), "f64be".into()),
                 ]),
             }
         }));
+        mappings
+    }
+    /// A JSON destination with `lines` mapped channels taking `batch` records per delivery.
+    fn lines(lines: usize, batch: usize) -> Arc<Self> {
+        let mut installed = Arc::into_inner(Self::new(Format::Json)).unwrap();
+        installed.lines = lines;
+        installed.batch = batch;
+        Arc::new(installed)
+    }
+}
+#[async_trait]
+impl DeliveryFactory for Installed {
+    async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
+        let mut settings = fixture_settings(self.format);
+        if self.deny_context {
+            settings.values.insert("deny".into(), "2".into());
+        }
+        let transport = Fake {
+            available: self.available.clone(),
+            acks: VecDeque::new(),
+            next: 0,
+            session: false,
+            publications: self.publications.clone(),
+            retained: self.retained.clone(),
+        };
+        let mappings = self.mappings();
         // One state folder per log, as the host gives each log its own data directory.
         let mut backend = Package::new(
             self.format,
@@ -310,11 +318,22 @@ fn fixture_settings(format: Format) -> kyubi_adapter_contract::connection_setup:
 /// is passed through.
 #[tokio::test]
 async fn the_answer_a_screen_gets_is_what_each_format_publishes() {
+    const LINES: usize = 2;
     for format in [Format::Json, Format::Sparkplug] {
-        let installed = Installed::new(format);
-        conformance::context_contract(installed.as_ref(), &installed.policy()).await;
+        let installed = {
+            let mut i = Arc::into_inner(Installed::new(format)).unwrap();
+            i.lines = LINES;
+            i.batch = 16;
+            Arc::new(i)
+        };
+        let mut host = Host::new(installed.clone());
+        let log = readings(&host.log, LINES, 8);
+        assert!(host.run(&log, log.len(), || None).await);
         let settings = fixture_settings(format);
-        let roles = package::query_roles(format, &settings, &[]).unwrap();
+        // Answered from the very rows delivery opened with.
+        let mappings = installed.mappings();
+        let answer = package::query_roles(format, &settings, &[], &[], &mappings).unwrap();
+        let roles = &answer.names;
         assert_eq!(
             (
                 &roles["endpoint_host"][..],
@@ -329,19 +348,42 @@ async fn the_answer_a_screen_gets_is_what_each_format_publishes() {
             "{roles:?}"
         );
         let messages = installed.publications.lock().unwrap();
-        let read = match format {
-            Format::Json => messages.iter().any(|(topic, body, _)| {
-                topic.starts_with(&format!("{}/", roles["root"]))
-                    && topic.ends_with(&format!("/{}", roles["suffix"]))
-                    && serde_json::from_slice::<serde_json::Value>(body)
-                        .ok()
-                        .is_some_and(|v| v.get(&roles["field_value"]).is_some())
-            }),
-            Format::Sparkplug => messages
+        let topics: Vec<&String> = messages.iter().map(|(t, _, _)| t).collect();
+        // Every line that carried readings is answered under the name it was published with.
+        for line in 0..LINES {
+            let address = format!("line-{line}");
+            let point = answer
+                .points
                 .iter()
-                .any(|(topic, _, _)| topic.starts_with(&format!("{}/", roles["data_topic"]))),
-        };
-        assert!(read, "nothing published where the answer says: {roles:?}");
+                .find(|p| p.address == address)
+                .unwrap_or_else(|| panic!("no answer for {address}: {answer:?}"));
+            let published = match format {
+                Format::Json => {
+                    let topic = &point.read["topic"];
+                    topic.starts_with(&format!("{}/", roles["root"]))
+                        && topic.ends_with(&format!("/{}", roles["suffix"]))
+                        && messages.iter().any(|(t, body, _)| {
+                            t == topic
+                                && serde_json::from_slice::<serde_json::Value>(body)
+                                    .ok()
+                                    .is_some_and(|v| v.get(&roles["field_value"]).is_some())
+                        })
+                }
+                // Data goes to the device's topic; the metric's name is announced in its birth.
+                Format::Sparkplug => {
+                    let birth = point.read["device_topic"].replace("/DDATA/", "/DBIRTH/");
+                    point.read["device_topic"].starts_with(&format!("{}/", roles["data_topic"]))
+                        && messages
+                            .iter()
+                            .any(|(t, _, _)| t == &point.read["device_topic"])
+                        && messages.iter().any(|(t, body, _)| {
+                            t == &birth
+                                && String::from_utf8_lossy(body).contains(&point.read["metric"])
+                        })
+                }
+            };
+            assert!(published, "{point:?} is not what was published: {topics:?}");
+        }
     }
 }
 

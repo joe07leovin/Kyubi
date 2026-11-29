@@ -71,7 +71,7 @@ fn declaration() -> Result<SetupAdapter, String> {
 /// Inventory declaration for the signed setup and package protocol.
 pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
     let credential_limit = policy()?.credential_value_bytes;
-    kyubi_sink_process::package::manifest(
+    let mut manifest = kyubi_sink_process::package::manifest(
         kyubi_sink_process::package::NativeArtifact {
             file: PackageFile {
                 path,
@@ -98,7 +98,48 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         .collect(),
         vec![policy()?.namespace],
         compatibility()?,
-    )
+    )?;
+    kyubi_sink_process::package::enable_query_roles(&mut manifest)?;
+    Ok(manifest)
+}
+
+/// What a generated screen reads from this archive (docs/designs/output-map-gate.md, "Screens
+/// from every output"), from the same settings and layout the archive writes with: where the
+/// files are (`location`: a folder or `s3://bucket/prefix`, one answer for both), the readings
+/// log's own directory under it, the manifest that lists every file, the file name pattern, the
+/// window each file covers, and `column_<slot>` for every column. No credential field and no
+/// other setting is passed through.
+fn screen_answer(
+    settings: &SetupDraft,
+    edge: Option<&str>,
+) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer> {
+    declaration()?.validate_draft_details(settings)?;
+    let v = &settings.values;
+    let edge = kyubi_core::EdgeId::new(edge.ok_or("No collector identity for this output")?)
+        .map_err(|_| Invalid("Invalid collector identity"))?;
+    let log = kyubi_core::LogId::raw(edge).to_string();
+    let layout = layout(&v["mapping_lines"])?;
+    let mut names = std::collections::BTreeMap::from([
+        ("location".to_owned(), v["destination"].clone()),
+        ("directory".to_owned(), digest(log.as_bytes())),
+        ("manifest".to_owned(), "manifest.json".to_owned()),
+        ("file_pattern".to_owned(), "{sha256}.parquet".to_owned()),
+        ("window_ms".to_owned(), v["window_ms"].clone()),
+    ]);
+    if v["destination"].starts_with("s3://") {
+        names.insert("endpoint".to_owned(), v["endpoint"].clone());
+        names.insert("region".to_owned(), v["region"].clone());
+    }
+    names.extend(
+        layout
+            .columns
+            .iter()
+            .map(|(slot, column)| (format!("column_{slot}"), column.clone())),
+    );
+    Ok(kyubi_adapter_contract::adapter_sink::ScreenAnswer {
+        names,
+        ..Default::default()
+    })
 }
 
 #[derive(Deserialize)]
@@ -218,6 +259,17 @@ fn configure(
 struct Native(Option<Archive>);
 #[async_trait]
 impl Backend for Native {
+    fn query_roles(
+        &self,
+        settings: &SetupDraft,
+        _lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
+        _signals: &[kyubi_adapter_contract::adapter_sink::SignalIdentity],
+        _mappings: &[MappingRow],
+    ) -> Result<kyubi_adapter_contract::adapter_sink::ScreenAnswer, Error> {
+        // Every reading is a row of the same files: the names are roles, never per point.
+        let edge = std::env::var(kyubi_adapter_contract::adapter_source::COLLECTOR_ID_ENV).ok();
+        screen_answer(settings, edge.as_deref()).map_err(|e| Error::Detail(e.to_string()))
+    }
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
         configure(&settings, "validation", None)
             .map(drop)
