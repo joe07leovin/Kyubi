@@ -32,6 +32,20 @@ Status: design, to be built by Claude. Found on the plant: a database output sto
    names from the output's signed map, through the generator's `outputs` view (as Grafana
    does); a fixed topic format in a pack is refused by the pack check.
 
+## Found while building (2026-11-29 04:00)
+- Decision 3 is built (main-work/output-map-gate): a sign leaves a running, untouched output
+  without a first map.
+- Decisions 1 and 2 are bigger than a name lookup. The database map's fields are logical
+  (`area.name`, `machine.name`, `reading.value`), but the context writer stores entity tables
+  (`assets_*`, `parts_*`, `points_*`, `flows_*`): an area and a machine are rows of the asset
+  tables at their level, a reading is a row of the readings table. There is no one-to-one
+  field-to-column match to look up. So the check moves into the package: the writer already
+  computes, from the signed lines, every table and column it will write (`Names::apply`,
+  `layout.project`); the package checks those exist (creating the ones a first or renamed map
+  needs), and answers the gate per logical field from that. The edge schema gains, per field,
+  the entity and column it is written to, so the answer is data, not code. To build next, with
+  the flow test below.
+
 ## Tests (flow tests with real parts, docs/designs/interop.md rule 4)
 - An output delivering with no map; a set-up sign adds a second output: both keep delivering.
 - The first output's map is signed on its page: its tables are created, delivery continues
