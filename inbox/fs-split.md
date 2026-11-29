@@ -686,3 +686,6 @@ The working copy carries source language order through proposal and confirmation
 
 ## STATUS row 9 — evidence for source languages
 Local checkpoint 0c2f8eb2 exposes language_sample on the source contract read. It reports the total name parts considered and the matched count for each installed language, including zero matches. A signed source keeps its chosen language order when the sample changes. Windows all-target Clippy, web typecheck and lint passed. The mini run awaits the remaining row 9 work.
+
+## STATUS row 9 — outputs using each language
+At local checkpoint 74229b4a the LanguagePacks read lists installed outputs by their signed language selection. Clearing an output selection removes it from the summary. The simulated plant uses the same grouping. Windows all-target Clippy passed. Renderer and SQL label consumption remain open before the mini handoff.
