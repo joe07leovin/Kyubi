@@ -1331,6 +1331,45 @@ pub fn arguments(args: &[String]) -> Result<(Option<PathBuf>, &[String]), String
         Ok((None, args))
     }
 }
+/// What every SQL output on the shared runner declares beside its documents' manifest, whichever
+/// way its binary starts: a package that reads its own catalog describes its target (its
+/// contract is checked before each batch); each writes from its contract's lines and shows what
+/// it would send; one whose plan reads its table back (or that has no plan) shows what arrived.
+///
+/// # Errors
+/// The SQL plan does not read, or the manifest has no sink declaration.
+pub fn declare(
+    profiled: bool,
+    docs: &Documents<'_>,
+    m: &mut kyubi_adapter_contract::adapter::AdapterManifest,
+    context: bool,
+) -> Result<(), String> {
+    if !profiled
+        && docs
+            .sql_plan()?
+            .is_some_and(|plan| plan.catalog_columns.is_some())
+    {
+        kyubi_sink_process::package::enable_describe(m)?;
+    }
+    kyubi_sink_process::package::enable_mapped(m)?;
+    kyubi_sink_process::package::enable_preview(m)?;
+    if docs
+        .sql_plan()?
+        .is_none_or(|plan| plan.readings_arrived.is_some())
+    {
+        kyubi_sink_process::package::enable_arrived(m)?;
+    }
+    if context
+        && !m.sink.as_ref().is_some_and(|s| {
+            s.capabilities
+                .contains(&kyubi_adapter_contract::adapter_sink::Capability::Context)
+        })
+    {
+        kyubi_sink_context::enable(m)?;
+    }
+    Ok(())
+}
+
 /// Execute common manifest/package commands, leaving the source of driver bytes unchanged.
 pub fn command(
     profile: Option<&Profile>,
@@ -1355,37 +1394,7 @@ fn command_with_context(
         } else {
             docs.manifest(args[1].clone(), args[2].clone(), bytes)?
         };
-        // A reviewed SQL package that reads its own catalog describes its target, so its
-        // mapping contract is checked before each batch.
-        if profile.is_none()
-            && docs
-                .sql_plan()?
-                .is_some_and(|plan| plan.catalog_columns.is_some())
-        {
-            kyubi_sink_process::package::enable_describe(&mut m)?;
-        }
-        // Every output on this runner writes from its signed contract's lines.
-        kyubi_sink_process::package::enable_mapped(&mut m)?;
-        // Every output on this runner shows what it would send ("Will send") from its
-        // delivering code without sending it: a planned table its rows, a package without a
-        // plan its own body.
-        kyubi_sink_process::package::enable_preview(&mut m)?;
-        // A table read back by its profile's query, or a package without one (it keeps
-        // copies of what it sent).
-        if docs
-            .sql_plan()?
-            .is_none_or(|plan| plan.readings_arrived.is_some())
-        {
-            kyubi_sink_process::package::enable_arrived(&mut m)?;
-        }
-        if context
-            && !m.sink.as_ref().is_some_and(|s| {
-                s.capabilities
-                    .contains(&kyubi_adapter_contract::adapter_sink::Capability::Context)
-            })
-        {
-            kyubi_sink_context::enable(&mut m)?;
-        }
+        declare(profile.is_some(), docs, &mut m, context)?;
         print!(
             "{}",
             toml::to_string(&m).map_err(|_| "Cannot encode manifest")?

@@ -331,12 +331,13 @@ async fn a_folder_archive_describes_as_unchecked_and_a_missing_or_read_only_fold
     // Asked about nothing it maps in a container: only the field outside any container.
     let none = native.describe(Vec::new()).await.unwrap();
     assert_eq!(none, [DescribedField::self_made("pressure")]);
-    let mut readonly = fs::metadata(dir.path()).unwrap().permissions();
+    let writable = fs::metadata(dir.path()).unwrap().permissions();
+    let mut readonly = writable.clone();
     readonly.set_readonly(true);
-    fs::set_permissions(dir.path(), readonly.clone()).unwrap();
-    let said = native.describe(Vec::new()).await.unwrap_err().to_string();
-    readonly.set_readonly(false);
     fs::set_permissions(dir.path(), readonly).unwrap();
+    let said = native.describe(Vec::new()).await.unwrap_err().to_string();
+    // Back to exactly what it was, so the folder can be removed.
+    fs::set_permissions(dir.path(), writable).unwrap();
     assert!(said.contains("read-only"), "{said}");
     let gone = dir.path().join("gone");
     let mut native = Native(Some(archive(&draft(&gone))), Vec::new());

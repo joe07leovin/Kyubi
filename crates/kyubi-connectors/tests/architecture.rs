@@ -2743,7 +2743,6 @@ const COPIED_FILES: [(&str, &str); 4] = [
         "native-http-json/src/main.rs",
         "template-business/src/main.rs",
     ),
-    ("native-influxdb/src/lib.rs", "native-webhook/src/lib.rs"),
 ];
 
 /// No two production files are mostly copies of each other beyond the shrinking list.
