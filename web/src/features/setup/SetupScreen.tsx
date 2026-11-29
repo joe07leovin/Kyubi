@@ -129,11 +129,13 @@ function Steps({ view, typed, onType, reload, actions }: {
       <div className="setup-head">
         <StepList label={t.steps} steps={steps} doneWord={t.done} tick={t.tick} />
         <div className="acts">
-          <button className="btn-2 site-ask-toggle" type="button" aria-expanded={showAsk} onClick={() => { setShowAsk(!showAsk); }}>{t.siteAsk.title}</button>
+          {/* Describing the plant is a way to start: it fills every step, so it is offered on the
+              first step only; later steps show what it filled ("from Ask") for review. */}
+          {current === 'name' ? <button className="btn-2 site-ask-toggle" type="button" aria-expanded={showAsk} onClick={() => { setShowAsk(!showAsk); }}>{t.siteAsk.title}</button> : null}
           {actions}
         </div>
       </div>
-      <div className="site-setup-body">{showAsk && <SiteSetupAsk view={view} reload={reload} onNameFilled={() => { onType(null); }} />}
+      <div className="site-setup-body">{showAsk && current === 'name' && <SiteSetupAsk view={view} reload={reload} onNameFilled={() => { onType(null); }} />}
       {review.problem && <p role="alert">{review.problem}</p>}
       <StepPage key={current} title={t.step[current]} headingText={heading} shown={current === 'sign'}>
         {body}
