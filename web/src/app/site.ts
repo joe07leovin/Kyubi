@@ -6,7 +6,7 @@ import { usePoll, useEngine, type Pages } from './engine';
 const nodeStates: Record<SourceState, NodeState> = { up: 'ok', stale: 'warning', retrying: 'stopped', stopped: 'stopped', unknown: 'not_set_up' };
 export const sourceNodeState = (state: SourceState): NodeState => nodeStates[state];
 /** An output's node state, from the one state model (app/liveState.ts). */
-const nodeOf = { flowing: 'ok', stale: 'warning', down: 'stopped', held: 'warning', unknown: 'not_set_up', off: 'testing' } as const satisfies Record<LiveState, NodeState>;
+const nodeOf = { flowing: 'ok', stale: 'warning', down: 'stopped', held: 'held', unknown: 'not_set_up', off: 'testing' } as const satisfies Record<LiveState, NodeState>;
 export function outputNodeState(output: DestinationView, now: number, staleAfter: number): NodeState {
   return nodeOf[outputLive(output, now, staleAfter)];
 }
@@ -22,7 +22,7 @@ export function siteName(view: SourcesView): string { return view.overview.site?
  */
 export interface NexoLink { readonly id: string; readonly name: string; readonly state: NodeState; readonly outputs: readonly DestinationView[] }
 type FlowNodeOf = import('../components/FlowMap').FlowNode;
-const linkOf = (state: NodeState): FlowLink['state'] => state === 'stopped' ? 'broken' : state === 'testing' ? 'testing' : state === 'warning' ? 'late' : 'ok';
+const linkOf = (state: NodeState): FlowLink['state'] => state === 'stopped' ? 'broken' : state === 'testing' ? 'testing' : state === 'warning' || state === 'held' ? 'late' : 'ok';
 /** Where a Nexo is set up: Settings, until a screen of its own exists. */
 export const NEXO_SETUP_HREF = '#/settings';
 /**
@@ -33,7 +33,7 @@ export const NEXO_SETUP_HREF = '#/settings';
  */
 function sitesFlow(view: SourcesView, outputs: readonly FlowNodeOf[], nexo: NexoLink | null, now: number, staleAfter: number): { columns: readonly FlowColumn[]; links: readonly FlowLink[] } {
   const o = view.overview;
-  const site = { id: `site:${o.site?.id ?? o.collector}`, name: siteName(view), subtitle: o.site?.purpose ?? en.r2.siteSetup, state: view.sources.some((source) => source.state !== 'up') || outputs.some((output) => output.state === 'stopped' || output.state === 'warning') ? 'warning' : 'ok' } satisfies FlowNodeOf;
+  const site = { id: `site:${o.site?.id ?? o.collector}`, name: siteName(view), subtitle: o.site?.purpose ?? en.r2.siteSetup, state: view.sources.some((source) => source.state !== 'up') || outputs.some((output) => output.state === 'stopped' || output.state === 'warning' || output.state === 'held') ? 'warning' : 'ok' } satisfies FlowNodeOf;
   const box = { id: `edge:${o.collector}`, name: o.collector, subtitle: en.r2.edge, state: 'ok' } satisfies FlowNodeOf;
   const enterprise = (nexo?.outputs ?? []).map((output) => ({ id: `nexo-output:${output.id}`, name: output.id, subtitle: en.r2.outputSubtitle(output.profile.protocol, output.profile.address ?? en.r2.addressMissing), state: outputNodeState(output, now, staleAfter), warning: output.cause }) satisfies FlowNodeOf);
   const centre = nexo === null
@@ -68,7 +68,7 @@ export function siteFlow(view: SourcesView, variant: 'sources' | 'sites', now: n
   ] } satisfies import('../components/FlowMap').FlowNode;
   return { columns: [{ id: 'sources', title: en.r2.sources, nodes: inputs }, { id: 'edge', title: en.r2.edge, nodes: [edge] }, { id: 'outputs', title: en.r2.outputs, nodes: outputs }], links: [
     ...inputs.map((source) => ({ id: source.id, from: source.id, to: edge.id, state: source.state === 'stopped' ? 'broken' : source.state === 'warning' ? 'late' : 'ok' } satisfies FlowLink)),
-    ...outputs.map((output) => ({ id: output.id, from: edge.id, to: output.id, state: output.state === 'stopped' ? 'broken' : output.state === 'testing' ? 'testing' : 'ok' } satisfies FlowLink)),
+    ...outputs.map((output) => ({ id: output.id, from: edge.id, to: output.id, state: output.state === 'stopped' ? 'broken' : output.state === 'testing' ? 'testing' : output.state === 'held' ? 'late' : 'ok' } satisfies FlowLink)),
   ] };
 }
 

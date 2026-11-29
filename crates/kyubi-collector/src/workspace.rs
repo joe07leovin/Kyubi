@@ -688,8 +688,15 @@ pub fn admit_packages(
         use kyubi_adapter_contract::adapter::PackageRepository as _;
         let policy = crate::settings::effective(config)?;
         let state = crate::state::dir(config);
-        active
-            .installed
+        // Reading and the outputs this change touches; an unchanged output that cannot start
+        // is held by its host and never refuses this change.
+        let current = load(config).ok();
+        let checked = crate::output_checks::admitted(
+            &active.installed,
+            current.as_ref().map(|c| &c.installed),
+            None,
+        );
+        checked
             .validate_readiness(policy.runtime.handover_timeout_ms)
             .map_err(anyhow::Error::msg)?;
         let repository =
@@ -698,12 +705,12 @@ pub fn admit_packages(
         let packages = repository.installed().map_err(anyhow::Error::msg)?;
         policy
             .fault_controls
-            .validate_sources(&active.installed)
+            .validate_sources(&checked)
             .map_err(anyhow::Error::msg)?;
-        kyubi_integration::sources::validate(&active.installed, &packages, policy.admission)
+        kyubi_integration::sources::validate(&checked, &packages, policy.admission)
             .map_err(anyhow::Error::msg)?;
         let catalog = collection.package_catalog(policy.admission.max_capacity)?;
-        for source in &active.installed.connections {
+        for source in &checked.connections {
             let package = packages
                 .iter()
                 .find(|package| {
@@ -719,7 +726,7 @@ pub fn admit_packages(
         // launches does not execute them or imply successful runtime activation.
         kyubi_config::installed_sources::resolve_all(
             &state,
-            &active.installed,
+            &checked,
             policy.packages,
             policy.packages.executable_bytes,
         )

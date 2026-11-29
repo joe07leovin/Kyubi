@@ -66,15 +66,19 @@ fn review(
     String,
 )> {
     let (candidate, text) = read(config, file)?;
-    review_candidate(config, candidate, text, credentials)
+    review_candidate(config, candidate, text, credentials, None)
 }
 
-/// Review a candidate already in hand: the same checks as `connections review`.
+/// Review a candidate already in hand: the same checks as `connections review`. Reading and
+/// the outputs the candidate adds or changes are checked as a whole, and `also` (the
+/// connection a person tests); an unchanged output that cannot start is held by its host and
+/// never refuses the candidate. The launches are those of the checked connections.
 pub fn review_candidate(
     config: &Path,
     candidate: SourceCandidate,
     text: String,
     credentials: &dyn kyubi_credentials::CredentialProvider,
+    also: Option<&str>,
 ) -> Result<(
     kyubi_integration::sources::Review,
     Vec<kyubi_config::installed_sources::Launch>,
@@ -91,16 +95,29 @@ pub fn review_candidate(
         config,
         &kyubi_collector::state::store(config),
     )?;
-    let review =
-        kyubi_integration::sources::review(&candidate, &text, &head, &packages, policy.admission)
-            .map_err(anyhow::Error::msg)?;
-    review
-        .desired
-        .validate_readiness(policy.runtime.handover_timeout_ms)
+    let current = kyubi_collector::workspace::load(config).ok();
+    let checked = |desired: &kyubi_adapter_contract::installed_sources::InstalledSources| {
+        kyubi_collector::output_checks::admitted(
+            desired,
+            current.as_ref().map(|c| &c.installed),
+            also,
+        )
+    };
+    let review = kyubi_integration::sources::review(
+        &candidate,
+        &text,
+        &head,
+        &packages,
+        policy.admission,
+        &checked,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let part = checked(&review.desired);
+    part.validate_readiness(policy.runtime.handover_timeout_ms)
         .map_err(anyhow::Error::msg)?;
     let launches = kyubi_config::installed_sources::resolve_all(
         &kyubi_collector::state::dir(config),
-        &review.desired,
+        &part,
         policy.packages,
         policy.packages.executable_bytes,
     )
@@ -364,7 +381,7 @@ pub fn apply_candidate(
         kyubi_collector::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
     }
     let (approved, launches, text) =
-        review_candidate(config, candidate.clone(), text, credentials)?;
+        review_candidate(config, candidate.clone(), text, credentials, None)?;
     if let Some(confirm) = confirm {
         ensure!(
             &approved.digest == confirm,
@@ -388,7 +405,7 @@ pub fn apply_candidate(
             build,
         ))?;
     let (final_review, _, final_text) =
-        review_candidate(config, candidate, text.clone(), credentials)?;
+        review_candidate(config, candidate, text.clone(), credentials, None)?;
     ensure!(
         final_review.digest == approved.digest && final_text == text,
         "Candidate, package or runtime changed during testing; review again"

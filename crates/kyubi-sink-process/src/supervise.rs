@@ -146,20 +146,32 @@ impl Supervisor {
             held = false;
             self.starts = self.starts.saturating_add(1);
             let starting = start.clone();
-            let started = tokio::task::spawn_blocking(move || starting())
-                .await
-                .unwrap_or_else(|e| match e.try_into_panic() {
+            let check = tokio::task::spawn_blocking(move || starting());
+            // A stop during a slow check (a credential store that does not answer) is not
+            // waited on: the check's result, when it comes, is dropped and never started.
+            let started = tokio::select! {
+                biased;
+                () = shutdown() => return Some(Self::stopped_held(finished)),
+                started = check => started.unwrap_or_else(|e| match e.try_into_panic() {
                     Ok(payload) => Err(Error::Detail(panicked(&*payload))),
                     Err(e) => Err(Error::Detail(e.to_string())),
-                });
+                }),
+            };
             let cause = match started {
-                Err(Error::Held(cause)) => {
-                    let cause = bounded(cause, self.host.kept_output_bytes.get());
+                Err(Error::NotHere(why)) => {
+                    // Said once, and this host does not deliver to it: nothing is in flight.
+                    eprintln!("{}: not delivered here: {why}", self.destination);
+                    return Some(Self::stopped_held(finished));
+                }
+                Err(Error::Held(why)) => {
+                    let cause = bounded(why.reason, self.host.kept_output_bytes.get());
                     let next_check = Duration::from_millis(self.host.wait_max_ms.get());
                     if self.last_cause.as_deref() != Some(cause.as_str()) {
                         eprintln!(
-                            "{}: held, not started: {cause}; checking again every {next_check:?}",
-                            self.destination
+                            "{}: held, not started: {cause} ({}); checking again every \
+                             {next_check:?}",
+                            self.destination,
+                            bounded(why.details, self.host.kept_output_bytes.get())
                         );
                     }
                     self.show(DestinationState::Held {
@@ -170,14 +182,7 @@ impl Supervisor {
                     held = true;
                     tokio::select! {
                         // Nothing of a held output is in flight: it stops cleanly.
-                        () = shutdown() => return Some(Finished {
-                            clean: true,
-                            ..finished.unwrap_or(Finished {
-                                position: None,
-                                head: None,
-                                clean: true,
-                            })
-                        }),
+                        () = shutdown() => return Some(Self::stopped_held(finished)),
                         () = crate::wait(tokio::time::sleep(next_check)) => {}
                     }
                     continue;
@@ -236,6 +241,15 @@ impl Supervisor {
                 () = crate::wait(tokio::time::sleep(next_try)) => {}
             }
         }
+    }
+    /// Asked to stop while nothing is in flight (held, or checking): the last run's finish
+    /// stands, an unclean one included; with no run yet, it stopped cleanly.
+    fn stopped_held(finished: Option<Finished>) -> Finished {
+        finished.unwrap_or(Finished {
+            position: None,
+            head: None,
+            clean: true,
+        })
     }
     fn backoff(&self) -> Backoff {
         Backoff::new(
@@ -314,7 +328,10 @@ mod tests {
             if std::thread::current().id() == worker {
                 seen_worker.store(true, Ordering::SeqCst);
             }
-            Err(Error::Held("credential unavailable".into()))
+            Err(Error::Held(crate::Held::new(
+                "credential unavailable",
+                "credential reference held: credential unavailable",
+            )))
         };
         let seen = Arc::new(Seen::default());
         let mut supervisor =
@@ -359,5 +376,143 @@ mod tests {
             }),
             "a held output stops cleanly"
         );
+    }
+
+    fn stop_signal() -> (
+        tokio::sync::watch::Sender<bool>,
+        impl Fn() -> BoxFuture<'static, ()>,
+    ) {
+        let (stop, stopped) = tokio::sync::watch::channel(false);
+        (stop, move || -> BoxFuture<'static, ()> {
+            let mut stopped = stopped.clone();
+            Box::pin(async move {
+                let _ = stopped.wait_for(|stop| *stop).await;
+            })
+        })
+    }
+
+    /// A stop while a check hangs (a credential store that does not answer) is not waited
+    /// on: the supervisor returns at once, the check's late result is dropped and nothing
+    /// starts or is shown after it; the runtime then closes within its bound, not when the
+    /// check ends.
+    #[test]
+    fn a_stop_during_a_slow_check_returns_at_once_and_starts_nothing() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let host = kyubi_config::installed_sinks::destination_host(None, "slow").unwrap();
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        // Opens the gate however the test ends, so a failing test never hangs its runtime.
+        struct Release(std::sync::mpsc::Sender<()>);
+        impl Drop for Release {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+            }
+        }
+        let release = Release(release);
+        let gate = Mutex::new(gate);
+        let entered = Arc::new(AtomicBool::new(false));
+        let returned = Arc::new(AtomicBool::new(false));
+        let (inside, done) = (entered.clone(), returned.clone());
+        let start = move || -> Result<ProcessSink, Error> {
+            inside.store(true, Ordering::SeqCst);
+            let _ = gate.lock().unwrap().recv();
+            done.store(true, Ordering::SeqCst);
+            Err(Error::Held(crate::Held::new("late", "late")))
+        };
+        let seen = Arc::new(Seen::default());
+        let mut supervisor =
+            Supervisor::new("slow".into(), kyubi_core::testing::sample_log(), host)
+                .observed(seen.clone());
+        let (stop, shutdown) = stop_signal();
+        let finished = runtime.block_on(async {
+            let mut log =
+                kyubi_core::testing::InMemoryLogStore::new(kyubi_core::testing::sample_log());
+            let watch = async {
+                while !entered.load(Ordering::SeqCst) {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+                stop.send(true).unwrap();
+            };
+            tokio::time::timeout(Duration::from_secs(30), async {
+                tokio::join!(supervisor.run(start, &mut log, shutdown), watch).0
+            })
+            .await
+            .expect("a stop during a slow check is not waited on")
+        });
+        assert!(
+            !returned.load(Ordering::SeqCst),
+            "the supervisor waited for the check"
+        );
+        assert_eq!(
+            finished,
+            Some(Finished {
+                position: None,
+                head: None,
+                clean: true,
+            })
+        );
+        let bound = Duration::from_millis(host_bound());
+        let closing = std::time::Instant::now();
+        runtime.shutdown_timeout(bound);
+        assert!(
+            closing.elapsed() < bound + Duration::from_secs(5),
+            "closing waited for the hanging check"
+        );
+        drop(release);
+        assert!(
+            seen.0.lock().unwrap().is_empty(),
+            "a check that ends after the stop shows and starts nothing"
+        );
+    }
+    /// A short bound for closing the runtime in the test above.
+    fn host_bound() -> u64 {
+        kyubi_config::installed_sinks::destination_host(None, "slow")
+            .unwrap()
+            .wait_initial_ms
+            .get()
+    }
+
+    /// An output that is not this host's (a rules log's output whose package declares no
+    /// rules capability) leaves it with the reason, once: no further checks, no held state.
+    #[tokio::test]
+    async fn an_output_that_is_not_this_hosts_leaves_once() {
+        let mut host = kyubi_config::installed_sinks::destination_host(None, "other").unwrap();
+        host.wait_max_ms = 1.try_into().unwrap();
+        let checks = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counted = checks.clone();
+        let start = move || -> Result<ProcessSink, Error> {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Err(Error::NotHere("declares no rules capability".into()))
+        };
+        let seen = Arc::new(Seen::default());
+        let mut supervisor =
+            Supervisor::new("other".into(), kyubi_core::testing::sample_log(), host)
+                .observed(seen.clone());
+        let (_stop, shutdown) = stop_signal();
+        let mut log = kyubi_core::testing::InMemoryLogStore::new(kyubi_core::testing::sample_log());
+        let finished = tokio::time::timeout(
+            Duration::from_secs(30),
+            supervisor.run(start, &mut log, shutdown),
+        )
+        .await
+        .expect("an output that is not this host's is not held forever");
+        assert_eq!(checks.load(Ordering::SeqCst), 1);
+        assert!(seen.0.lock().unwrap().is_empty());
+        assert!(finished.is_some_and(|f| f.clean));
+    }
+
+    /// Stopped while held or checking, an earlier unclean finish stands.
+    #[test]
+    fn a_stop_while_held_keeps_an_earlier_unclean_finish() {
+        let unclean = Finished {
+            position: SeqId::new(3).ok(),
+            head: SeqId::new(5).ok(),
+            clean: false,
+        };
+        assert_eq!(Supervisor::stopped_held(Some(unclean)), unclean);
+        assert!(Supervisor::stopped_held(None).clean);
     }
 }

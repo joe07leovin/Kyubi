@@ -156,7 +156,7 @@ impl Ports {
             .map_err(|_| api::Error::Unavailable)
             .map(|runtime| {
                 runtime.block_on(async {
-                    let launch = self.output_launch(output, credentials.as_ref()).await?;
+                    let launch = self.output_launch(output)?;
                     kyubi_collector::run_kokonoe::arrived(
                         &self.config,
                         launch,
@@ -217,26 +217,32 @@ impl Ports {
         let (library, settings) =
             kyubi_collector::output_contracts::library().map_err(|_| api::Error::Unavailable)?;
         let folder = kyubi_collector::output_contracts::folder(&self.config);
-        let base = kyubi_collector::output_contracts::signed(
+        let signed = kyubi_collector::output_contracts::signed(
             folder.parent().unwrap_or(&folder),
             output,
             &settings,
         )
-        .map_err(|_| api::Error::Unavailable)?
-        .or_else(|| shown.contract.clone())
-        .ok_or(api::Error::NotFound)?;
+        .map_err(|_| api::Error::Unavailable)?;
+        let is_signed = signed.is_some();
+        let base = signed
+            .or_else(|| shown.contract.clone())
+            .ok_or(api::Error::NotFound)?;
         // Only the exact edge-schema version it was signed on: a contract on another version
-        // shows what to do (re-sign) instead of a preview on a version it was not signed on.
-        let schema = match kyubi_collector::output_contracts::current_schema(&library, &base.base) {
+        // shows what to do (sign it again) instead of a preview on a version it was not
+        // signed on.
+        let schema = match kyubi_collector::output_contracts::current_schema(
+            &library, &base.base, output, is_signed,
+        ) {
             Ok(schema) => schema,
             Err(why) => {
+                tracing::info!("Will send at {output}: {}", why.details());
                 return Ok(api::OutputPreviewView {
                     output: output.to_owned(),
                     fit: kyubi_output_mapping::fit_view(&shown.fit),
                     items: Vec::new(),
                     more: 0,
                     at_ms: None,
-                    unavailable: Some(format!("{why:#}")),
+                    unavailable: Some(why.to_string()),
                 });
             }
         };
@@ -270,7 +276,7 @@ impl Ports {
             .map_err(|_| api::Error::Unavailable)
             .map(|runtime| {
                 runtime.block_on(async {
-                    let launch = self.output_launch(output, credentials.as_ref()).await?;
+                    let launch = self.output_launch(output)?;
                     kyubi_collector::run_kokonoe::preview(
                         &self.config,
                         launch,
@@ -321,23 +327,11 @@ impl Ports {
         })
     }
 
-    /// The running launch of one configured output, as its host would start it.
-    async fn output_launch(
-        &self,
-        output: &str,
-        credentials: &dyn kyubi_credentials::CredentialProvider,
-    ) -> anyhow::Result<kyubi_config::installed_sources::Launch> {
-        let candidate = kyubi_base::connections::exported(&self.config)?;
-        let text = toml::to_string_pretty(&candidate)?;
-        let (_, launches, _) =
-            kyubi_base::connections::review_candidate(&self.config, candidate, text, credentials)?;
-        launches
-            .into_iter()
-            .find(|l| {
-                l.connection.id == output
-                    && l.connection.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink
-            })
-            .ok_or_else(|| anyhow::anyhow!("no output named {output} is configured here"))
+    /// The running launch of one configured output, checked alone as its host checks it
+    /// (its credentials are checked when its package opens): another output that cannot
+    /// start never stops this one's view.
+    fn output_launch(&self, output: &str) -> anyhow::Result<kyubi_config::installed_sources::Launch> {
+        kyubi_collector::output_checks::launch(&self.config, output)
     }
 
     /// Every output's contract as the screens show it: its map, its lines, the fit now, the
@@ -371,12 +365,19 @@ impl Ports {
             .map_err(|_| api::Error::Unavailable)?;
             // The exact edge-schema version the contract was signed on; a contract on another
             // version says to re-sign, and gets no proposal on a version it was not signed on.
-            let exact = signed
-                .as_ref()
-                .or(f.contract.as_ref())
-                .map(|c| kyubi_collector::output_contracts::current_schema(&library, &c.base));
+            let exact = signed.as_ref().or(f.contract.as_ref()).map(|c| {
+                kyubi_collector::output_contracts::current_schema(
+                    &library,
+                    &c.base,
+                    &f.output,
+                    signed.is_some(),
+                )
+            });
             let resign = match &exact {
-                Some(Err(why)) => Some(format!("{why:#}")),
+                Some(Err(why)) => {
+                    tracing::info!("contract of {}: {}", f.output, why.details());
+                    Some(why.to_string())
+                }
                 _ => None,
             };
             let schema = exact.and_then(Result::ok);
@@ -463,11 +464,12 @@ impl Ports {
         .ok_or(api::Error::NotFound)?;
         // A line edit or a proposal on a contract signed on another edge-schema version is
         // refused: it is re-signed first (its view says so).
-        let schema = kyubi_collector::output_contracts::current_schema(&library, &current.base)
-            .map_err(|e| {
-                tracing::info!("contract change for {output} refused: {e:#}");
-                api::Error::Conflict
-            })?;
+        let schema =
+            kyubi_collector::output_contracts::current_schema(&library, &current.base, output, true)
+                .map_err(|e| {
+                    tracing::info!("contract change for {output} refused: {}", e.details());
+                    api::Error::Conflict
+                })?;
         let schema = &schema;
         let (_, draft) = self.setup_draft()?;
         let taken = shared_names(&draft, output, &[], &folder, &settings)

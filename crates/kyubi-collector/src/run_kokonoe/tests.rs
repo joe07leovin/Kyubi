@@ -645,12 +645,11 @@ async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
     std::fs::create_dir_all(&contracts).unwrap();
     let (library, _) = crate::output_contracts::library().unwrap();
     let schema = library.get("sql-context").unwrap();
-    let current = schema.cite();
     // A version of the edge schema this version of Kyubi does not have.
     let unknown_version = format!("sql-context@{}", schema.version + 1);
     for (output, base) in [
         ("unknown-base", "nosuch@1".to_owned()),
-        ("other-version", unknown_version.clone()),
+        ("other-version", unknown_version),
     ] {
         std::fs::write(
             contracts.join(format!("{output}.json")),
@@ -744,15 +743,14 @@ async fn an_output_that_cannot_be_prepared_is_held_and_the_others_deliver() {
         },
     )
     .await;
-    let unknown = held("unknown-base").unwrap();
-    assert!(
-        unknown.contains("signed on nosuch@1") && unknown.contains("re-sign"),
-        "{unknown}"
+    // In plain words, with the output's name; the versions stay in the program's log.
+    assert_eq!(
+        held("unknown-base").unwrap(),
+        "unknown-base was signed on a form this version of Kyubi does not have: sign it again"
     );
-    let other = held("other-version").unwrap();
-    assert!(
-        other.contains(&format!("signed on {unknown_version}")) && other.contains(&current),
-        "{other}"
+    assert_eq!(
+        held("other-version").unwrap(),
+        "other-version was signed on a newer form: sign it again"
     );
     let no_token_reason = format!(
         "credential reference {TOKEN}: credential unavailable; check the declared reference"
@@ -871,27 +869,24 @@ fn a_rules_log_holds_an_output_whose_package_does_not_resolve() {
     .unwrap();
     let (prepared, held) = pinned.assemble(None, None).unwrap();
     assert!(prepared.sinks.is_empty());
-    assert_eq!(
-        held,
-        [(
-            "missing".to_owned(),
-            "Pinned adapter package is unavailable".to_owned()
-        )]
-    );
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].0, "missing");
+    assert_eq!(held[0].1.reason, "Pinned adapter package is unavailable");
     let prepared = pinned.holding(prepared, held).unwrap();
     assert_eq!(prepared.sinks.len(), 1, "held, not dropped");
-    // Installed now, but without the rules capability: still not the rules log's, and why.
+    // Installed now, but without the rules capability: not the rules log's. It leaves the
+    // rules host with why, and is not held forever.
     let mut pinned = pinned;
     pinned.destinations[0].version = installed.version.clone();
     pinned.channels.installed.connections[0].version = installed.version;
-    let Err(kyubi_sink_process::Error::Held(why)) = pinned.ready("missing", &prepared.shared, None)
+    let Err(kyubi_sink_process::Error::NotHere(why)) =
+        pinned.ready("missing", &prepared.shared, None)
     else {
-        panic!("an output without the rules capability is not the rules log's");
+        panic!("an output without the rules capability leaves the rules host");
     };
     assert_eq!(
         why,
-        "output missing: its package declares no rules capability, so the rules log does not \
-         deliver to it"
+        "missing does not take rule results, so the rules log does not deliver to it"
     );
 }
 
@@ -951,7 +946,14 @@ fn site_settings_that_do_not_read_hold_only_the_outputs_they_concern() {
     assert_eq!(prepared.sinks.len(), workers);
     assert_eq!(held.len(), 1);
     assert_eq!(held[0].0, format!("output-{workers}"));
-    assert!(held[0].1.contains("max_source_workers"), "{}", held[0].1);
+    // In plain words on the screens; the settings name only in the program's log.
+    assert!(
+        !held[0].1.reason.contains("max_source_workers")
+            && held[0].1.reason.contains("restart Kyubi"),
+        "{:?}",
+        held[0].1
+    );
+    assert!(held[0].1.details.contains("max_source_workers"));
 
     let first = vec![connections[0].clone()];
     // A site file that does not parse: the output is held, the host keeps the shipped budget.
@@ -960,24 +962,113 @@ fn site_settings_that_do_not_read_hold_only_the_outputs_they_concern() {
         "start = [not toml",
     )
     .unwrap();
-    let (prepared, held) = pinned(&first).assemble(None, None).unwrap();
+    let held_pinned = pinned(&first);
+    let (prepared, held) = held_pinned.assemble(None, None).unwrap();
     assert!(prepared.sinks.is_empty());
     assert!(
         held[0]
             .1
+            .reason
             .starts_with("destination-host settings are invalid"),
-        "{}",
+        "{:?}",
         held[0].1
     );
     let shipped = kyubi_config::installed_sinks::destination_host(None, "")
         .unwrap()
         .delivery_memory_bytes;
     assert_eq!(prepared.shared.memory.bytes(), shipped.get());
+    // The site's file fixed while the output is held: it recovers on the site's settings.
+    std::fs::write(
+        delivery.join(kyubi_config::installed_sinks::DESTINATION_HOST_FILE),
+        kyubi_config::installed_sinks::DESTINATION_HOST
+            .replace("wait_max_ms = 60000", "wait_max_ms = 1234"),
+    )
+    .unwrap();
+    let recovered = held_pinned
+        .ready(&held[0].0, &prepared.shared, None)
+        .expect("the site's file reads now");
+    assert_eq!(recovered.host_policy().wait_max_ms.get(), 1234);
+    drop(recovered);
     std::fs::remove_file(delivery.join(kyubi_config::installed_sinks::DESTINATION_HOST_FILE))
         .unwrap();
     // An output schemas file that does not read: the outputs are held, nothing stops.
     std::fs::write(crate::output_schemas::file(&path), "[limits\n").unwrap();
     let (prepared, held) = pinned(&first).assemble(None, None).unwrap();
     assert!(prepared.sinks.is_empty());
-    assert!(held[0].1.starts_with("output schemas:"), "{}", held[0].1);
+    assert!(
+        held[0].1.reason.starts_with("output schemas:"),
+        "{:?}",
+        held[0].1
+    );
+}
+
+/// An output with the name of a source is held with why; an output repeating an earlier
+/// output's name is held; the first keeps its name and starts (each checked alone).
+#[test]
+fn an_output_named_like_another_connection_is_held_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let path = root.join("channels.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "[edge]\nid='named-held'\nstate_dir={:?}\n",
+            root.join("state")
+        ),
+    )
+    .unwrap();
+    let installed = install(root, "1.0.0");
+    let first = InstalledConnection {
+        id: "lake".into(),
+        ..installed.clone()
+    };
+    let again = first.clone();
+    let source = InstalledConnection {
+        id: "plc".into(),
+        resource: kyubi_adapter_contract::adapter::ResourceKind::Signals,
+        ..installed.clone()
+    };
+    let named_like_source = InstalledConnection {
+        id: "plc".into(),
+        ..installed
+    };
+    let mut channels = Channels::load(&path).unwrap();
+    let outputs = vec![first, again, named_like_source];
+    channels.installed = InstalledSources {
+        connections: [vec![source], outputs.clone()].concat(),
+        runtimes: vec![fixture_runtime()],
+        submitted: String::new(),
+    };
+    let (prepared, held) = Pinned::capture(
+        &outputs,
+        &channels,
+        &[],
+        &sample_log().edge,
+        &path,
+        &owners(),
+    )
+    .unwrap()
+    .with_positions(root.join("delivery"))
+    .with_credentials(Arc::new(Stored::default()))
+    .unwrap()
+    .assemble(None, None)
+    .unwrap();
+    assert_eq!(prepared.sinks.len(), 1, "the first lake starts");
+    let reasons: Vec<_> = held
+        .iter()
+        .map(|(id, why)| (id.as_str(), why.reason.as_str()))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            (
+                "lake",
+                "lake has the same name as another connection: rename one of them"
+            ),
+            (
+                "plc",
+                "plc has the same name as another connection: rename one of them"
+            ),
+        ]
+    );
 }

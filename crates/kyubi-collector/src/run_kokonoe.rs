@@ -210,31 +210,39 @@ impl Pinned {
         shared: &Shared,
         face: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
     ) -> Result<kyubi_sink_process::ProcessSink, kyubi_sink_process::Error> {
-        let held = |e: anyhow::Error| kyubi_sink_process::Error::Held(format!("{e:#}"));
+        use kyubi_sink_process::Error;
         let one = self
             .clone()
             .only(std::collections::BTreeSet::from([id.to_owned()]));
-        let (prepared, failed) = one.assemble(Some(shared), face).map_err(held)?;
+        let (prepared, failed) = one
+            .assemble(Some(shared), face)
+            .map_err(|e| Error::Held(held(id, &e)))?;
         if let Some((_, why)) = failed.into_iter().next() {
-            return Err(kyubi_sink_process::Error::Held(why));
+            return Err(Error::Held(why));
         }
         let destination = prepared.sinks.into_iter().next().ok_or_else(|| {
-            kyubi_sink_process::Error::Held(if self.rules_only {
-                format!(
-                    "output {id}: its package declares no rules capability, so the rules log \
-                     does not deliver to it"
-                )
+            if self.rules_only {
+                // Resolved without the rules capability: not the rules log's, and never will
+                // be on this revision. It leaves the rules host, said once.
+                Error::NotHere(not_the_rules_logs(id))
             } else {
-                format!("output {id} is not among this revision's outputs")
-            })
+                Error::NotHere(format!("{id} is not among this revision's outputs"))
+            }
         })?;
         (destination.start)().map_err(|e| match e {
-            kyubi_sink_process::Error::Held(why) => kyubi_sink_process::Error::Held(why),
-            other => kyubi_sink_process::Error::Held(format!("output {id}: {other}")),
+            Error::Held(why) => Error::Held(why),
+            other => Error::Held(kyubi_sink_process::Held::new(
+                other.to_string(),
+                format!("output {id}: {other}"),
+            )),
         })
     }
     /// Held outputs become destinations whose every start prepares them again.
-    fn holding(&self, mut prepared: Prepared, held: Vec<(String, String)>) -> Result<Prepared> {
+    fn holding(
+        &self,
+        mut prepared: Prepared,
+        held: Vec<(String, kyubi_sink_process::Held)>,
+    ) -> Result<Prepared> {
         let shared = prepared.shared.clone();
         for (id, _why) in held {
             // The supervisor reports it held, with its own check's reason, on its first check.
@@ -273,7 +281,7 @@ impl Pinned {
         &self,
         shared: Option<&Shared>,
         face: Option<Arc<dyn kyubi_adapter_contract::operations::PublishObserver>>,
-    ) -> Result<(Prepared, Vec<(String, String)>)> {
+    ) -> Result<(Prepared, Vec<(String, kyubi_sink_process::Held)>)> {
         let root = self
             .positions
             .clone()
@@ -284,45 +292,49 @@ impl Pinned {
             .as_deref()
             .context("Credential resolver was not injected")?;
         let settings = crate::settings::effective(&self.path)?;
-        let mut installed = self.channels.installed.clone();
-        installed.connections = self
-            .destinations
-            .iter()
-            .filter(|d| {
-                self.only
-                    .as_ref()
-                    .is_none_or(|ids| ids.contains(d.id.as_str()))
-            })
-            .cloned()
-            .collect();
-        let mut failed: Vec<(String, String)> = vec![];
-        // One package that does not resolve holds only its own output.
+        let mut failed: Vec<(String, kyubi_sink_process::Held)> = vec![];
+        // Each output checked alone, with every check reading gets as a whole (its name, its
+        // admission, runtime, package, credentials and declaration): one that fails holds
+        // only itself.
         let mut launches = vec![];
-        for connection in &installed.connections {
-            let mut one = installed.clone();
-            one.connections = vec![connection.clone()];
-            one.runtimes
-                .retain(|runtime| connection.runtime.as_ref() == Some(&runtime.id));
-            match kyubi_config::installed_sources::resolve_all(
+        for (n, connection) in self.destinations.iter().enumerate() {
+            if self
+                .only
+                .as_ref()
+                .is_some_and(|ids| !ids.contains(connection.id.as_str()))
+            {
+                continue;
+            }
+            let repeated = self.destinations[..n].iter().any(|d| d.id == connection.id);
+            match crate::output_checks::output(
                 &crate::state::dir(&self.path),
-                &one,
-                settings.packages,
-                settings.packages.executable_bytes,
+                &self.channels.installed,
+                connection,
+                repeated,
+                &settings,
             ) {
-                Ok(found) => launches.extend(found),
+                Ok(found) => launches.push(found),
                 Err(why) => failed.push((connection.id.clone(), why)),
             }
         }
         let launches: Vec<_> = if self.rules_only {
             // A rules log takes only outputs whose package declares rules. One whose package
-            // does not resolve may be one: it is held here too, and checks again.
+            // does not resolve may be one: it is held here too, and checks again. One that
+            // resolves without it is not the rules log's, and says so.
             launches
                 .into_iter()
                 .filter(|launch| {
-                    launch.package.manifest.sink.as_ref().is_some_and(|sink| {
+                    let rules = launch.package.manifest.sink.as_ref().is_some_and(|sink| {
                         sink.capabilities
                             .contains(&kyubi_adapter_contract::adapter_sink::Capability::Rules)
-                    })
+                    });
+                    if !rules {
+                        tracing::info!(
+                            output = %launch.connection.id,
+                            "{}", not_the_rules_logs(&launch.connection.id)
+                        );
+                    }
+                    rules
                 })
                 .collect()
         } else {
@@ -334,6 +346,8 @@ impl Pinned {
         let site = set_aside_settings(&root).map_err(unreadable);
         let site_host = site_settings(&root, kyubi_config::installed_sinks::DESTINATION_HOST_FILE)
             .map_err(unreadable);
+        // Checking a held output again: the host's budgets were fixed at start.
+        let rechecking = shared.is_some();
         let shared = match shared {
             Some(shared) => shared.clone(),
             None => {
@@ -380,11 +394,19 @@ impl Pinned {
             if over.contains(id.as_str()) {
                 failed.push((
                     id.clone(),
-                    format!(
-                        "output {id}: {} outputs are installed and the worker budget \
-                         (max_source_workers) takes {}: raise it and restart",
-                        self.destinations.len(),
-                        shared.workers
+                    kyubi_sink_process::Held::new(
+                        format!(
+                            "{id} waits: this box runs {} outputs at most and {} are set up; \
+                             allow more in the settings and restart Kyubi",
+                            shared.workers,
+                            self.destinations.len()
+                        ),
+                        format!(
+                            "output {id}: {} outputs are installed and the worker budget \
+                             (max_source_workers) takes {}",
+                            self.destinations.len(),
+                            shared.workers
+                        ),
                     ),
                 ));
                 continue;
@@ -400,6 +422,19 @@ impl Pinned {
                     let host_policy =
                         kyubi_config::installed_sinks::destination_host(site_host.as_deref(), &id)
                             .context("destination-host settings are invalid")?;
+                    // A site file fixed while the output was held: its waits and limits apply
+                    // now; the one memory budget of the host only after a restart.
+                    if rechecking
+                        && host_policy.delivery_memory_bytes.get() != shared.memory.bytes()
+                    {
+                        tracing::warn!(
+                            output = %id,
+                            "the site's delivery memory budget ({} bytes) takes effect after \
+                             Kyubi restarts; this host keeps {} bytes until then",
+                            host_policy.delivery_memory_bytes,
+                            shared.memory.bytes()
+                        );
+                    }
                     let (host, policy) = host(
                         Writer {
                             edge: &self.edge,
@@ -476,7 +511,10 @@ impl Pinned {
                     hosts.push((id, host));
                     sinks.push(destination);
                 }
-                Err(why) => failed.push((id, format!("{why:#}"))),
+                Err(why) => {
+                    let held = held(&id, &why);
+                    failed.push((id, held));
+                }
             }
         }
         Ok((
@@ -488,6 +526,21 @@ impl Pinned {
             },
             failed,
         ))
+    }
+}
+/// Why the rules log does not deliver to an output, in plain words.
+fn not_the_rules_logs(id: &str) -> String {
+    format!("{id} does not take rule results, so the rules log does not deliver to it")
+}
+/// Why an output is held: the plain reason a known cause gives (a contract signed on another
+/// form), else the cause as it reads; the details keep the output's id for the log.
+fn held(id: &str, why: &anyhow::Error) -> kyubi_sink_process::Held {
+    match why.downcast_ref::<crate::output_contracts::OtherForm>() {
+        Some(other) => kyubi_sink_process::Held::new(
+            other.to_string(),
+            format!("output {id}: mapping contract: {}", other.details()),
+        ),
+        None => kyubi_sink_process::Held::new(format!("{why:#}"), format!("output {id}: {why:#}")),
     }
 }
 fn mapping_rows(

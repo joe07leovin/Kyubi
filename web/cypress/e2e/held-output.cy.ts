@@ -4,7 +4,9 @@ import contract from '../../src/api/contract.json';
 import { en } from '../../src/strings/en';
 import { at, login } from '../support/disposable';
 
-const reason = 'output held-lake: mapping contract: signed on sql-context@3; this version has sql-context@2: re-sign';
+// In plain words, with the output's name: no versions, ids or settings names (those stay in
+// the program's log).
+const reason = 'held-lake was signed on an older form: sign it again';
 const sample = contract.sources.overview.outputs[0];
 const held = { ...sample, id: 'held-lake', state: 'held', cause: reason, at_ms: null, backlog: null };
 
@@ -33,5 +35,14 @@ describe('a held output', () => {
   it('counts as held in the site overview', () => {
     login('/#/site?tab=overview');
     cy.contains(en.site.held(1)).should('exist');
+  });
+
+  it('is held on Home too, with why, never late', () => {
+    login(`/#/?selected=${encodeURIComponent('output:held-lake')}`);
+    cy.get('[data-flow-node="output:held-lake"]').should('have.class', 'node-held')
+      .and('contain.text', en.r2.flowStates.held)
+      .and('contain.text', reason)
+      .and('not.contain.text', en.r2.late);
+    cy.get('[data-flow-node="output:held-lake"]').closest('.flow-map').should('not.contain.text', 'output held-lake');
   });
 });

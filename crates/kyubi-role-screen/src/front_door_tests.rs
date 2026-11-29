@@ -1121,8 +1121,8 @@ fn reviewed_profiles_expose_declared_addresses_and_versions_but_no_settings_or_c
     assert!(overview.capacity_bytes.is_none());
     // A held output (hole 41) reaches the screens as its state and its reason, through the
     // same status snapshot every output's state travels in.
-    let reason = "output source-a: mapping contract: signed on nosuch@1; this version has no \
-                  edge schema nosuch: re-sign";
+    let reason =
+        "source-a was signed on a form this version of Kyubi does not have: sign it again";
     let snapshot = kyubi_adapter_contract::operations::Snapshot {
         storage: None,
         version: 1,

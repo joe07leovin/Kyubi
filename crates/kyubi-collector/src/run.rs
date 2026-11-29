@@ -163,18 +163,10 @@ pub fn prepare_setup(
         .fault_controls
         .validate_sources(&channels.installed)
         .map_err(anyhow::Error::msg)?;
-    // Reading is checked here; every output is prepared by its own host, where one that
-    // cannot start is held alone and never stops reading.
-    let reading = kyubi_adapter_contract::installed_sources::InstalledSources {
-        connections: channels
-            .installed
-            .connections
-            .iter()
-            .filter(|c| c.resource != kyubi_adapter_contract::adapter::ResourceKind::Sink)
-            .cloned()
-            .collect(),
-        ..channels.installed.clone()
-    };
+    // Reading is checked here; every output is checked alone by its own host
+    // (`output_checks::output`: name, admission, runtime, package, credentials, declaration),
+    // where one that cannot start is held alone and never stops reading.
+    let reading = crate::output_checks::reading(&channels.installed);
     let installed = kyubi_config::installed_sources::resolve_all(
         &crate::state::dir(config),
         &reading,
@@ -2202,8 +2194,8 @@ mod held_outputs {
 
     /// A site with one source (an inert installed package; the readings come from the
     /// injected factory, as the program injects its own) and an output whose package is not
-    /// installed.
-    fn site(dir: &Path) -> PathBuf {
+    /// installed, called `output`.
+    fn site(dir: &Path, output: &str) -> PathBuf {
         use kyubi_adapter_contract::adapter::PackageRepository as _;
         use kyubi_adapter_contract::installed_sources::{InstalledConnection, SourcePolicy};
         let config = dir.join("channels.toml");
@@ -2282,7 +2274,7 @@ mod held_outputs {
         // An output whose package is not installed here: it is held, alone.
         let output = InstalledConnection {
             resource: kyubi_adapter_contract::adapter::ResourceKind::Sink,
-            id: "lake".into(),
+            id: output.into(),
             adapter: "not-installed-output".into(),
             version: "1.0.0".into(),
             digest: installed.digest,
@@ -2316,8 +2308,23 @@ mod held_outputs {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn reading_starts_and_goes_on_when_every_output_is_held() {
+        held_while_reading("lake", "Pinned adapter package is unavailable").await;
+    }
+
+    /// The checks reading gets as a whole run for each output alone: an output with the name
+    /// of a source is held with why, and the source reads.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_output_named_like_a_source_is_held_and_the_source_reads() {
+        held_while_reading(
+            "plc",
+            "plc has the same name as another connection: rename one of them",
+        )
+        .await;
+    }
+
+    async fn held_while_reading(output: &str, reason: &str) {
         let dir = tempfile::tempdir().unwrap();
-        let config = site(dir.path());
+        let config = site(dir.path(), output);
         let setup = prepare_setup(
             &config,
             &RunOptions::default(),
@@ -2346,7 +2353,7 @@ mod held_outputs {
             metrics
                 .faces()
                 .into_iter()
-                .find(|(name, sample)| name == "lake" && sample.state == Some("held"))
+                .find(|(name, sample)| name == output && sample.state == Some("held"))
                 .and_then(|(_, sample)| sample.diagnostic)
         };
         let waited = tokio::time::timeout(Duration::from_secs(30), async {
@@ -2356,11 +2363,7 @@ mod held_outputs {
         })
         .await;
         assert!(waited.is_ok(), "{:?}", metrics.faces());
-        assert_eq!(
-            held().unwrap(),
-            "Pinned adapter package is unavailable",
-            "the held output says why"
-        );
+        assert_eq!(held().unwrap(), reason, "the held output says why");
         // Reading goes on while the output is held.
         let seen = yielded.load(Ordering::SeqCst);
         tokio::time::timeout(Duration::from_secs(30), async {

@@ -1567,11 +1567,8 @@ fn a_contract_signed_on_another_edge_schema_version_says_re_sign() {
         &serde_json::to_vec(&contract).unwrap(),
     )
     .unwrap();
-    let resign = format!(
-        "signed on {}; this version has {}: re-sign",
-        contract.base,
-        schema.cite()
-    );
+    // In plain words, with the output's name: no versions, ids or settings names.
+    let resign = "example-db was signed on a newer form: sign it again".to_owned();
     let api::LookReply::OutputContracts(view) = ports
         .look_now(api::LookQuery::OutputContracts {}, budget())
         .unwrap()
