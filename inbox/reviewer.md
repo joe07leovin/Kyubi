@@ -952,3 +952,6 @@ The status byte cap failed the numeric constant guard in the branch change. Remo
 ## START review standalone output map gate d88fa4f7
 ## COMPLETE held after 103-crate check failed in unchanged gateway/broker integration on main
 First failing test and panic sent to reviewer outbox, with the missing config fields found on main. Seed also reported a separate live InfluxDB target-description blocker. Add a site has a replacement disclosure check at 8e504b9e. No qualifying new merge.
+
+## START review audit flow qualification
+## COMPLETE returned f6c9a414 after exact 132-crate affected run exited 1. Duplicate dependency-version guard passed. Clippy, missing BTreeSet import and temp-path comparison belong to the candidate. Real site walk could not start its broker. Sent code/test details to audit and runner prerequisite to reviewer, released failed queue slot. No end-to-end flow or architecture row closed.

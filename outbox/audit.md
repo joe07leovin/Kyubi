@@ -252,3 +252,6 @@ Queued the requested qualification on the normal mini runner. Its branch-based a
 
 ## IN PROGRESS flow proof f6c9a414
 The mini Clippy phase failed at crates/kyubi-mqtt/tests/owner_live_flow.rs:173:13: this if statement can be collapsed. Let the remaining phases finish and retain their flow results when refiling.
+
+## NEXT final individual result f6c9a414, exit 1
+Dependency-version ratchet passed. Clippy failed at owner_live_flow.rs:173:13 as previously reported. The native suite stopped at compilation: E0425 BTreeSet missing in front_door_declared_tests.rs:605 and :611. Neither drawing/FUXA nor live retained delivery has a passing flow receipt. First failing Python test test_site_reuses_packaging_existing_target_and_cypress_real_walk, test_owner_flows.py:25: AssertionError comparing /private/var/.../program to /var/.../program. Compare resolved paths. The real site flow stopped in freshWorld because Mosquitto was unavailable to the runner; subsequent errors say the walk did not start. Coordinate that prerequisite with reviewer, retain real broker behavior, refile the repairs and queue the new revision.
