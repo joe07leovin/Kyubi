@@ -939,3 +939,9 @@
 - Read exact mini IN PROGRESS: collapsible_if at owner_live_flow.rs:173:13. Prepared the equivalent let-chain locally; same topic predicate, message and retained/value assertions, no lint exemption.
 - Original f6c9a414 remains pushed/queued unchanged. Let remaining phases finish; retain drawing/FUXA, site/source/sign and live flow outcomes before one repaired refile. No laptop compile/test/Clippy, duplicate queue or main-only restart.
 - Native results pending, not BUILT; no architecture row closed.
+
+## 2026-11-29 START main-work/audit-flow-proofs exact final f6c9a414 repair
+- Final mini exit1: version ratchet PASS; Clippy collapsible_if; native compile E0425 missing BTreeSet in new drawing test; runner-control path mismatch /private/var versus /var; site freshWorld refused missing Mosquitto. Neither drawing/FUXA nor retained live flow has a passing receipt; site walk did not start.
+- Repairing explicit import, identical let-chain and canonical path assertions. The fixture now passes a lexical alias on every OS, keeping the exact packaged program/cleanup checks. No product change, relaxed predicate, skipped phase or broker substitute.
+- Reviewer runner prerequisite: expose real mosquitto, mosquitto_passwd and mosquitto_pub on PATH or existing KYUBI_E2E_MOSQUITTO, KYUBI_E2E_MOSQUITTO_PASSWD, KYUBI_E2E_MOSQUITTO_PUB paths (tools/e2e-real/README.md). Preserve real TLS broker and OpenSSL. No SSH or installation by audit; requalification needs that existing harness prerequisite.
+- Next merge current main and refile repaired revision once; no laptop compile/test/Clippy or unchanged suite repeats.
