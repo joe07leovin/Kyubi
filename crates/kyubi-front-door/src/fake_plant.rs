@@ -87,7 +87,7 @@ struct State {
     tags: Vec<Tag>,
     reviews: BTreeMap<[u8; 32], (Caller, MappingEdit, u64, i64)>,
     setup: SetupDraft,
-    setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest)>,
+    setup_reviews: BTreeMap<[u8; 32], (Caller, SetupEdit, Digest, bool)>,
     /// Schema packs a person uploaded (their texts), offered beside the shipped ones.
     company_schemas: Vec<String>,
     /// Contract changes applied to the simulated outputs.
@@ -3044,6 +3044,9 @@ impl Plant {
         if change.candidate.digest != view {
             return Err(Error::Conflict);
         }
+        if change.from_ask {
+            edit.ask_review_step()?;
+        }
         if let SetupEdit::Schema { pack } = edit
             && !Self::choices(&state.company_schemas)
                 .schemas
@@ -3077,13 +3080,16 @@ impl Plant {
                 }
             }
             _ => {
-                state.setup.edited(
+                let mut next = state.setup.edited(
                     &chosen,
                     person,
                     self.settings.at_ms,
                     self.settings.cell_bytes,
                     &Self::choices(&state.company_schemas).adapters,
                 )?;
+                if change.from_ask {
+                    next.mark_ask_edit(edit, &state.setup)?;
+                }
             }
         }
         if state.setup_reviews.len() >= self.settings.jobs.get() {
@@ -3091,12 +3097,15 @@ impl Plant {
         }
         let mut hasher = Sha256::new();
         hasher.update(view.0.as_bytes());
-        hasher.update(serde_json::to_vec(&(caller, edit)).map_err(|_| Error::InvalidRequest)?);
+        hasher.update(
+            serde_json::to_vec(&(caller, edit, change.from_ask))
+                .map_err(|_| Error::InvalidRequest)?,
+        );
         hasher.update((state.setup_reviews.len() as u64).to_be_bytes());
         let key: [u8; 32] = hasher.finalize().into();
         state
             .setup_reviews
-            .insert(key, (caller.clone(), edit.clone(), view));
+            .insert(key, (caller.clone(), edit.clone(), view, change.from_ask));
         Ok(ReviewResult::Ready(Review {
             digest: Digest(kyubi_core::Hash32::from_bytes(key)),
             expires_at_ms: self
@@ -3123,7 +3132,7 @@ impl Plant {
         if state.jobs.len() >= self.settings.jobs.get() {
             return Err(Error::TryLater);
         }
-        let (_, edit, view) = state
+        let (_, edit, view, from_ask) = state
             .setup_reviews
             .remove(&key)
             .ok_or(Error::UnknownReview)?;
@@ -3241,13 +3250,19 @@ impl Plant {
                         &Self::choices(&state.company_schemas).adapters,
                     )?
                 }
-                _ => state.setup.edited(
-                    &edit,
-                    person,
-                    self.settings.at_ms,
-                    self.settings.cell_bytes,
-                    &Self::choices(&state.company_schemas).adapters,
-                )?,
+                _ => {
+                    let mut next = state.setup.edited(
+                        &edit,
+                        person,
+                        self.settings.at_ms,
+                        self.settings.cell_bytes,
+                        &Self::choices(&state.company_schemas).adapters,
+                    )?;
+                    if from_ask {
+                        next.mark_ask_edit(&edit, &state.setup)?;
+                    }
+                    next
+                }
             };
             Progress::Complete { result: None }
         };

@@ -535,6 +535,7 @@ mod source_contract_walk {
             .setup_review(
                 &caller,
                 &SetupChange {
+                    from_ask: false,
                     resource: SetupResource::Draft,
                     candidate: Artifact {
                         id: Name::new("setup-draft").unwrap(),

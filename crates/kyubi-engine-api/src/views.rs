@@ -1302,6 +1302,9 @@ pub struct ViewerView {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetupDraft {
+    /// Steps filled by Ask that a person has not checked yet.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub unchecked_ask: std::collections::BTreeSet<AskReviewStep>,
     /// The site's name as people say it; None until someone types it.
     #[serde(default)]
     pub site_name: Option<String>,
@@ -1333,6 +1336,20 @@ pub struct SetupDraft {
     /// Who changed the draft last, and when by the engine's clock; None for an untouched draft.
     #[serde(default)]
     pub changed: Option<DraftChange>,
+}
+
+/// A setup step that a paragraph can fill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AskReviewStep {
+    /// Site name and template.
+    Name,
+    /// Organisation of the plant.
+    Schema,
+    /// Input connections.
+    Sources,
+    /// Output connections.
+    Outputs,
 }
 
 /// Which way a connection carries data.
@@ -1524,6 +1541,11 @@ pub struct SiteLevelChoice {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "edit", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SetupEdit {
+    /// The operator has checked this step of the saved draft.
+    CheckAskStep {
+        /// Clear only this mark.
+        step: AskReviewStep,
+    },
     SiteName {
         /// The name as typed; surrounding spaces are dropped.
         name: String,
@@ -1924,6 +1946,25 @@ pub fn is_pem(text: &str) -> bool {
     body.starts_with("-----BEGIN ") && body.ends_with("-----") && body.contains("-----END ")
 }
 
+impl SetupEdit {
+    /// Which step this edit can fill when a person accepts an Ask proposal.
+    pub fn ask_review_step(&self) -> Result<AskReviewStep, crate::Error> {
+        match self {
+            Self::SiteName { .. } | Self::Template { .. } => Ok(AskReviewStep::Name),
+            Self::Schema { .. } => Ok(AskReviewStep::Schema),
+            Self::Add {
+                direction: Direction::In,
+                ..
+            } => Ok(AskReviewStep::Sources),
+            Self::Add {
+                direction: Direction::Out,
+                ..
+            } => Ok(AskReviewStep::Outputs),
+            _ => Err(crate::Reason::SetupValueInvalid.into()),
+        }
+    }
+}
+
 impl SetupDraft {
     /// The draft after the engine kept an uploaded file: the field names the kept file and the
     /// connection says what it certifies.
@@ -2021,6 +2062,10 @@ impl SetupDraft {
                 .ok_or(crate::Error::NotFound)
         };
         match edit {
+            SetupEdit::CheckAskStep { step } => {
+                next.unchecked_ask.remove(step);
+                return Ok(next);
+            }
             SetupEdit::SiteName { name } => {
                 let name = name.trim();
                 if name.is_empty() || !plain_text(name, max_bytes.get()) {
@@ -2298,11 +2343,22 @@ impl SetupDraft {
             | SetupEdit::SourceContractProposal { .. }
             | SetupEdit::ContractLanguage { .. }
             | SetupEdit::ContractTable { .. }
+            | SetupEdit::CheckAskStep { .. }
             | SetupEdit::Sign {} => "",
         };
         next.parts.insert(part.to_owned(), change.clone());
         next.changed = Some(change);
         Ok(next)
+    }
+
+    /// Record provenance on the same draft revision as the edit that filled the step.
+    pub fn mark_ask_edit(&mut self, edit: &SetupEdit, previous: &Self) -> Result<(), crate::Error> {
+        let step = edit.ask_review_step()?;
+        if matches!(edit, SetupEdit::Template { .. }) && self.schema != previous.schema {
+            self.unchecked_ask.insert(AskReviewStep::Schema);
+        }
+        self.unchecked_ask.insert(step);
+        Ok(())
     }
 
     /// Record a signing and its outcome.
@@ -2582,6 +2638,7 @@ mod setup_tests {
                 stack: vec![],
                 sources: vec![],
                 outputs: vec![],
+                unchecked_ask: Default::default(),
                 parts: BTreeMap::from([(
                     "name".to_owned(),
                     DraftChange {

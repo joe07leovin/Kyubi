@@ -488,7 +488,9 @@ export interface DraftChange {
 }
 
 /** What a person has chosen so far for the site being set up, held by the engine. */
+export type AskReviewStep = 'name' | 'schema' | 'sources' | 'outputs';
 export interface SetupDraft {
+  readonly unchecked_ask?: readonly AskReviewStep[];
   readonly site_name: string | null;
   readonly schema: string | null;
   /** The site's one value for each such level, by field. */
@@ -525,6 +527,7 @@ export interface MachineTypeDraft {
 }
 
 export type SetupEdit =
+  | { readonly edit: 'check_ask_step'; readonly step: AskReviewStep }
   | { readonly edit: 'site_name'; readonly name: string }
   | { readonly edit: 'schema'; readonly pack: string }
   | { readonly edit: 'site_level'; readonly level: string; readonly value: string }

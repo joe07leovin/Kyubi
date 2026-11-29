@@ -48,9 +48,9 @@ it('keeps the setup steps in the walkthrough for a named site with tested connec
 });
 
 it('previews the paragraph before filling the setup draft', () => {
-  const sentence = 'Name this plant East water works.';
+  const sentence = 'Name this plant East water works and organise it for batch production.';
   const name = 'East water works';
-  const plan = { name, template: null, schema: null, sources: [], outputs: [] };
+  const plan = { name, template: null, schema: 'isa88', sources: [], outputs: [] };
   cy.intercept('POST', '/v1/set-up/ask/site', { id: 'example-site' }).as('proposal');
   cy.intercept('POST', '/v1/set-up/ask/draft', {
     sentence, state: 'ready', text: JSON.stringify(plan), provider: 'Example', elapsed_ms: 1, problem: null,
@@ -66,6 +66,15 @@ it('previews the paragraph before filling the setup draft', () => {
   cy.document().then((doc) => doc.fonts.ready);
   cy.screenshot('add-a-site.built-ask-1366x768-light', { capture: 'viewport', overwrite: true });
   cy.contains('button', en.setup.siteAsk.apply).click();
-  cy.contains(en.setup.siteAsk.from).should('be.visible');
+  const marked = (step: 'name' | 'schema') => [en.setup.step[step], en.setup.siteAsk.from].join(' · ');
+  cy.contains('.step-list', marked('schema')).should('be.visible');
+  login('/#/setup?step=name');
+  cy.contains('.step-list', marked('name')).should('be.visible');
+  cy.contains('.step-list', marked('schema')).should('be.visible');
   cy.get('#site-name').should('have.value', name);
+  cy.contains('button', en.setup.nextTo(en.setup.step.schema)).click();
+  cy.location('hash').should('eq', '#/setup?step=schema');
+  cy.contains('.step-list', marked('name')).should('not.exist');
+  cy.contains('.step-list', marked('schema')).should('be.visible');
+  cy.screenshot('add-a-site.built-ask-reviewed-1366x768-light', { capture: 'viewport', overwrite: true });
 });

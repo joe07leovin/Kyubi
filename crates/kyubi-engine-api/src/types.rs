@@ -1080,6 +1080,9 @@ pub enum SetupResource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetupChange {
+    /// The person accepted this edit from a whole-site Ask preview.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_ask: bool,
     pub resource: SetupResource,
     /// Exact engine-owned candidate: for an edit, the draft view it was made on.
     pub candidate: Artifact,

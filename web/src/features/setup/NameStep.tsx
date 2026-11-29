@@ -1,4 +1,4 @@
-import type { SetupDraftView } from '../../api/types';
+import type { SetupDraftView, SetupEdit } from '../../api/types';
 import { usePoll } from '../../app/engine';
 import { FixedField } from '../../components/FixedField';
 import { TextField } from '../../components/TextField';
@@ -27,12 +27,11 @@ export function NameStep({ view, typed, onType, reload, onDone, label }: {
     if (name === '') {
       return;
     }
-    if (name === view.draft.site_name) {
-      onType(null);
-      onDone();
-      return;
-    }
-    edit.submit({ edit: 'site_name', name }, () => { onType(null); onDone(); });
+    const edits: SetupEdit[] = [];
+    if (name !== view.draft.site_name) { edits.push({ edit: 'site_name', name }); }
+    if (view.draft.unchecked_ask?.includes('name')) { edits.push({ edit: 'check_ask_step', step: 'name' }); }
+    const finish = () => { onType(null); onDone(); };
+    if (edits.length) { edit.chain(edits, finish); } else { finish(); }
   };
   const problem = edit.problem === t.badValue ? t.badName : edit.problem;
   const box = choices.kind === 'ready' ? choices.data.collector : null;

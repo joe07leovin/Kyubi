@@ -677,7 +677,7 @@ fn samples() -> serde_json::Value {
         "syntax_query": LookQuery::SyntaxCheck { text: "When PT-10l is above 6 KPA".into(), context: SyntaxContext::Rule, cursor: 11 },
         "setup_drafts": [
             SetupDraftView { active: None, view: digest(), draft: SetupDraft::default() },
-            SetupDraftView { active: None, view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), site_levels: BTreeMap::from([("enterprise".to_owned(), "Example Group".to_owned())]), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { replaces: false, certificates: BTreeMap::new(), id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
+            SetupDraftView { active: None, view: digest(), draft: SetupDraft { site_name: Some("Cork packaging".into()), site_levels: BTreeMap::from([("enterprise".to_owned(), "Example Group".to_owned())]), schema: Some("isa95".into()), template: Some("water-wastewater".into()), stack: vec!["historian".into()], sources: vec![connection.clone()], outputs: vec![DraftConnection { replaces: false, certificates: BTreeMap::new(), id: "uns".into(), adapter: "mqtt-json".into(), version: "1.0.0".into(), values: BTreeMap::new(), secrets: BTreeMap::new(), points: vec![], found: vec![], test: None }], unchecked_ask: Default::default(), parts: BTreeMap::from([("name".to_owned(), DraftChange { by: "engineer".into(), at_ms: 1 })]), signed: Some(DraftSign { by: "engineer".into(), at_ms: 4, ok: false, cause: Some("Workspace changed during testing; review again".into()) }), changed: Some(DraftChange { by: "engineer".into(), at_ms: 1 }) } },
         ],
         "schema_check": [SchemaCheck { id: Some("company-lines".into()), problem: None }, SchemaCheck { id: None, problem: Some("The file is not a schema pack: line 2: invalid string".into()) }],
         "schema_check_query": LookQuery::SchemaCheck { text: "id = \"company-lines\"".into() },
@@ -941,7 +941,7 @@ fn samples() -> serde_json::Value {
             SchemaChangeRequest { candidate: Artifact { id: name("oee"), digest: digest() }, change: SchemaChange::Remove {} },
         ],
         "viewer": ViewerView { person: Some("engineer".into()), role: Some("operator".into()), roles: vec!["operator".into(), "viewer".into()] },
-        "setup_change": SetupChange { resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
+        "setup_change": SetupChange { from_ask: false, resource: SetupResource::Draft, candidate: Artifact { id: name("setup-draft"), digest: digest() }, edit: Some(SetupEdit::SiteName { name: "Cork packaging".into() }) },
         "review": ReviewResult::Ready(Review { digest: digest(), expires_at_ms: 5, approval_required: false, command_id: None, signing: None }),
         "signing_reviews": signing_reviews(),
         "apply": Apply { digest: digest(), approvals: vec![], signature: None },
