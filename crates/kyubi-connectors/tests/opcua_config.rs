@@ -10,12 +10,12 @@ use std::time::Duration;
 
 use kyubi_connectors::opcua::{
     ConfigError, ConfigWarning, DELIVERY_QUEUE_FLOOR, DELIVERY_QUEUE_MARGIN, DeliveryQueueSize,
-    Identity, MAX_KEEP_ALIVE_COUNT, MIN_DEAD_SESSION_MS, MIN_LIFETIME_COUNT, NodeAddressError,
-    OpcUaConfig, OpcUaDevice, OpcUaSection, Policy, PolicyChoice, Problem, QUEUE_SIZE_CAP,
-    QueueSizeOrigin, Security, create_client_certificate, delivery_queue_minimum, queue_size_for,
-    values_per_publish,
+    MAX_KEEP_ALIVE_COUNT, MIN_DEAD_SESSION_MS, MIN_LIFETIME_COUNT, NodeAddressError, OpcUaConfig,
+    OpcUaDevice, OpcUaSection, Problem, QUEUE_SIZE_CAP, QueueSizeOrigin, Security,
+    create_client_certificate, delivery_queue_minimum, queue_size_for, values_per_publish,
 };
 use kyubi_core::{EdgeId, PayloadEncoding, TimestampMs};
+use kyubi_opcua_common::secure::{Identity, Policy, PolicyChoice};
 use kyubi_retry::Jitter;
 use serde::Deserialize;
 
