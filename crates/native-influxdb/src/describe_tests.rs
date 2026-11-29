@@ -136,7 +136,10 @@ fn quoted_after<'a>(flux: &'a str, start: &str) -> Option<&'a str> {
 /// bucket, and the measurement it filters to), from what each measurement holds. No InfluxDB 2
 /// server runs where these tests run (no arm64 build is published and the x86 one needs
 /// Rosetta), so the questions are answered as the server would, from their own text.
-fn answer(flux: &str, holds: &[(&str, &[(&str, &str)], &[&str])]) -> String {
+/// One measurement the stand-in holds: its name, its field keys with their types, its tag keys.
+type Held<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a [&'a str]);
+
+fn answer(flux: &str, holds: &[Held<'_>]) -> String {
     let bucket = quoted_after(flux, "bucket: \"").unwrap_or_default();
     assert_eq!(bucket, "evidence", "{flux}");
     let measurement = quoted_after(flux, "measurement: \"")

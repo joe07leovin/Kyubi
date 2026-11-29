@@ -273,8 +273,10 @@ impl Backend for Producer {
             format!("topic {topic} does not exist, or this login cannot see it")
         })
         .await?;
+        // What a delivery writes: the host sends it no lines (it does not take them), so its
+        // readings layout as configured, not as the lines asked here would reshape it.
         let emitted =
-            kyubi_sql_sink::mapped::emitted(self.readings.as_ref().ok_or(Error::Protocol)?)?;
+            kyubi_sql_sink::mapped::emitted(self.reading_layout.as_ref().ok_or(Error::Protocol)?)?;
         Ok(
             kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
                 .filter(|l| emitted.contains(&(l.part.clone(), l.field.clone())))

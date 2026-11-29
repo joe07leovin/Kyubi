@@ -196,7 +196,7 @@ impl Destination {
                     format!("the archive folder {} cannot be made: {e}", dir.display())
                 })?;
                 let probe = dir.join(format!(".kyubi-probe-{}", std::process::id()));
-                std::fs::write(&probe, b"").map_err(|e| {
+                kyubi_fs::save(&probe, b"").map_err(|e| {
                     format!(
                         "the archive folder {} cannot be written: {e}",
                         dir.display()
