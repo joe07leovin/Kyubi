@@ -313,7 +313,7 @@ pub fn client_identity_ready(directory: &std::path::Path) -> std::io::Result<boo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::opcua::Policy;
+    use kyubi_opcua_common::secure::Policy;
 
     fn certificate(not_after: i64) -> ClientCertificate {
         ClientCertificate {

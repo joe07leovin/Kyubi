@@ -207,19 +207,44 @@ impl WriteSecurity {
     }
 
     /// The canonical, secret-free settings a gateway binds into its policy digest.
-    pub fn canonical(&self) -> serde_json::Value {
-        let (login, user, cert) = match &self.identity {
+    pub fn canonical(&self) -> CanonicalSecurity {
+        let (login, username, user_cert) = match &self.identity {
             Identity::Anonymous => ("anonymous", None, None),
             Identity::UserName { user, .. } => ("username", Some(user.clone()), None),
             Identity::X509 { cert, .. } => ("x509", None, Some(cert.display().to_string())),
         };
-        serde_json::json!({
-            "mode": match self.mode { SecuredMode::Sign => "sign", SecuredMode::SignAndEncrypt => "sign_and_encrypt" },
-            "policy": match self.policy { PolicyChoice::Strongest => None, PolicyChoice::Only(p) => Some(p.name()) },
-            "pki_dir": self.pki_dir.display().to_string(),
-            "login": login, "username": user, "user_cert": cert,
-        })
+        CanonicalSecurity {
+            mode: match self.mode {
+                SecuredMode::Sign => "sign",
+                SecuredMode::SignAndEncrypt => "sign_and_encrypt",
+            },
+            policy: match self.policy {
+                PolicyChoice::Strongest => None,
+                PolicyChoice::Only(policy) => Some(policy.name()),
+            },
+            pki_dir: self.pki_dir.display().to_string(),
+            login,
+            username,
+            user_cert,
+        }
     }
+}
+
+/// [`WriteSecurity`] as bound into a policy digest: no secret, only references and paths.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct CanonicalSecurity {
+    /// `sign` or `sign_and_encrypt`.
+    pub mode: &'static str,
+    /// The policy, or none for the strongest offered.
+    pub policy: Option<&'static str>,
+    /// The certificate store.
+    pub pki_dir: String,
+    /// `username` or `x509`.
+    pub login: &'static str,
+    /// The user name's credential reference.
+    pub username: Option<String>,
+    /// The user certificate file.
+    pub user_cert: Option<String>,
 }
 
 pub use native::*;
@@ -541,8 +566,9 @@ mod tests {
         assert_eq!(security.mode, SecuredMode::SignAndEncrypt);
         assert_eq!(security.policy, PolicyChoice::Strongest);
         assert!(matches!(security.identity, Identity::UserName { .. }));
-        let canonical = security.canonical().to_string();
-        assert!(canonical.contains("env:WRITER_USER") && !canonical.contains("WRITER_PASSWORD"));
+        let canonical = security.canonical();
+        assert_eq!(canonical.username.as_deref(), Some("env:WRITER_USER"));
+        assert!(!format!("{canonical:?}").contains("WRITER_PASSWORD"));
         for (document, why) in [
             ("", "needs a secured session"),
             (

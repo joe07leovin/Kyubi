@@ -33,12 +33,13 @@ use opcua::types::{
 };
 
 use super::certificate::{self, ClientCertificate};
-use super::config::{EndpointUrl, Identity, OpcUaDevice, Security};
+use super::config::{EndpointUrl, OpcUaDevice, Security};
 use super::history::{self, HistoryError, HistoryTransport, RawHistory, RawHistoryQuery};
 use super::insecure::{self, Insecure};
 use super::node::Namespaces;
 use super::transport::{self, EachAddress};
 use crate::clock::{Clock as _, SystemClock};
+use kyubi_opcua_common::secure::Identity;
 use kyubi_retry::Backoff;
 
 /// A subscription on the server, as the server numbered it.
@@ -968,8 +969,8 @@ mod tests {
         assert_eq!(actual["verify_server_certs"].as_bool(), Some(true));
     }
 
-    use super::super::config::Policy;
     use kyubi_core::PayloadEncoding;
+    use kyubi_opcua_common::secure::Policy;
     use opcua::crypto::SecurityPolicy;
     use opcua::types::{UAString, UserTokenPolicy, UserTokenType};
 

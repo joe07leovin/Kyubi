@@ -294,7 +294,7 @@ impl Security {
 }
 
 // One home for the secured session's choices: the reader and the write driver share them.
-pub use kyubi_opcua_common::secure::{Identity, Policy, PolicyChoice};
+use kyubi_opcua_common::secure::{Identity, Policy, PolicyChoice};
 
 /// Proof that the configuration said `acknowledge_insecure = true`.
 /// Only validation creates one.
