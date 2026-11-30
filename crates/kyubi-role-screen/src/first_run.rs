@@ -62,7 +62,6 @@ pub(crate) enum FirstRunCommand {
     },
 }
 
-/// The first run of the box this configuration belongs to.
 pub(crate) fn first_run(config: &Path) -> FirstRun {
     let state = kyubi_collector::state::dir(config);
     // The wizard turns encryption at rest on: the key ring at the recovery step, new records

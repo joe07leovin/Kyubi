@@ -309,7 +309,6 @@ fn left(folder: &Path) -> Vec<InboxCommand> {
         .collect()
 }
 
-/// The key signature an inbox command carries.
 fn carried(command: &InboxCommand) -> &KeySignature {
     match &command.assertion {
         Some(Assertion::Key(signature)) => signature,
