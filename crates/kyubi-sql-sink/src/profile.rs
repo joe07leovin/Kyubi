@@ -803,18 +803,33 @@ impl<D: Driver> Database for Planned<D> {
             .profile()
             .emitted(kyubi_clr::output::Shape::Reading)
             .collect();
+        let container = |l: &kyubi_adapter_contract::adapter_sink::MappedLine| {
+            l.field
+                .split_once('.')
+                .map(|(container, _)| container.to_owned())
+        };
+        // The containers the format's rows are: those of the lines naming a field it writes.
+        // Another container is a plant model table Kyubi makes and widens itself.
+        let rows: BTreeSet<String> = lines
+            .iter()
+            .filter(|l| written.contains(kyubi_sink_process::preview::column(&l.field)))
+            .filter_map(container)
+            .collect();
         let mut seen = BTreeSet::new();
         Ok(lines
             .iter()
-            .filter(|l| {
-                l.field
-                    .split_once('.')
-                    .is_some_and(|(container, _)| only.iter().any(|o| o == container))
-            })
+            .filter(|l| container(l).is_some_and(|c| only.contains(&c)))
             .filter_map(|l| {
-                // Only a field the format writes is answered, and of two lines for one field
-                // only the first: what the row holds, never what a line hopes for.
                 let column = kyubi_sink_process::preview::column(&l.field);
+                if !container(l).is_some_and(|c| rows.contains(&c)) {
+                    return Some(
+                        kyubi_adapter_contract::adapter_sink::DescribedField::created(
+                            l.field.clone(),
+                        ),
+                    );
+                }
+                // Of the row, only a field the format writes is answered, and of two lines for
+                // one field only the first: what the row holds, never what a line hopes for.
                 (written.contains(column) && seen.insert(column)).then(|| {
                     match physical.get(&format!("{readings}.{column}")) {
                         Some(native) => {
@@ -2591,6 +2606,53 @@ mod existing_tests {
         assert!(
             planned.driver.statements.is_empty(),
             "inspection is read-only"
+        );
+    }
+    #[tokio::test]
+    async fn a_contract_reads_the_rows_fields_as_the_format_writes_them_and_the_model_as_made() {
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let driver = Catalog {
+            columns: r#"[{"name":"value_f64","type":"double precision"}]"#.into(),
+            permission: true,
+            statements: vec![],
+        };
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+        let mut planned = Planned::with_layout(driver, plan, layout, "fixture", writer()).unwrap();
+        let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
+            part: part.into(),
+            field: field.into(),
+            layout_column: false,
+        };
+        let lines = [
+            line("value", "reading.value_f64"),
+            line("unit", "reading.unit"),
+            line("signal", "reading.measured"),
+            line("site", "site.name"),
+        ];
+        let only = ["reading".to_owned(), "site".to_owned()];
+        let described = planned.describe_mapped(&only, &lines).await.unwrap();
+        let by_name = |name: &str| described.iter().find(|f| f.name == name);
+        // The readings table has it: its own type, so a change of type is caught.
+        assert_eq!(
+            by_name("reading.value_f64").map(|f| f.native.as_str()),
+            Some("double precision")
+        );
+        // The format writes it, the table does not have it yet: made on the next delivery.
+        assert_eq!(
+            by_name("reading.unit"),
+            Some(&kyubi_adapter_contract::adapter_sink::DescribedField::created("reading.unit"))
+        );
+        // The format does not write it: never answered, so the contract sees it gone.
+        assert!(by_name("reading.measured").is_none());
+        // A plant model table Kyubi makes: made, never gone.
+        assert_eq!(
+            by_name("site.name"),
+            Some(&kyubi_adapter_contract::adapter_sink::DescribedField::created("site.name"))
+        );
+        assert!(
+            planned.driver.statements.is_empty(),
+            "describing changes nothing"
         );
     }
     #[tokio::test]
