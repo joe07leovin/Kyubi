@@ -1338,3 +1338,26 @@ mod carry_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pin_tests {
+    use super::*;
+
+    /// hole 60: what a contract pins for this output (the profile's canonical form and digest,
+    /// read by a host that has no codec) is exactly what its own writers encode with, the
+    /// Sparkplug metrics profile included (its quality table is part of the digest).
+    #[test]
+    fn the_pinned_profile_is_the_one_each_writer_encodes_with() {
+        let languages =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/languages");
+        for (format, writer) in [
+            (Format::Json, json_writer(None).unwrap()),
+            (Format::Sparkplug, sparkplug_writer(None).unwrap()),
+        ] {
+            let served = compatibility(format).unwrap().formats();
+            let pinned = kyubi_clr::writer::shipped_record(&served[0], &languages).unwrap();
+            assert_eq!(pinned, writer.profile().record(), "{}", served[0]);
+            assert_eq!(pinned.digest_hex(), writer.profile().digest());
+        }
+    }
+}
