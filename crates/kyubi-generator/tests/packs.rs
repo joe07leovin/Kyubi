@@ -1480,6 +1480,7 @@ fn grafana_queries_disambiguate_the_same_address_on_two_devices() {
 fn the_fuxa_pack_reads_value_and_time_from_a_real_encoded_message() {
     use kyubi_clr::seal::Typed;
     let mut model = demo();
+    model.representation_folder = Some(root().join("context/dictionary/representations/ont-001"));
     let mut roles = renamed_readings_roles();
     roles.insert("field_value".into(), "readable.value".into());
     roles.insert("field_time".into(), "readable.time".into());

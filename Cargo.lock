@@ -4036,10 +4036,10 @@ dependencies = [
 name = "kyubi-schema-choices"
 version = "0.1.0"
 dependencies = [
+ "kyubi-clr",
  "kyubi-context",
  "kyubi-core",
  "kyubi-engine-api",
- "kyubi-payload",
  "serde",
  "serde_json",
  "toml",
