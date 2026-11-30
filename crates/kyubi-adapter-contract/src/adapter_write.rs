@@ -82,7 +82,7 @@ pub struct ReseedFrame {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DriverOpen {
-    /// Device id.
+    /// The gateway point's device id; the host refuses any command whose target names another device.
     pub device: String,
     /// Channel address, opaque to the host.
     pub address: String,

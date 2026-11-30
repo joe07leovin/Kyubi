@@ -18,7 +18,7 @@ include!(concat!(env!("OUT_DIR"), "/sample_sources.rs"));
 pub enum Value {
     /// A number or boolean, exactly (integers in full, finite floats).
     Scalar(ScalarValue),
-    /// Text.
+    /// A JSON string value, without its quotes.
     Text(String),
     /// Any other JSON value, as its exact text.
     Json(String),
@@ -43,7 +43,7 @@ impl Value {
 pub struct Reading {
     /// The record's key in its language (the raw address until the point is named).
     pub key: String,
-    /// The value, typed.
+    /// The document's JSON `value`: bool or number as `Scalar`, string as `Text`, anything else as `Json`.
     pub value: Value,
     /// Source time, when the wire carried one.
     pub time_ms: Option<i64>,

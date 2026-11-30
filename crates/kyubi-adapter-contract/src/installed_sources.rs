@@ -382,7 +382,7 @@ pub struct InstalledConnection {
     pub resource: crate::adapter::ResourceKind,
     /// Stable source/device identity, independent of protocol or adapter identity.
     pub id: String,
-    /// Adapter implementation ID.
+    /// Installed package manifest `id`; must equal `settings.adapter`, and with `version` picks the package launched.
     pub adapter: String,
     /// Exact installed version.
     pub version: String,
