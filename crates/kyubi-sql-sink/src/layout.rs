@@ -697,9 +697,7 @@ mod tests {
              evidence_field = \"evidence\"\ntime = \"source_time\"\nfallback_time = \"observed_time\"",
         )
         .unwrap();
-        old.as_table_mut()
-            .unwrap()
-            .insert("influx".into(), influx);
+        old.as_table_mut().unwrap().insert("influx".into(), influx);
         for column in old["column"].as_array_mut().unwrap() {
             let column = column.as_table_mut().unwrap();
             let name = column["name"].as_str().unwrap().to_owned();
@@ -709,7 +707,10 @@ mod tests {
         toml::to_string(&old).unwrap()
     }
 
-    fn pinned(dir: &std::path::Path, text: &str) -> BTreeMap<std::ffi::OsString, std::ffi::OsString> {
+    fn pinned(
+        dir: &std::path::Path,
+        text: &str,
+    ) -> BTreeMap<std::ffi::OsString, std::ffi::OsString> {
         use sha2::{Digest, Sha256};
         let path = dir.join("layout.toml");
         std::fs::write(&path, text).unwrap();
