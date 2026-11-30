@@ -9,4 +9,4 @@ afterEach(() => {
   cleanup();
 });
 
-beforeEach(() => { if (typeof window !== 'undefined') { window.history.replaceState(null, '', '#/'); window.localStorage.clear(); } });
+beforeEach(() => { if (typeof window !== 'undefined') { window.history.replaceState(null, '', '#/'); window.localStorage.clear(); window.sessionStorage.clear(); } });
