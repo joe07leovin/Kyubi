@@ -582,12 +582,19 @@ fn recovery_is_a_signature_by_the_recovery_key_enrols_one_key_and_is_rate_limite
 // ---- The sealed trust state ----
 
 fn sealed(root: &SoftKey, bea: &SoftKey) -> (TrustState, ApprovalPolicy) {
+    sealed_in(super::testing::trust_state(), root, bea)
+}
+
+fn sealed_in(
+    mut state: TrustState,
+    root: &SoftKey,
+    bea: &SoftKey,
+) -> (TrustState, ApprovalPolicy) {
     let first = policy(&[("root", root)], &[("bea", bea)], 1);
     let signed = sign_policy(first.clone(), &[root]);
     let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
         .unwrap()
         .admission;
-    let mut state = TrustState::default();
     state
         .apply(
             &TrustEvent::Policy {
@@ -638,6 +645,58 @@ fn the_kill_switch_is_engaged_until_a_signed_clear_names_the_engage_in_force() {
         .apply(&clear(&root, "root", engaged_digest(&second, 3)), 4)
         .unwrap();
     assert!(!state.kill_engaged());
+}
+
+/// Load: thousands of commands signed one after another keep at most the ledger's capacity of
+/// signed commands; those no longer open are dropped, and while every kept one is still open a
+/// new command's signature is refused, never one of theirs evicted.
+#[test]
+fn signatures_are_kept_for_at_most_the_ledger_capacity_of_open_commands() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let capacity = 8;
+    let (mut state, _) = sealed_in(
+        TrustState::new(std::num::NonZeroUsize::new(capacity).unwrap()),
+        &root,
+        &bea,
+    );
+    let policy = state.policy_digest().unwrap();
+    let request = |n: usize| {
+        let id = format!("w-{n}");
+        let subject = RequestFacts {
+            id: &id,
+            ..facts(5, &policy)
+        }
+        .digest();
+        TrustEvent::Signed {
+            command: id.clone(),
+            target: "speed".into(),
+            purpose: Purpose::Request.name().into(),
+            subject: kyubi_fs::hex::encode(&subject),
+            assertion: Assertion::Key(bea.sign(&site(), Purpose::Request, &subject)),
+            person: "bea".into(),
+            weaker: false,
+            counter: true,
+            at_ms: 5,
+        }
+    };
+    // Only the last three commands are still open.
+    let total = 3_000;
+    for n in 0..total {
+        let open = |c: &str| {
+            c.strip_prefix("w-")
+                .and_then(|n| n.parse::<usize>().ok())
+                .is_some_and(|c| c + 3 > n)
+        };
+        state.apply_with(&request(n), n as u64 + 1, &open).unwrap();
+        assert!(state.signed_commands() <= capacity, "after {n}");
+    }
+    assert!(!state.signers(&format!("w-{}", total - 1)).is_empty());
+    // Every kept command still open: the next is refused, both before the seal and at replay.
+    let next = request(total);
+    let error = state.admits(&next).unwrap_err();
+    assert!(error.contains("ledger keeps"), "{error}");
+    assert!(state.apply(&next, total as u64 + 1).is_err());
+    assert!(state.signed_commands() <= capacity);
 }
 
 #[test]
@@ -735,7 +794,7 @@ fn a_replayed_log_is_checked_again_and_a_doctored_record_stops_it() {
     let first = policy(&[("root", &root)], &[("bea", &bea)], 1);
     let signed = sign_policy(first, &[&root]);
     // A record claiming a different admission than the signatures give.
-    let mut state = TrustState::default();
+    let mut state = super::testing::trust_state();
     assert!(
         state
             .apply(
@@ -800,6 +859,21 @@ fn recovery_event(signed: &SignedPolicy, at_ms: i64) -> TrustEvent {
         },
         at_ms,
     }
+}
+
+/// The gateway and the front door admit the next version by one check: the first recovery
+/// waits its interval from the first policy, though no recovery was sealed yet.
+#[test]
+fn the_next_version_is_admitted_by_one_check_counting_from_the_first_policy() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (state, first) = sealed(&root, &bea);
+    let head = state.head().unwrap().clone();
+    let new_admin = SoftKey::ed25519("new-root");
+    let good = recovery_of(recovered_from(&first, head.digest, &new_admin), &new_admin);
+    assert_eq!(state.last_recovery_ms(), None);
+    let refused = state.admit_next(&good, 100).unwrap_err();
+    assert!(refused.to_string().contains("next may follow"), "{refused}");
+    assert!(state.admit_next(&good, 60_000).is_ok());
 }
 
 #[test]
@@ -885,21 +959,6 @@ fn a_recovery_changes_only_the_admin_and_blocks_writes_until_acknowledged() {
     assert!(!state.writes_blocked());
 }
 
-/// The gateway and the front door admit the next version by one check: the first recovery
-/// waits its interval from the first policy, though no recovery was sealed yet.
-#[test]
-fn the_next_version_is_admitted_by_one_check_counting_from_the_first_policy() {
-    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
-    let (state, first) = sealed(&root, &bea);
-    let head = state.head().unwrap().clone();
-    let new_admin = SoftKey::ed25519("new-root");
-    let good = recovery_of(recovered_from(&first, head.digest, &new_admin), &new_admin);
-    assert_eq!(state.last_recovery_ms(), None);
-    let refused = state.admit_next(&good, 100).unwrap_err();
-    assert!(refused.to_string().contains("next may follow"), "{refused}");
-    assert!(state.admit_next(&good, 60_000).is_ok());
-}
-
 #[test]
 fn a_recovery_is_limited_by_the_log_clock_not_only_the_gateway_clock() {
     let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
@@ -943,7 +1002,7 @@ fn weaker(
     let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
         .unwrap()
         .admission;
-    let mut state = TrustState::default();
+    let mut state = super::testing::trust_state();
     state
         .apply(
             &TrustEvent::Policy {
@@ -1083,7 +1142,7 @@ fn an_engage_is_named_by_its_log_position_and_clears_start_again_under_a_new_pol
     let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
         .unwrap()
         .admission;
-    let mut state = TrustState::default();
+    let mut state = super::testing::trust_state();
     state
         .apply(
             &TrustEvent::Policy {

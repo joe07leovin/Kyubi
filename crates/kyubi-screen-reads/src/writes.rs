@@ -182,6 +182,11 @@ impl Writes {
             .collect()
     }
 
+    /// Whether the request with this id is kept as waiting for its review (expired or not).
+    pub fn is_waiting(&self, id: &str) -> bool {
+        self.waiting.contains_key(id)
+    }
+
     /// Waiting requests beyond the cap, not kept.
     pub fn not_kept(&self) -> u64 {
         self.not_kept

@@ -101,7 +101,7 @@ impl kyubi_command::SideRecords for Side {
             Ok(record) => {
                 let state = lock(&self.trust);
                 self.bound(&state, &record.0, sealed)
-                    .and_then(|()| state.admits(&record.0))
+                    .and_then(|()| state.admits_with(&record.0, &|c| sealed.open(c)))
             }
             Err(_) => Err("an approval trust record does not encode".into()),
         })
@@ -118,7 +118,7 @@ impl kyubi_command::SideRecords for Side {
         let failed = match &opened {
             Ok(record) => self
                 .bound(&state, &record.0, sealed)
-                .and_then(|()| state.apply(&record.0, position))
+                .and_then(|()| state.apply_with(&record.0, position, &|c| sealed.open(c)))
                 .err(),
             Err(_) => Some("unreadable".to_owned()),
         };
@@ -422,7 +422,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn open(store: Store) -> (CommandCoordinator<Store>, Trust) {
-        let trust: Trust = Arc::new(std::sync::Mutex::new(TrustState::default()));
+        let trust: Trust = Arc::new(std::sync::Mutex::new(kyubi_security::approval::testing::trust_state()));
         let coordinator = CommandCoordinator::open_with(
             store,
             LedgerLimits::new(16).unwrap(),
@@ -610,10 +610,10 @@ pub(crate) mod tests {
         let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
         let directory = tempfile::tempdir().unwrap();
         let limit = std::num::NonZeroUsize::new(4096).unwrap();
-        let fresh = TrustState::default();
+        let fresh = kyubi_security::approval::testing::trust_state();
         pinned_root(directory.path(), &fresh, limit).unwrap();
         let seal = |root: &SoftKey| {
-            let mut state = TrustState::default();
+            let mut state = kyubi_security::approval::testing::trust_state();
             let event = policy_event(&state, sign_policy(first(root, &key), &[root]));
             state.apply(&event, 1).unwrap();
             state
@@ -643,7 +643,7 @@ pub(crate) mod tests {
 
     #[test]
     fn engaged_digest_is_what_the_kill_line_names() {
-        let mut state = TrustState::default();
+        let mut state = kyubi_security::approval::testing::trust_state();
         let engage = TrustEvent::KillEngaged {
             by: "kyubi".into(),
             source: "file".into(),

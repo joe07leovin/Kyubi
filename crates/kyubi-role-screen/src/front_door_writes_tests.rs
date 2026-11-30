@@ -615,7 +615,7 @@ fn a_new_key_is_a_policy_change_in_force_only_once_an_admin_signed_it() {
         // version, signed by the quorum of the version in force.
         let handed: SignedPolicy =
             serde_json::from_slice(&std::fs::read(&approval_file).unwrap()).unwrap();
-        let mut state = TrustState::default();
+        let mut state = kyubi_security::approval::testing::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
@@ -809,7 +809,7 @@ fn the_kill_switch_is_cleared_only_by_an_admins_signature_over_the_engage_in_for
         let engaged = kyubi_security::approval::trust::engaged_digest(&engage, 2);
         assert_eq!(commands[0].body["engaged"], kyubi_fs::hex::encode(&engaged));
         // The gateway's own check of the record it would seal holds.
-        let mut state = TrustState::default();
+        let mut state = kyubi_security::approval::testing::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),

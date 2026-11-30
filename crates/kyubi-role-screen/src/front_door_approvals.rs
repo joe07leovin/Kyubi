@@ -43,10 +43,14 @@ pub(crate) struct WriteSide {
 }
 
 impl WriteSide {
-    pub(crate) fn new(settings: kyubi_screen_reads::WriteSettings) -> Self {
+    /// `ledger` is the gateway's ledger capacity: as many commands carry signatures here at most.
+    pub(crate) fn new(
+        settings: kyubi_screen_reads::WriteSettings,
+        ledger: std::num::NonZeroUsize,
+    ) -> Self {
         Self {
             writes: kyubi_screen_reads::Writes::new(settings),
-            trust: TrustState::default(),
+            trust: TrustState::new(ledger),
         }
     }
     /// The trust, as the gateway rebuilt it from the same records.
@@ -59,11 +63,17 @@ impl kyubi_profiler::read::Feed for WriteSide {
     fn feed(&mut self, envelope: &kyubi_core::Envelope) {
         self.writes.feed(envelope);
         // As the gateway takes them: a record that does not hold is set aside (a policy record
-        // that does not hold breaks the trust, and writes stay blocked).
+        // that does not hold breaks the trust, and writes stay blocked). The signatures of a
+        // command no longer waiting are dropped when the bound is reached: only the gateway
+        // counts them, so this copy never keeps more than the gateway does.
         if let Some(opened) = envelope.open::<TrustRecord>() {
             let position = envelope.id().get();
+            let writes = &self.writes;
             let failed = match &opened {
-                Ok(record) => self.trust.apply(&record.0, position).err(),
+                Ok(record) => self
+                    .trust
+                    .apply_with(&record.0, position, &|c| writes.is_waiting(c))
+                    .err(),
                 Err(_) => Some("unreadable".to_owned()),
             };
             if let Some(reason) = failed {

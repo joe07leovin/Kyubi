@@ -30,6 +30,9 @@ pub trait SideRecords: Send {
 pub trait SealedRequests {
     /// The sealed request with this id.
     fn request(&self, id: &str) -> Option<&CommandRequest>;
+    /// Whether the command with this id is sealed and still open: waiting for its review, or
+    /// approved and waiting for its send.
+    fn open(&self, id: &str) -> bool;
 }
 
 struct Sealed<'a>(&'a HashMap<CommandId, Entry>);
@@ -37,6 +40,11 @@ impl SealedRequests for Sealed<'_> {
     fn request(&self, id: &str) -> Option<&CommandRequest> {
         let id = CommandId::new(id).ok()?;
         self.0.get(&id).map(|e| &e.request)
+    }
+    fn open(&self, id: &str) -> bool {
+        CommandId::new(id).ok().and_then(|id| self.0.get(&id)).is_some_and(|e| {
+            matches!(e.state, CommandState::Pending | CommandState::Approved)
+        })
     }
 }
 /// Bounded retained command identities; no automatic eviction or unsafe replay.

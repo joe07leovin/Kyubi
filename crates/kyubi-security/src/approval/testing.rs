@@ -36,6 +36,11 @@ pub fn site() -> Site {
     }
 }
 
+/// An empty trust with room for the commands of a test.
+pub fn trust_state() -> super::trust::TrustState {
+    super::trust::TrustState::new(std::num::NonZeroUsize::new(64).unwrap())
+}
+
 /// Signature bounds for tests.
 pub fn limits() -> AssertionLimits {
     AssertionLimits {

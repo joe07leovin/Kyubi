@@ -96,6 +96,8 @@ impl ScreenReads {
         let packs = crate::front_door_learning::packs(config);
         let max_versions = screens.learning_versions.get();
         let scan = screens.scan_records.get();
+        // The gateway's settings: its ledger capacity bounds the signatures kept beside it.
+        let policy = kyubi_collector::settings::effective(config)?;
         let reads = Arc::new(Self {
             learning: RwLock::new(LearningSide {
                 engine: kyubi_learning::Learning::new(
@@ -111,9 +113,8 @@ impl ScreenReads {
                 flows: Flows::new(flows),
                 kept: Kept::new(log),
             }),
-            writes: RwLock::new(WriteSide::new(writes)),
+            writes: RwLock::new(WriteSide::new(writes, policy.gateway.ledger_capacity)),
         });
-        let policy = kyubi_collector::settings::effective(config)?;
         let dir = kyubi_collector::log_view::log_dir(config, None);
         let worker = Arc::downgrade(&reads);
         let config = config.to_owned();
