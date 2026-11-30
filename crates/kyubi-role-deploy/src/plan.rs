@@ -45,7 +45,6 @@ pub struct Endpoint {
     pub secrets: Vec<String>,
 }
 
-/// A kind of machine and its measures.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MachineKind {
