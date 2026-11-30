@@ -1686,8 +1686,7 @@ impl PositionStore for CrashOnce {
         &self,
         destination: &str,
         log: &kyubi_core::LogId,
-    ) -> Result<Option<KeptInForce>, kyubi_core::AdapterError>
-    {
+    ) -> Result<Option<KeptInForce>, kyubi_core::AdapterError> {
         self.inner.kept_in_force(destination, log)
     }
     fn keep_in_force(
@@ -1756,8 +1755,7 @@ impl PositionStore for SlowDisk {
         &self,
         destination: &str,
         log: &kyubi_core::LogId,
-    ) -> Result<Option<KeptInForce>, kyubi_core::AdapterError>
-    {
+    ) -> Result<Option<KeptInForce>, kyubi_core::AdapterError> {
         self.inner.kept_in_force(destination, log)
     }
     fn keep_in_force(
