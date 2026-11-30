@@ -831,7 +831,11 @@ order = [\"alias\"]
         for _ in 0..3 {
             let again = site_words(&cache, &pack, &state, &config, limit).unwrap();
             assert!(std::sync::Arc::ptr_eq(&first, &again));
-            assert_eq!(reads(), 1, "a file changed within the tick was trusted unread");
+            assert_eq!(
+                reads(),
+                1,
+                "a file changed within the tick was trusted unread"
+            );
         }
         CHECK_AT.with(|c| c.set(last + std::time::Duration::from_secs(2)));
         site_words(&cache, &pack, &state, &config, limit).unwrap();
