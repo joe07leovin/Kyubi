@@ -101,25 +101,23 @@ impl Rule {
     }
 }
 
-/// The tag a request id travels as in a fence form: 64 bits of an HMAC-SHA-256 of the id under
-/// this process's session key ([`Tags`]), never 0 (the seed's). Only the last accepted tag is
-/// compared: a request taken as a repeat of the last one is answered as before and not applied,
-/// so whoever names request ids must not be able to make one that collides, and without the key
-/// no one can. `None`: the system gave no random key, and nothing is sent.
-pub fn request_tag(id: &str) -> Option<u64> {
-    static SESSION: std::sync::OnceLock<Option<Tags>> = std::sync::OnceLock::new();
-    SESSION
-        .get_or_init(Tags::random)
-        .as_ref()
-        .map(|t| t.tag(id))
-}
-
-/// Request tags under one secret key, drawn from the system's random source once per process:
-/// the package that keeps its own fence and sends the tags is one process, so a request keeps
-/// its tag while the package runs. A package started again draws a new key; its kept last request
-/// is then never taken as a repeat (a resend is refused as stale, never sent twice).
+/// The tags request ids travel as in a fence form: 64 bits of an HMAC-SHA-256 of the id under a
+/// secret key drawn from the system's random source when the driver (or the package's own fence
+/// gate) is built, never 0 (the seed's). Only the last accepted tag is compared: a request taken
+/// as a repeat of the last one is answered as before and not applied, so whoever names request
+/// ids must not be able to make one that collides, and without the key no one can. A request
+/// keeps its tag for as long as its driver lives; a package started again draws a new key, and
+/// its kept last request is then never taken as a repeat (a resend is refused as stale, never
+/// sent twice).
+#[derive(Clone)]
 pub struct Tags {
     key: ring::hmac::Key,
+}
+
+impl std::fmt::Debug for Tags {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Tags")
+    }
 }
 
 impl Tags {
@@ -268,9 +266,10 @@ mod tests {
 
     #[test]
     fn tags_are_stable_and_never_the_seeds() {
-        assert_eq!(request_tag("a"), request_tag("a"));
-        assert_ne!(request_tag("a"), request_tag("b"));
-        assert_ne!(request_tag(""), Some(SEED_TAG));
+        let tags = Tags::random().unwrap();
+        assert_eq!(tags.tag("a"), tags.tag("a"));
+        assert_ne!(tags.tag("a"), tags.tag("b"));
+        assert_ne!(tags.tag(""), SEED_TAG);
     }
 
     /// The FNV-1a hash the tag was before (hole 31 review): anyone could compute it, and so pick
@@ -290,7 +289,7 @@ mod tests {
     fn a_tag_cannot_be_made_without_the_sessions_key() {
         let (one, two) = (Tags::random().unwrap(), Tags::random().unwrap());
         for id in ["first", "commission-7", "r-1", ""] {
-            assert_ne!(request_tag(id), Some(unkeyed(id)), "{id}");
+            assert_ne!(one.tag(id), unkeyed(id), "{id}");
             assert_ne!(one.tag(id), two.tag(id), "{id}");
             assert_eq!(one.tag(id), one.tag(id), "{id}");
         }

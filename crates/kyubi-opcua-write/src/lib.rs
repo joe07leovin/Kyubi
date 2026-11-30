@@ -39,6 +39,8 @@ pub struct OpcUaWriteDriver {
     settings: WriteSettings,
     profile: Profile,
     fence: Option<MethodFence>,
+    /// The tags its requests travel as (`None`: no random key; no fenced write goes).
+    tags: Option<kyubi_write_process::fence::Tags>,
 }
 
 /// The fence form this package offers.
@@ -158,6 +160,7 @@ impl OpcUaWriteDriver {
             settings,
             profile: Profile::Simulator,
             fence: None,
+            tags: kyubi_write_process::fence::Tags::random(),
         })
     }
     /// The production profile: a secured session to any `opc.tcp` host, with a login that is not
@@ -205,6 +208,7 @@ impl OpcUaWriteDriver {
             settings,
             profile: Profile::Production { security, login },
             fence: None,
+            tags: kyubi_write_process::fence::Tags::random(),
         })
     }
     /// Fence this point with the method-call form.
@@ -389,8 +393,7 @@ impl OpcUaWriteDriver {
             ) else {
                 return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
             };
-            let Some(request) = kyubi_write_process::fence::request_tag(command.id().as_str())
-            else {
+            let Some(request) = self.tags.as_ref().map(|t| t.tag(command.id().as_str())) else {
                 return WriteOutcome::NotSent(NotSentReason::Fenced);
             };
             let call = fence_call(object, method, command.fence(), request, variant);

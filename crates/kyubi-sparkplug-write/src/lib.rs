@@ -113,6 +113,8 @@ pub struct SparkplugWriteDriver {
     backoff: Backoff,
     retry_at: Option<Instant>,
     fences: HashMap<String, FenceMetrics>,
+    /// The tags its requests travel as (`None`: no random key; no fenced write goes).
+    tags: Option<kyubi_write_process::fence::Tags>,
 }
 
 impl std::fmt::Debug for SparkplugWriteDriver {
@@ -183,6 +185,7 @@ impl SparkplugWriteDriver {
             session: None,
             retry_at: None,
             fences: HashMap::new(),
+            tags: kyubi_write_process::fence::Tags::random(),
         })
     }
 
@@ -268,8 +271,7 @@ impl SparkplugWriteDriver {
         if let Some(fence) = self.fences.get(target.address.as_str()) {
             // The pair and the request in the same message as the value: all or nothing.
             let pair = command.fence();
-            let Some(request) = kyubi_write_process::fence::request_tag(command.id().as_str())
-            else {
+            let Some(request) = self.tags.as_ref().map(|t| t.tag(command.id().as_str())) else {
                 return WriteOutcome::NotSent(NotSentReason::Fenced);
             };
             for (name, number) in [

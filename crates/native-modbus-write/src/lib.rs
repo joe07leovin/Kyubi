@@ -213,6 +213,8 @@ pub struct ModbusWriteDriver {
     transaction: u16,
     fence: Option<Fence>,
     fencing: Fencing,
+    /// The tags its requests travel as (`None`: no random key; no fenced write goes).
+    tags: Option<kyubi_write_process::fence::Tags>,
 }
 
 /// A register address in the reader's grammar that names one holding register (or, for a
@@ -381,6 +383,7 @@ pub fn open(
         transaction: 0,
         fence,
         fencing,
+        tags: kyubi_write_process::fence::Tags::random(),
     };
     let canonical = serde_json::to_string(&draft.values).map_err(|e| e.to_string())?;
     Ok((driver, canonical))
@@ -727,8 +730,7 @@ impl ModbusWriteDriver {
                 condition.append(&mut words);
                 words = condition;
             }
-            let Some(request) = kyubi_write_process::fence::request_tag(command.id().as_str())
-            else {
+            let Some(request) = self.tags.as_ref().map(|t| t.tag(command.id().as_str())) else {
                 return WriteOutcome::NotSent(NotSentReason::Fenced);
             };
             return self

@@ -1,5 +1,5 @@
 //! Package side: wrap a package's own driver or transport on the pipe.
-use crate::fence::{Admit, Rule, request_tag};
+use crate::fence::{Admit, Rule, Tags};
 use crate::{plain, to_wire};
 use kyubi_adapter_contract::adapter_write::{
     DriverOpen, DriverReply, DriverRequest, IntakeOpen, IntakeReply, IntakeRequest, ReseedFrame,
@@ -113,6 +113,8 @@ where
             return send(&mut output, &DriverReply::Refused { reason }, frame_bytes).await;
         }
     };
+    // The package's own fence gate tags request ids under its own key.
+    let tags = Tags::random();
     let (channel, mut driver) = match target(adapter, &request) {
         Ok(channel) => match open(channel.clone(), request).await {
             Ok((driver, settings)) => {
@@ -143,7 +145,9 @@ where
     while let Some(request) = receive::<_, DriverRequest>(&mut input).await? {
         let outcome = match request {
             DriverRequest::Open(_) => return Err(ServeError::Contract),
-            DriverRequest::Write(frame) => write(&mut gate, &mut driver, &channel, frame).await,
+            DriverRequest::Write(frame) => {
+                write(&mut gate, tags.as_ref(), &mut driver, &channel, frame).await
+            }
             DriverRequest::Reseed(frame) => reseed(&mut gate, &mut driver, &frame).await,
             DriverRequest::Stale(frame) => stale(&gate, &mut driver, &channel, frame).await,
         };
@@ -154,6 +158,7 @@ where
 
 async fn write<D: WriteDriver>(
     gate: &mut PairGate,
+    tags: Option<&Tags>,
     driver: &mut D,
     channel: &SourceChannel,
     frame: WriteFrame,
@@ -168,7 +173,7 @@ async fn write<D: WriteDriver>(
     ) else {
         return WireOutcome::NotSent(WireNotSent::UnsupportedTarget);
     };
-    let Some(tag) = request_tag(id.as_str()) else {
+    let Some(tag) = tags.map(|t| t.tag(id.as_str())) else {
         kyubi_fs::say!("write refused: no random key for request tags");
         return WireOutcome::NotSent(WireNotSent::Fenced);
     };

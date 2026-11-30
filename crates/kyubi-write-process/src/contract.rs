@@ -16,7 +16,7 @@
     clippy::missing_panics_doc,
     reason = "a test suite: a failed case panics"
 )]
-use crate::fence::request_tag;
+use crate::fence::SEED_TAG;
 use kyubi_command_contract::write::{
     Expected, FencePair, Fencing, Keeps, NativeWrite, NotSentReason, Refusal, WriteDriver,
     WriteOutcome, WriteTimeout,
@@ -27,7 +27,7 @@ use kyubi_command_contract::write::{
 pub struct Carried {
     /// The pair.
     pub fence: FencePair,
-    /// The request's tag ([`request_tag`]).
+    /// The request's tag ([`crate::fence::Tags`]: under the driver's own key).
     pub request: u64,
     /// The value, in the target's encoding as a number.
     pub value: i64,
@@ -80,15 +80,21 @@ pub async fn stale_refused(
         driver.write(&make("commission", value, pair)).await,
         WriteOutcome::Accepted(_)
     ));
+    let first = controller.carried().map(|c| c.request);
     let stale = FencePair {
         generation: pair.generation.saturating_sub(1),
         sequence: u64::MAX,
     };
     let outcome = driver.stale(&make("commission-stale", value, stale)).await;
+    let carried = controller.carried();
     assert_eq!(
-        controller.carried().map(|c| (c.fence, c.request)),
-        Some((stale, request_tag("commission-stale").unwrap_or_default())),
+        carried.map(|c| c.fence),
+        Some(stale),
         "the stale write reached the controller"
+    );
+    assert!(
+        carried.is_some_and(|c| Some(c.request) != first && c.request != SEED_TAG),
+        "under its own request's tag"
     );
     if controller.reports_refusal() {
         assert_eq!(outcome, WriteOutcome::Refused(Refusal::Stale));
@@ -191,13 +197,12 @@ pub async fn fenced(
         WriteOutcome::Accepted(_)
     ));
     assert_eq!(controller.applied(), vec![a]);
-    assert_eq!(
-        controller.carried(),
-        Some(Carried {
-            fence: first,
-            request: request_tag("first").unwrap_or_default(),
-            value: a,
-        })
+    assert!(
+        controller
+            .carried()
+            .is_some_and(|c| c.fence == first && c.value == a && c.request != SEED_TAG),
+        "{:?}",
+        controller.carried()
     );
     // Stale: an older box, then the same pair for another request.
     let outcome = driver.write(&make("old-box", b, pair(1, 99))).await;
