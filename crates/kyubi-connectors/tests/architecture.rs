@@ -181,7 +181,8 @@ const INFRASTRUCTURE: [&str; 4] = [CORE, FS, SECURITY, PROCESS];
 const NEW: [&str; 34] = [
     "kyubi-register-map",
     "kyubi-promotion",
-    // The published message's one home (MQTT output, schema preview).
+    // The published layout's spellings (MQTT output, generator); the schema preview writes
+    // through the CLR (hole 60).
     "kyubi-payload",
     "kyubi-schema-choices",
     "kyubi-strict",
