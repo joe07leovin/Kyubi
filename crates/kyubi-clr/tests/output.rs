@@ -931,19 +931,10 @@ fn a_fold_receipt_keeps_its_message_count() {
 #[test]
 fn a_message_carries_its_addressing_values_and_a_missing_part_is_refused() {
     let addressing = Addressing {
-        key: Some(AddressPart {
-            part: Part::PointId,
-            path: None,
-        }),
+        key: Some(AddressPart::record(Part::PointId)),
         topic: vec![
-            AddressPart {
-                part: Part::Site,
-                path: None,
-            },
-            AddressPart {
-                part: Part::Point,
-                path: None,
-            },
+            AddressPart::record(Part::Site),
+            AddressPart::record(Part::Point),
         ],
         escape: Escape::MqttTopic,
     };
@@ -957,10 +948,7 @@ fn a_message_carries_its_addressing_values_and_a_missing_part_is_refused() {
     // A topic part stays one level: separators and wildcards are escaped.
     assert_eq!(m.topic(), [site(), "tank%2Flevel".to_owned()]);
     let unit = Addressing {
-        key: Some(AddressPart {
-            part: Part::Unit,
-            path: None,
-        }),
+        key: Some(AddressPart::record(Part::Unit)),
         topic: Vec::new(),
         escape: Escape::MqttTopic,
     };
@@ -993,10 +981,7 @@ fn a_topic_part_escapes_every_wildcard_and_separator() {
     );
     let addressing = Addressing {
         key: None,
-        topic: vec![AddressPart {
-            part: Part::SampleKey,
-            path: None,
-        }],
+        topic: vec![AddressPart::record(Part::SampleKey)],
         escape: Escape::MqttTopic,
     };
     let m = encode_message(&r, &profile("readable-json"), &addressing).unwrap();
@@ -1189,7 +1174,7 @@ fn the_key_and_topic_count_in_the_record_bound() {
     // The body alone fits.
     assert!(encode_message(&r, &bound, &no_address()).is_ok());
     let by_key = |part: Part| Addressing {
-        key: Some(AddressPart { part, path: None }),
+        key: Some(AddressPart::record(part)),
         topic: Vec::new(),
         escape: Escape::MqttTopic,
     };
@@ -1199,10 +1184,7 @@ fn the_key_and_topic_count_in_the_record_bound() {
     ));
     let by_topic = Addressing {
         key: None,
-        topic: vec![AddressPart {
-            part: Part::SampleKey,
-            path: None,
-        }],
+        topic: vec![AddressPart::record(Part::SampleKey)],
         escape: Escape::MqttTopic,
     };
     assert!(matches!(
@@ -1291,10 +1273,7 @@ fn the_transports_addressing_names_its_escape_and_an_unrepresentable_part_is_ref
     };
     let by = |escape: Escape| Addressing {
         key: None,
-        topic: vec![AddressPart {
-            part: Part::SampleKey,
-            path: None,
-        }],
+        topic: vec![AddressPart::record(Part::SampleKey)],
         escape,
     };
     let json = profile("readable-json");
@@ -1315,15 +1294,59 @@ fn the_transports_addressing_names_its_escape_and_an_unrepresentable_part_is_ref
             "a character a Kafka topic name cannot hold"
         ))
     );
-    // A Kafka topic is one name: its parts are never joined, a second part is refused.
+    // A Kafka topic is one name: its parts are never joined, a second part is refused, and so
+    // is none; when the addressing loads, and again for one built in code.
+    let one = Refused::Escape("a Kafka topic is exactly one part, neither none nor more than one");
     let mut two = by(kafka);
-    two.topic.push(AddressPart {
-        part: Part::Site,
-        path: None,
-    });
+    two.topic.push(AddressPart::record(Part::Site));
     assert_eq!(
         encode_message(&r("tank"), &json, &two).map(|m| m.topic().to_vec()),
-        Err(Refused::Escape("a Kafka topic name of more than one part"))
+        Err(one.clone())
+    );
+    let mut none = by(kafka);
+    none.topic.clear();
+    assert_eq!(
+        encode_message(&r("tank"), &json, &none).map(|m| m.topic().to_vec()),
+        Err(one.clone())
+    );
+    for parts in [
+        "",
+        "[[topic]]
+part = \"site\"
+[[topic]]
+part = \"point\"
+",
+    ] {
+        let e = toml::from_str::<Addressing>(&format!(
+            "escape = {{ rule = \"kafka_topic\", max_bytes = 249 }}
+{parts}"
+        ))
+        .unwrap_err();
+        assert!(e.message().contains(&one.to_string()), "{e}");
+    }
+    // A topic from the transport's own setting is bound once, at open, under the same rule.
+    let setting: Addressing = toml::from_str(
+        "escape = { rule = \"kafka_topic\", max_bytes = 249 }
+[[topic]]
+setting = \"topic\"
+",
+    )
+    .unwrap();
+    let bound = setting.bind(|_| Some("plant.readings".into())).unwrap();
+    assert_eq!(
+        encode_message(&r("tank"), &json, &bound).map(|m| m.topic().to_vec()),
+        Ok(vec!["plant.readings".to_owned()])
+    );
+    assert_eq!(
+        setting.bind(|_| Some("plant/readings".into())),
+        Err(Refused::Escape(
+            "a character a Kafka topic name cannot hold"
+        ))
+    );
+    assert_eq!(setting.bind(|_| None), Err(Refused::Address("setting")));
+    assert_eq!(
+        encode_message(&r("tank"), &json, &setting).map(|m| m.topic().to_vec()),
+        Err(Refused::Address("unbound setting"))
     );
     // The bound is 1 to Kafka's own 249 when the addressing loads, and never over 249 in use.
     for bound in [0, 250] {

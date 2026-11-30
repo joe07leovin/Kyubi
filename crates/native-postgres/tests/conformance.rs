@@ -26,9 +26,7 @@ async fn undeclared_shape_is_refused_before_connect() {
         .unwrap()
         .initial_draft()
         .unwrap();
-    settings
-        .values
-        .insert("payload_shape".into(), "undeclared".into());
+    settings.values.insert("format".into(), "undeclared".into());
     assert!(native_postgres::DOCUMENTS.validate(&settings).is_err());
 }
 #[tokio::test]

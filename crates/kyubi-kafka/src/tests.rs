@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
-use kyubi_core::testing::{sample_log, sealed_chain};
+use kyubi_core::testing::sample_log;
 use rdkafka::mocking::MockCluster;
 use std::{collections::BTreeMap, time::Duration};
 
@@ -83,7 +83,7 @@ async fn queue_full_after_confirmation_keeps_order_and_window() {
         // The fake holds each slot for N admission attempts after confirmation.
         let state = Rc::new(RefCell::new((0_usize, 0_usize, Vec::new(), Vec::new())));
         let records: Vec<_> = (0..window * 3).collect();
-        deliver_window(records.clone(), &policy, policy.in_flight, |record| {
+        deliver_window(&records, &policy, policy.in_flight, |record| {
             let mut current = state.borrow_mut();
             if current.1 > 0 {
                 current.1 -= 1;
@@ -115,7 +115,7 @@ async fn queue_full_after_confirmation_keeps_order_and_window() {
 async fn queue_full_deadline_preserves_cause_without_confirmation() {
     let policy = policy().unwrap();
     let started = tokio::time::Instant::now();
-    let error = deliver_window(vec![()], &policy, policy.in_flight, |_| {
+    let error = deliver_window(&[()], &policy, policy.in_flight, |_| {
         Err::<std::future::Ready<Result<(), Error>>, _>((
             Error::Detail("local queue full".into()),
             true,
@@ -162,7 +162,7 @@ async fn broker_outage_keeps_the_declared_window_outstanding_until_confirmation(
             .unwrap();
         let observer = backend.producer.as_ref().unwrap().clone();
         cluster.broker_down(1).unwrap();
-        let mut delivery = Box::pin(backend.deliver(sealed_chain(&log, 6)));
+        let mut delivery = Box::pin(backend.deliver(readings(6)));
         assert!(
             futures_util::poll!(&mut delivery).is_pending(),
             "a down broker cannot confirm a batch"
@@ -235,16 +235,20 @@ async fn a_missing_context_topic_fails_the_batch_at_once_and_sends_nothing() {
     backend.close().await.unwrap();
 }
 
-/// Will send: the records the delivery encodes, newest first, nothing produced; a sealed record
-/// is shown by its size and first bytes, a context message as its JSON.
-#[tokio::test]
-async fn a_preview_shows_the_encoded_records_and_produces_nothing() {
-    let stream = kyubi_sink_context::publication::Layout::load("layout.toml")
-        .unwrap()
-        .stream;
-    let cluster = MockCluster::new(1).unwrap();
-    cluster.create_topic("evidence", 1, 1).unwrap();
-    cluster.create_topic(&stream, 1, 1).unwrap();
+/// `n` readings of one point, sealed in one chain of the sample log.
+fn readings(n: i64) -> Vec<Envelope> {
+    let mut chain = kyubi_core::Chain::new(sample_log());
+    (1..=n)
+        .map(|i| {
+            chain
+                .append(kyubi_context_contract::testing::reading(1000 + i, i, true))
+                .unwrap()
+        })
+        .collect()
+}
+
+/// The setup a test opens with: every default, and the mock cluster's brokers and topic.
+fn settings(cluster: &MockCluster<'_, rdkafka::producer::DefaultProducerContext>) -> SetupDraft {
     let declaration = declaration().unwrap();
     let mut settings = SetupDraft {
         adapter: declaration.id,
@@ -259,13 +263,40 @@ async fn a_preview_shows_the_encoded_records_and_produces_nothing() {
         ("topic".into(), "evidence".into()),
         ("security_protocol".into(), "plaintext".into()),
     ]);
+    settings
+}
+
+/// An opened backend on a cluster with the readings topic and the context stream.
+async fn opened(cluster: &MockCluster<'_, rdkafka::producer::DefaultProducerContext>) -> Producer {
+    let stream = kyubi_sink_context::publication::Layout::load("layout.toml")
+        .unwrap()
+        .stream;
+    cluster.create_topic("evidence", 1, 1).unwrap();
+    cluster.create_topic(&stream, 1, 1).unwrap();
     let mut backend = Producer::new(policy().unwrap());
     backend
-        .open(sample_log(), settings, vec![], CredentialValues::new())
+        .open(
+            sample_log(),
+            settings(cluster),
+            vec![],
+            CredentialValues::new(),
+        )
         .await
         .unwrap();
+    backend
+}
+
+/// Will send: the records the delivery writes, newest first, nothing produced: each reading and
+/// context set as the JSON its write profile writes, with the audit set as its headers.
+#[tokio::test]
+async fn a_preview_shows_the_written_records_and_produces_nothing() {
+    let stream = kyubi_sink_context::publication::Layout::load("layout.toml")
+        .unwrap()
+        .stream;
+    let cluster = MockCluster::new(1).unwrap();
+    let mut backend = opened(&cluster).await;
     let evidence = kyubi_context_contract::testing::evidence();
-    let records = delivered(&backend, &evidence).unwrap();
+    let records = backend.records(&evidence).unwrap();
     let limit = std::num::NonZeroUsize::new(2).unwrap();
     let (items, more) = backend
         .preview(evidence.clone(), vec![], limit)
@@ -274,62 +305,53 @@ async fn a_preview_shows_the_encoded_records_and_produces_nothing() {
     assert_eq!(items.len(), 2.min(records.len()));
     assert_eq!(items.len() as u64 + more, records.len() as u64);
     let (all, _) = backend
-        .preview(evidence, vec![], std::num::NonZeroUsize::new(64).unwrap())
+        .preview(
+            evidence.clone(),
+            vec![],
+            std::num::NonZeroUsize::new(64).unwrap(),
+        )
         .await
         .unwrap();
-    for (item, m) in all.iter().zip(records.iter().rev()) {
-        assert_eq!(item.place, format!("topic {}", m.topic));
+    for (item, (at, m)) in all.iter().zip(records.iter().rev()) {
+        assert_eq!(item.place, format!("topic {}", m.topic()[0]));
         let text: String = item.pieces.iter().map(|p| p.text.as_str()).collect();
-        // Every message is JSON now: a reading's body as its edge schema describes it, a
-        // context message as before; the sealed record travels in the headers.
         assert!(text.contains('{'), "{text}");
         assert!(
-            text.contains(&format!("kyubi-position: {}", m.position)),
+            text.contains(&format!("kyubi-position: {}", at.get())),
             "{text}"
         );
+        assert!(text.contains("kyubi-format: readable-json@1"), "{text}");
     }
     assert!(all.iter().any(|i| i.place == format!("topic {stream}")));
+    // A preview reads on a copy: the writer reads the same records the same way afterwards.
+    assert_eq!(
+        backend.records(&evidence).unwrap().len(),
+        records.len(),
+        "the preview left the writer as it was"
+    );
     assert_eq!(backend.producer.as_ref().unwrap().in_flight_count(), 0);
     backend.close().await.unwrap();
 }
 
-/// Every record kind the log holds encodes through the one encoder: context snapshots as context
-/// messages, readings, gaps and any other record as JSON bodies with the sealed record in
-/// headers; a message over the cap is refused plainly, naming its record.
+/// Every record goes through the one writer: a reading to the readings topic keyed by its point,
+/// a context set to the context stream; a gap and records of other kinds are not this format's
+/// and are not sent. Every message carries the contract it is written under (hole 50), in its
+/// body and headers. A message over the cap is refused plainly, naming its record.
 #[tokio::test]
-async fn every_record_kind_encodes_and_an_oversize_message_is_refused() {
+async fn readings_and_context_sets_are_written_and_an_oversize_message_is_refused() {
     use kyubi_core::{DataGap, GapCause, Record, TimestampMs};
     let stream = kyubi_sink_context::publication::Layout::load("layout.toml")
         .unwrap()
         .stream;
     let cluster = MockCluster::new(1).unwrap();
-    cluster.create_topic("evidence", 1, 1).unwrap();
-    cluster.create_topic(&stream, 1, 1).unwrap();
-    let declaration = declaration().unwrap();
-    let mut settings = SetupDraft {
-        adapter: declaration.id,
-        values: declaration
-            .fields
-            .iter()
-            .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
-            .collect(),
-    };
-    settings.values.extend([
-        ("brokers".into(), cluster.bootstrap_servers()),
-        ("topic".into(), "evidence".into()),
-        ("security_protocol".into(), "plaintext".into()),
-    ]);
-    let mut backend = Producer::new(policy().unwrap());
-    backend
-        .open(sample_log(), settings, vec![], CredentialValues::new())
-        .await
-        .unwrap();
-    // Context snapshots and readings, a gap, and records of other kinds, in one chain.
+    let mut backend = opened(&cluster).await;
+    backend.contract(Some("lake@7".into()));
     let mut chain = kyubi_core::Chain::new(sample_log());
     let mut records: Vec<Record> = kyubi_context_contract::testing::evidence()
         .iter()
         .map(|e| e.record().clone())
         .collect();
+    let written = records.len();
     records.push(Record::DataGap(DataGap {
         channel: kyubi_context_contract::testing::channel().id(),
         cause: GapCause::Disconnected,
@@ -341,179 +363,124 @@ async fn every_record_kind_encodes_and_an_oversize_message_is_refused() {
         .into_iter()
         .map(|r| chain.append(r).unwrap())
         .collect();
-    let messages = delivered(&backend, &envelopes).unwrap();
-    for envelope in &envelopes {
-        let m = messages
-            .iter()
-            .find(|m| m.position == envelope.id().get())
-            .unwrap_or_else(|| panic!("record {} sent nothing", envelope.id().get()));
-        assert_eq!(m.hash, envelope.hash().to_string());
-        let body: serde_json::Value = serde_json::from_slice(&m.body).unwrap();
-        assert!(body.is_object(), "{body}");
-        assert!(!m.format.is_empty());
+    let messages = backend.records(&envelopes).unwrap();
+    assert_eq!(messages.len(), written, "only readings and context sets");
+    for (at, m) in &messages {
+        let envelope = &envelopes[usize::try_from(at.get() - 1).unwrap()];
+        let headers = m.audit().headers();
+        assert_eq!(headers[2].1, envelope.hash().to_string());
+        assert_eq!(headers[4], ("kyubi-contract", "lake@7".to_owned()));
+        let body: serde_json::Value = serde_json::from_slice(m.bytes()).unwrap();
+        assert_eq!(
+            (&body["contract"], &body["contract_version"]),
+            (&"lake".into(), &7.into())
+        );
+        if let Record::RawPayload(reading) = envelope.record() {
+            assert!(body.get("readable").is_some(), "{body}");
+            assert_eq!(m.topic(), ["evidence"]);
+            assert_eq!(m.key(), Some(reading.channel.id().to_string().as_str()));
+        } else {
+            assert_eq!(m.topic(), std::slice::from_ref(&stream));
+        }
     }
     // The cap counts what Kafka counts: key, headers and body and Kafka's own fields. A message
     // exactly at the cap goes; one byte less and it is refused, though its body alone fits.
-    let log = sample_log().to_string();
-    let largest = messages
+    let (_, largest) = messages
         .iter()
-        .max_by_key(|m| m.size(&log, backend.overhead))
+        .max_by_key(|(_, m)| size(m, backend.overhead))
         .unwrap();
-    let size = largest.size(&log, backend.overhead);
+    let largest_size = size(largest, backend.overhead);
     assert!(
-        size > largest.key.len() + largest.body.len() + backend.overhead.record,
+        largest_size
+            > largest.key().map_or(0, str::len) + largest.bytes().len() + backend.overhead.record,
         "headers are counted"
     );
-    backend.max_message_bytes = size;
-    assert!(delivered(&backend, &envelopes).is_ok());
-    backend.max_message_bytes = size - 1;
-    let refused = delivered(&backend, &envelopes).unwrap_err().to_string();
+    backend.max_message_bytes = largest_size;
+    assert!(backend.records(&envelopes).is_ok());
+    backend.max_message_bytes = largest_size - 1;
+    let refused = backend.records(&envelopes).unwrap_err().to_string();
     assert!(refused.contains("more than this output sends"), "{refused}");
-    assert!(refused.contains(&format!("{size} bytes")), "{refused}");
-    backend.max_message_bytes = largest.body.len();
     assert!(
-        delivered(&backend, &envelopes).is_err(),
+        refused.contains(&format!("{largest_size} bytes")),
+        "{refused}"
+    );
+    backend.max_message_bytes = largest.bytes().len();
+    assert!(
+        backend.records(&envelopes).is_err(),
         "the body alone is not the message"
     );
     backend.close().await.unwrap();
 }
 
-/// What a delivery would send now: the readings layout as the current lines shaped it.
-fn delivered(backend: &Producer, envelopes: &[Envelope]) -> Result<Vec<Message>, Error> {
-    let readings = backend.readings.as_ref().unwrap().as_ref().unwrap();
-    backend.records(envelopes, readings, &backend.format_of(&backend.lines))
-}
-
-/// The host sends the signed lines with every batch: the body is reshaped once when they change
-/// (the same lines again change nothing), its format is the edge schema's only when written from
-/// lines, and lines that cannot shape a body refuse the delivery with the reason.
+/// The format is the connection's one setting: a format the package does not serve, one at a
+/// version it does not have, and a topic Kafka cannot hold are refused before anything is sent.
 #[tokio::test]
-async fn signed_lines_shape_the_body_once_and_unusable_lines_refuse_with_the_reason() {
-    use kyubi_adapter_contract::adapter_sink::MappedLine;
-    let stream = kyubi_sink_context::publication::Layout::load("layout.toml")
-        .unwrap()
-        .stream;
+async fn an_unserved_format_and_a_topic_kafka_cannot_hold_are_refused_at_open() {
     let cluster = MockCluster::new(1).unwrap();
     cluster.create_topic("evidence", 1, 1).unwrap();
-    cluster.create_topic(&stream, 1, 1).unwrap();
-    let declaration = declaration().unwrap();
-    let mut settings = SetupDraft {
-        adapter: declaration.id,
-        values: declaration
-            .fields
-            .iter()
-            .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
-            .collect(),
-    };
-    settings.values.extend([
-        ("brokers".into(), cluster.bootstrap_servers()),
-        ("topic".into(), "evidence".into()),
-        ("security_protocol".into(), "plaintext".into()),
-    ]);
-    let mut backend = Producer::new(policy().unwrap());
-    backend
-        .open(sample_log(), settings, vec![], CredentialValues::new())
-        .await
-        .unwrap();
-    let envelopes = sealed_chain(&sample_log(), 1);
-    let unshaped = delivered(&backend, &envelopes).unwrap();
-    assert!(
-        unshaped[0].format.starts_with("layout:"),
-        "{:?}",
-        unshaped[0].format
-    );
-    let line = |part: &str, field: &str| MappedLine {
-        part: part.into(),
-        field: field.into(),
-        layout_column: false,
-    };
-    let lines = vec![line("signal", "readable.tag")];
-    backend.lines(lines.clone());
-    let m = &delivered(&backend, &envelopes).unwrap()[0];
-    let body: serde_json::Value = serde_json::from_slice(&m.body).unwrap();
-    assert!(body["readable"].get("tag").is_some(), "{body}");
-    assert_eq!(m.format, readings_format().unwrap());
-    // The same lines again are not reshaped: with the layout taken away, a reshape would leave
-    // nothing to write from.
-    let layout = backend.reading_layout.take();
-    backend.lines(lines);
-    assert!(
-        matches!(backend.readings, Some(Ok(_))),
-        "the same lines again were reshaped"
-    );
-    backend.reading_layout = layout;
-    backend.lines(vec![line("signal", "readable.not a column")]);
-    let refused = backend.deliver(envelopes).await.unwrap_err().to_string();
-    assert!(refused.contains("cannot shape"), "{refused}");
-    assert_eq!(backend.producer.as_ref().unwrap().in_flight_count(), 0);
-    backend.close().await.unwrap();
+    // A format the setup does not offer is refused with the setup's own check; a topic only
+    // the addressing rule can judge is refused with its reason.
+    for (key, value, said) in [
+        ("format", "readable-json@9", ""),
+        ("format", "kyubi-envelope-v1", ""),
+        ("topic", "evidence/../x", "Kafka topic name cannot hold"),
+        ("topic", "ev idence", "Kafka topic name cannot hold"),
+    ] {
+        let mut settings = settings(&cluster);
+        settings.values.insert(key.into(), value.into());
+        let mut backend = Producer::new(policy().unwrap());
+        let refused = backend
+            .open(sample_log(), settings, vec![], CredentialValues::new())
+            .await
+            .err()
+            .unwrap_or_else(|| panic!("{key} = {value} opened"))
+            .to_string();
+        assert!(refused.contains(said), "{key} = {value}: {refused}");
+    }
 }
 
-/// The shape this package says it serves is the body it writes from signed lines: its edge
-/// schema's `id@version`, read from the schema, so a new version cannot leave it behind.
+/// The shape this package serves is the write profile its records are written in, by its own
+/// `id@version`, so a new profile version cannot leave it behind.
 #[test]
-fn the_served_shape_is_the_edge_schema_the_body_is_written_in() {
-    let served: Vec<String> = compatibility()
-        .unwrap()
-        .serves
-        .into_iter()
-        .map(|s| s.shape)
-        .collect();
-    assert_eq!(served, [readings_format().unwrap()]);
+fn the_served_shape_is_the_write_profile_the_records_are_written_in() {
+    let served = compatibility().unwrap().formats();
+    let writer = kyubi_clr::writer::Writer::selected(
+        None,
+        include_str!("../../../connectors/native-kafka/formats.toml"),
+        &served,
+    )
+    .unwrap();
+    assert_eq!(served, [writer.profile().cite()]);
 }
 
 /// "Describe yourself" (hole 49) against librdkafka's own mock cluster: the topic is there
-/// with partitions, so each mapped field the body written from the contract's lines carries is
-/// answered as this output's own (unchecked), a renamed one under its new name; a part the body
-/// does not carry is unanswered; lines that cannot shape a body are refused with the reason; a
-/// topic the cluster no longer has is said, naming it, not taken for an empty answer.
+/// with partitions, so each mapped field the write profile writes is answered as this output's
+/// own (unchecked); a field it does not write is unanswered; a topic the cluster no longer has
+/// is said, naming it, not taken for an empty answer.
 #[tokio::test]
-async fn describe_checks_the_topic_and_answers_the_fields_its_lines_shape() {
+async fn describe_checks_the_topic_and_answers_the_fields_its_profile_writes() {
     use kyubi_adapter_contract::adapter_sink::{DescribedSource, MappedLine};
     let cluster = MockCluster::new(1).unwrap();
-    cluster.create_topic("evidence", 1, 1).unwrap();
-    let declaration = declaration().unwrap();
-    let mut settings = SetupDraft {
-        adapter: declaration.id,
-        values: declaration
-            .fields
-            .iter()
-            .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
-            .collect(),
-    };
-    settings.values.extend([
-        ("brokers".into(), cluster.bootstrap_servers()),
-        ("topic".into(), "evidence".into()),
-        ("security_protocol".into(), "plaintext".into()),
-    ]);
-    let mut policy = policy().unwrap();
-    policy.ack_timeout_ms = 20_000.try_into().unwrap();
-    let mut backend = Producer::new(policy);
-    backend
-        .open(sample_log(), settings, vec![], CredentialValues::new())
-        .await
-        .unwrap();
+    let mut backend = opened(&cluster).await;
     let line = |part: &str, field: &str| MappedLine {
         part: part.into(),
         field: field.into(),
         layout_column: false,
     };
-    // A renamed point is written, so answered under its new name; the readings layout has no
-    // unit column, so a unit line is written nowhere and left unanswered.
     backend.lines(vec![
-        line("signal", "readable.tag"),
+        line("signal", "readable.point"),
         line("value", "readable.value"),
         line("unit", "readable.measured_in"),
     ]);
     let got = backend.describe(vec!["readable".into()]).await.unwrap();
     let answered: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(answered, ["readable.tag", "readable.value"], "{got:?}");
+    assert_eq!(answered, ["readable.point", "readable.value"], "{got:?}");
     assert!(got.iter().all(|f| f.source == DescribedSource::SelfMade));
     // And the body really holds them there.
-    let envelopes = sealed_chain(&sample_log(), 1);
-    let body: serde_json::Value =
-        serde_json::from_slice(&delivered(&backend, &envelopes).unwrap()[0].body).unwrap();
-    assert!(body["readable"].get("tag").is_some(), "{body}");
+    let (_, m) = &backend.records(&readings(1)).unwrap()[0];
+    let body: serde_json::Value = serde_json::from_slice(m.bytes()).unwrap();
+    assert!(body["readable"].get("point").is_some(), "{body}");
+    assert!(body["readable"].get("measured_in").is_none(), "{body}");
     kyubi_sink_process::conformance::describe_claims_only_what_is_written(
         &manifest(
             "kyubi-kafka".into(),
@@ -522,32 +489,12 @@ async fn describe_checks_the_topic_and_answers_the_fields_its_lines_shape() {
         )
         .unwrap(),
         &mut backend,
-        line("signal", "readable.tag"),
+        line("signal", "readable.point"),
         vec!["readable".into()],
     )
     .await;
-    // The shared check left two lines for the signal: the body holds it under the last one
-    // only, so a true answer names that one and not `readable.tag`. A check demanding the first
-    // line here would fail this package for answering what its body really holds.
-    let got = backend.describe(vec!["readable".into()]).await.unwrap();
-    let answered: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(answered, ["readable.kyubi_never_written"], "{got:?}");
-    let body: serde_json::Value =
-        serde_json::from_slice(&delivered(&backend, &envelopes).unwrap()[0].body).unwrap();
-    assert!(
-        body["readable"].get("kyubi_never_written").is_some(),
-        "{body}"
-    );
-    assert!(body["readable"].get("tag").is_none(), "{body}");
     // Not asked about the container: nothing to answer.
     assert!(backend.describe(Vec::new()).await.unwrap().is_empty());
-    backend.lines(vec![line("signal", "readable.not a column")]);
-    let refused = backend
-        .describe(vec!["readable".into()])
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains("cannot shape"), "{refused}");
     cluster
         .topic_error(
             "evidence",
@@ -557,6 +504,71 @@ async fn describe_checks_the_topic_and_answers_the_fields_its_lines_shape() {
     let said = backend.describe(Vec::new()).await.unwrap_err().to_string();
     assert!(said.contains("topic evidence does not exist"), "{said}");
     backend.close().await.unwrap();
+}
+
+/// Every value kind and its edge cases (holes 55 and 58) through this package's own writer:
+/// integers past 2^53 as text, NaN and infinity as no value with a recorded loss, bytes as
+/// base64, JSON embedded exactly; each message well within Kafka's limit.
+#[tokio::test]
+async fn every_value_kind_goes_out_as_its_write_profile_says() {
+    let cluster = MockCluster::new(1).unwrap();
+    let backend = opened(&cluster).await;
+    let values: Vec<_> = kyubi_clr::writer::matrix::json_values()
+        .into_iter()
+        .map(|(v, _)| v)
+        .collect();
+    let messages = backend
+        .records(&kyubi_clr::writer::matrix::readings(&sample_log(), &values))
+        .unwrap();
+    kyubi_clr::writer::matrix::assert_json_messages(&messages);
+}
+
+/// Hostile text (a topic or key aimed at Kafka's syntax, NUL, quotes, a JSON breaker) in a
+/// reading's address goes out as data: the key is the channel's identity, the topic the
+/// configured one, the body valid JSON holding the text exactly.
+#[tokio::test]
+async fn hostile_text_in_a_reading_is_data_never_addressing() {
+    let cluster = MockCluster::new(1).unwrap();
+    let backend = opened(&cluster).await;
+    let hostile = "evidence/../x\"},{\"injected\":1} \u{0} \\ ; DROP TABLE";
+    let messages = backend
+        .records(&kyubi_clr::writer::matrix::readings(
+            &sample_log(),
+            &[kyubi_clr::seal::Typed::Utf8(hostile.into())],
+        ))
+        .unwrap();
+    let (_, m) = &messages[0];
+    assert_eq!(m.topic(), ["evidence"]);
+    let body: serde_json::Value = serde_json::from_slice(m.bytes()).unwrap();
+    assert_eq!(body["readable"]["value"], hostile);
+    assert!(body.get("injected").is_none(), "{body}");
+}
+
+/// Load: the writer's cost per record does not grow with the batch, and a full batch of the
+/// host's size encodes well inside its confirmation deadline (rule 14).
+#[tokio::test]
+async fn a_large_batch_encodes_in_time_proportional_to_its_records() {
+    let cluster = MockCluster::new(1).unwrap();
+    let backend = opened(&cluster).await;
+    let values = |n: usize| vec![kyubi_clr::seal::Typed::F64(1.5); n];
+    let time = |n: usize| {
+        let readings = kyubi_clr::writer::matrix::readings(&sample_log(), &values(n));
+        let started = std::time::Instant::now();
+        let messages = backend.records(&readings).unwrap();
+        assert_eq!(messages.len(), n);
+        started.elapsed()
+    };
+    let small = time(1_000);
+    let large = time(10_000);
+    // Ten times the records, at most twenty times the time (no per-batch quadratic work).
+    assert!(
+        large < small * 20 + Duration::from_millis(50),
+        "{small:?} then {large:?}"
+    );
+    assert!(
+        large < Duration::from_millis(backend.policy.ack_timeout_ms.get()),
+        "{large:?}"
+    );
 }
 
 #[test]

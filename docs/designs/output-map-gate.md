@@ -74,6 +74,12 @@ architecture guard reads the cards and fails when one does not
    lines and not the first; one that does not must answer the written line and not the
    second), and the architecture guard requires it (its own negative self-test shows a call in
    a comment, a string, un-awaited or in an ignored test is not counted).
+4. **Message outputs answer from their write profile (hole 60).** Kafka and the webhook write
+   every record through the CLR writer (`kyubi_clr::writer::Writer`); the signed lines no longer
+   reshape their body, so they no longer take the lines (no `mapped` capability). Their answer is
+   the profile's own fields (`Compiled::emitted`, read by `Writer::answered`), which replaced
+   `mapped::emitted` as the first of the three answers; a line whose field the profile does not
+   write is not answered.
 
 Per output:
 - **SQL**: the catalog (`catalog_columns` in each dialect's `sql.toml`); a Kyubi-made readings
@@ -97,8 +103,7 @@ Per output:
 - **Parquet folder and S3**: reachable and writable, then `self_made` for the columns its setup
   lines write.
 - **Kafka**: the topic exists with partitions and no error for this login; `self_made` for the
-  fields the body written from the signed lines carries; lines that cannot shape a body are
-  refused with the reason.
+  fields its write profile writes.
 
 Not built yet (hole 62 in docs/designs/architecture.md): Kafka's schema registry (with its own
 login, and its compatibility mode deciding drift), Kafka's `max.message.bytes` and write

@@ -16,6 +16,14 @@ pub const DESTINATION_ID_ENV: &str = "KYUBI_DESTINATION_ID";
 /// The site's name as its signed set-up gave it ("Porto Plant"), for readable rows; absent when
 /// no name was signed. Never an identity: records stay sealed under the box's site id.
 pub const SITE_NAME_ENV: &str = "KYUBI_SITE_NAME";
+/// The site's signed name the host gives an output (`SITE_NAME_ENV`); `None` when not named.
+#[must_use]
+pub fn site_name() -> Option<String> {
+    std::env::var(SITE_NAME_ENV)
+        .ok()
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+}
 
 /// Mandatory small capability set for the sealed delivery contract.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

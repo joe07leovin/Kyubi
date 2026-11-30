@@ -1,0 +1,8 @@
+# How a record is addressed on the webhook: every record is posted to the endpoint itself (the
+# body is the write profile's); the receiver tells records apart by their audit headers and
+# deduplicates by the Idempotency-Key, the sealed record's log and position.
+[readings]
+escape = { rule = "rest_path" }
+
+[context]
+escape = { rule = "rest_path" }

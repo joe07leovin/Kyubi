@@ -41,6 +41,14 @@ segment and refuses an empty, `.` or `..` segment; `kafka_topic` (with `max_byte
 Kafka's legal `A-Z a-z 0-9 . _ -` and refuses anything else, as Kafka has no escape. The key and
 topic count in `max_record_bytes` with the body.
 
+An output's connection names its format in one setting, `format` (`id@version`, one of the
+shapes the package serves; the screens show the profile's `label` and `version`). The package's
+`formats.toml` names the family its transport sends; `kyubi_clr::writer::Writer::selected` loads
+the shipped profile (embedded by kyubi-clr's build from this folder, or the package's pinned
+copy) only at that version and family, and the package's `addressing.toml` gives its key and
+topic or path parts per shape, a setting part (a configured topic) bound and escaped once when
+the output opens. Built for Kafka and the webhook; the other transports follow.
+
 `sample-sources.toml` names the sources that seal self-describing sample documents; only their
 JSON payloads are read as samples, by outputs and the log view alike: one set
 (`kyubi_adapter_contract::sample_reading::Sources::shipped`), read once where a reader is

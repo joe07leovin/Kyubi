@@ -44,8 +44,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
         };
-        // A reading is the JSON body its edge schema describes; the sealed record it carries
-        // is in the headers (`kyubi-position`, `kyubi-hash`), and the body says the same.
+        // A reading is the JSON its write profile writes; the sealed record it carries is in
+        // the audit headers (`kyubi-position`, `kyubi-hash`), and the body says the same.
         let bytes = message.payload().ok_or("message has no body")?;
         let body: serde_json::Value = serde_json::from_slice(bytes)?;
         if !body.is_object() {

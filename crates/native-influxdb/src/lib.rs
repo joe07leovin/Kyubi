@@ -15,6 +15,7 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     rating: include_str!("../../../connectors/native-influxdb/rating.toml"),
     namespace: "influxdb",
     describes: true,
+    writes_lines: true,
 };
 /// Exact native inventory.
 pub fn manifest(

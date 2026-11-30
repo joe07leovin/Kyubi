@@ -957,7 +957,9 @@ impl OutputLimits {
 #[derive(Debug, Clone)]
 pub struct Formats {
     limits: OutputLimits,
-    languages: PathBuf,
+    /// Where Sparkplug languages are read from; `None` for an output that writes no Sparkplug
+    /// (its Sparkplug profile does not load).
+    languages: Option<PathBuf>,
     model: BTreeMap<String, Definition>,
     /// Sparkplug datatype name → the value kind it carries (`time` for a date-time).
     datatypes: BTreeMap<String, String>,
@@ -972,7 +974,21 @@ impl Formats {
     pub fn new(settings: &str, languages: &Path) -> Result<Self, Error> {
         Ok(Self {
             limits: OutputLimits::from_settings(settings)?,
-            languages: languages.to_owned(),
+            languages: Some(languages.to_owned()),
+            model: BTreeMap::new(),
+            datatypes: BTreeMap::new(),
+        })
+    }
+
+    /// Profiles loaded under `settings` for an output that writes messages or rows only: no
+    /// languages folder is read, so a Sparkplug profile does not load through it.
+    ///
+    /// # Errors
+    /// The settings do not read.
+    pub fn without_languages(settings: &str) -> Result<Self, Error> {
+        Ok(Self {
+            limits: OutputLimits::from_settings(settings)?,
+            languages: None,
             model: BTreeMap::new(),
             datatypes: BTreeMap::new(),
         })
@@ -1025,7 +1041,11 @@ impl Formats {
         if name.is_empty() || name.contains(['/', '\\', '.']) {
             return Err(Error::Document("a language name is a plain name"));
         }
-        let bytes = kyubi_fs::read_bounded(&self.languages.join(format!("{name}.json")), limit)
+        let folder = self
+            .languages
+            .as_ref()
+            .ok_or(Error::Document("this output reads no metric languages"))?;
+        let bytes = kyubi_fs::read_bounded(&folder.join(format!("{name}.json")), limit)
             .map_err(Error::Pin)?;
         String::from_utf8(bytes).map_err(|_| Error::Document("language is not UTF-8"))
     }
@@ -1437,6 +1457,18 @@ impl Compiled {
         format!("{}@{}", self.profile.id, self.profile.version)
     }
 
+    /// The fields a record of `shape` is written with, by output name, in profile order: the one
+    /// answer to what a message, row or metric list written under this profile holds. Every
+    /// output's describe answers from it, so no package keeps its own copy of its body's fields.
+    pub fn emitted(&self, shape: Shape) -> impl Iterator<Item = &str> {
+        match shape {
+            Shape::Reading => &self.profile.fields,
+            Shape::Context => &self.profile.context_fields,
+        }
+        .iter()
+        .map(|f| f.name.as_str())
+    }
+
     /// The type `target` declares a column of type `column` with (`[native.<target>]`), as the
     /// profile names it; `None` for a target the profile does not write.
     pub fn native(&self, target: &str, column: ColumnType) -> Option<&str> {
@@ -1738,21 +1770,44 @@ pub struct Loss {
     pub reason: &'static str,
 }
 
-/// A part of the record an address is built from: transport addressing data.
+/// One part an address is built from: transport addressing data. A part of the record, or one
+/// of the transport's own settings (a configured topic), bound once when the output opens.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AddressPart {
-    /// The record part.
-    pub part: Part,
-    /// For `part = "context"`: the path from the profile's context root.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
+#[serde(untagged)]
+pub enum AddressPart {
+    /// A part of the record.
+    Record {
+        /// The record part.
+        part: Part,
+        /// For `part = "context"`: the path from the profile's context root.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+    },
+    /// One of the transport's settings, by name ([`Addressing::bind`] gives its value).
+    Setting {
+        /// The setting's name.
+        setting: String,
+    },
+    /// A setting's value, bound and written under the escape rule (only [`Addressing::bind`]
+    /// makes one; never read from data).
+    #[serde(skip)]
+    Bound(String),
+}
+
+impl AddressPart {
+    /// A part of the record, with no context path.
+    #[must_use]
+    pub fn record(part: Part) -> Self {
+        Self::Record { part, path: None }
+    }
 }
 
 /// How a message transport addresses a record (its key and its topic or path parts): the
 /// transport's own data; the CLR computes the values, so the transport never reads the record.
+/// Checked when it loads: a Kafka topic is exactly one part (Kafka has one name per topic and
+/// no way to join parts), so none or more than one is refused there, not at the first record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, try_from = "AddressingData")]
 pub struct Addressing {
     /// The message key (Kafka key, ordering key).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1762,6 +1817,71 @@ pub struct Addressing {
     pub topic: Vec<AddressPart>,
     /// How each topic or path part is written in this transport's syntax.
     pub escape: Escape,
+}
+
+/// [`Addressing`] as written, before it is checked.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AddressingData {
+    #[serde(default)]
+    key: Option<AddressPart>,
+    #[serde(default)]
+    topic: Vec<AddressPart>,
+    escape: Escape,
+}
+
+impl TryFrom<AddressingData> for Addressing {
+    type Error = String;
+    fn try_from(d: AddressingData) -> Result<Self, String> {
+        let addressing = Self {
+            key: d.key,
+            topic: d.topic,
+            escape: d.escape,
+        };
+        addressing.check().map_err(|e| e.to_string())?;
+        Ok(addressing)
+    }
+}
+
+impl Addressing {
+    /// The shape rules of an addressing (also applied to one built in code, when it encodes).
+    fn check(&self) -> Result<(), Refused> {
+        if matches!(self.escape, Escape::KafkaTopic { .. }) && self.topic.len() != 1 {
+            return Err(Refused::Escape(
+                "a Kafka topic is exactly one part, neither none nor more than one",
+            ));
+        }
+        Ok(())
+    }
+
+    /// The addressing with each setting part bound to its value from `settings`, written under
+    /// the escape rule (a topic part) once, here: a value the rule cannot represent is refused
+    /// when the output opens, never at its first record.
+    ///
+    /// # Errors
+    /// A setting has no value ([`Refused::Address`]), or the rule refuses it.
+    pub fn bind(&self, settings: impl Fn(&str) -> Option<String>) -> Result<Self, Refused> {
+        let bind = |part: &AddressPart, escaped: bool| match part {
+            AddressPart::Setting { setting } => {
+                let value = settings(setting).ok_or(Refused::Address("setting"))?;
+                Ok(AddressPart::Bound(if escaped {
+                    self.escape.apply(&value)?
+                } else {
+                    value
+                }))
+            }
+            other => Ok(other.clone()),
+        };
+        Ok(Self {
+            key: self.key.as_ref().map(|k| bind(k, false)).transpose()?,
+            topic: self
+                .topic
+                .iter()
+                .map(|t| bind(t, true))
+                .collect::<Result<_, _>>()?,
+            escape: self.escape,
+        })
+    }
 }
 
 /// How a transport writes one topic or path part so it stays one part: the transport's own
@@ -1793,9 +1913,9 @@ fn kafka_topic_bound<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D:
     if (1..=KAFKA_TOPIC_MAX_BYTES).contains(&bound) {
         Ok(bound)
     } else {
-        Err(serde::de::Error::custom(
-            "a Kafka topic bound is 1 to 249 bytes",
-        ))
+        Err(serde::de::Error::custom(format!(
+            "a Kafka topic bound is 1 to {KAFKA_TOPIC_MAX_BYTES} bytes"
+        )))
     }
 }
 
@@ -2545,15 +2665,22 @@ fn write_nodes(
     Ok(())
 }
 
+/// The value of one address part: a record part's text, or a bound setting's value (already
+/// written under the escape rule when it is a topic part).
 fn address(
     record: &OutputRecord,
     profile: &Compiled,
     part: &AddressPart,
-) -> Result<String, Refused> {
+) -> Result<(String, bool), Refused> {
+    let (part, path) = match part {
+        AddressPart::Record { part, path } => (*part, path.clone()),
+        AddressPart::Bound(value) => return Ok((value.clone(), true)),
+        AddressPart::Setting { .. } => return Err(Refused::Address("unbound setting")),
+    };
     let field = FieldRule {
         name: String::new(),
-        part: part.part,
-        path: part.path.clone(),
+        part,
+        path,
         column_type: None,
         role: None,
         kinds: None,
@@ -2566,6 +2693,7 @@ fn address(
     };
     part_cell(record, &field, profile, &mut l)?
         .text()
+        .map(|v| (v, false))
         .ok_or(Refused::Address("addressing part"))
 }
 
@@ -2596,18 +2724,24 @@ pub fn encode_message(
     let mut losses = Vec::new();
     write_nodes(&mut bytes, tree, record, profile, &mut losses)?;
     bounded(bytes.len(), profile)?;
+    addressing.check()?;
     let key = addressing
         .key
         .as_ref()
-        .map(|p| address(record, profile, p))
+        .map(|p| address(record, profile, p).map(|(v, _)| v))
         .transpose()?;
-    if matches!(addressing.escape, Escape::KafkaTopic { .. }) && addressing.topic.len() > 1 {
-        return Err(Refused::Escape("a Kafka topic name of more than one part"));
-    }
     let topic = addressing
         .topic
         .iter()
-        .map(|p| address(record, profile, p).and_then(|v| addressing.escape.apply(&v)))
+        .map(|p| {
+            address(record, profile, p).and_then(|(v, escaped)| {
+                if escaped {
+                    Ok(v)
+                } else {
+                    addressing.escape.apply(&v)
+                }
+            })
+        })
         .collect::<Result<Vec<_>, _>>()?;
     // The key and the topic travel with the message: they count in its bound.
     bounded(

@@ -69,6 +69,9 @@ kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 native-postgres = { path = "../native-postgres" }
 native-webhook.workspace = true
 kyubi-kafka = { workspace = true, features = ["test-support"] }
+# The CLR writer and the context stream the message outputs write through (output_agrees).
+kyubi-clr = { path = "../kyubi-clr" }
+kyubi-sink-context.workspace = true
 native-influxdb.workspace = true
 native-parquet.workspace = true
 kyubi-mqtt.workspace = true

@@ -1407,13 +1407,12 @@ fn the_shared_check_guard_rejects_what_does_not_run_the_check() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// Kafka and the webhook send one readings body, written by one shared encoder
-/// (`kyubi_sql_sink::layout::Layout::reading_body`, `reading_body_of` for a row a preview
-/// already made): each crate's library calls it, and neither
-/// builds the body itself (the layout's `object`, `Row::from_envelope`, or a `serde_json`
+/// Kafka and the webhook send only what the CLR writer builds (`kyubi_clr::writer::Writer::
+/// messages`, hole 60): each crate's library calls it, and neither builds a body itself (a
+/// readings layout's `reading_body` or `object`, `Row::from_envelope`, or a `serde_json`
 /// writer). Read from the parsed code, so a comment naming them does not count.
 #[test]
-fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
+fn kafka_and_webhook_send_only_what_the_clr_writer_builds() {
     use syn::visit::Visit;
     #[derive(Default)]
     struct Calls {
@@ -1423,8 +1422,10 @@ fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
     impl<'ast> Visit<'ast> for Calls {
         fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
             match node.method.to_string().as_str() {
-                "reading_body" | "reading_body_of" => self.shared = true,
-                "object" => self.own.push(".object(..)".into()),
+                "messages" => self.shared = true,
+                own @ ("reading_body" | "reading_body_of" | "object") => {
+                    self.own.push(format!(".{own}(..)"));
+                }
                 _ => {}
             }
             syn::visit::visit_expr_method_call(self, node);
@@ -1459,7 +1460,10 @@ fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
         let file = syn::parse_file(&std::fs::read_to_string(&lib).unwrap()).unwrap();
         let mut calls = Calls::default();
         calls.visit_file(&file);
-        assert!(calls.shared, "{name} does not call the shared reading_body");
+        assert!(
+            calls.shared,
+            "{name} does not send what the CLR writer builds"
+        );
         assert!(
             calls.own.is_empty(),
             "{name} builds a readings body itself: {:?}",
@@ -1471,7 +1475,7 @@ fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
 /// The three answers to what a written body holds (docs/designs/output-map-gate.md), as
 /// (package, module, function).
 const BODY_ANSWERS: [(&str, &str, &str); 3] = [
-    ("kyubi-sql-sink", "mapped", "emitted"),
+    ("kyubi-clr", "output", "emitted"),
     ("kyubi-sql-sink", "mapped", "influx_emitted"),
     ("kyubi-payload", "wire", "emitted"),
 ];
@@ -1718,16 +1722,16 @@ fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
     );
     for (text, answer) in [
         (
-            "fn d(l: &[L]) { l.iter().map(mapped::emitted); }",
-            "mapped::emitted",
+            "fn d(l: &[L]) { l.iter().map(output::emitted); }",
+            "output::emitted",
         ),
         (
             "fn d(k: &K) { kyubi_payload::wire::emitted(k); }",
             "wire::emitted",
         ),
         (
-            "use kyubi_sql_sink::mapped::emitted; fn d(l: &[L]) { l.iter().map(emitted); }",
-            "mapped::emitted",
+            "use kyubi_clr::output::emitted; fn d(l: &[L]) { l.iter().map(emitted); }",
+            "output::emitted",
         ),
         (
             "use kyubi_sql_sink::mapped; fn d(l: &L) { mapped::influx_emitted(l); }",
@@ -1804,12 +1808,12 @@ fn what_a_body_holds_guard_refuses_look_alikes() {
             "lib",
         ),
         (
-            "fn d(k: &K) { other::emitted(k); elsewhere::mapped::emitted(k); other::wire::emitted(k); }",
+            "fn d(k: &K) { other::emitted(k); elsewhere::output::emitted(k); other::wire::emitted(k); }",
             "lib",
         ),
         ("fn emitted(k: &K) {} fn d(k: &K) { emitted(k); }", "other"),
         (
-            "use other::mapped; fn d(k: &K) { mapped::emitted(k); }",
+            "use other::output; fn d(k: &K) { output::emitted(k); }",
             "lib",
         ),
     ] {
@@ -1823,7 +1827,7 @@ fn what_a_body_holds_guard_refuses_look_alikes() {
 }
 
 /// What a written body holds has exactly three answers in the workspace (docs/designs/
-/// output-map-gate.md): `kyubi_sql_sink::mapped::emitted` (JSON paths),
+/// output-map-gate.md): `kyubi_clr::output::Compiled::emitted` (a write profile's own fields),
 /// `kyubi_sql_sink::mapped::influx_emitted` (line protocol) and `kyubi_payload::wire::emitted`
 /// (a payload's own keys). No other function or method is named so; a package that takes the
 /// contract's lines (`enable_mapped`) and answers a field `self_made` names one of them (called

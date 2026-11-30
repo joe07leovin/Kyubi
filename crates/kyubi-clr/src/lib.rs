@@ -24,6 +24,8 @@ pub mod seal;
 pub mod table;
 mod time;
 mod validation;
+/// One output's writer: the only place a transport gets what it sends.
+pub mod writer;
 use kyubi_core::{Hash32, LogStoreError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

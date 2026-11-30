@@ -3,7 +3,7 @@
 //!
 //! 1. a real PostgreSQL server (connectors/native-postgres/real_server.py);
 //! 2. the installed PostgreSQL output with the plant's settings (`layout = "context"`,
-//!    `payload_shape = "readable-evidence-v2"`), opened by its real package backend;
+//!    `format = "readable-evidence-v2"`), opened by its real package backend;
 //! 3. its contract made as the set-up sign makes it (the package's card names its edge schema,
 //!    Kyubi proposes the contract, it is kept where the host reads it), then read back by the
 //!    host's own check (`kyubi_collector::output_contracts::check` and `newer`);
@@ -130,7 +130,7 @@ impl DeliveryFactory for Factory {
             ("tls", "disabled".to_owned()),
             ("table", "kyubi_evidence".to_owned()),
             ("layout", "context".to_owned()),
-            ("payload_shape", "readable-evidence-v2".to_owned()),
+            ("format", "readable-evidence-v2".to_owned()),
         ] {
             settings.values.insert(k.into(), v);
         }

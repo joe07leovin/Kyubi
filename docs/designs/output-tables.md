@@ -46,10 +46,12 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
 
 - `reading.unit` has no column in the shipped readings layouts: a mapped unit is not written to
   the readings table (it is in the model's point tables).
-- InfluxDB and webhook write quality as the code (`Field::Quality`, layout.rs); their edge fields
-  are `integer`. The Kafka readings topic carries the JSON body `kafka-json` describes, written
-  from the signed lines the host sends with every batch (the package declares Mapped), with the
-  sealed record in headers (hole 47).
+- InfluxDB writes quality as the code (`Field::Quality`, layout.rs); its edge fields are
+  `integer`. Kafka and the webhook write every record through the CLR writer under the
+  connection's `format` (`readable-json@1`, hole 60): quality as its code, the audit set
+  (`kyubi-log`, `kyubi-position`, `kyubi-hash`, `kyubi-format`, `kyubi-contract`) in headers.
+  `kafka-json@3` and `webhook-json@3` name exactly the profile's fields; a contract signed on
+  version 2 is refused and signed again.
 - Every non-SQL output has an agreement test (`crates/kyubi-bin/tests/output_agrees.rs`): each
   package's own encoder, its bytes read back in the target's terms, compared with its edge schema.
 

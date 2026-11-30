@@ -1,5 +1,5 @@
 id = "webhook-json"
-version = 2
+version = 3
 title = "JSON over a webhook"
 directions = ["out"]
 style = "path"
@@ -11,31 +11,42 @@ template = "/{site}/{machine}"
 "integer" = "integer"
 "boolean" = "flag"
 
+# Version 3: the fields are the readable JSON write profile's own (context/formats/readable-json.toml),
+# each named by the JSON path the body holds it at; the body is written by the profile, never
+# reshaped by the lines, so a field the profile does not write cannot be mapped. A contract signed
+# on version 2 is signed again.
 [[field]]
 name = "readable.point"
 object = "body"
 type = "text"
 from = "signal"
 [[field]]
-name = "readable.machine"
+name = "readable.point_id"
 object = "body"
 type = "text"
-from = "machine"
+[[field]]
+name = "readable.device"
+object = "body"
+type = "text"
 [[field]]
 name = "readable.value"
 object = "body"
 type = "number"
 from = "value"
 [[field]]
-name = "readable.unit"
+name = "readable.value_kind"
 object = "body"
 type = "text"
-from = "unit"
 [[field]]
 name = "readable.quality"
 object = "body"
 type = "integer"
 from = "quality"
+[[field]]
+name = "readable.unit"
+object = "body"
+type = "text"
+from = "unit"
 [[field]]
 name = "readable.time"
 object = "body"
@@ -45,22 +56,44 @@ required = true
 # Written as whole milliseconds since the epoch.
 described = "integer"
 [[field]]
-# The machine's kind, under a name of its own: the body's `readable.kind` is the sealed record's
-# kind code (the readings layout's record-kind column), a different thing.
-name = "readable.machine_kind"
+name = "readable.messages"
+object = "body"
+type = "integer"
+[[field]]
+name = "context.label"
+object = "body"
+type = "text"
+[[field]]
+name = "context.measure"
+object = "body"
+type = "text"
+[[field]]
+name = "context.machine"
+object = "body"
+type = "text"
+from = "machine"
+[[field]]
+name = "context.machine_kind"
 object = "body"
 type = "text"
 from = "kind"
 [[field]]
-name = "readable.parent"
+name = "site"
 object = "body"
-type = "ref"
-# The body holds the parent as its id, a string: a receiver's schema types it so.
-described = "text"
-from = "parent"
-
-# Each field is named by the path the body holds it at: a reading's parts are under
-# `readable` (the readings layout's JSON scope), the sealed evidence beside it.
+type = "text"
+from = "site"
+[[field]]
+name = "position"
+object = "body"
+type = "integer"
+[[field]]
+name = "contract"
+object = "body"
+type = "text"
+[[field]]
+name = "contract_version"
+object = "body"
+type = "integer"
 
 # The target's own objects, in the order the map shows them (title, and what one is made for).
 [[object]]

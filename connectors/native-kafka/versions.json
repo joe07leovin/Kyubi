@@ -8,7 +8,7 @@
   "serves": [
     {
       "level": "api-negotiated",
-      "shape": "kafka-json@2"
+      "shape": "readable-json@1"
     }
   ]
 }

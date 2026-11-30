@@ -51,6 +51,9 @@ pub enum VersionError {
 }
 
 use serde::{Deserialize, Serialize};
+/// The setting that names the format a package writes (`id@version`, one of its served shapes):
+/// one setting per connection (hole 60).
+pub const FORMAT: &str = "format";
 
 /// Exact accepted tokens or inclusive dotted-numeric bounds, supplied by a package.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -244,6 +247,17 @@ impl Compatibility {
         }
         Ok(())
     }
+    /// The formats this package serves (`id@version`), in the order its setup offers them.
+    #[must_use]
+    pub fn formats(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for served in &self.serves {
+            if !out.contains(&served.shape) {
+                out.push(served.shape.clone());
+            }
+        }
+        out
+    }
     /// Admit the exact combination selected by the operator, defaulting only to
     /// the declaration's first combination for an existing unselected setup.
     ///
@@ -260,10 +274,7 @@ impl Compatibility {
             .values
             .get("protocol_level")
             .unwrap_or(&default.level);
-        let shape = settings
-            .values
-            .get("payload_shape")
-            .unwrap_or(&default.shape);
+        let shape = settings.values.get(FORMAT).unwrap_or(&default.shape);
         if !self
             .serves
             .iter()
@@ -289,8 +300,8 @@ impl Compatibility {
                 self.serves.iter().map(|v| &v.level).collect::<Vec<_>>(),
             ),
             (
-                "payload_shape",
-                "Payload shape",
+                FORMAT,
+                "Format",
                 self.serves.iter().map(|v| &v.shape).collect(),
             ),
         ] {
@@ -405,7 +416,7 @@ mod tests {
         );
         let settings = crate::connection_setup::SetupDraft {
             adapter: "fixture".into(),
-            values: [("payload_shape".into(), "undeclared".into())].into(),
+            values: [(FORMAT.into(), "undeclared".into())].into(),
         };
         assert!(
             next.check_selection(&settings)

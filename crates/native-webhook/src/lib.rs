@@ -17,6 +17,7 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     rating: include_str!("../../../connectors/native-webhook/rating.toml"),
     namespace: "webhook",
     describes: true,
+    writes_lines: false,
 };
 /// Exact native inventory.
 pub fn manifest(
@@ -25,8 +26,9 @@ pub fn manifest(
     bytes: u64,
 ) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
-    // It writes from its signed contract's lines and keeps copies of what it sent.
-    kyubi_sink_process::package::enable_mapped(&mut manifest)?;
+    // Every record is posted as the message its write profile writes (the CLR output layer);
+    // the signed lines say which of its fields the contract maps, they never reshape it. It
+    // keeps copies of what it sent.
     kyubi_sink_process::package::enable_arrived(&mut manifest)?;
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
     // It answers "describe yourself": from the receiver's own schema when the setup names
@@ -203,6 +205,37 @@ fn body_properties(
     Ok(out)
 }
 
+/// The output's writer: the write profile its `format` setting names among the ones this
+/// package takes (`formats.toml`, data), addressed by its `addressing.toml` (the receiver is the
+/// endpoint itself; a record is told apart by its audit headers).
+///
+/// # Errors
+/// The format is not one this package serves, or does not load.
+pub fn writer(settings: &SetupDraft) -> Result<kyubi_clr::writer::Writer, Error> {
+    kyubi_clr::writer::Writer::selected(
+        settings
+            .values
+            .get(kyubi_adapter_contract::adapter_versions::FORMAT)
+            .map(String::as_str),
+        &kyubi_sink_process::data::text(
+            "formats.toml",
+            include_str!("../../../connectors/native-webhook/formats.toml"),
+        )
+        .map_err(Error::Detail)?,
+        &DOCUMENTS.compatibility().map_err(Error::Detail)?.formats(),
+    )
+    .map_err(Error::Detail)?
+    .addressed(
+        &kyubi_sink_process::data::text(
+            "addressing.toml",
+            include_str!("../../../connectors/native-webhook/addressing.toml"),
+        )
+        .map_err(Error::Detail)?,
+        |name| settings.values.get(name).cloned(),
+    )
+    .map_err(Error::Detail)
+}
+
 /// Owned HTTP destination session.
 #[derive(Default)]
 pub struct Native {
@@ -210,14 +243,13 @@ pub struct Native {
     url: Option<reqwest::Url>,
     log: Option<LogId>,
     credentials: CredentialValues,
-    layout: Option<kyubi_sql_sink::layout::Layout>,
-    /// The signed contract's lines the next delivery is written from (the layout is only the
-    /// proposal they reshape).
+    /// The output's writer: the write profile its `format` setting names, the only place a
+    /// body is built.
+    writer: Option<kyubi_clr::writer::Writer>,
+    /// The signed contract's lines (the host sends them with every batch), for describe.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
     /// Copies of what was sent, for "What arrived".
     sent: Option<kyubi_sink_process::sent::Sent>,
-    /// The site's signed name for readable rows (`site`); the box keeps its own field.
-    site_name: Option<String>,
     /// The receiver's own schema, when the setup names one: document address and pointer.
     schema: Option<(reqwest::Url, String)>,
     /// The last schema read and its ETag, kept until the receiver says it changed.
@@ -238,7 +270,7 @@ impl Backend for Native {
         DOCUMENTS.validate(&s)?;
         let url = endpoint(&s.values["endpoint"])?;
         schema_address(s.values.get("schema").map_or("", String::as_str), &url)?;
-        kyubi_sql_sink::layout::Layout::selected(&s)?;
+        writer(&s)?;
         Ok(())
     }
     async fn open(
@@ -249,7 +281,9 @@ impl Backend for Native {
         credentials: CredentialValues,
     ) -> Result<(), Error> {
         self.validate(s.clone()).await?;
-        self.layout = Some(kyubi_sql_sink::layout::Layout::selected(&s)?);
+        let mut writer = writer(&s)?;
+        writer.open(log.clone());
+        self.writer = Some(writer);
         self.sent = kyubi_sink_process::sent::Sent::from_env()?;
         credential(&credentials, "token")?;
         let url = endpoint(&s.values["endpoint"])?;
@@ -258,68 +292,83 @@ impl Backend for Native {
         self.url = Some(url);
         self.client = Some(client(&DOCUMENTS.delivery().map_err(failure)?)?);
         self.log = Some(log);
-        self.site_name = kyubi_sql_sink::site_name();
         self.credentials = credentials;
         Ok(())
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
-        let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let layout = kyubi_sql_sink::mapped::apply(
-            self.layout.as_ref().ok_or(Error::Protocol)?,
-            &self.lines,
-        )?;
+        let batch = self
+            .writer
+            .as_ref()
+            .ok_or(Error::Protocol)?
+            .messages(&envelopes)
+            .map_err(failure)?;
         let mut sent = Vec::new();
-        for envelope in envelopes {
-            let key = format!("{}:{}", log.genesis(), envelope.id().get());
-            let body = layout.reading_body(log, self.site_name.as_deref(), &envelope)?;
-
-            confirmed(
-                self.client
-                    .as_ref()
-                    .ok_or(Error::Io)?
-                    .post(self.url.clone().ok_or(Error::Io)?)
-                    .bearer_auth(credential(&self.credentials, "token")?)
-                    .header("Idempotency-Key", key)
-                    .header(reqwest::header::CONTENT_TYPE, "application/json")
-                    .body(body.clone()),
-            )
-            .await?;
+        let mut outcome = Ok(());
+        for (_, message) in &batch.items {
+            let audit = message.audit().headers();
+            // The receiver deduplicates by the sealed record: its log and position.
+            let key = format!("{}:{}", audit[0].1, audit[1].1);
+            let mut request = self
+                .client
+                .as_ref()
+                .ok_or(Error::Io)?
+                .post(self.url.clone().ok_or(Error::Io)?)
+                .bearer_auth(credential(&self.credentials, "token")?)
+                .header("Idempotency-Key", key)
+                .header(reqwest::header::CONTENT_TYPE, message.content_type());
+            for (name, value) in &audit {
+                request = request.header(*name, value.as_str());
+            }
+            if let Err(e) = confirmed(request.body(message.bytes().to_vec())).await {
+                outcome = Err(e);
+                break;
+            }
             sent.push(kyubi_adapter_contract::adapter_sink::ArrivedItem {
                 place: self
                     .url
                     .as_ref()
                     .map(|u| u.path().to_owned())
                     .unwrap_or_default(),
-                text: String::from_utf8_lossy(&body).into_owned(),
+                text: String::from_utf8_lossy(message.bytes()).into_owned(),
             });
         }
         if let Some(copies) = &self.sent {
             copies.record(sent)?;
         }
-        Ok(through)
+        outcome?;
+        let refused = batch.refused.clone();
+        if let Some(writer) = self.writer.as_mut() {
+            writer.commit(&batch);
+        }
+        match refused {
+            Some((at, reason)) => Err(Error::Refused { at, reason }),
+            None => Ok(through),
+        }
     }
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
     }
-    /// Only the mapped fields the body really holds: the readings layout reshaped by the lines
-    /// (`kyubi_sql_sink::mapped::apply`, as delivery writes it), read by
-    /// `kyubi_sql_sink::mapped::emitted`. With the receiver's own schema named, each of them as
-    /// the schema types it (a field the schema lacks is not answered, so the check says it is
-    /// gone). With none: each of them as this output's own body, unchecked.
+    fn contract(&mut self, contract: Option<String>) {
+        if let Some(writer) = self.writer.as_mut() {
+            writer.contract(contract.as_deref());
+        }
+    }
+    /// Only the mapped fields the body really holds: the fields its write profile writes
+    /// (`kyubi_clr::writer::Writer::answered`, the one answer for every output). With the
+    /// receiver's own schema named, each of them as the schema types it (a field the schema
+    /// lacks is not answered, so the check says it is gone). With none: each of them as this
+    /// output's own body, unchecked.
     async fn describe(
         &mut self,
         only: Vec<String>,
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
         use kyubi_adapter_contract::adapter_sink::{DescribedField, asked};
-        let emitted = kyubi_sql_sink::mapped::emitted(&kyubi_sql_sink::mapped::apply(
-            self.layout.as_ref().ok_or(Error::Protocol)?,
-            &self.lines,
-        )?)?;
-        let held: Vec<&kyubi_adapter_contract::adapter_sink::MappedLine> =
-            asked(&self.lines, &only)
-                .filter(|l| emitted.contains(&(l.part.clone(), l.field.clone())))
-                .collect();
+        let held = self
+            .writer
+            .as_ref()
+            .ok_or(Error::Protocol)?
+            .answered(asked(&self.lines, &only));
         let Some((document, pointer)) = self.schema.clone() else {
             return Ok(held
                 .into_iter()
@@ -404,24 +453,34 @@ impl Backend for Native {
         lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
         limit: std::num::NonZeroUsize,
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
-        // The layout and body the delivery builds, without sending them.
-        let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let layout =
-            kyubi_sql_sink::mapped::apply(self.layout.as_ref().ok_or(Error::Protocol)?, &lines)?;
+        // The bodies the delivery builds, by its own writer, without sending them; the writer's
+        // reader is left as it was.
         let url = self.url.as_ref().ok_or(Error::Protocol)?;
         let shown = preview_limits()?;
-        kyubi_sql_sink::mapped::preview::each(
-            log,
-            self.site_name.as_deref(),
-            &envelopes,
-            limit,
-            |row| {
-                Ok(kyubi_sink_process::preview::item(
-                    format!("POST {url}"),
-                    shown_body(&layout.reading_body_of(row)?, &lines, &shown),
-                ))
-            },
-        )
+        let batch = self
+            .writer
+            .as_ref()
+            .ok_or(Error::Protocol)?
+            .messages(&envelopes)
+            .map_err(failure)?;
+        let more = batch.items.len().saturating_sub(limit.get());
+        let items = batch
+            .items
+            .iter()
+            .rev()
+            .take(limit.get())
+            .map(|(_, m)| {
+                let mut pieces = shown_body(m.bytes(), &lines, &shown);
+                for loss in m.losses() {
+                    kyubi_sink_process::preview::push(
+                        &mut pieces,
+                        format!("\nno value for {}: {}", loss.field, loss.reason),
+                    );
+                }
+                kyubi_sink_process::preview::item(format!("POST {url}"), pieces)
+            })
+            .collect();
+        Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
     }
     async fn arrived(
         &mut self,

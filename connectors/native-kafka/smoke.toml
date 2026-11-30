@@ -12,7 +12,9 @@ prepare_commands = [["{python}", "{root}/connectors/native-kafka/smoke_broker.py
 simulator_command = ["{python}", "{root}/connectors/native-kafka/smoke_broker.py", "{owner}", "{port}", "{receipts}"]
 ready_line = "READY"
 cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
-consumed_kinds = ["reading", "gap", "other"]
+# The write profile writes readings and context sets only; a gap or another record is not
+# this format's to write, so only readings come back.
+consumed_kinds = ["reading"]
 settings = { "brokers" = "127.0.0.1:{port}", "topic" = "evidence", "security_protocol" = "plaintext" }
 
 failure_checks = [{ id = "missing-topic", settings = { topic = "missing-evidence" }, expect = "UNKNOWN_TOPIC|UnknownTopic|Unknown topic|does not exist|missing" }]
@@ -29,6 +31,8 @@ feed = "connectors/template-source/smoke.toml"
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "kyubi-kafka"], ["cargo", "build", "--locked", "-p", "kyubi-kafka", "--example", "kafka_smoke_consumer"], ["cargo", "build", "--locked", "-p", "kyubi-kafka", "--example", "kafka_loopback_broker"]]
 simulator_command = ["{python}", "{root}/connectors/native-kafka/loopback_broker.py", "{owner}", "{receipts}"]
 ready_line = "READY brokers=(?P<brokers>[^\\r\\n]+)"
-consumed_kinds = ["reading", "gap", "other"]
+# The write profile writes readings and context sets only; a gap or another record is not
+# this format's to write, so only readings come back.
+consumed_kinds = ["reading"]
 settings = { "brokers" = "{brokers}", "topic" = "evidence", "security_protocol" = "plaintext" }
 

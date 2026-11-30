@@ -1,0 +1,14 @@
+# How a record is addressed on Kafka: its key and its one topic, Kafka's own addressing (the body
+# is the write profile's). A reading goes to the configured `topic`, keyed by its point's identity;
+# a context set goes to the context stream (`layout.toml`), keyed by its log. A topic is a Kafka
+# topic name as it is: Kafka has no escape, so a name it cannot hold is refused when the output
+# opens.
+[readings]
+key = { part = "point_id" }
+topic = [{ setting = "topic" }]
+escape = { rule = "kafka_topic", max_bytes = 249 }
+
+[context]
+key = { part = "log" }
+topic = [{ setting = "context_stream" }]
+escape = { rule = "kafka_topic", max_bytes = 249 }

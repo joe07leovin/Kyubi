@@ -473,6 +473,11 @@ reason = "The mapping library loads edge profiles for collector contracts and fr
 crates = ["kyubi-output-mapping", "kyubi-front-door", "kyubi-collector"]
 
 [[inputs]]
+paths = ["context/formats/*"]
+reason = "Write profiles: kyubi-clr's build embeds them and every output writer loads them; the sample sources are read by the adapter contract's build."
+crates = ["kyubi-clr", "kyubi-adapter-contract"]
+
+[[inputs]]
 paths = ["context/languages/*"]
 reason = "Shared wire languages: the MQTT output writes and the MQTT source reads Sparkplug B from the same file."
 crates = ["kyubi-mqtt", "native-mqtt-in"]
