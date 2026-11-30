@@ -183,11 +183,11 @@ impl NativeWrite {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NativeStatus(u32);
 impl NativeStatus {
-    /// Wraps a native protocol status code.
+    /// Any code, unchecked: only the protocol adapter knows what it means.
     pub const fn new(value: u32) -> Self {
         Self(value)
     }
-    /// Returns that code unchanged.
+    /// The code as given; the write log keeps it in `ExecutionResult::Accepted`/`Rejected`.
     pub const fn get(self) -> u32 {
         self.0
     }
