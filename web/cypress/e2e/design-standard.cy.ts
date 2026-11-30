@@ -158,6 +158,20 @@ for (const theme of THEMES) {
         cy.visit(route);
         cy.get('html').should('have.attr', 'data-theme', theme);
         cy.get(ready).should('be.visible');
+        // The same screen every run: every part has its first answer (the page is no longer
+        // busy), and on Site the fake engine's open fault shows its banner.
+        cy.get('main#view').should('not.have.attr', 'aria-busy');
+        cy.contains('#view [role="status"]', en.loading).should('not.exist');
+        if (route.startsWith('/#/site')) {
+          cy.get(`main#view section.band[aria-label="${en.r2.faultTitle}"]`).should('be.visible');
+          // Under the banner, only the column's gap: never a second space of the banner's own.
+          cy.get('main#view section.band').then(($band) => {
+            const next = $band[0].nextElementSibling;
+            if (next === null) { throw new Error('nothing follows the banner'); }
+            const gap = parseFloat(getComputedStyle($band[0].parentElement ?? $band[0]).rowGap);
+            expect(next.getBoundingClientRect().top - $band[0].getBoundingClientRect().bottom).to.be.closeTo(gap, 0.5);
+          });
+        }
         cy.document().then((doc) => {
           expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
           expect(doc.querySelectorAll('main [data-primary]:not(:disabled)').length).to.be.at.most(1);

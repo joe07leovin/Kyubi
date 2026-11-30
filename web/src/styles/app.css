@@ -1361,6 +1361,8 @@ textarea { resize: vertical; }
 /* The flow and machine list share the canvas. The selected detail has its own surface. */
 main#view { padding: var(--space-4); gap: var(--space-4); }
 main#view > .drop-anywhere { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+/* A band in the screen's column is spaced by the column's gap alone, never the gap plus its own margin. */
+main#view > .band, main#view > .drop-anywhere > .band { margin-bottom: 0; }
 @media (min-width: 80em) { main#view { padding: var(--space-5); } }
 .site-flow { padding-block: var(--space-3); border-block-end: var(--rule) solid var(--edge-page); }
 .site-lower { gap: var(--space-4); }

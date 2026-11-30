@@ -157,7 +157,8 @@ describe('First run', () => {
     expect(finish?.token).toBe(`Bearer ${TOKEN}`);
     fireEvent.click(screen.getByRole('button', { name: t.site.go }));
     await screen.findByRole('navigation', { name: en.nav.label });
-    expect(window.location.hash).toBe('#/setup');
+    // Set-up opens; it pins its open step in the address once the draft answers (?step=…).
+    expect(window.location.hash.split('?')[0]).toBe('#/setup');
     // The session is the admin's, carried to the engine.
     await waitFor(() => { expect(fake.calls.some((c) => c.path === '/v1/look' && c.token === `Bearer ${TOKEN}`)).toBe(true); });
   });
@@ -170,7 +171,8 @@ describe('First run', () => {
     fireEvent.click(screen.getByRole('radio', { name: new RegExp(t.site.ask) }));
     fireEvent.click(screen.getByRole('button', { name: t.site.go }));
     await screen.findByRole('navigation', { name: en.nav.label });
-    expect(window.location.hash).toBe('#/setup');
+    // Set-up opens; it pins its open step in the address once the draft answers (?step=…).
+    expect(window.location.hash.split('?')[0]).toBe('#/setup');
     expect(await screen.findByRole('complementary', { name: en.ask })).toBeTruthy();
   });
 
