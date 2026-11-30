@@ -162,3 +162,9 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Every package start checks the package's bytes (SHA-256). Unoptimised, that hash runs at
+# about 9 MB/s, so a debug build spends seconds per start and timing proofs measure the hash,
+# not the code; optimised it runs at release speed. Debug info is unchanged.
+[profile.dev.package.sha2]
+opt-level = 3
