@@ -449,6 +449,8 @@ pub struct Planned<D> {
     /// What adding a foreign key found and left as it was (one per constraint), shown first in
     /// what arrived.
     reports: Vec<String>,
+    /// Labels of the meanings readings name by number, written to the labels table.
+    labels: Vec<kyubi_context_contract::ConceptLabel>,
 }
 impl<D: Driver> Planned<D> {
     /// Capture the table binding and immutable data plan.
@@ -489,6 +491,7 @@ impl<D: Driver> Planned<D> {
             table: super::table(base)?.into(),
             registered: Default::default(),
             registering: Default::default(),
+            labels: Vec::new(),
         })
     }
     async fn confirm_context(
@@ -861,6 +864,9 @@ impl<D: Driver> Database for Planned<D> {
         // A column the lines name for the first time is added to the readings table.
         self.prepare().await
     }
+    fn labels(&mut self, labels: Vec<kyubi_context_contract::ConceptLabel>) {
+        self.labels = labels;
+    }
     async fn prepare(&mut self) -> Result<(), Error> {
         self.plan.identifiers(&self.layout, &self.table)?;
         crate::existing::validate(&mut self.driver, &self.plan, &self.layout, &self.table).await?;
@@ -940,6 +946,16 @@ impl<D: Driver> Database for Planned<D> {
                         self.driver.statement(&render(sql, &bindings)?).await?;
                     }
                 }
+            }
+        }
+        // The labels of the measures readings name by number: once per label set version.
+        for (sql, params) in
+            crate::current::labels(&self.layout, &self.table, &self.plan, &self.labels)?
+        {
+            if params.is_empty() {
+                self.driver.statement(&sql).await?;
+            } else {
+                self.driver.execute(&sql, &params).await?;
             }
         }
         Ok(())
@@ -1780,6 +1796,8 @@ mod register_tests {
     struct Recorder {
         sent: Vec<String>,
         evidence: BTreeMap<String, String>,
+        /// Every bound statement with its values.
+        bound: Vec<(String, Vec<Param>)>,
     }
     fn text(param: Option<&Param>) -> String {
         match param {
@@ -1807,6 +1825,7 @@ mod register_tests {
                 self.evidence
                     .insert(text(params.get(1)), text(params.get(2)));
             }
+            self.bound.push((sql.into(), params.to_vec()));
             self.sent.push(sql.into());
             Ok(())
         }
@@ -1829,6 +1848,72 @@ mod register_tests {
         row.readable.point_id = Some(channel.into());
         row.position = position.into();
         row
+    }
+    /// A label change is a new label row under a new version, never a change to a reading: the
+    /// reading keeps the measure's number, and a replay of a position already written after the
+    /// label changed is still the identical evidence (docs/designs/thesaurus.md).
+    #[tokio::test]
+    async fn a_label_change_adds_a_label_row_and_a_replayed_reading_is_identical_evidence() {
+        use kyubi_context_contract::{ConceptLabel, LabelSource};
+        let plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/context.toml")).unwrap();
+        let measure = std::num::NonZeroU32::new(151).unwrap();
+        let label = |text: &str| ConceptLabel {
+            concept: measure,
+            language: Some("pt".into()),
+            text: text.into(),
+            source: LabelSource::Output,
+        };
+        let mut database =
+            Planned::with_layout(Recorder::default(), plan, layout, "fixture").unwrap();
+        let mut row = reading("ch-1", "2");
+        row.readable.measure = Some(measure);
+        database.labels(vec![label("Temperatura")]);
+        database.prepare().await.unwrap();
+        database.begin().await.unwrap();
+        database.put(&row).await.unwrap();
+        database.commit().await.unwrap();
+        database.labels(vec![label("Temperatura do ar")]);
+        database.prepare().await.unwrap();
+        // The same position again, after the label changed: identical evidence, accepted.
+        database.begin().await.unwrap();
+        database.put(&row).await.unwrap();
+        database.commit().await.unwrap();
+        assert_eq!(database.driver.evidence.len(), 1);
+        let sent = |prefix: &str| -> Vec<Vec<Param>> {
+            database
+                .driver
+                .bound
+                .iter()
+                .filter(|(sql, _)| sql.starts_with(prefix))
+                .map(|(_, params)| params.clone())
+                .collect()
+        };
+        let labels = sent("INSERT INTO fixture_labels ");
+        assert_eq!(labels.len(), 2);
+        assert_eq!(labels[0][0], Param::Unsigned(151));
+        assert_eq!(labels[0][3], Param::Text("Temperatura".into()));
+        assert_eq!(labels[1][3], Param::Text("Temperatura do ar".into()));
+        assert_ne!(labels[0][2], labels[1][2], "a new label is a new version");
+        let readings = sent("INSERT INTO fixture_context_readings ");
+        assert!(!readings.is_empty());
+        assert!(
+            readings.iter().all(|r| *r == readings[0]),
+            "the reading row never changes"
+        );
+        assert!(
+            readings[0]
+                .iter()
+                .any(|p| matches!(p, Param::Unsigned(151) | Param::Integer(151))),
+            "{:?}",
+            readings[0]
+        );
+        assert!(
+            !readings[0]
+                .iter()
+                .any(|p| matches!(p, Param::Text(t) if t.contains("Temperatura")))
+        );
     }
     #[derive(Default)]
     struct Rows {
@@ -2238,6 +2323,7 @@ mod existing_tests {
                     table: "fixture".into(),
                     registered: Default::default(),
                     registering: Default::default(),
+                    labels: Vec::new(),
                     names: Default::default(),
                     moved: Default::default(),
                     linked: Default::default(),
@@ -2285,6 +2371,7 @@ mod existing_tests {
                 table: "fixture".into(),
                 registered: Default::default(),
                 registering: Default::default(),
+                labels: Vec::new(),
                 names: Default::default(),
                 moved: Default::default(),
                 linked: Default::default(),
@@ -2336,6 +2423,7 @@ mod added_column_tests {
             table: "fixture".into(),
             registered: Default::default(),
             registering: Default::default(),
+            labels: Vec::new(),
             names: Default::default(),
             moved: Default::default(),
             linked: Default::default(),

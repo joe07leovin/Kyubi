@@ -127,7 +127,9 @@ pub struct MappingRow {
     pub fields: BTreeMap<String, String>,
 }
 
-/// Mapping field holding the resolved measurement label and its fallback source as JSON.
+/// Mapping field holding the channel's measure as JSON: its permanent number, and the label in the
+/// output's language with its fallback source (`kyubi_context_contract::ConceptLabel`). Outputs
+/// store the number with readings and keep the label apart.
 pub const MEASURE_LABEL: &str = "measure_label";
 
 impl MappingRow {

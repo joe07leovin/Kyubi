@@ -17,8 +17,8 @@ pub enum Field {
     Device,
     Point,
     PointIdentity,
-    MeasureLabel,
-    MeasureLabelSource,
+    /// The number of the meaning the reading measures; its label is in the labels table.
+    MeasureConcept,
     Encoding,
     SignedValue,
     UnsignedValue,
@@ -182,7 +182,9 @@ impl Layout {
                 Field::RecordKind | Field::Quality | Field::NativeStatus | Field::SignedValue => {
                     c.data_type == Type::Signed
                 }
-                Field::EvidencePosition | Field::UnsignedValue => c.data_type == Type::Unsigned,
+                Field::EvidencePosition | Field::UnsignedValue | Field::MeasureConcept => {
+                    c.data_type == Type::Unsigned
+                }
                 Field::FloatingValue => c.data_type == Type::Float,
                 Field::BooleanValue => c.data_type == Type::Boolean,
                 Field::Value => true,
@@ -397,10 +399,7 @@ impl Layout {
             Field::Device => serde_json::json!(r.device),
             Field::Point => serde_json::json!(r.point),
             Field::PointIdentity => serde_json::json!(r.point_id),
-            Field::MeasureLabel => serde_json::json!(r.measure_label.as_ref().map(|l| &l.text)),
-            Field::MeasureLabelSource => {
-                serde_json::json!(r.measure_label.as_ref().map(|l| l.source))
-            }
+            Field::MeasureConcept => serde_json::json!(r.measure),
             Field::Encoding => serde_json::json!(r.value_type),
             Field::SignedValue => serde_json::json!(r.value_i64),
             Field::UnsignedValue => serde_json::json!(r.value_u64),
@@ -673,7 +672,7 @@ mod tests {
         }
     }
     #[test]
-    fn context_readings_write_the_opened_channels_label_and_fallback_source() {
+    fn context_readings_store_the_opened_channels_measure_by_number_never_its_label() {
         use kyubi_adapter_contract::adapter_sink::{MEASURE_LABEL, MappingRow};
         let layout = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
         let mut reading = row();
@@ -682,24 +681,25 @@ mod tests {
             channel: "channel-id".into(),
             fields: BTreeMap::from([(
                 MEASURE_LABEL.into(),
-                r#"{"text":"Temperatura","source":"output"}"#.into(),
+                r#"{"concept":151,"language":"pt","text":"Temperatura","source":"output"}"#.into(),
             )]),
         };
         let labels = crate::measure_labels(&[input]).unwrap();
         crate::apply_label(&mut reading, &labels);
-        for (field, expected) in [
-            (Field::MeasureLabel, "Temperatura"),
-            (Field::MeasureLabelSource, "output"),
-        ] {
-            let column = layout.column.iter().find(|c| c.field == field).unwrap();
-            assert_eq!(
-                layout.value(column, &reading).unwrap(),
-                serde_json::json!(expected)
-            );
-        }
+        let column = layout
+            .column
+            .iter()
+            .find(|c| c.field == Field::MeasureConcept)
+            .unwrap();
+        assert_eq!(
+            layout.value(column, &reading).unwrap(),
+            serde_json::json!(151)
+        );
+        let object = layout.object(&reading, "fixture/raw", true).unwrap();
+        assert!(!object.to_string().contains("Temperatura"), "{object}");
         reading.readable.point_id = Some("other-channel".into());
         crate::apply_label(&mut reading, &labels);
-        assert!(Layout::field(&reading, Field::MeasureLabel, "").is_null());
+        assert!(Layout::field(&reading, Field::MeasureConcept, "").is_null());
     }
 
     #[test]
@@ -739,7 +739,7 @@ mod tests {
             l.added(&plan.types).unwrap(),
             vec![("box".to_owned(), "box VARCHAR(256)".to_owned())]
         );
-        // The plant model's readings carry the same two and the measure label with its source,
+        // The plant model's readings carry the same two and the measure by number,
         // all added to its older tables.
         let context = Layout::parse(include_str!("../layouts/context.toml")).unwrap();
         let named_context = context.object(&named, "fixture/raw", true).unwrap();
@@ -752,7 +752,7 @@ mod tests {
                 .into_iter()
                 .map(|(name, _)| name)
                 .collect::<Vec<_>>(),
-            ["site", "box", "measure_label", "measure_label_source"]
+            ["site", "box", "measure_concept"]
         );
     }
     #[test]

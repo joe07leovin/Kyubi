@@ -46,6 +46,143 @@ pub struct Policy {
     pub register: Option<String>,
     /// Per-kind views, when wanted.
     pub kinds: Option<KindViews>,
+    /// The labels table, when readings store meanings by number.
+    #[serde(default)]
+    pub labels: Option<LabelsTable>,
+}
+
+/// Labels of the meanings readings name by number (docs/designs/thesaurus.md): readings keep the
+/// number, this table keeps each label once per label set version, so a new label is a new row
+/// and never splits a reading's history.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LabelsTable {
+    /// Name template over `{table}`.
+    pub table: String,
+    /// Column names by role: `concept`, `language`, `version`, `label`, `source`.
+    pub columns: BTreeMap<String, String>,
+}
+
+/// The roles a labels table holds and their logical types; the first three are its key.
+const LABEL_ROLES: [(&str, &str); 5] = [
+    ("concept", "unsigned"),
+    ("language", "identity_log"),
+    ("version", "identity_log"),
+    ("label", "text"),
+    ("source", "short_text"),
+];
+
+/// The version of a set of labels: a digest of exactly what it holds, in number order.
+pub fn labels_version(labels: &[kyubi_context_contract::ConceptLabel]) -> String {
+    use sha2::{Digest as _, Sha256};
+    let mut sorted: Vec<_> = labels.iter().collect();
+    sorted.sort_by(|a, b| (a.concept, &a.language).cmp(&(b.concept, &b.language)));
+    sorted.dedup();
+    let bytes = serde_json::to_vec(&sorted).unwrap_or_default();
+    kyubi_fs::hex::encode(&Sha256::digest(bytes))[..32].to_owned()
+}
+
+/// The labels table's creation and one insert per label not already held under this version
+/// (none when the layout keeps no labels table, the destination owns its tables, or the profile
+/// has no table statement). Run outside the evidence transaction.
+///
+/// # Errors
+/// A name is not an identifier, or the profile has no type for a column.
+pub fn labels(
+    layout: &Layout,
+    base: &str,
+    plan: &SqlPlan,
+    labels: &[kyubi_context_contract::ConceptLabel],
+) -> Result<Vec<(String, Vec<Param>)>, Error> {
+    let (Some(template), Some(policy)) = (
+        &plan.context_current_prepare,
+        layout
+            .derive
+            .as_ref()
+            .and_then(|d| d.current.as_ref())
+            .and_then(|c| c.labels.as_ref()),
+    ) else {
+        return Ok(Vec::new());
+    };
+    if site_owned(layout) || labels.is_empty() {
+        return Ok(Vec::new());
+    }
+    let name = render(
+        &policy.table,
+        &BTreeMap::from([("table".into(), base.into())]),
+    )?;
+    crate::table(&name)?;
+    let column = |role: &str| {
+        let column = policy
+            .columns
+            .get(role)
+            .ok_or_else(|| Error::Detail(format!("The labels table needs the {role} column")))?;
+        crate::table(column)?;
+        Ok::<_, Error>(column.clone())
+    };
+    let mut definitions = Vec::new();
+    let mut names = Vec::new();
+    for (role, kind) in LABEL_ROLES {
+        let column = column(role)?;
+        definitions.push(format!(
+            "{column} {}",
+            plan.types.get(kind).ok_or(Error::Protocol)?
+        ));
+        names.push(column);
+    }
+    let keys = names[..3].join(",");
+    let mut out = vec![(
+        render(
+            template,
+            &BTreeMap::from([
+                ("current_table".into(), name.clone()),
+                ("current_definitions".into(), definitions.join(",")),
+                ("current_keys".into(), keys),
+                ("current_references".into(), String::new()),
+            ]),
+        )?,
+        Vec::new(),
+    )];
+    let version = labels_version(labels);
+    let mut seen = BTreeSet::new();
+    for label in labels {
+        let language = label.language.clone().unwrap_or_default();
+        if !seen.insert((label.concept, language.clone())) {
+            continue;
+        }
+        let source = serde_json::to_value(label.source)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .ok_or(Error::Protocol)?;
+        let mut b = Binder::new(plan);
+        let values = [
+            b.value(Param::Unsigned(u64::from(label.concept.get())))?,
+            b.value(Param::Text(language.clone()))?,
+            b.value(Param::Text(version.clone()))?,
+            b.value(Param::Text(label.text.clone()))?,
+            b.value(Param::Text(source))?,
+        ];
+        let checks = [
+            b.value(Param::Unsigned(u64::from(label.concept.get())))?,
+            b.value(Param::Text(language))?,
+            b.value(Param::Text(version.clone()))?,
+        ];
+        out.push((
+            format!(
+                "INSERT INTO {name} ({}) SELECT {} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {}={} AND {}={} AND {}={})",
+                names.join(","),
+                values.join(","),
+                names[0],
+                checks[0],
+                names[1],
+                checks[1],
+                names[2],
+                checks[2],
+            ),
+            b.params,
+        ));
+    }
+    Ok(out)
 }
 
 /// Per-kind views: the entity and attribute that name a kind, and the view name template over

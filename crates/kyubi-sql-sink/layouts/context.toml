@@ -230,19 +230,14 @@ relation_keys = ["log","version"]
 table = "{table}_current_{entity}_{shape}"
 register = "{table}_point_register"
 kinds = {entity="asset", attribute="kind", view="{table}_kind_{kind}"}
+# Readings name their measure by number; its label, in the output's language, is kept once per
+# label set version beside them, so a label that changes never splits a measure's history.
+labels = {table="{table}_labels", columns={concept="concept", language="language", version="version", label="label", source="source"}}
 
 [[column]]
-name = "measure_label"
-field = "measure_label"
-type = "text"
-sql_type = "text"
-json_scope = "readable"
-added = true
-
-[[column]]
-name = "measure_label_source"
-field = "measure_label_source"
-type = "text"
-sql_type = "short_text"
+name = "measure_concept"
+field = "measure_concept"
+type = "unsigned"
+sql_type = "unsigned"
 json_scope = "readable"
 added = true

@@ -22,7 +22,7 @@ pub mod site_mapping;
 pub mod values;
 pub use values::Param;
 
-type MeasureLabels = std::collections::BTreeMap<String, kyubi_context_contract::RenderedLabel>;
+type MeasureLabels = std::collections::BTreeMap<String, kyubi_context_contract::ConceptLabel>;
 
 fn measure_labels(
     rows: &[kyubi_adapter_contract::adapter_sink::MappingRow],
@@ -46,13 +46,15 @@ fn measure_labels(
     Ok(labels)
 }
 
+/// A reading names its measure by number only: the label lives in the labels table, so a label
+/// that changes never changes a stored reading or splits its history.
 fn apply_label(row: &mut Row, labels: &MeasureLabels) {
-    row.readable.measure_label = row
+    row.readable.measure = row
         .readable
         .point_id
         .as_ref()
         .and_then(|id| labels.get(id))
-        .cloned();
+        .map(|label| label.concept);
 }
 
 /// Exact evidence under a stable log/position key. A conflicting value must fail.
@@ -157,6 +159,9 @@ pub trait Database: Send {
     async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
         Ok(())
     }
+    /// The labels of the meanings this session's readings name by number, kept apart from the
+    /// readings when the layout has a labels table; written by the next [`Database::prepare`].
+    fn labels(&mut self, _labels: Vec<kyubi_context_contract::ConceptLabel>) {}
     /// Create the reviewed table if absent, preserving all existing rows.
     async fn prepare(&mut self) -> Result<(), Error>;
     /// Optional catalog inspection through the reviewed row session; no raw SQL escapes here.
@@ -686,6 +691,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         compatibility
             .check_peer(&self.peers)
             .map_err(|error| Error::Detail(error.to_string()))?;
+        database.labels(labels.values().cloned().collect());
         database
             .prepare()
             .await
