@@ -359,8 +359,8 @@ describe('design-system gate', () => {
       cy.contains(en.keys.notEnrolled).should('be.visible');
       cy.contains(w.set('simulated-source D:200', 45)).should('be.visible');
       cy.contains('button', w.approve).should('not.exist');
-      // Nothing may be approved or asked yet: no primary action here.
-      cy.get('main .btn:visible').should('not.exist');
+      // Nothing may be approved or asked yet: the only primary is the open fault banner's fix.
+      cy.get('main .btn:visible').should('have.length', 1).first().closest('.band').should('exist');
       contrast();
       cy.document().then((doc) => { expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth); });
       cy.get('nav a[href="#/settings"]').click();
