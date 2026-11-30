@@ -371,14 +371,17 @@ mod tests {
         assert!(uses_multiple_scripts("ポンプΩ"));
     }
 
-    /// Script_Extensions: a mark several scripts share counts for each (the prolonged sound mark
-    /// of kana, the Devanagari danda), so one script holds the word.
+    /// Script_Extensions: a character several scripts share counts for each of them and for no
+    /// other: the Arabic-Indic digits in a Thaana word, the danda in Devanagari and Bengali, the
+    /// kana prolonged sound mark in kana but not after Latin letters.
     #[test]
     fn a_character_shared_by_scripts_counts_for_each() {
+        assert!(!uses_multiple_scripts("\u{78b}\u{663}"));
         assert!(!uses_multiple_scripts("ポンプー"));
-        assert!(!uses_multiple_scripts("ぽんぷー"));
         assert!(!uses_multiple_scripts("\u{915}\u{964}"));
         assert!(!uses_multiple_scripts("\u{995}\u{964}"));
+        assert!(uses_multiple_scripts("Pumpeー"));
+        assert!(uses_multiple_scripts("Pumpe\u{964}"));
     }
 
     /// The mixes come from data: Greek measure letters beside Latin ones pass, a Greek letter
