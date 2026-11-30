@@ -561,11 +561,28 @@ mod native {
 mod tests {
     use super::*;
 
-    const SECURED: &str = "[opcua_write_security]\nmode = 'sign_and_encrypt'\npki_dir = '/var/kyubi/pki'\nusername = 'env:WRITER_USER'\npassword = 'env:WRITER_PASSWORD'\n";
+    /// The production profile with its certificate store in a state folder: absolute on the
+    /// platform the test runs on (a Unix root path such as `/var/...` is not absolute on Windows).
+    fn secured(state: &Path) -> (String, String) {
+        let pki = state.join("pki").display().to_string();
+        let document = format!(
+            "[opcua_write_security]\nmode = 'sign_and_encrypt'\npki_dir = '{pki}'\nusername = 'env:WRITER_USER'\npassword = 'env:WRITER_PASSWORD'\n"
+        );
+        (document, pki)
+    }
 
     #[test]
     fn the_production_profile_is_secured_and_never_anonymous() {
-        let security = WriteSecurity::from_document(SECURED).unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let (document, pki) = secured(state.path());
+        let secured = document.as_str();
+        let security = WriteSecurity::from_document(secured).unwrap();
+        assert!(
+            security.pki_dir.is_absolute(),
+            "{}",
+            security.pki_dir.display()
+        );
+        assert_eq!(security.pki_dir, state.path().join("pki"));
         assert_eq!(security.mode, SecuredMode::SignAndEncrypt);
         assert_eq!(security.policy, PolicyChoice::Strongest);
         assert!(matches!(security.identity, Identity::UserName { .. }));
@@ -575,23 +592,23 @@ mod tests {
         for (document, why) in [
             ("", "needs a secured session"),
             (
-                &SECURED.replace("sign_and_encrypt", "none"),
+                &secured.replace("sign_and_encrypt", "none"),
                 "simulator profile only",
             ),
             (
-                &SECURED.replace("sign_and_encrypt", "sign"),
+                &secured.replace("sign_and_encrypt", "sign"),
                 "signed and encrypted",
             ),
             (
-                &SECURED
+                &secured
                     .replace("username = 'env:WRITER_USER'\n", "")
                     .replace("password = 'env:WRITER_PASSWORD'\n", ""),
                 "anonymous",
             ),
-            (&format!("{SECURED}policy = 'Basic256'\n"), "deprecated"),
-            (&SECURED.replace("/var/kyubi/pki", "pki"), "absolute"),
+            (&format!("{secured}policy = 'Basic256'\n"), "deprecated"),
+            (&secured.replace(&pki, "pki"), "absolute"),
             (
-                &format!("{SECURED}user_cert = '/c'\nuser_key = '/k'\n"),
+                &format!("{secured}user_cert = '/c'\nuser_key = '/k'\n"),
                 "either",
             ),
         ] {
@@ -599,7 +616,7 @@ mod tests {
             assert!(error.contains(why), "{error}");
         }
         let x509 = WriteSecurity::from_document(
-            &SECURED
+            &secured
                 .replace("username = 'env:WRITER_USER'\n", "user_cert = '/c'\n")
                 .replace("password = 'env:WRITER_PASSWORD'\n", "user_key = '/k'\n"),
         )
