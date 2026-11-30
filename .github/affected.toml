@@ -14,6 +14,9 @@ command = ["{python}", "-m", "unittest", "tools.tests.test_language_survey"]
 [checks.seed-ontology]
 command = ["{python}", "tools/seed_ontology/check.py"]
 
+[checks.known-answers]
+command = ["{python}", "tools/kat/check.py"]
+
 [checks.sector-packs]
 command = ["{python}", "-m", "unittest", "tools.tests.test_sector_packs"]
 
@@ -74,6 +77,12 @@ checks = ["language-survey"]
 paths = ["tools/seed_ontology/*", "ontology/*", "context/dictionary/ont-001.toml", "context/dictionary/languages/*.toml"]
 reason = "Seed reproducibility and hostile-input checks retained from the integrated main gate."
 checks = ["seed-ontology"]
+
+[[inputs]]
+paths = ["tools/kat/*"]
+reason = "Independent known-answer encoder; its output is frozen in kyubi-core's fixtures."
+crates = ["kyubi-core"]
+checks = ["known-answers"]
 
 [[inputs]]
 paths = ["ontology/*", "tools/tests/test_sector_packs.py"]
