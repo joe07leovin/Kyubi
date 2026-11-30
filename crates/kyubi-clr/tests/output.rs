@@ -594,7 +594,7 @@ fn a_sparkplug_profile_names_only_datatypes_the_codec_writes_and_refuses_what_it
     // A property belongs to the value metric: none without it.
     let no_value = text.replace(
         "[[field]]\nname = \"value\"\npart = \"value\"\nrole = \"metric\"",
-        "[[field]]\nname = \"site\"\npart = \"site\"",
+        "[[field]]\nname = \"origin_site\"\npart = \"site\"",
     );
     refused(
         formats().load(no_value.as_bytes()),

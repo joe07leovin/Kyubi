@@ -78,6 +78,10 @@ name = "value"
 part = "value"
 role = "metric"
 [[gap_field]]
+name = "unit"
+part = "unit"
+role = "property"
+[[gap_field]]
 name = "seq"
 part = "position"
 role = "property"

@@ -734,12 +734,16 @@ impl Part {
         match shape {
             Shape::Reading => !self.of_context_record() && !self.of_gap(),
             Shape::Context => !self.of_reading() && !self.of_gap(),
-            // A gap's value is no value and its quality bad: what may be missing is not known.
+            // A gap's value is no value and its quality bad (what may be missing is not known);
+            // its channel's unit is its point's.
             Shape::Gap => {
                 !self.of_context_record()
                     && (self.of_gap()
                         || !self.of_reading()
-                        || matches!(self, Self::PointId | Self::Value | Self::Quality))
+                        || matches!(
+                            self,
+                            Self::PointId | Self::Value | Self::Quality | Self::Unit
+                        ))
             }
         }
     }

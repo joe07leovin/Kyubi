@@ -1248,7 +1248,10 @@ mod tests {
                     assert_eq!(status.unwrap().value, PropertyValue::UInt32(None));
                 }
                 _ => {
-                    assert_eq!(kept, ["Quality", "seq", "gapCause", "site", "pointId"]);
+                    assert_eq!(
+                        kept,
+                        ["Quality", "unit", "seq", "gapCause", "site", "pointId"]
+                    );
                     assert_eq!(
                         cause.unwrap().value,
                         PropertyValue::UInt8(Some(GapCause::Silence.code()))
