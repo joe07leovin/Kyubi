@@ -130,7 +130,7 @@ pub fn plan_backfill(
 pub struct PlanCapacityExceeded {
     /// Actual required chunks, calculated without allocating the vector.
     pub requested: u128,
-    /// Configured maximum.
+    /// The `limit` the caller passed; `requested` is above it.
     pub limit: NonZeroUsize,
 }
 
@@ -243,7 +243,7 @@ pub struct DedupeWindow {
 }
 
 impl DedupeWindow {
-    /// Adds a value that is there.
+    /// Adds a value already there; the same key added twice is held once.
     pub fn insert(&mut self, key: DedupeKey) {
         let values = self.by_origin.entry(key.t_origin).or_default();
         if !values.contains(&key.payload) {
