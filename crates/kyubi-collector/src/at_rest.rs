@@ -62,7 +62,6 @@ pub fn keys(config: &std::path::Path) -> kyubi_security::keys::StoreKeys {
 
 pub(crate) const DAY_MS: i64 = 86_400_000;
 
-/// The site's encryption settings, if it has any.
 pub fn settings(config: &std::path::Path) -> anyhow::Result<Option<Settings>> {
     let path = settings_file(config);
     match std::fs::read_to_string(&path) {
@@ -77,7 +76,6 @@ pub fn settings(config: &std::path::Path) -> anyhow::Result<Option<Settings>> {
 /// A cipher that encrypts new records only when the settings say so, and always opens.
 #[derive(Debug)]
 pub struct SiteCipher {
-    /// The key ring it encrypts and opens with.
     pub ring: KeyRing,
     encrypt: bool,
 }
@@ -204,7 +202,6 @@ pub struct Wizard {
 }
 
 impl Wizard {
-    /// For the site of `config`.
     pub fn new(config: &std::path::Path) -> Self {
         Self {
             config: config.to_owned(),
@@ -317,7 +314,6 @@ pub fn encrypt_copy(
         writer.close().await?;
         anyhow::Ok(())
     })?;
-    // The copy reads back and verifies.
     let check = kyubi_wal::WalReader::open_detached(wal(to)?)?;
     let rows = check.rows_since_blocking(
         None,
@@ -412,7 +408,6 @@ pub const STREAM_MAGIC: &[u8] = b"KYUBI-AT-REST-S1\n";
 /// Plaintext bytes per chunk.
 pub const CHUNK: usize = 1 << 20;
 
-/// Whether this process encrypts what it writes at rest.
 pub fn encrypts() -> bool {
     files().is_some_and(|c| c.encrypt)
 }
@@ -509,7 +504,6 @@ impl<W: std::io::Write> SealingWriter<W> {
         Ok(Self::with(cipher, purpose, out))
     }
 
-    /// The same with a given cipher.
     pub fn with(cipher: std::sync::Arc<SiteCipher>, purpose: &str, out: W) -> Self {
         Self {
             cipher,

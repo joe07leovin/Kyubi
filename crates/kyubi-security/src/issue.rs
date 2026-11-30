@@ -43,7 +43,6 @@ pub struct Request<'a> {
     pub serial: u64,
     /// Whether this identity may issue others.
     pub ca: bool,
-    /// Key usage bits.
     pub key_usage: FlagSet<KeyUsages>,
     /// Extended key usage object identifiers, dotted.
     pub extended: &'a [&'a str],

@@ -6,12 +6,9 @@
 pub struct Stats {
     /// Readings seen.
     pub count: u64,
-    /// Their mean.
     pub mean: f64,
     m2: f64,
-    /// The lowest.
     pub low: f64,
-    /// The highest.
     pub high: f64,
 }
 
@@ -28,7 +25,6 @@ impl Default for Stats {
 }
 
 impl Stats {
-    /// Take one reading.
     pub fn add(&mut self, value: f64) {
         self.count += 1;
         let delta = value - self.mean;

@@ -316,7 +316,6 @@ impl Pending {
 
 /// What one device's backfill task needs.
 pub struct DeviceBackfill {
-    /// The engine's wall clock, from the program.
     pub clock: crate::engine_ports::Clock,
     /// Earliest raw position in this endpoint origin scope; None preserves legacy history.
     pub since: Option<SeqId>,
@@ -327,13 +326,10 @@ pub struct DeviceBackfill {
     pub state: Arc<crate::run_sources::DeviceState>,
     /// The device, for the log lines.
     pub device: DeviceId,
-    /// The channels of the device.
     pub channels: HashSet<ChannelId>,
     /// The raw log's folder, read without its writer's lock.
     pub reader: WalReader,
-    /// The raw log.
     pub log: LogId,
-    /// This run.
     pub run: RunId,
     /// The sealing stage's recent window.
     pub recent: Arc<Recent>,
@@ -341,7 +337,6 @@ pub struct DeviceBackfill {
     pub live: mpsc::WeakSender<Record>,
     /// The backfill channel into the sealing stage.
     pub out: mpsc::Sender<BackfillOutput>,
-    /// Backfill settings.
     pub settings: BackfillSettings,
     /// Maximum chunks admitted for one gap before any plan vector allocation.
     pub plan_capacity: std::num::NonZeroUsize,

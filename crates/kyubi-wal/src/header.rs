@@ -43,12 +43,10 @@ impl SegmentHeader {
         }
     }
 
-    /// Whether this segment belongs to `log`.
     pub fn belongs_to(&self, log: &LogId) -> bool {
         self.log_fingerprint == log.genesis()
     }
 
-    /// The header's bytes.
     pub fn encode(&self) -> [u8; SEGMENT_HEADER_LEN] {
         let mut out = [0u8; SEGMENT_HEADER_LEN];
         out[..4].copy_from_slice(&SEGMENT_MAGIC);

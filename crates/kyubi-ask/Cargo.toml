@@ -26,5 +26,9 @@ tokio = { workspace = true, features = ["rt", "time", "io-util", "process"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "test-util"] }
 toml.workspace = true
 
-[lints]
-workspace = true
+# No missing_docs: a doc stays only where it says what the code cannot (comment audit 2026-11-30).
+[lints.rust]
+unsafe_code = "forbid"
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

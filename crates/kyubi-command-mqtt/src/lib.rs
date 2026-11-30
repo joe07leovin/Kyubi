@@ -11,7 +11,6 @@ use std::time::Duration;
 pub struct Delivery {
     /// Broker topic, including the ACL-bound principal.
     pub topic: String,
-    /// Whether this was a retained publication.
     pub retained: bool,
     /// Bounded raw input; parsing/validation is owned by the composition root.
     pub payload: Vec<u8>,
@@ -21,11 +20,9 @@ pub struct Delivery {
 pub struct Session {
     /// MQTT keep-alive, ms (whole seconds).
     pub keep_alive_ms: std::num::NonZeroU64,
-    /// Largest packet.
     pub max_packet_bytes: std::num::NonZeroU32,
     /// In-flight QoS 1 messages each way.
     pub inflight: std::num::NonZeroU16,
-    /// Client request queue.
     pub queue: std::num::NonZeroUsize,
 }
 /// MQTT transport error without exposing credentials.

@@ -32,11 +32,9 @@ pub struct Seen {
     pub watch: String,
     /// The level or the action, in words.
     pub said: String,
-    /// The value measured, when there was one.
     pub measured: Option<f64>,
 }
 
-/// The guard's state.
 #[derive(Debug, Clone)]
 pub struct Guard {
     settings: Settings,

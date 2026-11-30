@@ -31,7 +31,6 @@ impl AlarmSink for NoAlarms {
     fn raise(&self, _: Alarm) {}
 }
 
-/// What to show.
 #[derive(Debug, Clone, Default)]
 pub struct Selection {
     /// Only the last this many of the records that match.
@@ -96,7 +95,6 @@ pub fn log_dir(config: &Path, given: Option<&Path>) -> PathBuf {
     }
 }
 
-/// `verify` with its output given.
 pub fn verify_to(
     dir: &Path,
     out: &mut dyn Write,
@@ -493,11 +491,8 @@ pub struct Latest {
     pub meaning: Option<String>,
     /// The value as text.
     pub value: Option<String>,
-    /// The unit.
     pub unit: Option<String>,
-    /// The quality word.
     pub quality: Option<String>,
-    /// When it was read.
     pub at_ms: Option<i64>,
     /// The gap that ended its readings, with when.
     pub gap: Option<(String, i64)>,
@@ -670,7 +665,6 @@ pub(crate) fn confirmed_rows(
     Ok(rows)
 }
 
-/// One record as shown.
 #[derive(Debug, Clone, PartialEq)]
 struct Line {
     id: SeqId,

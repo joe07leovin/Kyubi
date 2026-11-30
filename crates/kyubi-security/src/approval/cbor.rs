@@ -20,51 +20,40 @@ pub struct CborLimits {
 pub enum Value {
     /// An unsigned or negative integer.
     Int(i128),
-    /// A byte string.
     Bytes(Vec<u8>),
-    /// A text string.
     Text(String),
-    /// An array.
     Array(Vec<Value>),
     /// A map, in the order written.
     Map(Vec<(Value, Value)>),
-    /// `false` or `true`.
     Bool(bool),
-    /// `null`.
     Null,
 }
 
 impl Value {
-    /// The value under `key` in a map.
     pub fn get(&self, key: &Value) -> Option<&Value> {
         match self {
             Value::Map(pairs) => pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
         }
     }
-    /// The value under an integer key.
     pub fn int_key(&self, key: i128) -> Option<&Value> {
         self.get(&Value::Int(key))
     }
-    /// The value under a text key.
     pub fn text_key(&self, key: &str) -> Option<&Value> {
         self.get(&Value::Text(key.to_owned()))
     }
-    /// The integer, when this is one.
     pub fn as_int(&self) -> Option<i128> {
         match self {
             Value::Int(n) => Some(*n),
             _ => None,
         }
     }
-    /// The bytes, when this is a byte string.
     pub fn as_bytes(&self) -> Option<&[u8]> {
         match self {
             Value::Bytes(b) => Some(b),
             _ => None,
         }
     }
-    /// The text, when this is a text string.
     pub fn as_text(&self) -> Option<&str> {
         match self {
             Value::Text(t) => Some(t),
@@ -73,7 +62,6 @@ impl Value {
     }
 }
 
-/// Why an input was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CborError {
     /// Longer than the limit.

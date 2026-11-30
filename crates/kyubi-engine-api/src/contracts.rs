@@ -3,7 +3,6 @@
 //! host holds deliveries because the contract broke.
 use serde::{Deserialize, Serialize};
 
-/// Every configured output's contract.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutputContractsView {
@@ -11,11 +10,9 @@ pub struct OutputContractsView {
     pub outputs: Vec<OutputContractView>,
 }
 
-/// One output's contract, fit and map.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutputContractView {
-    /// The output's name.
     pub output: String,
     /// The signed contract; none until a set-up with this output is signed, or for an output
     /// whose card says nothing about what it carries.
@@ -53,11 +50,9 @@ pub struct OutputContractView {
 pub struct UncheckedFieldView {
     /// The field, as the edge schema names it.
     pub field: String,
-    /// Why it was not checked.
     pub why: UncheckedWhy,
 }
 
-/// Why a mapped field was not checked against the target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UncheckedWhy {
@@ -95,7 +90,6 @@ pub struct ContractView {
     pub digest: String,
     /// Model groups the signer accepted losing.
     pub losses: Vec<String>,
-    /// Its lines.
     pub lines: Vec<ContractLine>,
     /// Its tables' names (SQL outputs); empty keeps the names the output always used.
     #[serde(default)]
@@ -122,25 +116,19 @@ pub struct ContractTable {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContractLine {
-    /// The central part.
     pub part: String,
-    /// The output field.
     pub field: String,
     /// `proposed`, or the person who set it.
     pub by: String,
 }
 
-/// What the fit check found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FitView {
     /// Every group the model holds reaches the output.
     TakesEverything {},
     /// These model groups don't reach it; signing records the loss.
-    Loses {
-        /// The groups lost.
-        parts: Vec<String>,
-    },
+    Loses { parts: Vec<String> },
     /// The output can't take the model: signing is refused.
     CantTake {
         /// Why, in plain words.
@@ -154,9 +142,7 @@ pub enum FitView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MapPart {
-    /// Its name.
     pub name: String,
-    /// Its group.
     pub group: String,
     /// Its central type (`text`, `number`, ...): a field of another type does not take it.
     #[serde(default)]
@@ -167,11 +153,9 @@ pub struct MapPart {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MapField {
-    /// Its name.
     pub name: String,
     /// Its central type.
     pub kind: String,
-    /// Whether the output can't do without it.
     pub required: bool,
     /// The object it belongs to ([`MapObject::name`]); absent when the schema names none.
     #[serde(default)]
@@ -186,7 +170,6 @@ pub struct MapField {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutputPreviewView {
-    /// The output.
     pub output: String,
     /// What the fit check finds for these lines.
     pub fit: FitView,
@@ -214,7 +197,6 @@ pub struct PreviewItemView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PreviewPieceView {
-    /// The text.
     pub text: String,
     /// The output field that produced it; absent for framing.
     pub field: Option<String>,
@@ -226,9 +208,7 @@ pub struct PreviewPieceView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PreviewLine {
-    /// The central part.
     pub part: String,
-    /// The output field.
     pub field: String,
 }
 
@@ -236,7 +216,6 @@ pub struct PreviewLine {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LineChange {
-    /// The output field.
     pub field: String,
     /// The central part, or none to send nothing in it.
     #[serde(default)]
@@ -248,7 +227,6 @@ pub struct LineChange {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutputArrivedView {
-    /// The output.
     pub output: String,
     /// Rows or payloads as the target holds them.
     pub items: Vec<ArrivedRow>,
@@ -264,9 +242,7 @@ pub struct OutputArrivedView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceCameInView {
-    /// The source.
     pub source: String,
-    /// The records.
     pub items: Vec<CameInRow>,
     /// Names the source sent a record for; more than shown when the page is full.
     pub total: u64,
@@ -285,9 +261,7 @@ pub struct CameInRow {
     pub value: Option<String>,
     /// Its unit, when the source or the mapping says it.
     pub unit: Option<String>,
-    /// The quality word.
     pub quality: Option<String>,
-    /// When it was read.
     pub at_ms: Option<i64>,
 }
 
@@ -295,7 +269,6 @@ pub struct CameInRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CameInPiece {
-    /// The text.
     pub text: String,
     /// The source field that reads it; absent for marks and separators.
     pub field: Option<String>,
@@ -324,7 +297,6 @@ pub struct SourceContractsView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceContractView {
-    /// The source's name.
     pub source: String,
     /// The one line at the top: not signed yet, places every tag, or some tags wait.
     pub verdict: SourceVerdict,
@@ -371,10 +343,7 @@ pub enum SourceVerdict {
     /// The contract places every tag the source sent.
     PlacesEverything {},
     /// Some tags wait unplaced because the contract does not read them.
-    SomeWait {
-        /// How many wait.
-        waiting: u64,
-    },
+    SomeWait { waiting: u64 },
 }
 
 /// One row of a source's map: a central part and the source field that fills it.
@@ -383,7 +352,6 @@ pub enum SourceVerdict {
 pub struct SourceMapRow {
     /// The object it belongs to (the central group, `tree`, `reading`).
     pub group: String,
-    /// The central part.
     pub part: String,
     /// The source field that fills it (signed, else proposed); none when nothing does.
     pub field: Option<String>,

@@ -20,9 +20,7 @@ const SHIPPED: &str = include_str!("../../../config/ask-setup.toml");
 /// The shipped Claude files' own credential line, replaced by the store's reference.
 const ENV_CREDENTIAL: &str = "credential = \"env:ANTHROPIC_API_KEY\"";
 
-/// Why Ask cannot be asked: no provider.
 pub(crate) const NO_PROVIDER: &str = "No Ask provider is set up";
-/// Why Ask cannot be asked: Claude without a key.
 pub(crate) const NO_KEY: &str = "No Claude key is stored";
 
 /// `ask-setup.toml` beside the configuration, else the shipped one.
@@ -51,8 +49,6 @@ pub(crate) struct UploadSettings {
 }
 
 impl Settings {
-    /// # Errors
-    /// The file cannot be read or is not valid.
     pub(crate) fn load(config: &Path) -> anyhow::Result<Self> {
         let path = crate::front_door::beside(config, "ask-setup.toml");
         let text = match std::fs::read_to_string(&path) {
@@ -215,7 +211,6 @@ fn without_ask(text: &str) -> String {
 /// A provider file a choice writes: its name, its text and the network it declares.
 type ProviderFile = (&'static str, String, &'static str);
 
-/// The provider files a choice writes.
 fn files(provider: api::AskProvider, settings: &Settings) -> Result<Vec<ProviderFile>, api::Error> {
     let reference = format!(
         "credential = \"{}:{}\"",

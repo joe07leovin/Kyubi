@@ -22,15 +22,10 @@ pub struct PoolLimits {
 /// Where the pool connects; owned, so the pool outlives the settings it came from.
 #[derive(Debug, Clone)]
 pub struct Server {
-    /// Host name or address.
     pub host: String,
-    /// Port.
     pub port: u16,
-    /// Database name.
     pub database: String,
-    /// TLS required.
     pub tls: bool,
-    /// Connect deadline.
     pub timeout: Duration,
 }
 
@@ -69,7 +64,6 @@ impl Drop for Lease {
     }
 }
 
-/// The pool.
 pub struct Pool {
     dialect: Dialect,
     server: Server,

@@ -61,7 +61,6 @@ fn days(n: u64) -> Duration {
 
 /// What was made, for the person to act on.
 pub(crate) struct Made {
-    /// The site.
     pub(crate) site: Site,
     /// The authority's certificate each computer trusts.
     pub(crate) authority: PathBuf,

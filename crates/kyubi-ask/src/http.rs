@@ -33,7 +33,6 @@ pub enum SliceScope {
     Sentence,
 }
 
-/// A provider file.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "protocol", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Profile {
@@ -50,7 +49,6 @@ pub enum Profile {
         /// is larger than the API's grammar allows; the caller's checker decides either way.
         #[serde(default)]
         constrained: bool,
-        /// The model.
         model: String,
         /// `output_config.effort` (low, medium, high, …); the API's default when not given.
         #[serde(default)]
@@ -67,41 +65,33 @@ pub enum Profile {
         /// Stream the answer (partial text, time to first text).
         #[serde(default)]
         stream: bool,
-        /// Which slice the caller sends.
         #[serde(default)]
         slice: SliceScope,
         /// The key, as a credential reference (never the value).
         credential: String,
-        /// The largest key.
         credential_bytes: NonZeroUsize,
-        /// `max_tokens`.
         max_tokens: u32,
     },
     /// A local chat server.
     Chat {
         /// The endpoint (this computer only).
         url: String,
-        /// The model name the server expects.
         model: String,
         /// Force the answer into the caller's schema with the server's grammar.
         constrained: bool,
-        /// `max_tokens`.
         max_tokens: u32,
         /// Ask the server to keep the shared prompt prefix between calls (llama.cpp's
         /// `cache_prompt`).
         #[serde(default)]
         cache_prompt: bool,
-        /// Stream the answer.
         #[serde(default)]
         stream: bool,
-        /// Which slice the caller sends.
         #[serde(default)]
         slice: SliceScope,
     },
 }
 
 impl Profile {
-    /// Which slice the caller should send this provider.
     pub fn slice(&self) -> SliceScope {
         match self {
             Self::Messages { slice, .. } | Self::Chat { slice, .. } => *slice,
@@ -109,7 +99,6 @@ impl Profile {
     }
 }
 
-/// A provider over HTTP.
 pub struct HttpDrafter {
     name: String,
     client: Client,
@@ -190,7 +179,6 @@ impl HttpDrafter {
         })
     }
 
-    /// The provider's file.
     pub fn profile(&self) -> &Profile {
         &self.profile
     }
@@ -232,7 +220,6 @@ fn cache(ttl: Option<&String>) -> Option<Value> {
     })
 }
 
-/// A streamed answer being put together.
 #[derive(Default)]
 struct Stream {
     text: String,
@@ -350,7 +337,6 @@ fn number(value: &Value) -> u64 {
     value.as_u64().unwrap_or(0)
 }
 
-/// One Messages API event into the answer being put together.
 fn messages_event(event: &Value, stream: &mut Stream) -> Result<bool, Failure> {
     match event["type"].as_str() {
         Some("message_start") => {
@@ -388,7 +374,6 @@ fn messages_event(event: &Value, stream: &mut Stream) -> Result<bool, Failure> {
     Ok(false)
 }
 
-/// One chat server event into the answer being put together.
 fn chat_event(event: &Value, stream: &mut Stream) -> bool {
     let mut grew = false;
     let choice = &event["choices"][0];
@@ -597,7 +582,6 @@ impl HttpDrafter {
     }
 }
 
-/// An answer being put together, for tests.
 #[cfg(test)]
 #[derive(Default)]
 pub(crate) struct TestStream(Stream);
@@ -615,7 +599,6 @@ impl TestStream {
     }
 }
 
-/// One Messages API event, for tests.
 #[cfg(test)]
 pub(crate) fn messages_event_for_test(
     event: &Value,

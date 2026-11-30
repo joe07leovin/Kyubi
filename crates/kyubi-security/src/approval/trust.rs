@@ -23,14 +23,12 @@ pub enum TrustEvent {
     Policy {
         /// The version and its signatures.
         signed: SignedPolicy,
-        /// How it was admitted.
         admission: Admission,
         /// Gateway time, UTC ms.
         at_ms: i64,
     },
     /// A person's verified signature on a command.
     Signed {
-        /// The command id.
         command: String,
         /// The point's alias.
         target: String,
@@ -40,7 +38,6 @@ pub enum TrustEvent {
         subject: String,
         /// The signature as carried.
         assertion: Assertion,
-        /// Who signed.
         person: String,
         /// Whether it was the weaker tier (the front door's countersignature).
         weaker: bool,
@@ -62,9 +59,7 @@ pub enum TrustEvent {
     KillClearSigned {
         /// The digest of the engage record it clears, hex.
         engaged: String,
-        /// The signature.
         signature: KeySignature,
-        /// Who signed.
         person: String,
         /// Gateway time, UTC ms.
         at_ms: i64,
@@ -73,7 +68,6 @@ pub enum TrustEvent {
     RecoveryAcknowledged {
         /// The signature over the policy digest.
         signature: KeySignature,
-        /// Who signed.
         person: String,
         /// Gateway time, UTC ms.
         at_ms: i64,
@@ -90,7 +84,6 @@ pub enum TrustEvent {
     },
     /// Another writer moved a point Kyubi writes: its writes are refused until it is released.
     Held {
-        /// The point.
         target: String,
         /// The value Kyubi last wrote or was writing (raw), when it had one.
         kyubi: Option<i64>,
@@ -109,22 +102,18 @@ pub enum TrustEvent {
     },
     /// A person's signature releasing the hold sealed as `hold` (an ownership record).
     ReleaseSigned {
-        /// The point.
         target: String,
         /// The digest of the hold record it releases, hex.
         hold: String,
         /// The signature over the release digest.
         signature: KeySignature,
-        /// Who signed.
         person: String,
         /// Gateway time, UTC ms.
         at_ms: i64,
     },
     /// A write to a point that cannot prove itself at the controller is about to leave.
     Unfenced {
-        /// The command.
         command: String,
-        /// The point.
         target: String,
         /// The generation it goes under.
         generation: u64,
@@ -136,7 +125,6 @@ pub enum TrustEvent {
     /// The lease holder, confirmed with the witness, re-seeds a controller that restarted; the
     /// record's log position is the sequence it carries.
     Reseeded {
-        /// The point.
         target: String,
         /// The holder's generation.
         generation: u64,
@@ -147,11 +135,9 @@ pub enum TrustEvent {
     /// deliberately stale write the controller must refuse. Sealed as it comes in, in order with
     /// every other signature of the same key.
     CommissionSigned {
-        /// The point.
         target: String,
         /// The signature over the commissioning digest.
         signature: KeySignature,
-        /// Who signed.
         person: String,
         /// Gateway time, UTC ms.
         at_ms: i64,
@@ -159,7 +145,6 @@ pub enum TrustEvent {
     /// The point's worker starts the signed commissioning: sealed right before its first write,
     /// whose sequence is this record's log position.
     CommissionStarted {
-        /// The point.
         target: String,
         /// Gateway time, UTC ms.
         at_ms: i64,
@@ -167,9 +152,7 @@ pub enum TrustEvent {
     /// What the commissioning showed: the controller refused the stale write (proven), took it
     /// (not proven), or it could not be done.
     Commissioned {
-        /// The point.
         target: String,
-        /// What it showed.
         result: CommissionResult,
         /// What happened, in plain words.
         words: String,
@@ -213,13 +196,10 @@ pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
 /// One verified signature on a command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signer {
-    /// Who.
     pub person: String,
-    /// For what.
     pub purpose: Purpose,
     /// The credential, or empty for the front door's countersignature.
     pub credential: String,
-    /// The weaker tier.
     pub weaker: bool,
     /// The policy in force when it was sealed.
     pub policy: [u8; 32],
@@ -376,11 +356,9 @@ impl TrustState {
     pub fn policy(&self) -> Option<&ApprovalPolicy> {
         self.head.as_ref().map(|h| &h.policy)
     }
-    /// The digest of the policy in force.
     pub fn policy_digest(&self) -> Option<[u8; 32]> {
         self.head.as_ref().map(|h| h.digest)
     }
-    /// The sealed head.
     pub fn head(&self) -> Option<&Head> {
         self.head.as_ref()
     }

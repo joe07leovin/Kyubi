@@ -125,9 +125,7 @@ pub(crate) type PlantOf<'a> = dyn Fn(&str) -> Option<(api::PlantNode, Vec<PlantT
 pub(crate) struct PlantTag {
     /// As the screens show it (`DRV-A1/speed`).
     pub(crate) shown: String,
-    /// Its tag name.
     pub(crate) tag: String,
-    /// Its signal.
     pub(crate) signal: String,
 }
 
@@ -1372,7 +1370,6 @@ impl DocumentSide {
             .map_err(|_| api::Error::InvalidRequest)
     }
 
-    /// Seal a register decision.
     pub(crate) fn decide_register(
         &self,
         decision: &api::RegisterDecision,

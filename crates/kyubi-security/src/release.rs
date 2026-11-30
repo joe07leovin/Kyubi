@@ -39,7 +39,6 @@ pub enum Refused {
     /// The release is built for another platform.
     #[error("the release is for {found}, this Kyubi runs on {here}")]
     OtherPlatform {
-        /// The release's platform.
         found: String,
         /// This machine's platform.
         here: String,
@@ -47,7 +46,6 @@ pub enum Refused {
     /// The release is older than the running version and no downgrade was asked for.
     #[error("{found} is older than the running {running}; ask for a downgrade to install it")]
     Downgrade {
-        /// The release's version.
         found: Version,
         /// The running version.
         running: Version,
@@ -116,7 +114,6 @@ impl From<Version> for String {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
-    /// The release's version.
     pub version: Version,
     /// The platform it runs on, as `std::env::consts` names it: "linux-x86_64", "windows-x86_64".
     pub platform: String,

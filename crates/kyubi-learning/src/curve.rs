@@ -3,7 +3,6 @@
 //! quadratic is kept only when it explains clearly more. A binned mean over x is kept for the
 //! screen. Fixed size, whatever the history.
 
-/// The fitted curve.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fit {
     /// y = a + b·x + c·x²  (c is zero for a straight line).
@@ -19,7 +18,6 @@ pub struct Fit {
 }
 
 impl Fit {
-    /// The curve's value at `x`.
     pub fn at(&self, x: f64) -> f64 {
         self.a + self.b * x + self.c * x * x
     }
@@ -56,7 +54,6 @@ impl Curve {
         }
     }
 
-    /// Take one sample.
     pub fn add(&mut self, x: f64, y: f64) {
         if !x.is_finite() || !y.is_finite() {
             return;

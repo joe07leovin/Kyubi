@@ -114,7 +114,6 @@ fn check(
     Ok(Outcome::Schema(file))
 }
 
-/// The schema drafts of this front door.
 pub(crate) struct SchemaAskJobs(crate::ask_drafts::Drafts);
 
 impl SchemaAskJobs {

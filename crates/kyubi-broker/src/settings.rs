@@ -17,11 +17,9 @@ pub struct Settings {
     /// Plain TCP, for a test's broker only.
     #[serde(default)]
     pub plaintext_fixture: bool,
-    /// Its bounds.
     pub limits: Limits,
     /// Who may connect.
     pub users: Vec<User>,
-    /// The leases it keeps.
     #[serde(default)]
     pub leases: Vec<LeaseName>,
 }
@@ -76,7 +74,6 @@ pub struct Limits {
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct User {
-    /// The user name.
     pub name: String,
     /// A credential reference for the password.
     pub password: String,

@@ -72,7 +72,6 @@ impl Codec for JsonPush {
         translation::prepare(s, p)
     }
 
-    /// Supply immutable package metadata.
     fn documents() -> &'static Documents {
         &DOCUMENTS
     }

@@ -7,7 +7,6 @@ use std::path::PathBuf;
 
 use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
 
-/// The exports role.
 #[derive(Debug, Default)]
 pub struct Exports;
 

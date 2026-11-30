@@ -111,7 +111,6 @@ fn keep(dir: &Path, digest: &str, sql: &str, kept: usize) -> std::io::Result<()>
     Ok(())
 }
 
-/// This engine's Ask the data.
 pub(crate) struct DataJobs {
     ports: Arc<Ports>,
     views: Arc<Views>,

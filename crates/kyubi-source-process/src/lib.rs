@@ -418,7 +418,6 @@ pub struct Session {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("settings revision {revision} refused: {reason}")]
 pub struct SettingsRefused {
-    /// The refused revision.
     pub revision: String,
     /// Plain reason shown to the person.
     pub reason: String,

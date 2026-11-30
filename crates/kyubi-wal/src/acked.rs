@@ -32,7 +32,6 @@ pub const ACKED_LEN: usize = 81;
 pub struct AckedHead {
     /// Genesis hash of the log the head belongs to.
     pub log_fingerprint: Hash32,
-    /// The acknowledged id.
     pub id: SeqId,
     /// The hash of the envelope at that id.
     pub hash: Hash32,
@@ -48,17 +47,14 @@ impl AckedHead {
         }
     }
 
-    /// The acknowledged head.
     pub fn head(&self) -> ChainHead {
         ChainHead::new(self.id, self.hash)
     }
 
-    /// Whether `envelope` is the acknowledged one.
     pub fn matches(&self, envelope: &Envelope) -> bool {
         envelope.id() == self.id && envelope.hash() == &self.hash
     }
 
-    /// The file's bytes.
     pub fn encode(&self) -> [u8; ACKED_LEN] {
         let mut out = [0u8; ACKED_LEN];
         out[..4].copy_from_slice(&ACKED_MAGIC);

@@ -12,7 +12,6 @@ use std::collections::BTreeSet;
 pub(crate) struct OutputFit {
     /// The output (connection) name.
     pub output: String,
-    /// What the check found.
     pub fit: Fit,
     /// The contract to keep; none for an output whose card says nothing about what it carries.
     pub contract: Option<Contract>,

@@ -3,7 +3,6 @@
 //! that could not be measured is never read as healthy: the level is `NotMeasured`, at once.
 use crate::settings::Levels;
 
-/// A watch's level.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
     /// Below attention.
@@ -16,7 +15,6 @@ pub enum Level {
     NotMeasured(String),
 }
 
-/// One watch.
 #[derive(Debug, Clone)]
 pub struct Watch {
     levels: Levels,
@@ -37,7 +35,6 @@ impl Watch {
         }
     }
 
-    /// The current level.
     pub fn level(&self) -> &Level {
         &self.level
     }

@@ -3,7 +3,6 @@ use crate::profile::Dialect;
 use sqlparser::ast::{Expr, ObjectName, Query, SetExpr, Statement, Visit, Visitor};
 use std::ops::ControlFlow;
 
-/// Why a statement is refused.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Refusal {
     /// It does not parse in this dialect.
@@ -12,7 +11,6 @@ pub enum Refusal {
     /// Not exactly one statement.
     #[error("only one statement is allowed; this text holds {0}")]
     Count(usize),
-    /// Not a query.
     #[error("only a SELECT is allowed, not {0}")]
     NotSelect(String),
     /// A query that writes, locks or stores its result.

@@ -141,7 +141,6 @@ pub enum SessionError {
         cert.display()
     )]
     ClientCertificateExpired {
-        /// The certificate.
         cert: PathBuf,
         /// The end of its validity, RFC 3339.
         not_after: String,
@@ -150,7 +149,6 @@ pub enum SessionError {
     /// created.
     #[error("cannot create a temporary certificate folder for security mode None")]
     TemporaryCertificateFolder {
-        /// Why.
         #[source]
         source: std::io::Error,
     },
@@ -207,13 +205,11 @@ pub enum SessionError {
     ServerCertificateInvalid {
         /// Its thumbprint (SHA-1, hex), or "none".
         thumbprint: String,
-        /// Why.
         reason: String,
     },
     /// The user certificate or its key could not be read.
     #[error("cannot read the user certificate or key {}: {reason}", path.display())]
     UserCertificate {
-        /// The file.
         path: PathBuf,
         /// Why, as the library said.
         reason: String,
@@ -230,24 +226,17 @@ pub enum SessionError {
     },
     /// A step took longer than its configured timeout.
     #[error("OPC UA {step} took longer than {after:?}")]
-    TimedOut {
-        /// The step.
-        step: &'static str,
-        /// The timeout.
-        after: Duration,
-    },
+    TimedOut { step: &'static str, after: Duration },
     /// A service answered with something other than what it must return.
     #[error("OPC UA {service} returned {got}")]
     Unexpected {
         /// The service, and what was asked for.
         service: &'static str,
-        /// What came back.
         got: String,
     },
     /// A service call failed, including `GetEndpoints` and session setup.
     #[error("OPC UA {service} failed")]
     Service {
-        /// The service.
         service: &'static str,
         /// The library's error, with the status code.
         #[source]
@@ -785,7 +774,6 @@ fn check_client_certificate(
     Ok(certificate)
 }
 
-/// The system's wall clock.
 fn system_now() -> TimestampMs {
     SystemClock::new().wall()
 }
