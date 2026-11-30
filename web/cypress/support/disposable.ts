@@ -52,7 +52,7 @@ export function confirmTag(tag: { readonly device: string; readonly address: str
     const auth = { Authorization: `Bearer ${String(token)}` };
     cy.request({ method: 'POST', url: '/v1/look', headers: auth, body: { operation: 'tag_pattern', show: 'all', after: null, limit: 1 } }).then((names) => {
       const view = String(at(names.body, 'view'));
-      cy.request({ method: 'POST', url: '/v1/context/review', headers: auth, body: { resource: 'mapping', candidate: { id: 'mapping', digest: view }, edit: { edit: 'confirm', tag } } }).then((review) => {
+      cy.request({ method: 'POST', url: '/v1/context/review', headers: auth, body: { resource: 'mapping', candidate: { id: 'mapping', digest: view }, edit: { edit: 'confirm', tag, evidence: 'drawing' } } }).then((review) => {
         const digest = String(at(review.body, 'value', 'digest'));
         cy.request({ method: 'POST', url: '/v1/context/apply', headers: auth, body: { digest, approvals: [] } });
       });

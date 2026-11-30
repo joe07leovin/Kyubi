@@ -42,7 +42,7 @@ describe('adding a source', () => {
     cy.get('.adapter-grid .pkg-act').first().within(() => { cy.contains('button', en.catalogue.add).click(); });
     cy.get('.adapter-grid .pkg-open').within(() => {
       // An optional setting sits under Advanced, with the package's default, until opened.
-      cy.contains('label', 'Topic filters').should('not.be.visible').closest('details').children('summary').click();
+      cy.contains('label', 'Topic filters').closest('details').should('not.have.attr', 'open').children('summary').click();
       cy.contains('label', 'Topic filters').invoke('attr', 'for').then((id) => {
         const box = `[id="${String(id)}"]`;
         cy.get(box).clear();

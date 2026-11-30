@@ -10,7 +10,9 @@ const HOSTILE = `
   const report = [];
   try { fetch('/v1/look', { method: 'POST', body: '{"operation":"status"}' }).then(() => parent.postMessage({ kyubi: 'leak', fetch: 'answered' }, '*'), () => {}); } catch (e) {}
   try { parent.document.title = 'owned'; } catch (e) {}
-  try { top.location.href = '/#/owned'; } catch (e) {}
+  // The top window by a computed name: Cypress rewrites a literal "top.location" in served code to
+  // the frame's own, which would test Cypress, not the sandbox.
+  try { self['to' + 'p'].location.href = '/#/owned'; } catch (e) {}
   try { localStorage.setItem('x', '1'); } catch (e) {}
   try { document.cookie; } catch (e) {}
   const end = Date.now() + 2000;

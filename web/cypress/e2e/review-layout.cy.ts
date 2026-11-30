@@ -25,7 +25,9 @@ describe('Review 3', () => {
           cy.contains('h1', en.r2.allSites);
           // The map: each site through its Kyubi box (and the Nexo) to its outputs.
           cy.get('.flow-heading').then(($h) => { expect([...$h].map((h) => h.textContent)).to.deep.equal([en.r2.sites, en.r2.boxes, en.r2.nexo, en.r2.outputs]); });
-          cy.get('section[aria-label="Sites"] th').should('have.length', 4);
+          // The site once, on the map (no second Sites table repeating it).
+          cy.get('[data-flow-node^="site:"]').should('have.length', 1);
+          cy.get('section[aria-label="Sites"]').should('not.exist');
         } else if (screen === 'site') {
           // One box and one arrow per adapter, each with its own state.
           cy.get('.flow-end').should('have.length', 3);
@@ -35,7 +37,8 @@ describe('Review 3', () => {
           cy.contains('a', en.site.open('simulated-stopped'));
           cy.contains('.flow-end', 'simulated-source').click();
           cy.contains('a', en.site.open('simulated-source')).click();
-          cy.contains('simulated-source D:10');
+          // Its latest readings, by device: the equipment and the signal in their own columns.
+          cy.contains('.readings [role="row"]', 'D:10').should('contain.text', 'simulated-source');
         } else {
           cy.contains('button', en.r2.addDrawing).should('not.exist');
           cy.get('button[aria-label="Select press-1"]').click();

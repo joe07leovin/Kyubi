@@ -32,6 +32,10 @@ export default defineConfig({
     video: false,
     screenshotOnRunFailure: true,
     defaultCommandTimeout: 15000,
+    // Keep the pages' own Content-Security-Policy (Cypress strips the whole header by default and
+    // keeps only what does not get in its way when this is true): the screens run under the
+    // policy they ship with, and a visualiser's "no network" is the browser's, as in production.
+    experimentalCspAllowList: true,
     setupNodeEvents(on) {
       on('before:browser:launch', (browser, launch) => {
         if (browser.name === 'electron') { launch.preferences.width = 1600; launch.preferences.height = 1200; }
