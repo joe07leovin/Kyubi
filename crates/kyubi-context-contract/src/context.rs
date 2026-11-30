@@ -162,7 +162,7 @@ impl<T> Knowledge<T> {
 /// Independent meanings: certainty of a measure does not imply certainty of its sort.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PointMeaning {
-    /// Machine kind.
+    /// Pack class of the point's machine; `Sure` only when the bound field is confirmed and names a known class.
     pub kind: Knowledge<String>,
     /// Quantity being described.
     pub measure: Knowledge<String>,
@@ -210,9 +210,9 @@ pub enum RelationshipKind {
 /// One declared relationship, retaining its source for explanations.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RelationshipRule {
-    /// Declaring type.
+    /// Pack class the rule sentence is about (the subject that inherits or contains).
     pub kind: String,
-    /// Related type.
+    /// Pack class `kind` inherits from (`Inherits`) or contains (`Contains`).
     pub target: String,
     /// Structural interpretation.
     pub relationship: RelationshipKind,
