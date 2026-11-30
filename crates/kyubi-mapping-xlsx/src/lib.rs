@@ -77,7 +77,6 @@ pub const DECLINED_VIA: &str = "declined via equipment summary";
 const ALLOWED: &str = "Allowed words";
 const TECHNICAL: &str = "Technical";
 
-/// The header of the column the export fills with the PLC tag.
 /// Headers of the units table on the Allowed-words sheet; the reader finds the table by them.
 const UNITS_WRITTEN_AS: &str = "Eng. unit written as";
 const UNITS_STORED_AS: &str = "Kept in the file as";
@@ -153,7 +152,6 @@ impl fmt::Display for SiteRuleProblems {
     }
 }
 
-/// Why a workbook could not be read or written.
 #[derive(Debug, thiserror::Error)]
 pub enum MappingXlsxError {
     /// Invalid workspace collection/context.
@@ -165,7 +163,6 @@ pub enum MappingXlsxError {
     /// The bytes are not an `.xlsx` workbook.
     #[error("the file is not an .xlsx workbook ({0}); save it as \"Excel Workbook (.xlsx)\"")]
     NotWorkbook(String),
-    /// A sheet is missing.
     #[error("the workbook has no `{0}` sheet")]
     MissingSheet(&'static str),
     /// The workbook was written by an earlier development version.
@@ -179,19 +176,12 @@ pub enum MappingXlsxError {
     /// A column the sheet cannot do without is not in its header.
     #[error("the `{sheet}` sheet has no `{column}` column")]
     MissingColumn {
-        /// The sheet.
         sheet: &'static str,
-        /// The column.
         column: &'static str,
     },
     /// A column name appears twice in a header.
     #[error("the `{sheet}` sheet names column `{column}` twice")]
-    DuplicateColumn {
-        /// The sheet.
-        sheet: &'static str,
-        /// The column.
-        column: String,
-    },
+    DuplicateColumn { sheet: &'static str, column: String },
     /// Rows of the Tags sheet name a PLC tag the export did not write.
     #[error("{0}")]
     UnknownTags(UnknownTags),
@@ -204,10 +194,8 @@ pub enum MappingXlsxError {
     /// The workbook is from a schema version this build does not read.
     #[error(transparent)]
     Schema(#[from] SchemaVersionError),
-    /// The workbook could not be built.
     #[error("cannot write the workbook: {0}")]
     Write(#[from] rust_xlsxwriter::XlsxError),
-    /// A sheet could not be read.
     #[error("cannot read the workbook: {0}")]
     Read(#[from] calamine::XlsxError),
 }
@@ -359,7 +347,6 @@ struct Block {
     kind: ListKind,
     /// The block's first column, from 0.
     first: u16,
-    /// How many values it lists.
     values: usize,
 }
 
@@ -455,8 +442,6 @@ pub fn write_xlsx_with(
     write_workbook(schema, &data, allowed)
 }
 
-/// Writes the workbook.
-///
 /// `RawMappingRow::row` is ignored. The sheets are, in order: How to, Tags, Naming rules, Allowed
 /// words and the hidden Technical sheet.
 pub fn write_workbook(
@@ -914,7 +899,6 @@ fn write_tags(
     let note_col = u16::try_from(columns.len() + 1).unwrap_or(u16::MAX);
     let last_col = note_col + u16::try_from(extras.len()).unwrap_or(0);
 
-    // Widths.
     sheet.set_column_width(0, 36)?;
     for (at, column) in (1u16..).zip(&columns) {
         sheet.set_column_width(at, f64::from(column.width).max(14.0))?;
@@ -1019,7 +1003,6 @@ fn write_tags(
         }
     }
 
-    // The top line: where the workbook is from and when.
     sheet.write_string_with_format(TOP_ROW, 0, top, &styles.locked)?;
 
     // Headers, with hover help, and the grey example row.
@@ -1057,7 +1040,6 @@ fn write_tags(
         sheet.write_string_with_format(HEADER_ROW, note_col + n, *name, &styles.header())?;
     }
 
-    // The tags.
     for (at, (row, tag)) in (FIRST_TAG_ROW..).zip(rows.iter().zip(&tags)) {
         sheet.write_string_with_format(at, 0, tag, &styles.tag)?;
         for (col_at, column) in (1u16..).zip(&columns) {
@@ -1422,7 +1404,6 @@ fn write_equipment_summary(
     Ok(())
 }
 
-/// One machine's answer on the Equipment summary.
 struct MachineAnswer {
     device: Option<String>,
     cells: Vec<(String, String)>,
@@ -1777,8 +1758,6 @@ pub fn read_xlsx_with(
     Ok(read_workbook(schema, bytes)?.rows)
 }
 
-/// Reads a workbook.
-///
 /// Row numbers are the Tags sheet's own, as the engineer sees them. Cells are trimmed and numbers
 /// are written back to text the way a person would type them. Rows with every cell empty are
 /// skipped but still counted; the grey example row is skipped. Each row starts from its entry on the
@@ -2141,7 +2120,6 @@ fn cell_text(cell: &Data) -> String {
     }
 }
 
-/// Optional workspace collection interchange.
 pub mod sheets;
 pub mod workspace;
 
