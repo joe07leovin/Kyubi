@@ -17,5 +17,9 @@ serde.workspace = true
 serde_json.workspace = true
 tungstenite = "0.30"
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
