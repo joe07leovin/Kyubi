@@ -42,6 +42,31 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
   broken: ..."), nothing is lost (the log holds it), and a person signs a new map. Building the
   versioned readings table with its own bookmark is the remaining part of this rule.
 
+## Measures by number (thesaurus)
+
+- **Readings name their measure by number** (`measure_concept`). Its label, in the output's
+  language, is in the labels table (`{table}_labels`): one row per label a meaning and language
+  had, numbered in order (`sequence`) and dated when first written (`since_ms`). The current
+  label is the highest number; the label a reading was shown under is the last one dated at or
+  before the reading's `observed_time_ms`. A label that comes back is a new row.
+- **No labels table, the label stays with the reading.** An output whose tables are the site's
+  (`existing`), or whose profile cannot create the table (`context_current_prepare`), writes
+  `measure_label` and `measure_label_source` in each reading beside the number
+  (`labels_kept_apart`, current.rs). Never a bare number with its label lost.
+- **Older readings tables.** A readings table written before the number existed has
+  `measure_label` (and `measure_label_source`) filled and no `measure_concept`. When the output
+  opens, `measure_concept` is added and filled where it resolves: the reading's channel measures
+  that meaning now and the reading's label is that meaning's current label. Each fill is said in
+  what arrived and in the program's log (`backfill_measures`, profile.rs). The two label columns
+  are kept, never dropped: older rows keep their text; on an output with a labels table new rows
+  leave them empty.
+- **History split, said.** A reading whose stored label is not its channel's current label (the
+  label changed before this version, or the channel measured another meaning then) cannot be
+  resolved from what the table holds: it keeps only its label and no number. A query by
+  `measure_concept` misses those rows; read them by `measure_label`. A labels table made before
+  the rows were numbered (no `sequence`, `since_ms`) is not read: drop it and the output makes it
+  again.
+
 ## Not covered here (checked, left)
 
 - `reading.unit` has no column in the shipped readings layouts: a mapped unit is not written to

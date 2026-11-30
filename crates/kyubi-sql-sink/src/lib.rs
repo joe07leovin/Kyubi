@@ -157,10 +157,14 @@ pub trait Database: Send {
     async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
         Ok(())
     }
-    /// The labels of the meanings this session's readings name by number, dated `at_ms`; kept
+    /// Each measured channel's measure with its label, dated `at_ms`; kept
     /// apart from the readings, by the next [`Database::prepare`], when the output has a labels
     /// table. Whether it does: otherwise each reading carries its label.
-    fn labels(&mut self, _labels: Vec<kyubi_context_contract::ConceptLabel>, _at_ms: i64) -> bool {
+    fn labels(
+        &mut self,
+        _labels: Vec<(String, kyubi_context_contract::ConceptLabel)>,
+        _at_ms: i64,
+    ) -> bool {
         false
     }
     /// Create the reviewed table if absent, preserving all existing rows.
@@ -706,7 +710,13 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         let at_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-        let apart = database.labels(labels.values().cloned().collect(), at_ms);
+        let apart = database.labels(
+            labels
+                .iter()
+                .map(|(channel, label)| (channel.clone(), label.clone()))
+                .collect(),
+            at_ms,
+        );
         database
             .prepare()
             .await
