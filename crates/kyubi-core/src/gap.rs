@@ -97,6 +97,13 @@ pub struct DataGap {
 
 impl DataGap {
     pub(crate) fn encode(&self, enc: &mut Encoder) {
+        // A count belongs to a DiskLow gap and to no other: a DiskLow gap without it would seal
+        // a loss of nothing, and a count on another cause would vanish from the log.
+        debug_assert_eq!(
+            self.cause == GapCause::DiskLow,
+            self.lost.is_some(),
+            "a gap carries a count exactly when it is a DiskLow gap: {self:?}"
+        );
         enc.hash(self.channel.as_hash())
             .u8(self.cause.code())
             .i64(self.last_seen.get())

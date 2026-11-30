@@ -66,3 +66,40 @@ fn a_disk_low_gap_keeps_its_count_and_span_and_other_gaps_encode_as_before() {
         &Record::DataGap(gap)
     );
 }
+
+fn gap(cause: GapCause, lost: Option<Lost>) -> Record {
+    Record::DataGap(DataGap {
+        channel: SourceChannel {
+            device: DeviceId::new("d").unwrap(),
+            adapter: "fixture-a".into(),
+            address: ChannelAddress::new("a").unwrap(),
+            encoding: PayloadEncoding::F64Be,
+        }
+        .id(),
+        cause,
+        last_seen: TimestampMs::new(10),
+        detected_at: TimestampMs::new(20),
+        lost,
+    })
+}
+
+/// A DiskLow gap without its count would seal a loss of nothing: refused.
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "a gap carries a count exactly when it is a DiskLow gap")]
+fn a_disk_low_gap_without_its_count_is_refused() {
+    let _ = gap(GapCause::DiskLow, None).to_bytes();
+}
+
+/// A count on any other cause would vanish from the log: refused.
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "a gap carries a count exactly when it is a DiskLow gap")]
+fn a_count_on_another_cause_is_refused() {
+    let lost = Lost {
+        values: 1,
+        first: TimestampMs::new(11),
+        last: TimestampMs::new(11),
+    };
+    let _ = gap(GapCause::Overflow, Some(lost)).to_bytes();
+}
