@@ -159,16 +159,8 @@ impl Layout {
                 "sparkplug-b.json",
                 include_str!("../../../context/languages/sparkplug-b.json"),
             )?)?;
-        // An operator who renames the quality key renames it on every wire, Sparkplug included:
-        // their name replaces the language's property name; the codes stay the language's.
-        let shipped = Self::default();
-        if let Some(renamed) = layout
-            .keys
-            .get("quality")
-            .filter(|key| Some(*key) != shipped.keys.get("quality"))
-        {
-            layout.sparkplug_quality.property = renamed.clone();
-        }
+        // The Sparkplug quality property is the language's own, the one its format writes
+        // (hole 60): a layout key never renames it.
         layout.validate()?;
         Ok(layout)
     }

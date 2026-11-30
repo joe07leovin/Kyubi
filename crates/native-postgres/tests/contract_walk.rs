@@ -179,28 +179,6 @@ fn owner() -> CredentialValues {
     credentials
 }
 
-/// The output opened on a site-owned database: the shipped rows-only layout, its tables the
-/// site's own (`existing`), as a reviewed site layout says.
-async fn site_owned(
-    port: u16,
-    table: &str,
-) -> kyubi_sql_sink::profile::Planned<native_postgres::Postgres> {
-    use kyubi_sql_sink::Connect;
-    let settings = settings(port, table);
-    let plan = native_postgres::DOCUMENTS.sql_plan().unwrap().unwrap();
-    let (driver, _) = native_postgres::Postgres::connect_profile(&settings, &owner(), &plan)
-        .await
-        .unwrap();
-    let mut layout = kyubi_sql_sink::layout::Layout::parse(include_str!(
-        "../../kyubi-sql-sink/layouts/default.toml"
-    ))
-    .unwrap();
-    layout.existing = true;
-    let mut writer = kyubi_sql_sink::writer(&native_postgres::DOCUMENTS, &settings).unwrap();
-    writer.open(kyubi_core::testing::sample_log());
-    kyubi_sql_sink::profile::Planned::with_layout(driver, plan, layout, table, writer).unwrap()
-}
-
 /// `count` sealed readings of one example channel (f64), from position 1.
 fn readings(log: &LogId, count: u32) -> Vec<kyubi_core::Envelope> {
     use kyubi_core::{
@@ -458,52 +436,44 @@ async fn readable_names_rename_keeping_rows_and_history_tables_get_real_foreign_
 #[tokio::test]
 #[ignore = "needs an installed PostgreSQL (KYUBI_TEST_POSTGRES_BIN)"]
 async fn a_site_owned_database_refuses_naming_the_missing_tables_and_the_set_up_makes_them() {
-    use kyubi_sql_sink::Database;
     let Some((_server, port)) = start() else {
         panic!("{NO_POSTGRES}");
     };
-    let mut database = site_owned(port, "site_o").await;
-    let refused = database.prepare().await.unwrap_err().to_string();
-    let missing = [
-        "site_o",
-        "site_o_readings_v4",
-        "site_o_context_sets_v4",
-        "site_o_gaps_v4",
-    ];
-    let (named, make) = refused
-        .split_once("Make them with: ")
-        .unwrap_or_else(|| panic!("no set-up statements: {refused}"));
-    for table in missing {
-        assert!(
-            named.split([' ', ',', ':']).any(|word| word == table),
-            "{table} is not named: {refused}"
-        );
-    }
-    let (client, connection) = tokio_postgres::connect(&conninfo(port), tokio_postgres::NoTls)
-        .await
-        .unwrap();
-    let task = tokio::spawn(connection);
-    // Refused before anything: no table was made on the site's database.
-    for table in missing {
-        let there: Option<String> = client
-            .query_one("SELECT to_regclass($1)::text", &[&table])
-            .await
-            .unwrap()
-            .get(0);
-        assert_eq!(there, None, "{table} was made by Kyubi");
-    }
-    // The site's set-up: exactly the statements the refusal names.
-    client.batch_execute(make).await.unwrap();
-    let mut database = site_owned(port, "site_o").await;
-    database.prepare().await.unwrap();
     let log = kyubi_core::testing::sample_log();
-    kyubi_sql_sink::deliver(&mut database, &log, readings(&log, 3))
-        .await
-        .unwrap();
-    assert_eq!(rows(&client, "site_o").await, 3);
-    assert_eq!(rows(&client, "site_o_readings_v4").await, 3);
-    task.abort();
+    let walked = kyubi_sql_sink::site_owned_walk::walk::<native_postgres::Postgres>(
+        &native_postgres::DOCUMENTS,
+        &settings(port, "site_o"),
+        &owner(),
+        &log,
+        readings(&log, 3),
+    )
+    .await;
+    let mut missing = walked.missing.clone();
+    missing.sort();
+    assert_eq!(
+        missing,
+        [
+            "site_o",
+            "site_o_context_sets_v4",
+            "site_o_gaps_v4",
+            "site_o_readings_v4"
+        ]
+    );
+    assert!(
+        walked
+            .rows
+            .iter()
+            .any(|(t, n)| t == "site_o_readings_v4" && *n == 3),
+        "{:?}",
+        walked.rows
+    );
+    assert!(
+        walked.rows.iter().any(|(t, n)| t == "site_o" && *n == 3),
+        "{:?}",
+        walked.rows
+    );
     println!(
-        "real PostgreSQL: a site-owned database named {missing:?} missing; its set-up made them and 3 records arrived"
+        "real PostgreSQL: a site-owned database named {:?} missing; its set-up made them and 3 records arrived",
+        walked.missing
     );
 }

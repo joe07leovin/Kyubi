@@ -16,10 +16,18 @@
   "serves": [
     {
       "level": "3.1.1",
-      "shape": "sparkplug-b"
+      "shape": "sparkplug-b@2"
     }
   ],
   "carries": [
+    {
+      "setting": "format",
+      "to": "format",
+      "values": {
+        "sparkplug-b": "sparkplug-b@2"
+      },
+      "why": "the Sparkplug format is now a versioned write profile: version 2 is what the plant's Sparkplug output publishes"
+    },
     {
       "setting": "layout",
       "why": "the format writes every metric; topics, templates and the birth budget are the package's reviewed publication layout, no setting"

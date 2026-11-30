@@ -506,6 +506,10 @@ impl<D: Driver> Planned<D> {
         };
         Ok(!columns.is_empty())
     }
+    /// The tables the output's format writes, by name (each `<table>_<profile table>_v<version>`).
+    pub fn format_tables(&self) -> Vec<String> {
+        self.rows.tables().iter().map(|t| t.name.clone()).collect()
+    }
     /// A site-owned database is never changed by Kyubi: every table this output writes (the
     /// evidence table and each table of its format) is made by the site first, from the very
     /// statements a database Kyubi owns is prepared with. One that is not there and the output

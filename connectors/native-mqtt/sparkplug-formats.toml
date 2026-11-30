@@ -1,0 +1,5 @@
+# The form the Sparkplug output sends: metrics (a `metrics` write profile, context/formats), one
+# metric per point; the session names, aliases and sequences them. The formats it takes are the
+# shapes its versions declaration serves (sparkplug-versions.json), offered by the setup's
+# `format` choice.
+family = "metrics"

@@ -78,6 +78,28 @@ pub fn json_writer(settings: Option<&SetupDraft>) -> Result<kyubi_clr::writer::W
         setting,
     )
 }
+/// The Sparkplug output's writer (hole 60): the `metrics` format its connection names
+/// (`format`, one of the shapes it serves; none: the first), loaded through the CLR with the
+/// codec's datatypes and the Sparkplug language injected here, its composition root. Every
+/// metric's value and properties are this writer's; the session only names, aliases and
+/// sequences them.
+///
+/// # Errors
+/// The format is not served or not shipped.
+pub fn sparkplug_writer(
+    settings: Option<&SetupDraft>,
+) -> Result<kyubi_clr::writer::Writer, String> {
+    let setting = |name: &str| settings.and_then(|s| s.values.get(name).cloned());
+    kyubi_clr::writer::Writer::selected_with(
+        setting(kyubi_adapter_contract::adapter_versions::FORMAT).as_deref(),
+        &kyubi_sink_process::data::text(
+            "sparkplug-formats.toml",
+            include_str!("../../../connectors/native-mqtt/sparkplug-formats.toml"),
+        )?,
+        &compatibility(Format::Sparkplug)?.formats(),
+        &crate::sparkplug_metrics::formats()?,
+    )
+}
 /// Adapter-owned settings, independent of host UI or protocol knowledge.
 pub fn declaration(format: Format) -> Result<SetupAdapter, String> {
     let key = match format {
@@ -153,15 +175,12 @@ pub fn manifest(
 /// What the Sparkplug publisher writes for each central part, as its edge schema says
 /// (`context/edge/sparkplug-paths.toml`, the fields with a `from` part; the agreement tests of
 /// hole 47 hold the publisher to it): the only lines a Sparkplug describe answers, since it does
-/// not take the contract's lines. `quality` is the quality property's name when an operator
-/// renamed it (the layout's `quality` key): the quality is then written under that name, so the
-/// edge field is answered there, never under the name it no longer has.
+/// not take the contract's lines. The quality is the language's own property, as its format
+/// writes it.
 ///
 /// # Errors
 /// The shipped edge schema does not read.
-fn sparkplug_writes(
-    quality: Option<&str>,
-) -> Result<std::collections::BTreeSet<(String, String)>, Error> {
+fn sparkplug_writes() -> Result<std::collections::BTreeSet<(String, String)>, Error> {
     #[derive(serde::Deserialize)]
     struct Edge {
         field: Vec<Field>,
@@ -176,25 +195,10 @@ fn sparkplug_writes(
     Ok(edge
         .field
         .into_iter()
-        .filter_map(|f| {
-            let from = f.from?;
-            let name = match quality.filter(|_| from == "quality") {
-                Some(renamed) => match f.name.split_once('.') {
-                    Some((container, _)) => format!("{container}.{renamed}"),
-                    None => renamed.to_owned(),
-                },
-                None => f.name,
-            };
-            Some((from, name))
-        })
+        .filter_map(|f| Some((f.from?, f.name)))
         .collect())
 }
 
-/// The quality property's name when the layout renamed it from the Sparkplug language's own.
-fn renamed_quality(layout: &crate::layout::Layout) -> Option<String> {
-    (layout.sparkplug_quality.property != crate::layout::SparkplugQuality::default().property)
-        .then(|| layout.sparkplug_quality.property.clone())
-}
 enum Publisher<T: KokonoeTransport> {
     Json(Box<KokonoePublisher<T, KokonoeProjection>>),
     Sparkplug(Box<SparkplugPublisher<T>>),
@@ -235,10 +239,8 @@ pub struct Package<T: KokonoeTransport> {
     window: usize,
     /// The signed contract's lines, for describe: what the format writes of them is answered.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
-    /// The contract the host names, as it cites it, applied to the JSON writer when it opens.
+    /// The contract the host names, as it cites it, applied to the writer when it opens.
     contract: Option<String>,
-    /// The Sparkplug quality property's name when the opened layout renamed it.
-    renamed_quality: Option<String>,
 }
 /// The most publishes awaiting `PUBACK` the client takes: its admission, in-flight and
 /// acknowledgement limits from the shipped MQTT settings. The host's window stays below it.
@@ -278,7 +280,6 @@ impl<T: KokonoeTransport> Package<T> {
             window: in_flight,
             lines: Vec::new(),
             contract: None,
-            renamed_quality: None,
         }
     }
     fn context_messages(
@@ -532,7 +533,6 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         let mut layout = crate::layout::Layout::reviewed().map_err(Error::Detail)?;
         layout.context_identity = layout.context.is_some();
         self.context_layout = layout.context.clone();
-        self.renamed_quality = renamed_quality(&layout);
         let (topics, points) = topic_maps(
             &mappings,
             &selection,
@@ -646,7 +646,14 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 .map_err(|_| Error::Protocol)?;
                 let map = SparkplugMap::build(group, node, points).map_err(|_| Error::Protocol)?;
                 let templates = layout.sparkplug.clone();
-                let mut face = SparkplugFace::new(log.clone(), map, None).with_layout(layout);
+                let mut face = SparkplugFace::new(
+                    log.clone(),
+                    map,
+                    None,
+                    sparkplug_writer(Some(&settings)).map_err(Error::Detail)?,
+                )
+                .with_layout(layout);
+                face.contract(self.contract.as_deref());
                 if let Some(templates) = templates {
                     face = face.with_templates(templates).with_engineering(
                         mappings
@@ -714,14 +721,18 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         self.lines = lines;
     }
     fn contract(&mut self, contract: Option<String>) {
-        if let Some(Publisher::Json(p)) = self.publisher.as_mut() {
-            p.encoder_mut().contract(contract.as_deref());
+        match self.publisher.as_mut() {
+            Some(Publisher::Json(p)) => p.encoder_mut().contract(contract.as_deref()),
+            Some(Publisher::Sparkplug(p)) => p.face_mut().contract(contract.as_deref()),
+            None => {}
         }
         self.contract = contract;
     }
     fn resume(&mut self, in_force: Envelope) {
-        if let Some(Publisher::Json(p)) = self.publisher.as_mut() {
-            p.encoder_mut().resume(&in_force);
+        match self.publisher.as_mut() {
+            Some(Publisher::Json(p)) => p.encoder_mut().resume(&in_force),
+            Some(Publisher::Sparkplug(p)) => p.face_mut().resume(&in_force),
+            None => {}
         }
     }
     /// The target as this output makes it: a broker keeps no schema, so a field is the
@@ -749,7 +760,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 writer.answered(asked)
             }
             Format::Sparkplug => {
-                let writes = sparkplug_writes(self.renamed_quality.as_deref())?;
+                let writes = sparkplug_writes()?;
                 asked
                     .filter(|l| writes.contains(&(l.part.clone(), l.field.clone())))
                     .collect()
@@ -858,13 +869,16 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         ))
     }
     async fn deliver(&mut self, mut envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
-        // JSON: the batch is written first; a record the format refuses is refused to the host
-        // (set aside, a recorded loss) once every record before it is confirmed, and is never
-        // staged, so nothing publishes it.
+        // The batch is written first (JSON messages, Sparkplug metrics); a record the format
+        // refuses is refused to the host (set aside, a recorded loss) once every record before it
+        // is confirmed, and is never staged, so nothing publishes it.
         let mut refused = None;
-        if let Some(Publisher::Json(p)) = self.publisher.as_mut()
-            && let Some((at, reason)) = p.encoder_mut().prepare(&envelopes)
-        {
+        let first_refused = match self.publisher.as_mut() {
+            Some(Publisher::Json(p)) => p.encoder_mut().prepare(&envelopes),
+            Some(Publisher::Sparkplug(p)) => p.face_mut().prepare(&envelopes),
+            None => None,
+        };
+        if let Some((at, reason)) = first_refused {
             envelopes.retain(|e| e.id() < at);
             refused = Some(Error::Refused { at, reason });
         }
@@ -1225,26 +1239,18 @@ mod sparkplug_describe_tests {
     use super::*;
     use kyubi_adapter_contract::adapter_sink::MappedLine;
 
-    /// An operator who renames the quality key renames the Sparkplug quality property too
-    /// (layout.rs): describe answers the quality there, and no longer under the shipped name.
+    /// The quality goes out under the Sparkplug language's own property, as the format writes
+    /// it (hole 60): describe answers it there, and never under a name a layout key gives.
     #[tokio::test]
-    async fn describe_follows_a_renamed_quality_property() {
-        let mut layout = crate::layout::Layout::default();
-        assert_eq!(renamed_quality(&layout), None);
-        layout.sparkplug_quality.property = "PlantQuality".into();
+    async fn describe_answers_the_quality_where_the_format_writes_it() {
         let mut package: Package<crate::MqttKokonoeTransport> =
             Package::new(Format::Sparkplug, policy().unwrap(), PathBuf::new(), None);
-        package.renamed_quality = renamed_quality(&layout);
         let line = |field: &str| MappedLine {
             part: "quality".into(),
             field: field.into(),
             layout_column: false,
         };
         package.lines(vec![line("metric.quality"), line("metric.PlantQuality")]);
-        let got = package.describe(vec!["metric".into()]).await.unwrap();
-        let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["metric.PlantQuality"]);
-        package.renamed_quality = None;
         let got = package.describe(vec!["metric".into()]).await.unwrap();
         let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["metric.quality"]);

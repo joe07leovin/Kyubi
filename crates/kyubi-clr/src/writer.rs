@@ -210,6 +210,25 @@ impl Writer {
         accepted: &str,
         serves: &[String],
     ) -> Result<Self, String> {
+        Self::selected_with(
+            format,
+            accepted,
+            serves,
+            &shipped_formats().map_err(|e| e.to_string())?,
+        )
+    }
+
+    /// [`Writer::selected`], its profile loaded through `formats`: the output's composition root
+    /// injects what its family needs (a metrics output its codec's datatypes and its language).
+    ///
+    /// # Errors
+    /// As [`Writer::selected`].
+    pub fn selected_with(
+        format: Option<&str>,
+        accepted: &str,
+        serves: &[String],
+        formats: &Formats,
+    ) -> Result<Self, String> {
         let accepted: Accepted =
             toml::from_str(accepted).map_err(|e| format!("the output's formats: {e}"))?;
         let format = match format {
@@ -225,7 +244,7 @@ impl Writer {
                 serves.join(", ")
             ));
         }
-        let writer = Self::shipped(format)?;
+        let writer = Self::shipped_with(format, formats)?;
         let profile = writer.profile.profile();
         if profile.family != accepted.family {
             return Err(format!(
@@ -243,12 +262,19 @@ impl Writer {
     /// The format names no version, is not shipped, does not load or is shipped at another
     /// version.
     pub fn shipped(format: &str) -> Result<Self, String> {
+        Self::shipped_with(format, &shipped_formats().map_err(|e| e.to_string())?)
+    }
+
+    /// [`Writer::shipped`], loaded through `formats`.
+    ///
+    /// # Errors
+    /// As [`Writer::shipped`].
+    pub fn shipped_with(format: &str, formats: &Formats) -> Result<Self, String> {
         let (id, version) = named(format)?;
         let shipped = shipped_profile(id)
             .ok_or_else(|| format!("format `{id}` is not shipped with this output"))?;
         let text = kyubi_process::data::text(&format!("{id}.toml"), shipped)?;
-        let formats = shipped_formats().map_err(|e| e.to_string())?;
-        let writer = Self::load(&formats, &text).map_err(|e| format!("format `{id}`: {e}"))?;
+        let writer = Self::load(formats, &text).map_err(|e| format!("format `{id}`: {e}"))?;
         let profile = writer.profile.profile();
         if profile.version != version {
             return Err(format!(
@@ -444,6 +470,29 @@ impl Writer {
     /// The writer is not open.
     pub fn metrics(&self, envelopes: &[Envelope]) -> Result<Batch<MetricList>, Error> {
         self.each(envelopes, |record| {
+            encode_metrics(record, &self.profile).map(|m| vec![m])
+        })
+    }
+
+    /// `envelopes` as metric lists read from `reader` (one a batch of this writer left): an
+    /// output that writes an earlier record again (a replay after a lost session) reads it
+    /// exactly as it did the first time. The writer's own reader is left as it is.
+    ///
+    /// # Errors
+    /// `reader` reads another log.
+    pub fn metrics_from(
+        &self,
+        reader: ReadContext,
+        envelopes: &[Envelope],
+    ) -> Result<Batch<MetricList>, Error> {
+        if self
+            .reader
+            .as_ref()
+            .is_some_and(|r| r.log() != reader.log())
+        {
+            return Err(Error::Document("the reader reads another log"));
+        }
+        Self::each_from(&self.read_as(), reader, envelopes, |record| {
             encode_metrics(record, &self.profile).map(|m| vec![m])
         })
     }

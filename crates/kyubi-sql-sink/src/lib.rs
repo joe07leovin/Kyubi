@@ -852,6 +852,9 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
 /// The readable-names and history-foreign-key walk every SQL package runs on a real server.
 #[cfg(feature = "test-support")]
 pub mod names_walk;
+/// The site-owned database walk every SQL package runs on a real server.
+#[cfg(feature = "test-support")]
+pub mod site_owned_walk;
 /// Shared installed-process fixture lifecycle; transport simulators are package-owned.
 #[cfg(feature = "test-support")]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

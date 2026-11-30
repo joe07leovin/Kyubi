@@ -65,10 +65,18 @@ mod tests {
     fn layer() -> (OutputLayer, String) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+        // The shipped common schema's shape: the context model the profile's paths resolve in.
+        #[derive(serde::Deserialize)]
+        struct Pack {
+            shape: BTreeMap<String, Definition>,
+        }
+        let model = toml::from_str::<Pack>(&read("context/schema/common.toml"))
+            .unwrap()
+            .shape;
         let layer = OutputLayer::load(
             &read("config/output-formats.toml"),
             &root.join("context/languages"),
-            BTreeMap::new(),
+            model,
         )
         .unwrap();
         (layer, read("context/formats/sparkplug-b.toml"))
