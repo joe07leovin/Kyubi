@@ -42,9 +42,6 @@ impl Memory {
     pub fn delete(&self, name: &str) {
         self.0.lock().unwrap().map.remove(name);
     }
-    pub fn total_bytes(&self) -> u64 {
-        self.0.lock().unwrap().map.values().map(|o| o.0.len() as u64).sum()
-    }
 }
 
 #[async_trait]
@@ -202,9 +199,6 @@ impl<S> Faulty<S> {
             }
             None => Ok(()),
         }
-    }
-    pub fn written(&self) -> u64 {
-        self.seen.lock().unwrap().writes.iter().map(|w| w.1).sum()
     }
 }
 

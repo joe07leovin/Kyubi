@@ -119,14 +119,13 @@ async fn two_writers_on_one_bucket_delete_nothing_and_the_scan_reports_only_the_
     want.sort();
     want.dedup();
     assert_eq!(unnamed, want, "only the paused writer's parts are unnamed");
-    let gauges = a.orphans().unwrap().clone();
+    let gauges = manifest_of(&a).await.orphans;
     assert_eq!(gauges.count as usize, want.len());
     assert_eq!(
         gauges.bytes,
         want.iter().map(|n| memory.bytes(n).unwrap().len() as u64).sum::<u64>()
     );
     assert!(gauges.oldest_ms.is_some());
-    assert_eq!(manifest_of(&a).await.orphans, gauges);
     gate.release.add_permits(1);
     let (b, result) = paused.await.unwrap();
     assert_eq!(result.unwrap_err(), "Concurrent archive writer");

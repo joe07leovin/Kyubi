@@ -377,6 +377,90 @@ impl Backend for Native {
     }
 }
 
+/// A removal of a bucket archive's unused files, signed by one of the setup's removal signers
+/// over [`removal_bytes`]: while it runs every writer to the archive is held.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignedRemoval {
+    pub removal: String,
+    pub signed_by: String,
+    /// Ed25519 signature, hex.
+    pub signature: String,
+    /// When it was signed (ms since the epoch).
+    pub at: i64,
+    /// Whether small parts are merged under the same hold.
+    pub merge: bool,
+}
+
+impl SignedRemoval {
+    fn hold(&self) -> manifest::Hold {
+        manifest::Hold {
+            removal: self.removal.clone(),
+            signed_by: self.signed_by.clone(),
+            signature: self.signature.clone(),
+            at: self.at,
+            merge: self.merge,
+        }
+    }
+}
+
+/// What a removal did: parts deleted, names under `v2/` it left (not part files), parts merged
+/// away, and whether the listing stopped at its page bound (run it again for the rest).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemovalDone {
+    pub deleted: u64,
+    pub left: Vec<String>,
+    pub merged: u64,
+    pub more: bool,
+}
+
+/// The bytes a removal's signature covers, for `log`.
+pub fn removal_bytes(log: &LogId, removal: &SignedRemoval) -> Vec<u8> {
+    hold::signed_bytes(&log.to_string(), &removal.hold())
+}
+
+/// Run a signed removal on the bucket archive of `log` under `settings`: hold every writer,
+/// delete only what nothing names (and merge, when asked), resume. Killed part way, the hold
+/// stays (writers stay held) until the same removal is run again.
+///
+/// # Errors
+/// The setup does not open, the archive is a folder, the signature does not verify, another
+/// removal holds it, or the manifest changed under the hold (said in words).
+pub async fn remove_unused(
+    settings: &SetupDraft,
+    log: &LogId,
+    credentials: &CredentialValues,
+    removal: &SignedRemoval,
+) -> Result<RemovalDone, String> {
+    let archive = configure(settings, log, Some(credentials)).map_err(|e| e.to_string())?;
+    let done = archive
+        .removal(&removal.hold())
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(RemovalDone {
+        deleted: done.deleted,
+        left: done.left,
+        merged: done.merged,
+        more: done.more,
+    })
+}
+
+/// The unused files the bucket's last scan found (count, bytes, oldest last-modified in ms):
+/// what the output's screen and gauges show.
+///
+/// # Errors
+/// The setup does not open, or the manifest does not read.
+pub async fn unused_files(
+    settings: &SetupDraft,
+    log: &LogId,
+    credentials: &CredentialValues,
+) -> Result<(u64, u64, Option<i64>), String> {
+    let archive = configure(settings, log, Some(credentials)).map_err(|e| e.to_string())?;
+    let found = archive.manifest().await.map_err(|e| e.to_string())?;
+    Ok(found.map_or((0, 0, None), |(_, m)| {
+        (m.orphans.count, m.orphans.bytes, m.orphans.oldest_ms)
+    }))
+}
+
 /// Serve the standard sink process protocol over stdin/stdout.
 pub async fn run(args: Vec<String>) -> Result<(), String> {
     if !args.is_empty() {

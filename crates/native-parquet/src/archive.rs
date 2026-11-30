@@ -207,11 +207,6 @@ impl Archive {
         format!("v2/t={table}/w={}/{}.parquet", i64::MIN, "0".repeat(64))
     }
 
-    /// The bucket's unused files as the last finished scan found them.
-    pub fn orphans(&self) -> Option<&Orphans> {
-        self.scan.summary.as_ref()
-    }
-
     pub async fn manifest(&self) -> Result<Option<(Snapshot, Manifest)>> {
         let Some(s) = self
             .store
