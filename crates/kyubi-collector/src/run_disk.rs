@@ -5,8 +5,13 @@
 //! and history recovery are simply not served, so they wait and lose nothing. Values from
 //! sources that cannot wait are set aside: counted per channel with the receive times of the
 //! first and last, and sealed as one `DiskLow` gap per channel when intake resumes (or at the
-//! stop) — a few bytes the reserve always holds. Every other record (gaps, lifecycle) is still
+//! stop) — a few bytes the reserve always holds: start refuses a reserve smaller than one such
+//! gap per channel and one full batch more. Every other record (gaps, lifecycle) is still
 //! sealed. Outputs read the log independently and keep delivering meanwhile.
+//!
+//! A pause from a write the disk refused resumes only once a measurement shows the margin free
+//! and a probe write of the margin succeeds (a quota can refuse what a measurement reports
+//! free); a volume that cannot be measured resumes on the probe alone. One alarm per pause.
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,6 +23,7 @@ use kyubi_core::{
     TimestampMs,
 };
 use kyubi_fs::free_space::{Change, FreeSpace, Gate, Reserve};
+use kyubi_wal::BatchPolicy;
 
 /// What the status snapshot shows about the reserve; written by the sealing loop only.
 #[derive(Debug, Default)]
@@ -43,6 +49,7 @@ pub(crate) struct Pressure {
     log: LogId,
     status: Arc<DiskStatus>,
     warned_unmeasured: bool,
+    warned_probe: bool,
 }
 
 impl Pressure {
@@ -70,6 +77,7 @@ impl Pressure {
             log,
             status,
             warned_unmeasured: false,
+            warned_probe: false,
         }
     }
 
@@ -84,9 +92,8 @@ impl Pressure {
     }
 
     /// Measure when the last measurement is older than the interval (or `now` is forced);
-    /// returns the gaps to seal when this resumed intake. A volume that cannot be measured
-    /// leaves the gate as it was and is said once: the append path still has its own
-    /// reactive full-disk wait.
+    /// returns the gaps to seal when this resumed intake. A volume that cannot be measured is
+    /// said once and leaves an open gate open; a paused one then resumes on a probe write.
     pub(crate) async fn check(&mut self, force: bool, now: TimestampMs) -> Vec<Record> {
         if !force && self.measured.is_some_and(|at| at.elapsed() < self.check) {
             return Vec::new();
@@ -95,32 +102,62 @@ impl Pressure {
         let space = self.space.clone();
         let directory = self.directory.clone();
         let measured = tokio::task::spawn_blocking(move || space.measure(&directory)).await;
-        let volume = match measured {
+        let change = match measured {
             Ok(Ok(volume)) => {
                 self.warned_unmeasured = false;
-                volume
+                self.gate.observe(volume)
             }
             Ok(Err(error)) => {
                 if !std::mem::replace(&mut self.warned_unmeasured, true) {
-                    tracing::warn!("free space on the log's volume cannot be measured: {error}");
+                    tracing::warn!(
+                        "free space on the log's volume cannot be measured: {error}; a pause \
+                         ends once a probe write of the resume margin succeeds"
+                    );
                 }
-                return Vec::new();
+                self.gate.unmeasured()
             }
-            Err(_) => return Vec::new(),
+            Err(_) => self.gate.unmeasured(),
         };
-        let change = self.gate.observe(volume);
         if let Some(threshold) = self.gate.threshold() {
             self.status
                 .threshold_bytes
                 .store(threshold, Ordering::Relaxed);
         }
+        let change = match change {
+            Change::Probe => self.probe().await,
+            change => change,
+        };
+        let available = self.gate.last().map_or(0, |v| v.available);
         match change {
             Change::Paused => {
-                self.pause(now, volume.available);
+                self.pause(now, available);
                 Vec::new()
             }
-            Change::Resumed => self.resume(now, volume.available),
-            Change::None => Vec::new(),
+            Change::Resumed => self.resume(now, available),
+            Change::None | Change::Probe => Vec::new(),
+        }
+    }
+
+    /// Write the resume margin as a probe; resumes the gate once it is written. A refused probe
+    /// is said once per pause.
+    async fn probe(&mut self) -> Change {
+        let space = self.space.clone();
+        let directory = self.directory.clone();
+        let bytes = self.gate.probe_bytes();
+        let written = tokio::task::spawn_blocking(move || space.probe(&directory, bytes)).await;
+        match written {
+            Ok(Ok(())) => self.gate.probed(true),
+            Ok(Err(error)) => {
+                if !std::mem::replace(&mut self.warned_probe, true) {
+                    tracing::warn!(
+                        probe_bytes = bytes,
+                        "the log's volume still refuses a write of the resume margin: {error}; \
+                         intake stays paused"
+                    );
+                }
+                self.gate.probed(false)
+            }
+            Err(_) => self.gate.probed(false),
         }
     }
 
@@ -157,6 +194,7 @@ impl Pressure {
     }
 
     fn resume(&mut self, now: TimestampMs, available: u64) -> Vec<Record> {
+        self.warned_probe = false;
         let gaps = self.gaps(now);
         tracing::warn!(
             available_bytes = available,
@@ -224,6 +262,63 @@ impl Pressure {
     }
 }
 
+/// The free bytes the reserve must hold: one disk-low gap per channel, framed, and one full
+/// batch more (a new segment's header and the batches' framing).
+pub(crate) fn reserve_needed(channels: usize, batch: BatchPolicy) -> u64 {
+    let gap = Record::DataGap(DataGap {
+        channel: ChannelId::from_hash(kyubi_core::Hash32::from_bytes([0; 32])),
+        cause: GapCause::DiskLow,
+        last_seen: TimestampMs::new(i64::MIN),
+        detected_at: TimestampMs::new(i64::MAX),
+        lost: Some(Lost {
+            values: u64::MAX,
+            first: TimestampMs::new(i64::MIN),
+            last: TimestampMs::new(i64::MAX),
+        }),
+    });
+    let gap = kyubi_wal::batcher::framed_len(&gap) as u64;
+    u64::try_from(channels)
+        .unwrap_or(u64::MAX)
+        .saturating_mul(gap)
+        .saturating_add(batch.max_bytes as u64)
+}
+
+/// Start refuses a reserve that cannot hold the disk-low gaps it is kept for.
+///
+/// # Errors
+/// `disk.reserve_bytes` is smaller than [`reserve_needed`] for `channels`.
+pub(crate) fn check_reserve(
+    policy: &kyubi_adapter_contract::configuration::DiskPolicy,
+    channels: usize,
+    batch: BatchPolicy,
+) -> anyhow::Result<()> {
+    let needed = reserve_needed(channels, batch);
+    let reserve = policy.reserve_bytes.get();
+    if reserve < needed {
+        anyhow::bail!(
+            "the disk reserve of {reserve} bytes (disk.reserve_bytes) cannot hold a disk-low gap \
+             for each of {channels} channels and one batch: it needs at least {needed} bytes"
+        );
+    }
+    Ok(())
+}
+
+/// The error of a stop that could not seal what was set aside, saying exactly how much.
+pub(crate) fn unstored_at_stop(error: anyhow::Error, gaps: &[Record]) -> anyhow::Error {
+    let values: u64 = gaps
+        .iter()
+        .filter_map(|r| match r {
+            Record::DataGap(gap) => gap.lost.map(|l| l.values),
+            _ => None,
+        })
+        .fold(0, u64::saturating_add);
+    error.context(format!(
+        "{values} values set aside while the log's disk was low, on {} channels, could not be \
+         stored as their disk-low gaps before the stop",
+        gaps.len()
+    ))
+}
+
 /// Whether an error, or one of its causes, is a write refused for lack of room.
 pub(crate) fn is_full(error: &(dyn std::error::Error + 'static)) -> bool {
     let mut cause = Some(error);
@@ -266,6 +361,9 @@ impl Pressure {
                     available: u64::MAX,
                 })
             }
+            fn probe(&self, _: &std::path::Path, _: u64) -> std::io::Result<()> {
+                Ok(())
+            }
         }
         Self::new(
             kyubi_adapter_contract::configuration::DiskPolicy::default(),
@@ -287,9 +385,20 @@ mod tests {
         SourceChannel,
     };
     use std::sync::Mutex;
+    use std::sync::atomic::AtomicBool;
 
-    /// A volume whose free bytes the test sets.
-    struct Volume(Mutex<u64>);
+    /// A volume whose free bytes the test sets, and whether it takes a probe write (a quota
+    /// can refuse what the volume reports free); counts the probes.
+    struct Volume(Mutex<u64>, AtomicBool, AtomicU64);
+    impl Volume {
+        fn new(available: u64) -> Arc<Self> {
+            Arc::new(Self(
+                Mutex::new(available),
+                AtomicBool::new(true),
+                AtomicU64::new(0),
+            ))
+        }
+    }
     impl FreeSpace for Volume {
         fn measure(&self, _: &std::path::Path) -> std::io::Result<kyubi_fs::VolumeBytes> {
             let available = *self.0.lock().unwrap();
@@ -298,6 +407,15 @@ mod tests {
                 free: available,
                 available,
             })
+        }
+        fn probe(&self, _: &std::path::Path, bytes: u64) -> std::io::Result<()> {
+            assert_eq!(bytes, 500, "the probe writes the resume margin");
+            self.2.fetch_add(1, Ordering::Relaxed);
+            if self.1.load(Ordering::Relaxed) {
+                Ok(())
+            } else {
+                Err(std::io::Error::from(std::io::ErrorKind::QuotaExceeded))
+            }
         }
     }
 
@@ -343,7 +461,7 @@ mod tests {
 
     #[tokio::test]
     async fn pause_counts_values_keeps_other_records_alarms_and_resumes_with_exact_gaps() {
-        let volume = Arc::new(Volume(Mutex::new(5000)));
+        let volume = Volume::new(5000);
         let raised = Arc::new(Raised::default());
         let status = Arc::new(DiskStatus::default());
         let log = LogId::raw(EdgeId::new("e").unwrap());
@@ -430,6 +548,110 @@ mod tests {
         expected.sort_by_key(key);
         assert_eq!(gaps, expected);
         assert_eq!(disk.admit(vec![reading("a", 201)]).len(), 1);
+        assert_eq!(volume.2.load(Ordering::Relaxed), 0, "a measured pause needs no probe");
+    }
+
+    /// A refused write with room reported (a quota): paused, one alarm, and no resume at any
+    /// number of checks while the probe is refused; the probe written resumes with the gap.
+    #[tokio::test]
+    async fn a_refused_write_resumes_only_once_the_margin_is_measured_and_probed() {
+        let volume = Volume::new(5000);
+        volume.1.store(false, Ordering::Relaxed);
+        let raised = Arc::new(Raised::default());
+        let status = Arc::new(DiskStatus::default());
+        let mut disk = Pressure::new(
+            policy(),
+            volume.clone(),
+            PathBuf::from("."),
+            LogId::raw(EdgeId::new("e").unwrap()),
+            Some(raised.clone()),
+            status.clone(),
+        );
+        let t = TimestampMs::new;
+        assert!(disk.check(true, t(1)).await.is_empty());
+        disk.full(t(2));
+        assert!(disk.paused());
+        assert!(disk.admit(vec![reading("a", 3)]).is_empty());
+        for at in 4..20 {
+            assert!(disk.check(true, t(at)).await.is_empty());
+            disk.full(t(at));
+            assert!(disk.paused(), "still paused at {at}");
+        }
+        assert_eq!(volume.2.load(Ordering::Relaxed), 16);
+        assert_eq!(raised.0.lock().unwrap().len(), 1, "one alarm for the pause");
+        // Below the margin a probe is not even tried.
+        *volume.0.lock().unwrap() = 1200;
+        assert!(disk.check(true, t(20)).await.is_empty());
+        assert_eq!(volume.2.load(Ordering::Relaxed), 16);
+        *volume.0.lock().unwrap() = 5000;
+        volume.1.store(true, Ordering::Relaxed);
+        let gaps = disk.check(true, t(21)).await;
+        assert!(!disk.paused());
+        assert_eq!(status.paused_since_ms.load(Ordering::Acquire), 0);
+        assert!(matches!(
+            gaps.as_slice(),
+            [Record::DataGap(DataGap { cause: GapCause::DiskLow, lost: Some(Lost { values: 1, .. }), .. })]
+        ));
+    }
+
+    #[test]
+    fn the_reserve_holds_one_gap_per_channel_and_a_batch_or_start_refuses() {
+        let batch = BatchPolicy {
+            max_records: 10,
+            max_bytes: 4096,
+            max_wait: std::time::Duration::from_millis(1),
+        };
+        let one = reserve_needed(1, batch) - 4096;
+        let gap = Record::DataGap(DataGap {
+            channel: channel("a").id(),
+            cause: GapCause::DiskLow,
+            last_seen: TimestampMs::new(1),
+            detected_at: TimestampMs::new(2),
+            lost: Some(Lost {
+                values: 3,
+                first: TimestampMs::new(1),
+                last: TimestampMs::new(2),
+            }),
+        });
+        assert_eq!(one, kyubi_wal::batcher::framed_len(&gap) as u64);
+        let needed = reserve_needed(1000, batch);
+        assert_eq!(needed, 1000 * one + 4096);
+        let mut sized = policy();
+        sized.reserve_bytes = needed.try_into().unwrap();
+        check_reserve(&sized, 1000, batch).unwrap();
+        sized.reserve_bytes = (needed - 1).try_into().unwrap();
+        let refused = check_reserve(&sized, 1000, batch).unwrap_err().to_string();
+        assert_eq!(
+            refused,
+            format!(
+                "the disk reserve of {} bytes (disk.reserve_bytes) cannot hold a disk-low gap for \
+                 each of 1000 channels and one batch: it needs at least {needed} bytes",
+                needed - 1
+            )
+        );
+    }
+
+    #[test]
+    fn a_stop_that_cannot_seal_the_set_aside_says_how_many_values() {
+        let gap = |values| {
+            Record::DataGap(DataGap {
+                channel: channel("a").id(),
+                cause: GapCause::DiskLow,
+                last_seen: TimestampMs::new(1),
+                detected_at: TimestampMs::new(2),
+                lost: Some(Lost {
+                    values,
+                    first: TimestampMs::new(1),
+                    last: TimestampMs::new(2),
+                }),
+            })
+        };
+        let said = unstored_at_stop(anyhow::anyhow!("disk full"), &[gap(3), gap(4)]);
+        assert_eq!(
+            said.to_string(),
+            "7 values set aside while the log's disk was low, on 2 channels, could not be stored \
+             as their disk-low gaps before the stop"
+        );
     }
 
     #[test]
@@ -455,17 +677,27 @@ mod tests {
         assert!(other.downcast_ref::<kyubi_fs::free_space::Full>().is_none());
     }
 
+    /// Measuring fails for good: an open gate stays open, and a pause from a refused write still
+    /// ends once a probe write succeeds, with its gap.
     #[tokio::test]
-    async fn a_full_write_pauses_at_once_and_an_unmeasurable_volume_changes_nothing() {
-        struct Broken;
+    async fn a_pause_on_a_volume_that_cannot_be_measured_resumes_on_a_probe() {
+        struct Broken(AtomicBool);
         impl FreeSpace for Broken {
             fn measure(&self, _: &std::path::Path) -> std::io::Result<kyubi_fs::VolumeBytes> {
                 Err(std::io::Error::other("no statvfs"))
             }
+            fn probe(&self, _: &std::path::Path, _: u64) -> std::io::Result<()> {
+                if self.0.load(Ordering::Relaxed) {
+                    Ok(())
+                } else {
+                    Err(std::io::Error::from(std::io::ErrorKind::StorageFull))
+                }
+            }
         }
+        let broken = Arc::new(Broken(AtomicBool::new(false)));
         let mut disk = Pressure::new(
             policy(),
-            Arc::new(Broken),
+            broken.clone(),
             PathBuf::from("."),
             LogId::raw(EdgeId::new("e").unwrap()),
             None,
@@ -476,7 +708,11 @@ mod tests {
         disk.full(TimestampMs::new(2));
         assert!(disk.paused());
         assert!(disk.admit(vec![reading("a", 3)]).is_empty());
-        let gaps = disk.gaps(TimestampMs::new(4));
+        assert!(disk.check(true, TimestampMs::new(4)).await.is_empty());
+        assert!(disk.paused(), "the probe is refused");
+        broken.0.store(true, Ordering::Relaxed);
+        let gaps = disk.check(true, TimestampMs::new(5)).await;
+        assert!(!disk.paused());
         assert!(matches!(
             gaps.as_slice(),
             [Record::DataGap(DataGap { cause: GapCause::DiskLow, last_seen, lost: Some(Lost { values: 1, .. }), .. })] if last_seen.get() == 2

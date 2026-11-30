@@ -455,7 +455,14 @@ the readings of the next minute and a half were lost. Now:
   the receive times of the first and last, when intake resumes or at the stop. Intake resumes
   once `disk.resume_margin_bytes` more is free. A `DiskLow` alarm is raised and every screen
   shows the log disk in Notifications; outputs keep delivering. A write the disk still refuses
-  is retried as before (nothing of a failed append is stored).
+  is retried as before (nothing of a failed append is stored), and pauses intake at once; that
+  pause resumes only once a measurement shows the margin free and a probe write of
+  `disk.resume_margin_bytes` succeeds (a quota can refuse what the volume reports free), so it
+  does not resume and pause again at every check. When the volume cannot be measured at all, a
+  pause resumes on the probe write alone. One alarm per pause.
+- Start refuses a `disk.reserve_bytes` smaller than one `DiskLow` gap per configured channel
+  and one full batch more, naming both numbers. A stop that cannot seal what was set aside
+  (the disk still full) says exactly how many values that was, and on how many channels.
 - Under pressure intake pauses until space is freed: there is no automatic pruning yet. The log
   does not retire segments, so nothing sealed is removed to make room; freeing space (another
   program's files, a larger volume) is what resumes intake. Retiring delivered segments under

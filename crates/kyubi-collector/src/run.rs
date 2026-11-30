@@ -420,6 +420,11 @@ async fn pipeline_inner(
         .build()
         .map_err(|e| anyhow!("{e}"))?;
     let policy = BatchPolicy::from(&config);
+    crate::run_disk::check_reserve(
+        &setup.settings.disk,
+        setup.installed_channels.len(),
+        policy,
+    )?;
     let began = std::time::Instant::now();
     report.line("Opening the log...");
     let wal = setup
@@ -1148,18 +1153,22 @@ async fn seal(
             disk.full(clock.now());
         }
     }
-    // Stopped while paused: what was set aside is said before the stop, in the reserve.
+    // Stopped while paused: what was set aside is said before the stop, in the reserve; a stop
+    // that cannot seal it says exactly how many values that was.
     let aside = disk.gaps(clock.now());
-    append_gaps(
+    if let Err(e) = append_gaps(
         &mut wal,
-        aside,
+        aside.clone(),
         &mut reporting,
         policy,
         &recent,
         &counters,
         &stop,
     )
-    .await?;
+    .await
+    {
+        return Err(crate::run_disk::unstored_at_stop(e, &aside));
+    }
     // Live is done: what the backfill already handed over is sealed too, in order. A job cut off
     // here has no link yet, so its gap is still pending and the next run does it again (dedupe).
     while from_backfill.try_recv().map(|o| recovered.push(o)).is_ok() {}
@@ -2243,6 +2252,9 @@ mod disk_tests {
                 free: available,
                 available,
             })
+        }
+        fn probe(&self, _: &Path, _: u64) -> std::io::Result<()> {
+            Ok(())
         }
     }
 
