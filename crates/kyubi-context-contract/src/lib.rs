@@ -30,16 +30,57 @@ pub enum LabelSource {
     /// Permanent concept alias.
     Alias,
 }
-/// Whether a character can hide or reorder a concept label on screen.
-/// Includes all Unicode Bidi_Control code points.
+/// Whether a character can hide or reorder a concept label on screen: every control (Cc) and
+/// every format character (Cf, by the Unicode data), which holds every Bidi_Control code point,
+/// zero-width joiners and spaces, the soft hyphen and invisible operators.
 pub fn wording_control(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    use icu_properties::{CodePointMapData, props::GeneralCategory};
+    c.is_control() || CodePointMapData::<GeneralCategory>::new().get(c) == GeneralCategory::Format
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_format_character_is_refused_and_letters_are_not() {
+        for c in [
+            '\u{061c}',
+            '\u{200b}',
+            '\u{200d}',
+            '\u{200e}',
+            '\u{202e}',
+            '\u{2066}',
+            '\u{00ad}',
+            '\u{2062}',
+            '\u{feff}',
+            '\u{e0001}',
+            '\u{0007}',
+        ] {
+            assert!(super::wording_control(c), "{:04x}", u32::from(c));
+        }
+        for c in ['a', 'ü', 'ポ', '水', ' ', '-'] {
+            assert!(!super::wording_control(c), "{c}");
+        }
+    }
 }
 
 /// Human-facing wording and the fallback step that supplied it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RenderedLabel {
+    /// Wording shown to the reader.
+    pub text: String,
+    /// Why this wording was selected.
+    pub source: LabelSource,
+}
+/// A meaning as an output keeps it: the permanent number readings store, and apart from them the
+/// label in the output's language with the step that supplied it. A new label is a new label row,
+/// never a change to stored readings.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConceptLabel {
+    /// Permanent concept number.
+    pub concept: std::num::NonZeroU32,
+    /// Language of the wording; none for the dictionary's own or the frozen key.
+    pub language: Option<String>,
     /// Wording shown to the reader.
     pub text: String,
     /// Why this wording was selected.

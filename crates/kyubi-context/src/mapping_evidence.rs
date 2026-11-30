@@ -1159,12 +1159,16 @@ mod tests {
         let mut o = ontology();
         let term = o.classes.iter_mut().find(|t| t.name == "agitator").unwrap();
         term.synonyms.push("RUEHR WERK".into());
-        term.word_fold = Some(std::sync::Arc::new(crate::Fold {
-            case: true,
-            strip_marks: false,
-            replace: vec![("ü".into(), "ue".into())],
-            separators: vec!["_".into()],
-        }));
+        term.word_fold = Some(std::sync::Arc::new(
+            crate::Fold::new(
+                true,
+                vec![],
+                vec![("ü".into(), "ue".into())],
+                vec!["_".into()],
+            )
+            .prepared()
+            .unwrap(),
+        ));
         assert_eq!(part_classes_in(&o, &["Ｒühr_Werk"]), set(&["agitator"]));
     }
 

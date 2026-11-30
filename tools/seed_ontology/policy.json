@@ -9,9 +9,9 @@
     "signal_properties": {"ph": "pH", "duration": "Duration"}
   },
   "language_profiles": {
-    "en": {"name": "English", "fold": {"case": true, "strip_marks": false, "replace": [], "separators": ["_", "-", ".", " "]}},
-    "de": {"name": "Deutsch", "fold": {"case": true, "strip_marks": true, "replace": [], "separators": ["_", "-", ".", " "]}},
-    "pt": {"name": "Português", "fold": {"case": true, "strip_marks": true, "replace": [], "separators": ["_", "-", ".", " "]}}
+    "en": {"name": "English", "fold": {"case": true, "strip_marks": [], "replace": [], "separators": ["_", "-", ".", " "]}},
+    "de": {"name": "Deutsch", "fold": {"case": true, "strip_marks": ["Latin"], "replace": [], "separators": ["_", "-", ".", " "]}},
+    "pt": {"name": "Português", "fold": {"case": true, "strip_marks": ["Latin"], "replace": [], "separators": ["_", "-", ".", " "]}}
   },
   "version": "0.2",
   "limits": {

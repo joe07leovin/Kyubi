@@ -69,7 +69,7 @@ dictionary = "ONT-001"          # the dictionary these ids belong to
 
 [fold]                          # how words of this language are compared: data, not code
 case = true
-strip_marks = true              # nível = nivel
+strip_marks = ["Latin"]              # nível = nivel (marks on Latin letters only)
 replace = [["ç", "c"]]          # ordered pairs applied before comparison
 separators = ["_", "-", ".", " "]
 

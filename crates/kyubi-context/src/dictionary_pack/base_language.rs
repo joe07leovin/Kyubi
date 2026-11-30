@@ -167,37 +167,46 @@ pub(super) fn apply(
         }
         let base = language.language == *tag;
         found_base |= base;
-        if let Some(profile) = language.fold {
-            if profile.replace.iter().any(|(from, _)| from.is_empty())
-                || profile.separators.iter().any(String::is_empty)
-            {
-                return Err(format!("{}: empty fold pattern", path.display()));
-            }
-            if profile
-                .replace
-                .iter()
-                .flat_map(|(from, to)| [from, to])
-                .chain(&profile.separators)
-                .any(|text| text.chars().any(kyubi_context_contract::wording_control))
-            {
-                return Err(format!(
-                    "{}: control character in fold profile",
-                    path.display()
-                ));
-            }
-            folds.insert(language.language.clone(), profile);
+        // Without its spelling rule a language's words cannot be compared: the file is refused,
+        // never loaded with one word, one meaning (check 1), its index and the signing check off.
+        let profile = language.fold.ok_or_else(|| {
+            format!(
+                "{}: no [fold] table: a language file says how its words compare (case, strip_marks, replace, separators)",
+                path.display()
+            )
+        })?;
+        if profile
+            .replace
+            .iter()
+            .flat_map(|(from, to)| [from, to])
+            .chain(&profile.separators)
+            .any(|text| text.chars().any(kyubi_context_contract::wording_control))
+        {
+            return Err(format!(
+                "{}: control character in fold profile",
+                path.display()
+            ));
         }
+        let profile = profile
+            .prepared()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        folds.insert(language.language.clone(), profile);
         let rows = catalog.entry(language.language).or_default();
         let mut seen = std::collections::BTreeSet::new();
-        let mut record = |group,
+        let mut record = |group: ConceptGroup,
                           id,
                           label: &str,
                           synonyms: &[String],
                           back: Option<&str>,
                           provenance: &[WordingSource]| {
+            // A word that names a meaning is in one writing system (mixed only as Japanese,
+            // Chinese or Korean are written): a look-alike letter from another script is refused.
+            let word = |text: &str| {
+                valid(text) && !(group.named_by_words() && crate::uses_multiple_scripts(text))
+            };
             if !seen.insert(id)
-                || !valid(label)
-                || !synonyms.iter().all(|s| valid(s))
+                || !word(label)
+                || !synonyms.iter().all(|s| word(s))
                 || back.is_some_and(|b| !valid(b))
             {
                 return Err(format!(
