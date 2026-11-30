@@ -109,21 +109,31 @@ pub struct DriverOpen {
     pub secrets: HostSecrets,
 }
 
-/// The literal names of this computer a plain-text simulator connection may use. A name is
-/// never resolved: a host that only resolves to loopback is refused.
-const LOOPBACK_HOSTS: [&str; 4] = ["127.0.0.1", "localhost", "::1", "[::1]"];
+/// Whether `host` is a loopback address written as an address: one optional `[` `]` pair is
+/// stripped, the rest must parse as an IP address in 127.0.0.0/8 or be `::1`. No name counts,
+/// `localhost` included: a hosts file or resolver can send a name anywhere. The one loopback rule
+/// every plain-text connection (write drivers, HTTP) applies.
+#[must_use]
+pub fn is_loopback_host(host: &str) -> bool {
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    bare.parse::<std::net::IpAddr>()
+        .is_ok_and(|address| address.is_loopback())
+}
 
 /// The one plain-text rule every write driver applies before it connects without TLS: only with
 /// the person's explicit simulator consent ([`DriverOpen::acknowledge_insecure`]) and only to a
-/// literal loopback host. Everything else needs TLS with a login.
+/// loopback address ([`is_loopback_host`]). Everything else needs TLS with a login.
 ///
 /// # Errors
-/// No consent, or a host that is not literal loopback; the text says which.
+/// No consent, or a host that is not a loopback address; the text says which.
 pub fn plain_text_allowed(acknowledge_insecure: bool, host: &str) -> Result<(), &'static str> {
     if !acknowledge_insecure {
         return Err("plain text needs explicit simulator consent; otherwise use TLS with a login");
     }
-    if !LOOPBACK_HOSTS.contains(&host) {
+    if !is_loopback_host(host) {
         return Err(
             "plain text goes only to a simulator on this computer (loopback); otherwise use TLS with a login",
         );
@@ -442,17 +452,27 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "test fixture")]
     use super::*;
     #[test]
-    fn plain_text_needs_consent_and_a_literal_loopback_host() {
-        for host in ["127.0.0.1", "localhost", "::1", "[::1]"] {
+    fn plain_text_needs_consent_and_a_loopback_address() {
+        for host in ["127.0.0.1", "127.0.0.2", "127.255.255.254", "::1", "[::1]"] {
             assert_eq!(plain_text_allowed(true, host), Ok(()), "{host}");
             assert!(plain_text_allowed(false, host).is_err(), "{host}");
         }
+        // A name is never trusted, `localhost` included: the hosts file can redirect it.
         for host in [
+            "localhost",
+            "LOCALHOST",
+            "localhost.",
             "10.0.0.5",
             "broker.plant",
             "127.0.0.1.evil",
             "localhost.evil",
             "0.0.0.0",
+            "::",
+            "[::]",
+            "::ffff:127.0.0.1",
+            "[[::1]]",
+            "[127.0.0.1",
+            "128.0.0.1",
             "",
         ] {
             assert!(plain_text_allowed(true, host).is_err(), "{host}");

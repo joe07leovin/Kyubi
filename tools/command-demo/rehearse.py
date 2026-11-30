@@ -1,4 +1,4 @@
-"""Audit-first return-path rehearsal. Uses an existing OPC PLC on localhost:50000.
+"""Audit-first return-path rehearsal. Uses an existing OPC PLC on 127.0.0.1:50000.
 Creates its own broker/collector/gateway; never stops other services.
 Requests only: an approval is a person's security-key signature carried by the screens' inbox, which this
 broker-only rehearsal cannot make; it shows an unsigned MQTT approval refused and nothing written.

@@ -276,6 +276,8 @@ mod tests {
             "broker.plant:1883",
             "127.0.0.1.plant:1883",
             "0.0.0.0:1883",
+            // A name is never trusted, `localhost` included: the hosts file can redirect it.
+            "localhost:1883",
         ] {
             let refused = open(channel(), &frame(endpoint, true)).err().unwrap();
             // The one shared rule refused it, not a copy of it.
@@ -289,7 +291,7 @@ mod tests {
 
     #[test]
     fn plain_text_to_a_loopback_broker_opens_only_with_consent() {
-        for endpoint in ["127.0.0.1:1883", "localhost:1883", "[::1]:1883"] {
+        for endpoint in ["127.0.0.1:1883", "127.0.0.2:1883", "[::1]:1883"] {
             assert!(
                 open(channel(), &frame(endpoint, true)).is_ok(),
                 "{endpoint}"

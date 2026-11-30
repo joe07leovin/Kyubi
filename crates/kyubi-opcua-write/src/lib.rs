@@ -518,11 +518,19 @@ mod tests {
     fn simulator_profile_requires_literal_loopback_consent_and_exact_target() {
         for url in [
             "opc.tcp://127.0.0.1.evil:50000",
-            "opc.tcp://localhost:0",
-            "opc.tcp://localhost:50000@evil",
+            "opc.tcp://127.0.0.1:0",
+            "opc.tcp://127.0.0.1:50000@evil",
             "opc.tcp://10.0.0.1:50000",
+            // A name is never trusted, `localhost` included: the hosts file can redirect it.
+            "opc.tcp://localhost:50000",
         ] {
             assert!(OpcUaWriteDriver::demo(url.into(), f::target(), "pki".into(), true).is_err());
+        }
+        for url in ["opc.tcp://127.0.0.2:50000", "opc.tcp://[::1]:50000"] {
+            assert!(
+                OpcUaWriteDriver::demo(url.into(), f::target(), "pki".into(), true).is_ok(),
+                "{url}"
+            );
         }
         assert!(
             OpcUaWriteDriver::demo(
