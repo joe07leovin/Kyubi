@@ -573,7 +573,7 @@ fn listing(text: &str, root: &str) -> Result<(Vec<Listed>, Option<String>)> {
         match reader.read_event().map_err(|_| Invalid("Bucket listing does not read"))? {
             Event::Start(e) => {
                 ensure!(path.len() < 8, "Bucket listing is nested too deep");
-                path.push(String::from_utf8(e.name().as_ref().to_vec())?);
+                path.push(String::from_utf8(e.name().0.to_vec())?);
             }
             Event::End(_) => {
                 if path.len() == 2 && path[1] == "Contents" {
@@ -593,13 +593,16 @@ fn listing(text: &str, root: &str) -> Result<(Vec<Listed>, Option<String>)> {
                 path.pop();
             }
             Event::Text(t) => {
-                let raw = String::from_utf8(t.to_vec())?;
+                let raw = t.decode().map_err(|_| Invalid("Bucket listing does not read"))?;
                 let value = quick_xml::escape::unescape(&raw)
                     .map_err(|_| Invalid("Bucket listing does not read"))?;
                 text_of(&path, &mut fields, &mut next, &value);
             }
             Event::GeneralRef(r) => {
-                let entity = format!("&{};", String::from_utf8(r.to_vec())?);
+                let entity = format!(
+                    "&{};",
+                    r.decode().map_err(|_| Invalid("Bucket listing does not read"))?
+                );
                 let value = quick_xml::escape::unescape(&entity)
                     .map_err(|_| Invalid("Bucket listing does not read"))?;
                 text_of(&path, &mut fields, &mut next, &value);
