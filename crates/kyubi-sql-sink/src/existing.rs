@@ -164,17 +164,8 @@ pub async fn validate<D: Driver + ?Sized>(
                 .collect::<Result<_, Error>>()?,
         )
         .await?;
-        check(
-            driver,
-            plan,
-            &layout.table(base)?,
-            layout
-                .column
-                .iter()
-                .map(|column| Ok((column.name.clone(), storage_type(layout.type_key(column))?)))
-                .collect::<Result<_, Error>>()?,
-        )
-        .await?;
+        // The layout's own readings table is no longer written (the format's tables are, checked
+        // when the output opens): it is not asked for.
     }
     for table in layout.context.iter().filter(|table| table.existing) {
         check_keys(

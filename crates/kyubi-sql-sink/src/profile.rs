@@ -506,6 +506,46 @@ impl<D: Driver> Planned<D> {
         };
         Ok(!columns.is_empty())
     }
+    /// A site-owned database is never changed by Kyubi: every table this output writes (the
+    /// evidence table and each table of its format) is made by the site first, from the very
+    /// statements a database Kyubi owns is prepared with. One that is not there and the output
+    /// does not open, naming every missing table and the statements that make them
+    /// (docs/tutorials/adapter-native-postgres.md, "A site-owned database").
+    async fn site_tables(&mut self) -> Result<(), Error> {
+        let base = self.base()?;
+        let mut missing = Vec::new();
+        let mut make = Vec::new();
+        if !self.exists(&self.table.clone()).await? {
+            missing.push(self.table.clone());
+            for sql in self
+                .plan
+                .prepare
+                .iter()
+                .filter(|sql| !self.plan.prepare_existing.contains(sql) && !sql.contains("{readings}"))
+            {
+                make.push(render(sql, &base)?);
+            }
+        }
+        for table in self.rows.tables().to_vec() {
+            if self.exists(&table.name).await? {
+                continue;
+            }
+            let mut bindings = base.clone();
+            bindings.extend(self.rows.bindings(&table)?);
+            for sql in self.plan.prepare.iter().filter(|sql| sql.contains("{readings}")) {
+                make.push(render(sql, &bindings)?);
+            }
+            missing.push(table.name);
+        }
+        if missing.is_empty() {
+            return Ok(());
+        }
+        Err(Error::Detail(format!(
+            "Tables {} are not there: on a site-owned database the site makes this output's tables first. Make them with: {}",
+            missing.join(", "),
+            make.join("; ")
+        )))
+    }
     /// Bring each named table to its contract name: renamed from what it was called, so every
     /// row stays (never dropped, never copied); a table already under its name is left alone.
     /// Two tables, old and new, both there: the new one is used and the old one kept as it is.
@@ -929,6 +969,9 @@ impl<D: Driver> Database for Planned<D> {
     }
     async fn prepare(&mut self) -> Result<(), Error> {
         self.plan.identifiers(&self.layout, &self.table)?;
+        if self.layout.existing {
+            self.site_tables().await?;
+        }
         crate::existing::validate(&mut self.driver, &self.plan, &self.layout, &self.table).await?;
         for table in &self.layout.context {
             if table.existing && table.history != crate::context_layout::History::AppendOnly {
@@ -959,29 +1002,14 @@ impl<D: Driver> Database for Planned<D> {
         }
         // The format's rows are in tables drawn from the format: a statement of `prepare` naming
         // `{readings}` makes each of them. A site-owned database is never changed by Kyubi: there
-        // each must be there already (made from the same statement), else the output does not
-        // open, saying which.
+        // each is there already ([`Self::site_tables`]).
         let tables = self.rows.tables().to_vec();
         for table in &tables {
-            let mut bindings = self.base()?;
-            bindings.extend(self.rows.bindings(table)?);
             if self.layout.existing {
-                if !self.exists(&table.name).await? {
-                    let made = self
-                        .plan
-                        .prepare
-                        .iter()
-                        .filter(|sql| sql.contains("{readings}"))
-                        .map(|sql| render(sql, &bindings))
-                        .collect::<Result<Vec<_>, _>>()?;
-                    return Err(Error::Detail(format!(
-                        "Table {} is not there: on a site-owned database the format's tables are made by the site first ({})",
-                        table.name,
-                        made.join("; ")
-                    )));
-                }
                 continue;
             }
+            let mut bindings = self.base()?;
+            bindings.extend(self.rows.bindings(table)?);
             for sql in self
                 .plan
                 .prepare

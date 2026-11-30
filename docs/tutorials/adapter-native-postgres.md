@@ -38,3 +38,23 @@ Set-up's "Plant model tables" adds, beside the rows, the plant model as its own 
 places and signals, with references between them and a current table per kind). A contract's
 lines can rename those tables; the rows themselves are always the format's, so a line naming a
 column the format does not write is not answered and adds no column.
+
+## A site-owned database
+
+When the site owns the database (a reviewed site layout with `existing = true`), Kyubi never
+makes or changes a table there. The site makes the output's tables first: the evidence table
+(named by the `table` setting) and each table of the format (`<table>_readings_v4`,
+`<table>_context_sets_v4`, `<table>_gaps_v4` for `readable-row@4`). Open the output once before
+they are there: it does not open, and its message names every missing table, then
+`Make them with:` and the statements that make them, exactly the ones Kyubi runs on a database it
+owns. A database administrator runs those statements as they are (for example with `psql -c`),
+grants the output's account INSERT and SELECT on them, and opens the output again.
+
+The real-server walk proves both halves (it needs a PostgreSQL bin folder in
+`KYUBI_TEST_POSTGRES_BIN`, else an installed major under `/usr/lib/postgresql`):
+
+```sh
+cargo test -p native-postgres --test contract_walk -- --ignored --nocapture
+```
+
+Expect `a site-owned database named [...] missing; its set-up made them and 3 records arrived`.

@@ -26,12 +26,24 @@ impl Drop for Server {
     }
 }
 
-fn start() -> Option<(Server, u16)> {
-    let bin = std::fs::read_dir("/usr/lib/postgresql")
+/// A PostgreSQL bin folder (holding initdb, pg_ctl, psql): the one `KYUBI_TEST_POSTGRES_BIN`
+/// names, else an installed major under /usr/lib/postgresql.
+fn postgres_bin() -> Option<std::path::PathBuf> {
+    if let Some(bin) = std::env::var_os("KYUBI_TEST_POSTGRES_BIN") {
+        return Some(bin.into());
+    }
+    std::fs::read_dir("/usr/lib/postgresql")
         .ok()?
         .flatten()
         .map(|e| e.path().join("bin"))
-        .find(|p| p.join("initdb").exists())?;
+        .find(|p| p.join("initdb").exists())
+}
+
+const NO_POSTGRES: &str =
+    "no PostgreSQL: set KYUBI_TEST_POSTGRES_BIN to its bin folder (holding initdb, pg_ctl, psql)";
+
+fn start() -> Option<(Server, u16)> {
+    let bin = postgres_bin()?;
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -85,30 +97,9 @@ struct Factory {
 #[async_trait]
 impl DeliveryFactory for Factory {
     async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
-        let mut settings = native_postgres::DOCUMENTS
-            .declaration()
-            .unwrap()
-            .initial_draft()
-            .unwrap();
-        for (k, v) in [
-            ("host", "127.0.0.1".to_owned()),
-            ("port", self.port.to_string()),
-            ("database", "example".to_owned()),
-            ("tls", "disabled".to_owned()),
-            ("table", self.table.to_owned()),
-        ] {
-            settings.values.insert(k.into(), v);
-        }
-        let mut credentials = CredentialValues::new();
-        for (field, value) in [("username", "owner"), ("password", "owner-pass")] {
-            credentials.insert(
-                field.into(),
-                SecretValue::new(value.into(), std::num::NonZeroUsize::new(256).unwrap()).unwrap(),
-            );
-        }
         let mut sink =
             kyubi_sql_sink::Sql::<native_postgres::Postgres>::new(&native_postgres::DOCUMENTS);
-        sink.open(log.clone(), settings, vec![], credentials)
+        sink.open(log.clone(), settings(self.port, self.table), vec![], owner())
             .await?;
         Ok(Box::new(Session(sink)))
     }
@@ -154,6 +145,88 @@ fn sink(name: &str, port: u16, table: &'static str, dir: &std::path::Path) -> Pr
     .contracted(Arc::new(Maps(format!("{table}_readings_v4"))))
 }
 
+fn settings(port: u16, table: &str) -> kyubi_adapter_contract::connection_setup::SetupDraft {
+    let mut settings = native_postgres::DOCUMENTS
+        .declaration()
+        .unwrap()
+        .initial_draft()
+        .unwrap();
+    for (k, v) in [
+        ("host", "127.0.0.1".to_owned()),
+        ("port", port.to_string()),
+        ("database", "example".to_owned()),
+        ("tls", "disabled".to_owned()),
+        ("table", table.to_owned()),
+    ] {
+        settings.values.insert(k.into(), v);
+    }
+    settings
+}
+
+fn owner() -> CredentialValues {
+    let mut credentials = CredentialValues::new();
+    for (field, value) in [("username", "owner"), ("password", "owner-pass")] {
+        credentials.insert(
+            field.into(),
+            SecretValue::new(value.into(), std::num::NonZeroUsize::new(256).unwrap()).unwrap(),
+        );
+    }
+    credentials
+}
+
+/// The output opened on a site-owned database: the shipped rows-only layout, its tables the
+/// site's own (`existing`), as a reviewed site layout says.
+async fn site_owned(
+    port: u16,
+    table: &str,
+) -> kyubi_sql_sink::profile::Planned<native_postgres::Postgres> {
+    use kyubi_sql_sink::Connect;
+    let settings = settings(port, table);
+    let plan = native_postgres::DOCUMENTS.sql_plan().unwrap().unwrap();
+    let (driver, _) = native_postgres::Postgres::connect_profile(&settings, &owner(), &plan)
+        .await
+        .unwrap();
+    let mut layout = kyubi_sql_sink::layout::Layout::parse(include_str!(
+        "../../kyubi-sql-sink/layouts/default.toml"
+    ))
+    .unwrap();
+    layout.existing = true;
+    let mut writer = kyubi_sql_sink::writer(&native_postgres::DOCUMENTS, &settings).unwrap();
+    writer.open(kyubi_core::testing::sample_log());
+    kyubi_sql_sink::profile::Planned::with_layout(driver, plan, layout, table, writer).unwrap()
+}
+
+/// `count` sealed readings of one example channel (f64), from position 1.
+fn readings(log: &LogId, count: u32) -> Vec<kyubi_core::Envelope> {
+    use kyubi_core::{
+        ChannelAddress, DeviceId, MonoNs, Payload, PayloadEncoding, RawReading, Record, RunId,
+        SourceChannel, TimestampMs,
+    };
+    let mut chain = kyubi_core::Chain::new(log.clone());
+    (1..=count)
+        .map(|n| {
+            chain
+                .append(Record::RawPayload(RawReading {
+                    channel: SourceChannel {
+                        device: DeviceId::new("example-plc").unwrap(),
+                        adapter: "example".into(),
+                        address: ChannelAddress::new("level").unwrap(),
+                        encoding: PayloadEncoding::F64Be,
+                    },
+                    payload: Payload::from(f64::from(n).to_be_bytes().to_vec()),
+                    run: RunId::new(1),
+                    t_wall: TimestampMs::new(1_700_000_000_000 + i64::from(n)),
+                    t_mono: MonoNs::new(u64::from(n)),
+                    t_origin: None,
+                    source_id: None,
+                    source_quality: None,
+                    late: None,
+                }))
+                .unwrap()
+        })
+        .collect()
+}
+
 async fn rows(client: &tokio_postgres::Client, table: &str) -> i64 {
     client
         .query_one(&format!("SELECT count(*) FROM {table}"), &[])
@@ -163,10 +236,10 @@ async fn rows(client: &tokio_postgres::Client, table: &str) -> i64 {
 }
 
 #[tokio::test]
-#[ignore = "needs an installed PostgreSQL (initdb)"]
+#[ignore = "needs an installed PostgreSQL (KYUBI_TEST_POSTGRES_BIN)"]
 async fn a_dropped_mapped_column_pauses_only_that_output_and_it_resumes_from_its_bookmark() {
     let Some((_server, port)) = start() else {
-        panic!("no PostgreSQL installed under /usr/lib/postgresql");
+        panic!("{NO_POSTGRES}");
     };
     let dir = tempfile::tempdir().unwrap();
     let mut log = InMemoryLogStore::new(kyubi_core::testing::sample_log());
@@ -242,40 +315,19 @@ async fn a_dropped_mapped_column_pauses_only_that_output_and_it_resumes_from_its
 }
 
 #[tokio::test]
-#[ignore = "needs an installed PostgreSQL (initdb)"]
+#[ignore = "needs an installed PostgreSQL (KYUBI_TEST_POSTGRES_BIN)"]
 async fn a_changed_line_changes_the_column_written_and_what_arrived_reads_it_back() {
     let Some((_server, port)) = start() else {
-        panic!("no PostgreSQL installed under /usr/lib/postgresql");
+        panic!("{NO_POSTGRES}");
     };
     let log = kyubi_core::testing::sample_log();
     let factory = Factory {
         port,
         table: "example_m",
     };
-    let mut settings = native_postgres::DOCUMENTS
-        .declaration()
-        .unwrap()
-        .initial_draft()
-        .unwrap();
-    for (k, v) in [
-        ("host", "127.0.0.1".to_owned()),
-        ("port", port.to_string()),
-        ("database", "example".to_owned()),
-        ("tls", "disabled".to_owned()),
-        ("table", factory.table.to_owned()),
-    ] {
-        settings.values.insert(k.into(), v);
-    }
-    let mut credentials = CredentialValues::new();
-    for (field, value) in [("username", "owner"), ("password", "owner-pass")] {
-        credentials.insert(
-            field.into(),
-            SecretValue::new(value.into(), std::num::NonZeroUsize::new(256).unwrap()).unwrap(),
-        );
-    }
     let mut sink =
         kyubi_sql_sink::Sql::<native_postgres::Postgres>::new(&native_postgres::DOCUMENTS);
-    sink.open(log.clone(), settings, vec![], credentials)
+    sink.open(log.clone(), settings(port, factory.table), vec![], owner())
         .await
         .unwrap();
     let line = |part: &str, field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
@@ -324,10 +376,10 @@ async fn a_changed_line_changes_the_column_written_and_what_arrived_reads_it_bac
 }
 
 #[tokio::test]
-#[ignore = "needs an installed PostgreSQL (initdb)"]
+#[ignore = "needs an installed PostgreSQL (KYUBI_TEST_POSTGRES_BIN)"]
 async fn readable_names_rename_keeping_rows_and_history_tables_get_real_foreign_keys() {
     let Some((_server, port)) = start() else {
-        panic!("no PostgreSQL installed under /usr/lib/postgresql");
+        panic!("{NO_POSTGRES}");
     };
     let mut settings = native_postgres::DOCUMENTS
         .declaration()
@@ -392,4 +444,59 @@ async fn readable_names_rename_keeping_rows_and_history_tables_get_real_foreign_
     );
     task.abort();
     println!("real PostgreSQL: history foreign keys {held:?}");
+}
+
+/// A site-owned database: Kyubi never makes a table there. Opened before the site made them, the
+/// output refuses, naming every table it writes that is missing (the evidence table and each of
+/// its format's tables) and the statements that make them; the site runs those statements (the
+/// documented set-up, docs/tutorials/adapter-native-postgres.md) and the output opens and writes.
+#[tokio::test]
+#[ignore = "needs an installed PostgreSQL (KYUBI_TEST_POSTGRES_BIN)"]
+async fn a_site_owned_database_refuses_naming_the_missing_tables_and_the_set_up_makes_them() {
+    use kyubi_sql_sink::Database;
+    let Some((_server, port)) = start() else {
+        panic!("{NO_POSTGRES}");
+    };
+    let mut database = site_owned(port, "site_o").await;
+    let refused = database.prepare().await.unwrap_err().to_string();
+    let missing = [
+        "site_o",
+        "site_o_readings_v4",
+        "site_o_context_sets_v4",
+        "site_o_gaps_v4",
+    ];
+    let (named, make) = refused
+        .split_once("Make them with: ")
+        .unwrap_or_else(|| panic!("no set-up statements: {refused}"));
+    for table in missing {
+        assert!(
+            named.split([' ', ',', ':']).any(|word| word == table),
+            "{table} is not named: {refused}"
+        );
+    }
+    let (client, connection) = tokio_postgres::connect(&conninfo(port), tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    let task = tokio::spawn(connection);
+    // Refused before anything: no table was made on the site's database.
+    for table in missing {
+        let there: Option<String> = client
+            .query_one("SELECT to_regclass($1)::text", &[&table])
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(there, None, "{table} was made by Kyubi");
+    }
+    // The site's set-up: exactly the statements the refusal names.
+    client.batch_execute(make).await.unwrap();
+    let mut database = site_owned(port, "site_o").await;
+    database.prepare().await.unwrap();
+    let log = kyubi_core::testing::sample_log();
+    kyubi_sql_sink::deliver(&mut database, &log, readings(&log, 3))
+        .await
+        .unwrap();
+    assert_eq!(rows(&client, "site_o").await, 3);
+    assert_eq!(rows(&client, "site_o_readings_v4").await, 3);
+    task.abort();
+    println!("real PostgreSQL: a site-owned database named {missing:?} missing; its set-up made them and 3 records arrived");
 }
