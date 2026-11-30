@@ -1,7 +1,7 @@
 // Whole-window Review 3 evidence on the disposable engine and locally served reference.
 import contract from '../../src/api/contract.json';
 import { en } from '../../src/strings/en';
-import { login, reviewClock } from '../support/disposable';
+import { confirmTag, login, reviewClock } from '../support/disposable';
 
 beforeEach(() => { cy.viewport(1440, 1000); reviewClock(); });
 
@@ -14,6 +14,8 @@ describe('Review 3', () => {
   for (const theme of ['light', 'dark']) {
     for (const screen of ['home', 'site', 'model']) {
       it(`built ${screen}, ${theme}`, () => {
+        // The engine starts each spec with nothing confirmed: press-1 is in the plant once one of its tags is.
+        if (screen === 'model') { confirmTag({ device: 'simulated-source', address: 'D:101' }); }
         login(screen === 'home' ? '/#/' : `/#/${screen}`);
         if (theme === 'dark') { cy.get('nav a[href="#/settings"]').click(); cy.contains('button', en.settings.dark).click(); cy.go('back'); }
         cy.get('aside[aria-label="Ask"]').should('not.exist');
@@ -21,13 +23,17 @@ describe('Review 3', () => {
         cy.get('main').find('.btn').should('have.length', screen === 'model' ? 0 : 1);
         if (screen === 'home') {
           cy.contains('h1', en.r2.allSites);
-          cy.contains(en.r3.whatShare);
+          // The map: each site through its Kyubi box (and the Nexo) to its outputs.
+          cy.get('.flow-heading').then(($h) => { expect([...$h].map((h) => h.textContent)).to.deep.equal([en.r2.sites, en.r2.boxes, en.r2.nexo, en.r2.outputs]); });
           cy.get('section[aria-label="Sites"] th').should('have.length', 4);
         } else if (screen === 'site') {
           // One box and one arrow per adapter, each with its own state.
           cy.get('.flow-end').should('have.length', 3);
           cy.get('.end-wire').should('have.length', 3);
           cy.get('.end-wire-down').should('have.length', 1);
+          // The worst box is selected first; picking another shows it and opens it.
+          cy.contains('a', en.site.open('simulated-stopped'));
+          cy.contains('.flow-end', 'simulated-source').click();
           cy.contains('a', en.site.open('simulated-source')).click();
           cy.contains('simulated-source D:10');
         } else {

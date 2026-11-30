@@ -44,6 +44,22 @@ function draftEdit(edit: Record<string, unknown>) {
   });
 }
 
+/** Confirm one tag's place through the engine's own mapping review and apply, as Site › Tags does:
+ * the engine starts every spec with nothing confirmed, so a spec that needs a machine in the plant
+ * confirms its tag itself (never relying on what another spec left). */
+export function confirmTag(tag: { readonly device: string; readonly address: string }) {
+  cy.task('token').then((token) => {
+    const auth = { Authorization: `Bearer ${String(token)}` };
+    cy.request({ method: 'POST', url: '/v1/look', headers: auth, body: { operation: 'tag_pattern', show: 'all', after: null, limit: 1 } }).then((names) => {
+      const view = String(at(names.body, 'view'));
+      cy.request({ method: 'POST', url: '/v1/context/review', headers: auth, body: { resource: 'mapping', candidate: { id: 'mapping', digest: view }, edit: { edit: 'confirm', tag } } }).then((review) => {
+        const digest = String(at(review.body, 'value', 'digest'));
+        cy.request({ method: 'POST', url: '/v1/context/apply', headers: auth, body: { digest, approvals: [] } });
+      });
+    });
+  });
+}
+
 /** The set-up draft every spec starts from, whatever ran before it in the same engine: the site
  * named and the first offered schema chosen, through the engine's own set-up edits. Only a part
  * that differs is changed (the disposable engine keeps a few jobs per run). */

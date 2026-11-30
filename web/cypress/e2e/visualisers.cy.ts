@@ -23,14 +23,22 @@ function catalogue(entries: (manifest: Record<string, unknown>[]) => Record<stri
   });
 }
 
+/** Kept mounts its visualisers only once a signal is chosen (UX-16): choose the first offered. */
+function chooseSignal() {
+  cy.get('select').select(1);
+}
+
 describe('visualisers', () => {
   it('starts the shipped Trend and Latest in their sandboxes and feeds them the chosen signals', () => {
     cy.intercept('POST', '/v1/look', (req) => { if (JSON.stringify(req.body).includes('"operation":"trend"')) { req.alias = 'trend'; } });
     login('/#/site?tab=kept');
+    // Nothing is mounted until a signal is chosen (UX-16): no empty frames.
+    cy.contains(t.empty).should('be.visible');
+    cy.get('iframe').should('not.exist');
+    chooseSignal();
     cy.get('iframe[title="Trend"]').should('have.attr', 'sandbox', 'allow-scripts');
     cy.get('[data-visualiser="trend"]').should('have.attr', 'data-state', 'ready');
     cy.get('[data-visualiser="table"]').should('have.attr', 'data-state', 'ready');
-    cy.get('select').select(1);
     cy.wait('@trend').its('request.headers.origin').should('not.eq', 'null');
   });
 
@@ -45,6 +53,7 @@ describe('visualisers', () => {
     let fromSandbox = 0;
     cy.intercept('/v1/**', (req) => { if (req.headers.origin === 'null') { fromSandbox += 1; } });
     login('/#/site?tab=kept');
+    chooseSignal();
     cy.get('iframe[title="Hostile"]').should('exist');
     cy.wait(3000);
     cy.title().should('not.eq', 'owned');
@@ -58,6 +67,7 @@ describe('visualisers', () => {
   it('leaves the screen working when a visualiser is removed', () => {
     catalogue((shipped) => shipped.filter((m) => m.id !== 'table'));
     login('/#/site?tab=kept');
+    chooseSignal();
     cy.get('[data-visualiser="trend"]').should('have.attr', 'data-state', 'ready');
     cy.get('iframe[title="Latest"]').should('not.exist');
   });
