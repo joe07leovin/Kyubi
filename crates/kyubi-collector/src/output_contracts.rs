@@ -234,7 +234,6 @@ pub fn pin_of(record: &FormatProfile) -> FormatPin {
     }
 }
 
-
 /// Seal `record` in the definitions log (`log`): the profile a contract now pins, sealed before
 /// the contract is kept, so every batch written under it is answered by the log.
 ///
