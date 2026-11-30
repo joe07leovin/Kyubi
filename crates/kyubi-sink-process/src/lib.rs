@@ -1196,8 +1196,16 @@ impl ProcessSink {
             // The package is told the map first, so it answers for what it really writes.
             session.cite(Some(check.cite()), check.lines());
             // A target that does not answer is retried like a failed delivery; once it has
-            // stayed silent for the patience window this output pauses, saying why.
-            let described = match session.describe(check.containers()).await {
+            // stayed silent for the patience window this output pauses, saying why. A question
+            // that hangs is bounded by the delivery deadline, so it counts towards the window
+            // (the turn's own outer bound would end it uncounted, and it would never pause).
+            let asked = tokio::time::timeout(
+                Duration::from_millis(self.policy.ack_timeout_ms.get()),
+                session.describe(check.containers()),
+            )
+            .await
+            .unwrap_or(Err(Error::Timeout));
+            let described = match asked {
                 Ok(described) => {
                     self.describe_failing = None;
                     described
