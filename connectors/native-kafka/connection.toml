@@ -5,3 +5,10 @@ preview_bytes = 32
 # The largest message this output sends, in bytes. A bigger one is refused with its size and
 # record, never cut; at or below the broker's own limit (Kafka message.max.bytes, 1 MB by default).
 max_message_bytes = 1000000
+# What Kafka adds to a message beyond its key, header keys and values and body, counted against
+# max_message_bytes (record batch v2, the format of every broker this package speaks): a batch
+# header of 61 bytes, then the record's length, attributes, timestamp and offset deltas, key and
+# value lengths and header count (5 + 1 + 10 + 5 + 5 + 5 + 5 bytes at most).
+record_overhead_bytes = 97
+# Per header: its key and value lengths (5 + 5 bytes at most).
+header_overhead_bytes = 10

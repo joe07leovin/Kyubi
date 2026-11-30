@@ -128,6 +128,52 @@ pub fn manifest(
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
     Ok(manifest)
 }
+
+/// What the Sparkplug publisher writes for each central part, as its edge schema says
+/// (`context/edge/sparkplug-paths.toml`, the fields with a `from` part; the agreement tests of
+/// hole 47 hold the publisher to it): the only lines a Sparkplug describe answers, since it does
+/// not take the contract's lines. `quality` is the quality property's name when an operator
+/// renamed it (the layout's `quality` key): the quality is then written under that name, so the
+/// edge field is answered there, never under the name it no longer has.
+///
+/// # Errors
+/// The shipped edge schema does not read.
+fn sparkplug_writes(
+    quality: Option<&str>,
+) -> Result<std::collections::BTreeSet<(String, String)>, Error> {
+    #[derive(serde::Deserialize)]
+    struct Edge {
+        field: Vec<Field>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Field {
+        name: String,
+        from: Option<String>,
+    }
+    let edge: Edge = toml::from_str(include_str!("../../../context/edge/sparkplug-paths.toml"))
+        .map_err(|e| Error::Detail(format!("sparkplug-paths.toml does not read: {e}")))?;
+    Ok(edge
+        .field
+        .into_iter()
+        .filter_map(|f| {
+            let from = f.from?;
+            let name = match quality.filter(|_| from == "quality") {
+                Some(renamed) => match f.name.split_once('.') {
+                    Some((container, _)) => format!("{container}.{renamed}"),
+                    None => renamed.to_owned(),
+                },
+                None => f.name,
+            };
+            Some((from, name))
+        })
+        .collect())
+}
+
+/// The quality property's name when the layout renamed it from the Sparkplug language's own.
+fn renamed_quality(layout: &crate::layout::Layout) -> Option<String> {
+    (layout.sparkplug_quality.property != crate::layout::SparkplugQuality::default().property)
+        .then(|| layout.sparkplug_quality.property.clone())
+}
 enum Publisher<T: KokonoeTransport> {
     Json(Box<KokonoePublisher<T, KokonoeProjection>>),
     Sparkplug(Box<SparkplugPublisher<T>>),
@@ -169,6 +215,10 @@ pub struct Package<T: KokonoeTransport> {
     /// The signed contract's lines the next delivery is written from, and those applied.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
     applied: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    /// The Sparkplug quality property's name when the opened layout renamed it.
+    renamed_quality: Option<String>,
+    /// The publication layout opened (`layout` setting); before Open, the shipped default.
+    layout: Option<crate::layout::Layout>,
 }
 /// The most publishes awaiting `PUBACK` the client takes: its admission, in-flight and
 /// acknowledgement limits from the shipped MQTT settings. The host's window stays below it.
@@ -208,6 +258,8 @@ impl<T: KokonoeTransport> Package<T> {
             window: in_flight,
             lines: Vec::new(),
             applied: Vec::new(),
+            renamed_quality: None,
+            layout: None,
         }
     }
     fn context_messages(
@@ -448,6 +500,8 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         .map_err(Error::Detail)?;
         layout.context_identity = layout.context.is_some();
         self.context_layout = layout.context.clone();
+        self.renamed_quality = renamed_quality(&layout);
+        self.layout = Some(layout.clone());
         let (topics, points) = topic_maps(
             &mappings,
             &selection,
@@ -609,18 +663,45 @@ impl<T: KokonoeTransport> Backend for Package<T> {
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
     }
-    /// The target as this output makes it: a broker keeps no schema, so every topic and
-    /// payload field (JSON or Sparkplug) is made by the publisher from the signed map. Each
-    /// mapped field of the asked containers, and each one outside any container, is answered
-    /// as this output's own: shown unchecked, never as the target's description.
+    /// The target as this output makes it: a broker keeps no schema, so a field is the
+    /// publisher's own, answered as unchecked, never as the target's description. JSON writes
+    /// from the contract's lines: a line is answered only where the payload they spell holds its
+    /// part under that line's key (`kyubi_payload::wire::emitted` of the layout's keys respelt
+    /// by the lines, as the publisher writes them), so of two lines for one part only the last
+    /// is. Sparkplug does not take them (its metric shape is fixed): only a line naming a field
+    /// it really writes for that part ([`sparkplug_writes`]) is answered; another is left
+    /// unanswered, so the check says it is gone rather than claim a rename the publisher ignores.
     async fn describe(
         &mut self,
         only: Vec<String>,
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
+        let writes = match self.format {
+            Format::Json => {
+                let opened = match &self.layout {
+                    Some(layout) => layout.clone(),
+                    None => crate::layout::Layout::load("layout.toml").map_err(Error::Detail)?,
+                };
+                let spelt = crate::kokonoe_projection::mapped_layout(&opened, &self.lines)
+                    .map_err(Error::Detail)?;
+                // The payload key a line's field gives is the part after its container.
+                let held = kyubi_payload::wire::emitted(&spelt.keys).map_err(Error::Detail)?;
+                self.lines
+                    .iter()
+                    .filter(|l| {
+                        let key = l
+                            .field
+                            .rsplit_once('.')
+                            .map_or(l.field.as_str(), |(_, k)| k);
+                        held.contains(&(l.part.clone(), key.to_owned()))
+                    })
+                    .map(|l| (l.part.clone(), l.field.clone()))
+                    .collect()
+            }
+            Format::Sparkplug => sparkplug_writes(self.renamed_quality.as_deref())?,
+        };
         Ok(
             kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
-                // A broker keeps no schema: every field is the publisher's own, so it is shown as
-                // unchecked, never as a description of the target.
+                .filter(|l| writes.contains(&(l.part.clone(), l.field.clone())))
                 .map(|l| {
                     kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
                 })
@@ -1045,6 +1126,37 @@ fn sparkplug_pieces(
         push(&mut out, format!("{at}\n"));
     }
     out
+}
+
+#[cfg(test)]
+mod sparkplug_describe_tests {
+    use super::*;
+    use kyubi_adapter_contract::adapter_sink::MappedLine;
+
+    /// An operator who renames the quality key renames the Sparkplug quality property too
+    /// (layout.rs): describe answers the quality there, and no longer under the shipped name.
+    #[tokio::test]
+    async fn describe_follows_a_renamed_quality_property() {
+        let mut layout = crate::layout::Layout::default();
+        assert_eq!(renamed_quality(&layout), None);
+        layout.sparkplug_quality.property = "PlantQuality".into();
+        let mut package: Package<crate::MqttKokonoeTransport> =
+            Package::new(Format::Sparkplug, policy().unwrap(), PathBuf::new(), None);
+        package.renamed_quality = renamed_quality(&layout);
+        let line = |field: &str| MappedLine {
+            part: "quality".into(),
+            field: field.into(),
+            layout_column: false,
+        };
+        package.lines(vec![line("metric.quality"), line("metric.PlantQuality")]);
+        let got = package.describe(vec!["metric".into()]).await.unwrap();
+        let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["metric.PlantQuality"]);
+        package.renamed_quality = None;
+        let got = package.describe(vec!["metric".into()]).await.unwrap();
+        let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["metric.quality"]);
+    }
 }
 
 #[cfg(test)]

@@ -302,8 +302,10 @@ async fn signed_bucket_resumes_after_partial_upload() {
     );
 }
 
-/// "Describe yourself" for a folder archive (hole 49): a writable folder answers, every mapped
-/// field as this output's own (unchecked); a folder that is gone or read-only is said.
+/// "Describe yourself" for a folder archive (hole 49): a writable folder answers each line its
+/// columns really carry (as unchecked); a line naming a column it does not write (it takes its
+/// setup's lines, not the contract's) is left unanswered, so the check says it is gone; a
+/// folder that cannot be made or written is said.
 #[tokio::test]
 async fn a_folder_archive_describes_as_unchecked_and_a_missing_or_read_only_folder_is_said() {
     let dir = tempfile::tempdir().unwrap();
@@ -315,34 +317,69 @@ async fn a_folder_archive_describes_as_unchecked_and_a_missing_or_read_only_fold
             layout_column: false,
         },
         MappedLine {
-            part: "unit".into(),
-            field: "reading.unit".into(),
+            part: "quality".into(),
+            field: "quality".into(),
+            layout_column: false,
+        },
+        // A contract renaming a column its setup does not: not written, so not claimed.
+        MappedLine {
+            part: "signal".into(),
+            field: "point_name".into(),
             layout_column: false,
         },
     ]);
-    let got = native.describe(vec!["reading".into()]).await.unwrap();
+    let got = native.describe(Vec::new()).await.unwrap();
     assert_eq!(
         got,
         [
             DescribedField::self_made("pressure"),
-            DescribedField::self_made("reading.unit"),
+            DescribedField::self_made("quality"),
         ]
     );
-    // Asked about nothing it maps in a container: only the field outside any container.
-    let none = native.describe(Vec::new()).await.unwrap();
-    assert_eq!(none, [DescribedField::self_made("pressure")]);
-    let writable = fs::metadata(dir.path()).unwrap().permissions();
-    let mut readonly = writable.clone();
-    readonly.set_readonly(true);
-    fs::set_permissions(dir.path(), readonly).unwrap();
+    kyubi_sink_process::conformance::describe_claims_only_what_is_written(
+        &manifest(
+            "native-parquet".into(),
+            "0000000000000000000000000000000000000000000000000000000000000000".into(),
+            1,
+        )
+        .unwrap(),
+        &mut native,
+        MappedLine {
+            part: "value".into(),
+            field: "pressure".into(),
+            layout_column: false,
+        },
+        Vec::new(),
+    )
+    .await;
+    // The archive folder itself made read-only (a permission a probe write sees; on Windows a
+    // folder's read-only mark does not stop writes, so this part is the Unix case).
+    #[cfg(unix)]
+    {
+        let archive_folder = folder(dir.path());
+        let writable = fs::metadata(&archive_folder).unwrap().permissions();
+        let mut readonly = writable.clone();
+        readonly.set_readonly(true);
+        fs::set_permissions(&archive_folder, readonly).unwrap();
+        let said = native.describe(Vec::new()).await.unwrap_err().to_string();
+        // Back to exactly what it was, so the folder can be removed.
+        fs::set_permissions(&archive_folder, writable).unwrap();
+        assert!(said.contains("cannot be written"), "{said}");
+    }
+    // An archive folder under a file can never be made: said, not taken for a folder.
+    let file = dir.path().join("a-file");
+    fs::write(&file, b"x").unwrap();
+    let mut native = Native(Some(archive(&draft(&file.join("archive")))), Vec::new());
     let said = native.describe(Vec::new()).await.unwrap_err().to_string();
-    // Back to exactly what it was, so the folder can be removed.
-    fs::set_permissions(dir.path(), writable).unwrap();
-    assert!(said.contains("read-only"), "{said}");
-    let gone = dir.path().join("gone");
-    let mut native = Native(Some(archive(&draft(&gone))), Vec::new());
-    let said = native.describe(Vec::new()).await.unwrap_err().to_string();
-    assert!(said.contains("cannot be read"), "{said}");
+    assert!(said.contains("cannot be made"), "{said}");
+    // The probe leaves nothing behind.
+    let mut native = Native(Some(archive(&draft(dir.path()))), Vec::new());
+    native.describe(Vec::new()).await.unwrap();
+    let left: Vec<_> = fs::read_dir(folder(dir.path()))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
 }
 
 /// "Describe yourself" for a bucket archive: the bucket answers HEAD for these keys; a bucket

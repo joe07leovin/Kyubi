@@ -68,7 +68,7 @@ kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 native-postgres = { path = "../native-postgres" }
 native-webhook.workspace = true
-kyubi-kafka.workspace = true
+kyubi-kafka = { workspace = true, features = ["test-support"] }
 native-influxdb.workspace = true
 native-parquet.workspace = true
 kyubi-mqtt.workspace = true

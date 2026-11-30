@@ -18,6 +18,8 @@ pub struct Settings {
     /// How long a target that does not answer "describe yourself" is retried before its
     /// output pauses with the reason.
     pub describe_patience_ms: u64,
+    /// Levels of nested objects the agreement check reads into a JSON body (`agree::json`).
+    pub json_depth: usize,
     /// What arrived.
     pub arrived: ArrivedSettings,
     /// Inbound: how a source's names are read and mapped in.

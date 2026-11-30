@@ -1211,6 +1211,685 @@ fn rust_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
+/// Whether `crate_dir`'s own tests run the shared check `check` (a function of the conformance
+/// kit): a test function cargo builds and runs (`#[test]` or `#[tokio::test]`, not
+/// `#[ignore]`d), in a file cargo compiles as a test (a test target under `tests/`, or a module a
+/// source file declares), awaits a call to it. Read from the parsed code, not its text: a
+/// comment, a string, a call left un-awaited or a test that never runs does not count.
+fn runs_shared_check(crate_dir: &std::path::Path, check: &str) -> bool {
+    use syn::visit::Visit;
+    struct Awaits<'a> {
+        check: &'a str,
+        found: bool,
+    }
+    impl<'ast> Visit<'ast> for Awaits<'_> {
+        fn visit_expr_await(&mut self, node: &'ast syn::ExprAwait) {
+            if let syn::Expr::Call(call) = &*node.base
+                && let syn::Expr::Path(path) = &*call.func
+                && path
+                    .path
+                    .segments
+                    .last()
+                    .is_some_and(|s| s.ident == self.check)
+            {
+                self.found = true;
+            }
+            syn::visit::visit_expr_await(self, node);
+        }
+    }
+    struct Tests<'a> {
+        check: &'a str,
+        found: bool,
+    }
+    impl<'ast> Visit<'ast> for Tests<'_> {
+        fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+            let named = |name: &str| {
+                node.attrs
+                    .iter()
+                    .any(|a| a.path().segments.last().is_some_and(|s| s.ident == name))
+            };
+            if named("test") && !named("ignore") {
+                let mut awaits = Awaits {
+                    check: self.check,
+                    found: false,
+                };
+                awaits.visit_block(&node.block);
+                self.found |= awaits.found;
+            }
+            syn::visit::visit_item_fn(self, node);
+        }
+    }
+    let parsed = |path: &std::path::Path| {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| syn::parse_file(&text).ok())
+    };
+    let mut sources = Vec::new();
+    if crate_dir.join("src").is_dir() {
+        rust_files(&crate_dir.join("src"), &mut sources);
+    }
+    // A source file is compiled only when a module item declares it.
+    let mut declared = BTreeSet::new();
+    for file in sources.iter().filter_map(|p| parsed(p)) {
+        struct Mods<'a>(&'a mut BTreeSet<String>);
+        impl<'ast> Visit<'ast> for Mods<'_> {
+            fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+                if node.content.is_none() {
+                    self.0.insert(node.ident.to_string());
+                }
+                syn::visit::visit_item_mod(self, node);
+            }
+        }
+        Mods(&mut declared).visit_file(&file);
+    }
+    let compiled = sources.into_iter().filter(|p| {
+        p.file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|stem| matches!(stem, "lib" | "main") || declared.contains(stem))
+    });
+    // Test targets: each file directly under tests/, and tests/<name>/main.rs.
+    let mut targets = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(crate_dir.join("tests")) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "rs") {
+                targets.push(path);
+            } else if path.join("main.rs").is_file() {
+                targets.push(path.join("main.rs"));
+            }
+        }
+    }
+    compiled.chain(targets).any(|path| {
+        parsed(&path).is_some_and(|file| {
+            let mut tests = Tests {
+                check,
+                found: false,
+            };
+            tests.visit_file(&file);
+            tests.found
+        })
+    })
+}
+
+/// The guard above says no to everything that is not a run of the check: fixture crates where
+/// the call sits only in a comment, only in a string, is made but not awaited, is awaited in an
+/// `#[ignore]`d test or in a plain function, or in a source file no module declares, are all
+/// rejected; the same call awaited in a test that runs is accepted, so the guard can say yes.
+#[test]
+fn the_shared_check_guard_rejects_what_does_not_run_the_check() {
+    const CHECK: &str = "describe_claims_only_what_is_written";
+    let call = format!("kyubi_sink_process::conformance::{CHECK}(&m, &mut b, line, only)");
+    // (name, file under the fixture crate, its text, accepted)
+    let cases = [
+        (
+            "comment",
+            "tests/describe.rs",
+            format!("#[tokio::test]\nasync fn t() {{\n    // {call}.await;\n}}\n"),
+            false,
+        ),
+        (
+            "doc comment",
+            "tests/describe.rs",
+            format!("/// {call}.await;\n#[tokio::test]\nasync fn t() {{}}\n"),
+            false,
+        ),
+        (
+            "string",
+            "tests/describe.rs",
+            format!(
+                "#[tokio::test]\nasync fn t() {{\n    let _ = {:?};\n}}\n",
+                format!("{call}.await")
+            ),
+            false,
+        ),
+        (
+            "not awaited",
+            "tests/describe.rs",
+            format!("#[tokio::test]\nasync fn t() {{\n    let _ = {call};\n}}\n"),
+            false,
+        ),
+        (
+            "ignored test",
+            "tests/describe.rs",
+            format!("#[tokio::test]\n#[ignore]\nasync fn t() {{\n    {call}.await;\n}}\n"),
+            false,
+        ),
+        (
+            "not a test",
+            "tests/describe.rs",
+            format!("async fn helper() {{\n    {call}.await;\n}}\n"),
+            false,
+        ),
+        (
+            "undeclared module",
+            "src/describe_tests.rs",
+            format!("#[tokio::test]\nasync fn t() {{\n    {call}.await;\n}}\n"),
+            false,
+        ),
+        (
+            "awaited in a test target",
+            "tests/describe.rs",
+            format!("#[tokio::test]\nasync fn t() {{\n    {call}.await;\n}}\n"),
+            true,
+        ),
+        (
+            "awaited in a declared test module",
+            "src/describe_tests.rs",
+            format!("#[test]\nfn t() {{\n    block_on(async {{ {call}.await }});\n}}\n"),
+            true,
+        ),
+    ];
+    let base =
+        std::env::temp_dir().join(format!("kyubi-shared-check-guard-{}", std::process::id()));
+    for (n, (name, file, text, accepted)) in cases.iter().enumerate() {
+        let dir = base.join(n.to_string());
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("tests")).unwrap();
+        // The library declares its test module only in the case that says it is declared.
+        let lib = if name.contains("declared test module") {
+            "#[cfg(test)]\nmod describe_tests;\n"
+        } else {
+            "pub fn nothing() {}\n"
+        };
+        std::fs::write(dir.join("src/lib.rs"), lib).unwrap();
+        std::fs::write(dir.join(file), text).unwrap();
+        assert!(
+            syn::parse_file(text).is_ok(),
+            "fixture {name} is valid Rust, so only the guard's rule decides"
+        );
+        assert_eq!(
+            runs_shared_check(&dir, CHECK),
+            *accepted,
+            "fixture `{name}`:\n{text}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Kafka and the webhook send one readings body, written by one shared encoder
+/// (`kyubi_sql_sink::layout::Layout::reading_body`, `reading_body_of` for a row a preview
+/// already made): each crate's library calls it, and neither
+/// builds the body itself (the layout's `object`, `Row::from_envelope`, or a `serde_json`
+/// writer). Read from the parsed code, so a comment naming them does not count.
+#[test]
+fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
+    use syn::visit::Visit;
+    #[derive(Default)]
+    struct Calls {
+        shared: bool,
+        own: Vec<String>,
+    }
+    impl<'ast> Visit<'ast> for Calls {
+        fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+            match node.method.to_string().as_str() {
+                "reading_body" | "reading_body_of" => self.shared = true,
+                "object" => self.own.push(".object(..)".into()),
+                _ => {}
+            }
+            syn::visit::visit_expr_method_call(self, node);
+        }
+        fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+            if let syn::Expr::Path(path) = &*node.func {
+                let names: Vec<String> = path
+                    .path
+                    .segments
+                    .iter()
+                    .map(|s| s.ident.to_string())
+                    .collect();
+                let last = names.last().map_or("", String::as_str);
+                if last == "from_envelope" && names.iter().any(|n| n == "Row")
+                    || names.first().is_some_and(|n| n == "serde_json") && last.starts_with("to_")
+                {
+                    self.own.push(names.join("::"));
+                }
+            }
+            syn::visit::visit_expr_call(self, node);
+        }
+    }
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    for name in ["kyubi-kafka", "native-webhook"] {
+        let lib = ws[name]
+            .manifest_path
+            .parent()
+            .unwrap()
+            .join("src/lib.rs")
+            .into_std_path_buf();
+        let file = syn::parse_file(&std::fs::read_to_string(&lib).unwrap()).unwrap();
+        let mut calls = Calls::default();
+        calls.visit_file(&file);
+        assert!(calls.shared, "{name} does not call the shared reading_body");
+        assert!(
+            calls.own.is_empty(),
+            "{name} builds a readings body itself: {:?}",
+            calls.own
+        );
+    }
+}
+
+/// The three answers to what a written body holds (docs/designs/output-map-gate.md), as
+/// (package, module, function).
+const BODY_ANSWERS: [(&str, &str, &str); 3] = [
+    ("kyubi-sql-sink", "mapped", "emitted"),
+    ("kyubi-sql-sink", "mapped", "influx_emitted"),
+    ("kyubi-payload", "wire", "emitted"),
+];
+
+/// What one source file says about what a written body holds, read from its parsed code
+/// outside test code (by [`what_a_body_holds_has_exactly_three_answers`]).
+#[derive(Default)]
+struct BodyHolds {
+    /// Functions and methods (in an impl block or a trait) named `emitted` or `*_emitted`.
+    defined: Vec<String>,
+    /// Which of [`BODY_ANSWERS`] the code names, as `module::function`: a called function's
+    /// path, or a path passed as an argument that has 2+ segments or is brought in by a `use`
+    /// of one of them. Never a method name, a local variable or another module's function.
+    called: BTreeSet<String>,
+    /// Whether `DescribedField::self_made` is named, called or passed by path.
+    self_made: bool,
+    /// Whether `enable_mapped` is named, called or passed by path.
+    mapped: bool,
+    /// Which of [`BODY_ANSWERS`] `fn influx_keys` (free or a method) names, as in `called`.
+    influx_keys: BTreeSet<String>,
+    in_influx_keys: bool,
+    /// The file's module (its stem): a bare call to a free function the file defines is
+    /// `module::function`.
+    module: String,
+    /// What each `use` brings in: local name to full path.
+    uses: HashMap<String, Vec<String>>,
+    /// The prefixes of `use prefix::*`.
+    globs: Vec<Vec<String>>,
+    /// Free functions the file defines outside test code.
+    free_fns: HashSet<String>,
+    /// Each path named: its segments, whether it is a call's function, and in `influx_keys`.
+    named: Vec<(Vec<String>, bool, bool)>,
+}
+
+impl BodyHolds {
+    fn read(file: &syn::File, module: &str) -> Self {
+        use syn::visit::Visit;
+        let mut code = Self {
+            module: module.to_owned(),
+            ..Self::default()
+        };
+        code.visit_file(file);
+        for (path, call, in_keys) in std::mem::take(&mut code.named) {
+            if let Some(answer) = code.answer(&path, call) {
+                if in_keys {
+                    code.influx_keys.insert(answer.clone());
+                }
+                code.called.insert(answer);
+            }
+        }
+        code
+    }
+
+    fn test_only(attrs: &[syn::Attribute]) -> bool {
+        attrs.iter().any(|a| {
+            a.path().is_ident("test")
+                || a.path().is_ident("cfg")
+                    && a.parse_args::<syn::Ident>().is_ok_and(|i| i == "test")
+        })
+    }
+
+    /// A function or method named `name`: its definition, then what its body names.
+    fn function(&mut self, name: &syn::Ident, walk: impl FnOnce(&mut Self)) {
+        let name = name.to_string();
+        if name == "emitted" || name.ends_with("_emitted") {
+            self.defined.push(name.clone());
+        }
+        let outer = self.in_influx_keys;
+        self.in_influx_keys = name == "influx_keys";
+        walk(self);
+        self.in_influx_keys = outer;
+    }
+
+    fn used(&mut self, tree: &syn::UseTree, mut prefix: Vec<String>) {
+        match tree {
+            syn::UseTree::Path(p) => {
+                prefix.push(p.ident.to_string());
+                self.used(&p.tree, prefix);
+            }
+            syn::UseTree::Name(n) if n.ident == "self" => {
+                if let Some(last) = prefix.last().cloned() {
+                    self.uses.insert(last, prefix);
+                }
+            }
+            syn::UseTree::Name(n) => {
+                prefix.push(n.ident.to_string());
+                self.uses.insert(n.ident.to_string(), prefix);
+            }
+            syn::UseTree::Rename(r) => {
+                if r.ident != "self" {
+                    prefix.push(r.ident.to_string());
+                }
+                self.uses.insert(r.rename.to_string(), prefix);
+            }
+            syn::UseTree::Glob(_) => self.globs.push(prefix),
+            syn::UseTree::Group(g) => {
+                for item in &g.items {
+                    self.used(item, prefix.clone());
+                }
+            }
+        }
+    }
+
+    fn name(&mut self, path: &syn::Path, call: bool) {
+        let segments = path.segments.iter().map(|s| s.ident.to_string()).collect();
+        self.named.push((segments, call, self.in_influx_keys));
+    }
+
+    fn arguments<'a>(&mut self, args: impl IntoIterator<Item = &'a syn::Expr>) {
+        for arg in args {
+            if let syn::Expr::Path(p) = arg {
+                self.name(&p.path, false);
+            }
+        }
+    }
+
+    /// Which of [`BODY_ANSWERS`] a named path is, once its `use` is resolved.
+    fn answer(&self, path: &[String], call: bool) -> Option<String> {
+        let full: Vec<String> = match path {
+            [] => return None,
+            [only] => {
+                if let Some(used) = self.uses.get(only) {
+                    used.clone()
+                } else if let Some(glob) = self
+                    .globs
+                    .iter()
+                    .find(|g| Self::is_answer(&[g.as_slice(), path].concat()).is_some())
+                {
+                    [glob.as_slice(), path].concat()
+                } else if call && self.free_fns.contains(only) {
+                    vec![self.module.clone(), only.clone()]
+                } else {
+                    return None;
+                }
+            }
+            [first, rest @ ..] => match self.uses.get(first) {
+                Some(used) => [used.as_slice(), rest].concat(),
+                None => path.to_vec(),
+            },
+        };
+        Self::is_answer(&full)
+    }
+
+    fn is_answer(full: &[String]) -> Option<String> {
+        let full: Vec<&str> = full
+            .iter()
+            .map(String::as_str)
+            .skip_while(|s| matches!(*s, "crate" | "self" | "super"))
+            .collect();
+        BODY_ANSWERS
+            .iter()
+            .find(|(package, module, function)| {
+                let krate = package.replace('-', "_");
+                full == [*module, *function] || full == [krate.as_str(), module, function]
+            })
+            .map(|(_, module, function)| format!("{module}::{function}"))
+    }
+}
+
+impl<'ast> syn::visit::Visit<'ast> for BodyHolds {
+    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+        if !Self::test_only(&node.attrs) {
+            syn::visit::visit_item_mod(self, node);
+        }
+    }
+    fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
+        if !Self::test_only(&node.attrs) {
+            syn::visit::visit_item_impl(self, node);
+        }
+    }
+    fn visit_item_use(&mut self, node: &'ast syn::ItemUse) {
+        if !Self::test_only(&node.attrs) {
+            self.used(&node.tree, Vec::new());
+        }
+    }
+    fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+        if !Self::test_only(&node.attrs) {
+            self.free_fns.insert(node.sig.ident.to_string());
+            self.function(&node.sig.ident, |me| syn::visit::visit_item_fn(me, node));
+        }
+    }
+    fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
+        if !Self::test_only(&node.attrs) {
+            self.function(&node.sig.ident, |me| {
+                syn::visit::visit_impl_item_fn(me, node);
+            });
+        }
+    }
+    fn visit_trait_item_fn(&mut self, node: &'ast syn::TraitItemFn) {
+        if !Self::test_only(&node.attrs) {
+            self.function(&node.sig.ident, |me| {
+                syn::visit::visit_trait_item_fn(me, node);
+            });
+        }
+    }
+    /// A called function's path, and each path passed as an argument.
+    fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+        if let syn::Expr::Path(f) = &*node.func {
+            self.name(&f.path, true);
+        }
+        self.arguments(&node.args);
+        syn::visit::visit_expr_call(self, node);
+    }
+    /// Each path passed as an argument (`.map(mapped::emitted)`); the method's own name is
+    /// never one of the three.
+    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+        if node.method == "enable_mapped" {
+            self.mapped = true;
+        }
+        self.arguments(&node.args);
+        syn::visit::visit_expr_method_call(self, node);
+    }
+    /// Every path expression: `DescribedField::self_made` and `enable_mapped`, called or
+    /// passed by path.
+    fn visit_expr_path(&mut self, node: &'ast syn::ExprPath) {
+        let names: Vec<String> = node
+            .path
+            .segments
+            .iter()
+            .map(|s| s.ident.to_string())
+            .collect();
+        if names.ends_with(&["DescribedField".into(), "self_made".into()]) {
+            self.self_made = true;
+        }
+        if names.last().is_some_and(|last| last == "enable_mapped") {
+            self.mapped = true;
+        }
+        syn::visit::visit_expr_path(self, node);
+    }
+}
+
+/// The guard below reads what it claims: a function passed by path, a method in an impl block
+/// or a trait, and a call to one of the three all count; test code never does. Each fixture is
+/// valid Rust.
+#[test]
+fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
+    let read = |text: &str| BodyHolds::read(&syn::parse_file(text).unwrap(), "lib");
+    let passed = read(
+        "fn d(l: &[String]) -> Vec<F> { l.iter().cloned().map(DescribedField::self_made).collect() }",
+    );
+    assert!(
+        passed.self_made,
+        "a path-form DescribedField::self_made is missed"
+    );
+    for (text, answer) in [
+        (
+            "fn d(l: &[L]) { l.iter().map(mapped::emitted); }",
+            "mapped::emitted",
+        ),
+        (
+            "fn d(k: &K) { kyubi_payload::wire::emitted(k); }",
+            "wire::emitted",
+        ),
+        (
+            "use kyubi_sql_sink::mapped::emitted; fn d(l: &[L]) { l.iter().map(emitted); }",
+            "mapped::emitted",
+        ),
+        (
+            "use kyubi_sql_sink::mapped; fn d(l: &L) { mapped::influx_emitted(l); }",
+            "mapped::influx_emitted",
+        ),
+        (
+            "use kyubi_payload::wire::{emitted as held}; fn d(k: &K) { held(k); }",
+            "wire::emitted",
+        ),
+    ] {
+        let code = read(text);
+        assert_eq!(
+            code.called,
+            BTreeSet::from([answer.to_owned()]),
+            "missed in {text}"
+        );
+    }
+    let method = read("impl Layout { pub fn own_emitted(&self) -> u8 { 0 } }");
+    assert_eq!(method.defined, ["own_emitted"], "an impl method is missed");
+    let default = read("trait T { fn own_emitted(&self) -> u8 { 0 } }");
+    assert_eq!(default.defined, ["own_emitted"], "a trait method is missed");
+    let keys = read("impl L { fn influx_keys(&self) { mapped::influx_emitted(self); } }");
+    assert!(
+        keys.influx_keys.contains("mapped::influx_emitted"),
+        "what a method influx_keys calls is missed: {:?}",
+        keys.influx_keys
+    );
+    let own = BodyHolds::read(
+        &syn::parse_file(
+            "fn influx_emitted(l: &L) {} fn influx_keys(l: &L) { influx_emitted(l); }",
+        )
+        .unwrap(),
+        "mapped",
+    );
+    assert!(
+        own.influx_keys.contains("mapped::influx_emitted"),
+        "a call to the module's own influx_emitted is missed: {:?}",
+        own.influx_keys
+    );
+    let mapped = read("fn m(x: Option<M>) { x.map(package::enable_mapped); }");
+    assert!(mapped.mapped, "a path-form enable_mapped is missed");
+    let tests = read(concat!(
+        "#[cfg(test)] mod t { fn a_emitted() {} }\n",
+        "#[cfg(test)] impl L { fn b_emitted(&self) {} }\n",
+        "impl L { #[cfg(test)] fn c_emitted(&self) { DescribedField::self_made(1); } }",
+    ));
+    assert!(
+        tests.defined.is_empty() && !tests.self_made,
+        "test code counted: {:?}",
+        tests.defined
+    );
+}
+
+/// Names that are not one of the three are refused: a local variable named `emitted`, an
+/// `.emitted()` method, and an unrelated `emitted` function from another module.
+#[test]
+fn what_a_body_holds_guard_refuses_look_alikes() {
+    for (text, module) in [
+        (
+            "fn d(l: &L) { let emitted = l.keys(); f(emitted); l.check(emitted); }",
+            "lib",
+        ),
+        ("fn d() { let emitted = |x: u8| x; emitted(1); }", "lib"),
+        (
+            "fn d(l: &L) { l.emitted(); l.influx_emitted(); l.iter().map(L::own); }",
+            "lib",
+        ),
+        (
+            "impl L { fn influx_keys(&self) { self.influx_emitted(); } }",
+            "lib",
+        ),
+        (
+            "use other::emitted; fn d(k: &K) { emitted(k); k.iter().map(emitted); }",
+            "lib",
+        ),
+        (
+            "fn d(k: &K) { other::emitted(k); elsewhere::mapped::emitted(k); other::wire::emitted(k); }",
+            "lib",
+        ),
+        ("fn emitted(k: &K) {} fn d(k: &K) { emitted(k); }", "other"),
+        (
+            "use other::mapped; fn d(k: &K) { mapped::emitted(k); }",
+            "lib",
+        ),
+    ] {
+        let code = BodyHolds::read(&syn::parse_file(text).unwrap(), module);
+        assert!(
+            code.called.is_empty() && code.influx_keys.is_empty(),
+            "counted {:?} in {text}",
+            code.called
+        );
+    }
+}
+
+/// What a written body holds has exactly three answers in the workspace (docs/designs/
+/// output-map-gate.md): `kyubi_sql_sink::mapped::emitted` (JSON paths),
+/// `kyubi_sql_sink::mapped::influx_emitted` (line protocol) and `kyubi_payload::wire::emitted`
+/// (a payload's own keys). No other function or method is named so; a package that takes the
+/// contract's lines (`enable_mapped`) and answers a field `self_made` names one of them (called
+/// or passed by path); InfluxDB's per-line keys (`mapped::influx_keys`) read `influx_emitted`.
+/// Read from the parsed code ([`BodyHolds`]).
+#[test]
+fn what_a_body_holds_has_exactly_three_answers() {
+    let meta = metadata();
+    let mut defined = BTreeSet::new();
+    let mut unbacked = Vec::new();
+    let mut influx_keys = BTreeSet::new();
+    for package in meta.workspace_packages() {
+        let src = package
+            .manifest_path
+            .parent()
+            .unwrap()
+            .join("src")
+            .into_std_path_buf();
+        if !src.is_dir() {
+            continue;
+        }
+        let mut files = Vec::new();
+        rust_files(&src, &mut files);
+        let mut all = BodyHolds::default();
+        for path in files {
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            if stem.ends_with("tests") || stem == "testing" {
+                continue;
+            }
+            let Some(file) = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|text| syn::parse_file(&text).ok())
+            else {
+                continue;
+            };
+            let code = BodyHolds::read(&file, &stem);
+            for name in code.defined {
+                defined.insert((package.name.to_string(), stem.clone(), name));
+            }
+            all.called.extend(code.called);
+            all.self_made |= code.self_made;
+            all.mapped |= code.mapped;
+            influx_keys.extend(code.influx_keys);
+        }
+        if all.mapped && all.self_made && all.called.is_empty() {
+            unbacked.push(package.name.to_string());
+        }
+    }
+    let three: BTreeSet<(String, String, String)> = BODY_ANSWERS
+        .iter()
+        .map(|(p, m, f)| ((*p).to_owned(), (*m).to_owned(), (*f).to_owned()))
+        .collect();
+    assert_eq!(
+        defined, three,
+        "what a body holds is answered by these three only"
+    );
+    assert!(
+        unbacked.is_empty(),
+        "packages answering self_made from lines without one of the three: {unbacked:?}"
+    );
+    assert!(
+        influx_keys.contains("mapped::influx_emitted"),
+        "mapped::influx_keys does not read influx_emitted: {influx_keys:?}"
+    );
+}
+
 /// Top-level modules of kyubi-core: `src/<name>.rs` files and `src/<name>/` folders.
 fn core_modules(meta: &Metadata) -> BTreeSet<String> {
     std::fs::read_dir(core_src(meta))
@@ -3428,6 +4107,7 @@ fn every_output_with_a_contract_describes_its_target() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut outputs = 0;
     let mut silent = Vec::new();
+    let mut unproven = Vec::new();
     for entry in std::fs::read_dir(root.join("connectors")).unwrap() {
         let folder = entry.unwrap().path();
         let Ok(card) = std::fs::read_to_string(folder.join("card.toml")) else {
@@ -3478,11 +4158,33 @@ fn every_output_with_a_contract_describes_its_target() {
                     folder.file_name().unwrap().to_string_lossy()
                 ));
             }
+            // Declaring is not doing: a package whose own code answers describe runs the
+            // shared behaviour check in its tests (conformance::describe_claims_only_what_is_
+            // written: the written line answered; of two lines for one part, only the field the
+            // body really holds: the last line's for a package that takes the contract's lines,
+            // the written one for a package that does not). A shared-SQL-runner package answers
+            // from its database catalog, proven against a real server by its walks.
+            if own {
+                let checked = runs_shared_check(
+                    &root.join("crates").join(crate_name),
+                    "describe_claims_only_what_is_written",
+                );
+                if !checked {
+                    unproven.push(format!(
+                        "{} (crate {crate_name})",
+                        folder.file_name().unwrap().to_string_lossy()
+                    ));
+                }
+            }
         }
     }
     assert!(outputs > 0, "the output cards are read");
     assert!(
         silent.is_empty(),
         "outputs with a contract that do not describe their target: {silent:#?}"
+    );
+    assert!(
+        unproven.is_empty(),
+        "outputs whose describe no test holds to what they write: {unproven:#?}"
     );
 }

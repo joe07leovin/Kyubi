@@ -184,26 +184,32 @@ impl Destination {
     }
 
     /// Whether this archive can be written now, said in plain words when it cannot: a folder
-    /// archive's parent is a folder this process may write into; a bucket answers for these
-    /// keys. Nothing is written.
+    /// archive is made (as a delivery makes it), and an empty probe file `.kyubi-probe-<process
+    /// id>` is written in it and removed again, so each describe leaves a brief file a folder
+    /// watcher sees come and go; a bucket answers HEAD for these keys. No archive file is
+    /// written.
     pub async fn reachable(&self) -> Result<()> {
         match self {
             Self::Folder(dir) => {
-                let parent = dir.parent().ok_or("The archive folder has no parent")?;
-                let meta = std::fs::metadata(parent).map_err(|e| {
+                // Proved by doing what a delivery does, in the archive folder itself: make it
+                // (as a delivery would) and write and remove a probe file. A permission bit
+                // says little on Windows or under an ACL; a write says it on every platform.
+                kyubi_fs::create_dir_durable(dir).map_err(|e| {
+                    format!("the archive folder {} cannot be made: {e}", dir.display())
+                })?;
+                let probe = dir.join(format!(".kyubi-probe-{}", std::process::id()));
+                kyubi_fs::save(&probe, b"").map_err(|e| {
                     format!(
-                        "the archive folder {} cannot be read: {e}",
-                        parent.display()
+                        "the archive folder {} cannot be written: {e}",
+                        dir.display()
                     )
                 })?;
-                if !meta.is_dir() {
-                    return Err(format!("{} is not a folder", parent.display()).into());
-                }
-                if meta.permissions().readonly() {
-                    return Err(
-                        format!("the archive folder {} is read-only", parent.display()).into(),
-                    );
-                }
+                std::fs::remove_file(&probe).map_err(|e| {
+                    format!(
+                        "the archive folder {} keeps a probe file it cannot remove: {e}",
+                        dir.display()
+                    )
+                })?;
                 Ok(())
             }
             Self::Bucket(b) => {

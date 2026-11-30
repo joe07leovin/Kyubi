@@ -55,6 +55,8 @@ from = "kind"
 name = "readable.parent"
 object = "body"
 type = "ref"
+# The body holds the parent as its id, a string: a receiver's schema types it so.
+described = "text"
 from = "parent"
 
 # Each field is named by the path the body holds it at: a reading's parts are under

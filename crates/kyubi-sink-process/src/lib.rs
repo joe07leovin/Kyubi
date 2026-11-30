@@ -43,6 +43,25 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 pub use supervise::{Finished, Supervisor};
 use tokio::io::AsyncWriteExt;
 
+/// Why an output is held: plain words for the screens, and the details (ids, files, settings
+/// names) for the program's log only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// What a person reads on the screens: no ids, files or settings names.
+    pub reason: String,
+    /// What the program's log says, with every id and name.
+    pub details: String,
+}
+impl Held {
+    /// A held output with its plain reason and its details.
+    pub fn new(reason: impl Into<String>, details: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+            details: details.into(),
+        }
+    }
+}
+
 /// Diagnostics retain causes; private settings and credentials are never formatted.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -86,6 +105,16 @@ pub enum Error {
     /// Stopped after refusals or a full set-aside store; waits for a person.
     #[error("stopped, waiting for a person: {0}")]
     Stopped(String),
+    /// The output could not be prepared: its contract, schema, credential or settings do not
+    /// resolve. Only this output is held; its supervisor checks again without spending its
+    /// restart budget, and it starts once the cause is fixed.
+    #[error("{}", .0.reason)]
+    Held(Held),
+    /// The output is not this host's: its package resolved without what this host delivers
+    /// (a rules log's output whose package declares no rules capability). It leaves this host
+    /// with the reason said once, and is not checked again here.
+    #[error("{0}")]
+    NotHere(String),
     /// The output's mapping contract no longer matches its target ("contract broken: ..."),
     /// or the target could not be checked: this output holds its deliveries, in order, until
     /// the target or the contract is fixed. Its bookmark does not move; others keep going.
@@ -1063,6 +1092,8 @@ pub struct ProcessSink {
     )>,
     /// Since when the target has not answered "describe yourself"; cleared by an answer.
     describe_failing: Option<tokio::time::Instant>,
+    /// Whether unchecked fields were reported for a contract: cleared once it is gone.
+    unchecked_said: bool,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -1092,6 +1123,7 @@ impl ProcessSink {
             paced_until: tokio::time::Instant::now(),
             saving: None,
             describe_failing: None,
+            unchecked_said: false,
             contract: None,
             updates: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
@@ -1133,6 +1165,14 @@ impl ProcessSink {
         self.memory = memory;
         Ok(self)
     }
+    /// The host settings this destination runs on.
+    pub fn host_policy(&self) -> &kyubi_adapter_contract::adapter_sink::HostPolicy {
+        &self.host
+    }
+    /// Whether this destination shares `memory` (the same budget, not an equal one).
+    pub fn shares(&self, memory: &Arc<MemoryBudget>) -> bool {
+        Arc::ptr_eq(&self.memory, memory)
+    }
     /// Keep records the destination never accepts beside the position, within `policy`.
     /// Without a store, the first refusal stops the destination (nothing is skipped).
     pub fn setting_aside(
@@ -1162,11 +1202,30 @@ impl ProcessSink {
     async fn checked(&mut self, session: &mut dyn Delivery) -> Result<(), Error> {
         if let Some(updates) = &self.updates {
             let current = self.contract.as_ref().map(|(check, _)| check.cite());
-            if let Some(next) = updates(current.as_deref()).map_err(Error::Paused)? {
-                self.contract = Some((next, None));
+            match updates(current.as_deref()) {
+                Ok(Some(next)) => self.contract = Some((next, None)),
+                Ok(None) => {}
+                // The signed contract is gone or unreadable: delivery holds, and nothing said
+                // unchecked under it holds any more.
+                Err(why) => {
+                    if self.unchecked_said {
+                        if let Some(observer) = &self.observer {
+                            observer.unchecked(&[]);
+                        }
+                        self.unchecked_said = false;
+                    }
+                    return Err(Error::Paused(why));
+                }
             }
         }
         let Some((check, matched)) = &mut self.contract else {
+            // No contract any more: what was said unchecked under the old one no longer holds.
+            if self.unchecked_said {
+                if let Some(observer) = &self.observer {
+                    observer.unchecked(&[]);
+                }
+                self.unchecked_said = false;
+            }
             return Ok(());
         };
         let stale = matched.is_none_or(|at| at.elapsed() >= check.describe_every());
@@ -1174,8 +1233,16 @@ impl ProcessSink {
             // The package is told the map first, so it answers for what it really writes.
             session.cite(Some(check.cite()), check.lines());
             // A target that does not answer is retried like a failed delivery; once it has
-            // stayed silent for the patience window this output pauses, saying why.
-            let described = match session.describe(check.containers()).await {
+            // stayed silent for the patience window this output pauses, saying why. A question
+            // that hangs is bounded by the delivery deadline, so it counts towards the window
+            // (the turn's own outer bound would end it uncounted, and it would never pause).
+            let asked = tokio::time::timeout(
+                Duration::from_millis(self.policy.ack_timeout_ms.get()),
+                session.describe(check.containers()),
+            )
+            .await
+            .unwrap_or(Err(Error::Timeout));
+            let described = match asked {
                 Ok(described) => {
                     self.describe_failing = None;
                     described
@@ -1209,6 +1276,7 @@ impl ProcessSink {
                     })
                     .collect();
                 observer.unchecked(&unchecked);
+                self.unchecked_said = !unchecked.is_empty();
             }
             match check.check(&fields) {
                 Ok(()) => *matched = Some(tokio::time::Instant::now()),
