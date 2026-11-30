@@ -37,13 +37,11 @@ pub struct KindCount {
 /// The log's account as a view shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
-    /// Records read.
     pub records: u64,
     /// By kind, most first.
     pub kinds: Vec<KindCount>,
     /// The newest record's id and hash.
     pub head: Option<(u64, String)>,
-    /// The chain check.
     pub check: Check,
 }
 
@@ -69,7 +67,6 @@ pub struct Kept {
 }
 
 impl Kept {
-    /// An empty account of `log`.
     pub fn new(log: LogId) -> Self {
         Self {
             log,
@@ -116,7 +113,6 @@ impl Kept {
         true
     }
 
-    /// The account now.
     pub fn account(&self) -> Account {
         let mut kinds: Vec<_> = (0..=u8::MAX)
             .filter_map(|code| {
