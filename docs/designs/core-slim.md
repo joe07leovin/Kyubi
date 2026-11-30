@@ -1,214 +1,277 @@
 # Core slim: interfaces in the core, the model and the log format beside it
 
-Status: design, 2026-11-30. Tech design only; no code in this commit. Language: Rust (no web
-change). Measured on main 851c9585.
+Status: design rev 2, 2026-11-30 (rev 1 rejected by the critic; each point answered below).
+Tech design only; no code in this commit. Language: Rust (no web change). Measured on main
+851c9585.
 
 ## Problem
 
-- `crates/kyubi-core/src` is 5,929 lines (testing kit excluded) against `CORE_LINES_CAP` 6,100
-  in `crates/kyubi-connectors/tests/architecture.rs`, which may only go down. The approved
-  telemetry design (`docs/designs/telemetry.md`, "Record changes") adds `DataGapCounted`,
-  `ExpectedCadence`, `SegmentRetired` and a log kind to the core: it would break the cap.
-- The core does three jobs: interfaces (port traits, `RecordKind`), the concrete model
-  (readings, gaps, ids, time, alarms) and the sealed-log byte format (Encoder/Decoder, record
-  codecs, envelope, hash chain, SHA-256, the kind-code registry). `kinds/mod.rs:171` says a kind
-  is coded only by the crate that owns it, yet `config/kinds.toml` lists seven kinds owned by
-  `kyubi-core`.
+- `crates/kyubi-core/src` is 5,929 lines (kit excluded) against `CORE_LINES_CAP` 6,100
+  (`crates/kyubi-connectors/tests/architecture.rs:126`), which may only go down. The approved
+  telemetry design adds `DataGapCounted`, `ExpectedCadence`, `SegmentRetired` and a log kind
+  to the core: it would break the cap.
+- The core does three jobs: interfaces (ports), the concrete model (readings, gaps, positions,
+  lifecycles, translations) and the sealed-log byte format (Encoder/Decoder, codecs, envelope,
+  chain, SHA-256, kind registry). `kinds/mod.rs:171` says a kind is coded only by its owning
+  crate, yet `config/kinds.toml` lists seven kinds owned by `kyubi-core`.
 
-## Decision (owner: single responsibility, dependency inversion)
+## Decision (owner: SOLID, non-negotiable)
 
 | Layer | Crate | Holds | Who may name it |
 |---|---|---|---|
-| Interfaces | **kyubi-core** | traits only: the model traits (thing, part, kind, reading, relation, unit, value kinds, quality, time, record meanings) and the port traits. No struct, enum, encoding, I/O or hashing. | everyone |
-| Model | **kyubi-model** (new; no crate of that name or job exists today) | the concrete types now in kyubi-core (channel, device, payload, reading, quality, gap and cause, ids, log ids, time, units, alarms, record meaning types, source lifecycle/position and translation types, value errors) and their impls of the core traits. No encoding. | composition roots only (binary `main.rs` / `src/bin`), and tests |
-| Sealed-log format | **kyubi-log-format** (new; no I/O) | `Encoder`/`Decoder`, every sealed codec, every code table, `Record`, `Kind`, `RecordKind`, `KindOwner(s)`, `DeliveryGate`, `record_kind!`, the kind-code registry (`build.rs` over `config/kinds.toml`), `Envelope` and its wire form, `Chain`/`verify`, `source_origin` (SHA-256), `plan_import`, `decode_scalar` (reads a sealed payload) | through core traits it implements (`LogStore::Envelope` etc.); feature crates use `RecordKind` from here |
-| Storage | kyubi-wal (unchanged role) | files, segments, fsync, its ADR 0003 frame (CRC32C) | as today |
-| Wire languages | kyubi-clr and protocol crates (unchanged) | every wire and export format | as today |
+| Interfaces | **kyubi-core** | port traits, narrow model traits, and interface vocabulary (below). No encoding, I/O, hashing or model behaviour. | everyone |
+| Model | **kyubi-model** (new) | the concrete record meanings and their parts (reading, gap, source position and lifecycle, translation revision, check result, tombstone, channel, device, payload, quality, units, measurement), `Record`, their impls of the core traits, model rules such as "a gap of this cause can be backfilled". No encoding. | composition roots only: a binary's `src/main.rs` / `src/bin/**`, and `tests/` |
+| Sealed-log format | **kyubi-log-format** (new, no I/O) | `Encoder`/`Decoder`, every built-in codec (over core traits), `Envelope<R>`, `Chain`/`verify`, `plan_import`, `source_origin` (SHA-256), `decode_scalar`, `Kind`, `RecordKind`, `KindOwner(s)`, `DeliveryGate`, `record_kind!`, the kind registry (`build.rs` over `config/kinds.toml`), log fakes and contract suites. Depends on kyubi-core only. | every crate that may use the core (it folds into the core family) |
+| Storage | kyubi-wal | files, segments, fsync, ADR 0003 frame | as today |
+| Wire languages | kyubi-clr and protocol crates | every wire and export format | as today |
 
-Why kyubi-log-format and not kyubi-wal: readers that never touch disk (kyubi-presentation,
-kyubi-history-contract, kyubi-clr, feature record owners) must decode records; kyubi-wal does
-file I/O and depends on kyubi-fs and kyubi-adapter-contract.
+kyubi-log-format, not kyubi-wal: readers that never touch disk (kyubi-presentation,
+kyubi-history-contract, kyubi-clr, feature record owners) decode records; kyubi-wal does I/O.
 
-**How the inversion works.** One family trait in the core, `Model`, names the concrete types as
-associated types (`type Reading: Reading; type Gap: Gap; type Time: Time; ...`), each bounded
-by its core trait (accessors plus a `from_parts` constructor). Library code is generic over one
-parameter `M: Model`; ports carry associated types (`LogStore::Envelope`, `Source::Event`,
-error types). kyubi-log-format encodes through the accessors and decodes through `from_parts`,
-so it never names kyubi-model. Each binary's `main` picks `M = kyubi_model::Plant` and the
-log format's concrete store. Generics, not `dyn`: the reading path keeps static dispatch.
+### Interface vocabulary: what stays in core as values
 
-Feature record kinds (business, rules, commands, context, ...) stay in their owning crates as
-today, coded through `kyubi_log_format::RecordKind`. The thing/part/relation traits are
-implemented by kyubi-context-contract, which already holds those types.
+Identifiers, plain values and stable codes are interface vocabulary, not implementations: a
+port signature cannot be written without them, and they carry no behaviour. They live in
+`kyubi-core/src/vocab/`. Allowed there: fields, derives, std trait impls (`Display`,
+`FromStr`, `From`, `Error`), a validating `new` and field accessors. Not allowed: encoding,
+I/O, hashing, model rules.
 
-## Warnings (assumed, not proven)
-
-- **Build cost.** Generic `M: Model` through about 600 files raises compile time (each binary
-  monomorphizes), against hole 59 (build footprint). Proven only by measuring: step 8 is a
-  go/no-go gate (below).
-- **Blast radius is the whole workspace**: about 604 files in about 100 crates name `kyubi_core`
-  today; about 415 in 70 crates name a log-format item.
-- Trait accessors must return exactly the fields the codec writes; only the known-answer
-  fixtures prove the bytes stay equal, so they run at every step.
-
-## Move list
-
-| Today (kyubi-core) | New home | Lines (approx.) |
+| Item (today's file) | Decision | Why |
 |---|---|---|
-| `alarm.rs`, `channel.rs` (types), `event.rs`, `gap.rs` (types), `id.rs`, `log.rs` (types), `measurement.rs`, `reading.rs` (types), `time.rs`, `source_lifecycle.rs`/`source_position.rs`/`translation.rs` (types), `record.rs` meaning types (`CheckId`, `ActorId`, `CheckOutcome`, `TombstoneReason`), `error.rs` value errors (`ValueError`, `SourceError`, `AdapterError`, `ChainFault`), test strategies | kyubi-model | ~2,200 + ~300 trait impls |
-| `encoding.rs`, `envelope.rs`, `chain.rs`, `import.rs`, `kinds/`, `build.rs`, `record.rs` (`Record`, `UnknownRecord`, `RecordType`, codecs), every value codec and code table in the files above, `source_origin`, `decode_scalar`, log errors (`DecodeError`, `ChainError`, `EnvelopeError`, `LogStoreError`, `ImportError`, `ReadError`, `SinkError`), log-port fakes and contract suites | kyubi-log-format | ~3,750 + kit |
-| `ports.rs` trait definitions | stay in kyubi-core, rewritten with associated types | ~300 |
-| new model traits (`Model`, `Reading`, `Gap`, `Quality`, `Time`, `Channel`, `Unit`, `ValueKind`, `RecordMeaning`, `Thing`, `Part`, `Kind`, `Relation`, `Alarm`) | kyubi-core | ~800 |
-| tests `codec.rs`, `chain_props.rs`, `open_records.rs`, `source_known_answer.rs`, `log_store_contract.rs`, `log_import_contract.rs`, `fakes.rs`, `fixtures/*` | kyubi-log-format `tests/` (fixtures by `git mv`, bytes untouched) | tests |
-| tests `alarms.rs`, `gap_causes.rs`, `adapter_agnostic.rs` | kyubi-model `tests/` | tests |
+| `SeqId`, `Hash32`, `Limit` (id.rs:11,52,99), `TimestampMs`, `MonoNs` (time.rs), `EdgeId`, `LogKind`, `LogId`, `RecordRef` (log.rs:124,237), `CheckId`, `ActorId` (record.rs) | vocabulary | identifiers in port signatures (`replay(from: SeqId)`, `log() -> &LogId`, `Check::id`) |
+| `ChainHead` (chain.rs:21), `ImportReceipt` (import.rs:15) | vocabulary | plain values (id + hash; counts + head) returned by ports. `ChainHead::of(envelope)` moves to log-format |
+| `ScalarValue` (channel.rs:49) | vocabulary | plain value, no behaviour; `decode_scalar` moves to log-format |
+| `QualityClass`, `GapCause`, `PayloadEncoding`, `TombstoneReason`, `Severity`, `AlarmKind` | vocabulary: code tables | see below |
+| `Alarm`, `AlarmSite`, `Delivery` (alarm.rs) | vocabulary | the `AlarmSink` port's message, made only of ids and codes, never sealed. `Collapser` (alarm.rs:235) is behaviour: moves to kyubi-collector, its only user (`run_alarms.rs`) |
+| `ValueError`, `AdapterError`, `SourceError`, `LogStoreError`, `ImportError`, `ReadError`, `SinkError`, `ChainError`, `ChainFault`, `EnvelopeError` (error.rs) | vocabulary | port error types; plain fields. `ChainFault`'s constructor logic (error.rs:157) moves to log-format; `DecodeError` is the format's own and moves there |
+| `Envelope` (envelope.rs:21) | becomes `kyubi_log_format::Envelope<R>`; ports see it as the associated type `Envelope: SealedEnvelope` | it is sealing: hash, frame, site layout |
+| `Record` (record.rs:134) | becomes `kyubi_model::Record`; ports see it as `SealedEnvelope::Record: LogRecord` | it is the model's meaning of a log entry |
+| `RawReading`, `DataGap`, `SourcePosition`, `SourceLifecycle`, `TranslationTableRevision`, `CheckOutcome`, channel/device/payload/quality/units types | kyubi-model, behind narrow core traits | the model |
 
-`config/kinds.toml`: the seven rows owned by `kyubi-core` (codes 1, 2, 3, 4, 12, 16, 65) change
-owner to `kyubi-log-format`; codes and names never change.
+**Closed code tables.** Each is a fieldless `#[repr(u8)]` enum with explicit discriminants
+equal to today's codes (already so for `PayloadEncoding`, `GapCause`, `QualityClass`;
+`Severity` is never sealed and keeps its derived order). The number is part of what the
+interface means (ADR 0002 amendment 3: never renumbered), so it belongs with the interface.
+It is the only place both sides can share: in kyubi-model, log-format would need the model;
+in log-format, the model would need the format. `code()`/`from_code()` bodies move to
+log-format as `x as u8` and its own match, so sealed bytes are unchanged; the known-answer
+fixtures prove it at every step. `GapCause::is_recoverable` is a model rule: it moves to
+kyubi-model and its three callers reach it through the core `Gap` trait.
 
-**Line counts after:** kyubi-core about **1,100** (from 5,929), all traits; kyubi-model about
-2,500; kyubi-log-format about 3,900 plus kit and tests. `CORE_LINES_CAP` is lowered to the
-measured count rounded up to the next 50 at the last step; telemetry's kinds add nothing to it.
+### Ports and value traits
 
-## Guard, rule and seams
+- **Ports stay `dyn`** (134 `dyn <port>` uses by `git grep`; ports.rs:4 says all are
+  object-safe). Each gets only the associated type it needs:
+  `LogReplay`/`RowReader`/`Check`/`Sink`/`LogReplaySource`: `type Envelope: SealedEnvelope`;
+  `LogStore::append` takes `Vec<<Self::Envelope as SealedEnvelope>::Record>`;
+  `Source`: `type Record: LogRecord`, yielding `SourceEvent<Self::Record>` (a plain sum,
+  core vocabulary). `AlarmSink`, `DeclarationSection`, `SealObserver` need none.
+  The blanket forwards (`impl<T: Source + ?Sized> Source for Box<T>`, ports.rs:84-98; the
+  `LogReplay` one at :136) keep their shape, with the associated types carried through.
+- **Narrow value traits (ISP)**, one per thing a consumer looks at: `SealedEnvelope` (id,
+  prev hash, hash, kind, site, record), `LogRecord` (which meaning it is, one associated type
+  per built-in meaning: 7), `Reading`, `Gap`, `SourcePosition`, `SourceLifecycle`,
+  `TranslationRevision`, `CheckResult`, `Tombstone`, each with accessors for exactly the
+  fields the codec writes plus one constructor. No family trait: a crate names only the
+  traits it uses.
+- **Only crates that look inside or build values are generic**, over the one parameter they
+  need (`E: SealedEnvelope` or `R: LogRecord`). Today 29 crates match a `Record::` variant,
+  30 name a reading/gap/event, 42 name `Envelope` (overlapping; at most about 50 of 87
+  library crates). The rest use vocabulary and `dyn` ports and stay non-generic.
+- **Ports have one home.** Core ports live only in `ports.rs`; `SealObserver`
+  (source_position.rs:73) moves there. The port messages `WorkspaceReferenceKind`,
+  `WorkspaceReferenceEntry`, `WorkspaceReference`, `WorkspaceStoragePaths`,
+  `ConnectionPreviewDraft`, `ConnectionReview` (ports.rs:270-337) move to
+  `kyubi-context/src/ports.rs`, beside `WorkspaceIo`, the port that takes them (users:
+  kyubi-context, kyubi-tui, kyubi-base; both already depend on kyubi-context). Every move is
+  `git mv` or cut-and-paste in one commit; the old definition is deleted in the same commit
+  (`no_file_is_mostly_a_copy_of_another` and the re-export test catch leftovers).
 
-- **Tiers** (`CORE_FAMILY`): `kyubi-core` stays `Contract`, the only member, depending on no
-  workspace crate. New `Tier::Model` for kyubi-model and `Tier::Format` for kyubi-log-format:
-  each depends on the core only. These are the only rules added; none is loosened. Per rules 16
-  they are approved here, before the build.
-- **New test `core_holds_only_interfaces`** (syn-based, `architecture.rs`). It fails if
-  kyubi-core `src` (kit included):
-  - defines a `struct`, `enum` or `union` (type aliases such as `BoxFuture` pass);
-  - has an inherent `impl` block, or a function with a body that is not a trait default;
-  - names `std::fs`, `std::net`, `std::io`, `std::process`, `tokio`, `sha2`, `crc32c` or any
-    crate outside the core's allowed dependency list (kept in the test, may only shrink);
-  - calls `to_be_bytes`, `from_be_bytes`, `to_le_bytes`, `from_le_bytes`, `to_ne_bytes`,
-    `from_ne_bytes`, or defines anything named `*Encoder`, `*Decoder`, `encode*`, `decode*`,
-    `to_bytes`, `from_bytes`, `to_wire`, `from_wire`, `from_code`, `hash*` or `digest*` with a
-    body. Trait method declarations without a body pass.
-  A second test runs the same scanner on a planted snippet
-  (`pub struct P(u32); impl P { fn encode(&self, o: &mut Vec<u8>) { o.extend(self.0.to_be_bytes()) } }`)
-  and asserts both the struct and the encoder are reported: red on a planted struct with an
-  encoder. The no-I/O part also runs on kyubi-model and kyubi-log-format; the no-encoding part
-  also runs on kyubi-model.
-- **New test `only_composition_roots_name_the_model`**: `kyubi_model` may appear only in a
-  binary's `src/main.rs` or `src/bin/**`, in `tests/`, and in kyubi-model itself. A shrinking
-  list `STILL_NAMES_MODEL` (crate, file) covers the switch-over and ends empty.
-- **rules.md rule 18** (added in step 1): "kyubi-core holds only interfaces: the model traits
-  and the port traits. No concrete type, no byte encoding, no I/O, no hashing. The concrete
-  model is kyubi-model and only composition roots name it; sealed-log bytes are
-  kyubi-log-format, storage kyubi-wal, wire languages the CLR. Architecture tests enforce it."
-- **No re-exports** (`no_crate_re_exports_another_workspace_crate` unchanged): importers name
-  the new crates; no bridge `pub use` at any step.
-- Direction stays acyclic: core <- model, core <- log-format, both <- consumers (transitionally),
-  then consumers -> core only; binaries -> all.
+### kyubi-context-contract
+
+It is a feature contract (`Tier::Feature`), not a concrete model crate: it owns five record
+kinds (type and codec, lib.rs:24) and the context feature's ports (`ContextResolver`,
+`MappingApply`, `EvidencePort`), and depends on the core only. Rule 18 names one concrete model
+crate, kyubi-model, and `only_composition_roots_name_the_model` covers exactly that crate.
+Rev 1's core `Thing`/`Part`/`Relation` traits are dropped: no core port takes them, and a core
+trait exists only for what crosses a core port. Its codecs switch to kyubi-log-format's
+`Encoder`/`RecordKind` in step 2 like every other record owner.
+
+## Monomorphisation cost (assumed until step 6)
+
+52 binary targets (`src/main.rs` and `src/bin/*.rs`), plus about 275 test binaries (hole 59).
+One type set exists per workspace (kyubi-model + log-format), so each generic item is compiled
+once per binary that reaches it, instead of once in its library. The package binaries all reach
+log-format, kyubi-wal, kyubi-source-process and kyubi-sink-process, so that slice is where the
+cost is largest; the gate measures it first. Debug builds share generics only when an upstream
+crate already instantiated them, and here only roots know the types, so no saving is assumed.
+Fallbacks if the gate fails: the slice's value accessors take `&dyn Reading` etc. (compiled
+once, one indirect call per access), or one designated instantiation crate.
+
+## Guard, rule and architecture tests
+
+All in `crates/kyubi-connectors/tests/architecture.rs`. Per rules 16 approved here.
+
+- **kyubi-log-format joins `CORE_FAMILY`** as new `Tier::Format`. `fold_core_family` (:333)
+  folds it to the core, so every crate that may use the core may use it.
+- **kyubi-model does not join `CORE_FAMILY`.** It is a new `MODEL` const listed in `NEW` (for
+  `workspace_has_the_expected_crates`). Because it is never folded, any library that depends on
+  it is rejected by the exact-set tests (`adapters_depend_only_on_core...`,
+  `installed_packages_..._depend_only_on_ports...`, `protocol_layer_...`, ...). One admission:
+  `normal_workspace_deps` drops `MODEL` only for a package that has a bin target; the new
+  file-level test below then proves only `main.rs`/`src/bin/**` name it. This replaces a
+  crate-level rule with a stricter file-level one; nothing is loosened.
+- **Tier match (:2140-2150)**: one arm added,
+  `(Tier::Leaf | Tier::Adapter | Tier::Feature, Some(Tier::Format)) => true`. Format depends on
+  the core through the existing `(_, Some(Tier::Contract))` arm, and on nothing else (falls to
+  `_ => false`): this is the "log-format depends on core only" rule. No Model arm: kyubi-model
+  has no tier, so a family member depending on it gets `tier() == None` and fails.
+- **`contract_files_name_no_feature_beyond_the_shrinking_list` (:2070)** reads three core files
+  with `unwrap`. Step 1 turns `CONTRACT_FILES` into `(crate, file)` pairs and `STILL_NAMED`
+  (:105) into `(crate, file, word)` rows, with `core_src` generalised to `crate_src(meta,
+  name)`. When a file moves, its row and its words move to the new crate in the same commit,
+  so the rule follows the code and no `unwrap` hits a missing file. Rows a move leaves stale
+  are deleted in that commit (the test demands it).
+- **`CORE_CONTRACT_MODULES` (:54)** shrinks at each step to the modules left; `vocab` and
+  `traits` are added at step 3/4 (approved here). Final: `ports`, `traits`, `vocab`.
+- **`CORE_LINES_CAP`** is lowered at each step to the measured count rounded up to the next 50.
+- **New `core_holds_only_interfaces`** (syn). Fails if kyubi-core `src` (kit included)
+  outside `vocab/` defines a `struct`, `enum` or `union` (type aliases pass); has an inherent
+  `impl` or a trait impl with bodies, except forwarding impls of a core trait for `Box<T>`,
+  `&T`, `&mut T`, `Arc<T>` where `T` has that trait; has a free function with a body. Anywhere
+  in core (vocab too): names `std::fs`/`net`/`io`/`process`, `tokio`, `sha2`, `crc32c`, a crate
+  outside the allowed dependency list (in the test, may only shrink); calls `to_/from_{be,le,
+  ne}_bytes`; defines anything named `*Encoder`, `*Decoder`, `encode*`, `decode*`, `to_bytes`,
+  `from_bytes`, `to_wire`, `from_wire`, `code`, `from_code`, `hash*`, `digest*` with a body.
+  Trait method declarations and trait default bodies pass. Today's findings start in
+  `STILL_IN_CORE` (file, item), which may only shrink. A second test plants
+  `pub struct P(u32); impl P { fn encode(&self, o: &mut Vec<u8>) { o.extend(self.0.to_be_bytes()) } }`
+  and asserts both findings; a planted `impl<T: Source + ?Sized> Source for Box<T>` must pass.
+  The no-I/O part also runs on kyubi-model and kyubi-log-format; the no-encoding part on
+  kyubi-model.
+- **New `libraries_name_no_concrete_core_type`** (step 4 to 8): a library `src` file outside a
+  bin target names none of the concrete model types still in core. `STILL_NAMES_CONCRETE`
+  (crate) holds today's crates and may only shrink.
+- **New `only_composition_roots_name_the_model`** (step 1): `kyubi_model` appears only in a
+  bin target's files, `tests/`, and kyubi-model itself. No list: nothing names it until step 8,
+  and then only roots.
+- **rules.md rule 18** (step 1): "kyubi-core holds only interfaces: port traits, narrow model
+  traits and interface vocabulary (identifiers, plain values, stable codes; no behaviour). No
+  encoding, I/O, hashing or model rule. The concrete model is kyubi-model and only composition
+  roots name it. Sealed bytes are kyubi-log-format (it depends on the core only), storage
+  kyubi-wal, wire languages the CLR. Feature contracts (kyubi-context-contract and the like)
+  own their kinds and ports. Architecture tests enforce it."
+- No bridge `pub use` at any step (`no_crate_re_exports_another_workspace_crate`; a
+  core-family target is refused outright, :2453).
 
 ## Order (main green after each step)
 
-Three phases. Each step is one commit that moves code and rewrites importer paths.
+Each step is one commit; architecture changes are listed per step.
 
-**Phase A: lift the concrete code out of the core.**
-1. **Frame.** Empty kyubi-model and kyubi-log-format; the two tiers; both new tests with
-   today's findings as shrinking lists; rules.md rule 18.
-2. **Core becomes model.** `git mv` every core source and test into kyubi-model (100%
-   similarity), importers `kyubi_core::` -> `kyubi_model::`, `kinds.toml` owners
-   `kyubi-core` -> `kyubi-model`. The core is left with only `lib.rs`. Mechanical, path-only.
+1. **Frame.** Empty kyubi-log-format (deps: core, sha2, thiserror) and kyubi-model (dep: core),
+   both with lints. Architecture: `Tier::Format`, `CORE_FAMILY` row, the tier arm, `MODEL` in
+   `NEW`, the bin-target admission, `CONTRACT_FILES`/`STILL_NAMED` as crate rows, the two new
+   scanner tests with `STILL_IN_CORE`, `only_composition_roots_name_the_model`. Rule 18.
+2. **Sealed bytes to log-format, kinds straight there.** `encoding.rs`, `kinds/`, `build.rs`,
+   `chain.rs`, `import.rs` (`plan_import`, `ImportPlan`), Envelope sealing and wire form,
+   every codec (today inherent `encode`/`decode`/`code`/`from_code` on core types; they become
+   impls of a log-format-local `Sealed` trait for the core types, which the orphan rule
+   allows), `DecodeError`, `source_origin`, `decode_scalar`, log fakes and contract suites
+   (`testing/mod.rs`, `testing/import.rs`), tests `codec.rs`, `chain_props.rs`,
+   `open_records.rs`, `source_known_answer.rs`, `log_store_contract.rs`,
+   `log_import_contract.rs`, `fixtures/*` (`git mv`, bytes untouched). `kinds.toml`: the seven
+   rows (codes 1, 2, 3, 4, 12, 16, 65) change owner to `kyubi-log-format`; codes and names
+   never change. Every crate naming `RecordKind`, `record_kind!`, `Encoder` or `Decoder` (25
+   today) repoints. Architecture: `CORE_CONTRACT_MODULES` 21 -> 17 (drop `encoding`, `kinds`,
+   `chain`, `import`); `CONTRACT_FILES` gains `(kyubi-log-format, record.rs)` and
+   `(kyubi-log-format, envelope.rs)` with the words that moved; the kind-ownership tests
+   (:2284, :2327) see log-format as owner; cap lowered.
+3. **Single homes and vocabulary.** `Collapser` to kyubi-collector; the six workspace structs
+   to `kyubi-context/src/ports.rs`; `SealObserver` into `ports.rs`; ids, codes, errors, alarm
+   messages, `ChainHead`, `ImportReceipt`, `ScalarValue` into `vocab/` with explicit
+   discriminants. Architecture: `STILL_NAMED` rows for `ports.rs` recomputed (structs that
+   carried `adapter`/`runtime` words leave); modules list; cap.
+4. **Traits and port associated types.** Core gains the narrow traits; core's concrete types
+   implement them (in `STILL_IN_CORE` until step 8). `Envelope` moves to log-format as
+   `Envelope<R: LogRecord>`. Ports gain their associated types; the 134 `dyn` sites spell
+   `Envelope = kyubi_log_format::Envelope<kyubi_core::Record>` (mechanical; still concrete).
+   The object-safety test (ports.rs:347) moves to `kyubi-log-format/tests/ports_object_safe.rs`
+   (dev-dependency only; no cycle) with the same twelve assertions on the bound types.
+   Architecture: `envelope.rs` leaves `CORE_CONTRACT_MODULES`; its `CONTRACT_FILES` row is
+   already on log-format; `libraries_name_no_concrete_core_type` starts with every crate that
+   names one.
+5. **Gate slice goes generic.** kyubi-log-format (already), kyubi-wal, kyubi-source-process,
+   kyubi-sink-process: generic over `E`/`R` with the narrow traits; their bins pick
+   `kyubi_core::Record`. They leave `STILL_NAMES_CONCRETE`.
+6. **Gate (before step 7).** On the mini (32 GB), same toolchain, empty target folder, at the
+   heads of step 3 (baseline) and step 5: `cargo build --workspace --all-targets --locked` and
+   `cargo test --workspace --no-run --locked`; record wall time, peak memory of the whole
+   build process tree, target folder size and executable count. Hole 59 numbers
+   (`docs/designs/architecture.md:146`): one build folder 27 GB, 9,814 executables, 46 crates
+   built more than once, against `tools/build-budget.toml` `max_target_gb = 8`,
+   `cold_build_gb = 12`, `max_merge_minutes = 30`, `max_release_minutes = 15`. The workspace is
+   already over that budget, so this design may not add to it: **wall time and target size at
+   most +5%, peak memory at most +10% and under 16 GB (half the machine)**; the per-crate delta
+   is extrapolated to the ~50 crates of step 7 and that total must stay inside the same limits.
+   Reading-path benchmark (seal and replay 1M readings through kyubi-wal) at most 5% slower.
+   Over any limit: stop, bring the numbers and the two fallbacks back for a decision.
+7. **Switch the rest**, one dependency layer per commit (leaves, contracts, features, adapters,
+   roles, collector, base): each library goes generic over the traits it uses or stays plain
+   on vocabulary and `dyn` ports, and leaves `STILL_NAMES_CONCRETE`. Each commit repeats the
+   step-6 build measure against the extrapolation.
+8. **Model out.** `git mv` the concrete types, `Record`, their trait impls, the test strategies
+   and the sawtooth kit to kyubi-model; only bin targets and `tests/` repoint
+   `kyubi_core::` -> `kyubi_model::`. `STILL_IN_CORE` and `STILL_NAMES_CONCRETE` are empty and
+   deleted with `libraries_name_no_concrete_core_type`; `(kyubi-core, record.rs)` row moves to
+   kyubi-model; `CORE_CONTRACT_MODULES` = `ports`, `traits`, `vocab`; cap lowered (about 1,700).
+9. **Docs.** ADR 0001/0002/0003 crate names, `architecture.md` and `architecture-map.md` rows,
+   `telemetry.md` "Where", `tools/kat/README.md`.
 
-**Phase B: lift the sealed format out of the model (top-down, so the model never needs it).**
-kyubi-log-format depends on kyubi-model during this phase (listed in `STILL_NAMES_MODEL`).
-3. Log ports, `import`, `chain`, their errors, fakes and contract suites.
-4. `Envelope`, `SiteUnknown`, wire form, `EnvelopeError`.
-5. `Record`, `Kind`, `RecordKind`, registry `build.rs`, the seven built-in kinds' impls;
-   `kinds.toml` owners -> `kyubi-log-format`; the 20 owner crates re-point `RecordKind` and
-   `record_kind!` (kyubi-adapter-contract, kyubi-bin, kyubi-business, kyubi-command-contract,
-   kyubi-connectors, kyubi-context, kyubi-context-contract, kyubi-documents, kyubi-engine,
-   kyubi-formula, kyubi-generator, kyubi-health, kyubi-history-contract, kyubi-learning,
-   kyubi-observation-contract, kyubi-profiler, kyubi-rules-contract, kyubi-security,
-   kyubi-wal).
-6. Bytes: `Encoder`, `Decoder`, `DecodeError`, every value codec and code table,
-   `source_origin`, `decode_scalar`. kyubi-model drops `sha2`/`crc32c`.
-
-**Phase C: invert.**
-7. The core gains the model traits and the port traits with associated types; kyubi-model and
-   kyubi-log-format implement them; log-format switches from kyubi-model to the traits
-   (`from_parts`), so it leaves `STILL_NAMES_MODEL`. Known-answer fixtures prove the bytes.
-8. **Gate.** Switch three crates (kyubi-presentation, kyubi-history-contract, kyubi-wal) to
-   `M: Model`; measure clean build time and peak memory of kyubi-bin before and after. Over
-   10% worse: stop and bring the numbers back for a design decision.
-9. **Switch the rest**, one dependency layer per commit, leaves first (the guard's layer order:
-   leaves, contracts, features, adapters, roles, collector, base), each crate's lib from
-   `kyubi_model` to `kyubi_core` traits plus `M: Model`. Thing, part and relation consumers of
-   kyubi-context-contract switch to the core traits in the same layers.
-10. `STILL_NAMES_MODEL` and the core findings list are empty and deleted; `CORE_LINES_CAP`
-    lowered to the measured count.
-11. **Docs.** ADR 0001/0002/0003 crate names, `docs/designs/architecture.md` and
-    `architecture-map.md` rows, `telemetry.md` "Where" (types in kyubi-model or the feature
-    owner, codecs in kyubi-log-format), `tools/kat/README.md`.
-
-Do steps 1-6 **before telemetry step 1**; its record changes then land in the new homes.
+Telemetry: do steps 1-4 before telemetry step 1. Its new meanings are born as a core trait,
+a kyubi-model type and a log-format codec; its kind is owned by log-format.
 
 ## Readers outside Rust
 
-- `tools/kat/check.py` line 9 and `kat.py` line 5: `crates/kyubi-core/tests/fixtures/kat-v1.txt`
-  becomes `crates/kyubi-model/...` at step 2 and `crates/kyubi-log-format/...` at step 6.
-  `kat.py` computes nothing new; its output must still match the fixture byte for byte.
-  `tools/rules-kat.py` line 37 names a core test path: repoint or drop if stale.
-- `tools/test-linux.ps1`: `-p kyubi-core` test filters for moved tests are repointed.
-- `web/src/strings/en.ts` `KEPT_KINDS` (line 94): no change; kind names are unchanged.
-- `crates/native-parquet/tests/readback.py`: no change; parquet columns are unchanged.
-- `config/data-views.toml` `log_kinds`: no change (counts by name).
+- `tools/kat/check.py:9` fixture path becomes `crates/kyubi-log-format/tests/fixtures/kat-v1.txt`
+  at step 2; `kat.py` output must still match byte for byte.
+- `tools/test-linux.ps1`: `-p kyubi-core` filters for moved tests are repointed.
+- No change: `web/src/strings/en.ts` `KEPT_KINDS`, `crates/native-parquet/tests/readback.py`,
+  `config/data-views.toml` `log_kinds` (names and columns unchanged).
 
 ## Tests
 
-- Known-answer fixtures move by `git mv` only, at 100% similarity, expected constants
-  untouched: `kat-v1.txt`, `source-v1.txt`, `log-before-open-records.txt` and `codec.rs`,
-  `source_known_answer.rs`, `open_records.rs`. Green at every step, unchanged:
-  `kyubi-wal/tests/known_answer.rs`, `kyubi-history-contract/tests/known_answer.rs`,
+- Known-answer fixtures move by `git mv` only, expected constants untouched: `kat-v1.txt`,
+  `source-v1.txt`, `log-before-open-records.txt`, `codec.rs`, `source_known_answer.rs`,
+  `open_records.rs`. Green and unchanged at every step: `kyubi-wal/tests/known_answer.rs`,
+  `kyubi-history-contract/tests/known_answer.rs`,
   `kyubi-rules-contract/tests/rules_known_answers.rs`,
   `kyubi-command-contract/tests/command_known_answer.rs`,
   `kyubi-adapter-contract/tests/external_source.rs`, `kyubi-ingest-json/tests/contract.rs`,
-  the business fixtures; `python -I tools/kat/check.py` shows no diff.
+  business fixtures; `python -I tools/kat/check.py` shows no diff.
 - Hostile input (rules 14): the moved codec tests on truncated, trailing and oversized input
   (named kind over `named_max_bytes`, malformed frames, tampered seals) keep their assertions.
-  No data path changes behaviour; each step's Result says so per case.
-- Load: step 8 measures build; a reading-path benchmark (seal and replay 1M readings through
-  kyubi-wal) before step 7 and after step 10 must not slow by more than 5%.
-- Each step's Result lists test counts per moved file before and after (no test dropped), and
-  pastes `tools/affected.py`.
+- Load: step 6 and step 7 build measures; the reading-path benchmark before step 4 and after
+  step 8.
+- Each step's Result lists test counts per moved file before and after and pastes
+  `tools/affected.py`.
 
-## Crates whose job this makes clearer
+## Warnings (assumed, not proven)
 
-- **kyubi-core**: interfaces only. **kyubi-model**: the concrete plant model, no bytes.
-  **kyubi-log-format**: the one place sealed bytes are written and read.
-- **kyubi-wal**: storage only; seals through kyubi-log-format.
-- **kyubi-clr**: wire languages only; never codes sealed bytes.
-- **kyubi-presentation**: names and screen words over core traits.
-- **kyubi-context-contract**: the context half of the model (things, parts, relations),
-  implementing core traits.
-- **kyubi-observation-contract**, **kyubi-history-contract**: evidence and recovery records,
-  type and codec, on kyubi-log-format's `RecordKind`.
-- **kyubi-adapter-contract**: package and runtime settings (`RuntimeConfig`); no source-record
-  codecs.
-- **kyubi-source-process**, **kyubi-sink-process**: run sources and outputs through core ports;
-  delivery gates from kyubi-log-format.
-- **kyubi-security**: the `Encrypted` kind over kyubi-log-format's canonical bytes.
-- **kyubi-business**, **kyubi-command-contract**, **kyubi-rules-contract**, **kyubi-context**,
-  **kyubi-documents**, **kyubi-formula**, **kyubi-generator**, **kyubi-health**,
-  **kyubi-learning**: feature record owners, type and codec each.
-- **kyubi-nexo**, **kyubi-role-central**: log import and replication via the `LogImport` port.
-- **kyubi-payload**, **kyubi-mqtt**, **kyubi-kafka**, **native-parquet**: export and wire
-  formats, not sealed ones.
-- **kyubi-bin** and each binary `main`: the composition roots, the only places that pick
-  kyubi-model. **kyubi-collector**, **kyubi-base**: generic over `M`, own no codec.
+- Blast radius: 613 `.rs` files in 94 crate folders name `kyubi_core` (430 files in 87 crates
+  in `src` alone, `git grep -l`).
+- Build cost is unproven until step 6.
+- Trait accessors must return exactly the fields each codec writes; only the known-answer
+  fixtures prove bytes stay equal, so they run at every step.
+- `LogRecord` has one associated type per built-in meaning: a new built-in kind (telemetry's)
+  adds one. That closed set already exists today as the `Record` enum; making records opaque
+  (kind + body, about 90 files matching `Record::RawPayload`) is a separate design.
+- Feature kinds' body codecs stay with their owners (`kinds/mod.rs:171`), written only with
+  log-format's `Encoder`/`Decoder`. If the owner reads "the log layer owns sealed encodings" as
+  moving those too, that is a separate design over about 20 crates.
 
 ## Not covered
 
-- **God crates** (`docs/designs/architecture.md`, row 66): kyubi-collector, kyubi-base and
-  kyubi-role-screen keep 24/24/32 dependencies, and the collector still runs the business HTTP
-  adapter in its own process (run.rs:465-476). This design does not split them.
-- `Record` stays a closed enum of the seven built-in kinds (in kyubi-log-format). Making it
-  opaque (kind + body, `open::<T>()` only) touches about 90 files matching
-  `Record::RawPayload` and the old-frame site rule in `Envelope::decode_old`; separate design.
-- Rebuild reach does not shrink: almost every crate still uses the core traits. The gain is
-  that model, format and interfaces change independently.
+- God crates (kyubi-collector, kyubi-base, kyubi-role-screen; `architecture.md` row 66).
+- Rebuild reach does not shrink: almost every crate still uses the core.
 - `kat.py` and the other known-answer generators stay Python (they predate rules 17).
 - The WAL storage format (ADR 0003) is unchanged.
