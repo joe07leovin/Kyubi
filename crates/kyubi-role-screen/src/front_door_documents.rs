@@ -41,9 +41,38 @@ struct WatchedFolders {
     uploads: Option<std::fs::ReadDir>,
     receipts: ReceiptScan,
     entries_per_refresh: usize,
+    /// Looks in a row at which a file must look the same before it is read (settings).
+    stable_looks: usize,
+    /// How each watched file looked, by path: files of the folders now, never more.
+    looks: std::collections::HashMap<PathBuf, Look>,
+    /// The pass over all folders now; a file not looked at in the last pass is forgotten.
+    pass: u64,
+}
+
+/// How a watched file looked: its length and modified time, how many looks in a row it has
+/// looked so, and the pass it was last looked at in.
+struct Look {
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+    looks: usize,
+    pass: u64,
 }
 
 impl WatchedFolders {
+    fn new(root: PathBuf, entries_per_refresh: usize, stable_looks: usize) -> Self {
+        Self {
+            root,
+            folder: 0,
+            entries: None,
+            uploads: None,
+            receipts: ReceiptScan::default(),
+            entries_per_refresh,
+            stable_looks,
+            looks: std::collections::HashMap::new(),
+            pass: 0,
+        }
+    }
+
     fn upload_batch(&mut self, dir: &Path) -> Vec<PathBuf> {
         if self.uploads.is_none() {
             self.uploads = std::fs::read_dir(dir).ok();
@@ -63,16 +92,45 @@ impl WatchedFolders {
     }
 
     /// A slow reader holds one input. Each later file is opened only when requested.
+    /// A file still being written is not an input yet: it is read only once it has looked the
+    /// same (length, modified time) at `stable_looks` looks in a row, no writer holds it where
+    /// the system tells us, it did not change while read and its bytes are the length it had.
     fn inputs(
         &mut self,
         limit: usize,
-    ) -> impl Iterator<Item = (String, Kind, Result<Vec<u8>, &'static str>)> {
-        self.batch().into_iter().filter_map(move |(kind, path)| {
+    ) -> impl Iterator<Item = (String, Kind, Result<Vec<u8>, &'static str>)> + '_ {
+        let batch = self.batch();
+        let (looks, stable, pass) = (&mut self.looks, self.stable_looks, self.pass);
+        batch.into_iter().filter_map(move |(kind, path)| {
             let name = path.file_name()?.to_string_lossy().into_owned();
             if name.starts_with('.') {
                 return None;
             }
-            Some((name, kind, read_watched(&path, limit)))
+            let metadata = std::fs::metadata(&path).ok()?;
+            let (len, modified) = (metadata.len(), metadata.modified().ok());
+            let look = looks.entry(path.clone()).or_insert(Look {
+                len,
+                modified,
+                looks: 0,
+                pass,
+            });
+            if look.len == len && look.modified == modified {
+                look.looks = look.looks.saturating_add(1);
+            } else {
+                (look.len, look.modified, look.looks) = (len, modified, 1);
+            }
+            look.pass = pass;
+            if look.looks < stable {
+                return None;
+            }
+            // Where the system says whether a writer holds the file (Windows), a held file is
+            // not taken; everywhere this proves the file did not change while it was read. A
+            // file that changed looks different at the next look and waits again from there.
+            let unchanged = kyubi_fs::Unchanged::take(&path).ok()?;
+            let read = read_watched(&path, limit);
+            let settled = unchanged.as_ref().is_none_or(|u| u.holds(&path))
+                && !read.as_ref().is_ok_and(|bytes| bytes.len() as u64 != len);
+            settled.then_some((name, kind, read))
         })
     }
 
@@ -82,6 +140,10 @@ impl WatchedFolders {
         while remaining > 0 {
             let Some(&(sub, kind)) = FOLDERS.get(self.folder) else {
                 self.folder = 0;
+                // A pass is over: a file not looked at in it is gone from the folders.
+                let pass = self.pass;
+                self.looks.retain(|_, look| look.pass == pass);
+                self.pass = pass.wrapping_add(1);
                 break;
             };
             if self.entries.is_none() {
@@ -459,20 +521,20 @@ impl DocumentSide {
         let log_dir = state.join("documents-log");
         let store = Store::with_settings(&state.join("documents"), &settings)
             .map_err(|e| anyhow!("{e}"))?;
-        let mut folders = WatchedFolders {
-            root: config.parent().unwrap_or(Path::new(".")).join("documents"),
-            folder: 0,
-            entries: None,
-            uploads: None,
-            receipts: ReceiptScan::default(),
-            entries_per_refresh: settings
+        let shipped = Settings::shipped().map_err(anyhow::Error::msg)?;
+        let mut folders = WatchedFolders::new(
+            config.parent().unwrap_or(Path::new(".")).join("documents"),
+            settings
                 .scan_entries
-                .or(Settings::shipped()
-                    .map_err(anyhow::Error::msg)?
-                    .scan_entries)
+                .or(shipped.scan_entries)
                 .context("missing shipped document scan budget")?
                 .get(),
-        };
+            settings
+                .stable_looks
+                .or(shipped.stable_looks)
+                .context("missing shipped document stable_looks")?
+                .get(),
+        );
         let state_dir = state.clone();
         let owners: kyubi_core::KindOwners = Arc::new(kyubi_documents::owners());
         let policy = kyubi_collector::settings::effective(config)?;

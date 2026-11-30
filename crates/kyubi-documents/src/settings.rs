@@ -42,6 +42,11 @@ pub struct Settings {
     /// Maximum watched directory entries visited per refresh, including skipped entries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scan_entries: Option<std::num::NonZeroUsize>,
+    /// Looks in a row at which a watched file must have the same length and modified time
+    /// before it is read: a file still being copied or written is never taken half done. A
+    /// site's copy written before this key takes the shipped value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stable_looks: Option<std::num::NonZeroUsize>,
     /// Total encrypted version bytes on disk. Older site settings use the shipped quota.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub store_bytes: Option<std::num::NonZeroU64>,

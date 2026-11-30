@@ -306,15 +306,11 @@ fn walk(mode: &str) -> (Vec<Vec<u8>>, serde_json::Value) {
                     .unwrap();
                 http = Some((stop, tokio::spawn(serve)));
             }
-            // Written beside the folder and moved in whole: the engine watching it never sees
-            // the file half written (an empty first version would differ between walks).
-            let written = dir.path().join(format!("shift-{phase}.txt"));
             std::fs::write(
-                &written,
+                folder.join(format!("shift-{phase}.txt")),
                 format!("2026-11-22 06:00 EXAMPLE pump A shift {phase}: checked and running\n"),
             )
             .unwrap();
-            std::fs::rename(&written, folder.join(format!("shift-{phase}.txt"))).unwrap();
             seal(
                 &config,
                 (0..8_u16)
