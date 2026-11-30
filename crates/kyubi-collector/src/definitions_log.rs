@@ -8,6 +8,10 @@ use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+/// What appends one change's records to a log and returns once they are durable.
+pub(crate) type Append =
+    Arc<dyn Fn(&Path, PathBuf, LogKind, Vec<Record>) -> Result<()> + Send + Sync>;
+
 /// A log beside the state store that one change at a time is sealed into: the handle owns the
 /// lock, so a check and its records see one log. Built once per log and passed to its writers.
 pub struct Writing {
@@ -15,6 +19,7 @@ pub struct Writing {
     folder: PathBuf,
     kind: LogKind,
     lock: Mutex<()>,
+    append: Append,
 }
 
 impl Writing {
@@ -28,7 +33,15 @@ impl Writing {
             folder,
             kind,
             lock: Mutex::new(()),
+            append: Arc::new(seal_at),
         }
+    }
+
+    /// The same log, its records appended by `append` (a test's writer that fails or counts).
+    #[cfg(test)]
+    pub(crate) fn appending(mut self, append: Append) -> Self {
+        self.append = append;
+        self
     }
 
     pub fn config(&self) -> &Path {
@@ -54,7 +67,8 @@ impl Writing {
         let (records, value) = change()?;
         // A change that seals nothing opens no writer.
         if !records.is_empty() {
-            seal_at(&self.config, self.folder.clone(), self.kind, records).map_err(unavailable)?;
+            (self.append)(&self.config, self.folder.clone(), self.kind, records)
+                .map_err(unavailable)?;
         }
         Ok(value)
     }

@@ -329,3 +329,78 @@ fn a_damaged_label_record_is_refused() {
     assert!(in_force.held(page()).is_err());
     assert!(in_force.held(page()).is_err(), "a second look read past it");
 }
+
+/// The seal of a change fails (its writer fails once): the labels wait, and the output that
+/// shows them is held. The next look seals them though nothing changed, and the held output's
+/// check passes; a look after that, with nothing changed or waiting, seals nothing.
+#[test]
+fn a_failed_seal_is_sealed_again_at_the_next_look_and_the_held_output_starts() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let (dir, config) = site();
+    let state = dir.path().join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    let pack = crate::ontology::test_dictionary();
+    let limit = std::num::NonZeroUsize::new(65_536).unwrap();
+    let (_, alias) = pack.concept_ids.name(concept(151)).unwrap();
+    let alias = alias.to_owned();
+    let fails_once = std::sync::Arc::new(AtomicBool::new(true));
+    let failing = fails_once.clone();
+    let log = Writing::definitions(&config).appending(std::sync::Arc::new(
+        move |config, folder, kind, records| {
+            if failing.swap(false, Ordering::SeqCst) {
+                return Err(anyhow!("no room left on the disk"));
+            }
+            crate::definitions_log::seal_at(config, folder, kind, records)
+        },
+    ));
+    let in_force = InForce::new(&config);
+    let german: BTreeSet<_> = [Some("de".to_owned())].into();
+    let cache = crate::site_language::SiteWordsCache::default();
+    let words = crate::site_language::site_words(&cache, &pack, &state, &config, limit).unwrap();
+    let shown = words
+        .labels
+        .concept_label(
+            &words.dictionary,
+            ConceptGroup::SignalProperty,
+            &alias,
+            Some("de"),
+        )
+        .unwrap();
+    let key = (shown.concept, shown.language.clone());
+    // The held output's own check: when its label took effect, or it waits.
+    let output_starts = || {
+        in_force
+            .since(page(), std::slice::from_ref(&shown))
+            .map(|at| at[&key])
+    };
+    let unsealed = Unsealed::default();
+    let seals = AtomicUsize::new(0);
+    // One tick of the watch: `changed` when it saw a change of the workspace.
+    let tick = |changed: bool, now_ms: i64| {
+        unsealed.seal(changed, || {
+            seals.fetch_add(1, Ordering::SeqCst);
+            seal_words(&in_force, &log, &words, &german, &state, now_ms)
+        });
+    };
+    tick(true, 1_000);
+    assert!(
+        !fails_once.load(Ordering::SeqCst),
+        "the writer was not opened"
+    );
+    assert!(unsealed.waiting());
+    assert!(
+        output_starts().is_err(),
+        "a label that failed to seal was dated"
+    );
+    assert!(records(&config).is_empty());
+    // The next tick: nothing changed, the seal that failed is sealed.
+    tick(false, 2_000);
+    assert!(!unsealed.waiting());
+    assert_eq!(output_starts().unwrap(), 2_000);
+    let sealed = records(&config).len();
+    assert!(sealed > 0);
+    // Nothing changed and nothing waits: no seal.
+    tick(false, 3_000);
+    assert_eq!(seals.load(Ordering::SeqCst), 2);
+    assert_eq!(records(&config).len(), sealed);
+}

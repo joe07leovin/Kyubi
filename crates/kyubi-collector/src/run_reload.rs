@@ -462,6 +462,8 @@ pub(crate) struct Watch {
     labels: Arc<crate::labels_in_force::InForce>,
     /// The site dictionaries the sealing here built.
     words: Arc<crate::site_language::SiteWordsCache>,
+    /// Whether a seal of the labels failed: each tick seals again until one succeeds.
+    unsealed: Arc<crate::labels_in_force::Unsealed>,
 }
 impl Watch {
     pub fn observe_publication(&mut self) {
@@ -486,33 +488,36 @@ impl Watch {
     /// its outputs run, wait or are held. One that cannot be sealed leaves the outputs that
     /// show it waiting, with why; reading goes on.
     pub fn seal_labels(&self) {
-        self.label_sealing()();
+        self.label_sealing(true)();
     }
-    /// [`Watch::seal_labels`] as work of its own, for a blocking thread.
-    fn label_sealing(&self) -> impl FnOnce() + Send + 'static {
-        let (config, labels, log, words, clock) = (
+    /// Whether a seal of the labels failed and waits for the next tick.
+    fn labels_unsealed(&self) -> bool {
+        self.unsealed.waiting()
+    }
+    /// [`Watch::seal_labels`] as work of its own, for a blocking thread: when the workspace
+    /// `changed`, or a seal before failed.
+    fn label_sealing(&self, changed: bool) -> impl FnOnce() + Send + 'static {
+        let (config, labels, log, words, clock, unsealed) = (
             self.config.clone(),
             self.labels.clone(),
             self.labels_log.clone(),
             self.words.clone(),
             self.clock.clone(),
+            self.unsealed.clone(),
         );
         move || {
-            let sealed = crate::workspace::load(&config).and_then(|channels| {
-                crate::labels_in_force::seal_site(
-                    &labels,
-                    &log,
-                    &channels,
-                    &config,
-                    &words,
-                    clock.now().get(),
-                )
+            unsealed.seal(changed, || {
+                crate::workspace::load(&config).and_then(|channels| {
+                    crate::labels_in_force::seal_site(
+                        &labels,
+                        &log,
+                        &channels,
+                        &config,
+                        &words,
+                        clock.now().get(),
+                    )
+                })
             });
-            if let Err(e) = sealed {
-                tracing::warn!(
-                    "labels coming into force cannot be sealed; outputs that show them wait: {e:#}"
-                );
-            }
         }
     }
     pub fn new(
@@ -588,6 +593,7 @@ impl Watch {
             labels_log,
             labels,
             words: Arc::default(),
+            unsealed: Arc::default(),
         })
     }
     fn prepare(&self, candidate: &Snapshot) -> Result<Candidate> {
@@ -1022,6 +1028,15 @@ pub(crate) struct Services {
     pub sources: crate::run_sources::Handle,
     pub factory: crate::run::SourceFactory,
 }
+/// Seal the labels on a blocking thread: when the workspace `changed`, or a seal before failed.
+async fn seal_on_thread(watch: &Watch, changed: bool) {
+    if tokio::task::spawn_blocking(watch.label_sealing(changed))
+        .await
+        .is_err()
+    {
+        tracing::warn!("labels coming into force could not be sealed: the sealing stopped");
+    }
+}
 pub(crate) async fn serve(
     mut watch: Watch,
     mut kokonoe: Option<crate::run_kokonoe::KokonoeTasks>,
@@ -1055,7 +1070,9 @@ pub(crate) async fn serve(
             }
             let Ok(lock)=crate::files::lock_destination(&watch.store) else{continue};
             let probe=Probe::capture(&watch.config,&watch.store).ok();
-            if probe.as_ref().is_some_and(|probe|previous_probe.as_ref()==Some(probe)) {continue;}
+            // A seal of the labels that failed is sealed again each tick, changed or not.
+            let retry=watch.labels_unsealed();
+            if probe.as_ref().is_some_and(|probe|previous_probe.as_ref()==Some(probe)) {if retry {seal_on_thread(&watch,false).await;}continue;}
             previous_probe=probe;
             let snapshot=match Snapshot::capture(&watch.config,&watch.store,&watch.owners,&watch.logs) {
                 Ok(candidate)=>{unreadable=false;candidate},
@@ -1065,8 +1082,8 @@ pub(crate) async fn serve(
                     continue;
                 }
             };
-            if snapshot.digest==last {continue;}last=snapshot.digest;
-            if tokio::task::spawn_blocking(watch.label_sealing()).await.is_err() {tracing::warn!("labels coming into force could not be sealed: the sealing stopped");}
+            if snapshot.digest==last {if retry {seal_on_thread(&watch,false).await;}continue;}last=snapshot.digest;
+            seal_on_thread(&watch,true).await;
             let candidate=watch.prepare(&snapshot);drop(lock);
             let mut candidate=match candidate {
                 Ok(candidate)=>candidate,

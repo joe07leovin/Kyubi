@@ -353,6 +353,35 @@ pub fn seal_words(
     )
 }
 
+/// Whether the labels wait for a seal that failed. The collector seals at each change it sees;
+/// one that fails is sealed again at its next look, changed or not, until it succeeds, so an
+/// output that waits for its labels never waits for another change.
+#[derive(Default)]
+pub struct Unsealed(std::sync::atomic::AtomicBool);
+
+impl Unsealed {
+    /// Whether a seal before failed and has not succeeded since.
+    pub fn waiting(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Run `seal` when the workspace `changed` or a seal before failed. One that fails (or
+    /// stops) leaves the labels waiting for the next look; says why.
+    pub fn seal(&self, changed: bool, seal: impl FnOnce() -> Result<()>) {
+        use std::sync::atomic::Ordering;
+        if !changed && !self.waiting() {
+            return;
+        }
+        self.0.store(true, Ordering::Release);
+        match seal() {
+            Ok(()) => self.0.store(false, Ordering::Release),
+            Err(e) => tracing::warn!(
+                "labels coming into force cannot be sealed; outputs that show them wait: {e:#}"
+            ),
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "labels_in_force_tests.rs"]
 mod tests;
