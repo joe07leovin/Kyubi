@@ -42,7 +42,6 @@ use cli::{
     CertCommand, Cli, Command, DemoCommand, MappingCommand, ModelCommand, OntologyCommand,
     StateCommand,
 };
-use std::io::Write as _;
 
 /// Run the program with the roles this build carries; the exit status is the command's.
 pub fn main(program: role::Program) -> ExitCode {
@@ -50,8 +49,7 @@ pub fn main(program: role::Program) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             // Not `eprintln!`: on a full disk under the output it would panic at the very end.
-            let _ = writeln!(
-                std::io::stderr(),
+            kyubi_fs::say!(
                 "{}: {}",
                 NAME,
                 style::bad(style::Stream::Err, plain_error(&error))

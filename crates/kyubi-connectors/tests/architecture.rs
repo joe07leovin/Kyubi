@@ -2141,7 +2141,7 @@ fn a_line_on_standard_error_is_said_through_the_one_say() {
     }
     assert!(
         copies.is_empty(),
-        "own copies of a stderr line; use kyubi_fs::say! (or kyubi_process::say!): {copies:?}"
+        "own copies of a stderr line; use kyubi_fs::say! (or kyubi_process::say): {copies:?}"
     );
 }
 
