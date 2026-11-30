@@ -15,17 +15,12 @@ use std::time::Duration;
 const POLICY: &str = include_str!("../../../connectors/kyubi-command-mqtt/policy.toml");
 const SETUP: &str = include_str!("../../../connectors/kyubi-command-mqtt/setup.toml");
 
-/// Package-owned bounds.
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
-    /// Worker threads.
     pub runtime_threads: NonZeroUsize,
-    /// Pipe frame bound.
     pub frame_bytes: NonZeroUsize,
-    /// Open wait.
     pub open_ms: NonZeroU64,
-    /// Broker session defaults.
     #[serde(flatten)]
     pub session: Session,
     /// Wait after the broker fails before polling again, ms.
