@@ -4,8 +4,9 @@
 use crate::config::{Config, Point, PointRules as _, Roles};
 use anyhow::{Result, anyhow};
 use kyubi_command_contract::command::{CommandRequest, identity_valid};
+use kyubi_command_contract::request_digest::RequestFacts;
 use kyubi_core::{ActorId, Record};
-use kyubi_security::approval::digest::{Purpose, RequestFacts};
+use kyubi_security::approval::digest::Purpose;
 use kyubi_security::approval::policy::ApprovalPolicy;
 use kyubi_security::approval::trust::{TrustEvent, TrustRecord, TrustState};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -33,10 +34,7 @@ pub(crate) fn subject_of(config: Arc<Config>) -> SubjectOf {
             p.target(config.adapter_of(p))
                 .is_ok_and(|t| &t == request.target())
         })?;
-        Some((
-            point.alias.clone(),
-            subject(&config, point, request, approval),
-        ))
+        Some((point.alias.clone(), subject(point, request, approval)))
     })
 }
 
@@ -166,30 +164,15 @@ pub(crate) fn roles(state: &TrustState, point: &Point) -> Roles {
     }
 }
 
-/// The digest a person signs for `request` on `point`, under the approval policy `approval`.
-pub(crate) fn subject(
-    config: &Config,
-    point: &Point,
-    request: &CommandRequest,
-    approval: &[u8; 32],
-) -> [u8; 32] {
-    let encoding = point
-        .target(config.adapter_of(point))
-        .map(|t| t.encoding.name().to_owned())
-        .unwrap_or_default();
-    RequestFacts {
-        id: request.id().as_str(),
-        target: &point.alias,
-        encoding: &encoding,
-        value: request.value(),
-        parameters: request.parameters(),
-        unit: point.unit.as_deref().unwrap_or_default(),
-        by: request.context().by.as_str(),
-        issued_at_ms: request.context().issued_at.get(),
-        expires_at_ms: request.context().expires_at.get(),
-        gateway_policy: request.context().policy.as_bytes(),
-        approval_policy: approval,
-    }
+/// The digest a person signs for `request` on `point`, under the approval policy `approval`:
+/// the command contract's one builder, the same the front door shows.
+pub(crate) fn subject(point: &Point, request: &CommandRequest, approval: &[u8; 32]) -> [u8; 32] {
+    RequestFacts::sealed(
+        request,
+        &point.alias,
+        point.unit.as_deref().unwrap_or_default(),
+        approval,
+    )
     .digest()
 }
 
@@ -356,20 +339,7 @@ pub(crate) mod tests {
         Arc::new(|request: &CommandRequest, approval: &[u8; 32]| {
             Some((
                 "speed".to_owned(),
-                RequestFacts {
-                    id: request.id().as_str(),
-                    target: "speed",
-                    encoding: "i16be",
-                    value: request.value(),
-                    parameters: request.parameters(),
-                    unit: "",
-                    by: request.context().by.as_str(),
-                    issued_at_ms: request.context().issued_at.get(),
-                    expires_at_ms: request.context().expires_at.get(),
-                    gateway_policy: request.context().policy.as_bytes(),
-                    approval_policy: approval,
-                }
-                .digest(),
+                RequestFacts::sealed(request, "speed", "", approval).digest(),
             ))
         })
     }
@@ -641,6 +611,38 @@ pub(crate) mod tests {
         let mut policy = first(&root, &key);
         policy.unsigned_requesters = vec!["r".repeat(129)];
         assert!(names_valid(&policy).is_err());
+    }
+
+    /// The gateway's subject is the command contract's digest of the sealed request: the very
+    /// bytes the front door builds from the fields it hands over (hole 63, one builder).
+    #[test]
+    fn the_gateway_subject_is_the_front_doors_digest() {
+        let request = f::request("w-1");
+        let approval = [3; 32];
+        let (alias, subject) = fixture_subject()(&request, &approval).unwrap();
+        let context = request.context();
+        let front_door = RequestFacts {
+            id: "w-1",
+            target: &alias,
+            encoding: "i16be",
+            value: request.value(),
+            parameters: &[],
+            unit: "",
+            by: context.by.as_str(),
+            issued_at_ms: context.issued_at.get(),
+            expires_at_ms: context.expires_at.get(),
+            gateway_policy: context.policy.as_bytes(),
+            approval_policy: &approval,
+        };
+        assert_eq!(subject, front_door.digest());
+        assert_ne!(
+            subject,
+            RequestFacts {
+                value: 1,
+                ..front_door
+            }
+            .digest()
+        );
     }
 
     #[test]

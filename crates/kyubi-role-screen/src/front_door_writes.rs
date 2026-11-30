@@ -7,13 +7,14 @@
 //!
 //! Who may ask and approve, and with which keys, is the signed approval policy's, read from the
 //! gateway's sealed write log (approvals); this file never reads a list of people.
-use super::approvals::{Leave, key_signature, sealed_facts, signed_write, verify};
+use super::approvals::{Leave, key_signature, signed_write, verify};
 use super::{Ports, Work, gateway_declared};
 use async_trait::async_trait;
 use base64::Engine as _;
 use kyubi_adapter_contract::adapter_write::{Assertion, InboxCommand};
+use kyubi_command_contract::request_digest::RequestFacts;
 use kyubi_engine_api as api;
-use kyubi_security::approval::digest::{Purpose, RequestFacts, challenge};
+use kyubi_security::approval::digest::{Purpose, challenge};
 use sha2::{Digest as _, Sha256};
 use std::path::PathBuf;
 
@@ -170,7 +171,7 @@ impl Ports {
                     if !me.approves.contains(&class.name) || waiting.by == person.as_str() {
                         return Err(api::Error::Forbidden);
                     }
-                    let facts = sealed_facts(
+                    let facts = RequestFacts::sealed(
                         &waiting.sealed,
                         &point.alias,
                         point.unit.as_deref().unwrap_or_default(),

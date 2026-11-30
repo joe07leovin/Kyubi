@@ -17,12 +17,10 @@ use super::{Ports, Work, beside, gateway_declared};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kyubi_adapter_contract::adapter_write::{Assertion, InboxCommand, KeySignature};
-use kyubi_command_contract::command::CommandRequest;
+use kyubi_command_contract::request_digest::RequestFacts;
 use kyubi_engine_api as api;
 use kyubi_security::approval::cbor::CborLimits;
-use kyubi_security::approval::digest::{
-    Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill,
-};
+use kyubi_security::approval::digest::{Purpose, acknowledge_recovery, challenge, clear_kill};
 use kyubi_security::approval::policy::{
     ApprovalPolicy, Key, Person, Recovery, SignedPolicy, TargetClass,
 };
@@ -271,31 +269,6 @@ fn credentials(person: Option<&Person>) -> Vec<String> {
     person.map_or_else(Vec::new, |p| {
         p.keys.iter().map(|k| k.credential.clone()).collect()
     })
-}
-
-/// The facts a person signs for a sealed request on the point `alias` (unit as the gateway
-/// declares it), under the approval policy `approval`: the same facts, in the same order, the
-/// gateway checks.
-pub(crate) fn sealed_facts<'a>(
-    request: &'a CommandRequest,
-    alias: &'a str,
-    unit: &'a str,
-    approval: &'a [u8; 32],
-) -> RequestFacts<'a> {
-    let context = request.context();
-    RequestFacts {
-        id: request.id().as_str(),
-        target: alias,
-        encoding: request.target().encoding.name(),
-        value: request.value(),
-        parameters: request.parameters(),
-        unit,
-        by: context.by.as_str(),
-        issued_at_ms: context.issued_at.get(),
-        expires_at_ms: context.expires_at.get(),
-        gateway_policy: context.policy.as_bytes(),
-        approval_policy: approval,
-    }
 }
 
 /// What a person's key signs for a write, shown in facts: every part the digest is made from,

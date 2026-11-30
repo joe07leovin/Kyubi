@@ -7,7 +7,8 @@
 use super::*;
 use kyubi_adapter_contract::adapter_write::{Assertion, InboxCommand, KeySignature};
 use kyubi_command_contract::command::{CommandAudit, CommandContext, CommandId, CommandRequest};
-use kyubi_security::approval::digest::{Purpose, RequestFacts, challenge, clear_kill};
+use kyubi_command_contract::request_digest::RequestFacts;
+use kyubi_security::approval::digest::{Purpose, challenge, clear_kill};
 use kyubi_security::approval::policy::{
     ApprovalPolicy, Person, Recovery, SignedPolicy, TargetClass, admit,
 };

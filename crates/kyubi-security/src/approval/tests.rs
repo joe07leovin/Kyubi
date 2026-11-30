@@ -2,7 +2,7 @@
 //! Hole 63: every check of a signature, a registration, the policy chain and the kill switch,
 //! with the hostile case for each.
 use super::cbor::{self, CborError, CborLimits, Value};
-use super::digest::{Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill};
+use super::digest::{Purpose, acknowledge_recovery, challenge, clear_kill};
 use super::policy::{
     Admission, ApprovalPolicy, FrontDoorKey, Head, Person, PolicyError, Recovery,
     RecoverySignature, SignedPolicy, TargetClass, admit,
@@ -82,20 +82,15 @@ fn next(of: &ApprovalPolicy, previous: [u8; 32]) -> ApprovalPolicy {
     }
 }
 
-fn facts<'a>(value: i64, policy: &'a [u8; 32]) -> RequestFacts<'a> {
-    RequestFacts {
-        id: "w-1",
-        target: "speed",
-        encoding: "i16be",
-        value,
-        parameters: &[],
-        unit: "rpm",
-        by: "ann",
-        issued_at_ms: 1_000,
-        expires_at_ms: 31_000,
-        gateway_policy: &[9; 32],
-        approval_policy: policy,
-    }
+/// A request subject: the trust treats it as opaque bytes (the request digest itself is the
+/// command contract's), so any digest that differs per command and value will do.
+fn subject(id: &str, value: i64, policy: &[u8; 32]) -> [u8; 32] {
+    use sha2::{Digest as _, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(id.as_bytes());
+    hasher.update(value.to_be_bytes());
+    hasher.update(policy);
+    hasher.finalize().into()
 }
 
 // ---- CBOR ----
@@ -284,7 +279,7 @@ fn rebuild(value: &Value) -> Vec<u8> {
 #[test]
 fn an_assertion_is_believed_only_for_this_site_this_digest_with_pin_and_a_rising_counter() {
     let key = SoftKey::es256("cred-a");
-    let digest = facts(5, &[1; 32]).digest();
+    let digest = subject("w-1", 5, &[1; 32]);
     let expect = challenge(Purpose::Approve, &digest);
     let check = |signature, seen| {
         webauthn::verify(&signature, &key.public(), seen, &site(), &expect, &limits())
@@ -294,7 +289,7 @@ fn an_assertion_is_believed_only_for_this_site_this_digest_with_pin_and_a_rising
     // A replay of the same signature: its counter did not go up.
     assert_eq!(check(good, 1), Err(AssertionError::Counter));
     // An approval for a different value, or for another purpose, is another challenge.
-    let other = facts(6, &[1; 32]).digest();
+    let other = subject("w-1", 6, &[1; 32]);
     assert!(matches!(
         check(key.sign(&site(), Purpose::Approve, &other), 0),
         Err(AssertionError::ClientData(_))
@@ -658,11 +653,7 @@ fn signatures_are_kept_for_at_most_the_ledger_capacity_of_open_commands() {
     let policy = state.policy_digest().unwrap();
     let request = |n: usize| {
         let id = format!("w-{n}");
-        let subject = RequestFacts {
-            id: &id,
-            ..facts(5, &policy)
-        }
-        .digest();
+        let subject = subject(&id, 5, &policy);
         TrustEvent::Signed {
             command: id.clone(),
             target: "speed".into(),
@@ -707,7 +698,7 @@ fn a_command_is_signed_by_people_whose_role_and_class_allow_it_once_each() {
     let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
     let (mut state, _) = sealed(&root, &bea);
     let policy = state.policy_digest().unwrap();
-    let subject = facts(5, &policy).digest();
+    let subject = subject("w-1", 5, &policy);
     let signed =
         |key: &SoftKey, person: &str, purpose: Purpose, counter: bool| TrustEvent::Signed {
             command: "w-1".into(),
@@ -1049,7 +1040,7 @@ fn the_front_door_counts_as_one_signer_per_command() {
     );
     let (mut state, front) = weaker(&root, &bea, &cy);
     let policy = state.policy_digest().unwrap();
-    let subject = facts(5, &policy).digest();
+    let subject = subject("w-1", 5, &policy);
     state
         .apply(&countersigned(&front, "bea", &subject), 2)
         .unwrap();
@@ -1096,7 +1087,7 @@ fn a_signature_under_an_earlier_policy_can_be_given_again_under_the_next() {
     let (mut state, _) = sealed(&root, &bea);
     let sign = |state: &TrustState| {
         let policy = state.policy_digest().unwrap();
-        let subject = facts(5, &policy).digest();
+        let subject = subject("w-1", 5, &policy);
         TrustEvent::Signed {
             command: "w-1".into(),
             target: "speed".into(),
