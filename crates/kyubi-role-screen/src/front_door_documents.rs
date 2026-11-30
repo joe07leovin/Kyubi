@@ -357,7 +357,7 @@ pub(crate) struct DocumentSide {
     searches: Arc<tokio::sync::Semaphore>,
     search_bytes: usize,
     shared: RwLock<Shared>,
-    seal: Option<mpsc::SyncSender<Seal>>,
+    seal: std::sync::Mutex<Option<mpsc::SyncSender<Seal>>>,
     /// The engine's thread: joined when the side goes, so its log is closed before a next
     /// engine of this process opens it.
     thread: std::sync::Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -393,16 +393,7 @@ pub(crate) struct DocumentSide {
 
 impl Drop for DocumentSide {
     fn drop(&mut self) {
-        // Closing the queue ends the engine's loop; it closes its log, then its thread ends.
-        drop(self.seal.take());
-        let thread = self.thread.get_mut().ok().and_then(Option::take);
-        // The engine's own thread can hold the last reference for a moment: it never joins
-        // itself (it is already on its way out).
-        if let Some(thread) = thread
-            && thread.thread().id() != std::thread::current().id()
-        {
-            let _ = thread.join();
-        }
+        self.stop();
     }
 }
 
@@ -520,7 +511,7 @@ impl DocumentSide {
                     .findings_shown
                     .map_or(settings.findings, std::num::NonZeroUsize::get),
             }),
-            seal: Some(seal),
+            seal: std::sync::Mutex::new(Some(seal)),
             thread: std::sync::Mutex::new(None),
             document_bytes: settings.document_bytes,
             config: config.to_owned(),
@@ -1118,6 +1109,21 @@ impl DocumentSide {
         Ok(to)
     }
 
+    /// Close the queue and wait for the engine's thread: it seals what it holds, closes its
+    /// log and ends before this returns. Later seals are refused (try later).
+    pub(crate) fn stop(&self) {
+        // Closing the queue ends the engine's loop; it closes its log, then its thread ends.
+        drop(self.seal.lock().ok().and_then(|mut seal| seal.take()));
+        let thread = self.thread.lock().ok().and_then(|mut thread| thread.take());
+        // The engine's own thread can hold the last reference for a moment: it never joins
+        // itself (it is already on its way out).
+        if let Some(thread) = thread
+            && thread.thread().id() != std::thread::current().id()
+        {
+            let _ = thread.join();
+        }
+    }
+
     /// The event of the engine's log being closed (test only), taken once.
     #[cfg(test)]
     pub(crate) fn closed(&self) -> Option<mpsc::Receiver<()>> {
@@ -1223,6 +1229,8 @@ impl DocumentSide {
     fn sealed(&self, records: Vec<DocumentRecord>) -> Result<(), api::Error> {
         let (done, sealed) = mpsc::sync_channel(1);
         self.seal
+            .lock()
+            .map_err(|_| api::Error::TryLater)?
             .as_ref()
             .ok_or(api::Error::TryLater)?
             .try_send((records, done))

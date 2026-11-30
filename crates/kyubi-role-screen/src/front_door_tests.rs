@@ -235,17 +235,12 @@ fn history(config: &Path) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// The sealed access log, read once the engine that wrote it has closed it: the last reference
-/// to the ports seals every queued decision and closes the log, whichever thread drops it (the
-/// mapping preparation or the rule-wait check may still hold the ports for a moment).
+/// The sealed access log, read once the engine that wrote it has closed it: the explicit stop
+/// seals every queued decision and closes the log before it returns, whoever else still holds
+/// the ports (the mapping preparation or the rule-wait check, for a moment).
 fn closed_access(config: &Path, ports: Arc<Ports>) -> Vec<AccessAudit> {
-    let closed = ports
-        .access
-        .closed()
-        .unwrap_or_else(|| panic!("the access log's close is watched once"));
+    ports.stop();
     drop(ports);
-    // Ends when the log's thread has closed it; no time limit stands in for that event.
-    let _ = closed.recv();
     access(config)
 }
 
@@ -5549,11 +5544,10 @@ fn shown(door: &Ports, version: &str) -> api::DocumentView {
     panic!("not kept: {:?}", documents(door, None).refused)
 }
 
-/// Stop the engine and wait until its log is closed.
+/// Stop the engine: its logs are closed when this returns.
 fn stop(door: Arc<Ports>) {
-    let closed = door.documents.closed().unwrap();
+    door.stop();
     drop(door);
-    let _ = closed.recv();
 }
 
 /// Every evidence record of `version` in the site's documents log (the engine stopped).

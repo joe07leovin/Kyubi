@@ -52,7 +52,8 @@ pub fn dir(config: &Path) -> PathBuf {
     if let Some(dir) = OVERRIDE.get() {
         return dir.clone();
     }
-    Channels::load(config).map_or_else(
+    // The file alone: no packs, no site words (only where the state folder is).
+    Channels::load_file(config).map_or_else(
         |_| Channels::default_state_dir(),
         |channels| channels.state_dir(),
     )

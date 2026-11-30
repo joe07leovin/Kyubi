@@ -638,8 +638,8 @@ fn prepare(
 
 /// Seals every access decision in the `<edge>/access` log, in order, on its own thread.
 struct AccessLog {
-    queue: Option<mpsc::SyncSender<AccessEntry>>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    queue: Mutex<Option<mpsc::SyncSender<AccessEntry>>>,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// Ends (its sender is dropped) once the log is closed: a test waits for that event, not for
     /// being the one whose drop closes it (another thread may hold the ports a moment longer).
     #[cfg(test)]
@@ -652,10 +652,24 @@ type AccessEntry = (AccessAudit, Option<tokio::sync::oneshot::Sender<bool>>);
 impl AccessLog {
     fn send(&self, entry: AccessEntry) -> Result<(), api::Error> {
         self.queue
+            .lock()
+            .map_err(|_| api::Error::AuditUnavailable)?
             .as_ref()
             .ok_or(api::Error::AuditUnavailable)?
             .try_send(entry)
             .map_err(|_| api::Error::AuditUnavailable)
+    }
+
+    /// Seal what is queued and close the log before returning; later decisions are refused
+    /// (audit unavailable). Whoever holds the ports, and on whichever thread they go.
+    fn stop(&self) {
+        drop(self.queue.lock().ok().and_then(|mut queue| queue.take()));
+        let thread = self.thread.lock().ok().and_then(|mut thread| thread.take());
+        if let Some(thread) = thread
+            && thread.thread().id() != std::thread::current().id()
+        {
+            let _ = thread.join();
+        }
     }
 }
 
@@ -663,10 +677,7 @@ impl AccessLog {
 /// drop returns: no decision is left half way and no thread outlives its owner.
 impl Drop for AccessLog {
     fn drop(&mut self) {
-        drop(self.queue.take());
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        self.stop();
     }
 }
 
@@ -729,8 +740,8 @@ impl AccessLog {
         #[cfg(not(test))]
         drop(closed);
         Ok(Self {
-            queue: Some(queue),
-            thread: Some(thread),
+            queue: Mutex::new(Some(queue)),
+            thread: Mutex::new(Some(thread)),
             #[cfg(test)]
             closed: Mutex::new(Some(closed)),
         })
@@ -1264,6 +1275,14 @@ impl Ports {
             })
             .context("cannot start the check of rules held for their tags")?;
         Ok(ports)
+    }
+
+    /// Stop the engine's writers: the access log and the document engine seal what is queued
+    /// and close their logs before this returns, whoever still holds the ports (a worker that
+    /// upgraded them a moment ago, a request). Later writes are refused.
+    pub(crate) fn stop(&self) {
+        self.access.stop();
+        self.documents.stop();
     }
 
     /// The door's engine with this engine's ports; groups not built here stay unavailable.
