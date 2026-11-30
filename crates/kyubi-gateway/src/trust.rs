@@ -669,6 +669,9 @@ pub(crate) mod tests {
             settle_ms: 0,
             alarm_not_reached: false,
             record: None,
+            resolution: None,
+            deadband: 0.0,
+            readback_tolerance: None,
         };
         let subject = subject(&point, &request, &approval);
         let context = request.context();

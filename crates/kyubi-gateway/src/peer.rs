@@ -437,7 +437,8 @@ mod tests {
                 dir.path(),
                 Default::default(),
                 &Default::default(),
-                std::num::NonZeroU32::MIN
+                std::num::NonZeroU32::MIN,
+                std::num::NonZeroUsize::MIN,
             )
             .is_err(),
             "no copy: an error, never an empty trust"
