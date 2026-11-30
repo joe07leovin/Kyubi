@@ -73,3 +73,57 @@ A Kafka package installed before `kafka-json@2` served `kyubi-envelope-v1`; the 
 `kafka-json@2` only, so the package review refuses it while the old one is installed (a served
 shape dropped, `Compatibility::preserves`). Remove the old package, install the new one and set
 the output up again; the log keeps every reading meanwhile.
+
+## Held outputs (hole 41)
+
+One output that cannot be prepared never stops the host. Its package may not resolve, its
+settings may be refused, its credential may be missing, its output schema may not name its
+signals, or its contract may not resolve. Any of these holds only that output. Reading and
+every other output start.
+
+- **A contract resolves only on its own version.** A contract signed on an edge schema version
+  that this version of Kyubi does not have is never checked against another version. Its
+  output is held, in plain words with the output's name: "lake was signed on an older form:
+  sign it again" (a newer form, or a form this version does not have; an unsigned draft says
+  "draft made on an older form"). The versions go to the program's log only. The same rule
+  applies when a running output's contract is revised.
+- **What else holds only the outputs it concerns.** A site `destination-host.toml` or
+  `set-aside.toml` that cannot be read or parsed holds every output that reads it (the host
+  keeps the shipped memory budget, and a held output waits with the shipped waits); a bad
+  `[destinations.<id>]` section holds that output. An output schemas file (`schemas.toml`) that
+  does not read holds every output; a definitions log that does not read holds the outputs
+  `schemas.toml` names. Outputs beyond the worker budget (`max_source_workers`) are held, in
+  configuration order, until it is raised and Kyubi restarted. A rules log holds an output whose
+  package does not resolve (it may be one of its outputs); resolved without the rules
+  capability, it leaves the rules host, saying once that the rules log does not deliver to it.
+- **Reading as a whole, each output alone, on every path.** Start, a live reload, admitting a
+  change (workspace apply, `connections review` and apply) and the screens' Test check reading
+  as a whole and each output alone, with the same checks: a name of its own (an output named
+  like a source, or like an earlier output, is held), its admission limits and runtime, its
+  pinned package, credential declarations and delivery declaration. An unchanged output that
+  cannot start never refuses a change elsewhere; an output a change adds or edits, or the one
+  being tested, is checked and refused with why. "Will send" and "What arrived" resolve only
+  their own output. A stop during a slow check is not waited on, and the program's exit waits
+  for a check still running at most the publishing `shutdown_slack_ms`.
+- **Plain words on the screens.** A held reason names the output and what to do, never an id,
+  a version or a settings name; those go to the program's log with the reason.
+- **Shown everywhere.** A held output shows its state `held` and its reason in the status
+  snapshot, the site overview's outputs and the Site screen's Out tab ("held until fixed", a
+  warning, never "failing" nor "working"), even if it has never connected. It keeps one face
+  from held through recovered to held or stopped again.
+- **Recovers on its own, with no restart.** A held output checks again after the site's
+  `wait_max_ms` (`destination-host.toml`), on the blocking pool, never on the async workers.
+  Checking again is not a restart and does not use the restart budget. Once the cause is fixed
+  (signed again on this version, credential stored, settings corrected), it starts on its next
+  check and delivers from its bookmark, on its own settings (the site's, once they read). It
+  joins the host's one memory budget and worker budget (both fixed at start), and shutdown then
+  waits for its confirmation deadline too. A site `destination-host.toml` fixed while it is
+  held takes effect when it recovers, except the memory budget, which the log says takes
+  effect after a restart. Stopped while held, it stops cleanly, and an earlier unclean finish
+  stays unclean.
+- **The screens use the exact version too.** "Will send", the proposal and a line edit use the
+  edge schema the contract was signed on, by its exact version. A contract on another version
+  shows its reason ("... sign it again") instead of a preview or a map, and takes no line edit; it
+  is re-signed through the set-up's Check and sign.
+- **Out of scope here:** retired edge-schema versions, proposals to move a contract onto a
+  newer version, and sealing contracts in the definitions log. Each is designed separately.

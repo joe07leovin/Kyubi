@@ -130,16 +130,96 @@ pub fn newer(
         return Ok(None);
     };
     let (library, settings) = library()?;
-    let id = contract.base.split('@').next().unwrap_or_default();
-    let schema = library
-        .get(id)
-        .cloned()
-        .with_context(|| format!("contract of {output}: no edge schema {id}"))?;
+    let schema = current_schema(&library, &contract.base, output, true)?;
     Ok(Some(Arc::new(Check {
         contract,
         schema,
         settings,
     })))
+}
+
+/// A contract (or a draft of one) made on an edge-schema version this version of Kyubi does
+/// not have. It reads in plain words, with the output's name; `details` keeps the versions for
+/// the program's log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherForm {
+    /// The output's name, as the screens show it.
+    pub output: String,
+    /// The version the contract cites (`<id>@<v>`).
+    pub base: String,
+    /// The version of that edge schema this version has, if any.
+    pub has: Option<String>,
+    /// Older (`Less`) or newer (`Greater`) than the version here, when both are numbered.
+    pub age: Option<std::cmp::Ordering>,
+    /// Signed, or only a draft not signed yet.
+    pub signed: bool,
+}
+impl OtherForm {
+    /// The versions, for the program's log.
+    #[must_use]
+    pub fn details(&self) -> String {
+        match &self.has {
+            Some(has) => format!("{}: on {}; this version has {has}", self.output, self.base),
+            None => format!(
+                "{}: on {}; this version has no edge schema of that name",
+                self.output, self.base
+            ),
+        }
+    }
+}
+impl std::fmt::Display for OtherForm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let form = match (&self.has, self.age) {
+            (None, _) => "a form this version of Kyubi does not have",
+            (Some(_), Some(std::cmp::Ordering::Less)) => "an older form",
+            (Some(_), Some(std::cmp::Ordering::Greater)) => "a newer form",
+            (Some(_), _) => "another form",
+        };
+        if self.signed {
+            write!(f, "{} was signed on {form}: sign it again", self.output)
+        } else {
+            write!(
+                f,
+                "{}: draft made on {form}: check it and sign it again",
+                self.output
+            )
+        }
+    }
+}
+impl std::error::Error for OtherForm {}
+
+/// The edge schema a contract was signed on (or a draft made on), only if this version of
+/// Kyubi has exactly that version: a contract is never checked against a version it was not
+/// signed on. Otherwise the output is held with what to do, in plain words.
+///
+/// # Errors
+/// The contract's base names an id this version does not have, or another version of it.
+pub fn current_schema(
+    library: &kyubi_output_mapping::Library,
+    base: &str,
+    output: &str,
+    signed: bool,
+) -> std::result::Result<kyubi_output_mapping::EdgeSchema, OtherForm> {
+    let (id, version) = base.split_once('@').unwrap_or((base, ""));
+    let other = |has: Option<&kyubi_output_mapping::EdgeSchema>| OtherForm {
+        output: output.to_owned(),
+        base: base.to_owned(),
+        has: has.map(kyubi_output_mapping::EdgeSchema::cite),
+        age: has.and_then(|schema| {
+            version
+                .parse::<u64>()
+                .ok()
+                .map(|v| v.cmp(&u64::from(schema.version)))
+        }),
+        signed,
+    };
+    let Some(schema) = library.get(id) else {
+        return Err(other(None));
+    };
+    if schema.cite() != base {
+        return Err(other(Some(schema)));
+    }
+    Ok(schema.clone())
 }
 
 /// A contract's lines as its package receives them: each central part to its field, with the
@@ -184,6 +264,40 @@ pub fn mapped_lines(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// Another form reads in plain words with the output's name: older, newer or unknown,
+    /// signed or only a draft; the versions stay in the details for the log.
+    #[test]
+    fn another_form_is_said_in_plain_words() {
+        let (library, _) = library().unwrap();
+        let schema = library.get("sql-context").unwrap();
+        let older = format!("sql-context@{}", schema.version.saturating_sub(1));
+        let newer = format!("sql-context@{}", schema.version + 1);
+        let said =
+            |base: &str, signed: bool| current_schema(&library, base, "lake", signed).unwrap_err();
+        if schema.version > 0 {
+            assert_eq!(
+                said(&older, true).to_string(),
+                "lake was signed on an older form: sign it again"
+            );
+            assert_eq!(
+                said(&older, false).to_string(),
+                "lake: draft made on an older form: check it and sign it again"
+            );
+        }
+        assert_eq!(
+            said(&newer, true).to_string(),
+            "lake was signed on a newer form: sign it again"
+        );
+        let unknown = said("nosuch@1", true);
+        assert_eq!(
+            unknown.to_string(),
+            "lake was signed on a form this version of Kyubi does not have: sign it again"
+        );
+        assert!(unknown.details().contains("nosuch@1"));
+        assert!(said(&newer, true).details().contains(&schema.cite()));
+        assert!(current_schema(&library, &schema.cite(), "lake", true).is_ok());
+    }
 
     #[test]
     fn a_signed_contract_is_checked_against_the_target_and_names_what_broke() {
