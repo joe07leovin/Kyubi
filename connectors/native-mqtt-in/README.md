@@ -11,8 +11,10 @@ influxdb-line-protocol. No vendor SDK code.
 ## One model, many wire languages
 
 Every message is translated into Kyubi's one model (channel, value, time, quality,
-unit, source-authored names). The wire language is a file in `languages/`, chosen
-by the `language` setting:
+unit, source-authored names). The wire language is a file, chosen by the `language`
+setting. Sparkplug B is shared with the MQTT output, which writes the same language:
+it lives in `context/languages/sparkplug-b.json`. The others are in this package's
+`languages/` folder. All are built into the package:
 
 | File | Language | How |
 |---|---|---|

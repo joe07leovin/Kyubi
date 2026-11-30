@@ -1207,7 +1207,13 @@
           "tables": []
         },
         "schema": "PostgreSQL context tables",
-        "template": null
+        "template": null,
+        "unchecked": [
+          {
+            "field": "reading.unit",
+            "why": "created"
+          }
+        ]
       },
       {
         "contract": null,
@@ -1221,7 +1227,8 @@
         "paused": null,
         "proposal": null,
         "schema": null,
-        "template": "{site}/{area}/{machine}/{signal}"
+        "template": "{site}/{area}/{machine}/{signal}",
+        "unchecked": []
       },
       {
         "contract": null,
@@ -1236,7 +1243,8 @@
         "paused": null,
         "proposal": null,
         "schema": null,
-        "template": null
+        "template": null,
+        "unchecked": []
       },
       {
         "contract": null,
@@ -1250,7 +1258,8 @@
         "paused": null,
         "proposal": null,
         "schema": null,
-        "template": null
+        "template": null,
+        "unchecked": []
       }
     ]
   },
@@ -2678,12 +2687,53 @@
           "site": "kyubi.plant.example",
           "what": {
             "action": "approve",
+            "approval_policy": "abababababababababababababababababababababababababababababababab",
             "by": "consumer-a",
+            "encoding": "f32be",
             "expires_at_ms": 1800000030000,
+            "gateway_policy": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+            "id": "w-1",
+            "issued_at_ms": 1800000000000,
             "kind": "write",
+            "parameters": null,
             "point": "speed-sp",
             "unit": "rpm",
             "value": -5.5
+          }
+        }
+      }
+    },
+    {
+      "state": "ready",
+      "value": {
+        "approval_required": false,
+        "command_id": "w1-ab",
+        "digest": "abababababababababababababababababababababababababababababababab",
+        "expires_at_ms": 5,
+        "signing": {
+          "challenge": "Y2hhbGxlbmdl",
+          "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "keys": [
+            "Y3JlZA"
+          ],
+          "site": "kyubi.plant.example",
+          "what": {
+            "action": "request",
+            "approval_policy": "abababababababababababababababababababababababababababababababab",
+            "by": "ann",
+            "encoding": "json",
+            "expires_at_ms": 1800000030000,
+            "gateway_policy": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+            "id": "w-2",
+            "issued_at_ms": 1800000000000,
+            "kind": "write",
+            "parameters": {
+              "form": "text",
+              "shown": "{\"order\":\"PO-17\",\"qty\":\"40\"}"
+            },
+            "point": "work-order",
+            "unit": null,
+            "value": 0.0
           }
         }
       }
@@ -2961,6 +3011,7 @@
       "capacity_bytes": null,
       "collector": "edge",
       "command_help": {},
+      "intake_paused_since_ms": null,
       "log_bytes": null,
       "missing": 1,
       "named": 1,
@@ -2992,7 +3043,9 @@
         }
       ],
       "outputs_not_shown": 0,
+      "reserve_bytes": null,
       "runtimes": 1,
+      "set_aside_values": null,
       "site": {
         "id": "plant",
         "label": "Plant",
@@ -3691,6 +3744,33 @@
             "change": "roles",
             "person": "bob",
             "requests": false
+          },
+          {
+            "change": "remove_key",
+            "fingerprint": "ffee ddcc bbaa 9988 7766 5544 3322 1100",
+            "person": "ann"
+          },
+          {
+            "change": "remove_person",
+            "person": "cy"
+          },
+          {
+            "approvers": 2,
+            "change": "class",
+            "name": "valves",
+            "points": [
+              "valve-1"
+            ],
+            "weaker_tier": false
+          },
+          {
+            "change": "remove_class",
+            "name": "old-writes"
+          },
+          {
+            "change": "setting",
+            "name": "kill_clear_approvals",
+            "value": "2"
           }
         ],
         "digest": "abababababababababababababababababababababababababababababababab",

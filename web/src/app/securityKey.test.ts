@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Signing } from '../api/types';
+import type { PolicyChange, Signed, Signing } from '../api/types';
 import { en } from '../strings/en';
-import { refusalText } from './SignWithKey';
+import { changeText, refusalText, signedRows } from './SignWithKey';
 import { creationOptions, fromBase64url, isAddress, next, placeRefusal, refusalOf, requestOptions, toBase64url, touchKey, type Ceremony } from './securityKey';
 
 const site = 'kyubi.plant.example';
 const good = { hostname: site, secure: true, webauthn: true };
 const signing: Signing = {
   challenge: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', site, keys: ['Y3JlZA'], register: null,
-  what: { kind: 'write', action: 'approve', point: 'speed-sp', value: -5.5, unit: 'rpm', by: 'consumer-a', expires_at_ms: 1 },
+  what: { kind: 'write', action: 'approve', id: 'w-1', point: 'speed-sp', encoding: 'f32be', value: -5.5, parameters: null, unit: 'rpm', by: 'consumer-a', issued_at_ms: 0, expires_at_ms: 1, gateway_policy: '5e'.repeat(32), approval_policy: 'ab'.repeat(32) },
   digest: 'ab'.repeat(32),
 };
 const bytes = (text: string) => new TextEncoder().encode(text).buffer;
@@ -118,5 +118,47 @@ describe('the ceremony', () => {
   it('has a word for every kind of thing a key signs', () => {
     expect(en.keys.write('approve')).toBe('Approve this write and send it');
     expect(en.keys.valueWith(-5.5, 'rpm')).toContain('rpm');
+  });
+});
+
+describe('what the confirm step shows of a write', () => {
+  it('shows every fact the digest is made from, a business write\'s fields exactly as sealed', () => {
+    const fields = '{"order":"PO-17","qty":"40"}';
+    const what: Signed = { kind: 'write', action: 'approve', id: 'w-1', point: 'work-order', encoding: 'json', value: 0, parameters: { form: 'text', shown: fields }, unit: null, by: 'consumer-a', issued_at_ms: 3, expires_at_ms: 1, gateway_policy: '5e'.repeat(32), approval_policy: 'ab'.repeat(32) };
+    const rows = signedRows(what, (at) => `t${String(at)}`);
+    const shown = (label: string) => rows.find((r) => r.label === label)?.value;
+    expect(shown(en.keys.parameters)).toBe(fields);
+    expect(shown(en.keys.command)).toBe('w-1');
+    expect(shown(en.keys.encoding)).toBe('json');
+    expect(shown(en.keys.askedAt)).toBe('t3');
+    expect(shown(en.keys.validUntil)).toBe('t1');
+    expect(shown(en.keys.gatewayPolicy)).toBe('5e'.repeat(32));
+    expect(shown(en.keys.approvalPolicy)).toBe('ab'.repeat(32));
+    // A device write has no fields row.
+    expect(signedRows(signing.what, String).some((r) => r.label === en.keys.parameters)).toBe(false);
+    // Bytes that are not text are marked as bytes, never shown as text.
+    const bytes = signedRows({ ...what, parameters: { form: 'hex', shown: 'ff0041' } }, String);
+    expect(bytes.find((r) => r.label === en.keys.parametersHex)?.value).toBe('ff0041');
+    expect(bytes.some((r) => r.label === en.keys.parameters)).toBe(false);
+  });
+});
+
+describe('what a policy version changes', () => {
+  it('says every kind of change in words', () => {
+    const said = ([
+      { change: 'add_key', person: 'carl', fingerprint: 'aa bb' },
+      { change: 'remove_key', person: 'ann', fingerprint: 'cc dd' },
+      { change: 'roles', person: 'dan', admin: true, requests: true, approves: ['pumps'] },
+      { change: 'remove_person', person: 'bea' },
+      { change: 'class', name: 'valves', points: ['valve-1'], approvers: 2, weaker_tier: false },
+      { change: 'remove_class', name: 'old' },
+      { change: 'setting', name: 'kill_clear_approvals', value: '2' },
+    ] satisfies PolicyChange[]).map(changeText);
+    expect(said).toEqual([
+      en.keys.addKey('carl', 'aa bb'), en.keys.removeKey('ann', 'cc dd'), en.keys.roles('dan', true, true, ['pumps']),
+      en.keys.removePerson('bea'), en.keys.setClass('valves', ['valve-1'], 2, false), en.keys.removeClass('old'), en.keys.setting('kill_clear_approvals', '2'),
+    ]);
+    expect(said[3]).toContain('bea');
+    expect(said[6]).toContain('kill_clear_approvals');
   });
 });

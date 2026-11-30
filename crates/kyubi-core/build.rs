@@ -10,6 +10,10 @@ mod table;
 struct Kinds {
     frame: Frame,
     kind: Vec<KindRow>,
+    /// The gap causes' published names and screen words: display text, owned and checked by
+    /// kyubi-presentation's build.
+    #[serde(rename = "gap_cause")]
+    _gap_causes: serde::de::IgnoredAny,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

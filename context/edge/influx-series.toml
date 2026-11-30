@@ -5,6 +5,15 @@ directions = ["out"]
 style = "series"
 template = "{signal}"
 
+# The bucket's own type names (connectors/native-influxdb/describe.toml asks for them), read as
+# central types. Tags are always strings.
+[native]
+"double" = "number"
+"long" = "integer"
+"unsignedlong" = "integer"
+"boolean" = "flag"
+"string" = "text"
+
 [[field]]
 name = "tag.site"
 type = "text"
@@ -31,6 +40,8 @@ object = "stamp"
 type = "time"
 from = "time"
 required = true
+# The line's timestamp: whole nanoseconds since the epoch.
+described = "integer"
 
 # The target's own objects, in the order the map shows them (title, and what one is made for).
 [[object]]

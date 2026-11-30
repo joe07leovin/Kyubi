@@ -9,7 +9,7 @@ use crate::{
 };
 use anyhow::{Result, anyhow};
 use kyubi_adapter_contract::adapter_write::{Assertion, Delivery, IntakeOpen};
-use kyubi_command::{CommandCoordinator, CommandState, Dispatch, LedgerLimits, Receipt};
+use kyubi_command::{CommandCoordinator, Dispatch, LedgerLimits, Receipt};
 use kyubi_command_contract::command::{
     CommandContext, CommandId, CommandObservation, CommandPolicy, CommandRefusal, CommandRequest,
     CommandReview,
@@ -17,6 +17,7 @@ use kyubi_command_contract::command::{
 use kyubi_command_contract::write::{
     Expected, FencePair, Fencing, NotSentReason, Refusal, WriteDriver, WriteOutcome, WriteTimeout,
 };
+use kyubi_command_contract::command_execution::CommandState;
 use kyubi_core::{ActorId, EdgeId, Hash32, LogId};
 use kyubi_security::approval::digest::Purpose;
 use kyubi_security::approval::ownership::CommissionResult;
@@ -145,7 +146,7 @@ impl Shared {
             .await,
             Ok(Ok(()))
         ) {
-            eprintln!("result publication unavailable; retry the same id for durable state");
+            kyubi_fs::say!("result publication unavailable; retry the same id for durable state");
         }
     }
     async fn refused(
@@ -244,7 +245,9 @@ pub(crate) async fn run(
     let config = Arc::new(config);
     // The approval trust replays with the commands, every record checked again; one that does
     // not hold is set aside with its reason, and only what it decided is lost (hole 63).
-    let trust: Trust = Arc::new(std::sync::Mutex::new(TrustState::default()));
+    let trust: Trust = Arc::new(std::sync::Mutex::new(TrustState::new(
+        policy.ledger_capacity,
+    )));
     let coordinator = CommandCoordinator::open_with(
         writer,
         LedgerLimits::new(policy.ledger_capacity.get())
@@ -261,7 +264,7 @@ pub(crate) async fn run(
         .cancel_unsent(now(), ActorId::new(&config.gateway_user)?)
         .await?
     {
-        eprintln!(
+        kyubi_fs::say!(
             "{}: approved before the gateway restarted and never sent; cancelled",
             receipt.latest
         );
@@ -394,8 +397,8 @@ pub(crate) async fn run(
                 event = packaged.next() => match event {
                     Some(IntakeEvent::Delivery(delivery)) => Input::Delivery(delivery),
                     Some(IntakeEvent::Foreign) => Input::Foreign,
-                    Some(IntakeEvent::Down) => { eprintln!("command transport unavailable"); continue },
-                    None => { eprintln!("command intake package stopped"); break },
+                    Some(IntakeEvent::Down) => { kyubi_fs::say!("command transport unavailable"); continue },
+                    None => { kyubi_fs::say!("command intake package stopped"); break },
                 }
             };
             tokio::select! { result = input_tx.send(input) => if result.is_err() {break}, _ = transport_stop.changed() => break }
@@ -661,7 +664,7 @@ async fn request(shared: &Shared, delivery: Delivery) -> Result<()> {
                     id.as_str(),
                     &point.alias,
                     Purpose::Request,
-                    &trust::subject(&shared.config, point, &request, &approval),
+                    &trust::subject(point, &request, &approval),
                     assertion.clone(),
                     now().get(),
                 ),
@@ -811,7 +814,7 @@ async fn decide(
                 id.as_str(),
                 &point.alias,
                 purpose,
-                &trust::subject(&shared.config, point, &request, &approval),
+                &trust::subject(point, &request, &approval),
                 assertion.clone(),
                 now().get(),
             ),
@@ -1868,7 +1871,7 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
             .cancel_expired(now(), actor.clone())
             .await?;
         for receipt in expired {
-            eprintln!("{}: not sent before it expired; cancelled", receipt.latest);
+            kyubi_fs::say!("{}: not sent before it expired; cancelled", receipt.latest);
             let found = shared.coordinator.lock().await.request_of(&receipt);
             if let Some((by, id)) = found {
                 shared.publish(&by, &id, Some(receipt), None).await;
@@ -1877,7 +1880,7 @@ async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> 
         for receipt in released {
             // The durable manual-check record carries the reason; result publication
             // continues to say Uncertain, never successful or failed.
-            eprintln!(
+            kyubi_fs::say!(
                 "{}: uncertain target released; a person must check the machine; command will not be resent",
                 receipt.latest
             );
@@ -2018,7 +2021,7 @@ async fn settle(
             };
             if let Some(receipt) = receipt {
                 if receipt.state == CommandState::NotReached && point.alarm_not_reached {
-                    eprintln!(
+                    kyubi_fs::say!(
                         "write alarm: {} on {}: the business system named a record the reader did not record within {} ms",
                         id.as_str(),
                         point.alias,
@@ -2051,7 +2054,7 @@ async fn settle(
             .await?;
         let Some(receipt) = receipt else { continue };
         if receipt.state == CommandState::NotReached && point.alarm_not_reached {
-            eprintln!(
+            kyubi_fs::say!(
                 "write alarm: {} on {} was written but the process value did not follow within {} ms",
                 id.as_str(),
                 point.alias,

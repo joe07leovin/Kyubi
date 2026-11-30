@@ -473,16 +473,9 @@ fn identity(record_ref: &RecordRef, ctx: &Identity<'_>, layout: &Spelling<'_>) -
     )
 }
 
-/// A gap cause's published name.
-pub const fn cause_name(cause: GapCause) -> &'static str {
-    match cause {
-        GapCause::Disconnected => "disconnected",
-        GapCause::Silence => "silence",
-        GapCause::Overflow => "overflow",
-        GapCause::Downtime => "downtime",
-        GapCause::EncodeFailure => "encodeFailure",
-        GapCause::Reconfiguration => "reconfiguration",
-    }
+/// A gap cause's published name: the table in `config/kinds.toml`.
+pub fn cause_name(cause: GapCause) -> &'static str {
+    kyubi_presentation::gap_cause_name(cause)
 }
 
 const fn partial_name(reason: PartialReason) -> &'static str {

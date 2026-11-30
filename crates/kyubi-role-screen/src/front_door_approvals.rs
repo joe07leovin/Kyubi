@@ -17,11 +17,11 @@ use super::{Ports, Work, beside, gateway_declared};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kyubi_adapter_contract::adapter_write::{Assertion, InboxCommand, KeySignature};
-use kyubi_command_contract::command::CommandRequest;
+use kyubi_command_contract::request_digest::RequestFacts;
 use kyubi_engine_api as api;
 use kyubi_security::approval::cbor::CborLimits;
 use kyubi_security::approval::digest::{
-    Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill, commission, release,
+    Purpose, acknowledge_recovery, challenge, clear_kill, commission, release,
 };
 use kyubi_security::approval::policy::{
     ApprovalPolicy, Key, Owner, Person, Recovery, SignedPolicy, TargetClass, admit,
@@ -43,10 +43,14 @@ pub(crate) struct WriteSide {
 }
 
 impl WriteSide {
-    pub(crate) fn new(settings: kyubi_screen_reads::WriteSettings) -> Self {
+    /// `ledger` is the gateway's ledger capacity: as many commands carry signatures here at most.
+    pub(crate) fn new(
+        settings: kyubi_screen_reads::WriteSettings,
+        ledger: std::num::NonZeroUsize,
+    ) -> Self {
         Self {
             writes: kyubi_screen_reads::Writes::new(settings),
-            trust: TrustState::default(),
+            trust: TrustState::new(ledger),
         }
     }
     /// The trust, as the gateway rebuilt it from the same records.
@@ -59,11 +63,17 @@ impl kyubi_profiler::read::Feed for WriteSide {
     fn feed(&mut self, envelope: &kyubi_core::Envelope) {
         self.writes.feed(envelope);
         // As the gateway takes them: a record that does not hold is set aside (a policy record
-        // that does not hold breaks the trust, and writes stay blocked).
+        // that does not hold breaks the trust, and writes stay blocked). The signatures of a
+        // command no longer open are dropped when the bound is reached, by the command
+        // contract's one rule the gateway's ledger keeps too (waiting or approved, not sent).
         if let Some(opened) = envelope.open::<TrustRecord>() {
             let position = envelope.id().get();
+            let writes = &self.writes;
             let failed = match &opened {
-                Ok(record) => self.trust.apply(&record.0, position).err(),
+                Ok(record) => self
+                    .trust
+                    .apply_with(&record.0, position, &|c| writes.is_open(c))
+                    .err(),
                 Err(_) => Some("unreadable".to_owned()),
             };
             if let Some(reason) = failed {
@@ -134,13 +144,103 @@ pub(crate) fn site_name(config: &Path) -> Option<Site> {
     }
 }
 
-/// The next version waiting for signatures, and what it changes.
+/// The next version waiting for signatures. What it changes is never kept: it is computed
+/// from the version itself against the sealed head each time it is shown ([`policy_changes`]).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Proposal {
     signed: SignedPolicy,
-    changes: Vec<api::PolicyChange>,
     handed: bool,
+}
+
+/// Everything `next` changes against the sealed `head` (`None`: the first version, against
+/// nothing): each key added or removed, each person's roles set or the person removed, each
+/// class set or removed, and every other part of the policy set; the version and the link to
+/// the previous one are what every version changes, and are left out.
+pub(crate) fn policy_changes(
+    head: Option<&ApprovalPolicy>,
+    next: &ApprovalPolicy,
+) -> Vec<api::PolicyChange> {
+    let mut changes = Vec::new();
+    let fingerprint = |k: &Key| k.public.fingerprint().unwrap_or_default();
+    let before = |name: &str| head.and_then(|h| h.person(name));
+    for person in &next.people {
+        let was = before(&person.name);
+        for key in &person.keys {
+            // The whole key: the same credential id with another public key is a key swapped.
+            if !was.is_some_and(|w| w.keys.contains(key)) {
+                changes.push(api::PolicyChange::AddKey {
+                    person: person.name.clone(),
+                    fingerprint: fingerprint(key),
+                });
+            }
+        }
+        if let Some(was) = was {
+            for key in &was.keys {
+                if !person.keys.contains(key) {
+                    changes.push(api::PolicyChange::RemoveKey {
+                        person: person.name.clone(),
+                        fingerprint: fingerprint(key),
+                    });
+                }
+            }
+        }
+        if was.is_none_or(|w| {
+            (w.admin, w.requests, &w.approves) != (person.admin, person.requests, &person.approves)
+        }) {
+            changes.push(api::PolicyChange::Roles {
+                person: person.name.clone(),
+                admin: person.admin,
+                requests: person.requests,
+                approves: person.approves.clone(),
+            });
+        }
+    }
+    for gone in head.map_or(&[][..], |h| &h.people) {
+        if next.person(&gone.name).is_none() {
+            changes.push(api::PolicyChange::RemovePerson {
+                person: gone.name.clone(),
+            });
+        }
+    }
+    let class_before = |name: &str| head.and_then(|h| h.classes.iter().find(|c| c.name == name));
+    for class in &next.classes {
+        if class_before(&class.name) != Some(class) {
+            changes.push(api::PolicyChange::Class {
+                name: class.name.clone(),
+                points: class.targets.clone(),
+                approvers: u64::from(class.approvers),
+                weaker_tier: class.weaker_tier,
+            });
+        }
+    }
+    for gone in head.map_or(&[][..], |h| &h.classes) {
+        if !next.classes.iter().any(|c| c.name == gone.name) {
+            changes.push(api::PolicyChange::RemoveClass {
+                name: gone.name.clone(),
+            });
+        }
+    }
+    // Every other part, as the policy itself names its parts: none is left out by a list here.
+    let parts = |policy: Option<&ApprovalPolicy>| match policy.map(serde_json::to_value) {
+        Some(Ok(serde_json::Value::Object(map))) => map,
+        _ => serde_json::Map::new(),
+    };
+    let (was, now) = (parts(head), parts(Some(next)));
+    let names: BTreeSet<&String> = was.keys().chain(now.keys()).collect();
+    for name in names {
+        if matches!(name.as_str(), "version" | "previous" | "people" | "classes") {
+            continue;
+        }
+        let value = now.get(name).unwrap_or(&serde_json::Value::Null);
+        if was.get(name).unwrap_or(&serde_json::Value::Null) != value {
+            changes.push(api::PolicyChange::Setting {
+                name: name.clone(),
+                value: value.to_string(),
+            });
+        }
+    }
+    changes
 }
 
 fn proposal_path(config: &Path) -> PathBuf {
@@ -174,30 +274,55 @@ fn credentials(person: Option<&Person>) -> Vec<String> {
     })
 }
 
-/// The digest a person signs for a sealed request on the point `alias` (unit as the gateway
-/// declares it), under the approval policy `approval`: the same facts, in the same order, the
-/// gateway checks.
-pub(crate) fn sealed_subject(
-    request: &CommandRequest,
-    alias: &str,
-    unit: &str,
-    approval: &[u8; 32],
-) -> [u8; 32] {
-    let context = request.context();
-    RequestFacts {
-        id: request.id().as_str(),
-        target: alias,
-        encoding: request.target().encoding.name(),
-        value: request.value(),
-        parameters: request.parameters(),
-        unit,
-        by: context.by.as_str(),
-        issued_at_ms: context.issued_at.get(),
-        expires_at_ms: context.expires_at.get(),
-        gateway_policy: context.policy.as_bytes(),
-        approval_policy: approval,
+/// What a person's key signs for a write, shown in facts: every part the digest is made from,
+/// taken from the very facts it is made from (`value` is the sealed raw value as a number).
+pub(crate) fn signed_write(
+    action: api::WriteAction,
+    facts: &RequestFacts<'_>,
+    value: api::Number,
+) -> api::Signed {
+    let text = |part: &str| (!part.is_empty()).then(|| part.to_owned());
+    api::Signed::Write {
+        action,
+        id: facts.id.to_owned(),
+        point: facts.target.to_owned(),
+        encoding: facts.encoding.to_owned(),
+        value,
+        parameters: (!facts.parameters.is_empty()).then(|| sealed_bytes(facts.parameters)),
+        unit: text(facts.unit),
+        by: facts.by.to_owned(),
+        issued_at_ms: facts.issued_at_ms,
+        expires_at_ms: facts.expires_at_ms,
+        gateway_policy: kyubi_fs::hex::encode(facts.gateway_policy),
+        approval_policy: kyubi_fs::hex::encode(facts.approval_policy),
     }
-    .digest()
+}
+
+/// Bytes exactly as sealed, marked: the text when it is text (control and bidirectional
+/// characters escaped as `\u{..}`, a backslash doubled, so nothing shown hides or reorders
+/// what is signed), else every byte in hex.
+pub(crate) fn sealed_bytes(bytes: &[u8]) -> api::SealedBytes {
+    use std::fmt::Write as _;
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return api::SealedBytes::Hex(kyubi_fs::hex::encode(bytes));
+    };
+    let bidi = |c: char| {
+        matches!(
+            c,
+            '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+    };
+    let mut shown = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c == '\\' {
+            shown.push_str("\\\\");
+        } else if c.is_control() || bidi(c) {
+            let _ = write!(shown, "\\u{{{:04x}}}", u32::from(c));
+        } else {
+            shown.push(c);
+        }
+    }
+    api::SealedBytes::Text(shown)
 }
 
 /// A key signature from the browser's answer; anything else is no signature.
@@ -415,7 +540,8 @@ impl Ports {
             Some(api::ApprovalProposal {
                 version: waiting.signed.policy.version,
                 digest: kyubi_fs::hex::encode(&digest),
-                changes: waiting.changes,
+                // Computed now from the version against the sealed head, never kept.
+                changes: policy_changes(policy, &waiting.signed.policy),
                 signed_by: signed_by.into_iter().collect(),
                 needed: u64::from(signers.quorum),
                 first: policy.is_none(),
@@ -574,7 +700,13 @@ impl Ports {
                             register: None,
                             what: api::Signed::Policy {
                                 version: waiting.signed.policy.version,
-                                changes: waiting.changes,
+                                // What the signed digest changes, computed now against the
+                                // sealed head (a change built on another waiting change shows
+                                // both).
+                                changes: policy_changes(
+                                    head.map(|h| &h.policy),
+                                    &waiting.signed.policy,
+                                ),
                             },
                             digest: kyubi_fs::hex::encode(&digest),
                         }),
@@ -835,7 +967,6 @@ impl Ports {
                 if registered.credential != *credential {
                     return Err(api::Reason::KeyNotTaken.into());
                 }
-                let fingerprint = registered.key.fingerprint().unwrap_or_default();
                 let key = Key {
                     credential: registered.credential,
                     public: registered.key,
@@ -846,18 +977,6 @@ impl Ports {
                         trust, &person, key, requests, approves, recovery, &site, &start,
                     )
                 })?;
-                let mut changes = vec![api::PolicyChange::AddKey {
-                    person: person.clone(),
-                    fingerprint,
-                }];
-                if let Some(p) = next.person(&person) {
-                    changes.push(api::PolicyChange::Roles {
-                        person: person.clone(),
-                        admin: p.admin,
-                        requests: p.requests,
-                        approves: p.approves.clone(),
-                    });
-                }
                 keep(
                     &self.config,
                     &Proposal {
@@ -866,7 +985,6 @@ impl Ports {
                             signatures: Vec::new(),
                             recovery: None,
                         },
-                        changes,
                         handed: false,
                     },
                 )?;
@@ -894,13 +1012,7 @@ impl Ports {
                     )?;
                     waiting.signed.signatures.push(signature);
                     // Enough admins: the gateway's own admission check, then its file.
-                    if let Ok(_admitted) = admit(
-                        head,
-                        &waiting.signed,
-                        trust.counters(),
-                        trust.last_recovery_ms(),
-                        (self.now)().get(),
-                    ) {
+                    if let Ok(_admitted) = trust.admit_next(&waiting.signed, (self.now)().get()) {
                         let bytes = serde_json::to_vec_pretty(&waiting.signed)
                             .map_err(|_| api::Error::Unavailable)?;
                         kyubi_fs::save(&file, &bytes).map_err(|_| api::Error::Unavailable)?;

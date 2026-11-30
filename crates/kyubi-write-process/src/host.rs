@@ -228,7 +228,7 @@ impl PackageDriver {
             match self.start().await {
                 Ok((_, fencing)) if fencing == self.fencing => {}
                 Ok(_) => {
-                    eprintln!(
+                    kyubi_fs::say!(
                         "write package for {} changed its fence declaration since it was opened; refused",
                         self.open.device
                     );
@@ -236,7 +236,7 @@ impl PackageDriver {
                     return Err(WriteOutcome::NotSent(NotSentReason::UnsupportedTarget));
                 }
                 Err(error) => {
-                    eprintln!(
+                    kyubi_fs::say!(
                         "write package for {} unavailable: {error}",
                         self.open.device
                     );
@@ -274,7 +274,7 @@ impl PackageDriver {
         let outcome = match pipe.receive::<DriverReply>().await {
             Ok(DriverReply::Outcome(outcome)) => from_wire(outcome),
             _ => {
-                eprintln!(
+                kyubi_fs::say!(
                     "write package for {} closed or answered outside the contract; outcome uncertain",
                     self.open.device
                 );
@@ -388,7 +388,9 @@ impl PackageIntake {
                 while let Some(result) = results.recv().await {
                     let Ok(bytes) = kyubi_process::encode_private(&result, frame_bytes.get())
                     else {
-                        eprintln!("command result larger than the intake frame bound; not sent");
+                        kyubi_fs::say!(
+                            "command result larger than the intake frame bound; not sent"
+                        );
                         continue;
                     };
                     if input.write_all(&bytes).await.is_err() || input.flush().await.is_err() {
@@ -404,7 +406,9 @@ impl PackageIntake {
                             Ok(IntakeReply::Foreign) => IntakeEvent::Foreign,
                             Ok(IntakeReply::Down) => IntakeEvent::Down,
                             _ => {
-                                eprintln!("command intake answered outside the contract; stopped");
+                                kyubi_fs::say!(
+                                    "command intake answered outside the contract; stopped"
+                                );
                                 break;
                             }
                         },

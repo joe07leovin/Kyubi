@@ -75,6 +75,7 @@ fn origin_epoch_history_and_gap_encodings_match_independent_python() {
                 cause: GapCause::Reconfiguration,
                 last_seen: TimestampMs::new(f::ISSUED + 5),
                 detected_at: TimestampMs::new(f::ISSUED + 6),
+                lost: None,
             }),
         )))
     {

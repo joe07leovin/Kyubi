@@ -124,6 +124,41 @@ pub enum ExecutionEvent {
         reason: String,
     },
 }
+/// Historical request/review state, never permission to execute after replay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandState {
+    /// Request is durable and awaits independent review.
+    Pending,
+    /// Approval was sealed; no execution is implied.
+    Approved,
+    /// Execution intent and target claim are durable.
+    Executing,
+    /// Server accepted; normal-source confirmation is pending.
+    AwaitingReadback,
+    /// Outcome is uncertain; the claim may be released only by durable manual-check evidence.
+    Uncertain,
+    /// Normal-source read-back confirmed the requested value.
+    Confirmed,
+    /// The native operation was definitely not applied.
+    Failed,
+    /// Review refused the request.
+    Refused(CommandRefusal),
+    /// Requested or approved, never sent, and now never will be.
+    Cancelled(CancelReason),
+    /// Read back, and the paired process value came within tolerance.
+    Reached,
+    /// Read back, but the paired process value did not come within tolerance in time.
+    NotReached,
+}
+impl CommandState {
+    /// Whether a command in this state is still open: waiting for its review, or approved and
+    /// waiting for its send. The one rule for every reader of the write log (the gateway's
+    /// ledger and the screens' copy of the approval trust).
+    #[must_use]
+    pub fn is_open(self) -> bool {
+        matches!(self, Self::Pending | Self::Approved)
+    }
+}
 /// Why a request or an approved command was cancelled before it was sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CancelReason {

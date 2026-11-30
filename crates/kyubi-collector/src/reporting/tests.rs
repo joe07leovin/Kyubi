@@ -94,6 +94,7 @@ fn reporting_quality_gap_restart_and_failed_plan_never_hide_readings() {
         last_seen: TimestampMs::new(2),
         detected_at: TimestampMs::new(3),
         cause: GapCause::Disconnected,
+        lost: None,
     };
     let rows = apply(
         &mut f,

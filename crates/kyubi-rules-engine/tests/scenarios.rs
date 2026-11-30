@@ -1389,6 +1389,7 @@ fn held_gap_backfill_quality_skew_and_staleness_match_sealed_expected_file() {
                     cause: GapCause::Disconnected,
                     last_seen: TimestampMs::new(1000),
                     detected_at: TimestampMs::new(3000),
+                    lost: None,
                 }))
                 .expect("gap");
             gap = Some(RecordRef {

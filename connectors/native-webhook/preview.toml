@@ -1,0 +1,3 @@
+# How "Will send" shows a body this output posts. A JSON object is laid out whole, each mapped
+# key marked; any other body is shown by its size and its first bytes in hex, the rest counted.
+shown_bytes = 32

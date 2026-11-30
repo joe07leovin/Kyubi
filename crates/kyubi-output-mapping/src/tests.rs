@@ -570,7 +570,17 @@ fn what_arrived_defaults_to_its_setting_pages_and_refuses_past_the_hard_bound() 
         .page(settings.arrived.max - 5, Some(50), &settings)
         .unwrap();
     assert_eq!((last.items.len(), last.next), (5, None));
-    assert!(Settings::parse("max_lines = 1\nmax_bytes = 1\nmax_fields = 1\ndescribe_every_ms = 1\n[arrived]\ndefault = 9\nmax = 5\nrows_per_table = 1\n").is_err());
+    // The shipped file with only its default above its hard bound: refused by that check, not
+    // by a setting the text lacks (every other one, `json_depth` included, is there).
+    let shipped = std::fs::read_to_string(root().join("config/output-mapping.toml")).unwrap();
+    assert!(Settings::parse(&shipped).is_ok());
+    let over = shipped.replacen("\ndefault = 50", "\ndefault = 501", 1);
+    assert_ne!(over, shipped, "the shipped default moved: update this case");
+    let refused = Settings::parse(&over).unwrap_err().0;
+    assert!(
+        refused.contains("more by default than its hard bound"),
+        "{refused}"
+    );
 }
 
 #[test]

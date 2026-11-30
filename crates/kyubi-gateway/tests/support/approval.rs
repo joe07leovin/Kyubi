@@ -2,8 +2,9 @@
 //! each request, approval, refusal and kill-switch clear signed the way a browser signs it.
 #![allow(dead_code, clippy::unwrap_used)]
 use kyubi_adapter_contract::adapter_write::Assertion;
+use kyubi_command_contract::request_digest::RequestFacts;
 use kyubi_core::PayloadEncoding;
-use kyubi_security::approval::digest::{Purpose, RequestFacts, clear_kill};
+use kyubi_security::approval::digest::{Purpose, clear_kill};
 use kyubi_security::approval::policy::{
     ApprovalPolicy, Owner, Person, PointOwner, Recovery, SignedPolicy, TargetClass,
 };

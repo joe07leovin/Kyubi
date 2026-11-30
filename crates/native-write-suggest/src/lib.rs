@@ -38,6 +38,7 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     versions: include_str!("../../../connectors/native-write-suggest/versions.toml"),
     rating: include_str!("../../../connectors/native-write-suggest/rating.toml"),
     namespace: "write-suggest",
+    describes: false,
 };
 
 /// Package bounds (policy.toml).

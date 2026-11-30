@@ -51,6 +51,7 @@ async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() 
         cause: GapCause::Disconnected,
         last_seen: time,
         detected_at: time,
+        lost: None,
     });
     let records = vec![
         Record::RawPayload(RawReading {

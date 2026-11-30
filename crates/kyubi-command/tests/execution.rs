@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used)]
 use kyubi_command::*;
 use kyubi_command_contract::command::{CommandRefusal, CommandRequest};
-use kyubi_command_contract::command_execution::ExecutionEvent;
+use kyubi_command_contract::command_execution::{CommandState, ExecutionEvent};
 use kyubi_command_contract::testing as f;
 use kyubi_command_contract::write::*;
 use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};

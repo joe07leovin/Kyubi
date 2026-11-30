@@ -437,6 +437,11 @@ reason = "Generated brand assets."
 checks = ["brand"]
 
 [[inputs]]
+paths = ["tools/command-demo/*"]
+reason = "The write gateway's operator demo: it prepares, drives and rehearses a gateway run."
+crates = ["kyubi-gateway"]
+
+[[inputs]]
 paths = ["tools/first-slice/*", "tools/screens/*"]
 reason = "Browser design checks and capture tools."
 web = true
@@ -471,6 +476,11 @@ checks = ["package", "package-adapters"]
 paths = ["context/edge/*"]
 reason = "The mapping library loads edge profiles for collector contracts and front-door previews."
 crates = ["kyubi-output-mapping", "kyubi-front-door", "kyubi-collector"]
+
+[[inputs]]
+paths = ["context/languages/*"]
+reason = "Shared wire languages: the MQTT output writes and the MQTT source reads Sparkplug B from the same file."
+crates = ["kyubi-mqtt", "native-mqtt-in"]
 
 [[inputs]]
 paths = ["tools/tests/test_smoke_reporting.py"]

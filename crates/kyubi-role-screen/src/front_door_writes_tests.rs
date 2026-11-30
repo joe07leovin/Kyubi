@@ -7,12 +7,13 @@
 use super::*;
 use kyubi_adapter_contract::adapter_write::{Assertion, InboxCommand, KeySignature};
 use kyubi_command_contract::command::{CommandAudit, CommandContext, CommandId, CommandRequest};
-use kyubi_security::approval::digest::{Purpose, RequestFacts, challenge, clear_kill};
+use kyubi_command_contract::request_digest::RequestFacts;
+use kyubi_security::approval::digest::{Purpose, challenge, clear_kill};
 use kyubi_security::approval::policy::{
     ApprovalPolicy, Person, Recovery, SignedPolicy, TargetClass, admit,
 };
 use kyubi_security::approval::testing::{self as soft, GOOD_FLAGS, SoftKey};
-use kyubi_security::approval::trust::{TrustEvent, TrustRecord, TrustState};
+use kyubi_security::approval::trust::{TrustEvent, TrustRecord};
 use kyubi_security::approval::webauthn::encode;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -350,10 +351,17 @@ fn a_signed_request_and_a_signed_approval_are_left_over_exactly_the_sealed_facts
             unit,
             by,
             expires_at_ms,
+            ..
         } = &signing.what
         else {
             panic!("not a write")
         };
+        // The dialog shows every fact the digest covers: made again from them alone, it is the
+        // digest the key signs.
+        assert_eq!(
+            kyubi_fs::hex::encode(&shown_digest(&signing.what)),
+            signing.digest
+        );
         assert_eq!(
             (
                 *action,
@@ -470,6 +478,7 @@ fn a_signed_request_and_a_signed_approval_are_left_over_exactly_the_sealed_facts
         }
         .digest();
         assert_eq!(signing.digest, kyubi_fs::hex::encode(&subject));
+        assert_eq!(shown_digest(&signing.what), subject);
         assert_eq!(
             signing.challenge,
             encode(&challenge(Purpose::Approve, &subject))
@@ -496,8 +505,187 @@ fn a_signed_request_and_a_signed_approval_are_left_over_exactly_the_sealed_facts
     });
 }
 
+/// The request dialog shows the value as it is sealed and signed: on an f32 point the nearest
+/// float, never the number typed.
+#[test]
+fn a_request_shows_the_value_as_sealed_after_its_encoding() {
+    let dir = TempDir::new().unwrap();
+    let keys = keys();
+    let (ports, inbox, _) = sealed_box(dir.path(), &keys, vec![]);
+    let gateway = inbox.parent().unwrap().join("gateway.toml");
+    let text = std::fs::read_to_string(&gateway).unwrap();
+    let f32_point = text.replace("unit = \"rpm\"\n", "unit = \"rpm\"\ndatatype = \"f32be\"\n");
+    assert_ne!(f32_point, text);
+    std::fs::write(&gateway, f32_point).unwrap();
+    run(async {
+        let asked = review(&ports, "ann", change("speed-sp", policy(), request(0.1)))
+            .await
+            .unwrap();
+        let signing = asked.signing.unwrap();
+        let api::Signed::Write {
+            encoding, value, ..
+        } = &signing.what
+        else {
+            panic!("not a write")
+        };
+        assert_eq!(encoding, "f32be");
+        assert_ne!(value.0.to_bits(), 0.1_f64.to_bits());
+        assert_eq!(value.0.to_bits(), f64::from(0.1_f32).to_bits());
+        assert_eq!(
+            kyubi_fs::hex::encode(&shown_digest(&signing.what)),
+            signing.digest
+        );
+    });
+}
+
 fn facts_expiry(body: &serde_json::Value) -> i64 {
     body["expires_at_ms"].as_i64().unwrap()
+}
+
+/// The digest made again from nothing but what the signing dialog shows of a write.
+fn shown_digest(what: &api::Signed) -> [u8; 32] {
+    let api::Signed::Write {
+        id,
+        point,
+        encoding,
+        value,
+        parameters,
+        unit,
+        by,
+        issued_at_ms,
+        expires_at_ms,
+        gateway_policy,
+        approval_policy,
+        ..
+    } = what
+    else {
+        panic!("not a write")
+    };
+    let hex32 =
+        |text: &str| -> [u8; 32] { kyubi_fs::hex::decode(text).unwrap().try_into().unwrap() };
+    let encoded = kyubi_core::PayloadEncoding::from_name(encoding).unwrap();
+    // A business write seals no value (0); a device write its value in the point's encoding.
+    let raw = if encoded == kyubi_core::PayloadEncoding::Json {
+        0
+    } else {
+        kyubi_command_contract::command::value::from_number(encoded, value.0).unwrap()
+    };
+    let (gateway, approval) = (hex32(gateway_policy), hex32(approval_policy));
+    let parameters = parameters.as_ref().map_or_else(Vec::new, unshown);
+    RequestFacts {
+        id,
+        target: point,
+        encoding,
+        value: raw,
+        parameters: &parameters,
+        unit: unit.as_deref().unwrap_or_default(),
+        by,
+        issued_at_ms: *issued_at_ms,
+        expires_at_ms: *expires_at_ms,
+        gateway_policy: &gateway,
+        approval_policy: &approval,
+    }
+    .digest()
+}
+
+/// The sealed bytes back from what is shown: the hex decoded, the text unescaped.
+fn unshown(shown: &api::SealedBytes) -> Vec<u8> {
+    match shown {
+        api::SealedBytes::Hex(hex) => kyubi_fs::hex::decode(hex).unwrap(),
+        api::SealedBytes::Text(text) => {
+            let mut out = String::new();
+            let mut chars = text.chars();
+            while let Some(c) = chars.next() {
+                if c != '\\' {
+                    out.push(c);
+                    continue;
+                }
+                match chars.next().unwrap() {
+                    '\\' => out.push('\\'),
+                    'u' => {
+                        assert_eq!(chars.next(), Some('{'));
+                        let code: String = chars.by_ref().take_while(|c| *c != '}').collect();
+                        out.push(char::from_u32(u32::from_str_radix(&code, 16).unwrap()).unwrap());
+                    }
+                    other => panic!("not an escape: {other}"),
+                }
+            }
+            out.into_bytes()
+        }
+    }
+}
+
+/// Fields are shown with their form: text with control and bidirectional characters escaped,
+/// bytes that are not text in hex; what is shown is exactly what is signed.
+#[test]
+fn sealed_fields_show_text_escaped_or_bytes_in_hex() {
+    use crate::front_door::approvals::sealed_bytes;
+    let tricky = "qty\u{202e}04\u{2066}\n\u{0}\\u{41}".as_bytes();
+    let shown = sealed_bytes(tricky);
+    assert_eq!(
+        shown,
+        api::SealedBytes::Text(r"qty\u{202e}04\u{2066}\u{000a}\u{0000}\\u{41}".into())
+    );
+    let api::SealedBytes::Text(text) = &shown else {
+        panic!("not text")
+    };
+    assert!(
+        !text
+            .chars()
+            .any(|c| c.is_control() || ('\u{202a}'..='\u{2069}').contains(&c))
+    );
+    assert_eq!(unshown(&shown), tricky);
+    let bytes = [0xff, 0x00, 0x41];
+    assert_eq!(sealed_bytes(&bytes), api::SealedBytes::Hex("ff0041".into()));
+    assert_eq!(unshown(&sealed_bytes(&bytes)), bytes);
+    assert_eq!(
+        serde_json::to_value(sealed_bytes(b"ok")).unwrap(),
+        serde_json::json!({"form": "text", "shown": "ok"})
+    );
+}
+
+/// A business write's signing dialog shows its fields exactly as sealed: the parameters the
+/// digest covers, so a person never signs fields they were not shown.
+#[test]
+fn a_business_write_shows_the_fields_its_digest_covers() {
+    let gateway = [7; 32];
+    let approval = [8; 32];
+    let parameters = br#"{"order":"PO-17","qty":"40","site":"north"}"#;
+    let facts = RequestFacts {
+        id: "w-9",
+        target: "work-order",
+        encoding: "json",
+        value: 0,
+        parameters,
+        unit: "",
+        by: "rule-hot-tank",
+        issued_at_ms: AT - 1_000,
+        expires_at_ms: AT + 60_000,
+        gateway_policy: &gateway,
+        approval_policy: &approval,
+    };
+    let shown = crate::front_door::approvals::signed_write(
+        api::WriteAction::Approve,
+        &facts,
+        api::Number(0.0),
+    );
+    let api::Signed::Write {
+        parameters: fields, ..
+    } = &shown
+    else {
+        panic!("not a write")
+    };
+    assert_eq!(
+        fields.as_ref().map(unshown).as_deref(),
+        Some(&parameters[..])
+    );
+    assert_eq!(shown_digest(&shown), facts.digest());
+    // Another field than the one shown is another digest.
+    let other = RequestFacts {
+        parameters: br#"{"order":"PO-17","qty":"400","site":"north"}"#,
+        ..facts
+    };
+    assert_ne!(shown_digest(&shown), other.digest());
 }
 
 #[test]
@@ -620,7 +808,7 @@ fn a_new_key_is_a_policy_change_in_force_only_once_an_admin_signed_it() {
         // version, signed by the quorum of the version in force.
         let handed: SignedPolicy =
             serde_json::from_slice(&std::fs::read(&approval_file).unwrap()).unwrap();
-        let mut state = TrustState::default();
+        let mut state = kyubi_security::approval::testing::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
@@ -645,6 +833,179 @@ fn a_new_key_is_a_policy_change_in_force_only_once_an_admin_signed_it() {
         );
         assert!(left(&inbox).is_empty());
     });
+}
+
+/// Hole 63 review: what an admin signs is the change itself. The dialog's changes are computed
+/// from the waiting version against the sealed head when it is shown, never kept beside it, so
+/// a change built on another waiting change shows both, and the file holds no list to trust.
+#[test]
+fn a_policy_change_shows_every_change_against_the_sealed_head() {
+    let dir = TempDir::new().unwrap();
+    let keys = keys();
+    let (carl, dan) = (SoftKey::es256("carl-key"), SoftKey::ed25519("dan-key"));
+    let (ports, _inbox, _approval) = sealed_box(dir.path(), &keys, vec![]);
+    run(async {
+        let head = first_policy(&keys);
+        let in_force = digest_of(&kyubi_fs::hex::encode(&head.digest().unwrap()));
+        enrol(
+            &ports,
+            in_force,
+            "carl",
+            &carl,
+            false,
+            vec!["plant-writes".into()],
+        )
+        .await;
+        enrol(&ports, in_force, "dan", &dan, true, vec![]).await;
+        let fingerprint = |key: &SoftKey| key.public().fingerprint().unwrap();
+        let expected = vec![
+            api::PolicyChange::AddKey {
+                person: "carl".into(),
+                fingerprint: fingerprint(&carl),
+            },
+            api::PolicyChange::Roles {
+                person: "carl".into(),
+                admin: false,
+                requests: false,
+                approves: vec!["plant-writes".into()],
+            },
+            api::PolicyChange::AddKey {
+                person: "dan".into(),
+                fingerprint: fingerprint(&dan),
+            },
+            api::PolicyChange::Roles {
+                person: "dan".into(),
+                admin: false,
+                requests: true,
+                approves: vec![],
+            },
+        ];
+        let proposal = writes(&ports, "ann").approvals.unwrap().proposal.unwrap();
+        assert_eq!(proposal.version, 2);
+        assert_eq!(proposal.changes, expected);
+        // The admin's dialog lists both people's changes.
+        let signing = review(
+            &ports,
+            "ann",
+            change(
+                "approvals",
+                digest_of(&proposal.digest),
+                api::WriteChange::SignPolicy {},
+            ),
+        )
+        .await
+        .unwrap()
+        .signing
+        .unwrap();
+        assert_eq!(
+            signing.what,
+            api::Signed::Policy {
+                version: 2,
+                changes: expected
+            }
+        );
+        // The proposal file holds the version and its signatures, no list of changes.
+        let kept: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(
+                kyubi_collector::state::dir(&ports.config).join("approval-proposal.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(kept.get("changes").is_none(), "{kept}");
+    });
+}
+
+/// `who` registers `key` with the roles asked: the next version waits for an admin.
+async fn enrol(
+    ports: &Ports,
+    in_force: api::Digest,
+    who: &str,
+    key: &SoftKey,
+    requests: bool,
+    approves: Vec<String>,
+) {
+    let asked = review(
+        ports,
+        who,
+        change(
+            "approvals",
+            in_force,
+            api::WriteChange::RegisterKey {
+                requests,
+                approves,
+                recovery: None,
+            },
+        ),
+    )
+    .await
+    .unwrap();
+    let raw: [u8; 32] = kyubi_fs::hex::decode(&asked.signing.as_ref().unwrap().digest)
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let (object, client) = key.register(&soft::site(), &raw, false);
+    apply(
+        ports,
+        who,
+        &asked,
+        Some(api::KeyAnswer::Registered {
+            credential: key.credential(),
+            attestation: encode(&object),
+            client_data: encode(&client),
+        }),
+    )
+    .await
+    .unwrap();
+}
+
+/// The changes of a version against the sealed head: every key, role and class added, changed
+/// or removed, and any other part of the policy set.
+#[test]
+fn policy_changes_name_every_key_role_class_and_setting_changed() {
+    let keys = keys();
+    let head = first_policy(&keys);
+    let mut next = head.clone();
+    next.version = 2;
+    next.people.retain(|p| p.name != "bea");
+    next.people[0].keys = vec![SoftKey::es256("ann-new").key()];
+    next.people[0].approves = vec!["valves".into()];
+    next.classes[0].approvers = 2;
+    next.classes.push(TargetClass {
+        name: "valves".into(),
+        targets: vec!["valve-1".into()],
+        approvers: 1,
+        weaker_tier: false,
+    });
+    next.kill_clear_approvals = 2;
+    let changes = crate::front_door::approvals::policy_changes(Some(&head), &next);
+    let kinds: Vec<_> = changes
+        .iter()
+        .map(|c| {
+            serde_json::to_value(c).unwrap()["change"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "add_key",
+            "remove_key",
+            "roles",
+            "remove_person",
+            "class",
+            "class",
+            "setting"
+        ]
+    );
+    assert!(changes.contains(&api::PolicyChange::Setting {
+        name: "kill_clear_approvals".into(),
+        value: "2".into()
+    }));
+    // Nothing changed: nothing listed.
+    assert!(crate::front_door::approvals::policy_changes(Some(&head), &head).is_empty());
 }
 
 #[test]
@@ -786,6 +1147,37 @@ fn the_first_admin_enrols_with_the_recovery_key_and_signs_the_first_version_on_f
     });
 }
 
+/// A key swapped under the same credential id is a change a signer must see: the old key
+/// removed and the new one added, by fingerprint.
+#[test]
+fn a_key_swapped_under_the_same_credential_id_is_shown() {
+    let keys = keys();
+    let head = first_policy(&keys);
+    let mut next = head.clone();
+    next.version = 2;
+    let old = head.people[0].keys[0].clone();
+    let swapped = kyubi_security::approval::policy::Key {
+        credential: old.credential.clone(),
+        public: SoftKey::es256("another-key").key().public,
+    };
+    assert_ne!(swapped.public, old.public);
+    next.people[0].keys = vec![swapped.clone()];
+    let changes = crate::front_door::approvals::policy_changes(Some(&head), &next);
+    assert_eq!(
+        changes,
+        [
+            api::PolicyChange::AddKey {
+                person: "ann".into(),
+                fingerprint: swapped.public.fingerprint().unwrap(),
+            },
+            api::PolicyChange::RemoveKey {
+                person: "ann".into(),
+                fingerprint: old.public.fingerprint().unwrap(),
+            },
+        ]
+    );
+}
+
 #[test]
 fn the_kill_switch_is_cleared_only_by_an_admins_signature_over_the_engage_in_force() {
     let dir = TempDir::new().unwrap();
@@ -814,7 +1206,7 @@ fn the_kill_switch_is_cleared_only_by_an_admins_signature_over_the_engage_in_for
         let engaged = kyubi_security::approval::trust::engaged_digest(&engage, 2);
         assert_eq!(commands[0].body["engaged"], kyubi_fs::hex::encode(&engaged));
         // The gateway's own check of the record it would seal holds.
-        let mut state = TrustState::default();
+        let mut state = kyubi_security::approval::testing::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),

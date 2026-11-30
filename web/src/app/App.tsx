@@ -1,7 +1,7 @@
 import { PageTabsHost } from '../components/TabPanel';
 import { isOld } from '../components/Age';
 import { Brand } from '../components/Brand';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Client, Refused, type Fetch } from '../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AskPanel, ASK_SETUP_HREF } from '../components/AskPanel';
@@ -23,7 +23,7 @@ import { useLocationHash } from './url';
 import { Nav, type NavItem } from '../components/Nav';
 import { Login, type Session } from '../features/auth/Login';
 import { FirstRun } from '../features/auth/FirstRun';
-import { firstRunState, type FirstRunState } from '../api/firstRun';
+import { forgetFirstRun, firstRunState, type FirstRunState } from '../api/firstRun';
 import { en } from '../strings/en';
 import { EngineContext, usePoll, type Engine } from './engine';
 import { useSite } from './site';
@@ -74,6 +74,14 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   const preferences = useViewerPreferences();
   // A new box shows the first-run wizard; a box set up by it signs in with name and password.
   const [firstRun, setFirstRun] = useState<FirstRunState | 'checking'>('checking');
+  // Bumped to ask the box again (it refused this tab's session: it may have been reset).
+  const [asking, setAsking] = useState(0);
+  const askAgain = useCallback(() => {
+    forgetFirstRun();
+    // Asked in the background: what shows stays until the box answers (a wrong password's
+    // message is not lost), and a box in its wizard again then shows it.
+    setAsking((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -91,7 +99,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
     };
     ask();
     return () => { live = false; cancel(); };
-  }, [fetcher]);
+  }, [fetcher, asking]);
 
 
   useEffect(() => {
@@ -108,13 +116,14 @@ export function App({ fetcher, now = systemClock }: AppProps) {
         if (!live) { return; }
         if (error instanceof Refused && error.code === 'unauthorized') {
           remember(null);
+          askAgain();
           setHandoff(null);
         } else {
           setHandoff({ ...handoff, failed: true });
         }
       });
     return () => { live = false; };
-  }, [fetcher, handoff]);
+  }, [fetcher, handoff, askAgain]);
 
   const authenticate = (token: string) => {
     remember(token);
@@ -122,8 +131,10 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   };
 
   const engine = useMemo<Engine | null>(
-    () =>
-      session === null
+    () => {
+      // Once per session: a new session starts with nothing refused.
+      let refusedOnce = false;
+      return session === null
         ? null
         : {
             client: session.client,
@@ -131,9 +142,16 @@ export function App({ fetcher, now = systemClock }: AppProps) {
             now,
             answered: () => undefined,
             lost: () => undefined,
+            // A refused session asks the box once (not on every refused poll after it).
+            refused: () => {
+              if (refusedOnce) { return; }
+              refusedOnce = true;
+              askAgain();
+            },
             logout: () => { remember(null); cache.clear(); setSession(null); },
-          },
-    [session, now, cache],
+          };
+    },
+    [session, now, cache, askAgain],
   );
 
   if (engine === null && (handoff !== null || firstRun === 'starting' || firstRun === 'checking')) {
@@ -175,6 +193,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
         passwords={firstRun === 'finished'}
         fetcher={fetcher}
         onAuthenticated={authenticate}
+        onRefused={askAgain}
         onLogin={(next, token) => {
           remember(token);
           setSession(next);

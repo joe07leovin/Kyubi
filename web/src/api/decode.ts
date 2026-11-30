@@ -1,6 +1,6 @@
 // The one checked boundary: every byte from the engine is parsed here into the types in
 // types.ts or refused. Type assertions are allowed in this file only, and only after a check.
-import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
+import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTermView, LanguageTermsPage, LanguageReviewRow, SiteLevelChoice, DraftCertificate, ContractLine, ContractTable, ContractView, FitView, MapField, MapObject, MapPart, ArrivedRow, OutputArrivedView, OutputContractView, OutputContractsView, UncheckedField, OutputPreviewView, PreviewItem, PreviewPiece, BrokenTag, SourceContractView, SourceContractsView, SourceMapRow, SourceVerdict, SourceCameInView, CameInRow, CameInPiece,
   NamePattern, PatternPosition, PatternValue, PatternColumn, MeasureProposal, PositionProposal, PatternRow, TagPatternView, SyntaxToken, SyntaxDiagnostic, SyntaxSuggestion, SyntaxView,
   GroupBy,
   NameGroup,
@@ -48,7 +48,7 @@ import type { FindingMeaning, LanguagePackSummary, LanguagePacksView, LanguageTe
   AdapterChoice,
   TemplateChoice,
   LearningView, LearningPackView, LearnedRange, LearnedCurve, CurveBin, ModelVersionView, ModelDecisionView, TrainingRunView,
-  ApprovalsView, ApprovalPerson, ApprovalClass, ApprovalKey, ApprovalProposal, PolicyChange, Signing, Signed, WriteAction,
+  ApprovalsView, ApprovalPerson, ApprovalClass, ApprovalKey, ApprovalProposal, PolicyChange, Signing, Signed, SealedBytes, WriteAction,
   FlowsView, DocumentsView, DrawingMatchView, DocumentFileView, DocumentDrawingView, DrawingNodeView, DrawingTieView, FoldedFindingView, ProgramMachineView, MachineKindProposalsView, KindProposalView, KindScoreView, KindRuleProposalView, DocumentUploaded, DocumentView, DocumentFindingView, DocumentDecisionView, DocumentPassageView, RefusedDocument, WritesView, WritablePoint, PointFence, HeldPoint, PointOwnership, WaitingWrite, WriteField, LastWrite, WriteOutcome, ChainCheck, KeptKind, KeptView, SourceFlowView, OutputFlowView, OutputSends, SendTarget,
   Presentation,
   Direction,
@@ -227,7 +227,7 @@ const helpMap: Decoder<Readonly<Record<string, string>>> = (value, path) => {
   if (!isRecord(value)) { throw new ShapeError(path); }
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, text(item, `${path}.${key}`)]));
 };
-const siteOverview = object<SiteOverview>({ command_help: helpMap, site: nullable(siteView), collector: text, runtimes: count, needs_naming: count, named: count, assets: count, missing: count, log_bytes: nullable(count), capacity_bytes: nullable(count), storage_at_ms: nullable(count), outputs: list(destinationView), outputs_not_shown: count });
+const siteOverview = object<SiteOverview>({ command_help: helpMap, site: nullable(siteView), collector: text, runtimes: count, needs_naming: count, named: count, assets: count, missing: count, log_bytes: nullable(count), capacity_bytes: nullable(count), storage_at_ms: nullable(count), intake_paused_since_ms: nullable(count), reserve_bytes: nullable(count), set_aside_values: nullable(count), outputs: list(destinationView), outputs_not_shown: count });
 
 const sourceView = object<SourceView>({
   profile: nullable(connectionView),
@@ -900,6 +900,7 @@ export const languageTermsPage = object<LanguageTermsPage>({
 export const outputContractsView = object<OutputContractsView>({
   outputs: list(object<OutputContractView>({
     output: text, contract: nullable(contractView), fit: fitView, proposal: nullable(contractView), paused: nullable(text),
+    unchecked: absent(list(object<UncheckedField>({ field: text, why: oneOf(['self_made', 'created'] as const) })), []),
     parts: list(mapPart),
     fields: list(mapField),
     objects: absent(list(object<MapObject>({ name: text, title: text, each: nullable(text), note: nullable(text) })), []),
@@ -917,7 +918,12 @@ const policyChange: Decoder<PolicyChange> = (value, path) => {
   if (!isRecord(value)) { throw new ShapeError(path); }
   switch (value.change) {
     case 'add_key': return { change: 'add_key', person: text(value.person, `${path}.person`), fingerprint: text(value.fingerprint, `${path}.fingerprint`) };
+    case 'remove_key': return { change: 'remove_key', person: text(value.person, `${path}.person`), fingerprint: text(value.fingerprint, `${path}.fingerprint`) };
     case 'roles': return { change: 'roles', person: text(value.person, `${path}.person`), admin: flag(value.admin, `${path}.admin`), requests: flag(value.requests, `${path}.requests`), approves: list(text)(value.approves, `${path}.approves`) };
+    case 'remove_person': return { change: 'remove_person', person: text(value.person, `${path}.person`) };
+    case 'class': return { change: 'class', name: text(value.name, `${path}.name`), points: list(text)(value.points, `${path}.points`), approvers: count(value.approvers, `${path}.approvers`), weaker_tier: flag(value.weaker_tier, `${path}.weaker_tier`) };
+    case 'remove_class': return { change: 'remove_class', name: text(value.name, `${path}.name`) };
+    case 'setting': return { change: 'setting', name: text(value.name, `${path}.name`), value: text(value.value, `${path}.value`) };
     default: throw new ShapeError(path);
   }
 };
@@ -935,10 +941,15 @@ export const approvalsView = object<ApprovalsView>({
 });
 
 const writeActions: readonly WriteAction[] = ['request', 'approve', 'refuse'];
+const sealedBytes = object<SealedBytes>({ form: oneOf(['text', 'hex'] as const), shown: text });
 const signed: Decoder<Signed> = (value, path) => {
   if (!isRecord(value)) { throw new ShapeError(path); }
   switch (value.kind) {
-    case 'write': return { kind: 'write', action: oneOf(writeActions)(value.action, `${path}.action`), point: text(value.point, `${path}.point`), value: count(value.value, `${path}.value`), unit: nullable(text)(value.unit, `${path}.unit`), by: text(value.by, `${path}.by`), expires_at_ms: count(value.expires_at_ms, `${path}.expires_at_ms`) };
+    case 'write': return {
+      kind: 'write', action: oneOf(writeActions)(value.action, `${path}.action`), id: text(value.id, `${path}.id`), point: text(value.point, `${path}.point`), encoding: text(value.encoding, `${path}.encoding`),
+      value: count(value.value, `${path}.value`), parameters: nullable(sealedBytes)(value.parameters, `${path}.parameters`), unit: nullable(text)(value.unit, `${path}.unit`), by: text(value.by, `${path}.by`),
+      issued_at_ms: count(value.issued_at_ms, `${path}.issued_at_ms`), expires_at_ms: count(value.expires_at_ms, `${path}.expires_at_ms`), gateway_policy: text(value.gateway_policy, `${path}.gateway_policy`), approval_policy: text(value.approval_policy, `${path}.approval_policy`),
+    };
     case 'key': return { kind: 'key', person: text(value.person, `${path}.person`) };
     case 'policy': return { kind: 'policy', version: count(value.version, `${path}.version`), changes: list(policyChange)(value.changes, `${path}.changes`) };
     case 'clear_kill': return { kind: 'clear_kill' };

@@ -178,6 +178,11 @@ class Owners(unittest.TestCase):
         with self.assertRaisesRegex(SelectionError, "unclassified"):
             self.picked(["new-unowned-folder/new.bin"])
 
+    def test_a_shared_wire_language_runs_the_output_and_the_source_that_speak_it(self):
+        for name in ["context/languages/sparkplug-b.json", "context/languages/new-language.json"]:
+            with self.subTest(name=name):
+                self.assertLessEqual({"kyubi-mqtt", "native-mqtt-in"}, self.picked([name]).crates)
+
     def test_storage_workflow_selects_its_executable_contract_owners(self):
         picked = self.picked([".github/workflows/storage-contract.yml"])
         self.assertEqual(picked.crates, {

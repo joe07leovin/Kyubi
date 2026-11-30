@@ -78,7 +78,7 @@ describe('a write signed with the person\'s security key', () => {
   const approver = { ...view, you_request: false, you_approve: true, waiting: [waiting] };
   const signing = (site: string) => ({
     challenge: 'AAECAw', site, keys: ['Y3JlZA'], register: null, digest: 'ab'.repeat(32),
-    what: { kind: 'write', action: 'approve', point: 'speed', value: -5.5, unit: 'rpm', by: 'consumer-a', expires_at_ms: 2 },
+    what: { kind: 'write', action: 'approve', id: 'w-1', point: 'speed', encoding: 'f32be', value: -5.5, parameters: null, unit: 'rpm', by: 'consumer-a', issued_at_ms: 1, expires_at_ms: 2, gateway_policy: '5e'.repeat(32), approval_policy: 'cd'.repeat(32) },
   });
   const signedReview = (site: string) => ok({ state: 'ready', value: { digest: 'review', expires_at_ms: 10, approval_required: false, command_id: 'w-3', signing: signing(site) } });
   const response = { authenticatorData: new Uint8Array([97]).buffer, clientDataJSON: new Uint8Array([99]).buffer, signature: new Uint8Array([115]).buffer };

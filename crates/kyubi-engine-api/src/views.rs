@@ -1267,6 +1267,12 @@ pub struct SiteOverview {
     pub capacity_bytes: Option<u64>,
     /// Storage observation time, independent of the status sample.
     pub storage_at_ms: Option<i64>,
+    /// When intake paused because free space fell below the reserve; none while it runs.
+    pub intake_paused_since_ms: Option<i64>,
+    /// The free bytes the reserve keeps (or, while paused, waits for).
+    pub reserve_bytes: Option<u64>,
+    /// Values set aside unstored in the current pause (counted into DiskLow gaps).
+    pub set_aside_values: Option<u64>,
     /// Configured outputs (including disabled ones), bounded by the door page budget.
     pub outputs: Vec<DestinationView>,
     /// Configured outputs outside this bounded response.

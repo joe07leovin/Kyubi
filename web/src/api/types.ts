@@ -573,7 +573,7 @@ export interface RuntimeView {
 export interface SiteView { readonly id: string; readonly label: string; readonly purpose: string }
 export interface ConnectionView { readonly adapter: string; readonly version: string; readonly protocol: string; readonly address: string | null; readonly tags: number; readonly enabled: boolean; readonly presentation: Presentation | null }
 export interface DestinationView { readonly id: string; readonly profile: ConnectionView; readonly state: string | null; readonly cause: string | null; readonly at_ms: number | null; readonly backlog: number | null }
-export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
+export interface SiteOverview { readonly command_help: Readonly<Record<string, string>>; readonly site: SiteView | null; readonly collector: string; readonly runtimes: number; readonly needs_naming: number; readonly named: number; readonly assets: number; readonly missing: number; readonly log_bytes: number | null; readonly capacity_bytes: number | null; readonly storage_at_ms: number | null; readonly intake_paused_since_ms: number | null; readonly reserve_bytes: number | null; readonly set_aside_values: number | null; readonly outputs: readonly DestinationView[]; readonly outputs_not_shown: number }
 export interface MeasureView { readonly tag: TagRef; readonly measure: string; readonly kind: string | null; readonly unit: string | null; readonly reading: ReadingView | null }
 /** A machine's neighbourhood in the confirmed model and its kind's rules, from the packs. */
 export type KindRuleEffect = 'must' | 'usual' | 'can' | 'must_not';
@@ -673,7 +673,12 @@ export interface ApprovalPerson { readonly name: string; readonly keys: readonly
 export interface ApprovalClass { readonly name: string; readonly points: readonly string[]; readonly approvers: number }
 export type PolicyChange =
   | { readonly change: 'add_key'; readonly person: string; readonly fingerprint: string }
-  | { readonly change: 'roles'; readonly person: string; readonly admin: boolean; readonly requests: boolean; readonly approves: readonly string[] };
+  | { readonly change: 'remove_key'; readonly person: string; readonly fingerprint: string }
+  | { readonly change: 'roles'; readonly person: string; readonly admin: boolean; readonly requests: boolean; readonly approves: readonly string[] }
+  | { readonly change: 'remove_person'; readonly person: string }
+  | { readonly change: 'class'; readonly name: string; readonly points: readonly string[]; readonly approvers: number; readonly weaker_tier: boolean }
+  | { readonly change: 'remove_class'; readonly name: string }
+  | { readonly change: 'setting'; readonly name: string; readonly value: string };
 export interface ApprovalProposal { readonly version: number; readonly digest: string; readonly changes: readonly PolicyChange[]; readonly signed_by: readonly string[]; readonly needed: number; readonly first: boolean; readonly handed: boolean }
 export interface ApprovalsView {
   readonly site: string | null; readonly enrolled: boolean; readonly version: number; readonly digest: string | null;
@@ -685,8 +690,10 @@ export interface ApprovalsView {
 }
 /** What one touch of a security key signs, with the facts the screen words. */
 export type WriteAction = 'request' | 'approve' | 'refuse';
+/** Bytes exactly as sealed, with what they are: escaped text, or every byte in hex. */
+export interface SealedBytes { readonly form: 'text' | 'hex'; readonly shown: string }
 export type Signed =
-  | { readonly kind: 'write'; readonly action: WriteAction; readonly point: string; readonly value: number; readonly unit: string | null; readonly by: string; readonly expires_at_ms: number }
+  | { readonly kind: 'write'; readonly action: WriteAction; readonly id: string; readonly point: string; readonly encoding: string; readonly value: number; readonly parameters: SealedBytes | null; readonly unit: string | null; readonly by: string; readonly issued_at_ms: number; readonly expires_at_ms: number; readonly gateway_policy: string; readonly approval_policy: string }
   | { readonly kind: 'key'; readonly person: string }
   | { readonly kind: 'policy'; readonly version: number; readonly changes: readonly PolicyChange[] }
   | { readonly kind: 'clear_kill' }
@@ -1055,12 +1062,16 @@ export interface PreviewPiece { readonly text: string; readonly field: string | 
 export interface PreviewItem { readonly place: string; readonly pieces: readonly PreviewPiece[] }
 /** Will send: what the output's own delivering code renders for the newest readings, nothing sent. */
 export interface OutputPreviewView { readonly output: string; readonly fit: FitView; readonly items: readonly PreviewItem[]; readonly more: number; readonly at_ms: number | null; readonly unavailable: string | null }
+/** A mapped field Kyubi's own writer makes (the target cannot describe itself) or the first write creates. */
+export interface UncheckedField { readonly field: string; readonly why: 'self_made' | 'created' }
 export interface OutputContractView {
   readonly output: string;
   readonly contract: ContractView | null;
   readonly fit: FitView;
   readonly proposal: ContractView | null;
   readonly paused: string | null;
+  /** Mapped fields the last check could not check against the target itself (never "takes everything"). */
+  readonly unchecked: readonly UncheckedField[];
   readonly parts: readonly MapPart[];
   readonly fields: readonly MapField[];
   readonly objects: readonly MapObject[];

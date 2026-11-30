@@ -120,7 +120,14 @@ pub enum PolicyChange {
         /// Its fingerprint.
         fingerprint: String,
     },
-    /// A person's roles set.
+    /// A key removed from a person.
+    RemoveKey {
+        /// Whose.
+        person: String,
+        /// Its fingerprint.
+        fingerprint: String,
+    },
+    /// A person's roles set (a person added, or their roles changed).
     Roles {
         /// Whose.
         person: String,
@@ -130,6 +137,34 @@ pub enum PolicyChange {
         requests: bool,
         /// The classes they may approve.
         approves: Vec<String>,
+    },
+    /// A person removed, with every key they held.
+    RemovePerson {
+        /// Who.
+        person: String,
+    },
+    /// A class of points set (added, or changed).
+    Class {
+        /// Its name.
+        name: String,
+        /// Its points.
+        points: Vec<String>,
+        /// Approvers each write needs.
+        approvers: u64,
+        /// Whether the front door's countersignature may approve.
+        weaker_tier: bool,
+    },
+    /// A class removed.
+    RemoveClass {
+        /// Its name.
+        name: String,
+    },
+    /// Any other part of the policy set, as the policy names it, with its new value as JSON.
+    Setting {
+        /// The part's name in the policy.
+        name: String,
+        /// Its new value.
+        value: String,
     },
 }
 
@@ -163,24 +198,49 @@ pub struct SigningPerson {
     pub handle: String,
 }
 
+/// Bytes exactly as sealed, shown with what they are: text, its control and bidirectional
+/// characters escaped (`\u{202e}`, a backslash as `\\`), or every byte in hex when they are
+/// not text. The form is part of what is shown, so a person never reads bytes as words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "form", content = "shown", rename_all = "snake_case")]
+pub enum SealedBytes {
+    /// UTF-8 text, escaped.
+    Text(String),
+    /// Every byte in hex.
+    Hex(String),
+}
+
 /// What a signature is for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Signed {
-    /// A write asked for, approved or refused.
+    /// A write asked for, approved or refused: every fact the digest is made from.
     Write {
         /// `request`, `approve` or `refuse`.
         action: WriteAction,
+        /// The command's id.
+        id: String,
         /// The point.
         point: String,
+        /// The point's encoding (`i16be`, `f32be`, `json`...).
+        encoding: String,
         /// The value, in the point's own value.
         value: Number,
+        /// A business write's fields exactly as sealed, marked text or bytes; `None` for a
+        /// device write.
+        parameters: Option<SealedBytes>,
         /// Its unit, when the point declares one.
         unit: Option<String>,
         /// Who asked.
         by: String,
+        /// When it was asked, UTC ms.
+        issued_at_ms: i64,
         /// When the request stops being valid, UTC ms.
         expires_at_ms: i64,
+        /// The gateway policy's digest the request names, hex.
+        gateway_policy: String,
+        /// The approval policy's digest in force, hex.
+        approval_policy: String,
     },
     /// A new security key for the person signed in.
     Key {

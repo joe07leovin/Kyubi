@@ -121,6 +121,7 @@ fn gap(c: &SourceChannel, ms: i64) -> Record {
         cause: GapCause::Disconnected,
         last_seen: TimestampMs::new(ms - 500),
         detected_at: TimestampMs::new(ms),
+        lost: None,
     })
 }
 
@@ -238,12 +239,20 @@ async fn payloads_are_pinned() {
     ];
     let got = transcript().await;
     assert_eq!(got.len(), names.len(), "unmapped channel not published");
+    let mut repinned = Vec::new();
     for ((topic, payload), name) in got.iter().zip(names) {
         let hex: String = sparkplug_proto::encode(payload)
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        let want = std::fs::read_to_string(fixtures().join(format!("{name}.hex"))).unwrap();
+        let pinned = fixtures().join(format!("{name}.hex"));
+        // Re-pin on purpose only (a deliberate wire change), then review the diff.
+        if std::env::var_os("KYUBI_WRITE_PINS").is_some() {
+            std::fs::write(&pinned, format!("{topic} {hex}\n")).unwrap();
+            repinned.push(name);
+            continue;
+        }
+        let want = std::fs::read_to_string(&pinned).unwrap();
         let (want_topic, want_hex) = want.trim().split_once(' ').unwrap();
         assert_eq!(
             (topic.as_str(), hex.as_str()),
@@ -251,6 +260,11 @@ async fn payloads_are_pinned() {
             "{name}"
         );
     }
+    // A re-pin never passes: the run fails so the rewritten pins are reviewed before use.
+    assert!(
+        repinned.is_empty(),
+        "re-pinned {repinned:?}: review the diff, then run again without KYUBI_WRITE_PINS"
+    );
 }
 
 #[tokio::test]
@@ -279,10 +293,12 @@ async fn birth_contains_every_published_metric_and_gap_is_bad_null() {
         .iter()
         .find(|(t, p)| t.contains("DDATA") && p.metrics[0].value.is_none());
     let props = &gap.unwrap().1.metrics[0].properties;
-    assert_eq!(props[0].key, "quality");
+    // Quality as the Sparkplug language's own property and Int32 code (bad is 0), the way a
+    // SCADA reads it.
+    assert_eq!(props[0].key, "Quality");
     assert_eq!(
         props[0].value,
-        kyubi_mqtt::kokonoe_sparkplug::PropertyValue::String(Some("bad".into()))
+        kyubi_mqtt::kokonoe_sparkplug::PropertyValue::Int32(Some(0))
     );
 }
 
@@ -932,12 +948,11 @@ mod templates {
             "a gap is null, never the last value"
         );
         let quality = member(1).properties.unwrap();
-        assert_eq!(quality.keys[0], "quality");
+        assert_eq!(quality.keys[0], "Quality");
+        assert_eq!(quality.values[0].r#type, Some(3), "Int32");
         assert_eq!(
             quality.values[0].value,
-            Some(sparkplug_proto::property_value::Value::StringValue(
-                "bad".into()
-            ))
+            Some(sparkplug_proto::property_value::Value::IntValue(0))
         );
         assert_eq!(ours[2].metrics[0].is_historical, Some(true), "backfill");
         assert_eq!(member(2).is_historical, Some(true));

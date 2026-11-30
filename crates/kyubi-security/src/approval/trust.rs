@@ -226,7 +226,7 @@ pub struct Signer {
 }
 
 /// The trust in force, rebuilt from the sealed records.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct TrustState {
     head: Option<Head>,
     counters: BTreeMap<String, u32>,
@@ -243,6 +243,8 @@ pub struct TrustState {
     engaged: Option<[u8; 32]>,
     clearers: BTreeSet<String>,
     signed: BTreeMap<String, Vec<Signer>>,
+    /// At most this many commands carry signatures (the gateway's ledger capacity).
+    signed_limit: usize,
     quarantined: usize,
     last_quarantine: Option<String>,
     /// A policy record (or an unreadable one) failed replay: nothing it decided can be known,
@@ -339,6 +341,32 @@ fn hex32(text: &str) -> Result<[u8; 32], String> {
 }
 
 impl TrustState {
+    /// An empty trust; at most `signed_limit` commands carry signatures at once (the gateway's
+    /// ledger capacity, from the settings).
+    pub fn new(signed_limit: std::num::NonZeroUsize) -> Self {
+        Self {
+            head: None,
+            counters: BTreeMap::new(),
+            last_recovery_ms: None,
+            first_use_ms: None,
+            log_clock: 0,
+            root_fingerprints: Vec::new(),
+            recovery_open: false,
+            recovered: None,
+            any_kill: false,
+            engaged: None,
+            clearers: BTreeSet::new(),
+            signed: BTreeMap::new(),
+            signed_limit: signed_limit.get(),
+            quarantined: 0,
+            last_quarantine: None,
+            broken: None,
+        }
+    }
+    /// Commands that carry signatures now.
+    pub fn signed_commands(&self) -> usize {
+        self.signed.len()
+    }
     /// The policy in force, when one is sealed.
     pub fn policy(&self) -> Option<&ApprovalPolicy> {
         self.head.as_ref().map(|h| &h.policy)
@@ -363,6 +391,25 @@ impl TrustState {
     /// (so the first recovery waits too).
     pub fn recovery_floor(&self) -> Option<i64> {
         self.last_recovery_ms.max(self.first_use_ms)
+    }
+    /// Whether `signed` is admitted as the next policy version at `now_ms` against this trust
+    /// (its head, its key counters, and the recovery interval from [`Self::recovery_floor`]):
+    /// the one check the gateway seals by and the front door hands over by.
+    ///
+    /// # Errors
+    /// The reason; nothing is admitted.
+    pub fn admit_next(
+        &self,
+        signed: &SignedPolicy,
+        now_ms: i64,
+    ) -> Result<super::policy::Admitted, super::policy::PolicyError> {
+        admit(
+            self.head.as_ref(),
+            signed,
+            &self.counters,
+            self.recovery_floor(),
+            now_ms,
+        )
     }
     /// The latest gateway time a sealed record carries.
     pub fn log_clock(&self) -> i64 {
@@ -571,7 +618,7 @@ impl TrustState {
         self.any_kill
     }
 
-    fn check(&self, event: &TrustEvent) -> Result<Effect, String> {
+    fn check(&self, event: &TrustEvent, live: &dyn Fn(&str) -> bool) -> Result<Effect, String> {
         match event {
             TrustEvent::Policy {
                 signed,
@@ -587,14 +634,7 @@ impl TrustState {
                             .into(),
                     );
                 }
-                let admitted = admit(
-                    self.head.as_ref(),
-                    signed,
-                    &self.counters,
-                    self.recovery_floor(),
-                    *at_ms,
-                )
-                .map_err(|e| e.to_string())?;
+                let admitted = self.admit_next(signed, *at_ms).map_err(|e| e.to_string())?;
                 if admitted.admission != *admission {
                     return Err("the sealed admission does not match the policy".into());
                 }
@@ -643,6 +683,14 @@ impl TrustState {
                     || verified.keeps != *counter
                 {
                     return Err("the sealed signer does not match the signature".into());
+                }
+                // Bounded: a new command is refused while as many commands still open (`live`)
+                // carry signatures as the ledger keeps; the others are dropped when it is applied.
+                if !self.signed.contains_key(command)
+                    && self.signed.len() >= self.signed_limit
+                    && self.signed.keys().filter(|c| live(c)).count() >= self.signed_limit
+                {
+                    return Err("as many open commands carry signatures as the ledger keeps".into());
                 }
                 Ok(Effect::Signed {
                     command: command.clone(),
@@ -844,21 +892,50 @@ impl TrustState {
         }
     }
 
-    /// Whether `event` would be sealed now; the reason when not.
+    /// Whether `event` would be sealed now; the reason when not. Every command counts as open
+    /// (see [`Self::admits_with`]).
     ///
     /// # Errors
     /// The reason in words.
     pub fn admits(&self, event: &TrustEvent) -> Result<(), String> {
-        self.check(event).map(|_| ())
+        self.admits_with(event, &|_| true)
     }
 
-    /// Apply a sealed (or replayed) event at its log `position`, checked again.
+    /// As [`Self::admits`], where `live` says which commands are still open (waiting for a
+    /// decision or for their send); the signatures of the others no longer count.
+    ///
+    /// # Errors
+    /// The reason in words.
+    pub fn admits_with(
+        &self,
+        event: &TrustEvent,
+        live: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        self.check(event, live).map(|_| ())
+    }
+
+    /// Apply a sealed (or replayed) event at its log `position`, checked again. Every command
+    /// counts as open (see [`Self::apply_with`]).
     ///
     /// # Errors
     /// The event does not hold against the state; nothing changed (the caller quarantines it,
     /// see [`Self::quarantine`]).
     pub fn apply(&mut self, event: &TrustEvent, position: u64) -> Result<(), String> {
-        let effect = self.check(event)?;
+        self.apply_with(event, position, &|_| true)
+    }
+
+    /// As [`Self::apply`], where `live` says which commands are still open: when a new command's
+    /// signature finds the bound reached, the signatures of commands no longer open are dropped.
+    ///
+    /// # Errors
+    /// As [`Self::apply`].
+    pub fn apply_with(
+        &mut self,
+        event: &TrustEvent,
+        position: u64,
+        live: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        let effect = self.check(event, live)?;
         let at = at_ms(event);
         self.log_clock = self.log_clock.max(at);
         match effect {
@@ -892,6 +969,9 @@ impl TrustState {
                 counter,
             } => {
                 self.counters.extend(counter);
+                if !self.signed.contains_key(&command) && self.signed.len() >= self.signed_limit {
+                    self.signed.retain(|c, _| live(c));
+                }
                 self.signed.entry(command).or_default().push(signer);
             }
             Effect::Engaged => {

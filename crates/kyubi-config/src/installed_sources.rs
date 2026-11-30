@@ -593,6 +593,7 @@ mod tests {
                 current,
                 std::slice::from_ref(package),
                 admission,
+                &|sources: &InstalledSources| sources.clone(),
             )
         };
         let first = review("exact candidate", "opening-head", &package).unwrap();
@@ -650,6 +651,7 @@ mod tests {
                 "opening-head",
                 std::slice::from_ref(package),
                 admission,
+                &|sources: &InstalledSources| sources.clone(),
             )
         };
         assert!(

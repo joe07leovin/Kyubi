@@ -47,6 +47,18 @@ pub trait PublishObserver: LinkObserver {
     fn acknowledged(&self, elapsed: Duration);
     /// The sizes the host settled on after a confirmation or a cut.
     fn sizes(&self, _sizes: &DeliverySizes) {}
+    /// After each contract check: the mapped fields the target itself did not describe
+    /// (Kyubi's own writer makes them, or the first write creates them). Empty: every field
+    /// was checked against the target.
+    fn unchecked(&self, _fields: &[UncheckedField]) {}
+}
+/// A mapped field the contract check could not check against the target itself.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct UncheckedField {
+    /// The field, as the edge schema names it.
+    pub name: String,
+    /// Why: Kyubi's own writer makes it, or the first write creates it.
+    pub source: crate::adapter_sink::DescribedSource,
 }
 /// What one destination's self-adjusting delivery is doing now, for `status`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -85,6 +97,15 @@ pub enum DestinationState {
         /// Why.
         cause: String,
     },
+    /// Held before it could start: its contract, schema, credential or settings do not
+    /// resolve. Only this output is held; it checks again after `next_check` and starts on
+    /// its own once the cause is fixed (for example, signed again).
+    Held {
+        /// Why.
+        cause: String,
+        /// Time until the next check.
+        next_check: Duration,
+    },
 }
 impl DestinationState {
     /// One plain word for `status`.
@@ -94,21 +115,24 @@ impl DestinationState {
             Self::Waiting { .. } => "waiting",
             Self::Down { .. } => "down",
             Self::Stopped { .. } => "stopped",
+            Self::Held { .. } => "held",
         }
     }
     /// The cause, when there is one.
     pub fn cause(&self) -> Option<&str> {
         match self {
             Self::Delivering => None,
-            Self::Waiting { cause, .. } | Self::Down { cause, .. } | Self::Stopped { cause } => {
-                Some(cause)
-            }
+            Self::Waiting { cause, .. }
+            | Self::Down { cause, .. }
+            | Self::Stopped { cause }
+            | Self::Held { cause, .. } => Some(cause),
         }
     }
     /// Time until the next try, while waiting or down.
     pub fn next_try(&self) -> Option<Duration> {
         match self {
             Self::Waiting { next_try, .. } | Self::Down { next_try, .. } => Some(*next_try),
+            Self::Held { next_check, .. } => Some(*next_check),
             Self::Delivering | Self::Stopped { .. } => None,
         }
     }
@@ -206,12 +230,14 @@ pub struct FaceStatus {
     pub puback_at: Option<TimestampMs>,
     /// Missing/corrupt position evidence is distinct from zero backlog.
     pub diagnostic: Option<String>,
-    /// Delivering, waiting, down or stopped; absent before the first report.
+    /// Delivering, waiting, down, stopped or held; absent before the first report.
     pub state: Option<String>,
     /// Local wall time of the next try while waiting or down.
     pub next_try: Option<TimestampMs>,
     /// Current self-adjusted sizes, measured latency and rate; absent before the first batch.
     pub sizes: Option<DeliverySizes>,
+    /// The mapped fields the last contract check could not check against the target itself.
+    pub unchecked: Vec<UncheckedField>,
 }
 /// Most recent runtime decision, resolved from its sealed raw record.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -283,6 +309,17 @@ pub struct StorageObservation {
     pub available_bytes: Option<u64>,
     /// Visible failure reason; missing measurements never become zero.
     pub unavailable: Option<String>,
+    /// When intake paused because free space fell below the reserve (hole 57); none while
+    /// intake runs. Older snapshots have none.
+    #[serde(default)]
+    pub intake_paused_since_ms: Option<i64>,
+    /// The free bytes the reserve keeps (or, while paused, waits for).
+    #[serde(default)]
+    pub reserve_bytes: Option<u64>,
+    /// Values set aside unstored in the current pause; each channel's count is sealed in its
+    /// DiskLow gap when intake resumes.
+    #[serde(default)]
+    pub set_aside_values: Option<u64>,
 }
 impl Snapshot {
     /// A future timestamp is not considered fresh. Freshness is not a PID/liveness check.

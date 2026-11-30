@@ -22,13 +22,14 @@ export function useAttention() {
   if (site.kind === 'ready') {
     const view = site.data;
     const faults: Fault[] = view.sources.filter((source) => source.state === 'stopped' || source.state === 'retrying').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state], since: source.down_since_ms, affectedOutputs: view.overview.outputs.map((output) => output.id), reaches: `${en.r2.routing} ${en.list(view.overview.outputs.map((output) => output.id))}`, action: { label: en.r2.openSource, href: `#/site?tab=in&selected=${encodeURIComponent(`source:${source.source}`)}` } }));
+    if (view.overview.intake_paused_since_ms !== null) { faults.push({ id: 'storage', name: en.r2.diskLowName, reason: en.r2.diskLow(view.overview.set_aside_values, view.overview.reserve_bytes), says: `${en.r2.diskLowName}: ${en.r2.diskLow(view.overview.set_aside_values, view.overview.reserve_bytes)} ${en.r2.diskLowReaches}`, since: view.overview.intake_paused_since_ms, reaches: en.r2.diskLowReaches, action: { label: en.r2.openStorage, href: '#/site?tab=kept' } }); }
     for (const output of view.overview.outputs) {
       if (outputNodeState(output, now, settings.stale_after_ms) === 'stopped') { faults.push({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r2.stopped, since: null, reaches: view.overview.collector, action: { label: en.r2.openOutputs, href: `#/site?tab=out&selected=${encodeURIComponent(`output:${output.id}`)}` } }); }
     }
     if (faults.length > 0) {
       const warnings = [
         ...view.sources.filter((source) => source.state === 'stale' || source.state === 'unknown').map((source) => ({ id: source.source, name: source.source, reason: source.cause ?? en.sources.state[source.state] })),
-        ...view.overview.outputs.filter((output) => outputNodeState(output, now, settings.stale_after_ms) === 'warning').map((output) => ({ id: `output:${output.id}`, name: output.id, reason: output.cause ?? en.r3.late })),
+        ...view.overview.outputs.flatMap((output) => { const node = outputNodeState(output, now, settings.stale_after_ms); return node === 'warning' || node === 'held' ? [{ id: `output:${output.id}`, name: output.id, reason: output.cause ?? (node === 'held' ? en.r2.held : en.r3.late) }] : []; }),
       ];
       state = { kind: 'faults', faults, warnings, impact: `#/?selected=${encodeURIComponent(`site:${view.overview.site?.id ?? view.overview.collector}`)}` };
     }

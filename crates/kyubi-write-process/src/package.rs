@@ -108,7 +108,7 @@ where
     let mut gate = match PairGate::open(std::path::Path::new(&request.state)) {
         Ok(gate) => gate,
         Err(reason) => {
-            eprintln!("write driver refused: {reason}");
+            kyubi_fs::say!("write driver refused: {reason}");
             let reason = plain(&reason);
             return send(&mut output, &DriverReply::Refused { reason }, frame_bytes).await;
         }
@@ -172,7 +172,7 @@ async fn write<D: WriteDriver>(
     let expect = frame.expect;
     match gate.admit(pair, tag) {
         Err(reason) => {
-            eprintln!("write refused: {reason}");
+            kyubi_fs::say!("write refused: {reason}");
             return WireOutcome::NotSent(WireNotSent::Fenced);
         }
         // The same request again: answered as before, nothing sent twice.
@@ -226,7 +226,7 @@ async fn stale<D: WriteDriver>(
         below,
         frame.parameters.as_ref(),
     ) else {
-        eprintln!("stale write refused: its pair is not below the last one this package sent");
+        kyubi_fs::say!("stale write refused: its pair is not below the last one this package sent");
         return WireOutcome::NotSent(WireNotSent::UnsupportedTarget);
     };
     let command = command(id, channel, frame.value, timeout, pair, frame.expect);
@@ -246,7 +246,7 @@ async fn reseed<D: WriteDriver>(
         return WireOutcome::NotSent(WireNotSent::DeadlineExpired);
     };
     if let Err(reason) = gate.admit(pair, crate::fence::SEED_TAG) {
-        eprintln!("re-seed refused: {reason}");
+        kyubi_fs::say!("re-seed refused: {reason}");
         return WireOutcome::NotSent(WireNotSent::Fenced);
     }
     let outcome = to_wire(driver.reseed(pair, timeout).await);
@@ -372,7 +372,7 @@ impl PairGate {
         if let Some(file) = &self.file
             && let Err(e) = kyubi_fs::save(file, &serde_json::to_vec(&*kept).unwrap_or_default())
         {
-            eprintln!("the fence's outcome cannot be kept: {e}");
+            kyubi_fs::say!("the fence's outcome cannot be kept: {e}");
         }
     }
 }

@@ -359,7 +359,10 @@ fn parse_collection_document(
     channels.load_context(config)?;
     if let Some(installed) = &collection.installed {
         let policy = crate::settings::effective(config)?;
-        installed
+        // Reading as a whole; each output alone, by its host (an output that cannot start is
+        // held there and never stops loading the revision). Admitting a change checks the
+        // outputs it changes (`admit_packages`).
+        crate::output_checks::reading(installed)
             .validate(policy.admission)
             .map_err(anyhow::Error::msg)?;
         channels.installed = installed.clone();
@@ -378,7 +381,9 @@ fn parse_collection_document(
                         .installed_channels
                         .push(channel.source_channel(&device)?);
                 }
-            } else if source.enabled {
+            } else if source.enabled
+                && source.resource != kyubi_adapter_contract::adapter::ResourceKind::Sink
+            {
                 channels.installed_channels.extend(
                     source
                         .validate(policy.admission)
@@ -688,8 +693,10 @@ pub fn admit_packages(
         use kyubi_adapter_contract::adapter::PackageRepository as _;
         let policy = crate::settings::effective(config)?;
         let state = crate::state::dir(config);
-        active
-            .installed
+        // Reading and the outputs this change touches; an unchanged output that cannot start
+        // is held by its host and never refuses this change.
+        let checked = crate::output_checks::admitting(config, None)(&active.installed);
+        checked
             .validate_readiness(policy.runtime.handover_timeout_ms)
             .map_err(anyhow::Error::msg)?;
         let repository =
@@ -698,12 +705,12 @@ pub fn admit_packages(
         let packages = repository.installed().map_err(anyhow::Error::msg)?;
         policy
             .fault_controls
-            .validate_sources(&active.installed)
+            .validate_sources(&checked)
             .map_err(anyhow::Error::msg)?;
-        kyubi_integration::sources::validate(&active.installed, &packages, policy.admission)
+        kyubi_integration::sources::validate(&checked, &packages, policy.admission)
             .map_err(anyhow::Error::msg)?;
         let catalog = collection.package_catalog(policy.admission.max_capacity)?;
-        for source in &active.installed.connections {
+        for source in &checked.connections {
             let package = packages
                 .iter()
                 .find(|package| {
@@ -719,7 +726,7 @@ pub fn admit_packages(
         // launches does not execute them or imply successful runtime activation.
         kyubi_config::installed_sources::resolve_all(
             &state,
-            &active.installed,
+            &checked,
             policy.packages,
             policy.packages.executable_bytes,
         )

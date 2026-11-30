@@ -1,8 +1,8 @@
 use crate::CoordinatorError;
 use kyubi_command_contract::command::CommandObservation;
-use kyubi_command_contract::command::{CommandAudit, CommandId, CommandRefusal, CommandRequest};
+use kyubi_command_contract::command::{CommandAudit, CommandId, CommandRequest};
 use kyubi_command_contract::command_execution::{
-    CancelReason, CommandExecutionRecord, ExecutionEvent, ExecutionResult,
+    CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
 use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, Record, RecordRef};
 use kyubi_core::{ChannelId, TimestampMs};
@@ -30,6 +30,9 @@ pub trait SideRecords: Send {
 pub trait SealedRequests {
     /// The sealed request with this id.
     fn request(&self, id: &str) -> Option<&CommandRequest>;
+    /// Whether the command with this id is sealed and still open: waiting for its review, or
+    /// approved and waiting for its send.
+    fn open(&self, id: &str) -> bool;
 }
 
 struct Sealed<'a>(&'a HashMap<CommandId, Entry>);
@@ -37,6 +40,12 @@ impl SealedRequests for Sealed<'_> {
     fn request(&self, id: &str) -> Option<&CommandRequest> {
         let id = CommandId::new(id).ok()?;
         self.0.get(&id).map(|e| &e.request)
+    }
+    fn open(&self, id: &str) -> bool {
+        CommandId::new(id)
+            .ok()
+            .and_then(|id| self.0.get(&id))
+            .is_some_and(|e| e.state.is_open())
     }
 }
 /// Bounded retained command identities; no automatic eviction or unsafe replay.
@@ -57,32 +66,7 @@ impl LedgerLimits {
         self.max_commands
     }
 }
-/// Historical request/review state, never permission to execute after replay.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommandState {
-    /// Request is durable and awaits independent review.
-    Pending,
-    /// Approval was sealed; no execution is implied.
-    Approved,
-    /// Execution intent and target claim are durable.
-    Executing,
-    /// Server accepted; normal-source confirmation is pending.
-    AwaitingReadback,
-    /// Outcome is uncertain; the claim may be released only by durable manual-check evidence.
-    Uncertain,
-    /// Normal-source read-back confirmed the requested value.
-    Confirmed,
-    /// The native operation was definitely not applied.
-    Failed,
-    /// Review refused the request.
-    Refused(CommandRefusal),
-    /// Requested or approved, never sent, and now never will be.
-    Cancelled(CancelReason),
-    /// Read back, and the paired process value came within tolerance.
-    Reached,
-    /// Read back, but the paired process value did not come within tolerance in time.
-    NotReached,
-}
+use kyubi_command_contract::command_execution::CommandState;
 #[derive(Debug, Clone)]
 pub(crate) struct Entry {
     pub(crate) request: CommandRequest,
@@ -254,9 +238,7 @@ impl Ledger {
         let channel = entry.request.target().id();
         match audit.event() {
             ExecutionEvent::Cancelled { reason, .. } => {
-                if !matches!(entry.state, CommandState::Pending | CommandState::Approved)
-                    || self.active.get(&channel) == Some(id)
-                {
+                if !entry.state.is_open() || self.active.get(&channel) == Some(id) {
                     return Err(CoordinatorError::InvalidHistory(
                         "only an unsent command can be cancelled",
                     ));

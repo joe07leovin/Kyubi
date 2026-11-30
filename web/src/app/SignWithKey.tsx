@@ -3,7 +3,7 @@
 // (an IP address, not https, another name); nothing is sent before the key answered.
 import { useReducer, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { KeyAnswer, Review, Signed, Signing, WriteChange } from '../api/types';
+import type { KeyAnswer, PolicyChange, Review, Signed, Signing, WriteChange } from '../api/types';
 import { queryKeys } from '../api/queryKeys';
 import { within } from '../lib/timers';
 import { operation, useEngineChange, type Outcome } from './change';
@@ -26,20 +26,41 @@ export function refusalText(why: KeyRefusal, site: string | null): string {
   }
 }
 
+/** One change of a policy version, in words. */
+export function changeText(c: PolicyChange): string {
+  switch (c.change) {
+    case 'add_key': return k.addKey(c.person, c.fingerprint);
+    case 'remove_key': return k.removeKey(c.person, c.fingerprint);
+    case 'roles': return k.roles(c.person, c.admin, c.requests, c.approves);
+    case 'remove_person': return k.removePerson(c.person);
+    case 'class': return k.setClass(c.name, c.points, c.approvers, c.weaker_tier);
+    case 'remove_class': return k.removeClass(c.name);
+    case 'setting': return k.setting(c.name, c.value);
+  }
+}
+
 /** The facts of what is signed, as rows. */
 export function signedRows(what: Signed, when: (at: number) => string): { readonly label: string; readonly value: string }[] {
   switch (what.kind) {
+    // Every fact the digest is made from, so nothing signed goes unseen.
     case 'write': return [
       { label: k.action, value: k.write(what.action) },
       { label: k.point, value: what.point },
       { label: k.value, value: k.valueWith(what.value, what.unit) },
+      // Marked text (escaped) or bytes (hex), never one read as the other.
+      ...(what.parameters === null ? [] : [{ label: what.parameters.form === 'text' ? k.parameters : k.parametersHex, value: what.parameters.shown }]),
       { label: k.askedBy, value: what.by },
+      { label: k.askedAt, value: when(what.issued_at_ms) },
       { label: k.validUntil, value: when(what.expires_at_ms) },
+      { label: k.command, value: what.id },
+      { label: k.encoding, value: what.encoding },
+      { label: k.gatewayPolicy, value: what.gateway_policy },
+      { label: k.approvalPolicy, value: what.approval_policy },
     ];
     case 'key': return [{ label: k.action, value: k.key(what.person) }];
     case 'policy': return [
       { label: k.action, value: k.policy(what.version) },
-      ...what.changes.map((c, i) => ({ label: String(i + 1), value: c.change === 'add_key' ? k.addKey(c.person, c.fingerprint) : k.roles(c.person, c.admin, c.requests, c.approves) })),
+      ...what.changes.map((c, i) => ({ label: String(i + 1), value: changeText(c) })),
     ];
     case 'clear_kill': return [{ label: k.action, value: k.clearKill }];
     case 'acknowledge_recovery': return [{ label: k.action, value: k.acknowledge(what.fingerprint) }];

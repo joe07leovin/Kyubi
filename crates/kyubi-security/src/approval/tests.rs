@@ -3,7 +3,7 @@
 //! with the hostile case for each.
 use super::cbor::{self, CborError, CborLimits, Value};
 use super::digest::{
-    Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill, release as release_digest,
+    Purpose, acknowledge_recovery, challenge, clear_kill, release as release_digest,
 };
 use super::ownership::CommissionResult;
 use super::policy::{
@@ -90,20 +90,15 @@ fn next(of: &ApprovalPolicy, previous: [u8; 32]) -> ApprovalPolicy {
     }
 }
 
-fn facts<'a>(value: i64, policy: &'a [u8; 32]) -> RequestFacts<'a> {
-    RequestFacts {
-        id: "w-1",
-        target: "speed",
-        encoding: "i16be",
-        value,
-        parameters: &[],
-        unit: "rpm",
-        by: "ann",
-        issued_at_ms: 1_000,
-        expires_at_ms: 31_000,
-        gateway_policy: &[9; 32],
-        approval_policy: policy,
-    }
+/// A request subject: the trust treats it as opaque bytes (the request digest itself is the
+/// command contract's), so any digest that differs per command and value will do.
+fn subject(id: &str, value: i64, policy: &[u8; 32]) -> [u8; 32] {
+    use sha2::{Digest as _, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(id.as_bytes());
+    hasher.update(value.to_be_bytes());
+    hasher.update(policy);
+    hasher.finalize().into()
 }
 
 // ---- CBOR ----
@@ -292,7 +287,7 @@ fn rebuild(value: &Value) -> Vec<u8> {
 #[test]
 fn an_assertion_is_believed_only_for_this_site_this_digest_with_pin_and_a_rising_counter() {
     let key = SoftKey::es256("cred-a");
-    let digest = facts(5, &[1; 32]).digest();
+    let digest = subject("w-1", 5, &[1; 32]);
     let expect = challenge(Purpose::Approve, &digest);
     let check = |signature, seen| {
         webauthn::verify(&signature, &key.public(), seen, &site(), &expect, &limits())
@@ -302,7 +297,7 @@ fn an_assertion_is_believed_only_for_this_site_this_digest_with_pin_and_a_rising
     // A replay of the same signature: its counter did not go up.
     assert_eq!(check(good, 1), Err(AssertionError::Counter));
     // An approval for a different value, or for another purpose, is another challenge.
-    let other = facts(6, &[1; 32]).digest();
+    let other = subject("w-1", 6, &[1; 32]);
     assert!(matches!(
         check(key.sign(&site(), Purpose::Approve, &other), 0),
         Err(AssertionError::ClientData(_))
@@ -590,12 +585,15 @@ fn recovery_is_a_signature_by_the_recovery_key_enrols_one_key_and_is_rate_limite
 // ---- The sealed trust state ----
 
 fn sealed(root: &SoftKey, bea: &SoftKey) -> (TrustState, ApprovalPolicy) {
+    sealed_in(super::testing::trust_state(), root, bea)
+}
+
+fn sealed_in(mut state: TrustState, root: &SoftKey, bea: &SoftKey) -> (TrustState, ApprovalPolicy) {
     let first = policy(&[("root", root)], &[("bea", bea)], 1);
     let signed = sign_policy(first.clone(), &[root]);
     let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
         .unwrap()
         .admission;
-    let mut state = TrustState::default();
     state
         .apply(
             &TrustEvent::Policy {
@@ -648,12 +646,67 @@ fn the_kill_switch_is_engaged_until_a_signed_clear_names_the_engage_in_force() {
     assert!(!state.kill_engaged());
 }
 
+/// Load: thousands of commands signed one after another keep at most the ledger's capacity of
+/// signed commands; those no longer open are dropped, and while every kept one is still open a
+/// new command's signature is refused, never one of theirs evicted.
+#[test]
+fn signatures_are_kept_for_at_most_the_ledger_capacity_of_open_commands() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let capacity = 8;
+    let (mut state, _) = sealed_in(
+        TrustState::new(std::num::NonZeroUsize::new(capacity).unwrap()),
+        &root,
+        &bea,
+    );
+    let policy = state.policy_digest().unwrap();
+    let request = |n: usize| {
+        let id = format!("w-{n}");
+        let subject = subject(&id, 5, &policy);
+        TrustEvent::Signed {
+            command: id.clone(),
+            target: "speed".into(),
+            purpose: Purpose::Request.name().into(),
+            subject: kyubi_fs::hex::encode(&subject),
+            assertion: Assertion::Key(bea.sign(&site(), Purpose::Request, &subject)),
+            person: "bea".into(),
+            weaker: false,
+            counter: true,
+            at_ms: 5,
+        }
+    };
+    // Only the last three commands are still open.
+    let total = 3_000;
+    for n in 0..total {
+        let open = |c: &str| {
+            c.strip_prefix("w-")
+                .and_then(|n| n.parse::<usize>().ok())
+                .is_some_and(|c| c + 3 > n)
+        };
+        state.apply_with(&request(n), n as u64 + 1, &open).unwrap();
+        assert!(state.signed_commands() <= capacity, "after {n}");
+    }
+    assert!(!state.signers(&format!("w-{}", total - 1)).is_empty());
+    // Filled with commands that all stay open: the next is refused, both before the seal and at
+    // replay, and none of the open ones is evicted.
+    let mut n = total;
+    while state.signed_commands() < capacity {
+        state.apply(&request(n), n as u64 + 1).unwrap();
+        n += 1;
+    }
+    let next = request(n);
+    let error = state.admits(&next).unwrap_err();
+    assert!(error.contains("ledger keeps"), "{error}");
+    assert!(state.apply(&next, n as u64 + 1).is_err());
+    assert!(!state.signers(&format!("w-{}", n - 1)).is_empty());
+    assert!(state.signed_commands() <= capacity);
+}
+
 #[test]
 fn a_command_is_signed_by_people_whose_role_and_class_allow_it_once_each() {
     let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
     let (mut state, _) = sealed(&root, &bea);
     let policy = state.policy_digest().unwrap();
-    let subject = facts(5, &policy).digest();
+    let subject = subject("w-1", 5, &policy);
     let signed =
         |key: &SoftKey, person: &str, purpose: Purpose, counter: bool| TrustEvent::Signed {
             command: "w-1".into(),
@@ -743,7 +796,7 @@ fn a_replayed_log_is_checked_again_and_a_doctored_record_stops_it() {
     let first = policy(&[("root", &root)], &[("bea", &bea)], 1);
     let signed = sign_policy(first, &[&root]);
     // A record claiming a different admission than the signatures give.
-    let mut state = TrustState::default();
+    let mut state = super::testing::trust_state();
     assert!(
         state
             .apply(
@@ -808,6 +861,21 @@ fn recovery_event(signed: &SignedPolicy, at_ms: i64) -> TrustEvent {
         },
         at_ms,
     }
+}
+
+/// The gateway and the front door admit the next version by one check: the first recovery
+/// waits its interval from the first policy, though no recovery was sealed yet.
+#[test]
+fn the_next_version_is_admitted_by_one_check_counting_from_the_first_policy() {
+    let (root, bea) = (SoftKey::es256("root"), SoftKey::es256("bea"));
+    let (state, first) = sealed(&root, &bea);
+    let head = state.head().unwrap().clone();
+    let new_admin = SoftKey::ed25519("new-root");
+    let good = recovery_of(recovered_from(&first, head.digest, &new_admin), &new_admin);
+    assert_eq!(state.last_recovery_ms(), None);
+    let refused = state.admit_next(&good, 100).unwrap_err();
+    assert!(refused.to_string().contains("next may follow"), "{refused}");
+    assert!(state.admit_next(&good, 60_000).is_ok());
 }
 
 #[test]
@@ -936,7 +1004,7 @@ fn weaker(
     let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
         .unwrap()
         .admission;
-    let mut state = TrustState::default();
+    let mut state = super::testing::trust_state();
     state
         .apply(
             &TrustEvent::Policy {
@@ -980,7 +1048,7 @@ fn the_front_door_counts_as_one_signer_per_command() {
     );
     let (mut state, front) = weaker(&root, &bea, &cy);
     let policy = state.policy_digest().unwrap();
-    let subject = facts(5, &policy).digest();
+    let subject = subject("w-1", 5, &policy);
     state
         .apply(&countersigned(&front, "bea", &subject), 2)
         .unwrap();
@@ -1027,7 +1095,7 @@ fn a_signature_under_an_earlier_policy_can_be_given_again_under_the_next() {
     let (mut state, _) = sealed(&root, &bea);
     let sign = |state: &TrustState| {
         let policy = state.policy_digest().unwrap();
-        let subject = facts(5, &policy).digest();
+        let subject = subject("w-1", 5, &policy);
         TrustEvent::Signed {
             command: "w-1".into(),
             target: "speed".into(),
@@ -1076,7 +1144,7 @@ fn an_engage_is_named_by_its_log_position_and_clears_start_again_under_a_new_pol
     let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
         .unwrap()
         .admission;
-    let mut state = TrustState::default();
+    let mut state = super::testing::trust_state();
     state
         .apply(
             &TrustEvent::Policy {

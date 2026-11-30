@@ -90,6 +90,26 @@ fn approvals_view() -> ApprovalsView {
                     requests: false,
                     approves: vec!["plant-writes".into()],
                 },
+                PolicyChange::RemoveKey {
+                    person: "ann".into(),
+                    fingerprint: "ffee ddcc bbaa 9988 7766 5544 3322 1100".into(),
+                },
+                PolicyChange::RemovePerson {
+                    person: "cy".into(),
+                },
+                PolicyChange::Class {
+                    name: "valves".into(),
+                    points: vec!["valve-1".into()],
+                    approvers: 2,
+                    weaker_tier: false,
+                },
+                PolicyChange::RemoveClass {
+                    name: "old-writes".into(),
+                },
+                PolicyChange::Setting {
+                    name: "kill_clear_approvals".into(),
+                    value: "2".into(),
+                },
             ],
             signed_by: vec![],
             needed: 1,
@@ -115,11 +135,34 @@ fn signing_reviews() -> Vec<ReviewResult> {
         signing(
             Signed::Write {
                 action: WriteAction::Approve,
+                id: "w-1".into(),
                 point: "speed-sp".into(),
+                encoding: "f32be".into(),
                 value: Number(-5.5),
+                parameters: None,
                 unit: Some("rpm".into()),
                 by: "consumer-a".into(),
+                issued_at_ms: 1_800_000_000_000,
                 expires_at_ms: 1_800_000_030_000,
+                gateway_policy: "5e".repeat(32),
+                approval_policy: "ab".repeat(32),
+            },
+            None,
+        ),
+        signing(
+            Signed::Write {
+                action: WriteAction::Request,
+                id: "w-2".into(),
+                point: "work-order".into(),
+                encoding: "json".into(),
+                value: Number(0.0),
+                parameters: Some(SealedBytes::Text(r#"{"order":"PO-17","qty":"40"}"#.into())),
+                unit: None,
+                by: "ann".into(),
+                issued_at_ms: 1_800_000_000_000,
+                expires_at_ms: 1_800_000_030_000,
+                gateway_policy: "5e".repeat(32),
+                approval_policy: "ab".repeat(32),
             },
             None,
         ),
@@ -816,17 +859,18 @@ fn samples() -> serde_json::Value {
             fit: FitView::Loses { parts: vec!["relationship".into()] },
             proposal: Some(ContractView { cite: "example-db@3".into(), base: "sql-context@2".into(), digest: "cd".repeat(32), losses: vec![], lines: vec![], tables: vec![] }),
             paused: Some("contract broken: `reading.value` is gone".into()),
+            unchecked: vec![UncheckedFieldView { field: "reading.unit".into(), why: UncheckedWhy::Created }],
             parts: vec![MapPart { name: "value".into(), group: "reading".into(), kind: "number".into() }],
             fields: vec![MapField { name: "reading.value".into(), kind: "number".into(), required: true, object: Some("reading".into()), guess: None }, MapField { name: "area.name".into(), kind: "text".into(), required: false, object: Some("area".into()), guess: Some("no table is called area; matched by meaning".into()) }],
             objects: vec![MapObject { name: "reading".into(), title: "Readings".into(), each: Some("reading".into()), note: None }, MapObject { name: "area".into(), title: "Areas".into(), each: Some("area".into()), note: None }, MapObject { name: "work".into(), title: "Work orders".into(), each: None, note: Some("Filled by the write policy.".into()) }],
             schema: Some("PostgreSQL context tables".into()),
             template: None,
         }, OutputContractView {
-            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()),
+            output: "example-uns".into(), contract: None, fit: FitView::Unknown {}, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: Some("{site}/{area}/{machine}/{signal}".into()),
         }, OutputContractView {
-            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
+            output: "example-cmms".into(), contract: None, fit: FitView::CantTake { why: "needs Equipment.Code; none mapped".into() }, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
         }, OutputContractView {
-            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
+            output: "example-kafka".into(), contract: None, fit: FitView::TakesEverything {}, proposal: None, paused: None, unchecked: vec![], parts: vec![], fields: vec![], objects: vec![], schema: None, template: None,
         }] },
         "source_contracts_query": LookQuery::SourceContracts {},
         "source_contracts": SourceContractsView { sources: vec![SourceContractView {

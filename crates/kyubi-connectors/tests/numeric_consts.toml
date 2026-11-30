@@ -779,6 +779,11 @@ file = "kyubi-sparkplug/src/proto.rs"
 reason = "Sparkplug B datatype code"
 
 [[accepted]]
+name = "INT32"
+file = "kyubi-sparkplug/src/proto.rs"
+reason = "Sparkplug B datatype code"
+
+[[accepted]]
 name = "UINT32"
 file = "kyubi-sparkplug/src/proto.rs"
 reason = "Sparkplug B datatype code"
@@ -905,3 +910,8 @@ reason = "format fact of the conditional register-block form: the status registe
 name = "REFUSED_MOVED"
 file = "native-modbus-write/src/lib.rs"
 reason = "format fact of the conditional register-block form: the status register value the PLC program leaves after refusing a block because the point did not hold the expected value"
+
+[[accepted]]
+name = "PROBE_CHUNK"
+file = "kyubi-fs/src/free_space.rs"
+reason = "write buffer of the free-space probe, not a limit: the probe writes exactly its bounded size (one batch, within disk.resume_margin_bytes) whatever the buffer"

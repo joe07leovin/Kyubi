@@ -116,6 +116,11 @@ describe('signed approvals with a security key', { baseUrl: byName }, () => {
       cy.contains(k.write('approve')).should('be.visible');
       cy.contains(k.valueWith(45, '%')).should('be.visible');
       cy.contains('consumer-a').should('be.visible');
+      // Every fact the digest covers: the command, its encoding and both policies too.
+      cy.contains('w-3').should('be.visible');
+      cy.contains(k.encoding).should('be.visible');
+      cy.contains(k.gatewayPolicy).should('be.visible');
+      cy.contains(k.approvalPolicy).should('be.visible');
       cy.contains(k.honest).should('be.visible');
       cy.contains('button', k.sign).click();
     });

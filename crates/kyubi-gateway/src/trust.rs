@@ -4,9 +4,10 @@
 use crate::config::{Config, Point, PointRules as _, Roles};
 use anyhow::{Result, anyhow};
 use kyubi_command_contract::command::{CommandRequest, identity_valid};
+use kyubi_command_contract::request_digest::RequestFacts;
 use kyubi_core::{ActorId, Record};
-use kyubi_security::approval::digest::{Purpose, RequestFacts};
-use kyubi_security::approval::policy::{ApprovalPolicy, admit};
+use kyubi_security::approval::digest::Purpose;
+use kyubi_security::approval::policy::ApprovalPolicy;
 use kyubi_security::approval::trust::{TrustEvent, TrustRecord, TrustState};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -33,10 +34,7 @@ pub(crate) fn subject_of(config: Arc<Config>) -> SubjectOf {
             p.target(config.adapter_of(p))
                 .is_ok_and(|t| &t == request.target())
         })?;
-        Some((
-            point.alias.clone(),
-            subject(&config, point, request, approval),
-        ))
+        Some((point.alias.clone(), subject(point, request, approval)))
     })
 }
 
@@ -101,7 +99,7 @@ impl kyubi_command::SideRecords for Side {
             Ok(record) => {
                 let state = lock(&self.trust);
                 self.bound(&state, &record.0, sealed)
-                    .and_then(|()| state.admits(&record.0))
+                    .and_then(|()| state.admits_with(&record.0, &|c| sealed.open(c)))
             }
             Err(_) => Err("an approval trust record does not encode".into()),
         })
@@ -118,7 +116,7 @@ impl kyubi_command::SideRecords for Side {
         let failed = match &opened {
             Ok(record) => self
                 .bound(&state, &record.0, sealed)
-                .and_then(|()| state.apply(&record.0, position))
+                .and_then(|()| state.apply_with(&record.0, position, &|c| sealed.open(c)))
                 .err(),
             Err(_) => Some("unreadable".to_owned()),
         };
@@ -166,30 +164,15 @@ pub(crate) fn roles(state: &TrustState, point: &Point) -> Roles {
     }
 }
 
-/// The digest a person signs for `request` on `point`, under the approval policy `approval`.
-pub(crate) fn subject(
-    config: &Config,
-    point: &Point,
-    request: &CommandRequest,
-    approval: &[u8; 32],
-) -> [u8; 32] {
-    let encoding = point
-        .target(config.adapter_of(point))
-        .map(|t| t.encoding.name().to_owned())
-        .unwrap_or_default();
-    RequestFacts {
-        id: request.id().as_str(),
-        target: &point.alias,
-        encoding: &encoding,
-        value: request.value(),
-        parameters: request.parameters(),
-        unit: point.unit.as_deref().unwrap_or_default(),
-        by: request.context().by.as_str(),
-        issued_at_ms: request.context().issued_at.get(),
-        expires_at_ms: request.context().expires_at.get(),
-        gateway_policy: request.context().policy.as_bytes(),
-        approval_policy: approval,
-    }
+/// The digest a person signs for `request` on `point`, under the approval policy `approval`:
+/// the command contract's one builder, the same the front door shows.
+pub(crate) fn subject(point: &Point, request: &CommandRequest, approval: &[u8; 32]) -> [u8; 32] {
+    RequestFacts::sealed(
+        request,
+        &point.alias,
+        point.unit.as_deref().unwrap_or_default(),
+        approval,
+    )
     .digest()
 }
 
@@ -215,19 +198,14 @@ pub(crate) fn next_policy(
         return Some(Err(error));
     }
     Some(
-        admit(
-            state.head(),
-            &signed,
-            state.counters(),
-            state.recovery_floor(),
-            now_ms,
-        )
-        .map(|admitted| TrustEvent::Policy {
-            signed,
-            admission: admitted.admission,
-            at_ms: now_ms,
-        })
-        .map_err(anyhow::Error::from),
+        state
+            .admit_next(&signed, now_ms)
+            .map(|admitted| TrustEvent::Policy {
+                signed,
+                admission: admitted.admission,
+                at_ms: now_ms,
+            })
+            .map_err(anyhow::Error::from),
     )
 }
 
@@ -383,20 +361,7 @@ pub(crate) mod tests {
         Arc::new(|request: &CommandRequest, approval: &[u8; 32]| {
             Some((
                 "speed".to_owned(),
-                RequestFacts {
-                    id: request.id().as_str(),
-                    target: "speed",
-                    encoding: "i16be",
-                    value: request.value(),
-                    parameters: request.parameters(),
-                    unit: "",
-                    by: request.context().by.as_str(),
-                    issued_at_ms: request.context().issued_at.get(),
-                    expires_at_ms: request.context().expires_at.get(),
-                    gateway_policy: request.context().policy.as_bytes(),
-                    approval_policy: approval,
-                }
-                .digest(),
+                RequestFacts::sealed(request, "speed", "", approval).digest(),
             ))
         })
     }
@@ -445,14 +410,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn policy_event(state: &TrustState, signed: SignedPolicy) -> TrustEvent {
-        let admitted = admit(
-            state.head(),
-            &signed,
-            state.counters(),
-            state.recovery_floor(),
-            1,
-        )
-        .unwrap();
+        let admitted = state.admit_next(&signed, 1).unwrap();
         TrustEvent::Policy {
             signed,
             admission: admitted.admission,
@@ -461,7 +419,9 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn open(store: Store) -> (CommandCoordinator<Store>, Trust) {
-        let trust: Trust = Arc::new(std::sync::Mutex::new(TrustState::default()));
+        let trust: Trust = Arc::new(std::sync::Mutex::new(
+            kyubi_security::approval::testing::trust_state(),
+        ));
         let coordinator = CommandCoordinator::open_with(
             store,
             LedgerLimits::new(16).unwrap(),
@@ -649,10 +609,10 @@ pub(crate) mod tests {
         let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
         let directory = tempfile::tempdir().unwrap();
         let limit = std::num::NonZeroUsize::new(4096).unwrap();
-        let fresh = TrustState::default();
+        let fresh = kyubi_security::approval::testing::trust_state();
         pinned_root(directory.path(), &fresh, limit).unwrap();
         let seal = |root: &SoftKey| {
-            let mut state = TrustState::default();
+            let mut state = kyubi_security::approval::testing::trust_state();
             let event = policy_event(&state, sign_policy(first(root, &key), &[root]));
             state.apply(&event, 1).unwrap();
             state
@@ -680,9 +640,66 @@ pub(crate) mod tests {
         assert!(names_valid(&policy).is_err());
     }
 
+    /// The gateway's subject (production [`subject`], over a configured point with its alias
+    /// and unit) is the command contract's digest of the sealed request: the very bytes the
+    /// front door builds from the fields it hands over (hole 63, one builder).
+    #[test]
+    fn the_gateway_subject_is_the_front_doors_digest() {
+        let request = f::request("w-1");
+        let approval = [3; 32];
+        let target = f::target();
+        let point = Point {
+            alias: "speed-sp".into(),
+            device: target.device.to_string(),
+            endpoint: "opc.tcp://127.0.0.1:50000".into(),
+            address: target.address.to_string(),
+            datatype: "i16be".into(),
+            unit: Some("rpm".into()),
+            minimum: -32_768.0,
+            maximum: 32_767.0,
+            max_step: 100.0,
+            ttl_ms: 30_000,
+            observation_age_ms: 5_000,
+            write_timeout_ms: 1_000,
+            confirmation_timeout_ms: 1_000,
+            writes_per_s: 4,
+            pv: None,
+            pv_datatype: None,
+            tolerance: 0.0,
+            settle_ms: 0,
+            alarm_not_reached: false,
+            record: None,
+        };
+        let subject = subject(&point, &request, &approval);
+        let context = request.context();
+        // As the front door builds a request's facts, one field at a time.
+        let front_door = RequestFacts {
+            id: "w-1",
+            target: "speed-sp",
+            encoding: "i16be",
+            value: request.value(),
+            parameters: &[],
+            unit: "rpm",
+            by: context.by.as_str(),
+            issued_at_ms: context.issued_at.get(),
+            expires_at_ms: context.expires_at.get(),
+            gateway_policy: context.policy.as_bytes(),
+            approval_policy: &approval,
+        };
+        assert_eq!(subject, front_door.digest());
+        assert_ne!(
+            subject,
+            RequestFacts {
+                value: 1,
+                ..front_door
+            }
+            .digest()
+        );
+    }
+
     #[test]
     fn engaged_digest_is_what_the_kill_line_names() {
-        let mut state = TrustState::default();
+        let mut state = kyubi_security::approval::testing::trust_state();
         let engage = TrustEvent::KillEngaged {
             by: "kyubi".into(),
             source: "file".into(),

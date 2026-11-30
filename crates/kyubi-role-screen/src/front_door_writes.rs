@@ -7,13 +7,14 @@
 //!
 //! Who may ask and approve, and with which keys, is the signed approval policy's, read from the
 //! gateway's sealed write log (approvals); this file never reads a list of people.
-use super::approvals::{Leave, key_signature, sealed_subject, verify};
+use super::approvals::{Leave, key_signature, signed_write, verify};
 use super::{Ports, Work, gateway_declared};
 use async_trait::async_trait;
 use base64::Engine as _;
 use kyubi_adapter_contract::adapter_write::{Assertion, InboxCommand};
+use kyubi_command_contract::request_digest::RequestFacts;
 use kyubi_engine_api as api;
-use kyubi_security::approval::digest::{Purpose, RequestFacts, challenge};
+use kyubi_security::approval::digest::{Purpose, challenge};
 use sha2::{Digest as _, Sha256};
 use std::path::PathBuf;
 
@@ -94,6 +95,10 @@ impl Ports {
                     // The sealed form of the value: what the key signs and the gateway seals.
                     let raw = kyubi_command_contract::command::value::from_number(encoding, value)
                         .ok_or(api::Error::InvalidRequest)?;
+                    // What the dialog shows: the value as sealed and signed, read back from the
+                    // raw form (an f32 rounds), never the number typed.
+                    let sealed = kyubi_command_contract::command::value::number(encoding, raw)
+                        .ok_or(api::Error::InvalidRequest)?;
                     let reason = reason.trim();
                     if reason.is_empty()
                         || reason.len() > 256
@@ -106,7 +111,7 @@ impl Ports {
                     let id: String = format!("w{now}-{}", kyubi_fs::hex::encode(&key[..6]));
                     let expires = now.saturating_add(i64::from(found.ttl_ms));
                     let unit = found.unit.clone().unwrap_or_default();
-                    let subject = RequestFacts {
+                    let facts = RequestFacts {
                         id: &id,
                         target: &found.alias,
                         encoding: encoding.name(),
@@ -118,8 +123,8 @@ impl Ports {
                         expires_at_ms: expires,
                         gateway_policy: &gateway_policy,
                         approval_policy: &head.digest,
-                    }
-                    .digest();
+                    };
+                    let subject = facts.digest();
                     Ok((
                         InboxCommand {
                             actor: person.as_str().to_owned(),
@@ -136,14 +141,7 @@ impl Ports {
                             site,
                             keys,
                             register: None,
-                            what: api::Signed::Write {
-                                action: api::WriteAction::Request,
-                                point: found.alias.clone(),
-                                value: value.into(),
-                                unit: found.unit.clone(),
-                                by: person.as_str().to_owned(),
-                                expires_at_ms: expires,
-                            },
+                            what: signed_write(api::WriteAction::Request, &facts, sealed.into()),
                             digest: kyubi_fs::hex::encode(&subject),
                         },
                         (Purpose::Request, subject, head.digest),
@@ -177,12 +175,13 @@ impl Ports {
                     if !me.approves.contains(&class.name) || waiting.by == person.as_str() {
                         return Err(api::Error::Forbidden);
                     }
-                    let subject = sealed_subject(
+                    let facts = RequestFacts::sealed(
                         &waiting.sealed,
                         &point.alias,
                         point.unit.as_deref().unwrap_or_default(),
                         &head.digest,
                     );
+                    let subject = facts.digest();
                     Ok((
                         InboxCommand {
                             actor: person.as_str().to_owned(),
@@ -195,14 +194,7 @@ impl Ports {
                             site,
                             keys,
                             register: None,
-                            what: api::Signed::Write {
-                                action: word,
-                                point: point.alias.clone(),
-                                value: waiting.value.into(),
-                                unit: point.unit.clone(),
-                                by: waiting.by.clone(),
-                                expires_at_ms: waiting.expires_ms,
-                            },
+                            what: signed_write(word, &facts, waiting.sealed.number().into()),
                             digest: kyubi_fs::hex::encode(&subject),
                         },
                         (purpose, subject, head.digest),
