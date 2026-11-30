@@ -3,7 +3,6 @@
 use crate::*;
 /// One known observation; every query is repeated to catch destructive reads.
 pub struct LookCase {
-    /// Query under test.
     pub query: LookQuery,
     /// Exact expected engine evidence.
     pub expected: LookReply,

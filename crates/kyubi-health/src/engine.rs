@@ -19,7 +19,6 @@ pub type Clock = Box<dyn Fn() -> u64 + Send>;
 /// Wall time, ms, for the events (tests pass their own).
 pub type Wall = Box<dyn Fn() -> i64 + Send>;
 
-/// The guard as an engine.
 pub struct HealthEngine {
     guard: Guard,
     probe: Box<dyn Probe>,

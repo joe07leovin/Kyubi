@@ -23,7 +23,6 @@ value = "env:OPENMAINT_SESSION"
 name = "Accept"
 value = "application/json"
 
-# ---- Equipment card, update-or-create by its Code ----
 [actions.upsert-equipment]
 label = "Create or update an equipment card by its code"
 [actions.upsert-equipment.fields]
@@ -51,7 +50,6 @@ method = "PUT"
 path = ["classes", "Equipment", "cards", "{id}"]
 body = { Code = "{code}", Description = "{description}" }
 
-# ---- Building and equipment cards, then the BuildingEquipment relation between them ----
 [actions.place-equipment]
 label = "Place an equipment card in a building (cards by code, then their relation)"
 [actions.place-equipment.fields]

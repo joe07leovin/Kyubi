@@ -28,7 +28,6 @@ pub trait SideRecords: Send {
 
 /// The command requests sealed so far, for a side record that names one.
 pub trait SealedRequests {
-    /// The sealed request with this id.
     fn request(&self, id: &str) -> Option<&CommandRequest>;
     /// Whether the command with this id is sealed and still open: waiting for its review, or
     /// approved and waiting for its send.
@@ -61,7 +60,6 @@ impl LedgerLimits {
             .contains(&max_commands)
             .then_some(Self { max_commands })
     }
-    /// Configured maximum retained identities.
     pub fn max_commands(self) -> usize {
         self.max_commands
     }
@@ -113,7 +111,6 @@ impl Written {
         self.work.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         &self.newest
     }
-    /// Commands and points looked at so far.
     pub(crate) fn work(&self) -> u64 {
         self.work.load(std::sync::atomic::Ordering::Relaxed)
     }

@@ -14,7 +14,6 @@ use axum::{
     routing::get,
 };
 
-/// How the fake answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
     /// As the API server does.
@@ -39,7 +38,6 @@ pub struct Inner {
     pub conflicts: u64,
 }
 
-/// The fake and where it listens.
 pub struct FakeApi {
     pub url: String,
     pub inner: Arc<Mutex<Inner>>,
@@ -248,7 +246,6 @@ impl Link {
         }
     }
 
-    /// Join it again.
     pub fn join(&self) {
         self.cut.store(false, std::sync::atomic::Ordering::SeqCst);
     }

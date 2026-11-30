@@ -27,11 +27,9 @@ pub const REFUSED: &str = "refused";
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
-    /// Worker threads.
     pub runtime_threads: NonZeroUsize,
     /// Pipe frame bound.
     pub frame_bytes: NonZeroUsize,
-    /// Open wait.
     pub open_ms: NonZeroU64,
     /// Wait before looking at an empty folder again, ms.
     pub poll_ms: NonZeroU64,

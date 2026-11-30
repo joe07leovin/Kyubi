@@ -86,9 +86,6 @@ impl DeliveryQueuePolicy {
     }
 }
 
-// --- Validated configuration ---
-
-/// How big the delivery queue is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeliveryQueueSize {
     /// Sized when the monitored items are created, from the server's
@@ -122,14 +119,12 @@ pub struct OpcUaDevice {
     pub credentials: std::sync::Arc<kyubi_credentials::CredentialValues>,
     /// Metadata used only by the next explicit client-certificate creation.
     pub certificate_subject: super::CertificateSubject,
-    /// The subscription's publishing interval.
     pub publishing_interval: Duration,
     /// Publishing intervals without a publish request before the server
     /// ends the subscription: `subscription_lifetime_s` over the publishing
     /// interval, rounded up, and at least three keep-alive periods
     /// ([`MIN_LIFETIME_COUNT`]). The server may revise it.
     pub subscription_lifetime_count: u32,
-    /// Reconnect backoff.
     pub reconnect: Reconnect,
     /// How long connecting, waiting for the session and closing may take.
     pub timeouts: Timeouts,
@@ -267,7 +262,6 @@ pub enum Security {
     None(InsecureAcknowledged),
     /// Messages are signed.
     Sign {
-        /// The security policy.
         policy: PolicyChoice,
         /// The device's certificate store: `own/` and `private/` for the
         /// client's key pair, `trusted/` and `rejected/` for server
@@ -276,7 +270,6 @@ pub enum Security {
     },
     /// Messages are signed and encrypted.
     SignAndEncrypt {
-        /// The security policy.
         policy: PolicyChoice,
         /// The device's certificate store, as for `Sign`.
         pki_dir: PathBuf,
@@ -304,7 +297,6 @@ pub struct InsecureAcknowledged(());
 /// Reconnect backoff: doubles from `initial` up to `max`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reconnect {
-    /// First delay.
     pub initial: Duration,
     /// Longest delay; at least `initial`.
     pub max: Duration,
@@ -420,9 +412,7 @@ pub enum ConfigWarning {
         if *days_left < 0 { "has expired".to_owned() } else { format!("expires in {days_left} days") }
     )]
     ClientCertificateExpiresSoon {
-        /// The device.
         device: String,
-        /// The certificate.
         path: PathBuf,
         /// Whole days until it expires; negative once it has.
         days_left: i64,
@@ -434,18 +424,13 @@ pub enum ConfigWarning {
         "OPC UA device {device:?}, channel {node}: queue_size = {configured} holds less than timeouts.dead_session_ms at its sampling interval, which needs {needed}; a late but live server will discard values. Leave it out to size it so"
     )]
     QueueSizeBelowDeadSession {
-        /// The device.
         device: String,
-        /// The channel's node.
         node: String,
-        /// As configured.
         configured: u32,
         /// What the default would be.
         needed: u32,
     },
 }
-
-// --- Errors ---
 
 /// A configuration that cannot be used, with where it is.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -455,11 +440,9 @@ pub struct ConfigError {
     pub device: String,
     /// The channel's node, as written, if the problem is in one.
     pub channel: Option<String>,
-    /// What is wrong.
     pub problem: Problem,
 }
 
-/// What is wrong with a configuration.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Problem {
     /// Public certificate subject metadata failed profile validation.
@@ -509,16 +492,11 @@ pub enum Problem {
     },
     /// The endpoint is not an `opc.tcp://host[:port][/path]` URL.
     #[error("{endpoint:?} is not an opc.tcp://host[:port][/path] URL")]
-    InvalidEndpoint {
-        /// As written.
-        endpoint: String,
-    },
+    InvalidEndpoint { endpoint: String },
     /// A node address is malformed.
     #[error("{field}: {source}")]
     InvalidNode {
-        /// Which setting.
         field: &'static str,
-        /// Why.
         source: NodeAddressError,
     },
     /// Security `none` without `acknowledge_insecure = true`.
@@ -536,18 +514,12 @@ pub enum Problem {
     #[error(
         "policy {policy:?} is deprecated and refused; use Basic256Sha256, Aes128_Sha256_RsaOaep or Aes256_Sha256_RsaPss"
     )]
-    DeprecatedPolicy {
-        /// As written.
-        policy: String,
-    },
+    DeprecatedPolicy { policy: String },
     /// An unknown policy.
     #[error(
         "unknown policy {policy:?}; use Basic256Sha256, Aes128_Sha256_RsaOaep or Aes256_Sha256_RsaPss"
     )]
-    UnknownPolicy {
-        /// As written.
-        policy: String,
-    },
+    UnknownPolicy { policy: String },
     /// A secured mode without a certificate store.
     #[error("security mode \"sign\" or \"sign_and_encrypt\" needs `pki_dir`")]
     PkiDirRequired,
@@ -561,62 +533,40 @@ pub enum Problem {
     PasswordWithoutSecurity,
     /// A required text or path setting is empty.
     #[error("`{field}` is empty")]
-    EmptySetting {
-        /// Which setting.
-        field: &'static str,
-    },
+    EmptySetting { field: &'static str },
     /// A delivery queue below [`delivery_queue_minimum`] for the
     /// configured rates.
     #[error(
         "`delivery_queue_size` = {size} is too small: one publish can bring about {per_publish} values, so this connection's delivery_queue_min_values/delivery_queue_publish_margin policy requires at least {minimum}; leave it out to size it from the server's revised rates"
     )]
     DeliveryQueueTooSmall {
-        /// As configured.
         size: u32,
         /// Values one publish can bring.
         per_publish: usize,
-        /// The minimum for that.
         minimum: usize,
     },
     /// An interval, count or limit is zero.
     #[error("`{field}` must be greater than zero")]
-    Zero {
-        /// Which setting.
-        field: &'static str,
-    },
+    Zero { field: &'static str },
     /// Jitter above 100 percent of the delay.
     #[error("`reconnect.jitter_percent` = {percent} must be 0 to 100")]
-    JitterAbove100 {
-        /// As written.
-        percent: u8,
-    },
+    JitterAbove100 { percent: u8 },
     /// A subscription lifetime of more publishing intervals than OPC UA can
     /// count.
     #[error(
         "`subscription_lifetime_s` = {seconds} is too long: it must be at most 4294967295 publishing intervals"
     )]
-    SubscriptionLifetimeTooLong {
-        /// As written.
-        seconds: u64,
-    },
+    SubscriptionLifetimeTooLong { seconds: u64 },
     /// A dead-session bound too short to keep-alive in.
     #[error("`timeouts.dead_session_ms` = {ms} must be at least {MIN_DEAD_SESSION_MS}")]
-    DeadSessionTooShort {
-        /// As written.
-        ms: u64,
-    },
+    DeadSessionTooShort { ms: u64 },
     /// Reconnect backoff that shrinks.
     #[error("`reconnect.max_ms` must be at least `reconnect.initial_ms`")]
     ReconnectMaxBelowInitial,
     /// An unknown payload encoding.
     #[error("unknown encoding {encoding:?}; known: {}", PayloadEncoding::ALL.map(PayloadEncoding::name).join(", "))]
-    UnknownEncoding {
-        /// As written.
-        encoding: String,
-    },
+    UnknownEncoding { encoding: String },
 }
-
-// --- The file as written ---
 
 /// The `[opcua]` section of `channels.toml`, as written. Call
 /// [`validate`](Self::validate) before use.
@@ -863,8 +813,6 @@ mod defaults {
     }
 }
 
-// --- Validation ---
-
 impl OpcUaSection {
     /// Checks every rule and returns the typed configuration, or the first
     /// problem found, with the device and channel it is in.
@@ -1082,7 +1030,6 @@ fn delivery_queue_size(
     }
 }
 
-/// Each channel's configured sampling interval and queue size.
 fn configured_items(channels: &[OpcUaChannel]) -> impl Iterator<Item = (Duration, u32)> + '_ {
     channels
         .iter()
@@ -1290,7 +1237,6 @@ impl OpcUaDevice {
     pub fn sdk_policy(&self) -> super::SdkLimits {
         self.sdk.unwrap_or_else(super::SdkLimits::legacy_019)
     }
-    /// A builder for a device with this id and endpoint.
     pub fn builder(id: impl Into<String>, endpoint: impl Into<String>) -> OpcUaDeviceBuilder {
         OpcUaDeviceBuilder {
             raw: RawDevice {
@@ -1386,7 +1332,6 @@ impl OpcUaDeviceBuilder {
         self
     }
 
-    /// Sets the publishing interval.
     pub fn publishing_interval(mut self, interval: Duration) -> Self {
         self.raw.publishing_interval_ms = saturating_ms(interval);
         self
@@ -1398,7 +1343,6 @@ impl OpcUaDeviceBuilder {
         self
     }
 
-    /// Sets the reconnect backoff.
     pub fn reconnect(mut self, initial: Duration, max: Duration) -> Self {
         self.raw.reconnect = RawReconnect {
             initial_ms: saturating_ms(initial),
@@ -1438,7 +1382,6 @@ impl OpcUaDeviceBuilder {
         self
     }
 
-    /// Sets how deep and how far browsing goes.
     pub fn browse_limits(mut self, max_depth: u32, max_nodes: u32) -> Self {
         self.raw.browse.max_depth = max_depth;
         self.raw.browse.max_nodes = max_nodes;
@@ -1477,7 +1420,6 @@ impl OpcUaDeviceBuilder {
         self
     }
 
-    /// Sets how many values the delivery queue holds.
     pub fn delivery_queue_size(mut self, size: u32) -> Self {
         self.raw.delivery_queue_size = Some(size);
         self
@@ -1540,7 +1482,6 @@ impl OpcUaDeviceBuilder {
         self
     }
 
-    /// Validates and returns the device.
     pub fn build(self) -> Result<OpcUaDevice, ConfigError> {
         self.raw.validate()
     }

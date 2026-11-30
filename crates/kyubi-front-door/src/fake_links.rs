@@ -49,7 +49,6 @@ fn node(id: &str) -> Result<PlantNode, Error> {
     })
 }
 
-/// A simulated machine's node.
 pub(crate) fn plant_node(id: &str) -> Option<PlantNode> {
     node(id).ok()
 }

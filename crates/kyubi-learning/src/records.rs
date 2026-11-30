@@ -9,19 +9,15 @@ use kyubi_core::{DecodeError, Decoder, Encoder};
 /// A person's decision on a model version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelDecision {
-    /// The version decided on.
     pub model: String,
-    /// The pack.
     pub pack: String,
     /// Approved for rules to use, or refused.
     pub approved: bool,
-    /// Who decided.
     pub by: String,
     /// When, by the engine's clock.
     pub at_ms: i64,
 }
 
-/// The learning engine's results.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LearningRecord {
     /// An operator classified an outside-normal reading in this pack.
@@ -37,11 +33,8 @@ pub enum LearningRecord {
         /// Time in milliseconds.
         at_ms: i64,
     },
-    /// A trained model version.
     ModelVersion(ModelVersion),
-    /// A training run.
     TrainingRun(TrainingRun),
-    /// A decision on a version.
     ModelDecision(ModelDecision),
 }
 

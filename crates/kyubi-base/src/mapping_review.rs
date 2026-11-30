@@ -42,7 +42,6 @@ impl kyubi_context_contract::context_audit::MappingApply for BinMappingApply {
         open_digest: &str,
         change: MappingChange,
     ) -> Result<usize, MappingApplyError> {
-        // Parse and validate the draft.
         let channels = kyubi_collector::workspace::load_for_edit(&self.config)
             .map_err(|e| MappingApplyError::Other(e.to_string()))?;
 

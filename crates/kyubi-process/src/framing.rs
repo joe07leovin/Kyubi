@@ -3,7 +3,6 @@
 use std::num::NonZeroUsize;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
-/// Why no frame could be read.
 #[derive(Debug, thiserror::Error)]
 pub enum FrameError {
     /// A frame did not end within the byte bound.
@@ -12,7 +11,6 @@ pub enum FrameError {
     /// The other side closed the pipe.
     #[error("pipe closed")]
     Closed,
-    /// The pipe failed.
     #[error("{0}")]
     Io(String),
 }

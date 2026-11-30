@@ -91,7 +91,6 @@ pub struct InfluxKey {
     pub field: String,
     /// Written as a tag (always a string), else as a field.
     pub tag: bool,
-    /// The key it is written under.
     pub key: String,
     /// The type it is written as: what the bucket must hold for this key.
     pub written: crate::layout::Type,

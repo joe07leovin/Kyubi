@@ -144,7 +144,6 @@ function SignInStep({ fetcher, onSigned }: { readonly fetcher?: Fetch | undefine
   );
 }
 
-/** The sign-in form's fields, by name. */
 const SIGN_IN_FIELDS = ['name', 'password'] as const;
 
 /** Name and password, the admin's sign-in; also the sign-in page once set-up is over. */

@@ -10,7 +10,6 @@ use kyubi_rules_contract::rules::{Position, RulesRecord, Tick};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// The rules engine with what it needs to step: its model, its logs and its paging.
 pub struct RulesEngine {
     engine: Engine,
     model: Arc<dyn Model>,
@@ -32,7 +31,6 @@ impl std::fmt::Debug for RulesEngine {
 }
 
 impl RulesEngine {
-    /// The rules engine over the site's raw and definitions logs.
     pub fn new(
         engine: Engine,
         model: Arc<dyn Model>,
@@ -52,7 +50,6 @@ impl RulesEngine {
         }
     }
 
-    /// The rules engine itself (its policy, positions and state).
     pub fn engine(&self) -> &Engine {
         &self.engine
     }
@@ -125,8 +122,13 @@ impl kyubi_engine::Engine for RulesEngine {
     fn subscribe(&self) -> Subscription {
         Subscription {
             logs: BTreeSet::from([LogKind::Raw, LogKind::Definitions]),
-            kinds: ["RawPayload", "DataGap"]
+            kinds: ["RawPayload"]
                 .into_iter()
+                .chain(
+                    <kyubi_core::DataGap as kyubi_core::RecordKind>::NAMES
+                        .iter()
+                        .copied(),
+                )
                 .chain(
                     <kyubi_observation_contract::FoldedReadings as kyubi_core::RecordKind>::NAMES
                         .iter()

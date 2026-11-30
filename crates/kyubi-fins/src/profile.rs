@@ -5,7 +5,6 @@ use kyubi_clr::layout::{FieldLanguage, Layouts};
 use serde::Deserialize;
 use std::{collections::BTreeSet, sync::OnceLock};
 
-/// One memory area designation.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AreaRow {

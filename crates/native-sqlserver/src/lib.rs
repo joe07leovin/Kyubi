@@ -5,7 +5,6 @@ use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
 use kyubi_sql_sink::{Connect, Driver, Param, Parameters, credential, failure};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
-/// Reviewed package metadata.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: Some(include_str!(
         "../../../connectors/native-sqlserver/sql.toml"
@@ -19,7 +18,6 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     describes: false,
     writes_lines: true,
 };
-/// Exact native inventory.
 pub fn manifest(
     path: String,
     hash: String,
@@ -31,7 +29,6 @@ pub fn manifest(
     kyubi_sql_sink::profile::declare(false, &DOCUMENTS, &mut manifest, false)?;
     Ok(manifest)
 }
-/// One authenticated TDS connection.
 pub struct Sqlserver {
     client: tiberius::Client<Compat<tokio::net::TcpStream>>,
 }

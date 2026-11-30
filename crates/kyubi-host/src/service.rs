@@ -36,7 +36,6 @@ pub trait ServiceManager {
     fn serve(&self, settings: Settings, config: PathBuf, logs: PathBuf) -> anyhow::Result<()>;
 }
 
-/// The Windows service manager.
 #[cfg(windows)]
 #[derive(Debug, Default)]
 pub struct WindowsService;
@@ -109,9 +108,7 @@ pub struct Settings {
 pub struct LaunchdSettings {
     /// The daemon's label, its name to launchctl.
     pub label: String,
-    /// The account it runs as.
     pub user: String,
-    /// The folder of daemon files.
     pub daemons: String,
     /// The folder of newsyslog rotation files.
     pub newsyslog: String,
@@ -128,7 +125,6 @@ pub struct Service {
     pub display_name: String,
     /// What the service is, as the service manager shows it.
     pub description: String,
-    /// The account it runs as.
     pub account: String,
     /// How long a stop may take before the run is ended.
     pub stop_seconds: u64,
@@ -144,9 +140,7 @@ pub struct Service {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Logs {
-    /// The log file's name.
     pub file_name: String,
-    /// The largest log file.
     pub file_bytes: u64,
     /// How many log files are kept.
     pub files: usize,

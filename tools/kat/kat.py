@@ -234,3 +234,19 @@ for number,body in enumerate(source_bodies,1):
 # Frame version 2 (open records): same envelope bytes; only version 1 frames may hold a site
 # after the body.
 print("frame3_v2", frame(stored_forms[2], 2).hex())
+
+# Amendment 16: counted gaps. A DiskLow gap (cause 7) in record type 2 carries its count after
+# the body: values, first and last receive time. An Overflow gap that counted what it dropped is
+# record type 66: the same body and count. Type 2 gaps of other causes stay as they are.
+DISK_LOW = 7
+counted_channel = channel_id("opc-plc", ADAPTER, command_address)
+def counted_gap(kind, cause, values, first, last):
+    return (u8(kind) + counted_channel + u8(cause) + i64(command_time + 10) + i64(command_time + 20)
+            + u64(values) + i64(command_time + first) + i64(command_time + last))
+counted_bodies = [counted_gap(2, DISK_LOW, 3, 11, 19), counted_gap(66, OVERFLOW, 5, 12, 18)]
+counted_previous = genesis(EDGE, RAW)
+for number, body in enumerate(counted_bodies, 1):
+    digest = envelope_hash(number, counted_previous, body)
+    print(f"counted_env{number}", digest.hex())
+    print(f"counted_stored{number}", stored(number, counted_previous, body, digest).hex())
+    counted_previous = digest

@@ -39,7 +39,6 @@ const POLICY: &str = include_str!("../../../connectors/native-modbus-write/polic
 /// The settings document table this package reads.
 pub const TABLE: &str = "modbus_write";
 
-/// Package-owned bounds.
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
@@ -47,11 +46,8 @@ pub struct Policy {
     pub adapter: String,
     /// Protocols named in the manifest.
     pub protocols: Vec<String>,
-    /// Worker threads.
     pub runtime_threads: NonZeroUsize,
-    /// Pipe frame bound.
     pub frame_bytes: NonZeroUsize,
-    /// Open wait.
     pub open_ms: NonZeroU64,
 }
 

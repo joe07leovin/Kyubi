@@ -33,5 +33,4 @@ export function sideSummary(ends: readonly FlowEnd[]): string {
   ]);
 }
 
-/** The badge tone for a box's state. */
 export const tone = (state: EndState) => (state === 'flowing' ? 'ok' : state === 'stale' ? 'warn' : state === 'down' || state === 'held' ? 'fault' : 'none');

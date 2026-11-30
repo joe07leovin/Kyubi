@@ -28,9 +28,7 @@ const NOT_MEANING: [&str; 8] = [
 /// A tag as the PLC names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TagRef {
-    /// The row's device.
     pub device: String,
-    /// The row's address.
     pub address: String,
     /// Adapter-supplied display name, or the raw address.
     pub name: String,
@@ -45,7 +43,6 @@ impl fmt::Display for TagRef {
 /// One mapped tag and where it sits, for the lists of added and removed mappings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MappedTag {
-    /// The tag.
     pub tag: TagRef,
     /// Where it sits in the declared hierarchy, with empty parts left out.
     pub place: String,
@@ -91,10 +88,8 @@ impl fmt::Display for FieldChange {
     }
 }
 
-/// A mapped tag whose cells changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangedTag {
-    /// The tag.
     pub tag: TagRef,
     /// Each cell that differs, in the schema's column order.
     pub fields: Vec<FieldChange>,
@@ -107,7 +102,6 @@ impl fmt::Display for ChangedTag {
     }
 }
 
-/// The difference between two sets of mapped rows.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MappingChanges {
     /// In the file, not stored: new mappings.
@@ -119,7 +113,6 @@ pub struct MappingChanges {
 }
 
 impl MappingChanges {
-    /// Whether nothing is added, changed or removed.
     pub fn is_empty(&self) -> bool {
         self.added.is_empty() && self.changed.is_empty() && self.removed.is_empty()
     }

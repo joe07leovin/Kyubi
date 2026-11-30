@@ -50,7 +50,6 @@ pub struct Reading {
     pub example: String,
     /// Names that have the pattern's positions (the counts below are of these).
     pub patterned: u64,
-    /// The positions.
     pub positions: Vec<Learned>,
 }
 

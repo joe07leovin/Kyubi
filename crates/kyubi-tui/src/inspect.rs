@@ -23,7 +23,6 @@ pub enum Job {
 /// Background read result.
 #[derive(Debug, Clone)]
 pub enum Reply {
-    /// A page.
     Page(Page),
     /// A sampled head.
     Head(Option<SeqId>),

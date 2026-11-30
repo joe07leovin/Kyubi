@@ -59,7 +59,6 @@ fn render(value: &Value, inputs: &Map<String, Value>) -> Result<Value> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HttpOperation {
-    /// The fixed GraphQL operation document.
     pub operation: Operation,
     /// Path segments below the configured HTTP endpoint.
     pub path: Vec<String>,
@@ -107,7 +106,6 @@ pub struct PageProfile {
     pub paging: Paging,
     /// Items in one successful page. Optional for a single result.
     pub items: Option<String>,
-    /// Cursor for the following page.
     pub cursor: Option<String>,
     /// Boolean indicating whether another cursor must exist.
     pub has_more: Option<String>,
@@ -176,7 +174,6 @@ pub struct Walk {
     next: Option<Request>,
 }
 impl Walk {
-    /// Open a traversal at the first page.
     pub fn new(client: &Client, op: &HttpOperation, profile: &PageProfile) -> Result<Self> {
         let mut pager = Pager::new(
             profile.paging.clone(),

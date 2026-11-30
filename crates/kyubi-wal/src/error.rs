@@ -16,49 +16,32 @@ pub enum WalError {
 
     /// The batch has more records than `max_batch_records`. Nothing was written.
     #[error("batch of {records} records exceeds max_batch_records {max}")]
-    TooManyRecords {
-        /// Records in the batch.
-        records: usize,
-        /// The limit.
-        max: usize,
-    },
+    TooManyRecords { records: usize, max: usize },
     /// The framed batch is larger than `max_batch_bytes`. Nothing was written.
     #[error("batch of {bytes} bytes exceeds max_batch_bytes {max}")]
     TooManyBytes {
         /// Framed bytes in the batch.
         bytes: usize,
-        /// The limit.
         max: usize,
     },
     /// An earlier fatal error stopped the WAL from accepting writes. Reopen it.
     #[error("WAL accepts no writes after a fatal error: {reason}")]
-    Poisoned {
-        /// The fatal error.
-        reason: String,
-    },
+    Poisoned { reason: String },
     /// The directory holds a log in the other mode.
     #[error("WAL is a {found:?} log, not {expected:?}")]
     WrongMode {
-        /// The mode the writer needs.
         expected: crate::manifest::LogMode,
-        /// The mode of the log.
         found: crate::manifest::LogMode,
     },
-    /// Opening the directory failed.
     #[error("opening the WAL failed")]
     Open(#[source] Box<crate::recovery::OpenError>),
-    /// A file operation failed.
     #[error(transparent)]
     Segment(#[from] SegmentError),
-    /// An envelope could not be framed.
     #[error(transparent)]
     Format(#[from] crate::format::FormatError),
-    /// A file could not be read.
     #[error("read {}: {source}", path.display())]
     Read {
-        /// The file.
         path: std::path::PathBuf,
-        /// The cause.
         #[source]
         source: io::Error,
     },
@@ -70,7 +53,6 @@ pub enum WalError {
         segment: kyubi_core::SeqId,
         /// Byte offset in the segment.
         offset: u64,
-        /// What is wrong.
         reason: String,
     },
     /// The blocking worker thread failed.
@@ -82,22 +64,16 @@ pub enum WalError {
     Cipher(String),
 }
 
-/// The file operation that failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IoOp {
-    /// Creating a file.
     Create,
-    /// Writing a segment header.
     WriteHeader,
-    /// Writing frames.
     Write,
     /// Truncating back after a failed write.
     Truncate,
-    /// Syncing a file's data.
     SyncFile,
     /// Renaming a new segment to its final name.
     Rename,
-    /// Syncing a directory.
     SyncDir,
 }
 
@@ -122,11 +98,8 @@ pub enum SegmentError {
     /// and still accepts writes. Disk full is reported this way.
     #[error("{op} {}: {source}", path.display())]
     Io {
-        /// What failed.
         op: IoOp,
-        /// The file or directory.
         path: PathBuf,
-        /// The cause.
         #[source]
         source: io::Error,
     },
@@ -136,11 +109,8 @@ pub enum SegmentError {
     /// verification. Never retried (ADR 0003).
     #[error("fatal: {op} {} failed: {source}", path.display())]
     Fatal {
-        /// What failed.
         op: IoOp,
-        /// The file or directory.
         path: PathBuf,
-        /// The cause.
         #[source]
         source: io::Error,
     },

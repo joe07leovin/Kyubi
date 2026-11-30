@@ -75,7 +75,6 @@ impl<S: Read + Write> Session<S> {
         })
     }
 
-    /// Send an application JSON message through the current socket.
     pub fn send_json(&mut self, message: &Value) -> Result<()> {
         send(
             &mut self.socket,

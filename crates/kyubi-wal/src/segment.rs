@@ -30,17 +30,14 @@ use crate::header::{SEGMENT_HEADER_LEN, SegmentHeader};
 use crate::names::{segment_file_name, temp_segment_file_name};
 use crate::storage::{Storage, StorageFile};
 
-/// State of a segment that accepts appends.
 #[derive(Debug)]
 pub struct Open {
     poisoned: bool,
 }
 
-/// State of a segment that no longer accepts appends.
 #[derive(Debug)]
 pub struct Sealed;
 
-/// One segment file of a WAL directory.
 pub struct Segment<S> {
     file: Box<dyn StorageFile>,
     path: PathBuf,
@@ -51,12 +48,10 @@ pub struct Segment<S> {
 }
 
 impl<S> Segment<S> {
-    /// The segment's header.
     pub fn header(&self) -> &SegmentHeader {
         &self.header
     }
 
-    /// The segment file's path.
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -66,7 +61,6 @@ impl<S> Segment<S> {
         self.len
     }
 
-    /// Whether the segment holds no frames.
     pub fn is_empty(&self) -> bool {
         self.len == SEGMENT_HEADER_LEN as u64
     }
@@ -183,7 +177,6 @@ impl Segment<Open> {
         Ok(())
     }
 
-    /// Whether a fatal error has stopped this segment from accepting writes.
     pub fn is_poisoned(&self) -> bool {
         self.state.poisoned
     }
@@ -201,7 +194,6 @@ impl Segment<Open> {
 }
 
 impl Segment<Sealed> {
-    /// Reads `buf.len()` bytes at `offset`.
     pub fn read_exact_at(&self, buf: &mut [u8], offset: u64) -> io::Result<()> {
         self.file.read_exact_at(buf, offset)
     }

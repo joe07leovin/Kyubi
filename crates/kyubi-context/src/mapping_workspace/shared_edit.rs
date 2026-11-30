@@ -14,12 +14,10 @@ pub enum FieldEdit {
     /// Explicitly clear the value on every selected row.
     Clear,
 }
-/// One requested shared-field edit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SharedChange {
     /// Shared semantic field, never a source identity.
     pub field: SharedField,
-    /// Preserve, set or explicitly clear.
     pub edit: FieldEdit,
 }
 /// Immutable preview bound to exact source identities and before-values.

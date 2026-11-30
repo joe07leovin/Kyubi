@@ -116,10 +116,8 @@ impl LogImport for InMemoryImportLog {
 
 /// What the [`LogImport`] contract suite needs from an implementation under test.
 pub trait LogImportFixture {
-    /// The store being tested.
     type Store: LogImport;
 
-    /// Creates an empty import log for `log`.
     fn empty(&mut self, log: LogId) -> Self::Store;
 
     /// Makes the next `import` on `store` fail after `envelopes` new envelopes

@@ -8,7 +8,6 @@ mod service;
 pub mod settings;
 /// Verified-copy storage port and production implementation.
 pub use copies::{Copies, WalCopies};
-/// Central capability owner.
 pub use service::Service;
 
 #[cfg(test)]

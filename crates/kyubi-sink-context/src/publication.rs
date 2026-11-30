@@ -19,7 +19,6 @@ pub struct Layout {
     /// Logical structural slot to destination JSON spelling.
     pub keys: BTreeMap<String, String>,
 }
-/// One selected collection in a context document.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Group {

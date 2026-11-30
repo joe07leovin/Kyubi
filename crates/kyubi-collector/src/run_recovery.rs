@@ -87,7 +87,6 @@ pub trait StoredReadings: Send + Sync {
     }
 }
 
-/// How busy the live path is.
 pub trait LiveLoad: Send + Sync {
     /// True when the host requests that history yield to the live path.
     fn busy(&self) -> bool;
@@ -107,7 +106,6 @@ pub enum BackfillOutput {
 pub struct BackfillJob {
     /// Where the `DataGap` is sealed.
     pub at: RecordRef,
-    /// The gap.
     pub gap: DataGap,
 }
 

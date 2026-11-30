@@ -1,13 +1,11 @@
 //! A site's reviewed Ask providers: each provider file is pinned by its digest and its declared
 //! network, then becomes a drafter. Shared by every feature that asks (rules, schemas).
 
-/// Why a provider was not loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
     /// The settings name a provider with no reviewed package.
     #[error("The selected Ask provider has no reviewed package")]
     NotReviewed,
-    /// A file could not be read.
     #[error("Cannot read the Ask provider package: {0}")]
     Read(#[from] std::io::Error),
     /// The file is not what was reviewed.
@@ -22,7 +20,6 @@ pub enum ProviderError {
     /// The program is not what was reviewed.
     #[error("The Ask provider executable differs from its reviewed digest")]
     Executable,
-    /// The drafter could not be made.
     #[error("The Ask provider cannot start: {0}")]
     Start(String),
 }
@@ -46,7 +43,6 @@ pub struct Reviewed {
     pub file: PathBuf,
     /// Its reviewed digest.
     pub sha256: String,
-    /// The network it declares.
     pub network: Network,
 }
 #[derive(Deserialize)]
@@ -58,7 +54,6 @@ enum Profile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Process {
-    /// Which slice the program gets.
     #[serde(default)]
     slice: crate::http::SliceScope,
     executable: PathBuf,
@@ -71,7 +66,6 @@ struct Process {
 #[serde(rename_all = "snake_case")]
 /// The network a provider may use.
 pub enum Network {
-    /// None.
     None,
     /// This computer only.
     Loopback,

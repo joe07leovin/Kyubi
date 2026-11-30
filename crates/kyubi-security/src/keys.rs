@@ -73,7 +73,6 @@ impl std::fmt::Debug for RecoveryKey {
     }
 }
 
-/// The key port.
 pub trait KeyProvider: Send + Sync {
     /// Make the master key if there is none, then a new recovery key wrapping it (an earlier
     /// recovery key stops opening it). The key is returned once and not kept.

@@ -6,11 +6,8 @@ use std::collections::BTreeMap;
 /// What a column holds, from its declared type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Holds {
-    /// A number.
     Number,
-    /// A date or time.
     Time,
-    /// true / false.
     Bool,
     /// Text or anything else.
     Text,
@@ -19,7 +16,6 @@ pub enum Holds {
 /// One table as its catalogue describes it.
 #[derive(Debug, Clone, Default)]
 pub struct Table {
-    /// Name.
     pub name: String,
     /// Estimated rows, when the database keeps an estimate.
     pub rows: Option<i64>,

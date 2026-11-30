@@ -80,7 +80,6 @@ impl Backoff {
     }
 }
 
-/// What the blocking task did.
 enum Done {
     Measured(std::io::Result<VolumeBytes>),
     Probed(u64, std::io::Result<()>),
@@ -115,7 +114,6 @@ pub(crate) struct Pressure {
     warned_probe: bool,
 }
 
-/// Count one value received at `at` into `lost`.
 fn count(lost: &mut Lost, at: TimestampMs) {
     lost.values = lost.values.saturating_add(1);
     lost.first = lost.first.min(at);
@@ -161,12 +159,10 @@ impl Pressure {
         }
     }
 
-    /// Whether intake is paused.
     pub(crate) fn paused(&self) -> bool {
         self.gate.paused()
     }
 
-    /// The measuring interval, for the loop's timer.
     pub(crate) fn interval(&self) -> Duration {
         self.check
     }
@@ -244,7 +240,6 @@ impl Pressure {
         }
     }
 
-    /// What a finished task changes.
     fn apply(
         &mut self,
         done: Result<Done, tokio::task::JoinError>,

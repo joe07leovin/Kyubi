@@ -1,19 +1,15 @@
 //! Adapter-declared labels and field projections. Shared readers do not infer
 //! entity meaning, module names, record statuses or vendor field names.
 
-/// Failure while validating business presentation.
 #[derive(Debug, thiserror::Error)]
 pub enum BusinessPresentationError {
-    /// Invalid business projection field order.
     #[error("Invalid business projection field order")]
     FieldOrder,
     /// Invalid business resource label or JSON pointer.
     #[error("Invalid business resource label or JSON pointer")]
     ResourceLabel,
-    /// Invalid business launch argument.
     #[error("Invalid business launch argument")]
     LaunchArgument,
-    /// Unknown business launch placeholder.
     #[error("Unknown business launch placeholder")]
     LaunchPlaceholder,
     /// Business delivery arguments require a preview declaration.
@@ -26,7 +22,6 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Resource {
-    /// Human-readable resource label.
     pub label: String,
     /// JSON pointer for the source display identifier, when declared.
     pub identifier: Option<String>,

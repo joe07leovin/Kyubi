@@ -22,7 +22,6 @@ pub enum Scope {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectionRule {
-    /// Structural iteration scope.
     pub scope: Scope,
     /// Ordered identity inputs; one opaque structural identity is kept verbatim.
     pub identity: Vec<String>,

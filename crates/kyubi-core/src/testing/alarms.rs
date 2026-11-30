@@ -10,7 +10,6 @@ use crate::ports::AlarmSink;
 pub struct RecordingAlarms(Arc<Mutex<Vec<Alarm>>>);
 
 impl RecordingAlarms {
-    /// An empty recorder.
     pub fn new() -> Self {
         Self::default()
     }

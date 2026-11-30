@@ -53,7 +53,6 @@ pub(super) fn header(table: &Table, text: &str) -> Option<(usize, char, Vec<Stri
     None
 }
 
-/// Read the table's symbols.
 pub(super) fn read(table: &Table, text: &str, out: &mut Out<'_>) -> Result<(), Refused> {
     let Some((at, delimiter, head)) = header(table, text) else {
         return Ok(());

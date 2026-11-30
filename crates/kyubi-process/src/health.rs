@@ -140,7 +140,6 @@ pub enum Phase {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Observation {
-    /// Current owner phase.
     pub phase: Phase,
     /// Monotonic age of progress reported by that owner, not by a sampler.
     pub progress_age_ms: u64,

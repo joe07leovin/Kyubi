@@ -125,7 +125,6 @@ pub(crate) struct Launch {
     pub declaration: Declaration,
 }
 impl Launches {
-    /// The adapter id of the channels the driver writes.
     pub fn adapter(&self) -> &str {
         self.driver
             .declaration
@@ -144,7 +143,6 @@ pub(crate) struct ResolvedOperating {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
 }
-/// The settings document a driver reads, and where it came from.
 pub(crate) struct DriverDocument {
     pub text: Option<String>,
     pub saved: Option<SetupDraft>,
@@ -160,7 +158,6 @@ pub(crate) struct Roles {
     pub requesters: Vec<ActorId>,
     pub approvers: Vec<ActorId>,
 }
-/// The gateway's rules on a declared point.
 pub(crate) trait PointRules {
     /// Whether the point creates business records rather than writing a device value.
     fn is_business(&self) -> bool;
@@ -180,7 +177,6 @@ pub(crate) trait PointRules {
     /// The point's one tolerance around the sealed value `raw` (hole 35): compare before write,
     /// the other-writer check and the read-back all use it.
     fn tolerance(&self, raw: i64) -> f64;
-    /// The open frame for this target's driver process.
     fn open(
         &self,
         config: &Config,
@@ -305,7 +301,6 @@ fn launch(
     })
 }
 impl Config {
-    /// The adapter id of the channels the pinned driver writes.
     pub fn adapter(&self) -> &str {
         self.launches.as_ref().map_or("", Launches::adapter)
     }

@@ -178,7 +178,6 @@ impl Refusals {
     }
 }
 
-/// What a resend did.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ResendReport {
     /// Records the destination now confirmed; removed from the store.

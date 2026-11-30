@@ -24,5 +24,9 @@ toml.workspace = true
 tempfile.workspace = true
 async-trait.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

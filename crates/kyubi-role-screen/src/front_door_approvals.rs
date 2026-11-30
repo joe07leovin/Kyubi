@@ -349,7 +349,6 @@ pub(crate) fn key_signature(answer: Option<&api::KeyAnswer>) -> Result<KeySignat
     }
 }
 
-/// Check `signature` for `purpose` over `subject` by `person`'s key in `policy`.
 pub(crate) fn verify(
     trust: &TrustState,
     policy: &ApprovalPolicy,

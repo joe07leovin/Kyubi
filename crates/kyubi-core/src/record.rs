@@ -36,6 +36,8 @@ pub enum RecordType {
     SourcePosition = 16,
     /// Immutable translation table selected for subsequent readings.
     TranslationTableRevision = 65,
+    /// A span with no valid data whose lost values were counted (ADR 0002 amendment 16).
+    DataGapCounted = 66,
 }
 
 impl RecordType {
@@ -44,7 +46,6 @@ impl RecordType {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::RawPayload),
@@ -54,6 +55,7 @@ impl RecordType {
             12 => Some(Self::SourceLifecycle),
             16 => Some(Self::SourcePosition),
             65 => Some(Self::TranslationTableRevision),
+            66 => Some(Self::DataGapCounted),
 
             _ => None,
         }
@@ -69,7 +71,6 @@ impl RecordType {
 pub enum CheckOutcome {
     /// The record passed the check.
     Pass = 1,
-    /// The record was flagged by the check.
     Flagged = 2,
 }
 
@@ -79,7 +80,6 @@ impl CheckOutcome {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::Pass),
@@ -111,7 +111,6 @@ impl TombstoneReason {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::OperatorCorrection),
@@ -147,11 +146,8 @@ pub enum Record {
     /// Sealed by the cloud into the edge's derived log; `subject` points into
     /// the edge's raw log.
     CheckResult {
-        /// Record that was checked.
         subject: RecordRef,
-        /// Check that ran.
         check: CheckId,
-        /// What the check concluded.
         outcome: CheckOutcome,
     },
     /// Invalidates the earlier record `subject`, which stays in the log unchanged.
@@ -161,11 +157,8 @@ pub enum Record {
     /// `subject` may point into either of an edge's logs, for example at a
     /// wrong check result in the derived log.
     Tombstone {
-        /// Record being invalidated.
         subject: RecordRef,
-        /// Why it is invalidated.
         reason: TombstoneReason,
-        /// Who invalidated it.
         actor: ActorId,
         /// Free-text explanation for auditors.
         note: String,
@@ -227,6 +220,23 @@ impl Record {
         let record = Record::decode(&mut dec, 0)?;
         dec.finish()?;
         Ok(record)
+    }
+
+    /// Refuses a record no sealed path may carry: its owner's [`crate::RecordKind::check`] for a
+    /// built-in kind built directly as its variant (a `DiskLow` gap without its count).
+    ///
+    /// # Errors
+    /// `RefusedByOwner` with the owner's reason.
+    pub fn check(&self) -> Result<(), crate::ValueError> {
+        match self {
+            Self::DataGap(gap) => {
+                crate::RecordKind::check(gap).map_err(|reason| crate::ValueError::RefusedByOwner {
+                    kind: crate::RecordKind::name(gap).into(),
+                    reason,
+                })
+            }
+            _ => Ok(()),
+        }
     }
 
     /// The record for `value`, sealed as its own kind: a built-in kind becomes its variant, any
@@ -292,6 +302,7 @@ impl Record {
             Record::TranslationTableRevision(_) => RecordType::TranslationTableRevision,
             Record::SourcePosition(_) => RecordType::SourcePosition,
             Record::RawPayload(_) => RecordType::RawPayload,
+            Record::DataGap(gap) if gap.counted() => RecordType::DataGapCounted,
             Record::DataGap(_) => RecordType::DataGap,
             Record::CheckResult { .. } => RecordType::CheckResult,
             Record::Tombstone { .. } => RecordType::Tombstone,
@@ -349,7 +360,7 @@ impl Record {
                 Record::TranslationTableRevision(body(name, dec)?)
             }
             RecordType::RawPayload => Record::RawPayload(body(name, dec)?),
-            RecordType::DataGap => Record::DataGap(body(name, dec)?),
+            RecordType::DataGap | RecordType::DataGapCounted => Record::DataGap(body(name, dec)?),
             RecordType::CheckResult => Record::CheckResult {
                 subject: RecordRef::decode(dec)?,
                 check: CheckId::new(dec.text()?)?,
@@ -387,9 +398,10 @@ mod tests {
                 RecordType::Tombstone,
                 RecordType::SourceLifecycle,
                 RecordType::SourcePosition,
+                RecordType::DataGapCounted,
             ]
             .map(RecordType::code),
-            [1, 2, 3, 4, 12, 16]
+            [1, 2, 3, 4, 12, 16, 66]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),
@@ -408,7 +420,7 @@ mod tests {
     }
 
     /// Every record kind. The match below does not compile until a new kind is listed here.
-    const EVERY_RECORD_TYPE: [RecordType; 7] = {
+    const EVERY_RECORD_TYPE: [RecordType; 8] = {
         use RecordType::*;
         [
             RawPayload,
@@ -418,6 +430,7 @@ mod tests {
             SourceLifecycle,
             SourcePosition,
             TranslationTableRevision,
+            DataGapCounted,
         ]
     };
     const fn listed(kind: RecordType) -> bool {
@@ -429,7 +442,8 @@ mod tests {
             | Tombstone
             | SourceLifecycle
             | SourcePosition
-            | TranslationTableRevision => true,
+            | TranslationTableRevision
+            | DataGapCounted => true,
         }
     }
 

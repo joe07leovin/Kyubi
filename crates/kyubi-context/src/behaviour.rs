@@ -16,11 +16,9 @@ use std::collections::BTreeMap;
 pub struct Onset {
     /// When, in milliseconds.
     pub at_ms: i64,
-    /// Upwards or downwards.
     pub rise: bool,
 }
 
-/// What a read side measured about one tag: named numbers and its recent shifts.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Observed {
     /// Finite numbers by name; a rule naming a number that is absent does not match.
@@ -30,13 +28,11 @@ pub struct Observed {
 }
 
 impl Observed {
-    /// The number called `name`, when the read side measured it.
     pub fn number(&self, name: &str) -> Option<f64> {
         self.numbers.get(name).copied()
     }
 }
 
-/// One tag as the clue makers see it: identity, what is already known, what was measured.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Subject {
     /// Stable identity, shown in reasons that name another tag.

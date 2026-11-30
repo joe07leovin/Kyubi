@@ -42,7 +42,6 @@ pub use kyubi_sparkplug::{
     Property, PropertyValue, REBIRTH_METRIC, SparkplugId, SparkplugMessage, TemplateValue,
 };
 
-/// A rejected Sparkplug id or map.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SparkplugError {
     /// A group or edge node id that is empty or holds `/`, `+` or `#`.
@@ -50,10 +49,7 @@ pub enum SparkplugError {
     Id(#[from] IdError),
     /// An equipment path with nothing left once folded.
     #[error("equipment path {path:?} folds to nothing")]
-    Unfoldable {
-        /// The path.
-        path: String,
-    },
+    Unfoldable { path: String },
     /// Two channels on one device and metric.
     #[error("channels {first} and {second} both map to Sparkplug metric {device}/{metric}")]
     Collision {
@@ -71,7 +67,6 @@ pub enum SparkplugError {
 /// One channel to publish on Sparkplug.
 #[derive(Debug, Clone)]
 pub struct SparkplugPoint {
-    /// The channel.
     pub channel: ChannelId,
     /// Its point; an unmapped one is skipped.
     pub point: PointPath,
@@ -92,7 +87,6 @@ pub struct MetricDef {
 }
 
 impl MetricDef {
-    /// The device id.
     pub fn device(&self) -> &str {
         &self.device
     }
@@ -107,7 +101,6 @@ impl MetricDef {
         self.alias
     }
 
-    /// How its payload is encoded.
     pub fn encoding(&self) -> PayloadEncoding {
         self.encoding
     }
@@ -412,7 +405,6 @@ impl SparkplugFace {
                 .push(prop(key, PropertyValue::String(Some(channel.to_string()))));
         }
     }
-    /// The map.
     pub fn map(&self) -> &SparkplugMap {
         &self.map
     }

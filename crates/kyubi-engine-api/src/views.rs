@@ -52,7 +52,6 @@ pub enum SourceState {
 pub struct SourceView {
     /// Reviewed package and credential-free physical address, when configured.
     pub profile: Option<ConnectionView>,
-    /// Configured source identity.
     pub source: String,
     /// Engine-derived state.
     pub state: SourceState,
@@ -60,9 +59,7 @@ pub struct SourceView {
     pub cause: Option<String>,
     /// Beginning of the current outage.
     pub down_since_ms: Option<i64>,
-    /// Last reading received.
     pub last_received_ms: Option<i64>,
-    /// Next retry.
     pub next_try_ms: Option<i64>,
     /// Readings received in this run.
     pub received: u64,
@@ -78,7 +75,6 @@ pub struct SourcesView {
     pub at_ms: i64,
     /// When the status sample was taken; None when there is none.
     pub sampled_ms: Option<i64>,
-    /// Bounded list.
     pub sources: Vec<SourceView>,
     /// Sources not listed because of the page budget.
     pub not_shown: u64,
@@ -112,7 +108,6 @@ pub struct ReadingView {
     pub unit: Option<String>,
     /// Quality word from the quality words table; None when the source gives none.
     pub quality: Option<String>,
-    /// Record time.
     pub at_ms: Option<i64>,
     /// Set when the latest record is a declared gap.
     pub gap: Option<GapView>,
@@ -145,7 +140,6 @@ pub struct TrendBucket(pub i64, pub f64, pub f64, pub f64, pub f64, pub u32);
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TrendSeries {
-    /// The signal.
     pub signal: SignalRef,
     /// Bucket width used, in milliseconds.
     pub width_ms: i64,
@@ -157,7 +151,6 @@ pub struct TrendSeries {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TrendView {
-    /// The series.
     pub series: Vec<TrendSeries>,
 }
 
@@ -165,7 +158,6 @@ pub struct TrendView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlowsView {
-    /// When the figures were taken.
     pub at_ms: i64,
     /// Every source the sealed log names, by name (up to the read side's cap).
     pub sources: Vec<SourceFlowView>,
@@ -179,7 +171,6 @@ pub struct FlowsView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceFlowView {
-    /// The configured source.
     pub source: String,
     /// Readings sealed in the last `window_s` whole seconds.
     pub window_readings: u64,
@@ -197,18 +188,15 @@ pub struct SourceFlowView {
     pub last_reading_ms: Option<i64>,
 }
 
-/// One output's flow and what it sends.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutputFlowView {
-    /// The configured output.
     pub output: String,
     /// Records per second it delivered lately, as the output measures it; none before its
     /// first batch.
     pub records_per_second: Option<u64>,
     /// The last sealed record it confirmed delivered (a position in the log).
     pub acknowledged: Option<u64>,
-    /// What it sends.
     pub sends: OutputSends,
 }
 
@@ -302,13 +290,11 @@ pub enum PointOwnership {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HeldPoint {
-    /// The point.
     pub point: String,
     /// The value Kyubi last wrote or was writing, in the point's own value.
     pub kyubi: Option<Number>,
     /// The value the other writer left.
     pub other: Number,
-    /// The unit, when the point declares one.
     #[serde(default)]
     pub unit: Option<String>,
     /// When the other value was read, UTC ms.
@@ -334,9 +320,7 @@ pub struct HeldPoint {
 pub struct WritablePoint {
     /// The name requests use.
     pub alias: String,
-    /// Its source.
     pub source: String,
-    /// Its address there.
     pub address: String,
     /// Smallest value a write may set.
     pub minimum: Number,
@@ -390,7 +374,6 @@ pub struct PointFence {
 pub struct WriteField {
     /// The field's name in the point's profile.
     pub name: String,
-    /// Its value, as text.
     pub value: String,
 }
 
@@ -398,19 +381,15 @@ pub struct WriteField {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WaitingWrite {
-    /// Request id.
     pub id: String,
     /// Source it would write.
     pub source: String,
-    /// Address there.
     pub address: String,
     /// Value asked for.
     pub value: Number,
     /// Who asked.
     pub by: String,
-    /// When it arrived.
     pub at_ms: i64,
-    /// When it stops being valid.
     pub expires_ms: i64,
     /// Why, in the asker's words.
     pub reason: String,
@@ -420,12 +399,10 @@ pub struct WaitingWrite {
     /// The people whose approvals are signed so far (a class may need more than one).
     #[serde(default)]
     pub signed_by: Vec<String>,
-    /// The unit of the point it would write, when the point declares one.
     #[serde(default)]
     pub unit: Option<String>,
 }
 
-/// How a write ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WriteOutcome {
@@ -435,7 +412,6 @@ pub enum WriteOutcome {
     Sent,
     /// The device refused it.
     Refused,
-    /// Not sent.
     NotSent,
     /// Sent, result unknown.
     Uncertain,
@@ -457,21 +433,15 @@ pub enum WriteOutcome {
     Cancelled,
 }
 
-/// One write and how it ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LastWrite {
-    /// Request id.
     pub id: String,
     /// Its source, when the request is remembered.
     pub source: Option<String>,
-    /// Its address there.
     pub address: Option<String>,
-    /// The value asked for.
     pub value: Option<Number>,
-    /// How it ended.
     pub outcome: WriteOutcome,
-    /// When.
     pub at_ms: i64,
     /// The sealed events and independently observed values still available for this request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -482,7 +452,6 @@ pub struct LastWrite {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WriteReceipt {
-    /// Original request.
     pub requested: Option<WriteReceiptStep>,
     /// Expiry sealed with the original request.
     pub expires_ms: Option<i64>,
@@ -506,7 +475,6 @@ pub struct WriteReceiptStep {
     pub at_ms: i64,
     /// Requester or approver, if recorded on this event.
     pub actor: Option<String>,
-    /// Observed value, when available.
     pub value: Option<Number>,
     /// Site-local sealed record address.
     pub evidence: String,
@@ -534,13 +502,11 @@ pub struct GuardWatch {
     pub watch: String,
     /// `ok`, `attention`, `short`, or `not measured: …`.
     pub said: String,
-    /// What was measured, when it was.
     pub measured: Option<Number>,
     /// Since when, ms.
     pub at_ms: i64,
 }
 
-/// One thing the guard did.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GuardAction {
@@ -554,23 +520,19 @@ pub struct GuardAction {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeptView {
-    /// Records read.
     pub records: u64,
     /// Records by kind, most first.
     pub kinds: Vec<KeptKind>,
     /// The newest record.
     pub head: Option<KeptHead>,
-    /// The chain check.
     pub check: ChainCheck,
 }
 
-/// Records of one kind in the sealed log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeptKind {
     /// The kind, as the log names it.
     pub kind: String,
-    /// Records of that kind.
     pub records: u64,
 }
 
@@ -578,13 +540,11 @@ pub struct KeptKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeptHead {
-    /// Record id.
     pub id: u64,
     /// Its hash, hex.
     pub hash: String,
 }
 
-/// Where the chain check stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ChainCheck {
@@ -596,12 +556,7 @@ pub enum ChainCheck {
         from: u64,
     },
     /// Record `at` does not continue the chain.
-    Broken {
-        /// The record.
-        at: u64,
-        /// Why.
-        reason: String,
-    },
+    Broken { at: u64, reason: String },
 }
 
 /// Latest readings page.
@@ -623,7 +578,6 @@ pub struct ReadingsView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReplayView {
-    /// Records read so far.
     pub read: u64,
     /// Records it reads before it is current (to the head when it last looked).
     pub of: u64,
@@ -639,11 +593,9 @@ pub struct PlantNode {
     pub id: Name,
     /// The level's id from the schema pack; None for a signal.
     pub level: Option<String>,
-    /// Shown text.
     pub label: String,
     /// Machine type, when the mapping gives one.
     pub class: Option<String>,
-    /// Number of children.
     pub children: u64,
 }
 
@@ -677,7 +629,6 @@ pub struct RuleSignal {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KindRuleView {
-    /// How strong the rule is.
     pub effect: KindRuleEffect,
     /// The measures that would answer it (any one), as the pack words them.
     pub measures: Vec<String>,
@@ -731,17 +682,14 @@ pub struct LinkedNode {
 pub struct LinkProposalView {
     /// Its id, which a decision names.
     pub id: Name,
-    /// The first machine.
     pub from: PlantNode,
     /// The pack's relation id.
     pub relation: String,
     /// Its words: "feeds".
     pub word: String,
-    /// The second machine.
     pub to: PlantNode,
     /// Why, as the person wrote it.
     pub why: String,
-    /// Who proposed it.
     pub by: String,
     /// When, ms since the epoch.
     pub at_ms: i64,
@@ -776,13 +724,11 @@ pub struct KindProposalsView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkDraftView {
-    /// The first machine.
     pub from: PlantNode,
     /// The pack's relation id.
     pub relation: String,
     /// Its words: "feeds".
     pub word: String,
-    /// The second machine.
     pub to: PlantNode,
 }
 
@@ -791,7 +737,6 @@ pub struct LinkDraftView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RelationshipsView {
-    /// The machine.
     pub machine: PlantNode,
     /// The schema pack it is read with.
     pub schema: String,
@@ -864,7 +809,6 @@ pub struct Unmapped {
 pub struct PlantView {
     /// Mapping view digest this tree comes from.
     pub view: Digest,
-    /// Unmapped summary.
     pub unmapped: Unmapped,
     /// Bounded children.
     pub page: Page<PlantNode>,
@@ -874,9 +818,7 @@ pub struct PlantView {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TagRef {
-    /// Source.
     pub device: String,
-    /// The source's address.
     pub address: String,
 }
 
@@ -886,7 +828,6 @@ pub struct TagRef {
 pub struct CellView {
     /// Schema column name.
     pub column: String,
-    /// Value.
     pub value: String,
 }
 
@@ -907,11 +848,9 @@ pub struct UnsureTag {
     /// Representative of the engine-owned look-alike group on this mapping view.
     /// Opaque to clients; confirmation still uses review/apply, never this identity alone.
     pub cohort: TagRef,
-    /// Identity.
     pub tag: TagRef,
     /// The source's own name.
     pub name: String,
-    /// Guessed cells.
     pub guess: Vec<CellView>,
     /// Confidence word from the mapping row.
     pub confidence: String,
@@ -954,13 +893,11 @@ pub struct UnsureTag {
 pub struct EvidenceView {
     /// Identity sent back with a confirmation.
     pub id: String,
-    /// What a person reads.
     pub label: String,
     /// The engine must have seen the tag shift after the person was asked.
     pub needs_shift: bool,
 }
 
-/// How a group of names was formed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GroupBy {
@@ -976,7 +913,6 @@ pub enum GroupBy {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NamePreview {
-    /// The tag.
     pub tag: TagRef,
     /// Its name in the source.
     pub name: String,
@@ -991,13 +927,11 @@ pub struct NamePreview {
 pub struct NameGroup {
     /// Stable identity of the group on this view.
     pub key: String,
-    /// How it was formed.
     pub by: GroupBy,
     /// The pattern ("VSD*_SPEED") or the machine; empty for Sure.
     pub label: String,
     /// The proposal every member shares, in pattern form ("drive speed"); empty when they differ.
     pub proposed: String,
-    /// Tags in it.
     pub count: u64,
     /// The first few, as a preview.
     pub preview: Vec<NamePreview>,
@@ -1012,11 +946,9 @@ pub struct UnknownName {
     /// Missing placement fields, using the configured display labels.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing: Vec<String>,
-    /// The tag.
     pub tag: TagRef,
     /// Its name in the source.
     pub name: String,
-    /// Its machine, when known.
     pub machine: String,
     /// Tags of that machine still to name (biggest machine first).
     pub machine_tags: u64,
@@ -1040,11 +972,9 @@ pub struct NameGroupsView {
     pub likely_not_shown: u64,
     /// Tags with no proposal, biggest machine first.
     pub unknown: Vec<UnknownName>,
-    /// Unknown tags in all.
     pub unknown_total: u64,
 }
 
-/// Unsure tags page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnsureView {
@@ -1055,7 +985,6 @@ pub struct UnsureView {
     /// Evidence kinds a confirmation may carry, strongest first; empty when the packs list
     /// none.
     pub evidence: Vec<EvidenceView>,
-    /// Unsure tags in all.
     pub total: u64,
     /// Bounded page.
     pub page: Page<UnsureTag>,
@@ -1067,7 +996,6 @@ pub struct UnsureView {
 pub struct UnknownWord {
     /// Column header the word is in, from the pack.
     pub column: String,
-    /// The word.
     pub word: String,
 }
 
@@ -1077,7 +1005,6 @@ pub struct UnknownWord {
 pub enum MappingEdit {
     /// Answer Yes to the guess as it stands.
     Confirm {
-        /// The tag.
         tag: TagRef,
         /// Evidence kind, from the view's list; empty when the view lists none.
         #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1088,7 +1015,6 @@ pub enum MappingEdit {
     },
     /// Set cells, then answer Yes.
     Correct {
-        /// The tag.
         tag: TagRef,
         /// Schema column to value.
         cells: BTreeMap<String, String>,
@@ -1132,12 +1058,7 @@ pub enum MappingEdit {
         fix_past_from: Option<i64>,
     },
     /// Turn a proposal down; the reason is kept with the tag.
-    Reject {
-        /// The tag.
-        tag: TagRef,
-        /// Why.
-        reason: String,
-    },
+    Reject { tag: TagRef, reason: String },
     /// Work was done on a machine: its confirmed names need a new look.
     Maintenance {
         /// The machine, as the view names it.
@@ -1168,10 +1089,7 @@ pub enum MappingEdit {
         fix_past_from: Option<i64>,
     },
     /// Undo a placing: the tags wait again (their names are kept, marked for a new look).
-    Unplace {
-        /// The tags the placing placed.
-        tags: Vec<TagRef>,
-    },
+    Unplace { tags: Vec<TagRef> },
     /// Answer Yes for this tag and every unsure tag of the same shape.
     ConfirmLookAlikes {
         /// The example tag.
@@ -1234,7 +1152,6 @@ pub struct Presentation {
 pub struct DestinationView {
     /// Stable connection identity.
     pub id: String,
-    /// Reviewed package metadata.
     pub profile: ConnectionView,
     /// Last observed state; absent until measured.
     pub state: Option<String>,
@@ -1253,7 +1170,6 @@ pub struct SiteOverview {
     pub command_help: BTreeMap<String, String>,
     /// Explicit site metadata from screen settings; none means not configured.
     pub site: Option<SiteView>,
-    /// Collector identity.
     pub collector: String,
     /// Observed source workers with an epoch and an up session link.
     pub runtimes: u64,
@@ -1468,9 +1384,7 @@ pub struct DraftCertificate {
     pub subject: String,
     /// Until when the first certificate is valid (ms); None for a key.
     pub not_after_ms: Option<i64>,
-    /// Who uploaded it.
     pub by: String,
-    /// When.
     pub at_ms: i64,
     /// The file's name as the person picked it, when given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1488,7 +1402,6 @@ pub fn plain_file_name(name: &str) -> bool {
         && name != ".."
 }
 
-/// A point a browse found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoundPoint {
@@ -1532,9 +1445,7 @@ pub struct DraftTest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeenReading {
-    /// The channel's address.
     pub address: String,
-    /// The value as text.
     pub value: String,
     /// The reading's time (Unix ms).
     pub at_ms: i64,
@@ -1544,7 +1455,6 @@ pub struct SeenReading {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DraftSign {
-    /// The person who signed.
     pub by: String,
     /// Engine clock.
     pub at_ms: i64,
@@ -1558,7 +1468,6 @@ pub struct DraftSign {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DraftChange {
-    /// The person who made it.
     pub by: String,
     /// Engine clock, milliseconds.
     pub at_ms: i64,
@@ -1570,7 +1479,6 @@ pub struct DraftChange {
 pub struct SetupDraftView {
     /// Digest of the stored draft; an edit made on another one is refused as stale.
     pub view: Digest,
-    /// The draft.
     pub draft: SetupDraft,
     /// Current connection settings for the affected connections, with secret values omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1613,7 +1521,6 @@ pub struct SiteLevelChoice {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "edit", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SetupEdit {
-    /// Name the site.
     SiteName {
         /// The name as typed; surrounding spaces are dropped.
         name: String,
@@ -1622,7 +1529,6 @@ pub enum SetupEdit {
     /// the stack chosen is cleared. The engine checks the template is offered and the schema is
     /// the template's own.
     Template {
-        /// The template's id.
         id: String,
         /// Its schema pack, as the template names it.
         #[serde(default)]
@@ -1654,7 +1560,6 @@ pub enum SetupEdit {
     },
     /// Add a source or an output on an installed package, with its declared defaults.
     Add {
-        /// Source or output.
         direction: Direction,
         /// New connection name.
         id: String,
@@ -1728,7 +1633,6 @@ pub enum SetupEdit {
     /// unmap it (none). Engine work: applied as the contract's next version after the fit
     /// check, never when it would leave the output unable to take the model.
     ContractLine {
-        /// The output.
         output: String,
         /// The output field.
         field: String,
@@ -1738,15 +1642,11 @@ pub enum SetupEdit {
     },
     /// Sign the contract change Kyubi proposes for `output` because the model grew. Engine
     /// work; the old contract runs until this is applied.
-    ContractProposal {
-        /// The output.
-        output: String,
-    },
+    ContractProposal { output: String },
     /// Change one line of a source's signed inbound contract: `part` now takes the source
     /// `field` (a level of its names, or `level=name` for one confirmed name), or none to unmap
     /// it. Engine work: reviewed against the contract in force, applied as its next version.
     SourceContractLine {
-        /// The source.
         source: String,
         /// The source field.
         field: String,
@@ -1758,7 +1658,6 @@ pub enum SetupEdit {
     /// part moved from one field to another is one change (the old field unmapped, the new one
     /// filling it), reviewed and applied whole or not at all.
     SourceContractLines {
-        /// The source.
         source: String,
         /// Each field and the part it now fills (none: unmapped).
         lines: Vec<crate::LineChange>,
@@ -1767,7 +1666,6 @@ pub enum SetupEdit {
     /// the contract in force (if any) runs until this is applied; a proposal that changed since
     /// it was shown is refused.
     SourceContractProposal {
-        /// The source.
         source: String,
         /// The digest of the proposal as shown.
         digest: String,
@@ -1776,7 +1674,6 @@ pub enum SetupEdit {
     /// contract's next version after the fit check (never one the output can't take). Engine
     /// work, like [`SetupEdit::ContractLine`].
     ContractLines {
-        /// The output.
         output: String,
         /// The changed lines, bounded by the output-mapping settings.
         lines: Vec<crate::LineChange>,
@@ -1785,7 +1682,6 @@ pub enum SetupEdit {
     /// contract's next version and sealed; the output renames the table keeping its rows (never
     /// a drop). A name another contract in the same database holds is refused.
     ContractTable {
-        /// The output.
         output: String,
         /// The table's role (`asset.current`).
         table: String,
@@ -1832,7 +1728,6 @@ pub struct SetupChoices {
 pub struct TemplateChoice {
     /// Stable id.
     pub id: String,
-    /// Its name.
     pub label: String,
     /// What it starts, in one line.
     pub description: String,
@@ -1866,9 +1761,7 @@ pub struct TemplateChoice {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TemplateKind {
-    /// The kind.
     pub name: String,
-    /// What it measures.
     pub measures: Vec<String>,
 }
 
@@ -1886,7 +1779,6 @@ pub struct StarterRule {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdapterChoice {
-    /// Source or output.
     pub direction: Direction,
     /// Installed package identifier.
     pub id: String,
@@ -1956,7 +1848,6 @@ pub struct SchemaSample {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaChoice {
-    /// Pack identifier.
     pub id: String,
     /// Its name as people say it, from the pack's card.
     pub title: String,
@@ -2984,7 +2875,6 @@ mod setup_tests {
 // Kyubi does not run rules yet: `firing`, a card's `now` and `would_have_fired` stay empty
 // until the rules runtime reports them; a rule's state is what was approved.
 
-/// Where a rule stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuleState {
@@ -3004,11 +2894,8 @@ pub enum RuleState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleSummary {
-    /// The rule's identity.
     pub id: String,
-    /// Its name.
     pub name: String,
-    /// Where it stands.
     pub state: RuleState,
     /// Since when it is in this state; None when the engine does not know.
     pub since_ms: Option<i64>,
@@ -3041,11 +2928,8 @@ pub enum CardState {
     Met,
     /// Does not hold now.
     NotMet,
-    /// Done.
     Done,
-    /// Waiting.
     Waiting,
-    /// In alarm.
     Alarm,
     /// Nothing known now.
     Idle,
@@ -3055,13 +2939,11 @@ pub enum CardState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleCard {
-    /// What it says.
     pub text: String,
     /// Which machines and signals, or which output, it uses.
     pub detail: Option<String>,
     /// Its value or outcome now; None until the rules runtime reports it.
     pub now: Option<String>,
-    /// How it stands now.
     pub state: CardState,
 }
 
@@ -3069,7 +2951,6 @@ pub struct RuleCard {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleVersion {
-    /// Version number.
     pub version: u32,
     /// The version in one line.
     pub summary: String,
@@ -3105,9 +2986,7 @@ pub enum DiffChange {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleDiffLine {
-    /// How it changed.
     pub change: DiffChange,
-    /// What it says.
     pub text: String,
     /// Which machines and signals it uses.
     pub detail: Option<String>,
@@ -3119,7 +2998,6 @@ pub struct RuleDiffLine {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleSiteFit {
-    /// The site.
     pub site: String,
     /// The box it runs on.
     #[serde(rename = "box")]
@@ -3134,15 +3012,12 @@ pub struct RuleSiteFit {
     pub state: String,
 }
 
-/// Where a rule came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuleOrigin {
     /// Asked for in a sentence.
     Ask,
-    /// From Git.
     Git,
-    /// From a rule file.
     File,
 }
 
@@ -3150,11 +3025,8 @@ pub enum RuleOrigin {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleAsked {
-    /// The sentence.
     pub sentence: String,
-    /// Who asked.
     pub by: String,
-    /// When.
     pub at_ms: i64,
 }
 
@@ -3180,7 +3052,6 @@ pub struct RuleTestReading {
     pub address: String,
     /// How the source encodes its value (`f32be`, `i64be`, `bool`, ...).
     pub encoding: String,
-    /// When it was read.
     pub at_ms: i64,
     /// The value as decimal text (`82.5`, `-3`); a yes/no reading is `1` or `0`.
     pub value: String,
@@ -3216,19 +3087,15 @@ pub struct RuleTestCase {
 pub enum RuleTestOutcome {
     /// The rule did what the test expects.
     Passed,
-    /// It did not.
     Failed,
     /// It could not be run here; `note` says why.
     NotRun,
 }
 
-/// One test with its outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleTestResult {
-    /// The test.
     pub case: RuleTestCase,
-    /// How it did.
     pub outcome: RuleTestOutcome,
     /// When the rule became true over the test's readings.
     pub fired_at_ms: Vec<i64>,
@@ -3250,7 +3117,6 @@ pub struct RuleMomentView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleProposed {
-    /// The proposed version.
     pub version: u32,
     /// The sentence it was asked with.
     pub asked: String,
@@ -3264,9 +3130,7 @@ pub struct RuleProposed {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleGit {
-    /// Repository.
     pub repo: String,
-    /// Branch.
     pub branch: String,
     /// The running version is the branch's.
     pub in_sync: bool,
@@ -3274,7 +3138,6 @@ pub struct RuleGit {
     pub at_ms: i64,
 }
 
-/// A rule version's file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleFile {
@@ -3294,7 +3157,6 @@ pub struct RuleView {
     pub rule: RuleSummary,
     /// This site.
     pub site: String,
-    /// Where it came from.
     pub origin: RuleOrigin,
     /// The version shown: the running one, or the draft's.
     pub version: u32,
@@ -3302,9 +3164,7 @@ pub struct RuleView {
     pub approved_by: Option<String>,
     /// The sentence the version shown was asked with.
     pub asked: Option<RuleAsked>,
-    /// When.
     pub when: Vec<RuleCard>,
-    /// Only if.
     pub only_if: Vec<RuleCard>,
     /// Do.
     pub then: Vec<RuleCard>,
@@ -3321,7 +3181,6 @@ pub struct RuleView {
     pub git: Option<RuleGit>,
     /// The version shown as a file.
     pub file: Option<RuleFile>,
-    /// Where it fits.
     pub sites: Vec<RuleSiteFit>,
 }
 
@@ -3358,7 +3217,6 @@ pub enum RuleChange {
     Tests {
         /// The waiting version.
         version: u32,
-        /// Its tests.
         tests: Vec<RuleTestCase>,
     },
 }
@@ -3367,7 +3225,6 @@ pub enum RuleChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuleResource {
-    /// One rule.
     Rule,
 }
 
@@ -3379,7 +3236,6 @@ pub struct RuleChangeRequest {
     pub resource: RuleResource,
     /// The rule (`id`) and the view's digest; a stale view is refused.
     pub candidate: crate::Artifact,
-    /// The change.
     pub change: RuleChange,
 }
 
@@ -3406,7 +3262,6 @@ pub struct FieldAsk {
     pub sentence: String,
 }
 
-/// Where a rule draft is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AskState {
@@ -3424,9 +3279,7 @@ pub enum AskState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AskDraftView {
-    /// The asked sentence.
     pub sentence: String,
-    /// Where the draft is.
     pub state: AskState,
     /// For each: what the rule runs for.
     pub for_each: Option<String>,
@@ -3457,7 +3310,6 @@ pub struct DocumentFindingView {
     pub kind: String,
     /// What it is about (a tag).
     pub subject: String,
-    /// What it says.
     pub value: String,
     /// Page (1-based), line for text, 0 for XML.
     pub page: u32,
@@ -3493,11 +3345,9 @@ pub struct FindingMeaning {
 pub struct RegisterProposalView {
     /// `<document version>.<line>`: what a confirm, change or decline names.
     pub id: String,
-    /// The point's name.
     pub name: String,
     /// The point: `table/register/type[/order]`, then scale, unit and meanings.
     pub point: String,
-    /// The document it came from.
     pub document: String,
     /// Where in it (row, sheet, page).
     pub place: String,
@@ -3544,9 +3394,7 @@ pub struct RegisterMapView {
 pub struct DocumentDecisionView {
     /// Confirmed as evidence, or declined.
     pub confirmed: bool,
-    /// Who decided.
     pub by: String,
-    /// When.
     pub at_ms: i64,
 }
 
@@ -3572,11 +3420,8 @@ pub struct DocumentUpload {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentUploaded {
-    /// The document version.
     pub version: String,
-    /// Its name.
     pub name: String,
-    /// Its kind.
     pub kind: String,
     /// The same bytes were already kept: nothing new stored.
     pub known: bool,
@@ -3594,9 +3439,7 @@ pub struct DocumentView {
     pub version: String,
     /// Versions of this name kept so far (this is the newest shown).
     pub versions: u32,
-    /// Pages.
     pub pages: u32,
-    /// Size.
     pub bytes: u64,
     /// When it was kept.
     pub at_ms: i64,
@@ -3656,7 +3499,6 @@ pub struct MachineKindProposalsView {
 pub struct KindRuleProposalView {
     /// The letter code.
     pub contains: String,
-    /// The kind.
     pub kind: String,
     /// The machines it comes from (their kinds were confirmed).
     pub from: Vec<String>,
@@ -3666,7 +3508,6 @@ pub struct KindRuleProposalView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KindProposalView {
-    /// The machine.
     pub machine: PlantNode,
     /// Its kind now, when it has one.
     pub now: Option<String>,
@@ -3686,7 +3527,6 @@ pub struct KindProposalView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KindScoreView {
-    /// The kind.
     pub kind: String,
     /// How sure, in percent.
     pub percent: u8,
@@ -3730,7 +3570,6 @@ pub struct DocumentFileView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FoldedFindingView {
-    /// The finding.
     pub finding: DocumentFindingView,
     /// The subjects of its copies (`alarmFQ1Bkp`).
     pub copies: Vec<String>,
@@ -3747,7 +3586,6 @@ pub struct ProgramMachineView {
     pub fb_type: String,
     /// Where it is declared, as the reader says it (`DRIVES, line 12`).
     pub place: String,
-    /// Its line.
     pub line: u32,
     /// The plant machine of the same name, when the model has one.
     pub machine: Option<PlantNode>,
@@ -3763,13 +3601,10 @@ pub struct ProgramMachineView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentPassageView {
-    /// The document's name.
     pub name: String,
-    /// Its version.
     pub version: String,
     /// The page (or first line).
     pub page: u32,
-    /// The passage.
     pub text: String,
     /// Similarity, per thousand.
     pub score: u32,
@@ -3779,9 +3614,7 @@ pub struct DocumentPassageView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RefusedDocument {
-    /// The file.
     pub name: String,
-    /// Why.
     pub reason: String,
 }
 
@@ -3812,7 +3645,6 @@ pub struct DocumentsView {
 pub struct LearningView {
     /// Digest of the view: a change is made on the view it was read from.
     pub view: Digest,
-    /// Each pack.
     pub packs: Vec<LearningPackView>,
 }
 
@@ -3822,7 +3654,6 @@ pub struct LearningView {
 pub struct LearningPackView {
     /// Stable id.
     pub id: String,
-    /// Its name.
     pub label: String,
     /// What it learns.
     pub description: String,
@@ -3861,13 +3692,10 @@ pub struct LearnedRange {
     pub state: i64,
     /// Readings learned from.
     pub count: u64,
-    /// Mean.
     pub mean: f64,
     /// Spread (standard deviation).
     pub spread: f64,
-    /// Lowest.
     pub low: f64,
-    /// Highest.
     pub high: f64,
 }
 
@@ -3926,7 +3754,6 @@ pub struct LearnedCurve {
     pub c: f64,
     /// R², 0 to 1.
     pub r2: f64,
-    /// Samples.
     pub samples: u64,
     /// Binned mean: (x, mean y, samples).
     pub bins: Vec<(f64, f64, u64)>,
@@ -3936,7 +3763,6 @@ pub struct LearnedCurve {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelVersionView {
-    /// Identity.
     pub id: String,
     /// Number within its pack.
     pub version: u32,
@@ -3962,23 +3788,16 @@ pub struct ModelVersionView {
 pub struct ModelDecisionView {
     /// Approved for rules, or refused.
     pub approved: bool,
-    /// Who.
     pub by: String,
-    /// When.
     pub at_ms: i64,
 }
 
-/// One training run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TrainingRunView {
-    /// Started.
     pub started_ms: i64,
-    /// Finished.
     pub finished_ms: i64,
-    /// Samples used.
     pub samples: u64,
-    /// Passes.
     pub epochs: u32,
     /// Loss after the first pass.
     pub first_loss: f64,
@@ -4009,7 +3828,6 @@ pub enum LearningChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LearningResource {
-    /// A learning pack.
     Pack,
     /// A model version.
     Model,
@@ -4023,7 +3841,6 @@ pub struct LearningChangeRequest {
     pub resource: LearningResource,
     /// Its id and the learning view's digest; a stale view is refused.
     pub candidate: crate::Artifact,
-    /// The change.
     pub change: LearningChange,
 }
 
@@ -4045,15 +3862,9 @@ pub enum WriteChange {
         replace: bool,
     },
     /// Approve a waiting request.
-    Approve {
-        /// Its id.
-        id: String,
-    },
+    Approve { id: String },
     /// Refuse a waiting request.
-    Refuse {
-        /// Its id.
-        id: String,
-    },
+    Refuse { id: String },
     /// Register a security key for the person signed in, with the roles they ask for. It
     /// becomes the next policy version, in force only once admins sign it. The first key on a
     /// site without a policy enrols its first admin and needs the site's recovery key, from
@@ -4079,7 +3890,6 @@ pub enum WriteChange {
     AcknowledgeRecovery {},
     /// Sign the release of a point another writer holds (an approver of its class).
     Release {
-        /// The point.
         point: String,
         /// The hold's digest, hex, as the screen showed it: a newer hold is refused.
         hold: String,
@@ -4087,17 +3897,13 @@ pub enum WriteChange {
     /// Sign the commissioning of a fenced point: the gateway writes the value it holds once
     /// under this box's pair and once deliberately stale, and the controller must refuse the
     /// stale one (an approver of its class).
-    Commission {
-        /// The point.
-        point: String,
-    },
+    Commission { point: String },
 }
 
 /// The only resource the writes change takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WriteResource {
-    /// One write.
     Write,
 }
 
@@ -4112,7 +3918,6 @@ pub struct WriteChangeRequest {
     pub resource: WriteResource,
     /// The point or request, and the policy digest seen.
     pub candidate: crate::Artifact,
-    /// The change.
     pub change: WriteChange,
 }
 
@@ -4160,13 +3965,11 @@ pub struct SyntaxToken {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SyntaxDiagnostic {
-    /// How serious.
     pub severity: SyntaxSeverity,
     /// First byte.
     pub start: usize,
     /// Past the last byte.
     pub end: usize,
-    /// What, in words.
     pub message: String,
     /// Close real names or words.
     pub did_you_mean: Vec<String>,
@@ -4182,7 +3985,6 @@ pub struct SyntaxSuggestion {
     pub offer: String,
     /// The text it puts in.
     pub insert: String,
-    /// What it means.
     pub label: String,
 }
 
@@ -4190,9 +3992,7 @@ pub struct SyntaxSuggestion {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SyntaxView {
-    /// The grammar used.
     pub grammar: String,
-    /// Recognised parts.
     pub tokens: Vec<SyntaxToken>,
     /// Findings, most serious first.
     pub diagnostics: Vec<SyntaxDiagnostic>,
@@ -4218,11 +4018,8 @@ pub struct WhySubject {
 pub struct ClaimEvidence {
     /// `syntax`, `maths`, `documents`, `learning` or `person`.
     pub source: String,
-    /// The claimed value.
     pub value: String,
-    /// How strongly.
     pub weight: Number,
-    /// Why, in words.
     pub reasons: Vec<String>,
     /// When, ms since the epoch.
     pub at_ms: i64,
@@ -4240,7 +4037,6 @@ pub struct ClaimView {
     pub value: String,
     /// `decided`, `conflict` or `confirmed`.
     pub standing: String,
-    /// Why, in words.
     pub why: String,
     /// Each source's latest evidence.
     pub evidence: Vec<ClaimEvidence>,
@@ -4250,9 +4046,7 @@ pub struct ClaimView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WhyView {
-    /// The subject.
     pub subject: WhySubject,
-    /// Its claims.
     pub claims: Vec<ClaimView>,
 }
 
@@ -4260,9 +4054,7 @@ pub struct WhyView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConflictView {
-    /// The subject.
     pub subject: WhySubject,
-    /// Which claim.
     pub claim: String,
     /// The leading value.
     pub value: String,
@@ -4276,7 +4068,6 @@ pub struct ConflictView {
 pub struct ConflictsView {
     /// A page of them, in subject order.
     pub page: crate::Page<ConflictView>,
-    /// How many there are.
     pub total: u64,
 }
 
@@ -4298,7 +4089,6 @@ pub struct PatternPosition {
 pub struct NamePattern {
     /// The separator between positions.
     pub separator: String,
-    /// The positions.
     pub positions: Vec<PatternPosition>,
 }
 
@@ -4324,7 +4114,6 @@ pub enum TagShow {
 pub struct PatternValue {
     /// The value (for a type-and-number position, its letters).
     pub value: String,
-    /// What it means.
     pub meaning: String,
     /// Tags that carry it.
     pub count: u64,
@@ -4342,7 +4131,6 @@ pub struct MeasureProposal {
     pub measure: String,
     /// The unit it is measured in, when the dictionary has one.
     pub unit: Option<String>,
-    /// Why, in words.
     pub reason: String,
 }
 
@@ -4352,7 +4140,6 @@ pub struct MeasureProposal {
 pub struct PositionProposal {
     /// The level (a schema column), or empty to ignore the position.
     pub role: String,
-    /// Why, in words.
     pub reason: String,
     /// How sure: `high`, `medium` or `low`.
     pub confidence: String,
@@ -4380,7 +4167,6 @@ pub struct PatternColumn {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PatternRow {
-    /// The tag.
     pub tag: TagRef,
     /// The source's own name.
     pub name: String,
@@ -4426,11 +4212,8 @@ pub struct TagPatternView {
     pub pattern: NamePattern,
     /// The positions with their values.
     pub positions: Vec<PatternColumn>,
-    /// Every tag.
     pub total: u64,
-    /// Placed tags.
     pub placed: u64,
-    /// Tags waiting.
     pub waiting: u64,
     /// Waiting tags that fit.
     pub fit: u64,
@@ -4440,7 +4223,6 @@ pub struct TagPatternView {
     pub misfit: u64,
     /// Ways a place can be confirmed, strongest first.
     pub evidence: Vec<EvidenceView>,
-    /// Tags listed.
     pub rows: Page<PatternRow>,
     /// Tags the list holds in all.
     pub listed: u64,
@@ -4501,7 +4283,6 @@ pub struct LanguageEvidence {
     pub source_id: String,
     /// Publication version when supplied.
     pub version: Option<String>,
-    /// Licence of the source.
     pub licence: String,
 }
 
@@ -4510,9 +4291,7 @@ pub struct LanguageEvidence {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentDrawingView {
-    /// The drawing's size.
     pub width: i64,
-    /// The drawing's height.
     pub height: i64,
     /// Every item's box size.
     pub node_width: i64,
@@ -4526,7 +4305,6 @@ pub struct DocumentDrawingView {
     pub left_out: u64,
 }
 
-/// One item in a drawing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DrawingNodeView {
@@ -4546,7 +4324,6 @@ pub struct DrawingNodeView {
     pub symbol: Option<String>,
 }
 
-/// One tie in a drawing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DrawingTieView {

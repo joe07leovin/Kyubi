@@ -20,7 +20,6 @@ use kyubi_rules_contract::rules::{ActionRequest, RulesRecord};
 use kyubi_sink_process::{Error, server::Backend};
 use std::collections::{HashSet, VecDeque};
 
-/// Reviewed package documents.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: None,
     setup: include_str!("../../../connectors/native-notify/setup.toml"),
@@ -86,14 +85,12 @@ pub fn manifest(
     Ok(manifest)
 }
 
-/// What a notify action's parameters hold.
 #[derive(serde::Deserialize)]
 struct Parameters {
     target: String,
     text: String,
 }
 
-/// Where messages go.
 enum Route {
     Http {
         client: reqwest::Client,
@@ -108,7 +105,6 @@ enum Route {
     },
 }
 
-/// One opened output.
 #[derive(Default)]
 pub struct Native {
     route: Option<Route>,

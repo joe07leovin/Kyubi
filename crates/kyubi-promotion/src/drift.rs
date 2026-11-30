@@ -19,12 +19,10 @@ pub enum State {
     ChangedOutsideReview,
 }
 
-/// One definition's drift.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Drift {
     /// Its file, from the tree's root.
     pub path: String,
-    /// Where it stands.
     pub state: State,
     /// In plain words.
     pub words: String,

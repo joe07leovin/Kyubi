@@ -11,9 +11,7 @@ pub struct DiscoverySnapshot {
     pub raw_names: Vec<kyubi_adapter_contract::adapter_capabilities::DiscoveredChannel>,
     /// What the browse found, with its limits and skipped entries.
     pub report: BrowseSnapshot,
-    /// Engineering properties by channel.
     pub properties: HashMap<String, EngineeringProperties>,
-    /// The channels on the wire.
     pub channels: Vec<kyubi_adapter_contract::adapter_source::WireChannel>,
 }
 

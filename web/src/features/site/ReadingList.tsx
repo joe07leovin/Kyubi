@@ -19,9 +19,7 @@ import { sourceJson } from './Readings';
 const s = en.sources;
 /** Signals of one source this list holds at most (pages read in turn until then). */
 const HELD = 2000;
-/** The sparkline's window. */
 const SPARK_MS = 600_000;
-/** Buckets in a sparkline. */
 const SPARK_POINTS = 30;
 /** Signals one trend question carries (the read side's own bound, config/trend.toml). */
 const PER_QUERY = 8;

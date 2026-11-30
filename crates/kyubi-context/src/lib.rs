@@ -1,6 +1,5 @@
 //! Context schema and mapping behavior, driven by injected data packs.
 use kyubi_core::*;
-/// Naming from how values behave.
 pub mod behaviour;
 pub mod kind_proposals;
 pub mod mapping;
@@ -30,9 +29,7 @@ pub mod schema_pack;
 pub mod context_mapping;
 
 pub mod custom_schema;
-/// A group of tag names confirmed in one step, as a sealed record.
 pub mod names_confirmed;
-/// Custom schema versions as sealed records.
 pub mod schema_record;
 
 /// The owners of this crate's record kinds, for a reader built by the composition root.

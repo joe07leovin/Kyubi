@@ -50,7 +50,6 @@ impl Watcher {
         Ok(self.standby.decide(now_ms, fenced))
     }
 
-    /// The highest fencing number seen in the copy.
     pub fn highest(&self) -> u64 {
         self.standby.highest()
     }

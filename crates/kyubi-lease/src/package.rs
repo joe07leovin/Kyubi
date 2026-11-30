@@ -28,7 +28,6 @@ pub struct PackageSettings {
     pub place: String,
     /// This box's name at the witness.
     pub holder: String,
-    /// The package's own settings.
     pub settings: serde_json::Value,
     /// The secret it logs in with.
     pub secret: String,
@@ -44,7 +43,6 @@ struct Live {
     stdout: PrivateInput<tokio::process::ChildStdout>,
 }
 
-/// The witness package.
 pub struct PackageWitness {
     settings: PackageSettings,
     admission: Admission,

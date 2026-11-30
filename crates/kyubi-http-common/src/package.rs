@@ -26,7 +26,6 @@ use std::{
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Site<T> {
-    /// Settings for the protocol transport.
     pub transport: T,
     /// Reference-only authentication.
     #[serde(default)]
@@ -128,7 +127,6 @@ impl<T: DeserializeOwned> Open<T> {
 /// Only wire-specific logic belongs to a package implementation.
 #[async_trait]
 pub trait Source: Send + Sized + 'static {
-    /// Protocol profile type.
     type Settings: DeserializeOwned + Send;
     /// Shipped setup, bounds, version and rating.
     fn documents() -> &'static Documents;

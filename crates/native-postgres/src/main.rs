@@ -1,4 +1,3 @@
-//! Existing generic sink with optional reviewed data profile.
 fn main() -> std::process::ExitCode {
     if kyubi_sql_sink::profile::run_cli(
         &native_postgres::DOCUMENTS,

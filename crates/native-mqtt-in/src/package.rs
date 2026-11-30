@@ -37,7 +37,6 @@ use tokio::time::Instant;
 pub struct Policy {
     /// Package-owned channel namespace.
     pub namespace: String,
-    /// Package process worker threads.
     pub runtime_threads: NonZeroUsize,
     /// MQTT keep-alive in milliseconds (whole seconds).
     pub keep_alive_ms: NonZeroU64,
@@ -63,7 +62,6 @@ pub struct Policy {
     pub browse_ms: NonZeroU64,
     /// Most channels one discovery returns.
     pub browse_channels: NonZeroUsize,
-    /// Orderly close wait.
     pub close_ms: NonZeroU64,
     /// Least time between two status lines.
     pub status_ms: NonZeroU64,
@@ -90,12 +88,9 @@ impl Policy {
     }
 }
 
-/// Immutable package documents.
 #[derive(Debug)]
 pub struct Documents {
-    /// Setup form.
     pub setup: &'static str,
-    /// Bounds.
     pub policy: &'static str,
     /// Declared protocol versions.
     pub versions: &'static str,
@@ -103,7 +98,6 @@ pub struct Documents {
     pub rating: &'static str,
 }
 
-/// The shipped package documents.
 pub static DOCUMENTS: Documents = Documents {
     setup: include_str!("../../../connectors/native-mqtt-in/setup.toml"),
     policy: include_str!("../../../connectors/native-mqtt-in/policy.toml"),
@@ -293,9 +287,7 @@ pub fn language(name: &str, policy: &Policy) -> Result<Loaded, SourceFailure> {
 pub struct Plan {
     /// Broker endpoint (client id gets a fresh random part on each connect).
     pub endpoint: Endpoint,
-    /// Subscription filters.
     pub filters: Vec<String>,
-    /// Wire language.
     pub language: Loaded,
     /// Keep the broker's stored last values.
     pub accept_retained: bool,
@@ -462,7 +454,6 @@ impl Plan {
 /// Counts a person reads to see what the source did, per node where it matters.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Status {
-    /// Messages received.
     pub messages: u64,
     /// Readings handed to Kyubi.
     pub readings: u64,
@@ -506,14 +497,12 @@ struct Active {
     received: bool,
     discovery: Option<Vec<DiscoveredChannel>>,
     cursor: usize,
-    /// The settings in effect.
     settings: SetupDraft,
     /// A revision with reconnect fields, waiting for everything admitted to be
     /// sealed and acknowledged before the link is replaced.
     next: Option<(Plan, SetupDraft)>,
 }
 
-/// One source session.
 pub struct Native {
     policy: Policy,
     credentials: CredentialValues,

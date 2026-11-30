@@ -94,14 +94,14 @@ pub enum DestinationState {
     },
     /// Stopped; waits for a person.
     Stopped {
-        /// Why.
+        /// Stop reason (restart limit reached or a refused record), recorded with its alarm until a person lifts the stop.
         cause: String,
     },
     /// Held before it could start: its contract, schema, credential or settings do not
     /// resolve. Only this output is held; it checks again after `next_check` and starts on
     /// its own once the cause is fixed (for example, signed again).
     Held {
-        /// Why.
+        /// Why the output cannot start, cut to the host's kept-output bytes; logged again only when it changes.
         cause: String,
         /// Time until the next check.
         next_check: Duration,

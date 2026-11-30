@@ -20,7 +20,6 @@ pub enum Kind {
     Scan,
 }
 
-/// What a segment holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Class {
@@ -42,9 +41,7 @@ pub enum Class {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Case {
-    /// Upper case.
     Upper,
-    /// Lower case.
     Lower,
     /// Either.
     Any,
@@ -56,7 +53,6 @@ pub enum Case {
 pub struct Segment {
     /// Its name (shown with each token).
     pub name: String,
-    /// What it holds.
     pub class: Class,
     /// The table its tokens come from (letters, word, unit).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,15 +75,11 @@ fn one() -> usize {
     1
 }
 
-/// A grammar pack.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grammar {
-    /// Its name.
     pub name: String,
-    /// Its version.
     pub version: String,
-    /// Its licence.
     pub licence: String,
     /// What it follows (a standard, a company's naming rule).
     #[serde(default)]

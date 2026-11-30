@@ -11,7 +11,7 @@ pub mod frames;
 /// A lease as the witness holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lease {
-    /// The box that holds it.
+    /// The holder's name at the witness (its open frame's `holder`).
     pub holder: String,
     /// Its tenure's number: the fencing number its writes carry.
     pub generation: u64,
@@ -40,7 +40,7 @@ pub enum WitnessError {
     Refused(String),
 }
 
-/// A future a witness returns.
+/// Boxed and `Send`: a witness's call may run on any runtime thread.
 pub type Pending<'a, T> =
     std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, WitnessError>> + Send + 'a>>;
 
@@ -98,7 +98,7 @@ impl LeaseCore {
         self.generation
     }
 
-    /// The lease held at `now_ms`, if any.
+    /// `None` once the lease ran out at `now_ms`, or when none was given.
     pub fn held(&self, now_ms: u64) -> Option<&Lease> {
         self.lease.as_ref().filter(|_| now_ms < self.until_ms)
     }

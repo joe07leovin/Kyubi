@@ -43,9 +43,7 @@ pub struct Sawtooth {
 /// After `max` the counter goes on at `min`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wrap {
-    /// The lowest value.
     pub min: i128,
-    /// The highest value.
     pub max: i128,
 }
 
@@ -255,9 +253,7 @@ fn integer(reading: &RawReading) -> Option<i128> {
 /// number.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SawtoothReport {
-    /// Values of the channel.
     pub values: usize,
-    /// Gap records of the channel.
     pub gaps: usize,
     /// Jumps covered by a gap.
     pub covered_jumps: usize,
@@ -276,7 +272,6 @@ pub struct SawtoothReport {
 }
 
 impl SawtoothReport {
-    /// No violations.
     pub fn is_clean(&self) -> bool {
         self.violations.is_empty()
     }
@@ -321,7 +316,6 @@ impl fmt::Display for SawtoothReport {
 pub struct Violation {
     /// The record it was found at.
     pub at: SeqId,
-    /// What is wrong.
     pub kind: ViolationKind,
 }
 
@@ -340,14 +334,10 @@ pub enum ViolationKind {
         previous: SeqId,
     },
     /// The channel's payload is not an integer encoding.
-    NotAnInteger {
-        /// The channel's encoding.
-        encoding: PayloadEncoding,
-    },
+    NotAnInteger { encoding: PayloadEncoding },
     /// The same value as the one before. A fault on a sawtooth channel
     /// only; see the module docs.
     Duplicate {
-        /// The value.
         value: i128,
         /// The record of the value before.
         previous: SeqId,
@@ -377,7 +367,6 @@ pub enum ViolationKind {
         from: i128,
         /// This value.
         to: i128,
-        /// How many values are missing.
         missing: i128,
         /// The record of the value before.
         previous: SeqId,

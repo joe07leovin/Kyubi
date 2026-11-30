@@ -40,7 +40,6 @@ pub struct Prepared {
 /// Why a candidate cannot be stored in the signed contract format.
 #[derive(Debug, thiserror::Error)]
 pub enum PrepareError {
-    /// Serialization failed.
     #[error(transparent)]
     Encode(#[from] serde_json::Error),
     /// Reopening the candidate would exceed the configured read budget.

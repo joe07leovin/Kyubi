@@ -94,7 +94,6 @@ impl Places {
         self.root.join(STATE_DIR).join(STATE)
     }
 
-    /// The program file of a slot.
     pub fn program_of(&self, slot: Slot) -> PathBuf {
         match slot {
             Slot::Installed => self.root.join(&self.program),

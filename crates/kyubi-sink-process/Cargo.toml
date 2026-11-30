@@ -41,5 +41,9 @@ toml.workspace = true
 kyubi-sink-process = { path = ".", features = ["test-support"] }
 kyubi-wal = { workspace = true, features = ["test-support"] }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

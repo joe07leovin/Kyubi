@@ -64,7 +64,6 @@ impl Default for Policy {
     }
 }
 
-/// Where the first run is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Step {
@@ -168,7 +167,6 @@ impl Tries {
     }
 }
 
-/// The first run of one box.
 pub struct FirstRun {
     path: PathBuf,
     keys: Arc<dyn KeyProvider>,

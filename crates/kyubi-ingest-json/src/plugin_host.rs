@@ -33,7 +33,6 @@ pub enum HostError {
     /// Per-instance child capacity is occupied.
     #[error("plugin process capacity reached")]
     Busy,
-    /// Could not launch the configured executable.
     #[error("cannot launch plugin process")]
     Launch,
     /// Pipe I/O failed.
@@ -42,10 +41,8 @@ pub enum HostError {
     /// Process did not complete within its total budget.
     #[error("plugin process timed out")]
     Timeout,
-    /// Process exited unsuccessfully.
     #[error("plugin process exited unsuccessfully")]
     Exit,
-    /// Strict protocol validation failed.
     #[error(transparent)]
     Protocol(#[from] ProtocolError),
     /// Typed vendor result failed validation.

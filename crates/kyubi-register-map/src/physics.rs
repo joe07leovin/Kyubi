@@ -10,7 +10,6 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Check {
-    /// Its id.
     pub id: String,
     /// What it checks, in plain words.
     pub words: String,
@@ -28,7 +27,6 @@ pub struct Check {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Range {
-    /// The unit.
     pub unit: String,
     /// Lowest plausible value.
     pub min: f64,
@@ -36,13 +34,10 @@ pub struct Range {
     pub max: f64,
 }
 
-/// The checks of a rule pack.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Checks {
-    /// Formula bounds.
     pub bounds: Bounds,
-    /// The checks.
     pub check: Vec<Check>,
     /// Plausible ranges per unit.
     #[serde(default)]
@@ -89,7 +84,6 @@ impl Checks {
 /// Observed values: per sample time (ms), each point's raw value by point name.
 pub type Samples = Vec<(i64, BTreeMap<String, f64>)>;
 
-/// What a check concluded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
     /// The observations agree with the claimed meanings.
@@ -101,7 +95,6 @@ pub enum Verdict {
 /// Evidence for or against points' claimed meanings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Evidence {
-    /// The check.
     pub check: String,
     /// The points it is about.
     pub points: Vec<String>,

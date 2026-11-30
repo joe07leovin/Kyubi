@@ -30,11 +30,12 @@ use crate::header::{SEGMENT_HEADER_LEN, SegmentHeader};
 use crate::storage::Storage;
 use crate::writer::Published;
 
-/// Why a read stopped.
 #[derive(Debug)]
 pub(crate) enum ReadFailure {
-    /// The file could not be read.
-    Io { path: PathBuf, source: io::Error },
+    Io {
+        path: PathBuf,
+        source: io::Error,
+    },
     /// A frame or segment header in the durable range is damaged.
     Damaged {
         segment: SeqId,
@@ -43,7 +44,10 @@ pub(crate) enum ReadFailure {
     },
     /// Valid envelopes that do not form the expected chain, or the envelope
     /// at the head does not have the head's hash.
-    Chain { segment: SeqId, error: ChainError },
+    Chain {
+        segment: SeqId,
+        error: ChainError,
+    },
 }
 
 impl ReadFailure {
@@ -58,7 +62,6 @@ impl ReadFailure {
         }
     }
 
-    /// As a `LogReplay` error.
     pub(crate) fn into_log_store_error(self) -> LogStoreError {
         match self {
             ReadFailure::Damaged {

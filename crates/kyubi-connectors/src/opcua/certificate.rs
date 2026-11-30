@@ -93,7 +93,6 @@ pub fn inspect_server_certificate(
     })
 }
 
-/// A device's client certificate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientCertificate {
     /// The certificate, DER: the file to give to the server's owner.
@@ -102,7 +101,6 @@ pub struct ClientCertificate {
     pub key: PathBuf,
     /// The certificate's thumbprint (SHA-1, hex), as servers show it.
     pub thumbprint: String,
-    /// The end of its validity.
     pub not_after: TimestampMs,
     /// The same, as RFC 3339 text, for people.
     pub not_after_text: String,
@@ -122,20 +120,13 @@ impl ClientCertificate {
 pub enum CertificateError {
     /// The device uses security `none`, which needs no certificate.
     #[error("device {device:?} uses security mode \"none\"; it needs no client certificate")]
-    NotSecured {
-        /// The device.
-        device: String,
-    },
+    NotSecured { device: String },
     /// A certificate exists already and replacing it was not asked for.
     #[error(
         "{} exists already; pass --replace to make a new one (the server's owner must then trust the new one)",
         path.display()
     )]
-    Exists {
-        /// The existing certificate.
-        path: PathBuf,
-    },
-    /// Validity of zero days.
+    Exists { path: PathBuf },
     #[error("a certificate must be valid for at least one day")]
     ZeroValidity,
     /// Invalid public profile metadata; no PKI changes were made.
@@ -144,9 +135,7 @@ pub enum CertificateError {
     /// The library could not create, store or read it.
     #[error("{action} {}: {reason}", path.display())]
     Store {
-        /// What was being done.
         action: &'static str,
-        /// Where.
         path: PathBuf,
         /// Why, as the library or the file system said.
         reason: String,
@@ -251,7 +240,6 @@ pub fn create_client_certificate(
     read_client_certificate(device)
 }
 
-/// Reads `device`'s client certificate.
 pub fn read_client_certificate(
     device: &OpcUaDevice,
 ) -> Result<ClientCertificate, CertificateError> {

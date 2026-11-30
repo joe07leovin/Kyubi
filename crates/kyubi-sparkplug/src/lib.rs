@@ -23,7 +23,6 @@ pub const REBIRTH_METRIC: &str = "Node Control/Rebirth";
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("invalid Sparkplug id {value:?}: non-empty, no '/', '+' or '#'")]
 pub struct IdError {
-    /// The rejected id.
     pub value: String,
 }
 
@@ -41,7 +40,6 @@ impl SparkplugId {
         Ok(Self(value))
     }
 
-    /// The id as text.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -52,12 +50,10 @@ impl SparkplugId {
 pub struct BdSeq(u8);
 
 impl BdSeq {
-    /// Wraps a value.
     pub const fn new(value: u8) -> Self {
         Self(value)
     }
 
-    /// The value.
     pub const fn get(self) -> u8 {
         self.0
     }
@@ -327,13 +323,11 @@ pub enum MetricValue {
 /// A Sparkplug Template: a definition or an instance of one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TemplateValue {
-    /// The definition's version.
     pub version: Option<String>,
     /// An instance's definition name; `None` on a definition.
     pub template_ref: Option<String>,
     /// A definition (NBIRTH) rather than an instance.
     pub is_definition: bool,
-    /// The members.
     pub metrics: Vec<Metric>,
 }
 
@@ -346,43 +340,30 @@ pub enum PropertyValue {
     UInt8(Option<u8>),
     /// Type Int32 (a signed code, such as the quality a SCADA reads).
     Int32(Option<i32>),
-    /// Type Int64.
     Int64(Option<i64>),
-    /// Type UInt32.
     UInt32(Option<u32>),
-    /// Type UInt64.
     UInt64(Option<u64>),
-    /// Type String.
     String(Option<String>),
-    /// Type Float.
     Float(Option<f32>),
-    /// Type Double.
     Double(Option<f64>),
-    /// Type Boolean.
     Boolean(Option<bool>),
     /// Type DateTime: milliseconds since the epoch.
     DateTime(Option<u64>),
 }
 
-/// One metric property.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Property {
-    /// The key.
     pub key: String,
-    /// The value.
     pub value: PropertyValue,
 }
 
-/// One metric.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Metric {
     /// The name (births only).
     pub name: Option<String>,
-    /// The alias.
     pub alias: Option<u64>,
     /// The source time, ms since the epoch.
     pub timestamp: Option<u64>,
-    /// The datatype.
     pub datatype: DataType,
     /// Not the current value.
     pub is_historical: bool,
@@ -392,23 +373,19 @@ pub struct Metric {
     pub properties: Vec<Property>,
 }
 
-/// One Sparkplug payload.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Payload {
     /// When the message was made, ms since the epoch.
     pub timestamp: Option<u64>,
     /// The Sparkplug `seq` (0-255); `None` on NDEATH.
     pub seq: Option<u64>,
-    /// The metrics.
     pub metrics: Vec<Metric>,
 }
 
 /// A message ready to encode and publish (never retained).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SparkplugMessage {
-    /// The topic.
     pub topic: String,
-    /// The payload.
     pub payload: Payload,
 }
 
@@ -455,9 +432,7 @@ impl MetricValue {
 /// Where a command goes: an edge node (NCMD) or one of its devices (DCMD).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandTarget {
-    /// The group.
     pub group: SparkplugId,
-    /// The edge node.
     pub node: SparkplugId,
     /// The device; `None` sends NCMD to the edge node itself.
     pub device: Option<SparkplugId>,

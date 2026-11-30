@@ -8,7 +8,6 @@ const CENTRAL: &str = include_str!("../central.toml");
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
-    /// Its name.
     pub name: String,
     /// What it is, in plain words.
     pub meaning: String,
@@ -23,11 +22,8 @@ pub struct Group {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Part {
-    /// Its name.
     pub name: String,
-    /// The group it belongs to.
     pub group: String,
-    /// Its central type.
     #[serde(rename = "type")]
     pub kind: String,
 }
@@ -87,13 +83,11 @@ impl Central {
         &self.groups
     }
 
-    /// One part by name.
     #[must_use]
     pub fn part(&self, name: &str) -> Option<&Part> {
         self.parts.get(name)
     }
 
-    /// Every part.
     pub fn parts(&self) -> impl Iterator<Item = &Part> {
         self.parts.values()
     }
@@ -106,13 +100,11 @@ impl Central {
             .is_some_and(|g| g.closed)
     }
 
-    /// Whether `name` is a group.
     #[must_use]
     pub fn has_group(&self, name: &str) -> bool {
         self.groups.iter().any(|g| g.name == name)
     }
 
-    /// Whether `kind` is a central type.
     #[must_use]
     pub fn has_type(&self, kind: &str) -> bool {
         self.types.contains(kind)

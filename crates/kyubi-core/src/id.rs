@@ -24,7 +24,6 @@ impl SeqId {
             .ok_or(ValueError::ZeroSeqId)
     }
 
-    /// Returns the id as a number.
     pub fn get(self) -> u64 {
         self.0.get()
     }
@@ -52,12 +51,10 @@ impl fmt::Display for SeqId {
 pub struct Hash32([u8; 32]);
 
 impl Hash32 {
-    /// Wraps raw digest bytes.
     pub const fn from_bytes(bytes: [u8; 32]) -> Self {
         Self(bytes)
     }
 
-    /// Returns the raw digest bytes.
     pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
@@ -117,7 +114,6 @@ impl Limit {
         }
     }
 
-    /// Returns the limit as a number.
     pub fn get(self) -> u32 {
         self.0
     }

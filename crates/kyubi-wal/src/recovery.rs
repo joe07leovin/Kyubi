@@ -50,35 +50,26 @@ use crate::storage::{LockGuard, Storage};
 pub enum CorruptionKind {
     /// Segments exist but the manifest does not.
     MissingManifest,
-    /// The manifest cannot be read.
     Manifest(FormatError),
-    /// The acknowledged-head file cannot be read.
     AckedHead(FormatError),
     /// The acknowledged-head file belongs to another log.
     ForeignAckedHead,
-    /// A segment header cannot be read.
     SegmentHeader(FormatError),
     /// A segment belongs to another log.
     ForeignSegment,
     /// A segment's file name and header disagree on its first id.
     NameMismatch {
-        /// First id in the file name.
         named: SeqId,
-        /// First id in the header.
         header: SeqId,
     },
     /// A segment does not start where the previous one ended: one is missing.
     SegmentGap {
-        /// The id the segment should start at.
         expected: SeqId,
-        /// The id it starts at.
         found: SeqId,
     },
     /// A segment header links to a different hash than the chain before it.
     SegmentLink {
-        /// The hash the chain ended with.
         expected: Hash32,
-        /// The `prev_hash` in the header.
         found: Hash32,
     },
     /// A damaged frame where a torn write is impossible: in a sealed segment,
@@ -87,7 +78,6 @@ pub enum CorruptionKind {
     /// Legacy diagnostic retained for API compatibility. Current allowance
     /// refusals use OpenError::RecoveryBudget; a smaller budget cannot prove damage.
     TornTailTooLarge {
-        /// Unreadable bytes.
         bytes: u64,
         /// Largest torn tail accepted (`max_batch_bytes`).
         max: u64,
@@ -128,7 +118,6 @@ impl fmt::Display for CorruptionKind {
     }
 }
 
-/// Why a WAL directory could not be opened.
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {
     /// Replica publishing must never fall back to a partial or unacknowledged log.
@@ -149,55 +138,35 @@ pub enum OpenError {
         /// Current configured batch allowance.
         max: u64,
     },
-    /// Another writer holds the lock.
     #[error("WAL {} is locked by another writer", dir.display())]
-    Locked {
-        /// The WAL directory.
-        dir: PathBuf,
-    },
+    Locked { dir: PathBuf },
     /// The directory is on a file system not trusted with durability.
     #[error(
         "WAL {} is on {filesystem}, which is not trusted with durability; set allow_unsafe_storage to open anyway",
         dir.display()
     )]
-    UnsafeStorage {
-        /// The WAL directory.
-        dir: PathBuf,
-        /// The file system type found.
-        filesystem: String,
-    },
+    UnsafeStorage { dir: PathBuf, filesystem: String },
     /// The directory holds another log, or the same log in the other mode.
     #[error("WAL {} holds {} ({:?}), not {} ({:?})", dir.display(), found.log, found.mode, expected.log, expected.mode)]
     ManifestMismatch {
-        /// The WAL directory.
         dir: PathBuf,
-        /// The configured log and mode.
         expected: Box<Manifest>,
-        /// The log and mode in the manifest.
         found: Box<Manifest>,
     },
     /// A read-only open found no WAL to read.
     #[error("{} is not an initialized WAL", dir.display())]
-    NotInitialized {
-        /// The directory.
-        dir: PathBuf,
-    },
+    NotInitialized { dir: PathBuf },
     /// Files are damaged beyond what recovery may repair. An alarm was raised.
     #[error("corrupt WAL {} at {}: {kind}", dir.display(), site(*segment, *offset))]
     Corrupt {
-        /// The WAL directory.
         dir: PathBuf,
-        /// The segment (by first id), if the damage is in one.
         segment: Option<SeqId>,
-        /// Byte offset within the segment.
         offset: u64,
-        /// What is wrong.
         kind: Box<CorruptionKind>,
     },
     /// The stored envelopes do not form a valid chain. An alarm was raised.
     #[error("broken chain in WAL {}", dir.display())]
     Chain {
-        /// The WAL directory.
         dir: PathBuf,
         /// Where the chain breaks; `index` counts envelopes from the log's start.
         #[source]
@@ -210,21 +179,15 @@ pub enum OpenError {
         dir.display()
     )]
     AcknowledgedDataLost {
-        /// The WAL directory.
         dir: PathBuf,
-        /// The acknowledged id.
         acknowledged: SeqId,
         /// The head recovery could establish.
         recovered: Option<SeqId>,
     },
-    /// A file operation failed.
     #[error("{op} {}: {source}", path.display())]
     Io {
-        /// What failed.
         op: &'static str,
-        /// The file or directory.
         path: PathBuf,
-        /// The cause.
         #[source]
         source: io::Error,
     },
@@ -245,18 +208,15 @@ fn site(segment: Option<SeqId>, offset: u64) -> String {
 pub struct SegmentInfo {
     /// Its first id (also its name).
     pub first_id: SeqId,
-    /// Its path.
     pub path: PathBuf,
     /// Its valid length in bytes, header included, after any repair.
     pub len: u64,
-    /// The last id it holds, if any.
     pub last_id: Option<SeqId>,
 }
 
 /// One entry of the sparse index: where an envelope starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IndexEntry {
-    /// The envelope's id.
     pub id: SeqId,
     /// Position of its segment in [`Recovered::segments`].
     pub segment: usize,
@@ -315,13 +275,10 @@ impl SparseIndex {
 /// The verified state of a WAL directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recovered {
-    /// The last valid envelope.
     pub head: Option<ChainHead>,
     /// Every segment, in id order.
     pub segments: Vec<SegmentInfo>,
-    /// The sparse index.
     pub index: SparseIndex,
-    /// Envelopes verified.
     pub records: u64,
     /// The acknowledged head from `ACKED`, verified against the log.
     pub acked: Option<ChainHead>,
@@ -330,40 +287,27 @@ pub struct Recovered {
 /// A torn tail moved to quarantine on open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Quarantined {
-    /// The quarantine file.
     pub file: PathBuf,
-    /// The segment it was cut from.
     pub segment: SeqId,
-    /// Where in the segment it started.
     pub offset: u64,
-    /// Its length.
     pub bytes: u64,
 }
 
 /// What an open found and did. Also written to the startup log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenReport {
-    /// The WAL directory.
     pub dir: PathBuf,
-    /// The file system type.
     pub filesystem: String,
-    /// Whether that file system is trusted with durability.
     pub trusted_storage: bool,
-    /// The log.
     pub log: LogId,
     /// Sealing or import.
     pub mode: LogMode,
     /// Time taken to open, verification included.
     pub duration: Duration,
-    /// Envelopes verified.
     pub records: u64,
-    /// Segments found.
     pub segments: usize,
-    /// The recovered head.
     pub head: Option<ChainHead>,
-    /// A torn tail moved to quarantine, if any.
     pub quarantined: Option<Quarantined>,
-    /// Leftover temporary files deleted.
     pub temp_files_removed: usize,
     /// Envelopes this open verified: all of them, or those after what this process had already
     /// verified of the log (audit N11).
@@ -379,17 +323,14 @@ pub struct OpenedWal {
 }
 
 impl OpenedWal {
-    /// The configuration it was opened with.
     pub fn config(&self) -> &WalConfig {
         &self.config
     }
 
-    /// The verified state.
     pub fn recovered(&self) -> &Recovered {
         &self.recovered
     }
 
-    /// What the open found and did.
     pub fn report(&self) -> &OpenReport {
         &self.report
     }
@@ -744,7 +685,6 @@ struct Torn {
 struct Scan {
     recovered: Recovered,
     torn: Option<Torn>,
-    /// Envelopes this scan verified itself.
     verified: u64,
     /// The hash stored at the acknowledged id, if that id was found.
     acked_hash: Option<Hash32>,

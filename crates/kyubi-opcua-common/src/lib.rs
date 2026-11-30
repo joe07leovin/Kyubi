@@ -15,7 +15,6 @@ use std::str::FromStr;
 /// The URI of OPC UA namespace 0.
 pub const STANDARD_NAMESPACE_URI: &str = "http://opcfoundation.org/UA/";
 
-/// The namespace of a node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Namespace {
     /// Namespace 0, the OPC UA standard namespace.
@@ -44,10 +43,8 @@ pub struct NodeAddress {
     identifier: Identifier,
 }
 
-/// Why a node address was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum NodeAddressError {
-    /// Nothing was given.
     #[error("the node address is empty")]
     Empty,
     /// A namespace index was used instead of a URI.
@@ -79,12 +76,10 @@ pub enum NodeAddressError {
 }
 
 impl NodeAddress {
-    /// The node's namespace.
     pub fn namespace(&self) -> &Namespace {
         &self.namespace
     }
 
-    /// The node's identifier.
     pub fn identifier(&self) -> &Identifier {
         &self.identifier
     }

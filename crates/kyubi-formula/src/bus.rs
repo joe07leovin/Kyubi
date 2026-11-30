@@ -23,7 +23,6 @@ pub struct BusSettings {
     pub bytes_per_sample: u64,
 }
 
-/// The formula engine as the bus runs it.
 pub struct FormulaEngine {
     formulas: Formulas,
     raw: LogId,
@@ -63,7 +62,6 @@ impl FormulaEngine {
         })
     }
 
-    /// The engine itself (its Look, health and budget).
     pub fn formulas(&self) -> &Formulas {
         &self.formulas
     }
@@ -99,8 +97,13 @@ impl kyubi_engine::Engine for FormulaEngine {
     fn subscribe(&self) -> Subscription {
         Subscription {
             logs: BTreeSet::from([LogKind::Raw]),
-            kinds: ["RawPayload", "DataGap"]
+            kinds: ["RawPayload"]
                 .into_iter()
+                .chain(
+                    <kyubi_core::DataGap as kyubi_core::RecordKind>::NAMES
+                        .iter()
+                        .copied(),
+                )
                 .chain(
                     <kyubi_observation_contract::FoldedReadings as kyubi_core::RecordKind>::NAMES
                         .iter()

@@ -7,7 +7,6 @@ pub mod appearance;
 #[cfg(feature = "arrow")]
 pub mod arrow;
 
-/// Failure while validating presentation.
 #[derive(Debug, thiserror::Error)]
 pub enum PresentationError {
     /// Quality words must be distinct nonempty single-line labels.

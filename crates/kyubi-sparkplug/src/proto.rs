@@ -13,10 +13,8 @@ pub struct Payload {
     /// Message time, ms.
     #[prost(uint64, optional, tag = "1")]
     pub timestamp: Option<u64>,
-    /// Metrics.
     #[prost(message, repeated, tag = "2")]
     pub metrics: Vec<Metric>,
-    /// Sparkplug `seq`.
     #[prost(uint64, optional, tag = "3")]
     pub seq: Option<u64>,
     /// UUID (unused).
@@ -30,10 +28,8 @@ pub struct Payload {
 /// `Payload.Metric`.
 #[derive(Clone, PartialEq, Message)]
 pub struct Metric {
-    /// Name.
     #[prost(string, optional, tag = "1")]
     pub name: Option<String>,
-    /// Alias.
     #[prost(uint64, optional, tag = "2")]
     pub alias: Option<u64>,
     /// Source time, ms.
@@ -42,19 +38,15 @@ pub struct Metric {
     /// `DataType` code.
     #[prost(uint32, optional, tag = "4")]
     pub datatype: Option<u32>,
-    /// Historical.
     #[prost(bool, optional, tag = "5")]
     pub is_historical: Option<bool>,
     /// Transient (unused).
     #[prost(bool, optional, tag = "6")]
     pub is_transient: Option<bool>,
-    /// Null.
     #[prost(bool, optional, tag = "7")]
     pub is_null: Option<bool>,
-    /// Properties.
     #[prost(message, optional, tag = "9")]
     pub properties: Option<PropertySet>,
-    /// Value.
     #[prost(oneof = "metric::Value", tags = "10, 11, 12, 13, 14, 15, 16, 18")]
     pub value: Option<metric::Value>,
 }
@@ -65,13 +57,11 @@ pub struct Template {
     /// Definition version.
     #[prost(string, optional, tag = "1")]
     pub version: Option<String>,
-    /// Members.
     #[prost(message, repeated, tag = "2")]
     pub metrics: Vec<Metric>,
     /// An instance's definition.
     #[prost(string, optional, tag = "4")]
     pub template_ref: Option<String>,
-    /// A definition.
     #[prost(bool, optional, tag = "5")]
     pub is_definition: Option<bool>,
 }
@@ -111,7 +101,6 @@ pub mod metric {
 /// `Payload.PropertySet`.
 #[derive(Clone, PartialEq, Message)]
 pub struct PropertySet {
-    /// Keys.
     #[prost(string, repeated, tag = "1")]
     pub keys: Vec<String>,
     /// Values, one per key.
@@ -125,10 +114,8 @@ pub struct PropertyValue {
     /// `DataType` code.
     #[prost(uint32, optional, tag = "1")]
     pub r#type: Option<u32>,
-    /// Null.
     #[prost(bool, optional, tag = "2")]
     pub is_null: Option<bool>,
-    /// Value.
     #[prost(oneof = "property_value::Value", tags = "3, 4, 5, 6, 7, 8")]
     pub value: Option<property_value::Value>,
 }

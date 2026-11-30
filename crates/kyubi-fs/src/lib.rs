@@ -10,7 +10,6 @@ use std::path::Path;
 /// Measured filesystem bytes; caller availability may differ from total free space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VolumeBytes {
-    /// Total filesystem capacity.
     pub total: u64,
     /// Free space including space reserved for privileged users.
     pub free: u64,

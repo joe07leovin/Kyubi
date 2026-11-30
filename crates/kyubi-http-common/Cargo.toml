@@ -41,5 +41,9 @@ kyubi-http-common = { path = ".", features = ["test-support"] }
 kyubi-security.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "time", "sync", "rt-multi-thread", "macros"] }
 tokio-rustls.workspace = true
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

@@ -26,15 +26,12 @@ struct Claim {
 /// One claim of a subject as the hub holds it: its decision and the evidence behind it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Why {
-    /// Which claim.
     pub claim: ClaimKind,
-    /// The hub's decision.
     pub decision: Decision,
     /// Each source's latest evidence, in source order.
     pub evidence: Vec<Evidence>,
 }
 
-/// The hub.
 #[derive(Debug, Clone)]
 pub struct Hub {
     settings: Settings,
@@ -44,7 +41,6 @@ pub struct Hub {
 }
 
 impl Hub {
-    /// An empty hub.
     pub fn new(settings: Settings) -> Self {
         Self {
             settings,
@@ -179,7 +175,6 @@ impl Hub {
         self.subjects.len()
     }
 
-    /// Whether it holds none.
     pub fn is_empty(&self) -> bool {
         self.subjects.is_empty()
     }

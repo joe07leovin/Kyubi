@@ -38,9 +38,7 @@ use crate::clock::Clock;
 /// on (ADR 0008, "Addresses").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RejectedChannel {
-    /// The configured node.
     pub node: NodeAddress,
-    /// Why.
     pub reason: Rejection,
 }
 

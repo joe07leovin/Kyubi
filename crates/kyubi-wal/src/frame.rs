@@ -68,7 +68,6 @@ pub enum FrameRead {
     Complete {
         /// The envelope it holds, hash-checked.
         envelope: Envelope,
-        /// Bytes the frame occupies.
         len: usize,
     },
     /// The buffer ends before the frame does. Everything present is
@@ -76,7 +75,6 @@ pub enum FrameRead {
     Incomplete {
         /// Bytes the frame needs, as far as can be told.
         needed: usize,
-        /// Bytes available.
         available: usize,
     },
 }

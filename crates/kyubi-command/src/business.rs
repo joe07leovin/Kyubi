@@ -58,7 +58,6 @@ impl BusinessWrite {
     pub fn id(&self) -> &CommandId {
         &self.id
     }
-    /// Exact configured resource ownership.
     pub fn target(&self) -> &BusinessTarget {
         &self.target
     }
@@ -84,10 +83,7 @@ impl BusinessWrite {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BusinessWriteOutcome {
     /// Vendor accepted; normal-source readback is still required.
-    Accepted {
-        /// Optional vendor receipt/change identity.
-        receipt: Option<IdentityPart>,
-    },
+    Accepted { receipt: Option<IdentityPart> },
     /// Definite refusal with a bounded adapter-specific code, never raw secrets.
     Rejected(IdentityPart),
     /// The vendor atomically rejected the supplied revision/precondition.

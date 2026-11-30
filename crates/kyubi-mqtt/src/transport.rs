@@ -169,7 +169,6 @@ impl MqttKokonoeTransport {
                 .is_some_and(|driver| !driver.is_finished())
     }
 
-    /// The broker last connected to, if any.
     pub fn connected_broker(&self) -> Option<&BrokerAddr> {
         lock(&self.shared).broker.and_then(|i| self.brokers.get(i))
     }

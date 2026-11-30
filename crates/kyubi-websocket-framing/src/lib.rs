@@ -1,7 +1,6 @@
 //! Bounded framing for a WebSocket connection opened by the adapter.
 mod error;
 use error::require;
-/// Protocol-specific result and errors.
 pub use error::{Error, Result};
 use serde::Deserialize;
 use serde_json::Value;
@@ -14,7 +13,6 @@ use tungstenite::{Message, WebSocket, protocol::WebSocketConfig};
 pub struct Limits {
     /// Maximum reassembled payload.
     pub message_bytes: usize,
-    /// Maximum individual frame.
     pub frame_bytes: usize,
 }
 
@@ -36,13 +34,11 @@ impl Limits {
 pub enum Event {
     /// A decoded text message.
     Json(Value),
-    /// An opaque binary payload.
     Binary(Vec<u8>),
     /// Peer answered a ping.
     Pong(Vec<u8>),
     /// Peer requested a pong and has been answered.
     Ping,
-    /// Peer closed the subscription.
     Closed,
 }
 

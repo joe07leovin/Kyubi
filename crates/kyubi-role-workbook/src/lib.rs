@@ -11,7 +11,6 @@ use std::sync::Arc;
 use kyubi_base::role::Role;
 use kyubi_context::ports::WorkbookFormat;
 
-/// The workbook role.
 #[derive(Debug, Default)]
 pub struct Workbook;
 
