@@ -216,6 +216,19 @@ class Contract(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "changed"):
             RUN["check_delivery"](case, rows, messages[:-1]+[{"sequence":1,"payload":[9]}])
 
+    def test_a_second_log_at_the_same_sequence_is_not_a_repeat(self):
+        rows = [{"kind":"reading", "record":1}, {"kind":"reading", "record":2}]
+        messages = [{"log":"policy","sequence":1,"evidence":[7]},
+                    {"log":"main","sequence":1,"evidence":[1]}, {"log":"main","sequence":2,"evidence":[2]}]
+        case = {"consumed_kinds":["reading"], "duplicates":"identical-evidence"}
+        self.assertEqual(RUN["check_delivery"](case, rows, messages), {"unique":3,"replayed":0,"policy":"identical-evidence"})
+        case["duplicates"] = "reject"
+        RUN["check_delivery"](case, rows, messages)
+        with self.assertRaisesRegex(RuntimeError, "duplicate"):
+            RUN["check_delivery"](case, rows, messages + [{"log":"main","sequence":2,"evidence":[2]}])
+        with self.assertRaisesRegex(RuntimeError, "missing or reordered"):
+            RUN["check_delivery"](case, rows, [messages[0], messages[2], messages[1]])
+
     def test_replay_preserves_metric_evidence_and_reports_ambiguity(self):
         case={"consumed_kinds":["reading"],"duplicates":"identical-evidence"}
         rows=[{"kind":"reading","record":1}]

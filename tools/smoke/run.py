@@ -452,16 +452,18 @@ def duplicate_field(policy):
 def check_delivery(case, current, events):
     policy = case.get("duplicates", "reject")
     field = duplicate_field(policy)
+    # A repeat is the same position of the same log: a target may receive several logs (the
+    # reporting policy is sequence 1 of its own log), and their sequences overlap.
     seen = {}
     for event in events:
-        sequence = event["sequence"]
-        if sequence in seen:
+        key = (event.get("log"), event["sequence"])
+        if key in seen:
             if policy == "reject":
                 raise RuntimeError("duplicate consumed sequence across restart")
-            if event.get(field) is None or event[field] != seen[sequence].get(field):
+            if event.get(field) is None or event[field] != seen[key].get(field):
                 raise RuntimeError("repeated state changed the sealed payload")
         else:
-            seen[sequence] = event
+            seen[key] = event
     if case.get("expected_topic_prefix"):
         data=[event for event in events if event["sequence"] in {row["record"] for row in current}]
         if not data or any(not e.get("topic", "").startswith(case["expected_topic_prefix"]) for e in data):
@@ -472,7 +474,12 @@ def check_delivery(case, current, events):
                 raise RuntimeError("Broker did not receive the selected payload keys")
         print("Observed broker root " + case["expected_topic_prefix"] + " and payload keys " + ", ".join(case.get("expected_payload_keys", [])),flush=True)
     expected = [row["record"] for row in current if row["kind"] in case["consumed_kinds"]]
-    if [seq for seq in seen if seq in expected] != expected:
+    by_log = {}
+    for log, sequence in seen:
+        by_log.setdefault(log, []).append(sequence)
+    # The observed log is the one whose positions are the expected ones, in order.
+    if not any([seq for seq in sequences if seq in expected] == expected
+               for sequences in (list(by_log.values()) or [[]])):
         raise RuntimeError("consumed sequence is missing or reordered")
     return dict(unique=len(seen),replayed=len(events)-len(seen),policy=policy)
 
