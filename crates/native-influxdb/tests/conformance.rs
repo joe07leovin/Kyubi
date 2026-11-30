@@ -149,3 +149,27 @@ async fn a_record_the_wire_cannot_carry_is_refused_after_the_ones_before_it_land
     assert_eq!(landed, [1, 3]);
     session.close().await.unwrap();
 }
+/// A value written as no value (NaN where InfluxDB has none) is counted when the delivery is
+/// confirmed, and handed to the host with the confirmation through the package's own pipe;
+/// a delivery whose confirmation was lost counts nothing.
+#[tokio::test]
+async fn a_non_finite_number_is_counted_as_a_lost_value_on_delivery() {
+    use kyubi_clr::seal::Typed;
+    let records = kyubi_clr::writer::matrix::readings_in_context(&[
+        Typed::F64(1.5),
+        Typed::F64(f64::NAN),
+        Typed::F64(2.5),
+    ]);
+    let lost = kyubi_sql_sink::qualification::lost_on_delivery(fixture(None), &records)
+        .await
+        .unwrap();
+    assert_eq!(lost.values, 1, "{lost:?}");
+    assert_eq!(lost.at, 3, "the NaN's record");
+    assert_eq!(lost.reason, "a non-finite number written as no value");
+    // Finite values in context lose nothing.
+    let records = kyubi_clr::writer::matrix::readings_in_context(&[Typed::F64(1.5)]);
+    assert_eq!(
+        kyubi_sql_sink::qualification::lost_on_delivery(fixture(None), &records).await,
+        None
+    );
+}

@@ -273,6 +273,11 @@ pub enum Outcome {
         /// more than its own native limit. Absent from a package without the capability.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         window: Option<NonZeroUsize>,
+        /// What the confirmed records were written without (values written as no value), as
+        /// one count and the first loss, whatever the batch size. Absent when nothing was lost,
+        /// and from a package that does not count its losses.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lost: Option<Lost>,
     },
     /// The destination will never accept the record `at`. Every record of the batch
     /// before it was confirmed; nothing after it was sent. A package says this only
@@ -316,6 +321,54 @@ pub enum Outcome {
         /// One plain line owned by the destination adapter.
         reason: String,
     },
+}
+/// The values a delivery wrote as no value (a non-finite number where the target has none, a
+/// text the target cannot hold, a context path that does not resolve): how many, and the first,
+/// by its record, field and reason. Bounded whatever the batch size: one count and one loss.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lost {
+    /// Values written as no value in the confirmed records.
+    pub values: u64,
+    /// Sequence of the record of the first.
+    pub at: u64,
+    /// The output field of the first, named the way the edge schema names it.
+    pub field: String,
+    /// Why the first was written as no value.
+    pub reason: String,
+}
+impl Lost {
+    /// One value lost.
+    #[must_use]
+    pub fn one(at: SeqId, field: &str, reason: &str) -> Self {
+        Self {
+            values: 1,
+            at: at.get(),
+            field: field.to_owned(),
+            reason: reason.to_owned(),
+        }
+    }
+    /// `later` was lost after this: counted, and this stays the first.
+    pub fn add(&mut self, later: &Self) {
+        self.values = self.values.saturating_add(later.values);
+    }
+    /// The first loss as one plain line, with no control character and at most `bytes` bytes
+    /// (cut on a character boundary): what status and the log show of it.
+    #[must_use]
+    pub fn cause(&self, bytes: usize) -> String {
+        let line: String = format!("record {}, {}: {}", self.at, self.field, self.reason)
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        if line.len() <= bytes {
+            return line;
+        }
+        let mut end = bytes;
+        while !line.is_char_boundary(end) {
+            end -= 1;
+        }
+        line[..end].to_owned()
+    }
 }
 /// One line of a signed mapping contract, as a package receives it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -753,6 +806,44 @@ pub trait SetAsideStore: Send + Sync {
     /// # Errors
     /// The store cannot persist the resumed state.
     fn resume(&self, destination: &str, log: &LogId) -> Result<(), SetAsideError>;
+}
+/// What `status` shows of one destination's counted losses.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LossSummary {
+    /// Values written as no value in records the destination confirmed.
+    pub values: u64,
+    /// The first loss counted ([`Lost::cause`]).
+    pub first_cause: Option<String>,
+    /// The newest position counted; a confirmation at or before it is not counted again.
+    pub through: Option<SeqId>,
+}
+/// Durable count of the values a destination's confirmed records were written without,
+/// injected beside the position store.
+pub trait LossStore: Send + Sync {
+    /// Count `lost`, the losses of the confirmed records through `through`, with `cause` its
+    /// first as status shows it. Counting at or before the newest position already counted
+    /// changes nothing and returns false, so a restart between this and the position never
+    /// doubles it.
+    ///
+    /// # Errors
+    /// The store cannot read or persist the count.
+    fn count(
+        &self,
+        destination: &str,
+        log: &LogId,
+        through: SeqId,
+        values: u64,
+        cause: &str,
+    ) -> Result<bool, kyubi_core::AdapterError>;
+    /// The count, its first cause and the newest position counted.
+    ///
+    /// # Errors
+    /// The store cannot read the count.
+    fn losses(
+        &self,
+        destination: &str,
+        log: &LogId,
+    ) -> Result<LossSummary, kyubi_core::AdapterError>;
 }
 /// What a destination's bookmark says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

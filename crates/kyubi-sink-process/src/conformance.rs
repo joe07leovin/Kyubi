@@ -168,6 +168,8 @@ pub struct BackendSession {
     backend: Box<dyn Backend>,
     applied: Option<std::num::NonZeroUsize>,
     confirmed: Arc<Mutex<Vec<SeqId>>>,
+    /// What the last confirmed delivery was written without, as the package server hands it on.
+    lost: Option<kyubi_adapter_contract::adapter_sink::Lost>,
 }
 /// Record only completed confirmations from a genuine child-process session.
 pub struct RecordedDelivery {
@@ -193,6 +195,9 @@ impl Delivery for RecordedDelivery {
     }
     fn applied_window(&self) -> Option<std::num::NonZeroUsize> {
         self.session.applied_window()
+    }
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.session.lost()
     }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
         // The host adjusts the batch; the package's request bytes bound it.
@@ -239,6 +244,7 @@ impl BackendSession {
             backend,
             applied: None,
             confirmed,
+            lost: None,
         }
     }
 }
@@ -257,12 +263,19 @@ impl Delivery for BackendSession {
             .map_err(|_| Error::Protocol)?;
         let expected = envelopes.last().ok_or(Error::Protocol)?.id();
         let ids: Vec<_> = envelopes.iter().map(Envelope::id).collect();
-        let ack = self.backend.deliver(envelopes).await?;
+        // As the package server does: taken after every delivery, kept only with a confirmation.
+        let delivered = self.backend.deliver(envelopes).await;
+        let lost = self.backend.lost();
+        let ack = delivered?;
         if ack != expected {
             return Err(Error::Protocol);
         }
+        self.lost = lost;
         self.confirmed.lock().unwrap().extend(ids);
         Ok(ack)
+    }
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.lost.take()
     }
     async fn maintain(&mut self) -> Result<(), Error> {
         self.backend.maintain().await
@@ -1103,6 +1116,9 @@ impl Delivery for Slow {
     fn applied_window(&self) -> Option<std::num::NonZeroUsize> {
         self.session.applied_window()
     }
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.session.lost()
+    }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
         let records = u32::try_from(envelopes.len()).unwrap();
         let far_side = self.per_record * records;
@@ -1634,6 +1650,9 @@ struct Refusing {
 }
 #[async_trait]
 impl Delivery for Refusing {
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.session.lost()
+    }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
         let ids: Vec<_> =
             kyubi_adapter_contract::adapter_sink::decode_batch(&envelopes, &self.policy)

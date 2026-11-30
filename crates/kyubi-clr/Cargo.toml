@@ -13,7 +13,7 @@ description = "Bounded declarative translation using serde, csv, the influxdb-li
 
 [features]
 # The value-kind matrix every message output is held to (writer::matrix).
-test-support = []
+test-support = ["kyubi-context-contract/test-support", "kyubi-core/test-support"]
 
 [dependencies]
 kyubi-adapter-contract.workspace = true

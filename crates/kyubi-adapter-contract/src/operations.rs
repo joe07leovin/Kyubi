@@ -41,6 +41,9 @@ pub trait PublishObserver: LinkObserver {
     fn recovered(&self) {}
     /// Records set aside as never accepted, their first cause, and a stop that waits for a person.
     fn set_aside(&self, _summary: &crate::adapter_sink::SetAsideSummary) {}
+    /// Values the destination's confirmed records were written without (counted once per
+    /// record), and the first cause.
+    fn lost(&self, _summary: &crate::adapter_sink::LossSummary) {}
     /// Last broker actually connected; excludes credentials and client secrets.
     fn broker(&self, _address: &str) {}
     /// A correlated destination confirmation, measured from publish submission with a monotonic clock.

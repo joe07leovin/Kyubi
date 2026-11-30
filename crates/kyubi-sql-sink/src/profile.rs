@@ -1215,6 +1215,9 @@ impl<D: Driver> Database for Planned<D> {
         self.writer.commit(&batch);
         Ok(())
     }
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.writer.lost()
+    }
     fn contract(&mut self, cited: Option<&str>) {
         self.writer.contract(cited);
     }
@@ -2529,6 +2532,105 @@ mod register_tests {
         // for the last batch as for the first (the session's own channels are registered once).
         assert!(per_batch.windows(2).all(|w| w[0] == w[1]), "{per_batch:?}");
         assert_eq!(inserts(&db, "fixture_readings_v4").len(), values.len());
+    }
+    /// What one delivery of `values` through `format` and `profile` confirmed and lost.
+    async fn delivered_lost(
+        format: &str,
+        profile: &str,
+        values: &[kyubi_clr::seal::Typed],
+    ) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        let log = kyubi_core::testing::sample_log();
+        // In context: every context field resolves, so a loss is the value's own.
+        let envelopes = kyubi_clr::writer::matrix::readings_in_context(values);
+        let mut db = bound(format, profile);
+        assert_eq!(db.lost(), None, "nothing delivered, nothing lost");
+        let through = crate::deliver(&mut db, &log, envelopes.clone())
+            .await
+            .unwrap();
+        assert_eq!(through, envelopes.last().unwrap().id(), "confirmed");
+        assert_eq!(
+            inserts(&db, "fixture_readings_v4").len(),
+            values.len(),
+            "every row written"
+        );
+        let lost = db.lost();
+        assert_eq!(db.lost(), None, "taken once");
+        lost
+    }
+    #[tokio::test]
+    async fn a_postgresql_text_holding_nul_is_counted_as_one_lost_value_on_delivery() {
+        use kyubi_clr::seal::Typed;
+        let lost = delivered_lost(
+            "readable-row@4",
+            include_str!("../../../connectors/native-postgres/sql.toml"),
+            &[Typed::Utf8("ok".into()), Typed::Utf8("a\0b".into())],
+        )
+        .await
+        .unwrap();
+        assert_eq!(lost.values, 1);
+        assert_eq!(
+            lost.at, 3,
+            "the record that held it (after the context set)"
+        );
+        assert!(lost.field.starts_with("value"), "{lost:?}");
+        assert_eq!(
+            lost.reason,
+            "the text holds NUL, which the target's text cannot"
+        );
+    }
+    #[tokio::test]
+    async fn a_mysql_non_finite_number_is_counted_as_a_lost_value_on_delivery() {
+        use kyubi_clr::seal::Typed;
+        let lost = delivered_lost(
+            "sql-row@4",
+            include_str!("../../../connectors/native-mysql/sql.toml"),
+            &[
+                Typed::F64(1.5),
+                Typed::F64(f64::NAN),
+                Typed::F64(f64::INFINITY),
+            ],
+        )
+        .await
+        .unwrap();
+        assert_eq!(lost.values, 2);
+        assert_eq!(lost.at, 3);
+        assert!(lost.field.starts_with("value"), "{lost:?}");
+        assert_eq!(lost.reason, "a non-finite number written as no value");
+        // PostgreSQL keeps them: nothing lost.
+        assert_eq!(
+            delivered_lost(
+                "readable-row@4",
+                include_str!("../../../connectors/native-postgres/sql.toml"),
+                &[Typed::F64(f64::NAN)],
+            )
+            .await,
+            None
+        );
+    }
+    #[tokio::test]
+    async fn the_losses_of_ten_thousand_rows_are_one_count_and_one_first_loss() {
+        use kyubi_clr::seal::Typed;
+        let values: Vec<Typed> = (0..10_000).map(|_| Typed::F64(f64::NAN)).collect();
+        let lost = delivered_lost(
+            "sql-row@4",
+            include_str!("../../../connectors/native-mysql/sql.toml"),
+            &values,
+        )
+        .await
+        .unwrap();
+        assert_eq!(lost.values, 10_000);
+        assert_eq!(lost.at, 2);
+        // What the package answers with is as small for 10,000 losses as for one.
+        let mut one = lost.clone();
+        one.values = 1;
+        let size =
+            |l: &kyubi_adapter_contract::adapter_sink::Lost| serde_json::to_vec(l).unwrap().len();
+        assert!(
+            size(&lost) <= size(&one) + 4,
+            "{} vs {}",
+            size(&lost),
+            size(&one)
+        );
     }
 }
 

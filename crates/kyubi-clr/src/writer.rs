@@ -6,7 +6,9 @@
 //! row or metric list holds (from the profile's own fields, [`Compiled::emitted`]).
 //!
 //! A batch is encoded on a copy of the reader, so a retried batch reads exactly as it did the
-//! first time; [`Writer::commit`] keeps the copy once the target confirmed it.
+//! first time; [`Writer::commit`] keeps the copy once the target confirmed it, and counts what
+//! the confirmed forms were written without ([`crate::lost`]), which the package hands the host
+//! with the confirmation ([`Writer::lost`]).
 use std::collections::BTreeSet;
 
 use kyubi_adapter_contract::adapter_sink::MappedLine;
@@ -174,6 +176,8 @@ pub struct Writer {
     site_name: Option<String>,
     /// The things this output's selection admits; none: every thing a context set holds.
     admitted: Option<std::sync::Arc<BTreeSet<String>>>,
+    /// What the batches committed since the package last took it were written without.
+    lost: crate::lost::LossTally,
 }
 
 impl Writer {
@@ -193,6 +197,7 @@ impl Writer {
             },
             site_name: None,
             admitted: None,
+            lost: crate::lost::LossTally::default(),
         })
     }
 
@@ -372,9 +377,18 @@ impl Writer {
         self.reader.as_ref()
     }
 
-    /// Keep the reader of a batch the target confirmed.
-    pub fn commit<T>(&mut self, batch: &Batch<T>) {
+    /// Keep the reader of a batch the target confirmed, and count what its forms were
+    /// written without.
+    pub fn commit<T: crate::lost::Written>(&mut self, batch: &Batch<T>) {
         self.reader = Some(batch.reader.clone());
+        self.lost
+            .count(batch.items.iter().map(|(at, item)| (*at, item)));
+    }
+
+    /// What the batches committed since the last call were written without: the package
+    /// takes it once per delivery and hands it to the host with the confirmation.
+    pub fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.lost.take()
     }
 
     /// `envelopes` as messages, addressed by the transport's addressing per shape.
@@ -619,6 +633,50 @@ pub mod matrix {
             ),
             (Typed::Bytes(vec![0, 255, 7]), Some(json!("AP8H"))),
         ]
+    }
+
+    /// `values` sealed as readings of the shared evidence fixture's known point, after the
+    /// context set that names it (`kyubi_context_contract::testing`), so every context field
+    /// resolves: a loss among them is the value's own.
+    ///
+    /// # Panics
+    /// The fixture's context set or the chain refuses (never for these values).
+    #[must_use]
+    #[allow(clippy::expect_used)]
+    pub fn readings_in_context(values: &[Typed]) -> Vec<Envelope> {
+        let mut chain = kyubi_core::Chain::new(kyubi_core::testing::sample_log());
+        let mut context =
+            kyubi_context_contract::testing::snapshot("approved-a", 1000, "temperature");
+        context
+            .transition(None)
+            .expect("the fixture's context set opens");
+        let mut out = vec![
+            chain
+                .append(Record::of(&context).expect("a context set record"))
+                .expect("sealed"),
+        ];
+        for (n, value) in values.iter().enumerate() {
+            let (encoding, payload) = seal(value);
+            let at = 1_500 + i64::try_from(n).unwrap_or_default();
+            let mut channel = kyubi_context_contract::testing::channel();
+            channel.encoding = encoding;
+            out.push(
+                chain
+                    .append(Record::RawPayload(RawReading {
+                        channel,
+                        payload,
+                        run: RunId::new(1),
+                        t_wall: TimestampMs::new(at),
+                        t_mono: MonoNs::new(0),
+                        t_origin: Some(TimestampMs::new(at)),
+                        source_id: None,
+                        source_quality: None,
+                        late: None,
+                    }))
+                    .expect("sealed"),
+            );
+        }
+        out
     }
 
     /// `values` sealed as readings of `log`, one channel each, in order.

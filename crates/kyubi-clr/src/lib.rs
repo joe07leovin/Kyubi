@@ -8,6 +8,8 @@ pub mod influx_line;
 pub mod labels;
 /// Fixed-layout binary values as profile data.
 pub mod layout;
+/// What delivered records were written without, counted the same way by every output.
+pub mod lost;
 /// The outbound half: output records, write profiles and the three sealed output forms.
 pub mod output;
 /// Language profiles and codec port.
