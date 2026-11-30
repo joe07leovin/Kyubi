@@ -317,6 +317,7 @@ async fn the_installed_package_writes_through_the_gateway_pipe() {
         executable: launch.executable,
         arguments: launch.arguments,
         environment: launch.data_environment,
+        checked: launch.checked,
     };
     let declaration = manifest.command.clone().unwrap();
     let adapter = declaration.adapter.clone().unwrap();

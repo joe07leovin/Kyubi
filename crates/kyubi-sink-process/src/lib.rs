@@ -430,7 +430,7 @@ impl Host {
     }
     /// Validate using the same reviewed artifact without delivering or altering progress.
     pub async fn validate(&self) -> Result<(), Error> {
-        let mut session = self.spawn(None)?;
+        let mut session = self.spawn(None).await?;
         if !matches!(
             session
                 .exchange(
@@ -459,7 +459,7 @@ impl Host {
         if let Some(capability) = self.gates.refused_log(log) {
             return Err(undeclared_capability(capability));
         }
-        let mut session = self.spawn(Some(log))?;
+        let mut session = self.spawn(Some(log)).await?;
         if let Err(error) = self.open_session(&mut session, log).await {
             return Err(session.explained(error).await);
         }
@@ -502,7 +502,7 @@ impl Host {
         if let Some(capability) = self.gates.refused_log(log) {
             return Err(undeclared_capability(capability));
         }
-        let mut session = self.spawn(Some(log))?;
+        let mut session = self.spawn(Some(log)).await?;
         if let Err(error) = self.open_session(&mut session, log).await {
             return Err(session.explained(error).await);
         }
@@ -558,7 +558,7 @@ impl Host {
                 record: e.record().to_bytes(),
             })
             .collect();
-        let mut session = self.spawn(Some(log))?;
+        let mut session = self.spawn(Some(log)).await?;
         if let Err(error) = self.open_session(&mut session, log).await {
             return Err(session.explained(error).await);
         }
@@ -582,7 +582,7 @@ impl Host {
         Delivery::close(&mut session).await?;
         answer
     }
-    fn spawn(&self, log: Option<&LogId>) -> Result<Session, Error> {
+    async fn spawn(&self, log: Option<&LogId>) -> Result<Session, Error> {
         let mut specification = self.configuration.process.clone();
         if let Some(log) = log
             && let Some(root) = specification.environment.get(std::ffi::OsStr::new(
@@ -605,9 +605,12 @@ impl Host {
             .acquire()
             .map_err(|error| Error::io(&specification.executable, error))?;
         let (mut child, tail) = match self.kept {
-            Some(kept) => ManagedChild::spawn_keeping(&specification, permit, kept)
+            Some(kept) => ManagedChild::start_keeping(&specification, permit, kept)
+                .await
                 .map(|(child, tail)| (child, Some(tail))),
-            None => ManagedChild::spawn(&specification, permit).map(|child| (child, None)),
+            None => ManagedChild::start(&specification, permit)
+                .await
+                .map(|child| (child, None)),
         }
         .map_err(|error| Error::io(&specification.executable, error))?;
         let stdin = child
@@ -702,7 +705,7 @@ impl DeliveryFactory for Host {
         if let Some(capability) = self.gates.refused_log(log) {
             return Err(undeclared_capability(capability));
         }
-        let mut session = self.spawn(Some(log))?;
+        let mut session = self.spawn(Some(log)).await?;
         match self.open_session(&mut session, log).await {
             Ok(()) => Ok(Box::new(session)),
             Err(error) => Err(session.explained(error).await),

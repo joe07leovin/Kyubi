@@ -41,6 +41,7 @@ async fn extracted_vendor_plugin_preserves_pre_extraction_payloads_profile_and_c
             executable: PathBuf::from(python),
             arguments: vec!["-P".into(), "-m".into(), "kyubi_openmaint.host".into()],
             environment,
+            checked: Vec::new(),
         },
         ProcessLimits {
             timeout_ms: NonZeroU64::new(5000).unwrap(),

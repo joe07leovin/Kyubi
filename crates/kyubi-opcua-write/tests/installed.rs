@@ -34,6 +34,7 @@ async fn the_installed_driver_takes_reviewed_settings_and_refuses_what_its_profi
         executable: launch.executable,
         arguments: launch.arguments,
         environment: launch.data_environment,
+        checked: launch.checked,
     };
     let declaration = manifest.command.clone().unwrap();
     let adapter = declaration.adapter.clone().unwrap();

@@ -170,6 +170,7 @@ fn spec(mode: &str) -> ProcessSpec {
         executable: std::env::current_exe().unwrap(),
         arguments: Vec::new(),
         environment: BTreeMap::from([(MODE.into(), mode.into())]),
+        checked: Vec::new(),
     }
 }
 
@@ -484,6 +485,70 @@ async fn fencing_cases() {
     std::fs::remove_dir_all(&fresh).unwrap();
 }
 
+/// A package file swapped while the driver runs: the restart after the package dies checks the
+/// reviewed bytes again and refuses to start; nothing is sent until the reviewed bytes are back.
+async fn restart_cases() {
+    let folder = std::env::temp_dir().join(format!("kyubi-restart-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let data = folder.join("package-data");
+    std::fs::write(&data, b"reviewed package data").unwrap();
+    let mut checked = spec("driver");
+    // The program (this test binary) and a package file, as a package's pins are.
+    let program = std::env::current_exe().unwrap();
+    let size = usize::try_from(std::fs::metadata(&program).unwrap().len()).unwrap();
+    checked.checked = vec![
+        kyubi_fs::PinnedFile::reviewed(
+            program,
+            NonZeroUsize::new(size).unwrap(),
+            NonZeroUsize::new(FRAMES).unwrap(),
+        )
+        .unwrap(),
+        kyubi_fs::PinnedFile::reviewed(
+            data.clone(),
+            NonZeroUsize::new(64).unwrap(),
+            NonZeroUsize::new(FRAMES).unwrap(),
+        )
+        .unwrap(),
+    ];
+    let (mut driver, _) =
+        PackageDriver::open(checked.clone(), declaration(Some(ADAPTER)), open("sim"))
+            .await
+            .unwrap();
+    assert_eq!(
+        driver.write(&command("s1", 5, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(5))
+    );
+    swap(&data, b"swapped package data!");
+    // The running package is not stopped by the swap; once it dies, it is not started again.
+    assert_eq!(
+        driver.write(&command("s2", 9, ADAPTER)).await,
+        WriteOutcome::Uncertain
+    );
+    assert_eq!(
+        driver.write(&command("s3", 4, ADAPTER)).await,
+        WriteOutcome::NotSent(NotSentReason::NotConnected)
+    );
+    assert!(matches!(
+        PackageDriver::open(checked, declaration(Some(ADAPTER)), open("sim")).await,
+        Err(OpenError::Start(reason)) if reason.contains("changed since review")
+    ));
+    // Each restart checks again: with the reviewed bytes back it starts.
+    swap(&data, b"reviewed package data");
+    assert_eq!(
+        driver.write(&command("s4", 4, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(4))
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// Put bytes at path by rename, as a package file is replaced (on Windows a checked file
+/// refuses a writer into it).
+fn swap(path: &std::path::Path, bytes: &[u8]) {
+    let beside = path.with_extension("swap");
+    std::fs::write(&beside, bytes).unwrap();
+    std::fs::rename(&beside, path).unwrap();
+}
+
 fn intake_open(settings: &str) -> IntakeOpen {
     IntakeOpen {
         edge: "edge".into(),
@@ -582,6 +647,7 @@ fn main() {
     runtime.block_on(async {
         driver_cases().await;
         fencing_cases().await;
+        restart_cases().await;
         intake_cases().await;
     });
     println!("write-v2 and intake-v2 pipes (and fencing): all cases pass");

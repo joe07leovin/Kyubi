@@ -226,6 +226,7 @@ impl Rig {
                 executable: artifact,
                 arguments: vec![],
                 environment: Default::default(),
+                checked: Vec::new(),
             },
             limits.process,
         )

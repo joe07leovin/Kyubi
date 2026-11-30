@@ -130,6 +130,14 @@ pub fn drafter(
             let drafter = crate::package::PackageDrafter {
                 name: name.to_owned(),
                 spec: kyubi_process::ProcessSpec {
+                    // Each draft starts the program again: its bytes are checked again then.
+                    checked: vec![kyubi_fs::PinnedFile::resolved(
+                        &executable,
+                        package.executable_sha256.clone(),
+                        package.executable_bytes,
+                        // Read at a time: the configured budget for a provider's files.
+                        limit,
+                    )?],
                     executable,
                     arguments: Vec::new(),
                     environment: BTreeMap::new(),
