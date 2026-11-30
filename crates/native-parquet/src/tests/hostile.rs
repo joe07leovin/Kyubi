@@ -195,7 +195,7 @@ async fn a_tampered_archive_is_found_by_the_rebuild_check() {
             *p = forged_ledger.clone();
         }
     }
-    c.digest = kyubi_fs::hex::encode(&rows.iter().fold([0; 32], |d, r| crate::table::chain(d, r)));
+    c.digest = kyubi_fs::hex::encode(&rows.iter().fold([0; 32], crate::table::chain));
     std::fs::write(&chapter_file, serde_json::to_vec(&c).unwrap()).unwrap();
     let (held, words) = rebuild(&dir, &[]);
     assert!(!held);

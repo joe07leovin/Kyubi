@@ -21,6 +21,12 @@ pub(crate) struct Report {
     pub more: bool,
 }
 
+/// Each ledger position's hash, table and `row_sha`: what a merged row must match.
+type Expected<'a> = BTreeMap<u64, (&'a [u8; 32], Option<&'a str>, Option<[u8; 32]>)>;
+
+/// One merged part: its bytes, and the row range of the merged rows it holds.
+type Repacked = (Vec<u8>, usize, usize);
+
 fn changed() -> crate::BoxError {
     crate::Invalid("The archive manifest changed under the hold; nothing more is deleted").into()
 }
@@ -210,12 +216,12 @@ impl Archive {
             ledger.extend(self.part(p).await?.ledger()?);
         }
         ledger.sort_by_key(|r| r.position);
-        let recomputed = ledger.iter().fold([0; 32], |d, r| chain(d, r));
+        let recomputed = ledger.iter().fold([0; 32], chain);
         ensure!(
             recomputed == ledger_digest,
             "A chapter's ledger differs from its digest; nothing is merged"
         );
-        let expected: BTreeMap<u64, (&[u8; 32], Option<&str>, Option<[u8; 32]>)> = ledger
+        let expected: Expected<'_> = ledger
             .iter()
             .map(|r| (r.position, (&r.hash, r.table.as_deref(), r.row_sha)))
             .collect();
@@ -286,7 +292,7 @@ impl Archive {
         &self,
         table: &str,
         parts: &[Decoded],
-        expected: &BTreeMap<u64, (&[u8; 32], Option<&str>, Option<[u8; 32]>)>,
+        expected: &Expected<'_>,
     ) -> Result<Vec<u64>> {
         let mut out = Vec::new();
         for d in parts {
@@ -322,7 +328,7 @@ impl Archive {
         &self,
         batch: &arrow_array::RecordBatch,
         kv: &[parquet::file::metadata::KeyValue],
-    ) -> Result<Option<Vec<(Vec<u8>, usize, usize)>>> {
+    ) -> Result<Option<Vec<Repacked>>> {
         let mut out = Vec::new();
         let mut offset = 0;
         while offset < batch.num_rows() {

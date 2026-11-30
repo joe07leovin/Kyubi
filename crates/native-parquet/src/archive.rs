@@ -85,7 +85,7 @@ struct Plan {
 }
 
 enum Planned {
-    Ready(Plan),
+    Ready(Box<Plan>),
     /// The typed row at this position alone is over `file_bytes`.
     Oversize(SeqId, String),
 }
@@ -347,7 +347,7 @@ impl Archive {
             uploads,
             chapters,
             mut manifest,
-        } = plan;
+        } = *plan;
         for (name, bytes) in uploads {
             self.store.put(&name, bytes, Put::Plain).await?;
         }
@@ -851,11 +851,11 @@ impl Archive {
             }
             done += segment.len();
         }
-        Ok(Planned::Ready(Plan {
+        Ok(Planned::Ready(Box::new(Plan {
             uploads,
             chapters,
             manifest: m,
-        }))
+        })))
     }
 
     /// Close the open chapter at `last`: its file, and the manifest's head moved to it.

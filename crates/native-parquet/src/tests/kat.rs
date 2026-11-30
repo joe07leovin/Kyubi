@@ -52,7 +52,7 @@ fn the_archive_hashes_match_the_independent_reference() {
             row_sha: None,
         },
     ];
-    let digest = rows.iter().fold([0; 32], |d, r| chain(d, r));
+    let digest = rows.iter().fold([0; 32], chain);
     assert_eq!(
         kyubi_fs::hex::encode(&digest),
         "b56bc65676d5361fed400f09123d9d859a76200077d808133a5ea24eb459e1a8"

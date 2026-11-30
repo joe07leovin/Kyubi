@@ -29,6 +29,7 @@ async fn one_record_batches_on_a_bucket_cost_the_batch_not_the_archive() {
             let m_parts = seen.lock().unwrap().writes.len();
             assert!(m_parts > 0);
         }
+        {
         let s = seen.lock().unwrap();
         let part_reads = s
             .reads
@@ -46,7 +47,7 @@ async fn one_record_batches_on_a_bucket_cost_the_batch_not_the_archive() {
         names.sort();
         names.dedup();
         assert_eq!(names.len(), total, "a part was written twice");
-        drop(s);
+        }
         let m = manifest_of(&a).await;
         assert!(m.open.parts.len() as u64 <= chapter * 5);
         assert_eq!(m.counts.total(), Some(n as u64));
