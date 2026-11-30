@@ -149,7 +149,7 @@ fn waiting_request() -> CommandRequest {
         CommandId::new("w-1").unwrap(),
         kyubi_core::SourceChannel {
             device: kyubi_core::DeviceId::new("pump-1").unwrap(),
-            adapter: "kyubi-sparkplug-write".into(),
+            adapter: "fixture-write".into(),
             address: kyubi_core::ChannelAddress::new("pump-1/speed_sp").unwrap(),
             encoding: kyubi_core::PayloadEncoding::I16Be,
         },
