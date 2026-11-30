@@ -4,8 +4,9 @@ use kyubi_adapter_contract::submission::*;
 use kyubi_business::business::*;
 use kyubi_business::business_action::*;
 use kyubi_business::business_action_audit::BusinessActionAudit;
-use kyubi_command::{BusinessCoordinator, CommandState, CoordinatorError, LedgerLimits};
+use kyubi_command::{BusinessCoordinator, CoordinatorError, LedgerLimits};
 use kyubi_command_contract::command::CommandId;
+use kyubi_command_contract::command_execution::CommandState;
 use kyubi_command_contract::testing as f;
 use kyubi_core::testing::{InMemoryLogStore, RecordingAlarms};
 use kyubi_core::{

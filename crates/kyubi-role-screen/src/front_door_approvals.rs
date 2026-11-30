@@ -62,15 +62,15 @@ impl kyubi_profiler::read::Feed for WriteSide {
         self.writes.feed(envelope);
         // As the gateway takes them: a record that does not hold is set aside (a policy record
         // that does not hold breaks the trust, and writes stay blocked). The signatures of a
-        // command no longer waiting are dropped when the bound is reached: only the gateway
-        // counts them, so this copy never keeps more than the gateway does.
+        // command no longer open are dropped when the bound is reached, by the command
+        // contract's one rule the gateway's ledger keeps too (waiting or approved, not sent).
         if let Some(opened) = envelope.open::<TrustRecord>() {
             let position = envelope.id().get();
             let writes = &self.writes;
             let failed = match &opened {
                 Ok(record) => self
                     .trust
-                    .apply_with(&record.0, position, &|c| writes.is_waiting(c))
+                    .apply_with(&record.0, position, &|c| writes.is_open(c))
                     .err(),
                 Err(_) => Some("unreadable".to_owned()),
             };

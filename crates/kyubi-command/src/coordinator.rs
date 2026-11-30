@@ -2,11 +2,12 @@ use crate::journal::Journal;
 use crate::ledger::{Entry, Ledger};
 use kyubi_command_contract::write::{NativeWrite, WriteOutcome, WriteTimeout};
 
-use crate::{CommandState, LedgerLimits};
+use crate::LedgerLimits;
 use kyubi_command_contract::command::{
     CommandAudit, CommandId, CommandPolicy, CommandRequest, CommandReview,
 };
 use kyubi_command_contract::command::{CommandObservation, CommandRefusal};
+use kyubi_command_contract::command_execution::CommandState;
 use kyubi_command_contract::command_execution::{
     CancelReason, CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
@@ -420,8 +421,7 @@ impl<L: LogStore> CommandCoordinator<L> {
         by: ActorId,
     ) -> Result<Vec<Receipt>, CoordinatorError> {
         self.cancel_where(CancelReason::Expired, now, by, |e| {
-            matches!(e.state, CommandState::Pending | CommandState::Approved)
-                && now >= e.request.context().expires_at
+            e.state.is_open() && now >= e.request.context().expires_at
         })
         .await
     }

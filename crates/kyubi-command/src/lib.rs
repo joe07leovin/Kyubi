@@ -13,4 +13,4 @@ mod ledger;
 
 pub use business_coordinator::BusinessCoordinator;
 pub use coordinator::{CommandCoordinator, CoordinatorError, Dispatch, Receipt};
-pub use ledger::{CommandState, LedgerLimits, SealedRequests, SideRecords};
+pub use ledger::{LedgerLimits, SealedRequests, SideRecords};

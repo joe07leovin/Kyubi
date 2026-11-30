@@ -8,10 +8,11 @@ use crate::{
 };
 use anyhow::{Result, anyhow};
 use kyubi_adapter_contract::adapter_write::{Assertion, Delivery, IntakeOpen};
-use kyubi_command::{CommandCoordinator, CommandState, Dispatch, LedgerLimits, Receipt};
+use kyubi_command::{CommandCoordinator, Dispatch, LedgerLimits, Receipt};
 use kyubi_command_contract::command::{
     CommandContext, CommandId, CommandPolicy, CommandRefusal, CommandRequest, CommandReview,
 };
+use kyubi_command_contract::command_execution::CommandState;
 use kyubi_command_contract::write::{WriteDriver, WriteOutcome, WriteTimeout};
 use kyubi_core::{ActorId, EdgeId, Hash32, LogId};
 use kyubi_security::approval::digest::Purpose;
