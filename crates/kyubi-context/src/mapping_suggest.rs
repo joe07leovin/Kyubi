@@ -45,7 +45,8 @@ pub fn suggest_parts<S: AsRef<str>>(
     out
 }
 
-/// word boundary (a separator, or a capital letter) and something is left.
+/// The child name without the parent's name in front (case-insensitive), or `None` unless the
+/// prefix ends at a word boundary (a separator, or a capital letter) and a letter is left.
 pub fn strip_parent_prefix<'a>(child: &'a str, parent: &str) -> Option<&'a str> {
     let mut child_chars = child.char_indices();
     for p in parent.chars() {

@@ -19,7 +19,6 @@ pub struct SignalKey {
 }
 
 impl SignalKey {
-    /// Identifies a source channel using the existing mapping key vocabulary.
     pub fn of(channel: &SourceChannel) -> Self {
         Self {
             device: channel.device.clone(),

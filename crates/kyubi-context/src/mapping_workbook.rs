@@ -34,7 +34,6 @@ pub struct AllowedValues {
 /// One line of the Naming rules sheet: a rule and whether the engineer said to use it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleLine {
-    /// The rule.
     pub rule: SiteRule,
     /// `Confirmed` (Yes) rules are applied by the next export; `Suggested` (Not sure) ones, such as
     /// a proposal, are kept but not applied; `Ignore` (No) ones are kept for the record.

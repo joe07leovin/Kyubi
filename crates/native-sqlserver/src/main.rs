@@ -1,4 +1,3 @@
-//! Native installed destination entry point.
 fn main() -> std::process::ExitCode {
     kyubi_package::main(kyubi_package::Package {
         manifest: native_sqlserver::manifest,

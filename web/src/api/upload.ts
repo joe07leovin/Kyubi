@@ -5,7 +5,6 @@ import type { DocumentUploaded } from './types';
 /** Bytes turned into base64 at a time: a multiple of 3 under the 32 Ki call-argument limit. */
 const CHUNK = 32766;
 
-/** A file's bytes as base64, for the upload body. */
 export async function base64(file: Blob): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let text = '';

@@ -15,13 +15,11 @@ pub const MAX_BY_BYTES: usize = 256;
 /// One version of one schema: its text, or None when it was removed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchemaDefinition {
-    /// The schema's id.
     pub id: String,
     /// Its version, from 1, one more each time it is put or removed.
     pub version: u32,
     /// The schema file's text; None when this version removes it.
     pub text: Option<String>,
-    /// Who.
     pub by: String,
     /// When, in milliseconds since 1970.
     pub at_ms: i64,

@@ -1,4 +1,3 @@
-//! Installed GraphQL query, subscription and approved mutation packages.
 use crate::{
     Subscription,
     http::{HttpOperation, PageProfile, Walk},
@@ -49,7 +48,6 @@ pub struct Socket {
     ack_timeout_ms: NonZeroU64,
     io_timeout_ms: NonZeroU64,
 }
-/// Data driving a GraphQL connection.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {

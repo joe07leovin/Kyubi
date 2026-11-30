@@ -10,5 +10,4 @@ services_per_packet = 20
 packet_bytes = 480
 # Multiple Service Packets per poll, at most: the load a poll puts on the controller.
 packets_per_poll = 16
-# Tags one browse may list.
 browse_tags = 20000

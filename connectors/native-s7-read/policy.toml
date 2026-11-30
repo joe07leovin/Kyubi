@@ -9,5 +9,4 @@ pending = 8192
 pdu_bytes = 480
 # Items in one read request, at most (S7comm allows about 20).
 items_per_request = 18
-# Read requests per poll, at most.
 requests_per_poll = 32

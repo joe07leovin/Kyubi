@@ -4,7 +4,6 @@ use kyubi_adapter_contract::connection_setup::SetupDraft;
 use kyubi_credentials::CredentialValues;
 use kyubi_sink_process::Error;
 use kyubi_sql_sink::{Connect, Driver, Param, Parameters, credential, failure};
-/// Package documents, independent of the engine.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: Some(include_str!("../../../connectors/native-postgres/sql.toml")),
     setup: include_str!("../../../connectors/native-postgres/setup.toml"),
@@ -16,7 +15,6 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     describes: false,
     writes_lines: true,
 };
-/// Exact immutable package inventory.
 pub fn manifest(
     path: String,
     hash: String,

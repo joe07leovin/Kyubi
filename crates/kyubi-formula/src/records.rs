@@ -6,11 +6,9 @@ use kyubi_core::{DecodeError, Decoder, Encoder, Hash32};
 pub enum Outcome {
     /// The figure in the formula's unit; `uncertain` when an input reading was uncertain.
     Value {
-        /// The figure.
         value: f64,
         /// Its unit (the formula's).
         unit: String,
-        /// Whether an input reading was uncertain.
         uncertain: bool,
     },
     /// No figure: a division by zero, a missing or gapped input, and so on.
@@ -20,7 +18,6 @@ pub enum Outcome {
 /// One formula for one instance and one window.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FormulaResult {
-    /// The formula.
     pub formula: String,
     /// The formula's digest (what decided this figure).
     pub digest: Hash32,
@@ -32,7 +29,6 @@ pub struct FormulaResult {
     pub to_ms: i64,
     /// 0 for the first result of the window; each correction by late data adds one.
     pub revision: u32,
-    /// The figure, or the gap and its reason.
     pub outcome: Outcome,
     /// Readings of its own inputs in the window.
     pub readings: u64,
@@ -40,10 +36,8 @@ pub struct FormulaResult {
     pub last_seq: u64,
 }
 
-/// The formula engine's sealed records.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FormulaRecord {
-    /// A formula's figure for one window.
     Result(FormulaResult),
 }
 

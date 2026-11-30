@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 
 use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
 
-/// The central role.
 #[derive(Debug, Default)]
 pub struct Central;
 

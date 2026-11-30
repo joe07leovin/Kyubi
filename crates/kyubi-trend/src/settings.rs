@@ -4,7 +4,6 @@ use std::num::{NonZeroU32, NonZeroU64};
 
 use serde::Deserialize;
 
-/// The shipped defaults.
 pub const SHIPPED: &str = include_str!("../../../config/trend.toml");
 /// The file name of a site's own copy, beside the channel configuration.
 pub const FILE: &str = "trend.toml";
@@ -49,19 +48,15 @@ fn max_name_bytes() -> usize {
     256
 }
 
-/// The read side's settings.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     /// Resolutions, finest first.
     pub resolution: Vec<Resolution>,
-    /// Query and size limits.
     pub limits: Limits,
 }
 
 impl Settings {
-    /// The shipped defaults.
-    ///
     /// # Errors
     /// The shipped file is not valid (a build fault).
     pub fn shipped() -> Result<Self, String> {

@@ -83,7 +83,6 @@ pub struct Role {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Alignment {
-    /// Referenced pack identifier.
     pub pack: String,
     /// Local level to referenced level.
     pub levels: BTreeMap<String, String>,
@@ -112,11 +111,9 @@ pub struct Column {
     pub kind: String,
     /// Declared allowed-value source.
     pub allowed: String,
-    /// Presentation group.
     pub group: String,
     /// Visible label.
     pub header: String,
-    /// Example cell.
     pub example: String,
     /// Visible without any optional layer.
     pub always_visible: bool,
@@ -238,7 +235,6 @@ pub struct SchemaPack {
     pub levels: Option<Vec<LevelRule>>,
     /// Optional file-format path projection; active hierarchies use their declared fields.
     pub mapping_path_fields: Option<Vec<String>>,
-    /// Segment rules.
     pub segment: Option<SegmentRule>,
     /// How the pack is offered where a person chooses one: its card (title, one line, icon,
     /// whether recommended, machine types it starts with, and an example name). Data, never code.
@@ -254,7 +250,6 @@ pub struct SchemaPack {
     pub role_field: Option<String>,
     /// Level at which role uniqueness is checked.
     pub batch_at: Option<String>,
-    /// Role declarations.
     #[serde(default)]
     pub roles: Vec<Role>,
     /// Explicit correspondence, never inferred from a pack name.
@@ -965,7 +960,6 @@ impl Engine {
         self.naming = naming;
         self
     }
-    /// Attach explicitly selected dictionary data.
     pub fn with_dictionary(
         mut self,
         dictionary: crate::dictionary_pack::Dictionary,

@@ -10,7 +10,6 @@ use std::collections::BTreeMap;
 /// What the document engine holds at most, declared for the engine bus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
-    /// Documents kept in the read side.
     pub documents: usize,
     /// Findings kept per document.
     pub findings: usize,
@@ -18,22 +17,15 @@ pub struct Budget {
     pub document_bytes: usize,
 }
 
-/// One kept document version as the Look shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kept {
-    /// Its name.
     pub name: String,
-    /// Its kind.
     pub kind: Kind,
     /// Its version (SHA-256).
     pub version: String,
-    /// Pages.
     pub pages: u32,
-    /// Size.
     pub bytes: u64,
-    /// When it was kept.
     pub at_ms: i64,
-    /// Its findings.
     pub findings: Vec<Finding>,
     /// A person's decision: confirmed or declined, by whom, when.
     pub decision: Option<(bool, String, i64)>,
@@ -50,7 +42,6 @@ pub struct Look {
     pub not_kept: u64,
 }
 
-/// The document engine's read side.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Documents {
     budget: Budget,
@@ -96,20 +87,16 @@ type Decided = (String, String, String, String, i64);
 pub struct RegisterProposal {
     /// `<version>.<line>`.
     pub id: String,
-    /// The point's name.
     pub name: String,
     /// The point (`holding/2/uint16 scale 0.1 unit A`).
     pub point: String,
-    /// The document's name.
     pub document: String,
-    /// Where in it.
     pub place: String,
     /// `proposed`, `confirmed`, `changed` or `declined`.
     pub state: String,
 }
 
 impl Documents {
-    /// An empty read side within these settings.
     pub fn new(settings: &Settings) -> Self {
         // Settings that name no bounds for declared items and cannot fall back to the shipped
         // ones hold none: every declaration is counted as not kept, never held unbounded.
@@ -199,7 +186,6 @@ impl Documents {
         &self.packs
     }
 
-    /// Its declared budget.
     pub fn budget(&self) -> Budget {
         self.budget
     }
@@ -209,7 +195,6 @@ impl Documents {
         self.kept.contains_key(version)
     }
 
-    /// One kept version.
     pub fn get(&self, version: &str) -> Option<&Kept> {
         self.kept.get(version)
     }
@@ -402,7 +387,6 @@ impl Documents {
         self.sealing.get(version).map(|s| (s.expected, s.taken))
     }
 
-    /// How many versions are kept.
     pub fn kept_count(&self) -> usize {
         self.kept.len()
     }

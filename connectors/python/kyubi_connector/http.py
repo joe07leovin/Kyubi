@@ -64,7 +64,6 @@ class HttpReader:
         self._connection = None
 
     def close(self):
-        """Release this instance's pooled connection."""
         if self._connection is not None:
             self._connection.close()
             self._connection = None

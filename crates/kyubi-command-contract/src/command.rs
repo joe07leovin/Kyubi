@@ -198,7 +198,7 @@ impl CommandId {
         }
         Ok(Self(value))
     }
-    /// The command identity.
+    /// The identifier: 1–64 graphic ASCII bytes (checked by [`Self::new`]).
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -557,7 +557,7 @@ impl CommandRefusal {
     pub const fn code(self) -> u8 {
         self as u8
     }
-    /// Decodes a stable refusal code.
+    /// The refusal a stored code names; `None` for a code no refusal has.
     pub const fn from_code(code: u8) -> Option<Self> {
         Some(match code {
             1 => Self::KillSwitch,

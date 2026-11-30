@@ -11,8 +11,12 @@ kyubi-base = { path = "../kyubi-base" }
 kyubi-tui.workspace = true
 anyhow.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 
 [package.metadata.kyubi]
 # An optional role of the program (crates/kyubi-bin/profiles.toml).

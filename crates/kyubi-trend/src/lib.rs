@@ -149,7 +149,6 @@ struct Saved {
     counts: (u64, u64, u64, u64),
 }
 
-/// The trend read side.
 #[derive(Debug, Clone)]
 pub struct Trends {
     settings: Settings,
@@ -192,17 +191,11 @@ pub enum Refused {
     /// No signal was named.
     NoSignals,
     /// More signals than one query may name.
-    TooManySignals {
-        /// The most allowed.
-        max: u32,
-    },
+    TooManySignals { max: u32 },
     /// A signal name is empty, too long or holds a control character.
     BadSignal,
     /// A signal the read side does not follow.
-    UnknownSignal {
-        /// The signal.
-        signal: Signal,
-    },
+    UnknownSignal { signal: Signal },
     /// The range ends at or before its start.
     EmptyRange,
     /// The range is longer than allowed.
@@ -211,10 +204,7 @@ pub enum Refused {
         max_days: u32,
     },
     /// Zero points, or more than allowed.
-    Points {
-        /// The most allowed.
-        max: u32,
-    },
+    Points { max: u32 },
 }
 
 impl std::fmt::Display for Refused {
@@ -235,20 +225,15 @@ impl std::fmt::Display for Refused {
     }
 }
 
-/// One bucket of an answer.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Bucket {
     /// Bucket start, milliseconds since the epoch.
     pub start_ms: i64,
-    /// Smallest value in the bucket.
     pub min: f64,
-    /// Largest value.
     pub max: f64,
-    /// Average.
     pub avg: f64,
     /// The latest value by source time.
     pub last: f64,
-    /// How many readings.
     pub count: u32,
 }
 
@@ -256,16 +241,13 @@ pub struct Bucket {
 /// oldest first. Missing buckets are gaps, never filled in.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Answer {
-    /// The signal.
     pub signal: Signal,
     /// Bucket width used, in milliseconds.
     pub width_ms: i64,
-    /// The buckets.
     pub buckets: Vec<Bucket>,
 }
 
 impl Trends {
-    /// An empty read side with these settings.
     pub fn new(settings: Settings) -> Self {
         let widths_ms = settings
             .resolution
@@ -281,7 +263,6 @@ impl Trends {
         }
     }
 
-    /// The settings it runs with.
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
@@ -396,12 +377,10 @@ impl Trends {
         true
     }
 
-    /// What it has kept and what it has not.
     pub fn counts(&self) -> Counts {
         self.counts
     }
 
-    /// The signals it follows.
     pub fn signals(&self) -> usize {
         self.signals
     }

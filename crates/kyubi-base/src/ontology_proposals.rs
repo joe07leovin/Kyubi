@@ -23,7 +23,6 @@ pub fn file_beside(store: &Path) -> PathBuf {
     store.with_file_name("ontology-proposals.jsonl")
 }
 
-/// One proposed word.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Proposal {
     /// The word as the engineers wrote it.
@@ -32,7 +31,6 @@ pub struct Proposal {
     pub kind: &'static str,
     /// How many tags of the latest import that proposed it use it.
     pub count: usize,
-    /// When it was first proposed.
     pub first_seen: TimestampMs,
     /// Some PLC tags that use it.
     pub examples: Vec<String>,
@@ -170,7 +168,6 @@ pub fn list(file: &Path) -> anyhow::Result<Vec<Proposal>> {
         .filter_map(|key| latest.remove(&key))
         .collect())
 }
-/// Prints the proposals in `file`.
 pub fn show(file: &Path, out: &mut dyn Write) -> anyhow::Result<()> {
     let proposals = list(file)?;
     if proposals.is_empty() {

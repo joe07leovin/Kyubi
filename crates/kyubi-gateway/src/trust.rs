@@ -128,7 +128,6 @@ impl kyubi_command::SideRecords for Side {
     }
 }
 
-/// The record to seal for `event`.
 pub(crate) fn record(event: TrustEvent) -> Result<Record> {
     Record::of(&TrustRecord(event)).map_err(|e| anyhow!("trust record does not encode: {e}"))
 }

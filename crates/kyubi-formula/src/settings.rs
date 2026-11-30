@@ -1,7 +1,6 @@
 //! The formula engine's own limits (`config/formula.toml`). Every KPI, unit and window is pack
 //! data; these numbers only bound what a pack and a site may ask for.
 
-/// Limits of packs, bindings, history and results.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {

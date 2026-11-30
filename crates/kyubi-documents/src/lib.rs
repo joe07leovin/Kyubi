@@ -34,7 +34,6 @@ use sha2::{Digest as _, Sha256};
 pub use settings::Settings;
 pub use side::{Budget, Documents, Look, RegisterProposal};
 
-/// What kind of document it is, so the right reader takes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     /// DEXPI (Proteus) XML: equipment, instruments and connections.
@@ -70,7 +69,6 @@ impl Kind {
         }
     }
 
-    /// The kind a word names.
     pub fn parse(word: &str) -> Option<Self> {
         Some(match word {
             "dexpi" => Self::Dexpi,
@@ -86,7 +84,6 @@ impl Kind {
     }
 }
 
-/// How sure a reader is of a finding.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
@@ -114,7 +111,6 @@ impl Sure {
             _ => Self::Low,
         }
     }
-    /// The word shown for it.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Low => "low",
@@ -137,7 +133,6 @@ pub struct DrawingFrame {
     pub bounds: [i64; 4],
 }
 
-/// An item's location in its drawing's coordinate frame.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
@@ -148,7 +143,6 @@ pub struct DrawingPosition {
     pub extent: Option<[i64; 4]>,
 }
 
-/// One thing a document says about the plant.
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
@@ -162,10 +156,8 @@ pub struct Finding {
     /// Status supplied by the document, independent of reader confidence.
     #[serde(default)]
     pub status: Option<String>,
-    /// Source drawing frame.
     #[serde(default)]
     pub frame: Option<Box<DrawingFrame>>,
-    /// Source item location.
     #[serde(default)]
     pub position: Option<Box<DrawingPosition>>,
     /// The name the source gives the item beside its tag ("Water clarifier"), when it gives
@@ -188,7 +180,6 @@ pub struct Finding {
     pub page: u32,
     /// Where on the page or in the document (an element id, a line, a position).
     pub place: String,
-    /// How sure.
     pub sure: Sure,
     /// Which reader found it: `dexpi`, `rules`, `ask`, `logbook`, `pid`, `annotation`.
     pub how: String,
@@ -219,41 +210,31 @@ fn refused(why: impl Into<String>) -> Refused {
 /// The document engine's sealed records: named kinds, owned here.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DocumentRecord {
-    /// A document kept: its name, kind, version, size and pages.
     DocumentKept {
         /// The name people know it by (its file name).
         name: String,
-        /// Its kind.
         kind: Kind,
         /// SHA-256 of its bytes.
         version: String,
-        /// Its size.
         bytes: u64,
         /// Pages (1 for unpaged documents).
         pages: u32,
-        /// When it was kept.
         at_ms: i64,
         /// How many evidence records follow it: the version is shown once all of them are
         /// sealed, so a version sealed in several batches is never seen half sealed. `None` in
         /// a log written before (kind version 1): shown at once, its evidence as it comes.
         evidence: Option<u32>,
     },
-    /// One finding of a kept document version.
     DocumentEvidence {
-        /// The document version it was found in.
         version: String,
-        /// The finding.
         finding: Finding,
     },
     /// A person's decision on a document version's findings.
     DocumentDecision {
-        /// The document version.
         version: String,
         /// Confirmed (true) as evidence, or declined.
         confirmed: bool,
-        /// Who decided.
         by: String,
-        /// When.
         at_ms: i64,
         /// How many findings the decision covers.
         findings: u32,
@@ -261,41 +242,30 @@ pub enum DocumentRecord {
     /// A document version linked to a place of the model or a kind (`machine:P-101`,
     /// `area:Pumping`, `site:A1`, `kind:datasheet`); folders are views over these links.
     DocumentLinked {
-        /// The document version.
         version: String,
-        /// What it is linked to.
         to: String,
-        /// Who linked it.
         by: String,
-        /// When.
         at_ms: i64,
     },
     /// A person's decision on one register a document proposed (its finding's line).
     RegisterDecision {
-        /// The document version.
         version: String,
         /// The finding's line (its `page`).
         line: u32,
         /// `confirm`, `decline` or `change`.
         action: String,
-        /// The point's name as decided.
         name: String,
         /// The point as decided, in the finding's form (`holding/2/uint16 scale 0.1 unit A`).
         point: String,
-        /// Who decided.
         by: String,
-        /// When.
         at_ms: i64,
     },
     /// The confirmed registers kept as a device-profile pack (the map, never values).
     RegisterPackKept {
-        /// The pack's name.
         name: String,
         /// The pack, strict TOML.
         pack: String,
-        /// Who kept it.
         by: String,
-        /// When.
         at_ms: i64,
     },
     /// An item of a confirmed document version that no machine of the plant was matched to:
@@ -304,13 +274,11 @@ pub enum DocumentRecord {
     ItemDeclared(declared::Declaration),
     /// A declaration ended: its source was withdrawn, or its item was given to a machine.
     DeclarationClosed {
-        /// The declaration.
         id: String,
         /// The document version it was open under.
         version: String,
         /// Who made the change that closed it.
         by: String,
-        /// When.
         at_ms: i64,
     },
 }
@@ -747,7 +715,6 @@ pub fn read(kind: Kind, bytes: &[u8], settings: &Settings) -> Result<Read, Refus
     Read::of(pages, findings, settings)
 }
 
-/// A document read: its pages and findings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Read {
     /// Pages (1 for unpaged documents).

@@ -22,7 +22,6 @@ pub const MEMBERS: &str = "things";
 pub struct Refused {
     /// The pack file (or `settings`).
     pub file: String,
-    /// Why, in plain words.
     pub reason: String,
 }
 
@@ -99,9 +98,7 @@ pub enum InputKind {
 /// business record's field.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Input {
-    /// Its name in expressions.
     pub name: String,
-    /// What it reads as.
     pub kind: InputKind,
     /// How long one reading holds its value, in milliseconds.
     pub hold_ms: i64,
@@ -115,15 +112,11 @@ pub struct Input {
 /// One checked formula.
 #[derive(Debug, Clone)]
 pub struct Formula {
-    /// Its name in expressions and results.
     pub id: String,
-    /// The pack edition it came from.
     pub edition: String,
-    /// What it is, in plain words.
     pub title: String,
     /// The unit its results are sealed in.
     pub unit: String,
-    /// Window length.
     pub window_ms: i64,
     /// Windows start at this offset from midnight UTC of 1970 (a shift starting at 06:00 UTC).
     pub offset_ms: i64,
@@ -134,7 +127,6 @@ pub struct Formula {
     pub reads: Vec<String>,
     /// Formulas it reads (for the same instance, or its members' through `over: things`).
     pub uses: Vec<String>,
-    /// Whether it aggregates over the instance's members.
     pub over_members: bool,
     /// Digest of what decides its results: id, unit, window, offset, expression and the
     /// inputs it reads; a changed formula has a changed digest.
@@ -356,7 +348,6 @@ impl Catalogue {
         &self.formulas
     }
 
-    /// A formula by name.
     pub fn formula(&self, id: &str) -> Option<&Formula> {
         self.index.get(id).map(|i| &self.formulas[*i])
     }
@@ -365,7 +356,6 @@ impl Catalogue {
         self.index.get(id).copied()
     }
 
-    /// An input by name.
     pub fn input(&self, name: &str) -> Option<&Input> {
         self.inputs.get(name)
     }

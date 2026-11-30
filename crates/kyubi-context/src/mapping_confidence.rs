@@ -5,7 +5,6 @@ use crate::mapping_evidence::EvidenceWeights;
 use crate::mapping_rules::RawMappingRow;
 use crate::mapping_schema::MappingSchema;
 
-/// How much the export trusts what it suggested for one tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Confidence {
     /// Every part matched a known pattern and the PLC gave the units.

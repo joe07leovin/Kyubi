@@ -23,7 +23,6 @@ pub struct BusSettings {
     pub bytes_per_sample: u64,
 }
 
-/// The formula engine as the bus runs it.
 pub struct FormulaEngine {
     formulas: Formulas,
     raw: LogId,
@@ -63,7 +62,6 @@ impl FormulaEngine {
         })
     }
 
-    /// The engine itself (its Look, health and budget).
     pub fn formulas(&self) -> &Formulas {
         &self.formulas
     }

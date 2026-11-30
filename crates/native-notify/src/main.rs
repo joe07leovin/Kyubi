@@ -1,4 +1,3 @@
-//! Rule notifications destination package.
 fn main() -> std::process::ExitCode {
     kyubi_package::main(kyubi_package::Package {
         manifest: native_notify::manifest,

@@ -17,7 +17,6 @@ pub struct TemplateField {
     pub measure: String,
     /// Engineering unit. Conflicting nonempty target units require manual review.
     pub uom: String,
-    /// Declared context role, if any.
     pub role: String,
     /// Exact reviewed wire encoding; no implicit type conversion.
     pub encoding: PayloadEncoding,
@@ -46,22 +45,17 @@ pub enum TemplateOutcome {
     /// Encoding or nonempty units disagree; conversion is not inferred.
     Incompatible(Vec<SignalKey>),
 }
-/// One visible field-level result.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateMatch {
-    /// The semantic role being proposed.
     pub field: TemplateField,
-    /// Exact, missing, ambiguous, reviewed or incompatible outcome.
     pub outcome: TemplateOutcome,
 }
 /// Immutable preview. Acceptance checks every expected row before changing any.
 #[derive(Debug, Clone)]
 pub struct TemplateProposal {
-    /// Pattern name.
     pub name: String,
     /// Full target equipment identity; source addresses never get rewritten.
     pub target: AssetKey,
-    /// Target connection.
     pub device: DeviceId,
     /// Every template role, including unresolved roles.
     pub matches: Vec<TemplateMatch>,

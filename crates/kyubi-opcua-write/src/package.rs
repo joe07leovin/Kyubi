@@ -19,11 +19,8 @@ pub struct Policy {
     pub adapter: String,
     /// Protocols named in the manifest.
     pub protocols: Vec<String>,
-    /// Worker threads.
     pub runtime_threads: NonZeroUsize,
-    /// Pipe frame bound.
     pub frame_bytes: NonZeroUsize,
-    /// Open wait.
     pub open_ms: NonZeroU64,
 }
 

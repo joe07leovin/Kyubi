@@ -61,7 +61,6 @@ pub enum CoordinatorError {
     /// A side record its owner does not take now; nothing was appended.
     #[error("side record refused: {0}")]
     Refused(String),
-    /// No matching durable request.
     #[error("unknown command request")]
     UnknownRequest,
     /// A storage failure/cancelled append made further mutation unsafe.
@@ -73,7 +72,6 @@ pub enum CoordinatorError {
     /// Persisting or replaying through the log port failed.
     #[error("command audit storage failed")]
     Storage(#[from] LogStoreError),
-    /// A bounded request/review value is invalid.
     #[error("invalid command review")]
     Value(#[from] ValueError),
 }

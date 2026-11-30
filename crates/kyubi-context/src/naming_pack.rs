@@ -76,7 +76,6 @@ pub struct WordValue {
     pub source_pattern: Option<String>,
     /// Destination column; empty means an explanatory exclusion.
     pub field: String,
-    /// Recognized words.
     pub words: Vec<String>,
     /// Proposed value, or exclusion reason.
     pub value: String,

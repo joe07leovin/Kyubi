@@ -14,21 +14,13 @@ pub struct RawMappingRow {
     pub slot_aliases: std::collections::BTreeMap<String, String>,
     /// The row's number as the engineer sees it in the spreadsheet; used in every message.
     pub row: usize,
-    /// `device` column.
     pub device: String,
-    /// `address` column.
     pub address: String,
-    /// `equipment` column.
     pub equipment: String,
-    /// `signal` column.
     pub signal: String,
-    /// `uom` column.
     pub uom: String,
-    /// `uom_ucum` column.
     pub uom_ucum: String,
-    /// `min` column.
     pub min: String,
-    /// `max` column.
     pub max: String,
     /// `status` column: `suggested`, `confirmed` or `ignore`; see [`MappingStatus`].
     pub status: String,
@@ -277,7 +269,6 @@ impl MappingStatus {
     }
 }
 
-/// What is wrong with a row.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MappingProblemKind {
     /// A violation of the operator-selected data pack.
@@ -288,10 +279,7 @@ pub enum MappingProblemKind {
         reason: String,
     },
     /// A required column is empty.
-    Empty {
-        /// The column's name.
-        field: &'static str,
-    },
+    Empty { field: &'static str },
     /// The device is not in `channels.toml`.
     DeviceNotConfigured {
         /// The device as written.
@@ -300,70 +288,44 @@ pub enum MappingProblemKind {
     /// The device is configured but has no such channel.
     ChannelNotConfigured,
     /// The channel is already mapped by an earlier row.
-    ChannelReused {
-        /// The earlier row.
-        first_row: usize,
-    },
+    ChannelReused { first_row: usize },
     /// A path part is not a valid name.
     InvalidName {
-        /// The text as written.
         value: String,
         /// A valid name made from it, when one can be made.
         suggestion: Option<String>,
     },
     /// Two rows give the same path.
-    PathReused {
-        /// The full path.
-        path: String,
-        /// The earlier row.
-        first_row: usize,
-    },
+    PathReused { path: String, first_row: usize },
     /// Two rows give the same asset different machine types.
     MachineTypeConflict {
         /// The resolved owning entity, normalised.
         asset: String,
-        /// This row's machine type.
         machine_type: String,
         /// The machine type the earlier row gave.
         first_type: String,
-        /// The earlier row.
         first_row: usize,
     },
     /// `uom` is longer than allowed.
     UomTooLong,
     /// `uom_ucum` is not a well-formed UCUM code.
-    UcumMalformed {
-        /// The text as written.
-        value: String,
-    },
+    UcumMalformed { value: String },
     /// `min` or `max` is not a finite number.
-    NotANumber {
-        /// The column's name.
-        field: &'static str,
-        /// The text as written.
-        value: String,
-    },
+    NotANumber { field: &'static str, value: String },
     /// Only one of `min` and `max` is given.
     RangeIncomplete,
     /// `min` is above `max`.
-    RangeInverted {
-        /// The lower end.
-        min: f64,
-        /// The upper end.
-        max: f64,
-    },
+    RangeInverted { min: f64, max: f64 },
 }
 
 /// A problem in one row, naming the row and the tag.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MappingProblem {
-    /// The row's number.
     pub row: usize,
     /// The `device` cell as written.
     pub device: String,
     /// The `address` cell as written.
     pub address: String,
-    /// What is wrong.
     pub kind: MappingProblemKind,
 }
 

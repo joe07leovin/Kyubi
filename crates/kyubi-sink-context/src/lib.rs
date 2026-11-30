@@ -2,7 +2,6 @@
 //! reports, and the keyed context documents it renders from sealed context snapshots. Speaks
 //! the context contract; the delivery host (kyubi-sink-process) names no feature.
 
-/// Layout-backed context documents for keyed and retained publication.
 pub mod publication;
 
 use kyubi_adapter_contract::adapter::AdapterManifest;

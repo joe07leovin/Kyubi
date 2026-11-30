@@ -29,18 +29,15 @@ use tungstenite::{Message, WebSocket};
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Format {
-    /// Structured JSON.
     Json,
     /// Array of bytes.
     Binary,
 }
-/// Settings for an authenticated subscription and approved sends.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     /// Fixed subscription payload.
     pub subscribe: Value,
-    /// Frame and message budgets.
     pub limits: Limits,
     /// Time between pings.
     pub heartbeat_ms: NonZeroU64,
@@ -52,7 +49,6 @@ pub struct Settings {
     pub path: Vec<String>,
     /// Point owned by the write gateway.
     pub write_address: String,
-    /// Outbound representation.
     pub write_frame: Format,
     /// Wrap opaque binary frames as an array of bytes below this value field.
     pub binary: Option<BinaryFields>,
@@ -61,7 +57,6 @@ pub struct Settings {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BinaryFields {
-    /// Channel identity.
     pub point: String,
     /// JSON member holding its identity.
     pub key: String,

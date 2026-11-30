@@ -150,7 +150,6 @@ pub enum Error {
     State {
         /// Estimated worst-case retained state.
         needed: usize,
-        /// Supplied byte limit.
         limit: usize,
     },
     /// A cycle or unresolved dependency cannot run.
@@ -643,7 +642,6 @@ impl Plan {
             binding_canonical,
         })
     }
-    /// Stable rule identity.
     pub fn id(&self) -> &RuleId {
         &self.id
     }

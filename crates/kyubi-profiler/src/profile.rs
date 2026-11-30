@@ -16,7 +16,6 @@ const ONE_WAY_CHANGES: u64 = 8;
 const PACE_LEARN: u32 = 8;
 /// Bytes a map entry costs beside its key and value; an estimate, on the high side.
 const ENTRY_BYTES: usize = 64;
-/// Bytes one swept sample costs: its value, record and time.
 const SWEEP_SAMPLE_BYTES: usize = size_of::<f32>() + size_of::<u64>() + size_of::<i64>();
 
 /// The profiler's budget and mechanism numbers; a settings file, never code.
@@ -84,11 +83,9 @@ impl Findings {
     pub const SPIKE: u8 = 16;
     /// Not a number, infinite or absurd: refused, not profiled.
     pub const REFUSED: u8 = 32;
-    /// Whether nothing was found.
     pub fn clean(self) -> bool {
         self.0 == 0
     }
-    /// Whether `flag` is set.
     pub fn has(self, flag: u8) -> bool {
         self.0 & flag != 0
     }
@@ -97,15 +94,10 @@ impl Findings {
 /// A sweep that just ran: the window it covered and what it found.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Swept {
-    /// First and last record of the window.
     pub from_seq: u64,
-    /// Last record of the window.
     pub to_seq: u64,
-    /// Time of the first and last reading of the window.
     pub from_ms: i64,
-    /// Time of the last reading.
     pub to_ms: i64,
-    /// Readings in the window.
     pub readings: u32,
     /// Strongest frequency, hertz.
     pub hz: f64,
@@ -154,9 +146,7 @@ impl Settings {
 /// from the log, a refused reading is only not profiled.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Health {
-    /// Tags profiled.
     pub tags: usize,
-    /// Bytes accounted for them.
     pub bytes: usize,
     /// Readings of tags the budget had no room for.
     pub not_profiled: u64,
@@ -289,12 +279,10 @@ impl Profiler {
         self.health.bytes -= freed;
     }
 
-    /// The settings it runs with.
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
 
-    /// What is held and what was turned away.
     pub fn health(&self) -> Health {
         self.health
     }

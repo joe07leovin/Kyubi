@@ -32,9 +32,7 @@ pub enum ColorChoice {
 /// on standard error only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stream {
-    /// Standard output.
     Out,
-    /// Standard error.
     Err,
 }
 
@@ -85,7 +83,6 @@ fn decide(choice: ColorChoice, no_color: bool, terminal: bool) -> bool {
     }
 }
 
-/// Whether `stream` is styled.
 pub fn enabled(stream: Stream) -> bool {
     ENABLED.get().is_some_and(|(out, err)| match stream {
         Stream::Out => *out,

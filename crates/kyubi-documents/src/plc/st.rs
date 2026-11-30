@@ -339,7 +339,6 @@ pub(super) fn read(text: &str, first: u32, unit: &str, out: &mut Out<'_>) -> Res
             statement.clear();
             continue;
         }
-        // Declarations.
         if head.starts_with("VAR") && head != "VAR_IN_OUT" || head == "VAR_IN_OUT" {
             mode = Mode::Var {
                 constant: t.iter().any(|w| upper(w) == "CONSTANT"),
@@ -374,7 +373,6 @@ pub(super) fn read(text: &str, first: u32, unit: &str, out: &mut Out<'_>) -> Res
             }
             Mode::Code => {}
         }
-        // Code.
         if line.code.trim().is_empty() {
             continue;
         }

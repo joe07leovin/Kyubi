@@ -5,13 +5,11 @@ use kyubi_websocket_framing::{Event, subscription::Session};
 use serde_json::Value;
 use std::io::{Read, Write};
 
-/// Pull status for one operation.
 pub enum Update {
     /// Heartbeat, acknowledgment or another control message.
     Pending,
     /// A response for the configured operation.
     Data(Value),
-    /// The peer completed this operation.
     Complete,
 }
 

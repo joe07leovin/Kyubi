@@ -252,11 +252,8 @@ fn show(
 /// The command asks only for live-read and discovery capabilities; composition
 /// supplies both from the same immutable factory with independent sessions.
 pub struct ProbeServices {
-    /// Reads a sample.
     pub source: Arc<dyn kyubi_adapter_contract::adapter_capabilities::SourceFactory>,
-    /// Lists what the source offers.
     pub browse: Arc<dyn kyubi_adapter_contract::adapter_capabilities::BrowseFactory>,
-    /// Checks the package's declared settings.
     pub setup: Arc<dyn kyubi_adapter_contract::adapter_capabilities::SetupFactory>,
 }
 
@@ -473,7 +470,6 @@ pub(crate) async fn discover(
 /// owners the program built.
 #[derive(Clone, Copy)]
 pub struct ProbeContext<'a> {
-    /// The process's credential provider.
     pub credentials: &'a dyn kyubi_credentials::CredentialProvider,
     /// The owners of record kinds the core does not open.
     pub owners: &'a kyubi_core::KindOwners,
@@ -484,7 +480,6 @@ pub struct ProbeContext<'a> {
 /// One reading a connection test saw, as text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seen {
-    /// The channel's address.
     pub address: String,
     /// The value as text (a number, a flag, text, or a short hex).
     pub value: String,

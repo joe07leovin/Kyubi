@@ -27,7 +27,6 @@ mod fit_limits {
     include!(concat!(env!("OUT_DIR"), "/fit_limits.rs"));
 }
 
-/// The maths engine's own numbers: the units table, its result queue and open runs.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MathsSettings {
@@ -65,34 +64,23 @@ impl MathsSettings {
 /// A run of readings of one tag with the same findings, sealed as one provisional verdict.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadingVerdict {
-    /// The tag's source.
     pub device: String,
-    /// Its address there.
     pub address: String,
     /// The findings, `Findings` flags.
     pub findings: u8,
-    /// First record of the run.
     pub from_seq: u64,
-    /// Last record of the run.
     pub to_seq: u64,
-    /// Time of the first reading.
     pub from_ms: i64,
-    /// Time of the last reading.
     pub to_ms: i64,
-    /// Readings in the run.
     pub readings: u64,
 }
 
 /// A change of level (or of pace, for a tag that only counts up) began with record `seq`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangeOnset {
-    /// The tag's source.
     pub device: String,
-    /// Its address there.
     pub address: String,
-    /// The record it began with.
     pub seq: u64,
-    /// Its time.
     pub at_ms: i64,
     /// Up (`true`) or down.
     pub rise: bool,
@@ -101,19 +89,12 @@ pub struct ChangeOnset {
 /// What a spectrum sweep found in a sealed window of one tag.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpectrumVerdict {
-    /// The tag's source.
     pub device: String,
-    /// Its address there.
     pub address: String,
-    /// First record of the window.
     pub from_seq: u64,
-    /// Last record of the window.
     pub to_seq: u64,
-    /// Time of the first reading.
     pub from_ms: i64,
-    /// Time of the last reading.
     pub to_ms: i64,
-    /// Readings in the window.
     pub readings: u32,
     /// Strongest frequency, hertz.
     pub hz: f64,
@@ -127,19 +108,12 @@ pub struct SpectrumVerdict {
 /// back inside after one that was.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PoleVerdict {
-    /// The tag's source.
     pub device: String,
-    /// Its address there.
     pub address: String,
-    /// First record of the window.
     pub from_seq: u64,
-    /// Last record of the window.
     pub to_seq: u64,
-    /// Time of the first reading.
     pub from_ms: i64,
-    /// Time of the last reading.
     pub to_ms: i64,
-    /// Readings in the window.
     pub readings: u32,
     /// Every pole as (radius, angle in radians), largest radius first.
     pub poles: Vec<(f64, f64)>,
@@ -149,7 +123,6 @@ pub struct PoleVerdict {
     pub damping: f64,
     /// Its natural frequency, hertz.
     pub natural_hz: f64,
-    /// Inside, near or outside.
     pub state: PoleState,
 }
 
@@ -157,19 +130,14 @@ pub struct PoleVerdict {
 /// reason), or the first window that holds again after one of those.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BalanceVerdict {
-    /// The balance, as declared.
     pub name: String,
-    /// Its unit.
     pub unit: String,
     /// Its terms' tags, `device/address`, as declared.
     pub tags: Vec<String>,
-    /// Window start.
     pub from_ms: i64,
     /// Window end (exclusive).
     pub to_ms: i64,
-    /// First record read for the window.
     pub from_seq: u64,
-    /// Last record read for the window.
     pub to_seq: u64,
     /// What flows in (0 for a gap).
     pub inflow: f64,
@@ -181,7 +149,6 @@ pub struct BalanceVerdict {
     pub residual: f64,
     /// Residual allowed in this window.
     pub allowed: f64,
-    /// Holds, off or gap.
     pub state: BalanceState,
     /// Why it is a gap; empty otherwise.
     pub reason: String,
@@ -410,13 +377,10 @@ pub struct Budget {
     pub sweep_samples: usize,
     /// Results waiting to be sealed at most.
     pub max_results: usize,
-    /// Open runs at most.
     pub max_runs: usize,
     /// Tags fitted for poles at most, and the bytes each holds.
     pub pole_tags: usize,
-    /// Bytes one pole tag holds.
     pub pole_tag_bytes: usize,
-    /// Balances at most.
     pub balances: usize,
     /// Bytes the declared balances hold at most.
     pub balance_bytes: usize,
@@ -431,18 +395,15 @@ pub struct Look {
     pub open: Option<ReadingVerdict>,
 }
 
-/// One declared tag's poles as the Look shows them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PoleLook {
     /// The last window's fit, or why there was none (none before the first window is full).
     pub last: Option<Result<poles::Fit, NotFitted>>,
     /// Readings in the window being filled.
     pub filled: usize,
-    /// Readings per window.
     pub window: usize,
 }
 
-/// One balance as the Look shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BalanceLook {
     /// The last closed window (holds included), none before the first closes.
@@ -451,7 +412,6 @@ pub struct BalanceLook {
     pub open: usize,
 }
 
-/// Counters of what was not kept.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MathsHealth {
     /// Results beyond `max_results`, not kept.
@@ -466,7 +426,6 @@ pub struct MathsHealth {
     pub late_readings: u64,
 }
 
-/// The maths engine over the profiler.
 pub struct Maths {
     profiler: Profiler,
     settings: MathsSettings,
@@ -482,8 +441,6 @@ pub struct Maths {
 }
 
 impl Maths {
-    /// The engine over `profiler`.
-    ///
     /// # Errors
     /// A setting out of range, in words.
     pub fn new(profiler: Profiler, settings: MathsSettings) -> Result<Self, String> {
@@ -524,7 +481,6 @@ impl Maths {
         Ok(self.balances.len())
     }
 
-    /// The Look of one balance.
     pub fn balance_look(&self, name: &str) -> Option<BalanceLook> {
         let follow = self.balances.iter().find(|f| f.balance.name == name)?;
         Some(BalanceLook {
@@ -547,7 +503,6 @@ impl Maths {
         true
     }
 
-    /// The Look of one declared tag's poles.
     pub fn pole_look(&self, device: &str, address: &str) -> Option<PoleLook> {
         let ring = self.rings.get(&(device.to_owned(), address.to_owned()))?;
         Some(PoleLook {
@@ -579,7 +534,6 @@ impl Maths {
         self.position
     }
 
-    /// What it holds at most.
     pub fn budget(&self) -> Budget {
         let settings = self.profiler.settings();
         Budget {
@@ -598,17 +552,14 @@ impl Maths {
         }
     }
 
-    /// Bytes the profiler accounts for its tags now.
     pub fn profiler_bytes(&self) -> usize {
         self.profiler.health().bytes
     }
 
-    /// Counters of what was not kept.
     pub fn health(&self) -> MathsHealth {
         self.health
     }
 
-    /// The Look of one tag as of `now_ms`.
     pub fn look(&self, device: &str, address: &str, now_ms: i64) -> Option<Look> {
         Some(Look {
             observed: self.profiler.observed(device, address, now_ms)?,

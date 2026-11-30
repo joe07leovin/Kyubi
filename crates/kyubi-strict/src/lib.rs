@@ -20,18 +20,14 @@ const SHIPPED: &str = include_str!("../strict.toml");
 /// Where in the file, both from 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct At {
-    /// Line.
     pub line: usize,
-    /// Column.
     pub column: usize,
 }
 
 /// Why a file was refused, in plain words, with where when known.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub struct Refused {
-    /// What is wrong.
     pub message: String,
-    /// Where, when known.
     pub at: Option<At>,
 }
 
@@ -57,13 +53,11 @@ impl Refused {
     }
 }
 
-/// The limits files are read within.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     /// Largest file, bytes.
     pub bytes: usize,
-    /// Deepest nesting.
     pub depth: usize,
     /// Longest value, bytes.
     pub scalar_bytes: usize,
@@ -122,9 +116,7 @@ impl Limits {
 /// The two forms a person may write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
-    /// Strict YAML.
     Yaml,
-    /// TOML.
     Toml,
 }
 

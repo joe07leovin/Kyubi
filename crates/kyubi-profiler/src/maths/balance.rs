@@ -9,9 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BalanceSettings {
-    /// Balances declared at most.
     pub max_balances: usize,
-    /// Terms in one balance at most.
     pub max_terms: usize,
     /// Characters in a balance's name at most.
     pub name_chars: usize,
@@ -44,7 +42,6 @@ impl BalanceSettings {
     }
 }
 
-/// What a term is in its balance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
@@ -56,15 +53,11 @@ pub enum Role {
     Store,
 }
 
-/// One term of a balance, as declared.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Term {
-    /// In, out or store.
     pub role: Role,
-    /// The tag's source.
     pub device: String,
-    /// Its address there.
     pub address: String,
     /// The tag's unit, as it is mapped; a tag mapped in another unit makes the window a gap.
     pub unit: String,
@@ -77,7 +70,6 @@ fn one() -> f64 {
     1.0
 }
 
-/// One balance, as declared.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Balance {
@@ -85,14 +77,12 @@ pub struct Balance {
     pub name: String,
     /// The balance's unit (what every term is scaled to).
     pub unit: String,
-    /// Window length.
     pub window_ms: i64,
     /// Residual allowed, in the balance's unit.
     pub tolerance: f64,
     /// Residual allowed as a share of what flows in (the larger of the two applies).
     #[serde(default)]
     pub relative: f64,
-    /// The terms.
     #[serde(rename = "term")]
     pub terms: Vec<Term>,
 }
@@ -180,7 +170,6 @@ fn check(b: &Balance, settings: &BalanceSettings) -> Result<(), String> {
     Ok(())
 }
 
-/// What a closed window says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BalanceState {
     /// Residual within tolerance.
@@ -210,10 +199,8 @@ impl BalanceState {
     }
 }
 
-/// One closed window of one balance.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Closed {
-    /// Window start.
     pub from_ms: i64,
     /// Window end (exclusive).
     pub to_ms: i64,
@@ -223,15 +210,12 @@ pub struct Closed {
     pub to_seq: u64,
     /// What flows in, balance unit.
     pub inflow: f64,
-    /// What flows out.
     pub outflow: f64,
     /// What is stored, per second.
     pub stored: f64,
     /// in - out - stored.
     pub residual: f64,
-    /// Residual allowed for this window.
     pub allowed: f64,
-    /// What it says.
     pub state: BalanceState,
     /// Why it is a gap; empty otherwise.
     pub reason: String,
@@ -254,10 +238,8 @@ struct Open {
     to_seq: u64,
 }
 
-/// One declared balance and its open windows.
 #[derive(Debug, Clone)]
 pub struct Follow {
-    /// As declared.
     pub balance: Balance,
     open: BTreeMap<i64, Open>,
     closed_through: Option<i64>,
@@ -266,7 +248,6 @@ pub struct Follow {
 }
 
 impl Follow {
-    /// Follow `balance`.
     pub fn new(balance: Balance) -> Self {
         Self {
             balance,
@@ -277,7 +258,6 @@ impl Follow {
         }
     }
 
-    /// The last closed window, for the Look.
     pub fn last(&self) -> Option<&Closed> {
         self.last.as_ref()
     }

@@ -7,13 +7,10 @@ use serde_json::{Value, json};
 /// An answer with the passage it quotes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Answer {
-    /// The answer.
     pub text: String,
     /// The words it quotes, as the page has them.
     pub quote: String,
-    /// The document version quoted.
     pub version: String,
-    /// The page quoted.
     pub page: u32,
 }
 

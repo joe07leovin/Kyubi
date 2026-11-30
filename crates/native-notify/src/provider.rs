@@ -5,7 +5,6 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-/// How a provider carries a message.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Transport {
@@ -15,13 +14,11 @@ pub enum Transport {
     Smtp,
 }
 
-/// One provider.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Provider {
     /// Its id, as a connection names it.
     pub id: String,
-    /// How it carries a message.
     pub transport: Transport,
     /// JSON body template (http-json).
     #[serde(default)]
@@ -40,20 +37,16 @@ struct File {
 /// The values a template may use.
 #[derive(Debug, Clone, Default)]
 pub struct Fields {
-    /// The notification text.
     pub text: String,
     /// The rule that asked (its principal).
     pub rule: String,
-    /// The site.
     pub site: String,
-    /// The notify target.
     pub target: String,
     /// The action id, hex.
     pub action_id: String,
 }
 
 impl Fields {
-    /// Replace the placeholders in one string.
     pub fn fill(&self, template: &str) -> String {
         template
             .replace("{text}", &self.text)

@@ -5,7 +5,6 @@ use base64::Engine as _;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 
-/// How the connection is encrypted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tls {
     /// Plain first, then STARTTLS.
@@ -16,14 +15,10 @@ pub enum Tls {
     None,
 }
 
-/// One server and its limits.
 #[derive(Clone)]
 pub struct Server {
-    /// Host name.
     pub host: String,
-    /// Port.
     pub port: u16,
-    /// Encryption.
     pub tls: Tls,
     /// The TLS client configuration (the server's CA), for StartTls and Tls.
     pub tls_config: Option<std::sync::Arc<rustls::ClientConfig>>,
@@ -37,15 +32,10 @@ pub struct Server {
     pub step: Duration,
 }
 
-/// One message.
 pub struct Message {
-    /// Sender.
     pub from: String,
-    /// Recipients.
     pub to: Vec<String>,
-    /// Subject.
     pub subject: String,
-    /// Body text.
     pub body: String,
     /// Message-ID (without brackets).
     pub id: String,

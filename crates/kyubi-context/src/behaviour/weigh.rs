@@ -32,7 +32,6 @@ pub fn prior<'a>(
 /// How often people kept or corrected what each rule proposed: `(kept, corrected)`.
 pub type Trust = BTreeMap<String, (u32, u32)>;
 
-/// Why there is no proposal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unknown {
     /// No rule matched, or no pack is loaded.
@@ -60,7 +59,6 @@ impl Unknown {
     }
 }
 
-/// The answer for one tag.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Answer {
     /// Cells proposed, for a person to confirm.
@@ -74,14 +72,12 @@ pub enum Answer {
         /// The weakest proposed cell's expected share, 0 to 1.
         share: f64,
     },
-    /// No proposal.
     Unknown(Unknown),
 }
 
 /// A proposal or an honest unknown, with everything a person needs to judge it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
-    /// The answer.
     pub answer: Answer,
     /// Why, in the pack's words.
     pub why: String,

@@ -10,15 +10,11 @@ use crate::mapping_suggest::suggest_segment;
 use kyubi_adapter_contract::adapter_capabilities::BrowseIssue;
 use kyubi_adapter_contract::discovery::{BrowseVariable, EngineeringProperties};
 use std::collections::{HashMap, HashSet};
-/// The rows to write, and what was done.
 #[derive(Debug, PartialEq)]
 pub struct Merged {
-    /// The retained and discovered rows.
     pub rows: Vec<RawMappingRow>,
     /// Rows for variables not yet mapped.
     pub added: usize,
-    /// Rows that were already there.
-    /// Number of retained rows.
     pub kept: usize,
     /// The rows added as `ignore` for variables that could not be read, with their reasons.
     pub ignored: Vec<RawMappingRow>,
@@ -38,7 +34,6 @@ pub struct Suggest<'a> {
     /// Whether the browse covered the whole tree; only then is a mapped tag the PLC did not list
     /// "no longer found".
     pub complete: bool,
-    /// The allowed equipment classes and signal properties.
     pub ontology: &'a Ontology,
 }
 

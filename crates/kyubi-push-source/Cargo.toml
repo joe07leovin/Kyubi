@@ -25,5 +25,9 @@ flate2 = "1"
 form_urlencoded = "1"
 subtle = "2"
 sha2.workspace = true
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

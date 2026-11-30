@@ -8,7 +8,6 @@ import { formText, useFilled, type Submitted } from '../../components/useFilled'
 import { en } from '../../strings/en';
 import { PasswordForm } from './FirstRun';
 
-/** The token form's one field, by name. */
 const TOKEN_FIELDS = ['token'] as const;
 
 export interface Session {
