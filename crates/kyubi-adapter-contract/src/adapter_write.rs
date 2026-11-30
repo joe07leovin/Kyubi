@@ -10,8 +10,10 @@ use crate::connection_setup::SetupDraft;
 use serde::{Deserialize, Serialize};
 use std::num::{NonZeroU64, NonZeroUsize};
 
-/// Contract of a write-driver package.
-pub const WRITE_CONTRACT: &str = "write-v1";
+/// Contract of a write-driver package. `write-v2`: every write carries the sending box's
+/// generation and sequence, the open answer declares the point's fence form or that it has none,
+/// and a controller that restarted is re-seeded (docs/designs/write-ownership.md).
+pub const WRITE_CONTRACT: &str = "write-v2";
 /// Contract of a command-intake package. `intake-v2`: a delivery and an inbox command carry the
 /// person's signature ([`Assertion`]); a v1 package carried none, so nothing it hands over can
 /// approve.
@@ -29,11 +31,6 @@ pub struct Declaration {
     pub frame_bytes: NonZeroUsize,
     /// Longest wait for the package's answer to `open`.
     pub open_ms: NonZeroU64,
-    /// The driver keeps the fencing rule ([`WriteFrame::fence`]): it takes writes only from the
-    /// highest number it has seen, kept across restarts. A driver without it is sent nothing
-    /// once this box holds a fencing number (after a takeover).
-    #[serde(default, skip_serializing_if = "fenced::is_off")]
-    pub fencing: bool,
 }
 impl Declaration {
     /// Refuse an empty or control-character adapter id.
@@ -60,6 +57,25 @@ pub enum DriverRequest {
     Open(DriverOpen),
     /// One attempt; answered by exactly one [`DriverReply::Outcome`].
     Write(WriteFrame),
+    /// Re-seed a controller that restarted (its fence keeps [`WireKeeps::Reseed`]) with the
+    /// lease holder's pair; answered by exactly one [`DriverReply::Outcome`].
+    Reseed(ReseedFrame),
+    /// Commissioning: one deliberately stale write, carried to the controller past the package's
+    /// own fence (which would refuse it) and never kept by it; taken only with a pair below the
+    /// last one the package sent. Answered by exactly one [`DriverReply::Outcome`].
+    Stale(WriteFrame),
+}
+
+/// The lease holder's pair, for a controller that forgot its last one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReseedFrame {
+    /// The holder's lease generation.
+    pub generation: u64,
+    /// The holder's next sequence, sealed before the frame leaves.
+    pub sequence: u64,
+    /// The attempt's budget, ms.
+    pub timeout_ms: u32,
 }
 
 /// The target and settings of one driver process.
@@ -123,30 +139,56 @@ pub struct WriteFrame {
     pub value: i64,
     /// The attempt's budget, ms.
     pub timeout_ms: u32,
-    /// The sending box's fencing number (warm standby, [`fenced`]): a package takes writes only
-    /// from the highest number it has seen. Absent (0) before any takeover, so packages from
-    /// before fencing keep working; after a takeover the field is present and such a package
-    /// refuses the frame (unknown field) rather than take writes from two boxes.
-    #[serde(default, skip_serializing_if = "fenced::is_unset")]
-    pub fence: u64,
+    /// The sending box's lease generation (0 on a box without a lease).
+    pub generation: u64,
+    /// The sending box's sequence within that generation.
+    pub sequence: u64,
     /// A business write's sealed parameters (a JSON object as text); absent for a device write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameters: Option<String>,
+    /// A conditional write's condition, for a point whose package declared one: the controller
+    /// applies the value only while the point holds this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect: Option<WireExpect>,
 }
 
-/// Fencing numbers on the write pipe.
-pub mod fenced {
-    /// Whether no takeover has numbered this box yet.
-    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
-    pub fn is_unset(fence: &u64) -> bool {
-        *fence == 0
-    }
+/// The value a conditional write expects the point to hold, and the point's tolerance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireExpect {
+    /// The value, raw in the target's encoding.
+    pub value: i64,
+    /// The point's one tolerance in its own value, an `f64`'s bits.
+    pub tolerance: u64,
+}
 
-    /// Whether a declaration leaves fencing out.
-    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
-    pub fn is_off(fencing: &bool) -> bool {
-        !*fencing
-    }
+/// How a point's writes prove themselves, declared by the package from its profile when it
+/// opens the point.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum WireFencing {
+    /// One request carries the pair, the request id and the value; the controller checks it.
+    Fenced {
+        /// The form's neutral name.
+        form: String,
+        /// How the controller keeps its last pair across its own restart.
+        keeps: WireKeeps,
+    },
+    /// No fence form for this point.
+    Unfenced {
+        /// Why, in plain words.
+        reason: String,
+    },
+}
+
+/// How a controller keeps its last pair across its restart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireKeeps {
+    /// Retentive storage.
+    Retentive,
+    /// Re-seeded by the lease holder after the restart signal shows a restart.
+    Reseed,
 }
 
 /// Write-driver package to host.
@@ -158,6 +200,11 @@ pub enum DriverReply {
     Ready {
         /// Canonical settings as JSON text.
         settings: String,
+        /// The point's fence form, or why it has none.
+        fencing: WireFencing,
+        /// Whether the point's profile declares a conditional write (absent: none).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        conditional: bool,
     },
     /// Open refused; the reason is shown and nothing was sent.
     Refused {
@@ -176,12 +223,24 @@ pub enum WireOutcome {
     Accepted(u32),
     /// The far side refused.
     Rejected(u32),
+    /// The controller's program refused, and said why; nothing was applied.
+    Refused(WireRefusal),
     /// It may have reached the device.
     Uncertain,
     /// Nothing was sent.
     NotSent(WireNotSent),
     /// A business system created the record and named it (its id); read-back still decides.
     Created(String),
+}
+
+/// Why a controller's program refused a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireRefusal {
+    /// The pair is not above the last one taken for another request.
+    Stale,
+    /// A conditional write: the point does not hold the expected value.
+    Moved,
 }
 
 /// Why nothing was sent.
@@ -196,8 +255,10 @@ pub enum WireNotSent {
     InvalidValue,
     /// The deadline passed before sending.
     DeadlineExpired,
-    /// The frame's fencing number is lower than one the package has seen: another box took over.
+    /// The frame's pair is not above the last one taken for another request.
     Fenced,
+    /// The controller restarted and waits for the lease holder's re-seed.
+    Reseed,
 }
 
 /// Host to intake package.
@@ -374,26 +435,90 @@ mod tests {
             adapter: Some(String::new()),
             frame_bytes: NonZeroUsize::MIN,
             open_ms: NonZeroU64::MIN,
-            fencing: false,
         };
         assert!(declaration.validate().is_err());
-        // Before any takeover a frame has no fence, so packages from before fencing read it;
-        // a numbered frame carries it, and such a package refuses it (unknown field).
-        let plain = WriteFrame {
+        // Every write carries the pair; a frame without it (write-v1) is refused, never taken
+        // as generation 0.
+        let frame = WriteFrame {
             id: "a".into(),
             value: 1,
             timeout_ms: 1,
-            fence: 0,
+            generation: 2,
+            sequence: 9,
             parameters: None,
+            expect: None,
         };
+        let text = serde_json::to_string(&frame).unwrap();
         assert_eq!(
-            serde_json::to_string(&plain).unwrap(),
-            r#"{"id":"a","value":1,"timeout_ms":1}"#
+            text,
+            r#"{"id":"a","value":1,"timeout_ms":1,"generation":2,"sequence":9}"#
         );
-        let numbered = WriteFrame { fence: 2, ..plain };
-        let text = serde_json::to_string(&numbered).unwrap();
-        assert_eq!(text, r#"{"id":"a","value":1,"timeout_ms":1,"fence":2}"#);
-        assert_eq!(serde_json::from_str::<WriteFrame>(&text).unwrap(), numbered);
+        assert_eq!(serde_json::from_str::<WriteFrame>(&text).unwrap(), frame);
+        assert!(
+            serde_json::from_str::<WriteFrame>(r#"{"id":"a","value":1,"timeout_ms":1}"#).is_err()
+        );
+        for malformed in [
+            r#""generation":-1"#,
+            r#""generation":"2""#,
+            r#""generation":1e40"#,
+        ] {
+            assert!(
+                serde_json::from_str::<WriteFrame>(&format!(
+                    r#"{{"id":"a","value":1,"timeout_ms":1,{malformed},"sequence":0}}"#
+                ))
+                .is_err(),
+                "a malformed generation is refused: {malformed}"
+            );
+        }
+        let ready = DriverReply::Ready {
+            settings: "{}".into(),
+            fencing: WireFencing::Fenced {
+                form: "register-block".into(),
+                keeps: WireKeeps::Reseed,
+            },
+            conditional: false,
+        };
+        let text = serde_json::to_string(&ready).unwrap();
+        assert_eq!(
+            text,
+            r#"{"ready":{"settings":"{}","fencing":{"fenced":{"form":"register-block","keeps":"reseed"}}}}"#
+        );
+        assert_eq!(serde_json::from_str::<DriverReply>(&text).unwrap(), ready);
+        assert!(
+            serde_json::from_str::<DriverReply>(r#"{"ready":{"settings":"{}"}}"#).is_err(),
+            "a package that declares nothing is refused"
+        );
+        assert_eq!(WRITE_CONTRACT, "write-v2");
+        // A conditional point says so; its write carries the condition, its refusal the reason.
+        let conditional: DriverReply = serde_json::from_str(
+            r#"{"ready":{"settings":"{}","fencing":{"unfenced":{"reason":"r"}},"conditional":true}}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            conditional,
+            DriverReply::Ready {
+                conditional: true,
+                ..
+            }
+        ));
+        let frame: WriteFrame = serde_json::from_str(
+            r#"{"id":"a","value":1,"timeout_ms":1,"generation":2,"sequence":9,"expect":{"value":5,"tolerance":0}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            frame.expect,
+            Some(WireExpect {
+                value: 5,
+                tolerance: 0
+            })
+        );
+        assert_eq!(
+            serde_json::to_string(&DriverReply::Outcome(WireOutcome::Refused(
+                WireRefusal::Stale
+            )))
+            .unwrap(),
+            r#"{"outcome":{"refused":"stale"}}"#
+        );
     }
 
     #[test]

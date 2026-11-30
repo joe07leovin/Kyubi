@@ -48,6 +48,8 @@ pub struct Launch {
     pub arguments: Vec<OsString>,
     /// Exact captured connection and policy.
     pub connection: InstalledConnection,
+    /// The package's files and its runtime, checked again right before every start.
+    pub checked: Vec<kyubi_fs::PinnedFile>,
 }
 
 /// Verified invocation of one package capability; no live source is fabricated
@@ -61,6 +63,8 @@ pub struct PackageLaunch {
     pub executable: PathBuf,
     /// Reviewed arguments expanded with this invocation's captured budgets.
     pub arguments: Vec<OsString>,
+    /// The package's files and its runtime, checked again right before every start.
+    pub checked: Vec<kyubi_fs::PinnedFile>,
 }
 
 /// Resolve an exact captured package/runtime pin independently of its capability.
@@ -91,6 +95,13 @@ pub fn resolve_instance(
     )?;
     Ok(PackageLaunch {
         data_environment: data_environment(&package, &artifact)?,
+        checked: checked_files(
+            &package,
+            &artifact,
+            instance.runtime_profile.as_ref(),
+            executable_limit,
+            package_limits.copy_chunk_bytes,
+        )?,
         package,
         executable,
         arguments,
@@ -142,6 +153,13 @@ pub fn resolve_native(
         .map_err(|error| format!("{}: {error}", artifact.display()))?;
     Ok(PackageLaunch {
         data_environment: data_environment(&package, &artifact)?,
+        checked: checked_files(
+            &package,
+            &artifact,
+            None,
+            NonZeroUsize::MIN,
+            package_limits.copy_chunk_bytes,
+        )?,
         arguments: arguments.iter().map(OsString::from).collect(),
         package,
         executable,
@@ -196,6 +214,79 @@ fn invocation(
     };
     argv.extend(arguments(entry, artifact, &policy)?);
     Ok((executable, argv))
+}
+
+/// Every file of a pinned package, and the runtime that runs it, as reviewed: a start checks
+/// them again right before it spawns, however long after resolution that is. The entry file
+/// keeps the spelling the start uses, so the start can run the checked open file itself.
+fn checked_files(
+    package: &InstalledAdapter,
+    artifact: &Path,
+    runtime: Option<&RuntimeProfile>,
+    executable_limit: NonZeroUsize,
+    chunk: NonZeroUsize,
+) -> Result<Vec<kyubi_fs::PinnedFile>, String> {
+    let artifact = artifact
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", artifact.display()))?;
+    // Only the names of a path count ("./bin/x" is "bin/x"): a `.` joined onto a Windows
+    // long path would name nothing, and would pop one folder too many here.
+    // A `..`, a root or a drive in a package path is refused, never dropped: it would name a
+    // file outside the package.
+    let names = |path: &str| -> Result<Vec<std::ffi::OsString>, String> {
+        Path::new(path)
+            .components()
+            .filter_map(|part| match part {
+                std::path::Component::Normal(name) => Some(Ok(name.to_owned())),
+                std::path::Component::CurDir => None,
+                _ => Some(Err(format!("Package path {path} leaves the package"))),
+            })
+            .collect()
+    };
+    let entry = names(package.manifest.entry.artifact())?;
+    let mut root = artifact.clone();
+    for _ in &entry {
+        root.pop();
+    }
+    let mut checked = package
+        .manifest
+        .files
+        .iter()
+        .map(|file| {
+            let parts = names(&file.path)?;
+            let path = if parts == entry {
+                artifact.clone()
+            } else {
+                parts
+                    .iter()
+                    .fold(root.clone(), |path, part| path.join(part))
+            };
+            Ok(kyubi_fs::PinnedFile {
+                path,
+                sha256: file.sha256.clone(),
+                limit: usize::try_from(file.bytes)
+                    .ok()
+                    .and_then(|bytes| NonZeroUsize::new(bytes.max(1)))
+                    .ok_or("Package file size overflow")?,
+                named: None,
+                chunk,
+                memo: kyubi_fs::Memo::default(),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    if let Some(runtime) = runtime {
+        // A runtime is often reached through a link: pinned by the file it names.
+        checked.push(
+            kyubi_fs::PinnedFile::resolved(
+                Path::new(&runtime.executable),
+                runtime.sha256.clone(),
+                executable_limit,
+                chunk,
+            )
+            .map_err(|error| format!("{}: {error}", runtime.executable))?,
+        );
+    }
+    Ok(checked)
 }
 
 /// Exact bounded fingerprint of a local executable; no launch or ambient lookup.
@@ -317,6 +408,13 @@ pub fn resolve_all(
                 .transpose()?;
             let (executable, argv) = invocation(package, artifact, runtime, &connection.policy)?;
             Ok(Launch {
+                checked: checked_files(
+                    package,
+                    artifact,
+                    runtime,
+                    executable_limit,
+                    package_limits.copy_chunk_bytes,
+                )?,
                 data_environment: data_environment(package, artifact)?,
                 runtime: connection
                     .runtime
@@ -440,6 +538,32 @@ pub fn selected_document(
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_package_path_that_leaves_the_package_is_refused_not_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let artifact = dir.path().join("fixture");
+        std::fs::write(&artifact, b"x").unwrap();
+        let mut package: InstalledAdapter = serde_json::from_value(serde_json::json!({
+            "digest":"11".repeat(32), "bytes":1, "manifest": {
+                "format_version":1,"id":"fixture","version":"1","publisher":"fixture",
+                "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],
+                "resources":"signals","capabilities":["read"],
+                "setup":{"id":"fixture","label":"Fixture","description":"Paths","fields":[],"actions":[]},
+                "entry":{"kind":"native","artifact":"./fixture","arguments":[]},
+                "files":[{"path":"./fixture","sha256":"22".repeat(32),"bytes":1}]
+            }
+        })).unwrap();
+        let chunk = NonZeroUsize::new(64).unwrap();
+        let pins = checked_files(&package, &artifact, None, chunk, chunk).unwrap();
+        assert_eq!(pins.len(), 1, "a `./` is the same name");
+        for outside in ["../outside", "/etc/passwd", "a/../../b"] {
+            package.manifest.files[0].path = outside.into();
+            assert!(
+                checked_files(&package, &artifact, None, chunk, chunk).is_err(),
+                "{outside}"
+            );
+        }
+    }
     #[test]
     fn shipped_and_site_source_hosting_load() {
         assert_eq!(source_host(None).unwrap().kept_output_bytes.get(), 4096);

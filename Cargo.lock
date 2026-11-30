@@ -2553,6 +2553,7 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-base",
  "kyubi-business",
+ "kyubi-clr",
  "kyubi-collector",
  "kyubi-command-contract",
  "kyubi-config",
@@ -2583,6 +2584,7 @@ dependencies = [
  "kyubi-rules-contract",
  "kyubi-sandbox",
  "kyubi-security",
+ "kyubi-sink-context",
  "kyubi-sink-process",
  "kyubi-sql-sink",
  "kyubi-wal",
@@ -2647,13 +2649,16 @@ dependencies = [
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-observation-contract",
  "kyubi-process",
+ "kyubi-sparkplug",
  "serde",
  "serde_json",
  "sha2 0.11.0",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -2702,7 +2707,6 @@ dependencies = [
  "tokio-util",
  "toml",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -3157,6 +3161,7 @@ dependencies = [
  "kyubi-wal",
  "kyubi-write-process",
  "native-http-json-write",
+ "native-modbus-write",
  "native-mqtt-in",
  "proptest",
  "rumqttc",
@@ -3371,6 +3376,7 @@ dependencies = [
  "async-trait",
  "futures-util",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
@@ -3378,7 +3384,6 @@ dependencies = [
  "kyubi-package",
  "kyubi-sink-context",
  "kyubi-sink-process",
- "kyubi-sql-sink",
  "rdkafka",
  "serde",
  "serde_json",
@@ -3481,6 +3486,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-context",
  "kyubi-context-contract",
  "kyubi-core",
@@ -4177,7 +4183,6 @@ dependencies = [
 name = "kyubi-sparkplug"
 version = "0.1.0"
 dependencies = [
- "kyubi-clr",
  "kyubi-core",
  "prost",
  "thiserror 2.0.21",
@@ -4341,6 +4346,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-fs",
  "kyubi-process",
+ "ring",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -4938,10 +4944,12 @@ dependencies = [
  "kyubi-adapter-contract",
  "kyubi-command-contract",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-package",
  "kyubi-write-process",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "toml",
 ]
@@ -5251,7 +5259,9 @@ dependencies = [
  "axum",
  "futures-util",
  "kyubi-adapter-contract",
+ "kyubi-clr",
  "kyubi-config",
+ "kyubi-context-contract",
  "kyubi-core",
  "kyubi-credentials",
  "kyubi-fs",

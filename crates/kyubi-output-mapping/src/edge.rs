@@ -182,6 +182,28 @@ pub struct EdgeSchema {
     /// The target's own objects its fields belong to, in the order the map shows them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub object: Vec<EdgeObject>,
+    /// One shared fields file (`fields/<name>.toml` beside the schemas) this schema takes its
+    /// native types, fields and objects from, so outputs that write one body through different
+    /// transports keep one copy of its fields and only their own addressing (`style`,
+    /// `template`). Resolved when the library loads; a resolved schema names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fields_from: Option<String>,
+}
+
+/// A shared fields file: the native types, fields and objects of one body, written by more than
+/// one transport (each schema keeps its own identity and addressing).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFields {
+    /// Native type names and the central type each reads as.
+    #[serde(default)]
+    pub native: BTreeMap<String, String>,
+    /// The fields.
+    #[serde(default)]
+    pub field: Vec<EdgeField>,
+    /// The objects the fields belong to.
+    #[serde(default)]
+    pub object: Vec<EdgeObject>,
 }
 
 /// How to read a REST catalog's own description of itself: the paths the output asks, and
@@ -218,15 +240,62 @@ impl EdgeSchema {
     /// Too large, not an edge schema, an unknown part or type, a field twice, or a template
     /// naming something that is not a central part.
     pub fn parse(text: &str, central: &Central, settings: &Settings) -> Result<Self, Refused> {
-        if text.len() > settings.max_bytes {
-            return Err(Refused::new("edge schema: larger than max_bytes"));
-        }
-        let schema: Self = kyubi_strict::load(
+        Self::parse_with(text, central, settings, |name| {
+            Err(Refused::new(format!(
+                "edge schema: it takes its fields from `{name}`, read only from the library's folder"
+            )))
+        })
+    }
+
+    /// [`Self::parse`], taking a schema's shared fields file (`fields_from`) from `fields`.
+    ///
+    /// # Errors
+    /// As [`Self::parse`]; a schema that names a fields file and also fields, objects or native
+    /// types of its own, or a fields file that does not read.
+    pub fn parse_with(
+        text: &str,
+        central: &Central,
+        settings: &Settings,
+        fields: impl Fn(&str) -> Result<String, Refused>,
+    ) -> Result<Self, Refused> {
+        let bounded = |text: &str| -> Result<(), Refused> {
+            if text.len() > settings.max_bytes {
+                return Err(Refused::new("edge schema: larger than max_bytes"));
+            }
+            Ok(())
+        };
+        bounded(text)?;
+        let mut schema: Self = kyubi_strict::load(
             text,
             kyubi_strict::Format::Toml,
             kyubi_strict::Limits::shipped(),
         )
         .map_err(|e| Refused::new(format!("edge schema: {e}")))?;
+        if let Some(name) = schema.fields_from.take() {
+            if !schema.field.is_empty() || !schema.object.is_empty() || !schema.native.is_empty() {
+                return Err(Refused::new(format!(
+                    "edge schema {}: takes its fields from `{name}`, so it names none of its own",
+                    schema.id
+                )));
+            }
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+                return Err(Refused::new(format!(
+                    "edge schema {}: a fields file is named by letters, digits and -",
+                    schema.id
+                )));
+            }
+            let shared_text = fields(&name)?;
+            bounded(&shared_text)?;
+            let shared: EdgeFields = kyubi_strict::load(
+                &shared_text,
+                kyubi_strict::Format::Toml,
+                kyubi_strict::Limits::shipped(),
+            )
+            .map_err(|e| Refused::new(format!("edge fields {name}: {e}")))?;
+            schema.native = shared.native;
+            schema.field = shared.field;
+            schema.object = shared.object;
+        }
         schema.check(central, settings)?;
         Ok(schema)
     }
@@ -397,8 +466,12 @@ impl Library {
         for path in files {
             let text = std::fs::read_to_string(&path)
                 .map_err(|e| Refused::new(format!("{}: {e}", path.display())))?;
-            let schema = EdgeSchema::parse(&text, central, settings)
-                .map_err(|e| Refused::new(format!("{}: {e}", path.display())))?;
+            let schema = EdgeSchema::parse_with(&text, central, settings, |name| {
+                let file = folder.join("fields").join(format!("{name}.toml"));
+                std::fs::read_to_string(&file)
+                    .map_err(|e| Refused::new(format!("{}: {e}", file.display())))
+            })
+            .map_err(|e| Refused::new(format!("{}: {e}", path.display())))?;
             library.add(schema)?;
         }
         Ok(library)

@@ -124,10 +124,7 @@ async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
     let (bytes, old) = kyubi_adapter_contract::adapter_sink::to_delivery(&envelopes);
     let opened = kyubi_adapter_contract::adapter_sink::opened_of(&envelopes);
     assert_eq!(opened.len(), if encrypted { envelopes.len() } else { 0 });
-    let evidence: Vec<String> = envelopes
-        .iter()
-        .map(|e| kyubi_fs::hex::encode(&e.to_bytes()))
-        .collect();
+    let positions: Vec<u64> = envelopes.iter().map(|e| e.id().get()).collect();
     let envelopes = kyubi_adapter_contract::adapter_sink::with_opened(
         kyubi_adapter_contract::adapter_sink::decode_delivery(&bytes, &old).unwrap(),
         &opened,
@@ -165,21 +162,21 @@ async fn delivered(recording: &str, encrypted: bool) -> Vec<serde_json::Value> {
     std::fs::remove_file(receipt).unwrap();
     assert_eq!(bodies.len(), recording.lines().count());
     for body in bodies {
-        assert_eq!(
-            body["readable"]["source_time_ms"], 1_700_000_000_000_i64,
-            "{body}"
-        );
-        let text = body.to_string();
+        // The device clock is the reading's time; the body names the sealed record it came
+        // from (its audit headers carry its hash).
+        assert_eq!(body["readable"]["time"], 1_700_000_000_000_i64, "{body}");
         assert!(
-            evidence.iter().any(|e| text.contains(e.as_str())),
-            "the evidence is the sealed original: {body}"
+            body["position"]
+                .as_u64()
+                .is_some_and(|p| positions.contains(&p)),
+            "the body names its sealed record: {body}"
         );
         out.push(body["readable"].clone());
     }
     out
 }
 
-/// Point, value type, value and quality of each readable part.
+/// Point, value kind, value and quality of each readable part.
 fn shown(
     readable: &[serde_json::Value],
 ) -> Vec<(
@@ -193,17 +190,8 @@ fn shown(
         .map(|r| {
             (
                 r["point"].as_str().unwrap().to_owned(),
-                r["value_type"].clone(),
-                [
-                    &r["value_f64"],
-                    &r["value_bool"],
-                    &r["value_i64"],
-                    &r["value_text"],
-                ]
-                .into_iter()
-                .find(|v| !v.is_null())
-                .cloned()
-                .unwrap_or_default(),
+                r["value_kind"].clone(),
+                r["value"].clone(),
                 r["quality"].clone(),
             )
         })
@@ -217,7 +205,9 @@ async fn sparkplug_readings_reach_the_webhook_as_point_value_and_time() {
     assert_eq!(
         shown(&delivered(WITH_BIRTHS, false).await),
         [
-            (p("Temp"), json!("f64"), json!(21.5), json!(null)),
+            // The first value is sealed before its birth described the point: one value rule
+            // for every output (hole 58), at most uncertain (class code 2).
+            (p("Temp"), json!("f64"), json!(21.5), json!(2)),
             (p("Temp"), json!("f64"), json!(21.75), json!(null)),
             (p("Running"), json!("bool"), json!(true), json!(null)),
             (p("Count"), json!("i64"), json!(40), json!(null)),
@@ -234,10 +224,12 @@ async fn ddata_without_any_birth_reaches_the_webhook_with_its_values() {
     assert_eq!(
         shown(&delivered(DDATA_ONLY, false).await),
         [
-            (p("Level"), json!("f64"), json!(3.9568), json!(null)),
-            (p("Speed"), json!("i64"), json!(1450), json!(1)),
-            (p("Running"), json!("bool"), json!(true), json!(null)),
-            (p("Mode"), json!("text"), json!("auto"), json!(null)),
+            // No birth ever described these points: every value is at most uncertain (class
+            // code 2, hole 58), a good one too.
+            (p("Level"), json!("f64"), json!(3.9568), json!(2)),
+            (p("Speed"), json!("i64"), json!(1450), json!(2)),
+            (p("Running"), json!("bool"), json!(true), json!(2)),
+            (p("Mode"), json!("text"), json!("auto"), json!(2)),
         ]
     );
 }

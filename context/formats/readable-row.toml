@@ -1,0 +1,160 @@
+# Named typed cells for PostgreSQL and Parquet, which carry every kind exactly (NaN and infinity,
+# raw bytes, unsigned 8-bit): every column has a fixed declared type and role, the same for every
+# record; the value goes to the column whose kinds take its kind, the others stay a typed null
+# (docs/designs/output-tables.md). InfluxDB writes influx-row, MySQL and SQL Server sql-row.
+id = "readable-row"
+version = 3
+label = "Readable row"
+family = "row"
+
+[values]
+large_integers = "number"
+safe_integer_bits = 53
+bytes = "raw"
+json = "text"
+non_finite = "keep"
+# PostgreSQL text cannot hold NUL (U+0000): text holding one is written as no value and recorded
+# as a loss, never a failed insert. Parquet takes the same rows, so it gets the same loss.
+text_nul = "no_value"
+
+[context]
+root = "point"
+unit = "unit"
+
+# One table per shape: a sink never tells readings from context sets by their columns.
+[tables]
+readings = "readings"
+context = "context_sets"
+
+# Each target's own type per column type, so no value is cut: PostgreSQL has no unsigned types,
+# so u8 is smallint and u64 numeric(20,0) (0 to 18446744073709551615 exactly); times are whole
+# milliseconds (docs/designs/output-tables.md, rule 3).
+[native.postgresql]
+text = "text"
+bytes = "bytea"
+bool = "boolean"
+u8 = "smallint"
+i64 = "bigint"
+u64 = "numeric(20,0)"
+f64 = "double precision"
+time_ms = "bigint"
+
+# Parquet keeps the unsigned logical types.
+[native.parquet]
+text = "BYTE_ARRAY (STRING)"
+bytes = "BYTE_ARRAY"
+bool = "BOOLEAN"
+u8 = "INT32 (INTEGER(8, false))"
+i64 = "INT64"
+u64 = "INT64 (INTEGER(64, false))"
+f64 = "DOUBLE"
+time_ms = "INT64 (TIMESTAMP(MILLIS, true))"
+
+[[field]]
+name = "point"
+part = "point"
+type = "text"
+role = "tag"
+[[field]]
+name = "point_id"
+part = "point_id"
+type = "text"
+role = "tag"
+[[field]]
+name = "machine"
+part = "context"
+path = "asset.label"
+type = "text"
+role = "tag"
+[[field]]
+name = "value_i64"
+part = "value"
+type = "i64"
+kinds = ["i8", "i16", "i32", "i64", "u8", "u16", "u32"]
+[[field]]
+name = "value_u64"
+part = "value"
+type = "u64"
+kinds = ["u64"]
+[[field]]
+name = "value_f64"
+part = "value"
+type = "f64"
+kinds = ["f32", "f64"]
+[[field]]
+name = "value_bool"
+part = "value"
+type = "bool"
+kinds = ["bool"]
+[[field]]
+name = "value_text"
+part = "value"
+type = "text"
+kinds = ["text", "json"]
+[[field]]
+name = "value_bytes"
+part = "value"
+type = "bytes"
+kinds = ["bytes"]
+[[field]]
+name = "value_kind"
+part = "value_kind"
+type = "text"
+[[field]]
+name = "quality"
+part = "quality"
+type = "u8"
+[[field]]
+name = "unit"
+part = "unit"
+type = "text"
+[[field]]
+name = "source_time_ms"
+part = "source_time"
+type = "time_ms"
+role = "time"
+[[field]]
+name = "observed_time_ms"
+part = "observed_time"
+type = "time_ms"
+[[field]]
+name = "messages"
+part = "message_count"
+type = "u64"
+[[field]]
+name = "contract"
+part = "contract"
+type = "text"
+role = "tag"
+[[field]]
+name = "contract_version"
+part = "contract_version"
+type = "u64"
+
+[[context_field]]
+name = "context_version"
+part = "context_version"
+type = "text"
+role = "tag"
+[[context_field]]
+name = "valid_from_ms"
+part = "context_valid_from"
+type = "time_ms"
+role = "time"
+[[context_field]]
+name = "things"
+part = "context_things"
+type = "u64"
+[[context_field]]
+name = "context_set"
+part = "context_document"
+type = "text"
+[[context_field]]
+name = "contract"
+part = "contract"
+type = "text"
+role = "tag"
+[[context_field]]
+name = "contract_version"
+part = "contract_version"
+type = "u64"

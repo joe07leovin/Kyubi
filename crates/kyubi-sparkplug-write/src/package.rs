@@ -72,7 +72,6 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         adapter: Some(policy.adapter),
         frame_bytes: policy.frame_bytes,
         open_ms: policy.open_ms,
-        fencing: true,
     });
     Ok(manifest)
 }
@@ -86,6 +85,20 @@ struct Metric {
     device: Option<String>,
     metric: String,
     datatype: String,
+    /// The fence (docs/designs/write-ownership.md): `form` (`session-message` or `none`),
+    /// `keeps` (`retentive`) and the three metric names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fence: Option<PointFence>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct PointFence {
+    form: String,
+    keeps: String,
+    generation: String,
+    sequence: String,
+    request: String,
 }
 
 fn text(value: &toml::Value) -> Option<String> {
@@ -197,12 +210,34 @@ pub fn open(
         reconnect_first: Duration::from_millis(millis(values, "reconnect_first_ms")?),
         reconnect_ceiling: Duration::from_millis(millis(values, "reconnect_ceiling_ms")?),
     };
-    let driver = SparkplugWriteDriver::new(
+    let mut driver = SparkplugWriteDriver::new(
         channel.adapter.clone(),
         connection,
         [(channel.address.as_str().to_owned(), target)],
     )
     .map_err(|error| error.to_string())?;
+    if let Some(fence) = &metric.fence {
+        // No restart signal is named here: a node that forgets its pair is unfenced.
+        let declared =
+            kyubi_write_process::fence::declare(&fence.form, &[crate::FORM], &fence.keeps, false)?;
+        if matches!(
+            declared,
+            kyubi_command_contract::write::Fencing::Fenced { .. }
+        ) {
+            driver = driver
+                .with_fence(
+                    channel.address.as_str(),
+                    crate::FenceMetrics {
+                        generation: fence.generation.clone(),
+                        sequence: fence.sequence.clone(),
+                        request: fence.request.clone(),
+                    },
+                )
+                .map_err(
+                    |_| "fence metrics must be named, and differ from the value's and each other",
+                )?;
+        }
+    }
     let settings = serde_json::json!({ "values": draft.values, "metric": metric });
     Ok((driver, settings.to_string()))
 }

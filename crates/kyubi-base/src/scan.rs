@@ -48,6 +48,13 @@ impl Scanner for PackageScanner {
         let mut env: Vec<_> = self.launch.data_environment.clone().into_iter().collect();
         env.push((SETTINGS_ENV.into(), self.settings.clone().into()));
         let unavailable = |reason: String| Verdict::Unavailable { reason };
+        // Started once per file, long after it was resolved: its bytes are checked again
+        // right before each start and held across the run.
+        // The sandbox starts the scanner by its path (it owns that start), so here the start
+        // is the check and the hold, not the Linux start from the open file.
+        let Ok(_held) = kyubi_process::Checked::hold(&self.launch.checked) else {
+            return unavailable("the scanner package changed since review".into());
+        };
         match kyubi_sandbox::run_with(&self.launch.executable, &args, &env, bytes, self.limits) {
             Ok(out) => serde_json::from_slice(&out)
                 .unwrap_or_else(|_| unavailable("the scanner's answer is not a verdict".into())),

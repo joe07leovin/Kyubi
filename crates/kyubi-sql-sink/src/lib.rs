@@ -135,10 +135,7 @@ impl Row {
 }
 /// The site's signed name the host gives a destination (`SITE_NAME_ENV`); None when not named.
 pub fn site_name() -> Option<String> {
-    std::env::var(kyubi_adapter_contract::adapter_sink::SITE_NAME_ENV)
-        .ok()
-        .map(|name| name.trim().to_owned())
-        .filter(|name| !name.is_empty())
+    kyubi_adapter_contract::adapter_sink::site_name()
 }
 /// The reviewed table is an unqualified ASCII identifier, never a SQL fragment.
 pub fn table(value: &str) -> Result<&str, Error> {
@@ -439,6 +436,10 @@ pub struct Documents<'a> {
     /// The package's own backend (without a SQL plan) answers "describe yourself" for its
     /// contract check; a SQL plan describes by its catalog question instead.
     pub describes: bool,
+    /// Whether the package writes from the signed contract's lines (`mapped`): the host sends
+    /// them with every batch. False for one whose writer is a CLR write profile (the lines only
+    /// say which of its fields the contract maps).
+    pub writes_lines: bool,
 }
 /// Read a concrete package's runtime policy through the standard data port.
 pub fn policy(default: &str) -> Result<toml::Value, String> {
@@ -1038,7 +1039,9 @@ pub mod qualification {
                     ),
                 );
             }
-            if context {
+            // The plant model's layout, for a package whose writer has layouts (one writing
+            // through a CLR write profile writes context sets as that profile says).
+            if context && settings.values.contains_key("layout") {
                 settings.values.insert("layout".into(), "context".into());
             }
             let mut credentials = CredentialValues::new();
@@ -1317,6 +1320,11 @@ pub mod qualification {
     }
     /// Deliver a reading from an encrypted WAL through the installed process and check its seal.
     pub async fn encrypted(fixture: &Arc<Installed>) {
+        encrypted_with(fixture, |e| kyubi_fs::hex::encode(&e.to_bytes())).await;
+    }
+    /// [`encrypted`], the receipt holding `evidence` of the sealed record (its bytes, or the
+    /// hash a message's audit header carries).
+    pub async fn encrypted_with(fixture: &Arc<Installed>, evidence: impl Fn(&Envelope) -> String) {
         use kyubi_core::{LogStore as _, testing::RecordingAlarms};
         use kyubi_security::keyring::{Encrypted, KeyRing};
         use kyubi_security::keys::{KeyProvider as _, StoreKeys};
@@ -1403,18 +1411,17 @@ pub mod qualification {
         writer.close().await.unwrap();
         let rows = fixture.rows();
         assert_eq!(rows.len(), 1);
-        assert_eq!(
-            rows[0]["evidence"],
-            kyubi_fs::hex::encode(&sealed[0].to_bytes())
-        );
+        assert_eq!(rows[0]["evidence"], evidence(&sealed[0]));
     }
     /// Keep an unavailable remote from confirming or storing any batch.
     pub async fn blocked(fixture: Arc<Installed>) {
         let log = kyubi_core::testing::sample_log();
-        let bytes = kyubi_core::testing::sealed_chain(&log, 4)
-            .iter()
-            .map(Envelope::to_wire)
-            .collect();
+        blocked_with(fixture, &kyubi_core::testing::sealed_chain(&log, 4)).await;
+    }
+    /// [`blocked`] with `envelopes` of the sample log (records the package writes).
+    pub async fn blocked_with(fixture: Arc<Installed>, envelopes: &[Envelope]) {
+        let log = kyubi_core::testing::sample_log();
+        let bytes = envelopes.iter().map(Envelope::to_wire).collect();
         fixture.control("blocked");
         let mut session = fixture.open(&log).await.unwrap();
         assert!(
@@ -1428,7 +1435,20 @@ pub mod qualification {
     /// No WAL storage requirement: replay, lost confirmation, ordering, and independent receipts.
     pub async fn replay(fixture: Arc<Installed>) {
         let log = kyubi_core::testing::sample_log();
-        let envelopes = kyubi_core::testing::sealed_chain(&log, 4);
+        replay_with(fixture, &kyubi_core::testing::sealed_chain(&log, 4), |e| {
+            kyubi_fs::hex::encode(&e.to_bytes())
+        })
+        .await;
+    }
+    /// [`replay`] of four `envelopes` of the sample log, each receipt holding `evidence` of its
+    /// record (the sealed bytes a row keeps, or the hash a message's audit header carries).
+    pub async fn replay_with(
+        fixture: Arc<Installed>,
+        envelopes: &[Envelope],
+        evidence: impl Fn(&Envelope) -> String,
+    ) {
+        let log = kyubi_core::testing::sample_log();
+        assert_eq!(envelopes.len(), 4, "four records of the sample log");
         let bytes: Vec<_> = envelopes.iter().map(Envelope::to_wire).collect();
         fixture.control("drop-ack");
         let mut session = fixture.open(&log).await.unwrap();
@@ -1446,7 +1466,7 @@ pub mod qualification {
             assert_eq!(row["sequence"].as_u64(), Some(i as u64 + 1));
             assert_eq!(
                 row["evidence"].as_str(),
-                Some(kyubi_fs::hex::encode(&envelopes[i].to_bytes()).as_str())
+                Some(evidence(&envelopes[i]).as_str())
             );
         }
         conformance::assert_private(fixture.directory());

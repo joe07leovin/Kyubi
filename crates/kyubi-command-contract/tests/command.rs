@@ -533,3 +533,50 @@ fn a_business_request_seals_its_parameters_and_a_device_request_keeps_its_bytes(
         .is_err()
     );
 }
+
+#[test]
+fn one_tolerance_per_point_from_its_datatype_device_step_and_deadband() {
+    use kyubi_command_contract::command::value::{from_number, tolerance, within};
+    use kyubi_core::PayloadEncoding as E;
+    // An integer reads back exactly unless the device rounds or a deadband hides a change.
+    assert_eq!(tolerance(E::I16Be, 0.0, 0.0, 100.0, None), 0.0);
+    assert_eq!(tolerance(E::I16Be, 5.0, 0.0, 100.0, None), 5.0);
+    assert_eq!(tolerance(E::I16Be, 0.0, 2.0, 100.0, None), 2.0);
+    // A setting tightens, never below what the device resolves, never above what is derived.
+    assert_eq!(tolerance(E::I16Be, 1.0, 4.0, 100.0, Some(2.0)), 2.0);
+    assert_eq!(tolerance(E::I16Be, 1.0, 4.0, 100.0, Some(0.5)), 4.0);
+    assert_eq!(tolerance(E::I16Be, 1.0, 4.0, 100.0, Some(9.0)), 4.0);
+    // A float rounds at its own precision.
+    let f = tolerance(E::F32Be, 0.0, 0.0, 1000.0, None);
+    assert!(f > 0.0 && f < 0.001, "{f}");
+    let sent = from_number(E::F32Be, 12.34).unwrap();
+    let kept = from_number(E::F32Be, 12.3).unwrap();
+    assert!(!within(E::F32Be, kept, sent, 0.01));
+    assert!(within(E::F32Be, kept, sent, 0.05));
+    assert!(within(E::I16Be, 7, 7, f64::NAN), "equal is always within");
+    assert!(!within(E::I16Be, 7, 8, f64::NAN));
+}
+
+#[test]
+fn a_confirmation_within_a_tolerance_seals_the_tolerance() {
+    use kyubi_command_contract::command_execution::{CommandExecutionRecord, ExecutionEvent};
+    let record = |tolerance: f64| {
+        CommandExecutionRecord::new(
+            ActorId::new("gateway").unwrap(),
+            TimestampMs::new(f::ISSUED + 40),
+            ExecutionEvent::ConfirmedWithin {
+                id: f::request("one").id().clone(),
+                previous: f::at(3),
+                observation: f::observation(),
+                tolerance: tolerance.to_bits(),
+            },
+        )
+    };
+    let sealed = record(0.5).unwrap();
+    let encoded = kyubi_core::Record::of(&sealed).unwrap();
+    let opened = encoded.open::<CommandExecutionRecord>().unwrap().unwrap();
+    assert_eq!(opened, sealed);
+    assert!(record(f64::NAN).is_err());
+    assert!(record(-1.0).is_err());
+    assert!(record(f64::INFINITY).is_err());
+}

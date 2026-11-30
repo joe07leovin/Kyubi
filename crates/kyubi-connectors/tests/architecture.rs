@@ -1407,13 +1407,155 @@ fn the_shared_check_guard_rejects_what_does_not_run_the_check() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// Kafka and the webhook send one readings body, written by one shared encoder
-/// (`kyubi_sql_sink::layout::Layout::reading_body`, `reading_body_of` for a row a preview
-/// already made): each crate's library calls it, and neither
-/// builds the body itself (the layout's `object`, `Row::from_envelope`, or a `serde_json`
+/// The protocol words the CLR's output layer must not name: every codec's family (read from
+/// the workspace) and the transports and targets it serves, as people name them.
+const PROTOCOL_WORDS: [&str; 12] = [
+    "kafka",
+    "mqtt",
+    "sparkplug",
+    "webhook",
+    "rest_path",
+    "restpath",
+    "influx",
+    "postgres",
+    "mysql",
+    "sqlserver",
+    "parquet",
+    "opcua",
+];
+
+fn protocol_words(meta: &Metadata) -> BTreeSet<String> {
+    let mut words: BTreeSet<String> = PROTOCOL_WORDS.iter().map(|w| (*w).to_owned()).collect();
+    words.extend(
+        workspace_packages(meta)
+            .values()
+            .filter_map(|p| family(p))
+            .map(str::to_lowercase),
+    );
+    words
+}
+
+/// The protocol words named in `file`'s code: identifiers and text, never comments, and never
+/// in an item compiled only for tests or test support.
+fn protocol_words_in(file: &syn::File, words: &BTreeSet<String>) -> BTreeSet<String> {
+    use syn::visit::Visit;
+    struct Named<'a> {
+        words: &'a BTreeSet<String>,
+        found: BTreeSet<String>,
+    }
+    impl Named<'_> {
+        fn check(&mut self, text: &str) {
+            let text = text.to_lowercase();
+            for w in self.words {
+                if text.contains(w.as_str()) {
+                    self.found.insert(format!("{w} in `{text}`"));
+                }
+            }
+        }
+    }
+    fn test_only(attrs: &[syn::Attribute]) -> bool {
+        attrs.iter().any(|a| {
+            a.path().is_ident("cfg") && {
+                let tokens = a.meta.require_list().map(|l| l.tokens.to_string());
+                tokens.is_ok_and(|t| t.contains("test"))
+            }
+        })
+    }
+    impl<'ast> Visit<'ast> for Named<'_> {
+        // A doc comment is words for people, not code.
+        fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
+            if !attr.path().is_ident("doc") {
+                syn::visit::visit_attribute(self, attr);
+            }
+        }
+        fn visit_item(&mut self, item: &'ast syn::Item) {
+            let attrs = match item {
+                syn::Item::Mod(m) => &m.attrs,
+                syn::Item::Fn(f) => &f.attrs,
+                syn::Item::Impl(i) => &i.attrs,
+                syn::Item::Const(c) => &c.attrs,
+                syn::Item::Static(s) => &s.attrs,
+                syn::Item::Struct(s) => &s.attrs,
+                syn::Item::Enum(e) => &e.attrs,
+                syn::Item::Use(u) => &u.attrs,
+                _ => return syn::visit::visit_item(self, item),
+            };
+            if !test_only(attrs) {
+                syn::visit::visit_item(self, item);
+            }
+        }
+        fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+            self.check(&ident.to_string());
+        }
+        fn visit_lit_str(&mut self, lit: &'ast syn::LitStr) {
+            self.check(&lit.value());
+        }
+        fn visit_macro(&mut self, mac: &'ast syn::Macro) {
+            self.check(&mac.tokens.to_string());
+            syn::visit::visit_macro(self, mac);
+        }
+    }
+    let mut named = Named {
+        words,
+        found: BTreeSet::new(),
+    };
+    named.visit_file(file);
+    named.found
+}
+
+/// Shared code never knows a protocol (rules.md 8): the CLR's output layer (`output.rs`,
+/// `writer.rs`) names no codec family and no transport package in its code. A transport's
+/// rules (a topic's legal bytes and bound, how many parts it takes) are its own addressing data,
+/// and a metrics codec's datatypes are injected through a neutral port.
+#[test]
+fn the_clr_output_layer_names_no_protocol() {
+    let meta = metadata();
+    let words = protocol_words(&meta);
+    // The vocabulary is read, not kept: it holds the transports this layer serves today.
+    for known in ["kafka", "webhook", "sparkplug", "mqtt"] {
+        assert!(words.contains(known), "{known} not in {words:?}");
+    }
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kyubi-clr/src");
+    for name in ["output.rs", "writer.rs"] {
+        let text = std::fs::read_to_string(src.join(name)).unwrap();
+        let file = syn::parse_file(&text).unwrap();
+        let found = protocol_words_in(&file, &words);
+        assert!(
+            found.is_empty(),
+            "kyubi-clr/src/{name} names a protocol: {found:?}"
+        );
+    }
+}
+
+/// The guard above reads code, not comments, skips test-only items, and finds a protocol named
+/// in an identifier, a text or a macro.
+#[test]
+fn the_protocol_guard_finds_a_planted_protocol_and_skips_comments_and_tests() {
+    let words: BTreeSet<String> = ["kafka".to_owned()].into();
+    let found = |text: &str| protocol_words_in(&syn::parse_file(text).unwrap(), &words);
+    for planted in [
+        "enum E { KafkaTopic }",
+        "fn f() -> &'static str { \"a Kafka topic\" }",
+        "const KAFKA_MAX: usize = 1;",
+        "fn f() { let _ = format!(\"kafka {}\", 1); }",
+    ] {
+        assert!(!found(planted).is_empty(), "{planted}");
+    }
+    for clean in [
+        "/// A Kafka topic.\nfn f() {}",
+        "#[cfg(test)] mod t { fn kafka() {} }",
+        "#[cfg(feature = \"test-support\")] pub mod m { const K: &str = \"kafka\"; }",
+    ] {
+        assert!(found(clean).is_empty(), "{clean}");
+    }
+}
+
+/// Kafka and the webhook send only what the CLR writer builds (`kyubi_clr::writer::Writer::
+/// messages`, hole 60): each crate's library calls it, and neither builds a body itself (a
+/// readings layout's `reading_body` or `object`, `Row::from_envelope`, or a `serde_json`
 /// writer). Read from the parsed code, so a comment naming them does not count.
 #[test]
-fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
+fn kafka_and_webhook_send_only_what_the_clr_writer_builds() {
     use syn::visit::Visit;
     #[derive(Default)]
     struct Calls {
@@ -1423,8 +1565,10 @@ fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
     impl<'ast> Visit<'ast> for Calls {
         fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
             match node.method.to_string().as_str() {
-                "reading_body" | "reading_body_of" => self.shared = true,
-                "object" => self.own.push(".object(..)".into()),
+                "messages" => self.shared = true,
+                own @ ("reading_body" | "reading_body_of" | "object") => {
+                    self.own.push(format!(".{own}(..)"));
+                }
                 _ => {}
             }
             syn::visit::visit_expr_method_call(self, node);
@@ -1459,7 +1603,10 @@ fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
         let file = syn::parse_file(&std::fs::read_to_string(&lib).unwrap()).unwrap();
         let mut calls = Calls::default();
         calls.visit_file(&file);
-        assert!(calls.shared, "{name} does not call the shared reading_body");
+        assert!(
+            calls.shared,
+            "{name} does not send what the CLR writer builds"
+        );
         assert!(
             calls.own.is_empty(),
             "{name} builds a readings body itself: {:?}",
@@ -1471,7 +1618,7 @@ fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
 /// The three answers to what a written body holds (docs/designs/output-map-gate.md), as
 /// (package, module, function).
 const BODY_ANSWERS: [(&str, &str, &str); 3] = [
-    ("kyubi-sql-sink", "mapped", "emitted"),
+    ("kyubi-clr", "output", "emitted"),
     ("kyubi-sql-sink", "mapped", "influx_emitted"),
     ("kyubi-payload", "wire", "emitted"),
 ];
@@ -1718,16 +1865,16 @@ fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
     );
     for (text, answer) in [
         (
-            "fn d(l: &[L]) { l.iter().map(mapped::emitted); }",
-            "mapped::emitted",
+            "fn d(l: &[L]) { l.iter().map(output::emitted); }",
+            "output::emitted",
         ),
         (
             "fn d(k: &K) { kyubi_payload::wire::emitted(k); }",
             "wire::emitted",
         ),
         (
-            "use kyubi_sql_sink::mapped::emitted; fn d(l: &[L]) { l.iter().map(emitted); }",
-            "mapped::emitted",
+            "use kyubi_clr::output::emitted; fn d(l: &[L]) { l.iter().map(emitted); }",
+            "output::emitted",
         ),
         (
             "use kyubi_sql_sink::mapped; fn d(l: &L) { mapped::influx_emitted(l); }",
@@ -1804,12 +1951,12 @@ fn what_a_body_holds_guard_refuses_look_alikes() {
             "lib",
         ),
         (
-            "fn d(k: &K) { other::emitted(k); elsewhere::mapped::emitted(k); other::wire::emitted(k); }",
+            "fn d(k: &K) { other::emitted(k); elsewhere::output::emitted(k); other::wire::emitted(k); }",
             "lib",
         ),
         ("fn emitted(k: &K) {} fn d(k: &K) { emitted(k); }", "other"),
         (
-            "use other::mapped; fn d(k: &K) { mapped::emitted(k); }",
+            "use other::output; fn d(k: &K) { output::emitted(k); }",
             "lib",
         ),
     ] {
@@ -1823,7 +1970,7 @@ fn what_a_body_holds_guard_refuses_look_alikes() {
 }
 
 /// What a written body holds has exactly three answers in the workspace (docs/designs/
-/// output-map-gate.md): `kyubi_sql_sink::mapped::emitted` (JSON paths),
+/// output-map-gate.md): `kyubi_clr::output::Compiled::emitted` (a write profile's own fields),
 /// `kyubi_sql_sink::mapped::influx_emitted` (line protocol) and `kyubi_payload::wire::emitted`
 /// (a payload's own keys). No other function or method is named so; a package that takes the
 /// contract's lines (`enable_mapped`) and answers a field `self_made` names one of them (called

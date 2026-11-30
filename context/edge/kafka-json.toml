@@ -1,69 +1,9 @@
 id = "kafka-json"
-version = 2
+version = 4
 title = "JSON records on Kafka (topic plus key)"
 directions = ["out"]
 style = "topic"
 template = "{site}.{area}"
-
-[native]
-"string" = "text"
-"number" = "number"
-"integer" = "integer"
-"boolean" = "flag"
-
-[[field]]
-name = "readable.point"
-object = "body"
-type = "text"
-from = "signal"
-[[field]]
-name = "readable.machine"
-object = "body"
-type = "text"
-from = "machine"
-[[field]]
-name = "readable.value"
-object = "body"
-type = "number"
-from = "value"
-[[field]]
-name = "readable.unit"
-object = "body"
-type = "text"
-from = "unit"
-[[field]]
-name = "readable.quality"
-object = "body"
-type = "integer"
-from = "quality"
-[[field]]
-name = "readable.time"
-object = "body"
-type = "time"
-from = "time"
-required = true
-# Written as whole milliseconds since the epoch.
-described = "integer"
-[[field]]
-# The machine's kind, under a name of its own: the body's `readable.kind` is the sealed record's
-# kind code (the readings layout's record-kind column), a different thing.
-name = "readable.machine_kind"
-object = "body"
-type = "text"
-from = "kind"
-[[field]]
-name = "readable.parent"
-object = "body"
-type = "ref"
-# The body holds the parent as its id, a string: a receiver's schema types it so.
-described = "text"
-from = "parent"
-
-# Each field is named by the path the body holds it at: a reading's parts are under
-# `readable` (the readings layout's JSON scope), the sealed evidence beside it.
-
-# The target's own objects, in the order the map shows them (title, and what one is made for).
-[[object]]
-name = "body"
-title = "Message body"
-each = "reading"
+# Version 4: the readable JSON body's fields from its one shared file (gaps included); Kafka keeps
+# only its own addressing here. A contract signed on version 3 is signed again.
+fields_from = "readable-json"

@@ -51,29 +51,6 @@ pub(crate) fn column_in<'a>(
     Ok(column(layout, &parts()?, line))
 }
 
-/// What `layout` really writes in a nested JSON body: each central part it carries, with the
-/// field path that holds it (`readable.value` for a column in the `readable` scope, else the
-/// column's own name). A package that does not take the contract's lines answers "describe
-/// yourself" from this, so a line its writer does not honour is not claimed.
-///
-/// # Errors
-/// The central fields do not read.
-pub fn emitted(layout: &Layout) -> Result<std::collections::BTreeSet<(String, String)>, Error> {
-    let parts = parts()?;
-    let mut out = std::collections::BTreeSet::new();
-    for (part, fields) in &parts {
-        for c in layout.column.iter().filter(|c| fields.contains(&c.field)) {
-            let path = if c.json_scope.is_empty() {
-                c.name.clone()
-            } else {
-                format!("{}.{}", c.json_scope, c.name)
-            };
-            out.insert((part.clone(), path));
-        }
-    }
-    Ok(out)
-}
-
 /// The line field naming a point's own timestamp, outside any tag or field
 /// (`context/edge/influx-series.toml`).
 pub const INFLUX_TIME: &str = "time";

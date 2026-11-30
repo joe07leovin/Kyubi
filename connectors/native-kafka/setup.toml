@@ -17,17 +17,6 @@ help = "Existing destination topic; keyed by source channel identity"
 required = true
 max_bytes = 249
 [[fields]]
-id = "layout"
-essential = true
-label = "What is written"
-help = "Readings and their evidence only, or also the plant model in each reading"
-required = true
-max_bytes = 4096
-default = "shipped"
-[fields.kind]
-type = "choice"
-options = [{value="shipped",label="Readings and evidence"},{value="context",label="Readings, evidence and the plant model"}]
-[[fields]]
 id = "security_protocol"
 essential = false
 label = "Connection security"

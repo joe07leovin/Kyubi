@@ -3,6 +3,9 @@
 //! these records alone, and every record is checked again as it is read back, so a standby that
 //! takes over the log believes exactly what the first box believed and nothing more.
 use super::digest::{self, Purpose, challenge};
+use super::ownership::{
+    CommissionResult, Commissioning, Hold, Ownership, UnfencedWrite, hold_digest,
+};
 use super::policy::{Admission, ApprovalPolicy, Head, SignedPolicy, admit};
 use kyubi_adapter_contract::adapter_write::{Assertion, KeySignature};
 use serde::{Deserialize, Serialize};
@@ -75,6 +78,108 @@ pub enum TrustEvent {
         /// Gateway time, UTC ms.
         at_ms: i64,
     },
+    /// This box starts writing under a lease generation: sealed before its first request under
+    /// it, so no restart, take-over or restored log takes the same generation again.
+    Tenure {
+        /// The lease generation (the witness's counter).
+        generation: u64,
+        /// The box, as the witness names it.
+        holder: String,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
+    /// Another writer moved a point Kyubi writes: its writes are refused until it is released.
+    Held {
+        /// The point.
+        target: String,
+        /// The value Kyubi last wrote or was writing (raw), when it had one.
+        kyubi: Option<i64>,
+        /// The value the other writer left (raw).
+        other: i64,
+        /// When that value was read, UTC ms.
+        seen_at_ms: i64,
+        /// Where it was read (the reading's place in the source log).
+        source: String,
+        /// The other box's hold this one copies (its digest, hex), when a box that takes over
+        /// carries a hold from the other box's write log.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        copied: Option<String>,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
+    /// A person's signature releasing the hold sealed as `hold` (an ownership record).
+    ReleaseSigned {
+        /// The point.
+        target: String,
+        /// The digest of the hold record it releases, hex.
+        hold: String,
+        /// The signature over the release digest.
+        signature: KeySignature,
+        /// Who signed.
+        person: String,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
+    /// A write to a point that cannot prove itself at the controller is about to leave.
+    Unfenced {
+        /// The command.
+        command: String,
+        /// The point.
+        target: String,
+        /// The generation it goes under.
+        generation: u64,
+        /// How long an older box's write could still land, ms.
+        window_ms: u64,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
+    /// The lease holder, confirmed with the witness, re-seeds a controller that restarted; the
+    /// record's log position is the sequence it carries.
+    Reseeded {
+        /// The point.
+        target: String,
+        /// The holder's generation.
+        generation: u64,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
+    /// An approver of the point's class signed its commissioning (write-ownership.md, 11): one
+    /// deliberately stale write the controller must refuse. Sealed as it comes in, in order with
+    /// every other signature of the same key.
+    CommissionSigned {
+        /// The point.
+        target: String,
+        /// The signature over the commissioning digest.
+        signature: KeySignature,
+        /// Who signed.
+        person: String,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
+    /// The point's worker starts the signed commissioning: sealed right before its first write,
+    /// whose sequence is this record's log position.
+    CommissionStarted {
+        /// The point.
+        target: String,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
+    /// What the commissioning showed: the controller refused the stale write (proven), took it
+    /// (not proven), or it could not be done.
+    Commissioned {
+        /// The point.
+        target: String,
+        /// What it showed.
+        result: CommissionResult,
+        /// What happened, in plain words.
+        words: String,
+        /// The other box's commissioning this one copies (its digest, hex), when a box that takes
+        /// over carries it from the other box's write log.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        copied: Option<String>,
+        /// Gateway time, UTC ms.
+        at_ms: i64,
+    },
 }
 
 /// The sealed form of a [`TrustEvent`].
@@ -139,12 +244,14 @@ pub struct TrustState {
     clearers: BTreeSet<String>,
     signed: BTreeMap<String, Vec<Signer>>,
     /// At most this many commands carry signatures (the gateway's ledger capacity).
-    signed_limit: usize,
+    signed_limit: std::num::NonZeroUsize,
     quarantined: usize,
     last_quarantine: Option<String>,
     /// A policy record (or an unreadable one) failed replay: nothing it decided can be known,
     /// so writes stay blocked; the reason.
     broken: Option<String>,
+    /// Tenures, holds, releases, unfenced writes and re-seeds (write-ownership.md).
+    ownership: Ownership,
 }
 
 struct Verified {
@@ -175,6 +282,28 @@ enum Effect {
     Acknowledged {
         counter: (String, u32),
     },
+    Tenure(u64),
+    Held,
+    Released {
+        target: String,
+        person: String,
+        needed: usize,
+        counter: (String, u32),
+    },
+    Unfenced,
+    Reseeded {
+        target: String,
+        generation: u64,
+    },
+    CommissionSigned {
+        target: String,
+        person: String,
+        counter: (String, u32),
+    },
+    CommissionStarted,
+    Commissioned {
+        copied: Option<[u8; 32]>,
+    },
 }
 
 /// The digest of an engage record at its log position: what a clear signs. Two engages with the
@@ -193,7 +322,15 @@ fn at_ms(event: &TrustEvent) -> i64 {
         | TrustEvent::Signed { at_ms, .. }
         | TrustEvent::KillEngaged { at_ms, .. }
         | TrustEvent::KillClearSigned { at_ms, .. }
-        | TrustEvent::RecoveryAcknowledged { at_ms, .. } => *at_ms,
+        | TrustEvent::RecoveryAcknowledged { at_ms, .. }
+        | TrustEvent::Tenure { at_ms, .. }
+        | TrustEvent::Held { at_ms, .. }
+        | TrustEvent::ReleaseSigned { at_ms, .. }
+        | TrustEvent::Unfenced { at_ms, .. }
+        | TrustEvent::Reseeded { at_ms, .. }
+        | TrustEvent::CommissionSigned { at_ms, .. }
+        | TrustEvent::CommissionStarted { at_ms, .. }
+        | TrustEvent::Commissioned { at_ms, .. } => *at_ms,
     }
 }
 
@@ -220,11 +357,16 @@ impl TrustState {
             engaged: None,
             clearers: BTreeSet::new(),
             signed: BTreeMap::new(),
-            signed_limit: signed_limit.get(),
+            signed_limit,
+            ownership: Ownership::default(),
             quarantined: 0,
             last_quarantine: None,
             broken: None,
         }
+    }
+    /// At most this many commands carry signatures at once.
+    pub fn signed_limit(&self) -> std::num::NonZeroUsize {
+        self.signed_limit
     }
     /// Commands that carry signatures now.
     pub fn signed_commands(&self) -> usize {
@@ -332,6 +474,10 @@ impl TrustState {
     /// The verified signatures on a command.
     pub fn signers(&self, command: &str) -> &[Signer] {
         self.signed.get(command).map_or(&[], Vec::as_slice)
+    }
+    /// Who owns which point, as the sealed records say.
+    pub fn ownership(&self) -> &Ownership {
+        &self.ownership
     }
 
     /// Check a signature on a command and say who made it: the key must be in the policy in
@@ -546,8 +692,8 @@ impl TrustState {
                 // Bounded: a new command is refused while as many commands still open (`live`)
                 // carry signatures as the ledger keeps; the others are dropped when it is applied.
                 if !self.signed.contains_key(command)
-                    && self.signed.len() >= self.signed_limit
-                    && self.signed.keys().filter(|c| live(c)).count() >= self.signed_limit
+                    && self.signed.len() >= self.signed_limit.get()
+                    && self.signed.keys().filter(|c| live(c)).count() >= self.signed_limit.get()
                 {
                     return Err("as many open commands carry signatures as the ledger keeps".into());
                 }
@@ -624,6 +770,130 @@ impl TrustState {
                     counter: (signature.credential.clone(), checked.count),
                 })
             }
+            TrustEvent::Tenure {
+                generation, holder, ..
+            } => {
+                self.ownership.check_tenure(*generation, holder)?;
+                Ok(Effect::Tenure(*generation))
+            }
+            TrustEvent::Held { target, source, .. } => {
+                let head = self.head.as_ref().ok_or("no approval policy is sealed")?;
+                self.ownership.check_hold(&head.policy, target, source)?;
+                Ok(Effect::Held)
+            }
+            TrustEvent::ReleaseSigned {
+                target,
+                hold,
+                signature,
+                person,
+                ..
+            } => {
+                if let Some(broken) = &self.broken {
+                    return Err(format!("the approval trust is broken: {broken}"));
+                }
+                let head = self.head.as_ref().ok_or("no approval policy is sealed")?;
+                let hold = hex32(hold)?;
+                self.ownership.check_release(target, &hold, person)?;
+                let class = head
+                    .policy
+                    .class_of(target)
+                    .ok_or_else(|| format!("{target} is in no class of the policy"))?;
+                let (who, checked) = head
+                    .policy
+                    .check(
+                        signature,
+                        Purpose::Release,
+                        &digest::release(&hold, &head.digest),
+                        &self.counters,
+                    )
+                    .map_err(|e| e.to_string())?;
+                if who.name != *person || !who.approves.contains(&class.name) {
+                    return Err(format!(
+                        "{} may not release {target} ({})",
+                        who.name, class.name
+                    ));
+                }
+                Ok(Effect::Released {
+                    target: target.clone(),
+                    person: who.name.clone(),
+                    needed: usize::try_from(class.approvers).unwrap_or(usize::MAX),
+                    counter: (signature.credential.clone(), checked.count),
+                })
+            }
+            TrustEvent::Unfenced {
+                command, target, ..
+            } => {
+                let head = self.head.as_ref().ok_or("no approval policy is sealed")?;
+                self.ownership.check_named(&head.policy, target, command)?;
+                Ok(Effect::Unfenced)
+            }
+            TrustEvent::Reseeded {
+                target, generation, ..
+            } => {
+                let head = self.head.as_ref().ok_or("no approval policy is sealed")?;
+                self.ownership.check_named(&head.policy, target, "")?;
+                self.ownership.check_reseed(*generation)?;
+                Ok(Effect::Reseeded {
+                    target: target.clone(),
+                    generation: *generation,
+                })
+            }
+            TrustEvent::CommissionSigned {
+                target,
+                signature,
+                person,
+                ..
+            } => {
+                if let Some(broken) = &self.broken {
+                    return Err(format!("the approval trust is broken: {broken}"));
+                }
+                let head = self.head.as_ref().ok_or("no approval policy is sealed")?;
+                self.ownership.check_named(&head.policy, target, "")?;
+                let class = head
+                    .policy
+                    .class_of(target)
+                    .ok_or_else(|| format!("{target} is in no class of the policy"))?;
+                let (who, checked) = head
+                    .policy
+                    .check(
+                        signature,
+                        Purpose::Commission,
+                        &digest::commission(
+                            target,
+                            self.ownership.commission_round(target),
+                            &head.digest,
+                        ),
+                        &self.counters,
+                    )
+                    .map_err(|e| e.to_string())?;
+                if who.name != *person || !who.approves.contains(&class.name) {
+                    return Err(format!(
+                        "{} may not commission {target} ({})",
+                        who.name, class.name
+                    ));
+                }
+                Ok(Effect::CommissionSigned {
+                    target: target.clone(),
+                    person: who.name.clone(),
+                    counter: (signature.credential.clone(), checked.count),
+                })
+            }
+            TrustEvent::CommissionStarted { target, .. } => {
+                self.ownership.check_commissioned(target, None)?;
+                Ok(Effect::CommissionStarted)
+            }
+            TrustEvent::Commissioned {
+                target,
+                words,
+                copied,
+                ..
+            } => {
+                let head = self.head.as_ref().ok_or("no approval policy is sealed")?;
+                self.ownership.check_named(&head.policy, target, words)?;
+                let copied = copied.as_deref().map(hex32).transpose()?;
+                self.ownership.check_commissioned(target, copied.as_ref())?;
+                Ok(Effect::Commissioned { copied })
+            }
         }
     }
 
@@ -691,8 +961,11 @@ impl TrustState {
                     self.first_use_ms = Some(at);
                     self.root_fingerprints = fingerprints;
                 }
-                // Clear signatures were made under the old policy: they start again.
+                // Clear signatures were made under the old policy: they start again, and so do
+                // releases waiting for signatures (a policy change withdraws them).
                 self.clearers.clear();
+                self.ownership
+                    .policy_changed(self.head.as_ref().map(|h| &h.policy), &head.policy);
                 self.head = Some(*head);
             }
             Effect::Signed {
@@ -701,7 +974,9 @@ impl TrustState {
                 counter,
             } => {
                 self.counters.extend(counter);
-                if !self.signed.contains_key(&command) && self.signed.len() >= self.signed_limit {
+                if !self.signed.contains_key(&command)
+                    && self.signed.len() >= self.signed_limit.get()
+                {
                     self.signed.retain(|c, _| live(c));
                 }
                 self.signed.entry(command).or_default().push(signer);
@@ -727,7 +1002,115 @@ impl TrustState {
                 self.recovery_open = false;
                 self.recovered = None;
             }
+            Effect::Tenure(generation) => {
+                if let TrustEvent::Tenure { holder, .. } = event {
+                    self.ownership.tenure(generation, holder);
+                }
+            }
+            Effect::Held => {
+                if let TrustEvent::Held {
+                    target,
+                    kyubi,
+                    other,
+                    seen_at_ms,
+                    source,
+                    copied,
+                    at_ms,
+                } = event
+                {
+                    if let Some(copied) = copied.as_deref().and_then(|c| hex32(c).ok()) {
+                        self.ownership.copied(target, copied);
+                    }
+                    self.ownership.held(Hold {
+                        target: target.clone(),
+                        digest: hold_digest(
+                            &serde_json::to_vec(event).unwrap_or_default(),
+                            position,
+                        ),
+                        position,
+                        kyubi: *kyubi,
+                        other: *other,
+                        seen_at_ms: *seen_at_ms,
+                        source: source.clone(),
+                        at_ms: *at_ms,
+                        releasers: Vec::new(),
+                    });
+                }
+            }
+            Effect::Released {
+                target,
+                person,
+                needed,
+                counter,
+            } => {
+                self.counters.extend([counter]);
+                self.ownership
+                    .release_signed(&target, person, needed, position, at);
+            }
+            Effect::Unfenced => {
+                if let TrustEvent::Unfenced {
+                    command,
+                    target,
+                    generation,
+                    window_ms,
+                    at_ms,
+                } = event
+                {
+                    self.ownership.unfenced_write(
+                        target,
+                        UnfencedWrite {
+                            command: command.clone(),
+                            generation: *generation,
+                            window_ms: *window_ms,
+                            at_ms: *at_ms,
+                        },
+                    );
+                }
+            }
+            Effect::Reseeded { target, generation } => {
+                self.ownership.reseed(&target, generation, position);
+            }
+            Effect::CommissionSigned {
+                target,
+                person,
+                counter,
+            } => {
+                self.counters.extend([counter]);
+                self.ownership.commission_signed(&target, person, position);
+            }
+            Effect::CommissionStarted => {}
+            Effect::Commissioned { copied } => {
+                if let TrustEvent::Commissioned {
+                    target,
+                    result,
+                    words,
+                    at_ms,
+                    ..
+                } = event
+                {
+                    self.ownership.commissioned(
+                        target,
+                        Commissioning {
+                            result: *result,
+                            words: words.clone(),
+                            by: "the other box".into(),
+                            position,
+                            at_ms: *at_ms,
+                            digest: hold_digest(
+                                &serde_json::to_vec(event).unwrap_or_default(),
+                                position,
+                            ),
+                        },
+                        copied,
+                    );
+                }
+            }
         }
         Ok(())
+    }
+
+    /// The digest a hold record would have at `position`: what a release of it signs.
+    pub fn hold_digest_of(event: &TrustEvent, position: u64) -> [u8; 32] {
+        hold_digest(&serde_json::to_vec(event).unwrap_or_default(), position)
     }
 }

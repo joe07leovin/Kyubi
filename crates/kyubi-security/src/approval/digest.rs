@@ -21,6 +21,10 @@ pub enum Purpose {
     ClearKill,
     /// An admin acknowledges a recovery.
     AcknowledgeRecovery,
+    /// An approver releases a point another writer moved (an ownership record).
+    Release,
+    /// An approver commissions a fenced point: one deliberately stale write it must refuse.
+    Commission,
 }
 
 impl Purpose {
@@ -34,6 +38,8 @@ impl Purpose {
             Self::Recover => "recover",
             Self::ClearKill => "clear-kill",
             Self::AcknowledgeRecovery => "acknowledge-recovery",
+            Self::Release => "release",
+            Self::Commission => "commission",
         }
     }
     /// The purpose an inbox or delivery action names.
@@ -46,6 +52,8 @@ impl Purpose {
             Self::Recover,
             Self::ClearKill,
             Self::AcknowledgeRecovery,
+            Self::Release,
+            Self::Commission,
         ]
         .into_iter()
         .find(|p| p.name() == action)
@@ -77,6 +85,34 @@ pub fn clear_kill(engaged: &[u8; 32], approval_policy: &[u8; 32]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(b"kyubi-clear-kill-v1\0");
     hasher.update(engaged);
+    hasher.update(approval_policy);
+    hasher.finalize().into()
+}
+
+/// The digest of a commissioning: the point, its round (how many commissionings of it were
+/// signed before) and the policy in force, so a signature to commission one point, once, under
+/// one policy is never one for another, nor for the same one again (also from a key that keeps
+/// no counter).
+pub fn commission(target: &str, round: u64, approval_policy: &[u8; 32]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"kyubi-commission-v1\0");
+    hasher.update(
+        u64::try_from(target.len())
+            .unwrap_or(u64::MAX)
+            .to_be_bytes(),
+    );
+    hasher.update(target.as_bytes());
+    hasher.update(round.to_be_bytes());
+    hasher.update(approval_policy);
+    hasher.finalize().into()
+}
+
+/// The digest of a release: the hold it releases (its sealed record at its log position) under
+/// the policy in force, so a release signed for one hold or policy is never one for another.
+pub fn release(hold: &[u8; 32], approval_policy: &[u8; 32]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"kyubi-release-hold-v1\0");
+    hasher.update(hold);
     hasher.update(approval_policy);
     hasher.finalize().into()
 }

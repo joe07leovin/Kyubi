@@ -157,6 +157,27 @@ pub fn output(
     .map_err(held)?
     .pop()
     .ok_or_else(|| held("its package did not resolve".into()))?;
+    // Settings saved under names this version no longer takes: held with why, never read
+    // under the old names (start carries them first: `workspace::carry_settings`).
+    let manifest = &launch.package.manifest;
+    match manifest
+        .compatibility
+        .carry(&manifest.setup, &connection.settings)
+    {
+        Ok(None) => {}
+        Ok(Some(_)) => {
+            return Err(Held::new(
+                "it was set up by an earlier version and its settings are not carried yet: start Kyubi again to carry them",
+                format!("output {id}: its saved settings are not carried into this version yet"),
+            ));
+        }
+        Err(why) => {
+            return Err(Held::new(
+                "it was set up by an earlier version whose settings this version cannot take: set it up again",
+                format!("output {id}: its saved settings do not carry: {why}"),
+            ));
+        }
+    }
     kyubi_integration::sources::validate(
         &one,
         std::slice::from_ref(&launch.package),

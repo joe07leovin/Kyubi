@@ -47,6 +47,7 @@ pub fn installed_host(
                 executable: fixture.artifact.clone(),
                 arguments: arguments.iter().map(Into::into).collect(),
                 environment,
+                checked: Vec::new(),
             },
             policy: delivery.clone(),
             settings,
@@ -253,6 +254,12 @@ impl Delivery for BackendSession {
     }
     async fn maintain(&mut self) -> Result<(), Error> {
         self.backend.maintain().await
+    }
+    /// In process the backend takes the record in force as the package server gives it.
+    fn resume(&mut self, in_force: Vec<u8>) {
+        if let Ok(envelope) = kyubi_adapter_contract::adapter_sink::decode_in_force(&in_force) {
+            self.backend.resume(envelope);
+        }
     }
     async fn close(&mut self) -> Result<(), Error> {
         self.backend.close().await

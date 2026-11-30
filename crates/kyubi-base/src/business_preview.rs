@@ -121,10 +121,10 @@ pub(crate) fn preview(config: &Path) -> anyhow::Result<Preview> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let (command, package_digest) = adapter_command(config, &settings, false, None)?;
+    let (spec, package_digest) = adapter_command(config, &settings, false, None)?;
     let output = runtime
         .block_on(run_adapter(
-            command,
+            spec,
             settings.timeout_ms,
             settings.max_response_bytes,
         ))
@@ -164,7 +164,7 @@ pub(crate) fn deliver(config: &Path, plan: DeliveryPlan) -> anyhow::Result<Strin
         .delivery
         .as_ref()
         .context("Business delivery is unavailable")?;
-    let (command, package_digest) =
+    let (spec, package_digest) =
         adapter_command(config, &settings, true, Some(&plan.profile_digest))?;
     if package_digest != plan.package_digest {
         bail!("Business package changed after review; preview again");
@@ -174,7 +174,7 @@ pub(crate) fn deliver(config: &Path, plan: DeliveryPlan) -> anyhow::Result<Strin
         .build()?;
     runtime
         .block_on(run_adapter(
-            command,
+            spec,
             delivery.timeout_ms,
             settings.max_response_bytes,
         ))
@@ -189,7 +189,7 @@ fn adapter_command(
     settings: &Settings,
     delivery: bool,
     profile_digest: Option<&str>,
-) -> anyhow::Result<(tokio::process::Command, String)> {
+) -> anyhow::Result<(kyubi_process::ProcessSpec, String)> {
     let channels = kyubi_collector::workspace::load(config)?;
     let policy = kyubi_collector::settings::effective(config)?;
     use kyubi_adapter_contract::adapter::PackageRepository;
@@ -243,8 +243,7 @@ fn adapter_command(
         policy.packages.executable_bytes,
     )
     .map_err(anyhow::Error::msg)?;
-    let mut command = tokio::process::Command::new(launch.executable);
-    command.args(launch.arguments).envs(launch.data_environment);
+    let mut arguments = launch.arguments;
     let values = std::collections::BTreeMap::from([
         ("profile", settings.profile.to_string_lossy().into_owned()),
         ("profile_digest", profile_digest.unwrap_or("").to_owned()),
@@ -285,31 +284,49 @@ fn adapter_command(
             .filter(|_| settings.allow_loopback_http),
     ) {
         if let Some(key) = arg.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
-            command.arg(
+            arguments.push(
                 values
                     .get(key)
-                    .context("Unknown business entry argument reference")?,
+                    .context("Unknown business entry argument reference")?
+                    .into(),
             );
         } else {
-            command.arg(arg);
+            arguments.push(arg.into());
         }
     }
-    command
+    // The program keeps the environment it inherits, as before; the package's data pins join it.
+    let spec = kyubi_process::ProcessSpec {
+        executable: launch.executable,
+        arguments,
+        environment: launch.data_environment,
+        checked: launch.checked,
+    };
+    Ok((spec, launch.package.digest))
+}
+
+async fn run_adapter(
+    spec: kyubi_process::ProcessSpec,
+    timeout_ms: NonZeroU64,
+    max_response_bytes: NonZeroU64,
+) -> anyhow::Result<Vec<u8>> {
+    // The package's bytes are checked again right before the start and held across it; the
+    // start is made from what was checked (the shared start check).
+    let held = kyubi_process::Checked::hold(&spec.checked)
+        .context("Business package changed since review; it was not started")?;
+    let mut start = held
+        .command(&spec.executable)
+        .context("Business package cannot be started from its checked file")?;
+    start
+        .args(&spec.arguments)
+        .envs(&spec.environment)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped())
         .kill_on_drop(true);
-    Ok((command, launch.package.digest))
-}
-
-async fn run_adapter(
-    mut command: tokio::process::Command,
-    timeout_ms: NonZeroU64,
-    max_response_bytes: NonZeroU64,
-) -> anyhow::Result<Vec<u8>> {
-    let mut child = command
+    let mut child = start
         .spawn()
         .context("Cannot launch installed business adapter")?;
+    drop(held);
     let stdout = child
         .stdout
         .take()

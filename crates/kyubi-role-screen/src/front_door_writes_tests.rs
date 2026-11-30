@@ -13,7 +13,7 @@ use kyubi_security::approval::policy::{
     ApprovalPolicy, Person, Recovery, SignedPolicy, TargetClass, admit,
 };
 use kyubi_security::approval::testing::{self as soft, GOOD_FLAGS, SoftKey};
-use kyubi_security::approval::trust::{TrustEvent, TrustRecord};
+use kyubi_security::approval::trust::{TrustEvent, TrustRecord, TrustState};
 use kyubi_security::approval::webauthn::encode;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -69,6 +69,11 @@ fn first_policy(keys: &Keys) -> ApprovalPolicy {
             targets: vec!["speed-sp".into()],
             approvers: 1,
             weaker_tier: false,
+        }],
+        owners: vec![kyubi_security::approval::policy::PointOwner {
+            target: "speed-sp".into(),
+            owner: kyubi_security::approval::policy::Owner::Kyubi,
+            behaviours: Vec::new(),
         }],
         unsigned_requesters: vec!["rule-hot-tank".into()],
         kill_clear_approvals: 1,
@@ -639,6 +644,27 @@ fn sealed_fields_show_text_escaped_or_bytes_in_hex() {
     );
 }
 
+/// Zero-width characters and the line and paragraph separators are escaped too: nothing in a
+/// signed field is invisible or breaks its line.
+#[test]
+fn sealed_fields_escape_zero_width_and_separators() {
+    use crate::front_door::approvals::sealed_bytes;
+    let hidden = [
+        '\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}', '\u{feff}', '\u{2028}', '\u{2029}',
+    ];
+    for c in hidden {
+        let sealed = format!("a{c}b");
+        let shown = sealed_bytes(sealed.as_bytes());
+        assert_eq!(
+            shown,
+            api::SealedBytes::Text(format!("a\\u{{{:04x}}}b", u32::from(c))),
+            "U+{:04X} is shown escaped",
+            u32::from(c)
+        );
+        assert_eq!(unshown(&shown), sealed.as_bytes());
+    }
+}
+
 /// A business write's signing dialog shows its fields exactly as sealed: the parameters the
 /// digest covers, so a person never signs fields they were not shown.
 #[test]
@@ -803,7 +829,7 @@ fn a_new_key_is_a_policy_change_in_force_only_once_an_admin_signed_it() {
         // version, signed by the quorum of the version in force.
         let handed: SignedPolicy =
             serde_json::from_slice(&std::fs::read(&approval_file).unwrap()).unwrap();
-        let mut state = kyubi_security::approval::testing::trust_state();
+        let mut state = soft::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
@@ -1201,7 +1227,7 @@ fn the_kill_switch_is_cleared_only_by_an_admins_signature_over_the_engage_in_for
         let engaged = kyubi_security::approval::trust::engaged_digest(&engage, 2);
         assert_eq!(commands[0].body["engaged"], kyubi_fs::hex::encode(&engaged));
         // The gateway's own check of the record it would seal holds.
-        let mut state = kyubi_security::approval::testing::trust_state();
+        let mut state = soft::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
@@ -1305,5 +1331,207 @@ fn without_an_inbox_or_a_running_gateway_writes_cannot_be_asked_for() {
             .err(),
             Some(api::Error::Unavailable)
         );
+    });
+}
+
+#[test]
+fn a_held_point_shows_both_values_and_is_released_by_one_signed_approval_of_its_class() {
+    let dir = TempDir::new().unwrap();
+    let keys = keys();
+    let held = TrustEvent::Held {
+        target: "speed-sp".into(),
+        kyubi: Some(40),
+        other: 55,
+        seen_at_ms: AT - 2_000,
+        source: "source log record 12".into(),
+        copied: None,
+        at_ms: AT - 1_000,
+    };
+    let (ports, inbox, _) = sealed_box(dir.path(), &keys, vec![trust(held.clone())]);
+    run(async {
+        let hold = TrustState::hold_digest_of(&held, 2);
+        let seen = writes(&ports, "bea");
+        let shown = &seen.holds[0];
+        assert_eq!(
+            (
+                shown.point.as_str(),
+                shown.kyubi,
+                shown.other,
+                shown.seen_at_ms
+            ),
+            (
+                "speed-sp",
+                Some(api::Number(40.0)),
+                api::Number(55.0),
+                AT - 2_000
+            )
+        );
+        assert_eq!(shown.source, "source log record 12");
+        assert_eq!(shown.hold, kyubi_fs::hex::encode(&hold));
+        assert!(shown.you_release);
+        assert!(
+            !writes(&ports, "ann").holds[0].you_release,
+            "ann approves no class"
+        );
+        let head = first_policy(&keys);
+        let in_force = digest_of(&kyubi_fs::hex::encode(&head.digest().unwrap()));
+        let release = |hold: String| {
+            change(
+                "approvals",
+                in_force,
+                api::WriteChange::Release {
+                    point: "speed-sp".into(),
+                    hold,
+                },
+            )
+        };
+        // Someone the policy does not let approve the point, or a hold not the one in force.
+        assert_eq!(
+            review(&ports, "ann", release(kyubi_fs::hex::encode(&hold)))
+                .await
+                .err(),
+            Some(api::Error::Forbidden)
+        );
+        assert_eq!(
+            review(&ports, "bea", release("ab".repeat(32))).await.err(),
+            Some(api::Error::Conflict)
+        );
+        let reviewed = review(&ports, "bea", release(kyubi_fs::hex::encode(&hold)))
+            .await
+            .unwrap();
+        let signing = reviewed.signing.clone().unwrap();
+        assert!(matches!(
+            &signing.what,
+            api::Signed::Release { point, other, .. } if point == "speed-sp" && *other == api::Number(55.0)
+        ));
+        // A signature by another key than bea's is refused here before it is handed over.
+        assert!(
+            apply(&ports, "bea", &reviewed, Some(answer(&keys.ann, &signing)))
+                .await
+                .is_err()
+        );
+        let reviewed = review(&ports, "bea", release(kyubi_fs::hex::encode(&hold)))
+            .await
+            .unwrap();
+        let signing = reviewed.signing.clone().unwrap();
+        apply(&ports, "bea", &reviewed, Some(answer(&keys.bea, &signing)))
+            .await
+            .unwrap();
+        let commands = left(&inbox);
+        assert_eq!(commands[0].action, "release");
+        assert_eq!(commands[0].body["hold"], kyubi_fs::hex::encode(&hold));
+        // The gateway's own check of the ownership record it would seal holds.
+        let mut state = soft::trust_state();
+        state
+            .apply(
+                &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
+                1,
+            )
+            .unwrap();
+        state.apply(&held, 2).unwrap();
+        let sealed = TrustEvent::ReleaseSigned {
+            target: "speed-sp".into(),
+            hold: kyubi_fs::hex::encode(&hold),
+            signature: carried(&commands[0]).clone(),
+            person: "bea".into(),
+            at_ms: AT,
+        };
+        assert_eq!(state.admits(&sealed), Ok(()));
+    });
+}
+
+#[test]
+fn a_point_shows_its_commissioning_and_an_approver_commissions_it_with_their_key() {
+    use kyubi_security::approval::ownership::CommissionResult;
+    let dir = TempDir::new().unwrap();
+    let keys = keys();
+    let head = first_policy(&keys);
+    let policy = head.digest().unwrap();
+    let signed = TrustEvent::CommissionSigned {
+        target: "speed-sp".into(),
+        signature: keys.bea.sign(
+            &soft::site(),
+            Purpose::Commission,
+            &kyubi_security::approval::digest::commission("speed-sp", 0, &policy),
+        ),
+        person: "bea".into(),
+        at_ms: AT - 3_000,
+    };
+    let done = TrustEvent::Commissioned {
+        target: "speed-sp".into(),
+        result: CommissionResult::NotProven,
+        words: "the controller took a deliberately stale write (0/9), or did not say it refused: not proven"
+            .into(),
+        copied: None,
+        at_ms: AT - 2_000,
+    };
+    let (ports, inbox, _) = sealed_box(dir.path(), &keys, vec![trust(signed.clone()), trust(done)]);
+    run(async {
+        // Shown as not proven, with the gateway's words and who commissioned it.
+        let seen = writes(&ports, "bea");
+        let fence = seen.points[0].fence.clone().unwrap();
+        assert!(!fence.proven);
+        assert!(fence.words.contains("not proven"));
+        assert_eq!((fence.by.as_str(), fence.at_ms), ("bea", AT - 2_000));
+        assert!(seen.points[0].you_commission);
+        assert!(
+            !writes(&ports, "ann").points[0].you_commission,
+            "ann approves no class"
+        );
+        let in_force = digest_of(&kyubi_fs::hex::encode(&policy));
+        let ask = |point: &str| {
+            change(
+                "approvals",
+                in_force,
+                api::WriteChange::Commission {
+                    point: point.into(),
+                },
+            )
+        };
+        assert_eq!(
+            review(&ports, "ann", ask("speed-sp")).await.err(),
+            Some(api::Error::Forbidden)
+        );
+        assert_eq!(
+            review(&ports, "bea", ask("nowhere")).await.err(),
+            Some(api::Error::NotFound)
+        );
+        let reviewed = review(&ports, "bea", ask("speed-sp")).await.unwrap();
+        let signing = reviewed.signing.clone().unwrap();
+        assert!(matches!(
+            &signing.what,
+            api::Signed::Commission { point } if point == "speed-sp"
+        ));
+        // Another key than bea's is refused before anything is handed over.
+        assert!(
+            apply(&ports, "bea", &reviewed, Some(answer(&keys.ann, &signing)))
+                .await
+                .is_err()
+        );
+        let reviewed = review(&ports, "bea", ask("speed-sp")).await.unwrap();
+        let signing = reviewed.signing.clone().unwrap();
+        apply(&ports, "bea", &reviewed, Some(answer(&keys.bea, &signing)))
+            .await
+            .unwrap();
+        let commands = left(&inbox);
+        assert_eq!(commands[0].action, "commission");
+        assert_eq!(commands[0].body["target"], "speed-sp");
+        // The gateway's own check of what it would seal holds: the next round, signed once.
+        let mut state = soft::trust_state();
+        state
+            .apply(
+                &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
+                1,
+            )
+            .unwrap();
+        assert_eq!(state.admits(&signed), Ok(()));
+        state.apply(&signed, 2).unwrap();
+        let sealed = TrustEvent::CommissionSigned {
+            target: "speed-sp".into(),
+            signature: carried(&commands[0]).clone(),
+            person: "bea".into(),
+            at_ms: AT,
+        };
+        assert_eq!(state.admits(&sealed), Ok(()));
     });
 }

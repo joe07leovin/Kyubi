@@ -204,7 +204,9 @@ fn text(value: &P) -> String {
     match value {
         P::IntValue(v) => v.to_string(),
         P::LongValue(v) => v.to_string(),
+        P::FloatValue(v) => v.to_string(),
         P::DoubleValue(v) => v.to_string(),
+        P::BooleanValue(v) => v.to_string(),
         P::StringValue(v) => v.clone(),
     }
 }
@@ -212,6 +214,7 @@ fn text(value: &P) -> String {
 fn number(value: &P) -> Option<f64> {
     match value {
         P::IntValue(v) => Some(f64::from(*v)),
+        P::FloatValue(v) if v.is_finite() => Some(f64::from(*v)),
         P::DoubleValue(v) if v.is_finite() => Some(*v),
         P::StringValue(v) => v.trim().parse().ok().filter(|v: &f64| v.is_finite()),
         _ => None,

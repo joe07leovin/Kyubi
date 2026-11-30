@@ -81,7 +81,7 @@ def loopback(binary, simulator, readable=False):
                 from urllib.request import urlopen
                 with urlopen('http://'+ready.split(' ',1)[1]+'/readings?point=temperature&start=1700000000000&end=1700000001000') as response:
                     rows=json.load(response)
-                assert [r['readable']['value_i64'] for r in rows]==[21,22,23]
+                assert [r['readable']['value'] for r in rows]==[21,22,23]
                 print('PASS: JSON point/time query returns 21, 22, 23 once each')
         finally:
             child.kill()

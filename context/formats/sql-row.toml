@@ -1,0 +1,167 @@
+# Named typed cells for MySQL, MariaDB and SQL Server: readable-row's columns, but their floating
+# columns hold no NaN or infinity, so a non-finite number is written as no value and recorded as
+# a loss (docs/designs/output-tables.md).
+id = "sql-row"
+version = 3
+label = "SQL row"
+family = "row"
+
+[values]
+large_integers = "number"
+safe_integer_bits = 53
+bytes = "raw"
+json = "text"
+non_finite = "no_value"
+
+[context]
+root = "point"
+unit = "unit"
+
+# One table per shape: a sink never tells readings from context sets by their columns.
+[tables]
+readings = "readings"
+context = "context_sets"
+
+# Each target's own type per column type, so no value is cut: MySQL and MariaDB keep unsigned
+# types (u64 is BIGINT UNSIGNED); SQL Server has none beyond 8 bits, so u64 is DECIMAL(20,0)
+# (0 to 18446744073709551615 exactly) and u8 its TINYINT (0 to 255). Times are whole milliseconds.
+# Text is utf8mb4 on MySQL and MariaDB (their utf8 is 3-byte utf8mb3, which refuses or cuts a
+# 4-byte character such as an emoji); SQL Server NVARCHAR holds every character as UTF-16.
+[native.mysql]
+text = "LONGTEXT CHARACTER SET utf8mb4"
+bytes = "LONGBLOB"
+bool = "BOOLEAN"
+u8 = "TINYINT UNSIGNED"
+i64 = "BIGINT"
+u64 = "BIGINT UNSIGNED"
+f64 = "DOUBLE"
+time_ms = "BIGINT"
+
+[native.mariadb]
+text = "LONGTEXT CHARACTER SET utf8mb4"
+bytes = "LONGBLOB"
+bool = "BOOLEAN"
+u8 = "TINYINT UNSIGNED"
+i64 = "BIGINT"
+u64 = "BIGINT UNSIGNED"
+f64 = "DOUBLE"
+time_ms = "BIGINT"
+
+[native.sqlserver]
+text = "NVARCHAR(MAX)"
+bytes = "VARBINARY(MAX)"
+bool = "BIT"
+u8 = "TINYINT"
+i64 = "BIGINT"
+u64 = "DECIMAL(20,0)"
+f64 = "FLOAT"
+time_ms = "BIGINT"
+
+[[field]]
+name = "point"
+part = "point"
+type = "text"
+role = "tag"
+[[field]]
+name = "point_id"
+part = "point_id"
+type = "text"
+role = "tag"
+[[field]]
+name = "machine"
+part = "context"
+path = "asset.label"
+type = "text"
+role = "tag"
+[[field]]
+name = "value_i64"
+part = "value"
+type = "i64"
+kinds = ["i8", "i16", "i32", "i64", "u8", "u16", "u32"]
+[[field]]
+name = "value_u64"
+part = "value"
+type = "u64"
+kinds = ["u64"]
+[[field]]
+name = "value_f64"
+part = "value"
+type = "f64"
+kinds = ["f32", "f64"]
+[[field]]
+name = "value_bool"
+part = "value"
+type = "bool"
+kinds = ["bool"]
+[[field]]
+name = "value_text"
+part = "value"
+type = "text"
+kinds = ["text", "json"]
+[[field]]
+name = "value_bytes"
+part = "value"
+type = "bytes"
+kinds = ["bytes"]
+[[field]]
+name = "value_kind"
+part = "value_kind"
+type = "text"
+[[field]]
+name = "quality"
+part = "quality"
+type = "u8"
+[[field]]
+name = "unit"
+part = "unit"
+type = "text"
+[[field]]
+name = "source_time_ms"
+part = "source_time"
+type = "time_ms"
+role = "time"
+[[field]]
+name = "observed_time_ms"
+part = "observed_time"
+type = "time_ms"
+[[field]]
+name = "messages"
+part = "message_count"
+type = "u64"
+[[field]]
+name = "contract"
+part = "contract"
+type = "text"
+role = "tag"
+[[field]]
+name = "contract_version"
+part = "contract_version"
+type = "u64"
+
+[[context_field]]
+name = "context_version"
+part = "context_version"
+type = "text"
+role = "tag"
+[[context_field]]
+name = "valid_from_ms"
+part = "context_valid_from"
+type = "time_ms"
+role = "time"
+[[context_field]]
+name = "things"
+part = "context_things"
+type = "u64"
+[[context_field]]
+name = "context_set"
+part = "context_document"
+type = "text"
+[[context_field]]
+name = "contract"
+part = "contract"
+type = "text"
+role = "tag"
+[[context_field]]
+name = "contract_version"
+part = "contract_version"
+type = "u64"

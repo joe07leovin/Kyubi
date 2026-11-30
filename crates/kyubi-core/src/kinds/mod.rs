@@ -207,6 +207,11 @@ pub trait RecordKind: Sized {
     /// every sink takes them.
     const GATE: Option<DeliveryGate> = None;
 
+    /// Whether a record of this type stays in force until the next of its kind (a context set):
+    /// a reader that resumes after it is handed the newest one sealed before where it resumes,
+    /// so what it writes from there reads as it would have read in one pass.
+    const IN_FORCE: bool = false;
+
     /// The kind this value is sealed as.
     ///
     /// # Errors
@@ -236,6 +241,11 @@ pub trait KindOwner: Send + Sync {
     /// The logs these kinds are listed for in the kinds table (empty when none is named).
     fn logs(&self) -> Vec<&'static str> {
         Vec::new()
+    }
+
+    /// Whether these kinds stay in force until the next of their kind ([`RecordKind::IN_FORCE`]).
+    fn in_force(&self) -> bool {
+        false
     }
 }
 
@@ -292,6 +302,10 @@ impl<T: RecordKind> KindOwner for Owner<T> {
 
     fn gate(&self) -> Option<DeliveryGate> {
         T::GATE
+    }
+
+    fn in_force(&self) -> bool {
+        T::IN_FORCE
     }
 
     fn logs(&self) -> Vec<&'static str> {

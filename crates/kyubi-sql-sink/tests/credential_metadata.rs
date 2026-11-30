@@ -13,6 +13,7 @@ fn documents<'a>(setup: &'a str, credentials: &'a str) -> Documents<'a> {
         rating: include_str!("../../../connectors/native-postgres/rating.toml"),
         namespace: "fixture",
         describes: false,
+        writes_lines: true,
     }
 }
 fn declaration(name: &str, reference: bool) -> String {

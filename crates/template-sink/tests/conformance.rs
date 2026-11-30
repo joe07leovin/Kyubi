@@ -132,7 +132,7 @@ async fn undeclared_destination_shape_is_refused_before_connect() {
     let mut settings = package.package.manifest.setup.initial_draft().unwrap();
     settings
         .values
-        .insert("payload_shape".into(), "undeclared-fixture-shape".into());
+        .insert("format".into(), "undeclared-fixture-shape".into());
     assert!(
         matches!(conformance::installed_host(&package,settings,CredentialValues::new()),Err(Error::Detail(cause)) if cause.contains("Undeclared"))
     );

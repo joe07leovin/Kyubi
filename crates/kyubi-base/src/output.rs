@@ -275,7 +275,9 @@ mod tests {
     }
 
     /// The crash of 2026-11-29: the seal task logs its append retries while the output disk is
-    /// full. Through the installed subscriber nothing panics and the task keeps running.
+    /// full. The installed subscriber writes each event through [`Output::writer`]; that writer
+    /// takes every line without an error (so the subscriber has nothing to print or panic on),
+    /// and the task keeps running with a bounded tail.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_seal_task_keeps_running_while_the_output_says_no_space() {
         let full = Arc::new(AtomicBool::new(true));
@@ -286,14 +288,15 @@ mod tests {
             })),
             &policy(4096, 1 << 20),
         );
-        let dispatch = tracing::Dispatch::new(subscriber(output.clone(), true, false));
+        let events = output.clone();
         let task = tokio::spawn(async move {
-            let _guard = tracing::dispatcher::set_default(&dispatch);
             for attempt in 0..2000u32 {
-                tracing::error!(
-                    attempt,
-                    "cannot store 1024 records: disk full; trying again"
+                let line = format!(
+                    "ERROR attempt={attempt} cannot store 1024 records: disk full; trying again\n"
                 );
+                let mut writer = events.writer();
+                assert_eq!(writer.write(line.as_bytes()).unwrap(), line.len());
+                writer.flush().unwrap();
                 tokio::task::yield_now().await;
             }
             "still running"

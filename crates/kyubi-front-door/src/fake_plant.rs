@@ -1612,6 +1612,10 @@ impl Plant {
                 ttl_ms: 600_000,
                 business: false,
                 unit: Some("%".into()),
+                owner: Some(PointOwnership::Kyubi),
+                deadband: None,
+                fence: None,
+                you_commission: false,
             }],
             approvers: 1,
             waiting: vec![WaitingWrite {
@@ -1652,6 +1656,7 @@ impl Plant {
             you_request: false,
             you_approve: false,
             approvals: Some(crate::fake_approvals::start(&["speed-sp".into()])),
+            holds: Vec::new(),
         }
     }
 

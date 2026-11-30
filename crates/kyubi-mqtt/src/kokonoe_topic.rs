@@ -144,14 +144,17 @@ impl PointPath {
     }
 
     /// The point's levels below the root, up to and including the signal.
-    fn signal_levels(&self, names: &kyubi_payload::Topics) -> String {
+    fn signal_levels(&self, names: &kyubi_payload::Topics, level: &Level) -> String {
         match self {
             Self::Mapped(path) => match &path.path {
                 kyubi_context_contract::context::Path::Raw(address) => format!(
                     "{}/{}/{}",
                     names.raw,
-                    path.owner.as_deref().map(escape).unwrap_or_default(),
-                    escape(address)
+                    path.owner
+                        .as_deref()
+                        .map(|o| escape(level, o))
+                        .unwrap_or_default(),
+                    escape(level, address)
                 ),
                 kyubi_context_contract::context::Path::Levels(_) => path.topic.clone(),
             },
@@ -176,6 +179,8 @@ pub struct TopicTree {
     layout: crate::layout::Layout,
     values: TopicRoot,
     meta: TopicRoot,
+    /// This transport's topic-level rule, read once from its addressing data.
+    level: Level,
 }
 
 impl Default for TopicTree {
@@ -191,6 +196,7 @@ impl TopicTree {
             values,
             meta,
             layout: crate::layout::Layout::default(),
+            level: level(),
         }
     }
 
@@ -201,6 +207,7 @@ impl TopicTree {
             values: TopicRoot::new(&layout.topics.values).map_err(|e| e.to_string())?,
             meta: TopicRoot::new(&layout.topics.meta).map_err(|e| e.to_string())?,
             layout,
+            level: level(),
         })
     }
     /// Layout used for both topic paths and payloads.
@@ -215,7 +222,7 @@ impl TopicTree {
     pub fn state(&self, point: &PointPath) -> Topic {
         Self::join(
             &self.values,
-            &point.signal_levels(&self.layout.topics),
+            &point.signal_levels(&self.layout.topics, &self.level),
             &self.layout.topics.state,
         )
     }
@@ -224,7 +231,7 @@ impl TopicTree {
     pub fn recovery(&self, point: &PointPath) -> Topic {
         Self::join(
             &self.meta,
-            &point.signal_levels(&self.layout.topics),
+            &point.signal_levels(&self.layout.topics, &self.level),
             &self.layout.topics.recovery,
         )
     }
@@ -276,7 +283,7 @@ impl TopicMap {
         let mut seen: BTreeMap<Topic, ChannelId> = BTreeMap::new();
         for (channel, point) in &points {
             for levels in [
-                Some(point.signal_levels(&tree.layout.topics)),
+                Some(point.signal_levels(&tree.layout.topics, &tree.level)),
                 point.equipment_levels(),
             ]
             .into_iter()
@@ -339,17 +346,31 @@ impl TopicMap {
     }
 }
 
-// MQTT topic syntax is a transport concern. Encode raw identities reversibly, never slug them.
-fn escape(value: &str) -> String {
-    let mut out = String::new();
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
+/// This transport's own addressing (`connectors/native-mqtt/addressing.toml`): its topic-level
+/// rule as data, applied by the CLR's one escape. Compiled in, so it cannot change under a
+/// running output; a test proves it loads.
+fn addressing() -> Result<kyubi_clr::writer::ShapeAddressing, String> {
+    toml::from_str(include_str!(
+        "../../../connectors/native-mqtt/addressing.toml"
+    ))
+    .map_err(|e| format!("the MQTT addressing: {e}"))
+}
+
+/// The topic-level rule, or why its data did not read.
+type Level = Result<kyubi_clr::output::Escape, String>;
+
+fn level() -> Level {
+    addressing().map(|a| a.readings.escape)
+}
+
+// MQTT topic syntax is this transport's rule, as data. Raw identities are encoded reversibly,
+// never slugged. The rule refuses nothing; were its data ever unreadable, every byte is
+// percent-encoded (still one level, still reversible), never written raw.
+fn escape(level: &Level, value: &str) -> String {
+    match level.as_ref().map(|rule| rule.apply(value)) {
+        Ok(Ok(level)) => level,
+        _ => value.bytes().map(|b| format!("%{b:02X}")).collect(),
     }
-    out
 }
 
 #[cfg(test)]
@@ -672,5 +693,49 @@ mod tests {
                 "kokonoe/gis/pbg/salts/u200/tk-201/level/state",
             ]
         );
+    }
+
+    /// The old rule every plant topic was written by (kept here only as the oracle): every byte
+    /// outside RFC 3986's unreserved set as `%` and two upper-case hex digits.
+    fn old_rule(value: &str) -> String {
+        value
+            .bytes()
+            .map(|b| {
+                if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+                    char::from(b).to_string()
+                } else {
+                    format!("%{b:02X}")
+                }
+            })
+            .collect()
+    }
+
+    /// The topic levels a plant writes are byte for byte what the old rule wrote: every single
+    /// character (ASCII and beyond) and the hostile ones, now from the package's own data.
+    #[test]
+    fn topic_levels_are_byte_for_byte_the_old_rule() {
+        assert!(addressing().is_ok(), "{:?}", addressing().err());
+        let mut values: Vec<String> = (0u32..0x250)
+            .filter_map(char::from_u32)
+            .map(String::from)
+            .collect();
+        values.extend(
+            [
+                "",
+                ".",
+                "..",
+                "tank/level",
+                "a+b#c",
+                "x\0y",
+                " sp ace",
+                "ä€😀",
+                "%41",
+                "../etc",
+            ]
+            .map(str::to_owned),
+        );
+        for value in &values {
+            assert_eq!(escape(&level(), value), old_rule(value), "{value:?}");
+        }
     }
 }

@@ -134,6 +134,7 @@ fn fixture_with_admission(
                 mode.into(),
             ],
             environment,
+            checked: Vec::new(),
         },
         package,
         limits,
@@ -1128,6 +1129,7 @@ fn credential_fixture(
                     BTreeMap::from([("KYUBI_TEST_OPEN_MARKER".into(), p.as_os_str().to_owned())])
                 })
                 .unwrap_or_default(),
+            checked: Vec::new(),
         },
         package,
         Limits {
@@ -1889,22 +1891,26 @@ async fn host_controls_hundred_transient_failures_keep_one_outage_and_recover_al
     let mut events = source.run(Box::pin(async {
         let _ = stopped.await;
     }));
+    // Counted, not timed: the hundred failures each give at most a bounded number of events
+    // (one gap for the whole outage, retry errors); the first reading ends the walk.
     let mut gaps = 0;
-    tokio::time::timeout(Duration::from_secs(20), async {
-        loop {
-            match events.next().await.unwrap() {
-                Ok(SourceEvent::Gap(_)) => gaps += 1,
-                Ok(SourceEvent::Reading(r)) => {
-                    assert_eq!(r.payload.as_bytes(), &[255; 8]);
-                    break;
-                }
-                Err(e) => assert!(!e.is_terminal()),
-                Ok(_) => {}
+    let mut seen = 0_usize;
+    loop {
+        seen += 1;
+        assert!(
+            seen < 100 * 10,
+            "the source neither recovered nor stopped after {seen} events"
+        );
+        match events.next().await.unwrap() {
+            Ok(SourceEvent::Gap(_)) => gaps += 1,
+            Ok(SourceEvent::Reading(r)) => {
+                assert_eq!(r.payload.as_bytes(), &[255; 8]);
+                break;
             }
+            Err(e) => assert!(!e.is_terminal()),
+            Ok(_) => {}
         }
-    })
-    .await
-    .unwrap();
+    }
     assert_eq!(gaps, 1);
     assert_eq!(std::fs::read_to_string(marker).unwrap(), "100");
     let _ = stop.send(());

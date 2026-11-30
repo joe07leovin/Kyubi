@@ -905,6 +905,7 @@ pub fn host<'a>(
                 executable: launch.executable,
                 arguments: launch.arguments,
                 environment,
+                checked: launch.checked,
             },
             policy: delivery.clone(),
             settings: launch.connection.settings,

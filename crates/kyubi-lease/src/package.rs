@@ -13,7 +13,6 @@ use std::time::Duration;
 use kyubi_lease_contract::frames::{self, HostFrame, PackageFrame};
 use kyubi_process::framing::PrivateInput;
 use kyubi_process::{Admission, ManagedChild, ProcessSpec};
-use sha2::{Digest, Sha256};
 
 use kyubi_lease_contract::{Answer, Lease, Pending, Witness, WitnessError};
 
@@ -98,29 +97,44 @@ impl PackageWitness {
 
     async fn start(&self) -> Result<Live, WitnessError> {
         let s = &self.settings;
-        let bytes = tokio::fs::read(&s.executable)
+        // The start itself checks the pinned SHA-256 (once, on the file it then starts).
+        let size = tokio::fs::metadata(&s.executable)
             .await
-            .map_err(|e| WitnessError::Refused(format!("the witness package: {e}")))?;
-        let found = kyubi_fs::hex::encode(Sha256::digest(&bytes).as_slice());
-        if !found.eq_ignore_ascii_case(&s.sha256) {
-            return Err(WitnessError::Refused(
-                "the witness package is not the pinned one (its SHA-256 differs)".into(),
-            ));
-        }
+            .map_err(|e| WitnessError::Refused(format!("the witness package: {e}")))?
+            .len();
+        let pin = kyubi_fs::PinnedFile::resolved(
+            &s.executable,
+            s.sha256.clone(),
+            usize::try_from(size)
+                .ok()
+                .and_then(std::num::NonZeroUsize::new)
+                .ok_or_else(|| WitnessError::Refused("the witness package is empty".into()))?,
+            // Read at a time: the witness's configured frame size.
+            s.frame_bytes,
+        )
+        .map_err(|e| WitnessError::Refused(format!("the witness package: {e}")))?;
         let permit = self
             .admission
             .acquire()
             .map_err(|e| WitnessError::Unreachable(e.to_string()))?;
-        let mut child = ManagedChild::spawn(
+        let mut child = ManagedChild::start(
             &ProcessSpec {
                 executable: s.executable.clone(),
                 arguments: Vec::new(),
                 environment: std::collections::BTreeMap::new(),
+                checked: vec![pin],
             },
             permit,
         )
+        .await
         .map_err(|e| {
-            WitnessError::Unreachable(format!("the witness package did not start: {e}"))
+            if e.kind() == std::io::ErrorKind::InvalidData {
+                WitnessError::Refused(
+                    "the witness package is not the pinned one (its SHA-256 differs)".into(),
+                )
+            } else {
+                WitnessError::Unreachable(format!("the witness package did not start: {e}"))
+            }
         })?;
         let process = child
             .get()
@@ -227,10 +241,10 @@ impl Witness for PackageWitness {
                 }))
         })
     }
-    fn acquire<'a>(&'a self, _holder: &'a str, ttl: Duration) -> Pending<'a, Answer> {
+    fn acquire<'a>(&'a self, _holder: &'a str, ttl: Duration, floor: u64) -> Pending<'a, Answer> {
         Box::pin(async move {
             let ttl_ms = u64::try_from(ttl.as_millis()).unwrap_or(u64::MAX);
-            self.ask(|id| HostFrame::Acquire { id, ttl_ms })
+            self.ask(|id| HostFrame::Acquire { id, ttl_ms, floor })
                 .await?
                 .ok_or_else(|| WitnessError::Contract("no lease in answer to acquire".into()))
         })

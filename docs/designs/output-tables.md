@@ -80,10 +80,14 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
 
 - `reading.unit` has no column in the shipped readings layouts: a mapped unit is not written to
   the readings table (it is in the model's point tables).
-- InfluxDB and webhook write quality as the code (`Field::Quality`, layout.rs); their edge fields
-  are `integer`. The Kafka readings topic carries the JSON body `kafka-json` describes, written
-  from the signed lines the host sends with every batch (the package declares Mapped), with the
-  sealed record in headers (hole 47).
+- InfluxDB writes quality as the code (`Field::Quality`, layout.rs); its edge fields are
+  `integer`. Kafka and the webhook write every record through the CLR writer under the
+  connection's `format` (`readable-json@2`, hole 60): quality as its code, the audit set
+  (`kyubi-log` the log's name, `kyubi-log-genesis`, `kyubi-position`, `kyubi-hash`,
+  `kyubi-format`, `kyubi-contract`) in headers; gaps are written, every other kind is declared
+  not sent with why. `kafka-json@4` and `webhook-json@4` take the profile's fields from one
+  shared file (`context/edge/fields/readable-json.toml`) and keep only their own addressing; a
+  contract signed on version 3 is refused and signed again.
 - Every non-SQL output has an agreement test (`crates/kyubi-bin/tests/output_agrees.rs`): each
   package's own encoder, its bytes read back in the target's terms, compared with its edge schema.
 
@@ -95,6 +99,24 @@ version is refused, never carried over (`Contract::check`, contract.rs; `source.
 and the Outputs screen shows the reason: "made for kafka-json@1, not kafka-json@2; the edge schema
 changed, sign the mapping again". Nothing is lost while it waits: the log holds every reading and
 the output resumes from its bookmark once the new mapping is signed.
+
+## Rows from the CLR (hole 60)
+
+A schema-bound target receives `kyubi_clr::output::TypedRow`: every column has a fixed declared
+type and role (tag, field, time) from its write profile (`context/formats/*.toml`), the same for
+every record. The row says which shape it is (`shape()`: a reading or a context set) and its
+table (`table()`, from the profile's `[tables]`), so a SQL or Parquet sink never tells the two
+apart by sniffing columns; each shape has at most one time column. PostgreSQL and Parquet write
+`readable-row`, MySQL, MariaDB and SQL Server `sql-row` (no NaN), InfluxDB `influx-row` (no NaN,
+no bytes column, no 8-bit column, the reading's time as the line's time, a context set over the
+64 KB string-field limit a recorded loss). Each row profile names every target's own column
+type (`[native.<target>]`) so no integer is cut: u8 is `smallint` in PostgreSQL, u64
+`numeric(20,0)` in PostgreSQL, `BIGINT UNSIGNED` in MySQL and MariaDB, `DECIMAL(20,0)` in SQL
+Server, `unsigned` in InfluxDB. The value goes to the column whose `kinds` take its kind; the other value columns
+are typed nulls. A value that does not fit its column exactly is refused, never narrowed. A
+non-finite number is kept where the profile says the target carries it, else written as no value
+and reported as a loss with the row. A context record is written with the profile's context
+fields, or refused as a loss; it is never a row of nulls.
 
 Inbound contracts are not touched by `sparkplug-paths@4`: a source's contract cites its own schema
 (`source-<name>@N`), made from the shipped schema's address and levels only, and v4 changed only

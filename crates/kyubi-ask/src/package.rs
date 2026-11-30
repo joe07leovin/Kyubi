@@ -42,7 +42,8 @@ impl Drafter for PackageDrafter {
             .map_err(|_| Failure::Invalid)?;
         tracing::info!(bytes = request.len(), provider = %self.name, "Sending an Ask request");
         let permit = self.admission.acquire().map_err(|_| Failure::Unavailable)?;
-        let mut managed = kyubi_process::ManagedChild::spawn(&self.spec, permit)
+        let mut managed = kyubi_process::ManagedChild::start(&self.spec, permit)
+            .await
             .map_err(|_| Failure::Unavailable)?;
         let child = managed.get().map_err(|_| Failure::Unavailable)?;
         let mut stdin = child.stdin.take().ok_or(Failure::Unavailable)?;

@@ -130,6 +130,7 @@ impl Installed {
                 ("BLOCK_FILE".into(), root.join("block").into_os_string()),
                 ("HOSTILE_FILE".into(), root.join("hostile").into_os_string()),
             ]),
+            checked: Vec::new(),
         };
         let host = Host::new(
             Configuration {

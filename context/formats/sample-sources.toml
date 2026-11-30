@@ -1,0 +1,4 @@
+# Sources that seal self-describing sample documents (kyubi_clr::seal::sample_document): their
+# JSON payloads are read as samples (value, time, quality, unit, key, status). Any other JSON
+# payload stays a JSON value, whatever its shape.
+adapters = ["native-mqtt-in"]

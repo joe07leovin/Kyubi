@@ -33,7 +33,7 @@ async fn one_tenure_at_a_time_and_a_lease_goes_only_once_its_holder_stopped() {
     // Two boxes, each with its own client (its own observation clock).
     let a = witness(&api);
     let b = witness(&api);
-    let granted = a.acquire("box-a", TTL).await.unwrap();
+    let granted = a.acquire("box-a", TTL, 0).await.unwrap();
     assert!(matches!(&granted, Answer::Granted(l) if l.holder == "box-a" && l.generation == 1));
     // While box-a renews (each renewal a new resourceVersion), box-b never gets it.
     for _ in 0..8 {
@@ -43,13 +43,13 @@ async fn one_tenure_at_a_time_and_a_lease_goes_only_once_its_holder_stopped() {
             Answer::Granted(_)
         ));
         assert!(
-            matches!(b.acquire("box-b", TTL).await.unwrap(), Answer::Held(l) if l.holder == "box-a")
+            matches!(b.acquire("box-b", TTL, 0).await.unwrap(), Answer::Held(l) if l.holder == "box-a")
         );
     }
     // box-a stops. box-b gets it only once it has seen the same version for TTL + drift.
     let stopped = std::time::Instant::now();
     let taken = loop {
-        match b.acquire("box-b", TTL).await.unwrap() {
+        match b.acquire("box-b", TTL, 0).await.unwrap() {
             Answer::Granted(lease) => break lease,
             Answer::Held(_) => tokio::time::sleep(Duration::from_millis(50)).await,
         }
@@ -66,11 +66,11 @@ async fn one_tenure_at_a_time_and_a_lease_goes_only_once_its_holder_stopped() {
 async fn racing_takers_get_one_tenure_by_the_compare_and_swap() {
     let api = FakeApi::start().await;
     let first = witness(&api);
-    first.acquire("box-0", TTL).await.unwrap();
+    first.acquire("box-0", TTL, 0).await.unwrap();
     // Eight boxes all see the lease unchanged past its length, then race for it.
     let racers: Vec<K8sLease> = (0..8).map(|_| witness(&api)).collect();
     for r in &racers {
-        let _ = r.acquire("box-x", TTL).await.unwrap();
+        let _ = r.acquire("box-x", TTL, 0).await.unwrap();
     }
     tokio::time::sleep(TTL + Duration::from_millis(300)).await;
     let answers = futures(&racers).await;
@@ -90,7 +90,7 @@ async fn futures(racers: &[K8sLease]) -> Vec<Answer> {
     let mut tasks = Vec::new();
     for (i, r) in racers.iter().enumerate() {
         let name = format!("box-{}", i + 1);
-        tasks.push(async move { r.acquire(&name, TTL).await.unwrap() });
+        tasks.push(async move { r.acquire(&name, TTL, 0).await.unwrap() });
     }
     let mut out = Vec::new();
     // All at once: polled together on this task.
@@ -126,7 +126,7 @@ async fn join_all<F: std::future::Future>(futures: Vec<F>) -> Vec<F::Output> {
 async fn a_cut_or_hostile_api_server_grants_nothing() {
     let api = FakeApi::start().await;
     let a = witness(&api);
-    a.acquire("box-a", TTL).await.unwrap();
+    a.acquire("box-a", TTL, 0).await.unwrap();
     for (mode, contract) in [
         (Mode::Cut, false),
         (Mode::Garbage, true),
@@ -156,7 +156,7 @@ async fn a_cut_or_hostile_api_server_grants_nothing() {
     };
     let wrong = K8sLease::new(settings.clone()).unwrap();
     assert!(matches!(
-        wrong.acquire("box-b", TTL).await,
+        wrong.acquire("box-b", TTL, 0).await,
         Err(WitnessError::Refused(_))
     ));
     // Plain http without the fixture flag, or a hostile name, is refused before any call.

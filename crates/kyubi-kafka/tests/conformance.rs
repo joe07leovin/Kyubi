@@ -146,64 +146,44 @@ async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
         .add_partition_offset("evidence", 0, Offset::Beginning)
         .unwrap();
     consumer.assign(&partitions).unwrap();
-    let mut contexts = std::collections::BTreeSet::new();
+    // Each context set is one message on the context stream, keyed by its log; each reading
+    // one message on the readings topic. Delivered twice (a replay), so each arrives twice,
+    // identical.
+    let mut contexts = std::collections::BTreeMap::new();
     let mut readings = std::collections::BTreeSet::new();
     let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while contexts.len() < 4 || readings.len() < 3 {
+    while contexts.len() < 2 || readings.len() < 3 {
         assert!(
             std::time::Instant::now() < until,
-            "independent Kafka readback did not see context and sealed readings"
+            "independent Kafka readback did not see context sets and readings"
         );
         if let Some(message) = consumer.poll(std::time::Duration::from_millis(50)) {
             let message = message.unwrap();
+            let body: serde_json::Value =
+                serde_json::from_slice(message.payload().unwrap()).unwrap();
+            let at = position(&message);
+            // The body names the record its audit headers name.
+            assert_eq!(body["position"], at, "{body}");
+            assert_eq!(header(&message, "kyubi-format"), "readable-json@2");
             if message.topic() == layout.stream {
-                let value: serde_json::Value =
-                    serde_json::from_slice(message.payload().unwrap()).unwrap();
-                let key = std::str::from_utf8(message.key().unwrap()).unwrap();
-                assert!(
-                    key.ends_with(
-                        value[&layout.keys["asset"]][&layout.keys["id"]]
-                            .as_str()
-                            .unwrap()
-                    )
-                );
-                contexts.insert((
-                    key.to_owned(),
-                    value[&layout.keys["version"]].as_str().unwrap().to_owned(),
-                ));
+                let key = std::str::from_utf8(message.key().unwrap())
+                    .unwrap()
+                    .to_owned();
+                assert_eq!(key, header(&message, "kyubi-log"));
+                let version = body["context"]["version"].as_str().unwrap().to_owned();
+                assert!(body["context"]["set"].is_object(), "{body}");
+                if let Some(seen) = contexts.insert(at, version.clone()) {
+                    assert_eq!(seen, version, "a replay changed the context set");
+                }
             } else {
-                // A reading is the JSON body its edge schema describes; the sealed record it
-                // carries is in the headers.
-                let body: serde_json::Value =
-                    serde_json::from_slice(message.payload().unwrap()).unwrap();
-                // The body's own evidence is the sealed record the headers name: same position,
-                // and its bytes hash to the header's hash.
-                let at = position(&message);
-                assert_eq!(
-                    body["position"].as_str(),
-                    Some(at.to_string().as_str()),
-                    "{body}"
-                );
-                let evidence = body["evidence"].as_str().unwrap();
-                let bytes: Vec<u8> = (0..evidence.len())
-                    .step_by(2)
-                    .map(|i| u8::from_str_radix(&evidence[i..i + 2], 16).unwrap())
-                    .collect();
-                let sealed = kyubi_core::Envelope::decode(&bytes).unwrap();
-                assert_eq!(sealed.id().get(), at);
-                assert_eq!(sealed.hash().to_string(), header(&message, "kyubi-hash"));
-                assert!(matches!(sealed.record(), kyubi_core::Record::RawPayload(_)));
+                assert_eq!(body["readable"]["value_kind"], "i64", "{body}");
                 readings.insert(at);
             }
         }
     }
     assert_eq!(
-        contexts
-            .iter()
-            .map(|(key, _)| key)
-            .collect::<std::collections::BTreeSet<_>>()
-            .len(),
-        2
+        contexts.values().map(String::as_str).collect::<Vec<_>>(),
+        ["approved-a", "approved-b"]
     );
     assert_eq!(readings, [2, 3, 5].into_iter().collect());
 }

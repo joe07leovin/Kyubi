@@ -1,5 +1,5 @@
 //! The installed OPC UA driver package through the gateway's own path:
-//! reviewed install, the pinned resolver, the write-v1 pipe.
+//! reviewed install, the pinned resolver, the write-v2 pipe.
 #![allow(clippy::unwrap_used)]
 use kyubi_adapter_contract::adapter_write::DriverOpen;
 use kyubi_command_contract::command::{CommandId, CommandRequest};
@@ -13,6 +13,8 @@ const ADDRESS: &str = "nsu=http://microsoft.com/Opc/OpcPlc/ReferenceTest;s=Scala
 #[tokio::test(flavor = "multi_thread")]
 async fn the_installed_driver_takes_reviewed_settings_and_refuses_what_its_profile_refuses() {
     let root = tempfile::tempdir().unwrap();
+    // The point's state folder, as the gateway makes it: the package keeps its fence there.
+    std::fs::create_dir_all(root.path().join("pki")).unwrap();
     let installed = kyubi_config::packages::qualification::install_native(
         root.path(),
         std::path::Path::new(env!("CARGO_BIN_EXE_kyubi-opcua-write")),
@@ -32,6 +34,7 @@ async fn the_installed_driver_takes_reviewed_settings_and_refuses_what_its_profi
         executable: launch.executable,
         arguments: launch.arguments,
         environment: launch.data_environment,
+        checked: launch.checked,
     };
     let declaration = manifest.command.clone().unwrap();
     let adapter = declaration.adapter.clone().unwrap();

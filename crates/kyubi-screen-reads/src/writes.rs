@@ -137,8 +137,14 @@ struct Known {
 pub struct Writes {
     settings: WriteSettings,
     waiting: BTreeMap<String, Waiting>,
-    /// Commands still open by the command contract's one rule (as many as are kept waiting).
-    open: HashMap<String, CommandState>,
+    /// Commands still open by the command contract's one rule, with their sealed expiry (as
+    /// many as are kept waiting).
+    open: HashMap<String, (CommandState, i64)>,
+    /// The latest sealed time read from a command record: a command past its expiry is not open.
+    clock_ms: i64,
+    /// The latest expiry of an open command not kept for the cap: until then an unknown command
+    /// counts as open, never as closed.
+    unkept_until_ms: Option<i64>,
     known: HashMap<String, Known>,
     known_order: VecDeque<String>,
     last: VecDeque<LastWrite>,
@@ -152,6 +158,8 @@ impl Writes {
             settings,
             waiting: BTreeMap::new(),
             open: HashMap::new(),
+            clock_ms: i64::MIN,
+            unkept_until_ms: None,
             known: HashMap::new(),
             known_order: VecDeque::new(),
             last: VecDeque::new(),
@@ -192,19 +200,42 @@ impl Writes {
 
     /// Whether the command with this id is still open, by the command contract's rule
     /// ([`CommandState::is_open`]), the same the gateway's ledger keeps: waiting for its
-    /// review, or approved and waiting for its send.
+    /// review, or approved and waiting for its send, and not past its sealed expiry (the
+    /// gateway sends nothing past it). While an open command is not kept for the cap, a command
+    /// not kept counts as open: the cap never makes an open command look closed.
     pub fn is_open(&self, id: &str) -> bool {
-        self.open.get(id).is_some_and(|s| s.is_open())
+        match self.open.get(id) {
+            Some((state, expires_ms)) => state.is_open() && *expires_ms > self.clock_ms,
+            None => self.unkept_until_ms.is_some_and(|u| u > self.clock_ms),
+        }
     }
 
     /// The command with this id moved to `state`; kept only while it is open.
     fn moved(&mut self, id: &str, state: CommandState) {
         if state.is_open() {
-            if let Some(kept) = self.open.get_mut(id) {
+            if let Some((kept, _)) = self.open.get_mut(id) {
                 *kept = state;
             }
         } else {
             self.open.remove(id);
+        }
+    }
+
+    /// A command was requested, open until `expires_ms`. At the cap, the expired ones go first;
+    /// when none has expired it is not kept and is counted open until its expiry.
+    fn opened(&mut self, id: &str, expires_ms: i64) {
+        if !self.open.contains_key(id) && self.open.len() >= self.settings.max_waiting {
+            let clock = self.clock_ms;
+            self.open.retain(|_, (_, expires)| *expires > clock);
+        }
+        if self.open.contains_key(id) || self.open.len() < self.settings.max_waiting {
+            self.open
+                .insert(id.to_owned(), (CommandState::Pending, expires_ms));
+        } else {
+            self.unkept_until_ms = Some(
+                self.unkept_until_ms
+                    .map_or(expires_ms, |u| u.max(expires_ms)),
+            );
         }
     }
 
@@ -249,6 +280,7 @@ impl Feed for Writes {
         if let Some(Ok(audit)) = envelope.open::<CommandAudit>() {
             {
                 let id = audit.id().as_str().to_owned();
+                self.clock_ms = self.clock_ms.max(audit.at().get());
                 if let Some(request) = audit.request() {
                     let target = (
                         request.target().device.to_string(),
@@ -266,9 +298,7 @@ impl Feed for Writes {
                             envelope.id(),
                         ));
                     }
-                    if self.open.len() < self.settings.max_waiting {
-                        self.open.insert(id.clone(), CommandState::Pending);
-                    }
+                    self.opened(&id, context.expires_at.get());
                     if self.waiting.len() >= self.settings.max_waiting {
                         self.not_kept += 1;
                         return;
@@ -305,8 +335,9 @@ impl Feed for Writes {
         } else if let Some(Ok(execution)) = envelope.open::<CommandExecutionRecord>() {
             {
                 let at = execution.at().get();
+                self.clock_ms = self.clock_ms.max(at);
                 let sequence = envelope.id();
-                if let Some((id, state)) = state_after(execution.event()) {
+                if let Some((id, state)) = execution.event().state_after() {
                     self.moved(id.as_str(), state);
                 }
                 match execution.event() {
@@ -321,6 +352,9 @@ impl Feed for Writes {
                         self.ended(id.as_str(), outcome, at, sequence);
                     }
                     ExecutionEvent::Confirmed {
+                        id, observation, ..
+                    }
+                    | ExecutionEvent::ConfirmedWithin {
                         id, observation, ..
                     } => {
                         if let Some(known) = self.remember(id.as_str()) {
@@ -355,35 +389,6 @@ impl Feed for Writes {
             }
         }
     }
-}
-
-/// The state an execution record leaves its command in, as far as whether it is still open
-/// goes: sending started, cancelled, or ended (`None`: no command named).
-fn state_after(
-    event: &ExecutionEvent,
-) -> Option<(&kyubi_command_contract::command::CommandId, CommandState)> {
-    Some(match event {
-        ExecutionEvent::Attempt { id, .. } | ExecutionEvent::Sending { id, .. } => {
-            (id, CommandState::Executing)
-        }
-        ExecutionEvent::Cancelled { id, reason, .. } => (id, CommandState::Cancelled(*reason)),
-        ExecutionEvent::Result { id, outcome, .. } => (
-            id,
-            match outcome {
-                ExecutionResult::Accepted(_) => CommandState::AwaitingReadback,
-                ExecutionResult::Uncertain => CommandState::Uncertain,
-                ExecutionResult::Rejected(_) | ExecutionResult::NotSent => CommandState::Failed,
-                ExecutionResult::Created(_) => CommandState::Confirmed,
-            },
-        ),
-        ExecutionEvent::ManualCheckRequired { id, .. } => (id, CommandState::Uncertain),
-        ExecutionEvent::Confirmed { id, .. } => (id, CommandState::Confirmed),
-        ExecutionEvent::Found { id, .. } | ExecutionEvent::Reached { id, .. } => {
-            (id, CommandState::Reached)
-        }
-        ExecutionEvent::NotReached { id, .. } => (id, CommandState::NotReached),
-        ExecutionEvent::IngressRefused { .. } => return None,
-    })
 }
 
 #[cfg(test)]

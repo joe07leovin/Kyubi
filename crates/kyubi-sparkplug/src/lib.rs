@@ -143,11 +143,91 @@ pub enum DataType {
     Double,
     Boolean,
     String,
+    DateTime,
     Bytes,
     Template,
 }
 
 impl DataType {
+    /// Every datatype this codec writes.
+    pub const WRITTEN: [Self; 15] = [
+        Self::Int8,
+        Self::Int16,
+        Self::Int32,
+        Self::Int64,
+        Self::UInt8,
+        Self::UInt16,
+        Self::UInt32,
+        Self::UInt64,
+        Self::Float,
+        Self::Double,
+        Self::Boolean,
+        Self::String,
+        Self::DateTime,
+        Self::Bytes,
+        Self::Template,
+    ];
+
+    /// The specification names of every datatype this codec writes (what a write profile's
+    /// datatype names are checked against when it loads).
+    pub fn names() -> impl Iterator<Item = &'static str> {
+        Self::WRITTEN
+            .into_iter()
+            .filter_map(|datatype| Self::name_of(datatype.code()))
+    }
+
+    /// The Kyubi value kind a value of this datatype carries (`i16`, `f64`, `bool`, `text`,
+    /// `bytes`, `time` for a date-time); `None` for a Template, which is never a value's datatype.
+    pub const fn carries(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Int8 => "i8",
+            Self::Int16 => "i16",
+            Self::Int32 => "i32",
+            Self::Int64 => "i64",
+            Self::UInt8 => "u8",
+            Self::UInt16 => "u16",
+            Self::UInt32 => "u32",
+            Self::UInt64 => "u64",
+            Self::Float => "f32",
+            Self::Double => "f64",
+            Self::Boolean => "bool",
+            Self::String => "text",
+            Self::DateTime => "time",
+            Self::Bytes => "bytes",
+            Self::Template => return None,
+        })
+    }
+
+    /// Each datatype a value is written as, by its specification name, with the value kind it
+    /// carries: what the composition root injects into the CLR's write profiles
+    /// (`kyubi_clr::output::Formats::with_metric_datatypes`), checked when a profile loads.
+    pub fn value_kinds() -> impl Iterator<Item = (&'static str, &'static str)> {
+        Self::WRITTEN
+            .into_iter()
+            .filter_map(|datatype| Some((Self::name_of(datatype.code())?, datatype.carries()?)))
+    }
+
+    /// The datatypes a metric property is written as ([`PropertyValue`]'s; the specification
+    /// has no bytes or template property).
+    pub const PROPERTY: [Self; 10] = [
+        Self::UInt8,
+        Self::Int32,
+        Self::Int64,
+        Self::UInt32,
+        Self::UInt64,
+        Self::String,
+        Self::Float,
+        Self::Double,
+        Self::Boolean,
+        Self::DateTime,
+    ];
+
+    /// The value kinds a metric property carries: what the composition root injects beside
+    /// [`Self::value_kinds`], so the CLR never knows which kinds a property cannot hold.
+    pub fn property_kinds() -> impl Iterator<Item = &'static str> {
+        Self::PROPERTY.into_iter().filter_map(Self::carries)
+    }
+
     /// The proto `DataType` code.
     pub const fn code(self) -> u32 {
         match self {
@@ -163,6 +243,7 @@ impl DataType {
             Self::Double => 10,
             Self::Boolean => 11,
             Self::String => 12,
+            Self::DateTime => 13,
             Self::Bytes => 17,
             Self::Template => 19,
         }
@@ -190,24 +271,9 @@ impl DataType {
 
     /// A writable datatype by its specification name (`Int16`, `Boolean`, ...).
     pub fn from_name(name: &str) -> Option<Self> {
-        [
-            Self::Int8,
-            Self::Int16,
-            Self::Int32,
-            Self::Int64,
-            Self::UInt8,
-            Self::UInt16,
-            Self::UInt32,
-            Self::UInt64,
-            Self::Float,
-            Self::Double,
-            Self::Boolean,
-            Self::String,
-            Self::Bytes,
-            Self::Template,
-        ]
-        .into_iter()
-        .find(|datatype| Self::name_of(datatype.code()) == Some(name))
+        Self::WRITTEN
+            .into_iter()
+            .find(|datatype| Self::name_of(datatype.code()) == Some(name))
     }
 
     /// The specification's name of any datatype code, including the ones this
@@ -271,19 +337,31 @@ pub struct TemplateValue {
     pub metrics: Vec<Metric>,
 }
 
-/// A metric property value; `None` is published `is_null`.
+/// A metric property value; `None` is published `is_null`. The specification's property types
+/// are the integers, Float, Double, Boolean, String, DateTime, Text and property sets; it has no
+/// bytes property, so none is written here (a write profile refuses one when it loads).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PropertyValue {
+    /// Type UInt8 (a quality class code).
+    UInt8(Option<u8>),
     /// Type Int32 (a signed code, such as the quality a SCADA reads).
     Int32(Option<i32>),
+    /// Type Int64.
+    Int64(Option<i64>),
     /// Type UInt32.
     UInt32(Option<u32>),
     /// Type UInt64.
     UInt64(Option<u64>),
     /// Type String.
     String(Option<String>),
+    /// Type Float.
+    Float(Option<f32>),
     /// Type Double.
     Double(Option<f64>),
+    /// Type Boolean.
+    Boolean(Option<bool>),
+    /// Type DateTime: milliseconds since the epoch.
+    DateTime(Option<u64>),
 }
 
 /// One metric property.
@@ -350,6 +428,8 @@ impl MetricValue {
             D::UInt16 => Self::Int(u32::from(u16::try_from(value).ok()?)),
             D::UInt32 => Self::Int(u32::try_from(value).ok()?),
             D::UInt64 => Self::Long(u64::try_from(value).ok()?),
+            // Milliseconds since the epoch, never before it.
+            D::DateTime => Self::Long(u64::try_from(value).ok()?),
             D::Float => {
                 let exact = i32::try_from(value)
                     .ok()
@@ -439,9 +519,36 @@ mod tests {
             Some(MetricValue::Boolean(true))
         );
         assert_eq!(MetricValue::integer(D::Boolean, 2), None);
+        assert_eq!(
+            MetricValue::integer(D::DateTime, 1000),
+            Some(MetricValue::Long(1000))
+        );
+        assert_eq!(MetricValue::integer(D::DateTime, -1), None);
         for no in [D::String, D::Bytes, D::Template] {
             assert_eq!(MetricValue::integer(no, 1), None);
         }
+    }
+
+    #[test]
+    fn every_written_datatype_has_its_specification_name_and_code() {
+        assert_eq!(DataType::from_name("DateTime"), Some(DataType::DateTime));
+        assert_eq!(DataType::DateTime.code(), 13);
+        for datatype in DataType::WRITTEN {
+            let name = DataType::name_of(datatype.code()).unwrap_or_default();
+            assert_eq!(DataType::from_name(name), Some(datatype));
+        }
+        assert_eq!(DataType::names().count(), DataType::WRITTEN.len());
+        assert!(DataType::from_name("File").is_none(), "read, never written");
+    }
+
+    // The shipped write profile loading under this table is proved where the table is injected:
+    // the MQTT output's composition root (kyubi-mqtt output_formats).
+    #[test]
+    fn every_value_datatype_carries_one_kind_and_a_template_none() {
+        assert_eq!(DataType::Template.carries(), None);
+        assert_eq!(DataType::value_kinds().count(), DataType::WRITTEN.len() - 1);
+        assert!(DataType::value_kinds().any(|p| p == ("DateTime", "time")));
+        assert!(DataType::value_kinds().any(|p| p == ("Boolean", "bool")));
     }
 
     #[test]

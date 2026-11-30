@@ -14,6 +14,7 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     rating: include_str!("../../../connectors/native-postgres/rating.toml"),
     namespace: "postgres",
     describes: false,
+    writes_lines: true,
 };
 /// Exact immutable package inventory.
 pub fn manifest(

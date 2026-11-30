@@ -63,17 +63,27 @@ fn an_opened_record_reaches_the_output_with_its_sealed_evidence() {
         opened: opened_of(&inside),
         contract: None,
         lines: vec![],
+        // A record in force travels as any envelope does, its opened inner record with it.
+        in_force: Some(kyubi_adapter_contract::adapter_sink::in_force_wire(
+            &inside[0],
+        )),
     };
     let text = serde_json::to_string(&operation).unwrap();
     let Operation::Deliver {
         envelopes,
         old_layouts,
         opened,
+        in_force,
         ..
     } = serde_json::from_str(&text).unwrap()
     else {
         panic!()
     };
+    let in_force =
+        kyubi_adapter_contract::adapter_sink::decode_in_force(&in_force.unwrap()).unwrap();
+    assert_eq!(in_force.record(), inside[0].record());
+    assert_eq!(in_force.hash(), inside[0].hash());
+    assert!(kyubi_adapter_contract::adapter_sink::decode_in_force(b"\x03\x00").is_err());
     let package = with_opened(decode_delivery(&envelopes, &old_layouts).unwrap(), &opened).unwrap();
     for (sent, got) in batch.iter().zip(&package) {
         assert_eq!(got.record(), sent.record(), "the inner record");

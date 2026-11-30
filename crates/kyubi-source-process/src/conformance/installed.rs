@@ -290,6 +290,7 @@ pub(super) fn factory_with_credentials(
                         .into_iter()
                         .chain(launch.data_environment)
                         .collect(),
+                    checked: launch.checked,
                 },
                 launch.package,
                 Limits {

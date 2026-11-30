@@ -59,6 +59,19 @@ pub struct WritePoint {
     /// Raise an alarm when the process value did not follow.
     #[serde(default)]
     pub alarm_not_reached: bool,
+    /// The smallest step the device keeps, in the point's value (a device that rounds or scales
+    /// what it is sent); none: what the datatype itself resolves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<f64>,
+    /// The source's deadband, in the point's value: a change smaller than it is never reported,
+    /// so it is neither another writer nor a failed read-back. Shown beside the point.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub deadband: f64,
+    /// Tightens the point's one tolerance (compare before write, another writer, read-back);
+    /// never below what the datatype and the device resolve, never above what they and the
+    /// deadband give.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readback_tolerance: Option<f64>,
     /// A business point (`datatype = "json"`): where the business reader records the records it
     /// creates, so the id the system gave is read back. With `settle_ms`, a created record not
     /// read back in that time is not reached.
@@ -82,6 +95,10 @@ fn default_datatype() -> String {
 }
 fn default_writes_per_s() -> u32 {
     4
+}
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+fn zero(value: &f64) -> bool {
+    *value == 0.0
 }
 
 /// What a screen reads of a gateway's settings: its points and where it seals its writes.

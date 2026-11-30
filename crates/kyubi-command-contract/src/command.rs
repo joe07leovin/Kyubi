@@ -116,6 +116,42 @@ pub mod value {
         n.is_finite().then_some(n)
     }
 
+    /// Whether two sealed values are the same within `tolerance` in the point's own value (the
+    /// one tolerance of hole 35): exactly equal always is; otherwise both must be numbers.
+    pub fn within(encoding: PayloadEncoding, a: i64, b: i64, tolerance: f64) -> bool {
+        a == b
+            || (tolerance.is_finite()
+                && number(encoding, a)
+                    .zip(number(encoding, b))
+                    .is_some_and(|(a, b)| (a - b).abs() <= tolerance))
+    }
+
+    /// A point's one tolerance (hole 35), in its own value: the largest of what its encoding
+    /// resolves at `magnitude` (an integer or a boolean exactly, a float one unit in its last
+    /// place), the step the device keeps (`resolution`: a device that rounds or scales), and its
+    /// `deadband` (a change smaller than the deadband is never reported). A `setting` may only
+    /// tighten it, never below what the encoding and the device resolve.
+    pub fn tolerance(
+        encoding: PayloadEncoding,
+        resolution: f64,
+        deadband: f64,
+        magnitude: f64,
+        setting: Option<f64>,
+    ) -> f64 {
+        use PayloadEncoding as E;
+        let encoded = match encoding {
+            E::F32Be => magnitude.abs() * f64::from(f32::EPSILON),
+            E::F64Be => magnitude.abs() * f64::EPSILON,
+            _ => 0.0,
+        };
+        let resolution = encoded.max(resolution.abs());
+        let derived = resolution.max(deadband.abs());
+        match setting {
+            Some(s) if s.is_finite() && s >= resolution => s.min(derived),
+            _ => derived,
+        }
+    }
+
     /// The sealed number for a number a person or a rule asked for: an integer encoding takes
     /// only a whole number within its range, a float encoding the nearest float, a boolean 0
     /// or 1.
@@ -503,6 +539,18 @@ pub enum CommandRefusal {
     /// Between approval and sending, an approver's key or role was withdrawn or the signed
     /// approval policy changed: approve again under the policy in force.
     ApprovalWithdrawn = 21,
+    /// Compare before write: the point's value is no longer the one the approval was judged
+    /// against (within its tolerance); approve again against the value there now.
+    ValueMoved = 22,
+    /// Another writer moved the point: it is held until an approver releases it.
+    PointHeld = 23,
+    /// The point's handshake permissive is off, or not read recently enough.
+    PermissiveOff = 24,
+    /// The point belongs to another writer; Kyubi never writes it.
+    OtherWriterOwns = 25,
+    /// A fenced point whose controller has not yet refused a deliberately stale write
+    /// (commissioning): it takes no write until it has been commissioned.
+    NotCommissioned = 26,
 }
 impl CommandRefusal {
     /// Stable canonical code.
@@ -533,6 +581,11 @@ impl CommandRefusal {
             19 => Self::TargetBusy,
             20 => Self::RefusedByApprover,
             21 => Self::ApprovalWithdrawn,
+            22 => Self::ValueMoved,
+            23 => Self::PointHeld,
+            24 => Self::PermissiveOff,
+            25 => Self::OtherWriterOwns,
+            26 => Self::NotCommissioned,
             _ => return None,
         })
     }

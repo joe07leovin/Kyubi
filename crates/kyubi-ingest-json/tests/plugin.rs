@@ -98,7 +98,8 @@ fn capabilities_never_grant_mutations_and_oversized_runtime_limits_do_not_panic(
             ProcessSpec {
                 executable,
                 arguments: vec![],
-                environment: BTreeMap::new()
+                environment: BTreeMap::new(),
+                checked: Vec::new(),
             },
             configured
         ),
@@ -121,6 +122,7 @@ fn process_host(configured: ProcessLimits) -> Option<PluginHost> {
                         .into_os_string(),
                 ],
                 environment: BTreeMap::new(),
+                checked: Vec::new(),
             },
             configured,
         )

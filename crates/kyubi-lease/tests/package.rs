@@ -71,7 +71,7 @@ async fn an_honest_package_answers_and_a_dishonest_one_is_never_believed() {
 
 async fn check_answers() {
     assert!(
-        matches!(witness("honest").ready_for_test().await.unwrap().acquire("box-a", Duration::from_secs(9)).await.unwrap(), kyubi_lease_contract::Answer::Granted(l) if l.generation == 1)
+        matches!(witness("honest").ready_for_test().await.unwrap().acquire("box-a", Duration::from_secs(9), 0).await.unwrap(), kyubi_lease_contract::Answer::Granted(l) if l.generation == 1)
     );
     // Not the pinned executable: refused before it starts.
     let unpinned = pinned("honest", fixture().0.clone(), "0".repeat(64));

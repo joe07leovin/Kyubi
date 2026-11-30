@@ -1,0 +1,122 @@
+# The fields of the readable JSON body (context/formats/readable-json.toml), one copy for every
+# transport that sends it: each field is named by the JSON path the body holds it at; the body is
+# written by the write profile, never reshaped by the lines, so a field the profile does not write
+# cannot be mapped. A transport's edge schema keeps its own identity and addressing and takes
+# these (`fields_from = "readable-json"`).
+[native]
+"string" = "text"
+"number" = "number"
+"integer" = "integer"
+"boolean" = "flag"
+
+[[field]]
+name = "readable.point"
+object = "body"
+type = "text"
+from = "signal"
+[[field]]
+name = "readable.point_id"
+object = "body"
+type = "text"
+[[field]]
+name = "readable.device"
+object = "body"
+type = "text"
+[[field]]
+name = "readable.value"
+object = "body"
+type = "number"
+from = "value"
+[[field]]
+name = "readable.value_kind"
+object = "body"
+type = "text"
+[[field]]
+name = "readable.quality"
+object = "body"
+type = "integer"
+from = "quality"
+[[field]]
+name = "readable.unit"
+object = "body"
+type = "text"
+from = "unit"
+[[field]]
+name = "readable.time"
+object = "body"
+type = "time"
+from = "time"
+required = true
+# Written as whole milliseconds since the epoch.
+described = "integer"
+[[field]]
+name = "readable.messages"
+object = "body"
+type = "integer"
+[[field]]
+name = "context.label"
+object = "body"
+type = "text"
+[[field]]
+name = "context.measure"
+object = "body"
+type = "text"
+[[field]]
+name = "context.machine"
+object = "body"
+type = "text"
+from = "machine"
+[[field]]
+name = "context.machine_kind"
+object = "body"
+type = "text"
+from = "kind"
+[[field]]
+name = "site"
+object = "body"
+type = "text"
+from = "site"
+[[field]]
+name = "position"
+object = "body"
+type = "integer"
+[[field]]
+name = "contract"
+object = "body"
+type = "text"
+[[field]]
+name = "contract_version"
+object = "body"
+type = "integer"
+
+[[field]]
+name = "gap.point_id"
+object = "gap"
+type = "text"
+[[field]]
+name = "gap.cause"
+object = "gap"
+type = "integer"
+[[field]]
+name = "gap.from"
+object = "gap"
+type = "time"
+# Written as whole milliseconds since the epoch.
+described = "integer"
+[[field]]
+name = "gap.detected"
+object = "gap"
+type = "time"
+described = "integer"
+[[field]]
+name = "gap.lost"
+object = "gap"
+type = "integer"
+# The body's own objects, in the order the map shows them (title, and what one is made for).
+[[object]]
+name = "body"
+title = "Message body"
+each = "reading"
+[[object]]
+name = "gap"
+title = "Gap message"
