@@ -134,7 +134,8 @@ pub fn prepare_setup(
         clock.clone(),
         logs.clone(),
     )?
-    .with_definitions(definitions.clone());
+    .with_definitions(definitions);
+    reload.seal_labels();
     reload.readiness_timeout = Duration::from_millis(
         args.handover_timeout_ms
             .map(u64::from)
@@ -157,8 +158,7 @@ pub fn prepare_setup(
                 .with_credentials(credentials.clone())?
                 .with_policy(settings.publishing)
                 .observed(reload.metrics.clone())
-                .with_clock(clock.clone())
-                .with_definitions(definitions)
+                .with_labels(reload.labels())
                 .build()
                 .context("Kyubi Host could not be set up")?,
             )

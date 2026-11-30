@@ -106,6 +106,31 @@ fn decisions_of(
     Ok((digest, contents))
 }
 
+/// When the site signed `label` as the word of `concept` in `tag`: its last decision, not
+/// refused, that gave it; None when no decision did (the packs' word).
+pub(crate) fn signed_at(
+    state: &Path,
+    dictionary: &str,
+    tag: &str,
+    concept: std::num::NonZeroU32,
+    label: &str,
+    limit: NonZeroUsize,
+) -> Result<Option<i64>, api::Error> {
+    let (_, contents) = decisions_of(state, dictionary, tag, limit)?;
+    Ok(contents
+        .decisions
+        .iter()
+        .rev()
+        .filter(|decision| !decision.refused && decision.language == tag)
+        .find(|decision| {
+            decision
+                .rows
+                .iter()
+                .any(|row| row.id == concept && row.wording.label == label)
+        })
+        .map(|decision| decision.signed.at_ms))
+}
+
 /// Index the given languages' accepted words again: each from the pack's words with the site's
 /// decisions over them (none: the pack's own). Other languages are left as they are.
 fn apply_languages<'a>(

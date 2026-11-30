@@ -455,9 +455,13 @@ pub(crate) struct Watch {
     owners: kyubi_core::KindOwners,
     clock: crate::engine_ports::Clock,
     pub logs: crate::engine_ports::Logs,
-    /// The program's one writer of the definitions log, where outputs seal labels coming into
-    /// force.
+    /// The program's one writer of the definitions log, where the labels coming into force
+    /// with a change this watch takes are sealed.
     labels_log: Arc<crate::definitions_log::Writing>,
+    /// The labels in force, followed once for the sealing here and every output's reading.
+    labels: Arc<crate::labels_in_force::InForce>,
+    /// The site dictionaries the sealing here built.
+    words: Arc<crate::site_language::SiteWordsCache>,
 }
 impl Watch {
     pub fn observe_publication(&mut self) {
@@ -466,15 +470,50 @@ impl Watch {
                 .observed(self.metrics.clone())
         });
     }
-    /// Outputs seal labels coming into force through the program's one writer of the
+    /// Labels coming into force are sealed through the program's one writer of the
     /// definitions log.
     pub fn with_definitions(mut self, log: Arc<crate::definitions_log::Writing>) -> Self {
-        self.publication = self
-            .publication
-            .take()
-            .map(|p| p.with_definitions(log.clone()));
         self.labels_log = log;
         self
+    }
+    /// The labels in force, for the outputs this watch's start prepares.
+    pub fn labels(&self) -> Arc<crate::labels_in_force::InForce> {
+        self.labels.clone()
+    }
+    /// Seal the labels the site's outputs show that came into force with the workspace as it
+    /// is now: at the start (the first load, a pack installed or upgraded while stopped) and at
+    /// each change this watch sees (a site decision, a pack, a contract's language), whether
+    /// its outputs run, wait or are held. One that cannot be sealed leaves the outputs that
+    /// show it waiting, with why; reading goes on.
+    pub fn seal_labels(&self) {
+        self.label_sealing()();
+    }
+    /// [`Watch::seal_labels`] as work of its own, for a blocking thread.
+    fn label_sealing(&self) -> impl FnOnce() + Send + 'static {
+        let (config, labels, log, words, clock) = (
+            self.config.clone(),
+            self.labels.clone(),
+            self.labels_log.clone(),
+            self.words.clone(),
+            self.clock.clone(),
+        );
+        move || {
+            let sealed = crate::workspace::load(&config).and_then(|channels| {
+                crate::labels_in_force::seal_site(
+                    &labels,
+                    &log,
+                    &channels,
+                    &config,
+                    &words,
+                    clock.now().get(),
+                )
+            });
+            if let Err(e) = sealed {
+                tracing::warn!(
+                    "labels coming into force cannot be sealed; outputs that show them wait: {e:#}"
+                );
+            }
+        }
     }
     pub fn new(
         config: &Path,
@@ -494,7 +533,7 @@ impl Watch {
         let publishing = crate::settings::existing(config)?
             .map_or_else(Default::default, |s| s.policy.publishing);
         let labels_log = Arc::new(crate::definitions_log::Writing::definitions(config));
-        let sealing = clock.clone();
+        let labels = Arc::new(crate::labels_in_force::InForce::new(config));
         Ok(Self {
             credentials: credentials.clone(),
             owners: owners.clone(),
@@ -541,13 +580,14 @@ impl Watch {
                             )?
                             .with_credentials(credentials.clone())?
                             .with_policy(publishing)
-                            .with_clock(sealing.clone())
-                            .with_definitions(labels_log.clone()),
+                            .with_labels(labels.clone()),
                         )
                     })
                     .transpose()?
             },
             labels_log,
+            labels,
+            words: Arc::default(),
         })
     }
     fn prepare(&self, candidate: &Snapshot) -> Result<Candidate> {
@@ -624,8 +664,7 @@ impl Watch {
                 p.with_credentials(self.credentials.clone()).map(|p| {
                     p.with_policy(self.publishing)
                         .observed(self.metrics.clone())
-                        .with_clock(self.clock.clone())
-                        .with_definitions(self.labels_log.clone())
+                        .with_labels(self.labels.clone())
                 })
             })
             .transpose()?;
@@ -1027,6 +1066,7 @@ pub(crate) async fn serve(
                 }
             };
             if snapshot.digest==last {continue;}last=snapshot.digest;
+            if tokio::task::spawn_blocking(watch.label_sealing()).await.is_err() {tracing::warn!("labels coming into force could not be sealed: the sealing stopped");}
             let candidate=watch.prepare(&snapshot);drop(lock);
             let mut candidate=match candidate {
                 Ok(candidate)=>candidate,

@@ -133,11 +133,9 @@ pub struct Pinned {
     only: Option<std::collections::BTreeSet<String>>,
     /// The site dictionaries this host built, shared by every check of its outputs.
     words: Arc<crate::site_language::SiteWordsCache>,
-    /// The site's definitions log, where a label coming into force is sealed: the program's
-    /// one writer of it when given ([`Pinned::with_definitions`]).
-    definitions: Arc<crate::definitions_log::Writing>,
-    /// The wall clock a label coming into force is sealed by, from the program.
-    clock: crate::engine_ports::Clock,
+    /// The labels in force, as the collector sealed them where it took each change: the
+    /// program's one follower of them when given ([`Pinned::with_labels`]).
+    labels: Arc<crate::labels_in_force::InForce>,
 }
 impl Pinned {
     /// Pin the destinations, channels and mappings of a configuration.
@@ -166,19 +164,13 @@ impl Pinned {
             rules_only: false,
             only: None,
             words: Arc::default(),
-            definitions: Arc::new(crate::definitions_log::Writing::definitions(path)),
-            clock: crate::engine_ports::system_clock(),
+            labels: Arc::new(crate::labels_in_force::InForce::new(path)),
         })
     }
-    /// Seal labels coming into force by the program's clock.
-    pub fn with_clock(mut self, clock: crate::engine_ports::Clock) -> Self {
-        self.clock = clock;
-        self
-    }
-    /// Seal labels coming into force through the program's one writer of the definitions log,
-    /// so a label's check and its record never race another change of that log.
-    pub fn with_definitions(mut self, log: Arc<crate::definitions_log::Writing>) -> Self {
-        self.definitions = log;
+    /// Read the labels in force through the program's one follower of them, so preparing an
+    /// output reads only what was sealed since the last look.
+    pub fn with_labels(mut self, labels: Arc<crate::labels_in_force::InForce>) -> Self {
+        self.labels = labels;
         self
     }
     /// Keep only the destinations whose package declares the rules capability: the outputs
@@ -510,30 +502,17 @@ impl Pinned {
                                 labelled.push((n, label));
                             }
                         }
-                        // When each label took effect: its label-in-force record, sealed now
-                        // when the label is new or changed (docs/designs/thesaurus.md), so a
-                        // label row is dated by that, never by when the output opens.
+                        // When each label took effect: its label-in-force record, sealed where
+                        // the collector took the change (docs/designs/thesaurus.md). A label
+                        // whose change is not sealed yet waits for it, never dated here.
                         let concept_labels: Vec<_> =
                             labelled.iter().map(|(_, label)| label.clone()).collect();
-                        let since = crate::labels_in_force::seal(
-                            &self.definitions,
-                            kyubi_core::Limit::new(
-                                u32::try_from(
-                                    crate::settings::effective(&self.path)?
-                                        .inspection
-                                        .page_records
-                                        .get(),
-                                )
-                                .unwrap_or(u32::MAX)
-                                .min(kyubi_core::Limit::MAX),
-                            )?,
-                            &concept_labels,
-                            crate::labels_in_force::cause_in(dictionary),
-                            self.clock.now().get(),
-                        )
-                        .context(Plain(format!(
-                            "{id} waits: when its labels took effect cannot be sealed"
-                        )))?;
+                        let since = self
+                            .labels
+                            .since(crate::labels_in_force::page(&self.path)?, &concept_labels)
+                            .context(Plain(format!(
+                                "{id} waits: when its labels took effect is not sealed yet"
+                            )))?;
                         for (n, label) in labelled {
                             let at = since
                                 .get(&(label.concept, label.language.clone()))
