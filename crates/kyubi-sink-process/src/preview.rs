@@ -148,7 +148,6 @@ pub fn body(bytes: &[u8], lines: &[MappedLine], shown_bytes: usize) -> Vec<Previ
     out
 }
 
-/// One item.
 #[must_use]
 pub fn item(place: impl Into<String>, pieces: Vec<PreviewPiece>) -> PreviewItem {
     PreviewItem {

@@ -15,7 +15,6 @@ use std::path::Path;
 
 use crate::fs_kind;
 
-/// Directory-level operations.
 pub trait Storage: Send + Sync {
     /// Creates `path`, failing if it exists, opened for reading and writing.
     fn create_new(&self, path: &Path) -> io::Result<Box<dyn StorageFile>>;
@@ -26,7 +25,6 @@ pub trait Storage: Send + Sync {
     /// Atomically renames `from` to `to` within one directory.
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
 
-    /// Removes a file.
     fn remove_file(&self, path: &Path) -> io::Result<()>;
 
     /// Makes `dir`'s entries (creations, renames, removals) durable.
@@ -38,7 +36,6 @@ pub trait Storage: Send + Sync {
     /// Creates `dir` and its parents if missing.
     fn create_dir_all(&self, dir: &Path) -> io::Result<()>;
 
-    /// Names of the entries in `dir`.
     fn list_dir(&self, dir: &Path) -> io::Result<Vec<String>>;
 
     /// Takes the exclusive lock held in the file at `path`, creating it if
@@ -65,7 +62,6 @@ pub trait StorageFile: Send {
     /// Writes all of `buf` at `offset`. On error, any prefix may have been written.
     fn write_all_at(&mut self, buf: &[u8], offset: u64) -> io::Result<()>;
 
-    /// Fills `buf` from `offset`.
     fn read_exact_at(&self, buf: &mut [u8], offset: u64) -> io::Result<()>;
 
     /// Truncates or extends the file to `len` bytes.
@@ -78,7 +74,6 @@ pub trait StorageFile: Send {
     fn size(&self) -> io::Result<u64>;
 }
 
-/// The real file system.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OsStorage;
 

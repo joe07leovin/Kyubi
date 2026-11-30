@@ -37,7 +37,6 @@ pub fn desired(
             .snapshot()?;
     Ok((channels, snapshot))
 }
-/// The stored settings, if any were stored.
 pub fn existing(config: &Path) -> anyhow::Result<Option<ConfigurationSnapshot>> {
     existing_at(&crate::state::dir(config))
 }
@@ -95,7 +94,6 @@ pub fn replace(
     )?;
     Ok(next)
 }
-/// The settings as a reviewable view.
 pub fn view(
     snapshot: ConfigurationSnapshot,
 ) -> anyhow::Result<kyubi_adapter_contract::configuration::SettingsView> {
@@ -121,7 +119,6 @@ pub fn view(
     })
 }
 
-/// Reads a settings document from `path`.
 pub fn read_document(
     path: &Path,
 ) -> anyhow::Result<(kyubi_config::document::Document, kyubi_core::Hash32)> {

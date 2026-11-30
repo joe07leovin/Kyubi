@@ -37,7 +37,8 @@ function useSettled<T>(value: T): T {
   return settled;
 }
 
-export function Tags() {
+/** `bannered`: a fault banner shows above, and its action is the page's one primary. */
+export function Tags({ bannered = false }: { readonly bannered?: boolean }) {
   const { settings } = useEngine();
   const [asked, setShow] = useUrlState('show', 'waiting');
   const [search, setSearch] = useUrlState('q');
@@ -64,7 +65,7 @@ export function Tags() {
     {state.kind === 'refused' && state.code === 'not_found' ? <EmptyState text={t.noneYet} /> : (
       <Show state={state}>
         {(view) => view.total === 0 && search === '' && selectedRows.size === 0 ? <EmptyState text={t.none} /> : (
-          <TagsBody view={view} pattern={pattern ?? view.pattern} pages={pages}
+          <TagsBody view={view} pattern={pattern ?? view.pattern} pages={pages} bannered={bannered}
             onPattern={(value) => { pages.first(); setPattern(value); }} show={show}
             onShow={(value) => { pages.first(); setShow(value); }} search={search}
             onSearch={(value) => { pages.first(); setSearch(value); }}
@@ -153,7 +154,8 @@ function usePlacing(): Placing {
   };
 }
 
-function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pages, selectedRows, setSelectedRows, skipped, setSkipped }: {
+function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pages, selectedRows, setSelectedRows, skipped, setSkipped, bannered }: {
+  readonly bannered: boolean;
   readonly view: TagPatternView;
   readonly pattern: NamePattern;
   readonly onPattern: (pattern: NamePattern) => void;
@@ -206,9 +208,13 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
   const [fixing, setFixing] = useState(false);
   const [from, setFrom] = useState('');
   const fromMs = new Date(from).getTime();
-  const { now } = useEngine();
+  const { now, settings } = useEngine();
   const invalidTime = fixing && (!Number.isFinite(fromMs) || fromMs > now());
-  const openPlace = (row: PatternRow | null) => { setEditing(row); setCells({}); setEvidence(''); setChanging(true); };
+  // Placing more tags at once than the engine's confirm_tags is checked by the person before it
+  // goes (review 2026-11-29): a count that matters to the plant, never the page size.
+  const [countChecked, setCountChecked] = useState(false);
+  const bulk = editing === null && totalPicked > settings.confirm_tags;
+  const openPlace = (row: PatternRow | null) => { setEditing(row); setCells({}); setEvidence(''); setCountChecked(false); setChanging(true); };
   const sources = view.sources.join(', ');
   const setPosition = (at: number, change: Partial<NamePattern['positions'][number]>) => {
     onPattern({ ...pattern, positions: pattern.positions.map((p, i) => (i === at ? { ...p, ...change } : p)) });
@@ -220,7 +226,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
         tabs={[{ id: 'waiting', label: t.shows.waiting(view.waiting) }, { id: 'placed', label: t.shows.placed(view.placed) }, { id: 'all', label: t.shows.all(view.total) }]} />
       <div className="acts"><span>{t.ticked(totalPicked)}</span>
         <button type="button" className="linkish" disabled={placing.busy || !placing.last.length} onClick={() => { placing.undo(view); }}>{t.undo}</button>
-        <button type="button" className="btn" data-primary disabled={placing.busy || !totalPicked || invalidTime} onClick={() => { openPlace(null); }}>{t.placeTags(totalPicked)}</button>
+        <button type="button" className={bannered ? 'btn-2' : 'btn'} data-primary={bannered ? undefined : true} disabled={placing.busy || !totalPicked || invalidTime} onClick={() => { openPlace(null); }}>{t.placeTags(totalPicked)}</button>
       </div>
     </div>
     <details className="tags-pattern"><summary><strong>{t.pattern}</strong> <span className="mono">{view.example}</span> {pattern.positions.map((p) => view.levels.find((level) => level.column === p.role)?.header ?? t.ignore).join(' · ')}</summary>
@@ -287,7 +293,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
         confirmLabel={t.placeTags(editing ? 1 : totalPicked)}
         cancelLabel={t.cancel}
         busy={placing.busy}
-        disabled={invalidTime || (view.evidence.length > 0 && !evidence) || (editing !== null && !Object.values(cells).some((value) => value.trim()))}
+        disabled={invalidTime || (view.evidence.length > 0 && !evidence) || (editing !== null && !Object.values(cells).some((value) => value.trim())) || (bulk && !countChecked)}
         onCancel={() => { setChanging(false); }}
         onConfirm={() => {
           const filled: Record<string, string> = {};
@@ -297,6 +303,7 @@ function TagsBody({ view, pattern, onPattern, show, onShow, search, onSearch, pa
         }}
       >
         {placing.said?.kind === 'refused' ? <p role="alert"><MappingRefusal outcome={placing.said} /></p> : null}
+        {bulk ? <label className="check"><input type="checkbox" checked={countChecked} onChange={(e) => { setCountChecked(e.target.checked); }} />{t.countCheck(totalPicked)}</label> : null}
         {view.evidence.length > 0 ? <label>{t.checking}<Select value={evidence} onChange={(e) => { setEvidence(e.target.value); }}><option value="">{t.chooseCheck}</option>{view.evidence.filter((e) => !e.needs_shift).map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</Select></label> : null}
         {editing && view.levels.map((level) => (
           <TextField key={level.column} id={`place-${level.column}`} label={level.header} value={cells[level.column] ?? ''} onChange={(v) => { setCells({ ...cells, [level.column]: v }); }} />

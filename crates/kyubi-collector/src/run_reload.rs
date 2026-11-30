@@ -109,7 +109,6 @@ pub struct Snapshot {
     policy: Option<Hash32>,
     config: Hash32,
     collection: Option<Hash32>,
-    /// The mapping bundle in use, if any.
     pub bundle: Option<String>,
     imported: Option<RecordRef>,
 }
@@ -397,9 +396,7 @@ pub(crate) struct Watch {
     publishing: kyubi_adapter_contract::configuration::PublishingPolicy,
     credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     owners: kyubi_core::KindOwners,
-    /// The engine's wall clock, from the program.
     clock: crate::engine_ports::Clock,
-    /// Where the engine's logs are stored, from the program.
     pub logs: crate::engine_ports::Logs,
 }
 impl Watch {

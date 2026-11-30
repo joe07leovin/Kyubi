@@ -115,7 +115,6 @@ struct Saved {
     unplaced_gaps: u64,
 }
 
-/// The flows read side.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Flows {
     settings: FlowSettings,

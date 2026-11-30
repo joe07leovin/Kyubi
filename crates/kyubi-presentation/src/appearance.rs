@@ -15,23 +15,14 @@ pub enum AppearanceColor {
 pub enum TerminalColor {
     /// Terminal default.
     Default,
-    /// Red.
     Red,
-    /// Green.
     Green,
-    /// Yellow.
     Yellow,
-    /// Cyan.
     Cyan,
-    /// Magenta.
     Magenta,
-    /// Blue.
     Blue,
-    /// White.
     White,
-    /// Black.
     Black,
-    /// Gray.
     Gray,
 }
 /// Severity and text styles, independent from activity-domain hues.
@@ -65,7 +56,6 @@ pub struct ActivityColors {
     pub writes: [u8; 3],
     /// Reads and model views.
     pub reads: [u8; 3],
-    /// Ontology.
     pub ontology: [u8; 3],
 }
 /// Workspace-file-owned appearance; numeric operating policy stays separate.

@@ -22,6 +22,10 @@ pub(crate) struct PlantSettings {
     pub change_wait_ms: NonZeroU64,
     /// Values a name-position card shows before "Show all".
     pub card_values: NonZeroUsize,
+    /// How long a new fault's notice stays in the top bar.
+    pub notice_ms: NonZeroU64,
+    /// Tags placed at once above which the person confirms how many (Site › Tags).
+    pub confirm_tags: NonZeroUsize,
     pub review_ms: NonZeroU64,
     pub unsure_tags: NonZeroUsize,
     pub jobs: NonZeroUsize,
@@ -443,6 +447,16 @@ impl Plant {
         }
     }
 
+    /// Back to the plant it started as: every edit, review, job and decision forgotten.
+    pub(crate) fn reset(&self) -> Result<(), Error> {
+        let fresh = Self::new(self.settings)
+            .state
+            .into_inner()
+            .map_err(|_| Error::Unavailable)?;
+        *self.state.lock().map_err(|_| Error::Unavailable)? = fresh;
+        Ok(())
+    }
+
     fn view(state: &State) -> Digest {
         digest(&state.version.to_be_bytes())
     }
@@ -707,6 +721,8 @@ impl Plant {
                 change_wait_ms: self.settings.change_wait_ms,
                 card_values: self.settings.card_values,
                 calls_at_once: budget.calls,
+                notice_ms: self.settings.notice_ms,
+                confirm_tags: self.settings.confirm_tags,
             })),
             LookQuery::Sources {} => Ok(LookReply::Sources(SourcesView {
                 overview: self.overview(&state),

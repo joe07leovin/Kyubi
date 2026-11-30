@@ -4,16 +4,12 @@
 use crate::Profiler;
 use kyubi_core::{Envelope, Limit, QualityClass, ReadError, Record, RowReader, ScalarValue, SeqId};
 
-/// One plain number a sealed record carries: its source, point, source time and value.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Number<'a> {
-    /// The source (device) that sent it.
     pub device: &'a str,
-    /// The point's address at that source.
     pub address: &'a str,
     /// Source time when the source gave one, else receive time.
     pub at_ms: i64,
-    /// The value as a number.
     pub value: f64,
 }
 
@@ -63,7 +59,6 @@ pub fn scalar(reading: &kyubi_core::RawReading) -> Option<f64> {
 
 /// A read side the follower feeds, one sealed record at a time, in seal order.
 pub trait Feed {
-    /// Take one sealed record.
     fn feed(&mut self, envelope: &Envelope);
 }
 
@@ -73,7 +68,6 @@ impl Feed for Profiler {
     }
 }
 
-/// Profile one sealed record.
 pub fn feed(profiler: &mut Profiler, envelope: &Envelope) {
     let Ok(view) = kyubi_observation_contract::reading_view(envelope) else {
         return;
@@ -84,16 +78,13 @@ pub fn feed(profiler: &mut Profiler, envelope: &Envelope) {
     }
 }
 
-/// Where the read side stands in one log.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Follower {
     after: Option<SeqId>,
 }
 
-/// One step's outcome.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Step {
-    /// Records read in this step.
     pub read: usize,
     /// Nothing more was sealed when the step began.
     pub caught_up: bool,
@@ -105,7 +96,6 @@ impl Follower {
         Self { after }
     }
 
-    /// The last record profiled.
     pub fn position(&self) -> Option<SeqId> {
         self.after
     }

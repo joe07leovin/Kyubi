@@ -28,7 +28,7 @@ impl NotRecoverableReason {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
+    /// `None` for a code no variant uses.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::NoHistory),
@@ -58,7 +58,7 @@ impl PartialReason {
         self as u8
     }
 
-    /// Returns the variant with this code, if any.
+    /// `None` for a code no variant uses.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::CutShort),
@@ -154,7 +154,7 @@ pub struct DedupeSummary {
     /// payload but a source time up to `dedupe_skew_ms` away (exact matches
     /// are not counted here).
     pub skew_duplicates: u64,
-    /// Conflicts seen, if any.
+    /// `None` when no conflict was seen; decoding refuses a zero count.
     pub conflicts: Option<Conflicts>,
 }
 
@@ -226,9 +226,9 @@ impl DedupeSummary {
 pub struct GapRecovery {
     /// The `DataGap` record this closes.
     pub gap: RecordRef,
-    /// The values sealed for it, if any.
+    /// `None` when the recovery sealed no value.
     pub recovered: Option<RecoveredValues>,
-    /// How the recovery ended.
+    /// How the recovery ended; the gap is closed whatever it says, even `Partial`.
     pub outcome: RecoveryOutcome,
     /// What dedupe saw. `None` on records sealed before amendment 8 (record
     /// type 6); a recovery that read history records it, as type 8.

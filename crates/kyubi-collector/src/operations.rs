@@ -16,7 +16,6 @@ pub const FILE: &str = "operations.json";
 fn micros(d: Duration) -> u64 {
     u64::try_from(d.as_micros()).unwrap_or(u64::MAX)
 }
-/// A link state in words.
 pub fn state_word(state: LinkState) -> &'static str {
     match state {
         LinkState::Connecting => "connecting",
@@ -26,7 +25,6 @@ pub fn state_word(state: LinkState) -> &'static str {
         LinkState::Failed => "failed",
     }
 }
-/// A run phase in words.
 pub fn phase_word(phase: Phase) -> &'static str {
     match phase {
         Phase::Running => "running",
@@ -128,7 +126,6 @@ fn status_text(text: &str) -> String {
     format!("{}{MORE}", &clean[..end])
 }
 
-/// The operations snapshot as JSON.
 pub fn encode(s: &Snapshot) -> Value {
     json!({"version":s.version,"instance":s.instance.get(),"at_ms":s.at.get(),"phase":phase_word(s.phase),
     "sealed_values":s.sealed_values,"sealed_payload_bytes":s.sealed_payload_bytes,"sealed_gaps":s.sealed_gaps,
@@ -242,7 +239,6 @@ fn rate(v: &Value) -> Result<Option<Rate>> {
         window: Duration::from_micros(window),
     }))
 }
-/// An operations snapshot from its JSON.
 pub fn decode(v: &Value) -> Result<Snapshot> {
     ensure!(
         number(v, "version")? == 1,
@@ -368,7 +364,6 @@ pub fn decode(v: &Value) -> Result<Snapshot> {
 pub struct Backend {
     /// The state folder holding the cache.
     pub state: PathBuf,
-    /// The most bytes it reads.
     pub max_bytes: usize,
 }
 impl StatusRead for Backend {

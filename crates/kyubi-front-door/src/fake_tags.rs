@@ -320,6 +320,8 @@ mod tests {
             stale_after_ms: NonZeroU64::new(60_000).unwrap(),
             change_wait_ms: NonZeroU64::new(1000).unwrap(),
             card_values: NonZeroUsize::new(12).unwrap(),
+            notice_ms: NonZeroU64::new(8000).unwrap(),
+            confirm_tags: NonZeroUsize::new(100).unwrap(),
             review_ms: NonZeroU64::new(60_000).unwrap(),
             unsure_tags: NonZeroUsize::new(8).unwrap(),
             jobs: NonZeroUsize::new(16).unwrap(),
@@ -493,6 +495,8 @@ mod source_contract_walk {
             stale_after_ms: NonZeroU64::new(60_000).unwrap(),
             change_wait_ms: NonZeroU64::new(1000).unwrap(),
             card_values: NonZeroUsize::new(12).unwrap(),
+            notice_ms: NonZeroU64::new(8000).unwrap(),
+            confirm_tags: NonZeroUsize::new(100).unwrap(),
             review_ms: NonZeroU64::new(60_000).unwrap(),
             unsure_tags: NonZeroUsize::new(8).unwrap(),
             jobs: NonZeroUsize::new(16).unwrap(),
@@ -554,6 +558,37 @@ mod source_contract_walk {
             )
             .unwrap();
         plant.progress(&caller, &job).unwrap()
+    }
+
+    fn draft(plant: &Plant) -> SetupDraft {
+        let LookReply::SetupDraft(view) = plant.look(&LookQuery::SetupDraft {}, budget()).unwrap()
+        else {
+            panic!()
+        };
+        view.draft
+    }
+
+    #[test]
+    fn a_reset_plant_is_the_plant_it_started_as_whatever_was_changed_before() {
+        let plant = plant();
+        let fresh = draft(&plant);
+        change(
+            &plant,
+            SetupEdit::SiteName {
+                name: "Cork packaging".into(),
+            },
+        );
+        assert_eq!(draft(&plant).site_name.as_deref(), Some("Cork packaging"));
+        plant.reset().unwrap();
+        assert_eq!(draft(&plant), fresh);
+        // A change after the reset is made on the fresh plant as on a new one.
+        change(
+            &plant,
+            SetupEdit::SiteName {
+                name: "Other".into(),
+            },
+        );
+        assert_eq!(draft(&plant).site_name.as_deref(), Some("Other"));
     }
 
     #[test]

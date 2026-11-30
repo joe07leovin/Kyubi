@@ -27,7 +27,6 @@ use super::mapping::Received;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct ChannelIndex(pub(super) usize);
 
-/// What the consumer takes from the queue.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Delivery {
     /// A value as the library handed it over, with when it was received.
@@ -44,7 +43,6 @@ pub(super) enum Delivery {
         last_seen: TimestampMs,
         /// Receive time of the last value dropped.
         until: TimestampMs,
-        /// How many values were dropped.
         dropped: u64,
     },
 }
@@ -57,7 +55,6 @@ pub struct OverflowCounters {
 }
 
 impl OverflowCounters {
-    /// Values dropped because the queue was full.
     pub fn dropped(&self) -> u64 {
         self.dropped.load(Ordering::Relaxed)
     }
@@ -278,13 +275,11 @@ impl Drop for Inbox {
     }
 }
 
-/// The consumer side.
 pub(super) struct Outbox {
     shared: Arc<Shared>,
 }
 
 impl Outbox {
-    /// How many values the queue holds at most.
     pub(super) fn capacity(&self) -> NonZeroUsize {
         NonZeroUsize::new(self.shared.lock().capacity).unwrap_or(NonZeroUsize::MIN)
     }
@@ -304,7 +299,6 @@ impl Outbox {
         self.shared.lock().byte_cap = bytes.get();
     }
 
-    /// Bytes the queued values take now, as estimated.
     #[cfg(test)]
     pub(super) fn bytes(&self) -> usize {
         self.shared.lock().bytes
@@ -353,7 +347,6 @@ impl Outbox {
         if state.closed { Some(None) } else { None }
     }
 
-    /// The drop counters, to report.
     pub(super) fn counters(&self) -> Arc<OverflowCounters> {
         self.shared.counters.clone()
     }

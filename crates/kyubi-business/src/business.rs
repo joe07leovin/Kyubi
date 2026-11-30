@@ -14,13 +14,11 @@ use sha2::{Digest, Sha256};
 pub struct ObservationIdentity {
     /// Stable dataset/source namespace.
     pub scope: IdentityPart,
-    /// Configured connector instance.
     pub instance: IdentityPart,
     /// Vendor entity type, not an inferred CMMS class.
     pub entity_kind: IdentityPart,
     /// Opaque vendor object identifier.
     pub external_id: IdentityPart,
-    /// Source revision strategy and value.
     pub revision: Revision,
 }
 impl ObservationIdentity {
@@ -86,9 +84,7 @@ pub enum Pagination {
 /// Declared capabilities; none imply a complete history guarantee.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Capabilities {
-    /// Source observation semantics.
     pub changes: ChangeEvidence,
-    /// Page traversal mechanism.
     pub pagination: Pagination,
     /// Vendor exposes explicit deletion evidence.
     pub explicit_deletions: bool,
@@ -297,7 +293,6 @@ mod delivery_tests {
 /// Exact business submission sealed in the raw chain (record code 13).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BusinessObservation {
-    /// Scoped external revision identity.
     pub identity: ObservationIdentity,
     /// Attribution of the connector configuration used.
     pub config_digest: Hash32,
@@ -307,7 +302,6 @@ pub struct BusinessObservation {
     pub received_at: kyubi_core::TimestampMs,
     /// Upsert or explicit source tombstone.
     pub operation: Operation,
-    /// Declared submitted byte representation.
     pub payload_kind: PayloadKind,
     /// Exact submitted entity bytes, not a whole HTTP page.
     pub payload: Vec<u8>,

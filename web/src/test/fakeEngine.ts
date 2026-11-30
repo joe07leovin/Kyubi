@@ -7,7 +7,7 @@ import type { ScreenSettings } from '../api/types';
 import { EngineContext, type Engine } from '../app/engine';
 import { NOW } from './samples';
 
-export const settings: ScreenSettings = { refresh_ms: 60_000, page_items: 50, stale_after_ms: 15_000, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4 };
+export const settings: ScreenSettings = { refresh_ms: 60_000, page_items: 50, stale_after_ms: 15_000, change_wait_ms: 600_000, card_values: 12, calls_at_once: 4, notice_ms: 8_000, confirm_tags: 100 };
 
 /** `hang`: the call is never answered until the page gives up on it. */
 export type Handler = (body: Record<string, unknown>) => { status: number; body: unknown } | 'unreachable' | 'hang';

@@ -56,8 +56,12 @@ kyubi-base = { path = "../kyubi-base", features = ["test-support"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 
 [package.metadata.kyubi]
 # An optional role of the program (crates/kyubi-bin/profiles.toml).

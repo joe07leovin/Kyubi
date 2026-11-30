@@ -6,25 +6,19 @@ use std::time::Duration;
 #[derive(Debug, Default, Clone)]
 /// What a delivery link reports.
 pub struct Sample {
-    /// The versions the peer speaks.
     pub peer_versions: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     /// The broker it delivers to.
     pub broker: Option<String>,
-    /// Its last diagnostic.
     pub diagnostic: Option<String>,
     /// The last record the peer acknowledged.
     pub acknowledged: Option<kyubi_core::SeqId>,
-    /// The link's own sample.
     pub link: Option<LinkSample>,
     /// The last acknowledgement round trip.
     pub puback: Option<Duration>,
-    /// When it was measured.
     pub puback_at: Option<kyubi_core::TimestampMs>,
-    /// The link state in words.
     pub state: Option<&'static str>,
     /// When the link tries again.
     pub next_try: Option<kyubi_core::TimestampMs>,
-    /// The delivery sizes.
     pub sizes: Option<kyubi_adapter_contract::operations::DeliverySizes>,
     /// The mapped fields the last contract check could not check against the target itself.
     pub unchecked: Vec<kyubi_adapter_contract::operations::UncheckedField>,
@@ -37,7 +31,6 @@ impl LinkMetrics {
     pub fn new(clock: crate::engine_ports::Clock) -> Self {
         Self(Mutex::default(), clock)
     }
-    /// The link's metrics now.
     pub fn snapshot(&self) -> Sample {
         self.0
             .lock()
@@ -111,22 +104,18 @@ impl PublishObserver for LinkMetrics {
 }
 #[derive(Debug)]
 pub(crate) struct Metrics {
-    /// The engine's wall clock, from the program.
     clock: crate::engine_ports::Clock,
     faces: Mutex<BTreeMap<String, (u64, Arc<LinkMetrics>)>>,
     next: std::sync::atomic::AtomicU64,
     generations: Mutex<BTreeMap<String, std::sync::Weak<std::sync::atomic::AtomicU64>>>,
 }
 impl Metrics {
-    /// The engine's wall clock, for the operations workers.
     pub(crate) fn clock(&self) -> crate::engine_ports::Clock {
         self.clock.clone()
     }
-    /// The engine's wall clock these metrics stamp with.
     pub(crate) fn now(&self) -> kyubi_core::TimestampMs {
         self.clock.now()
     }
-    /// Metrics that stamp with the engine's clock.
     pub(crate) fn new(clock: crate::engine_ports::Clock) -> Self {
         Self {
             clock,

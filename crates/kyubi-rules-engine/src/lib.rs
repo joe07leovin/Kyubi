@@ -8,7 +8,6 @@ mod world;
 
 pub mod runtime;
 
-/// The rules runtime as an engine on the engine core's bus.
 pub mod engine;
 pub mod host;
 

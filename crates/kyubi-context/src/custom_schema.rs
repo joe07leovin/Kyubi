@@ -9,13 +9,10 @@ use crate::mapping::ChannelMapping;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-/// How each value is written into a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Case {
-    /// As the model has it.
     AsIs,
-    /// Lower case.
     Lower,
     /// Lower case, every other run of characters one `_`.
     Snake,
@@ -23,54 +20,39 @@ pub enum Case {
     Kebab,
 }
 
-/// One schema, as its file says.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Schema {
     /// Identity: lower case letters, digits and `-`.
     pub id: String,
-    /// What people call it.
     pub title: String,
     /// The name, with `{field}` slots: a level id of the site's schema pack, or `signal`,
     /// `measure`, `role`, `owner`, `device`, `address`, `unit`.
     pub template: String,
-    /// How each value is written.
     pub case: Case,
     /// The longest name, in bytes.
     pub max_bytes: usize,
 }
 
-/// Why a schema or a name was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SchemaError {
     /// The schema's file is not valid.
     #[error("schema {file}: {reason}")]
-    File {
-        /// The file.
-        file: String,
-        /// Why.
-        reason: String,
-    },
+    File { file: String, reason: String },
     /// A signal cannot be named in a schema.
     #[error("schema {schema}: {signal} cannot be named: {reason}")]
     Signal {
-        /// The schema.
         schema: String,
         /// The signal (device/address).
         signal: String,
-        /// Why.
         reason: String,
     },
     /// Two signals would get one name.
     #[error("schema {schema}: {first} and {second} would both be named {name}")]
     Duplicate {
-        /// The schema.
         schema: String,
-        /// The name.
         name: String,
-        /// One signal.
         first: String,
-        /// The other.
         second: String,
     },
 }
@@ -78,9 +60,7 @@ pub enum SchemaError {
 /// A signal's identity: its device and address.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Signal {
-    /// Device id.
     pub device: String,
-    /// Address.
     pub address: String,
 }
 
@@ -321,7 +301,6 @@ impl Names {
         Ok(())
     }
 
-    /// A signal's name.
     pub fn name(&self, signal: &Signal) -> Option<&str> {
         self.by_signal.get(signal).map(String::as_str)
     }
@@ -336,12 +315,10 @@ impl Names {
         self.by_name.iter().map(|(n, s)| (n.as_str(), s))
     }
 
-    /// How many signals are named.
     pub fn len(&self) -> usize {
         self.by_name.len()
     }
 
-    /// Whether no signal is named.
     pub fn is_empty(&self) -> bool {
         self.by_name.is_empty()
     }

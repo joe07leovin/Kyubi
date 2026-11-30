@@ -256,7 +256,6 @@ pub(crate) fn channel(
     ))
 }
 pub(crate) struct Supervisor {
-    /// The engine's wall clock, from the program.
     clock: crate::engine_ports::Clock,
     policy: kyubi_adapter_contract::configuration::ConfigurationPolicy,
     receiver: mpsc::Receiver<Change>,

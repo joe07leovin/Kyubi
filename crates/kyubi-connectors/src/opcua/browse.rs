@@ -54,10 +54,8 @@ impl Default for BrowseOptions {
 pub struct ValueRank(pub i32);
 
 impl ValueRank {
-    /// The rank of a scalar.
     pub const SCALAR: Self = Self(-1);
 
-    /// Whether every value is a scalar.
     pub fn is_scalar(self) -> bool {
         self == Self::SCALAR
     }
@@ -77,7 +75,6 @@ pub struct BrowsedVariable {
     pub parent_type: Option<String>,
     /// The name of its `DataType`, or its node id if the name is unknown.
     pub data_type: String,
-    /// Its `ValueRank`.
     pub value_rank: ValueRank,
     /// The encoding suggested from the two (ADR 0008, "Mapping").
     pub suggested: PayloadEncoding,
@@ -87,10 +84,7 @@ pub struct BrowsedVariable {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LimitReached {
     /// Nodes at `max_depth` that could have children were not expanded.
-    Depth {
-        /// How many.
-        not_expanded: usize,
-    },
+    Depth { not_expanded: usize },
     /// `max_nodes` nodes were found; the rest was not looked at.
     Nodes,
 }
@@ -100,11 +94,9 @@ pub enum LimitReached {
 pub struct Skipped {
     /// The node as the server named it.
     pub node: String,
-    /// Why.
     pub reason: SkipReason,
 }
 
-/// Why a node was left out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkipReason {
     /// It has no `nsu=` address.
@@ -127,7 +119,6 @@ impl fmt::Display for SkipReason {
     }
 }
 
-/// What browsing found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BrowseReport {
     /// Where browsing started.
@@ -137,9 +128,7 @@ pub struct BrowseReport {
     pub variables: Vec<BrowsedVariable>,
     /// Objects and Variables found, the root not counted.
     pub nodes_found: usize,
-    /// The limits that ended browsing early, if any.
     pub limits_reached: Vec<LimitReached>,
-    /// Nodes left out.
     pub skipped: Vec<Skipped>,
 }
 
@@ -154,12 +143,7 @@ pub enum BrowseError {
     RootNamespace(#[from] UnknownNamespace),
     /// The server refused to browse the root.
     #[error("the server refused to browse the root {root}: {status}")]
-    Root {
-        /// The configured root.
-        root: String,
-        /// The server's answer.
-        status: StatusCode,
-    },
+    Root { root: String, status: StatusCode },
 }
 
 /// What browsing asks the server to return per reference: its type, the
@@ -235,7 +219,6 @@ pub async fn browse(
 struct Parent {
     node: NodeId,
     path: Vec<String>,
-    /// Its `HasTypeDefinition` target, if the server returned one.
     type_definition: Option<NodeId>,
 }
 
@@ -757,7 +740,6 @@ fn comment(text: &str) -> String {
     format!("# {clean}")
 }
 
-/// A TOML basic string.
 fn toml_string(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');

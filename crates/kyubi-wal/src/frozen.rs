@@ -37,17 +37,14 @@ impl<T: Clone> Frozen<T> {
         }
     }
 
-    /// How many items.
     pub fn len(&self) -> usize {
         self.sealed.len() + self.tail.len()
     }
 
-    /// Whether it has none.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
-    /// The item at `at`.
     pub fn get(&self, at: usize) -> Option<&T> {
         match at.checked_sub(self.sealed.len()) {
             None => self.sealed.get(at),
@@ -55,7 +52,6 @@ impl<T: Clone> Frozen<T> {
         }
     }
 
-    /// The last item.
     pub fn last(&self) -> Option<&T> {
         self.tail.last().or_else(|| self.sealed.last())
     }

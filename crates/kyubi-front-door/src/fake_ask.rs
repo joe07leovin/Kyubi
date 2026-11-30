@@ -62,6 +62,16 @@ impl AskSim {
         })
     }
 
+    /// Back to the state it started in: off, no key, no reviews, no uploads.
+    pub(crate) fn reset(&self) -> Result<(), Error> {
+        let fresh = Self::new(self.at_ms)?
+            .state
+            .into_inner()
+            .map_err(|_| Error::Unavailable)?;
+        *self.state.lock().map_err(|_| Error::Unavailable)? = fresh;
+        Ok(())
+    }
+
     fn view_of(state: &State, uploads: &Uploads) -> AskSetupView {
         let (ready, reason, owner_steps) = match state.provider {
             AskProvider::Off => (false, Some("No Ask provider is set up".into()), vec![]),

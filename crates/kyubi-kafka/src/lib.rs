@@ -45,7 +45,6 @@ pub fn declaration() -> Result<SetupAdapter, String> {
     .map_err(|_| "Invalid package setup declaration".to_owned())?
     .map_err(|_| "Invalid package setup declaration".into())
 }
-/// Emit exact immutable installation metadata.
 pub fn manifest(
     artifact: String,
     hash: String,

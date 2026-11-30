@@ -88,12 +88,10 @@ impl Ledger {
         kyubi_fs::save(&self.path, text.as_bytes())
     }
 
-    /// Entries kept.
     pub fn len(&self) -> usize {
         self.order.len()
     }
 
-    /// No entry kept.
     pub fn is_empty(&self) -> bool {
         self.order.is_empty()
     }

@@ -225,11 +225,8 @@ pub fn check(
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConfirmedLink {
-    /// The pack's link id.
     pub relation: String,
-    /// The first machine.
     pub from: Vec<(String, String)>,
-    /// The second machine.
     pub to: Vec<(String, String)>,
 }
 

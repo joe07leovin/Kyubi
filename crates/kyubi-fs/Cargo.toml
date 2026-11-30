@@ -26,10 +26,10 @@ tempfile.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.6", features = ["fs"] }
 
+# No missing_docs: a doc stays only where it says what the code cannot (comment audit 2026-11-30).
 [lints.rust]
 # Win32 FFI is isolated in windows.rs, with safety comments at each call.
 unsafe_code = "deny"
-missing_docs = "deny"
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"

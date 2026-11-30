@@ -51,7 +51,6 @@ fn start_tags(raw: &str) -> Vec<(usize, u32)> {
     out
 }
 
-/// The tree walk's state.
 struct Walk<'a, 'w> {
     profile: &'a Profile,
     raw: &'a str,
@@ -96,7 +95,6 @@ fn first_descendant<'n>(node: &'n Node, local: &str) -> Option<&'n Node> {
     found.into_iter().next()
 }
 
-/// Read an XML export.
 pub(super) fn read(
     profile: &Profile,
     raw: &str,

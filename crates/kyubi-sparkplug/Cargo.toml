@@ -14,5 +14,9 @@ kyubi-core.workspace = true
 prost.workspace = true
 thiserror.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

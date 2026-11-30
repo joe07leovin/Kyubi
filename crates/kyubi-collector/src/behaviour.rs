@@ -106,7 +106,6 @@ pub struct Columns {
 
 /// One row's answer, ready for a view or an edit.
 pub struct Tagged {
-    /// The weighed answer.
     pub proposal: Proposal,
     /// Proposed cells that do not contradict what the row already holds.
     pub cells: BTreeMap<String, String>,
@@ -114,7 +113,6 @@ pub struct Tagged {
     pub clash: Option<(String, String, String)>,
     /// The name's state, with live doubts applied.
     pub name: Name,
-    /// When the tag last shifted.
     pub shifted_at_ms: Option<i64>,
     /// The measurements, for a confirmation's baseline.
     pub observed: Option<Observed>,
@@ -654,9 +652,7 @@ fn trust(rows: &[RawMappingRow]) -> Trust {
 
 /// The words and code a view shows for one row.
 pub struct Shown {
-    /// Confidence word.
     pub confidence: String,
-    /// Why, in words.
     pub reason: String,
     /// Unknown code, or empty.
     pub unknown: String,

@@ -8,7 +8,6 @@ pub static DOCUMENTS: Documents = Documents {
     rating: include_str!("../../../connectors/native-melsec-mc/rating.toml"),
     events: false,
 };
-/// Standard installed package inventory.
 pub fn manifest(
     path: String,
     hash: String,
@@ -16,11 +15,9 @@ pub fn manifest(
 ) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     DOCUMENTS.manifest(path, hash, bytes)
 }
-/// Immutable package budgets.
 pub fn policy() -> Result<kyubi_plant_source::Policy, String> {
     DOCUMENTS.policy()
 }
-/// Bounded native source backend.
 pub type Native = kyubi_plant_source::Native<Peer>;
 /// Serve the existing source exchange; there are no write operations.
 pub async fn run(args: &[String]) -> Result<(), String> {

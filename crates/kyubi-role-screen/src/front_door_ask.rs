@@ -19,7 +19,6 @@ struct Entry {
     file: Option<Vec<u8>>,
 }
 
-/// The drafts of this front door.
 pub(crate) struct AskJobs {
     pub(crate) vocabulary: Option<kyubi_collector::site_vocabulary::Vocabulary>,
     config: PathBuf,

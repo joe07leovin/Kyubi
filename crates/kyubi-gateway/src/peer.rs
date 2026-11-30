@@ -32,7 +32,6 @@ pub(crate) struct Expected {
     pub(crate) tenure_bound: u64,
 }
 
-/// The copy, believed or refused.
 pub(crate) enum Seen {
     /// What its own records prove.
     Believed(Box<TrustState>),

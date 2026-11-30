@@ -40,7 +40,6 @@ struct Pending {
     revision_digest: Option<String>,
     /// The edge whose mapping history records the import.
     edge: String,
-    /// Who imported it.
     by: String,
     /// When it was stored (wall time, ms).
     at: i64,
@@ -200,11 +199,9 @@ pub fn commit(
 /// Collection bytes and both collection/config bases are checked under the
 /// same lock as mapping activation; the original connection file is not edited.
 pub struct CollectionCommit<'a> {
-    /// The configuration the collection belongs to.
     pub config: &'a Path,
     /// The collection head the change was made against.
     pub expected: &'a str,
-    /// The new collection bytes.
     pub bytes: &'a [u8],
 }
 

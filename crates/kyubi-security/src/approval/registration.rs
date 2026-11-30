@@ -12,7 +12,6 @@ use sha2::{Digest as _, Sha256};
 pub struct Registered {
     /// The credential id, base64url.
     pub credential: String,
-    /// Its public key.
     pub key: PublicKey,
     /// The counter at registration.
     pub count: u32,

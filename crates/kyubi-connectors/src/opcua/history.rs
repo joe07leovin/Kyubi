@@ -21,7 +21,6 @@ use tokio_util::sync::CancellationToken;
 /// What to read: one node's raw values between two source times.
 #[derive(Debug, Clone)]
 pub struct RawHistoryQuery {
-    /// The variable.
     pub node: NodeId,
     /// First source time asked for (inclusive).
     pub start: TimestampMs,
@@ -47,7 +46,6 @@ pub struct RawHistoryQuery {
     pub stop: CancellationToken,
 }
 
-/// Why a raw history read ended.
 #[derive(Debug)]
 pub enum HistoryEnd {
     /// The server has no more values for the span.
@@ -62,40 +60,25 @@ pub enum HistoryEnd {
 /// The values of a raw history read, in the order the server sent them.
 #[derive(Debug)]
 pub struct RawHistory {
-    /// The values.
     pub values: Vec<DataValue>,
-    /// How the read ended.
     pub end: HistoryEnd,
 }
 
-/// A raw history read that failed.
 #[derive(Debug, thiserror::Error)]
 pub enum HistoryError {
     /// The server or node has no history (`BadHistoryOperationUnsupported`
     /// or `BadNotReadable`).
     #[error("history is not supported here: {status}")]
-    NotSupported {
-        /// The status the server answered.
-        status: StatusCode,
-    },
+    NotSupported { status: StatusCode },
     /// The node's result was another Bad status.
     #[error("HistoryRead result was {status}")]
-    Bad {
-        /// The status the server answered.
-        status: StatusCode,
-    },
+    Bad { status: StatusCode },
     /// A request, or the whole read, took longer than its timeout.
     #[error("HistoryRead took longer than {after:?}")]
-    TimedOut {
-        /// The timeout that ran out.
-        after: Duration,
-    },
+    TimedOut { after: Duration },
     /// The result held something other than `HistoryData`.
     #[error("HistoryRead returned {got}")]
-    Unexpected {
-        /// What came back.
-        got: String,
-    },
+    Unexpected { got: String },
     /// There is no session to read from: the connection is lost.
     #[error("no session to read history from")]
     NoSession,
@@ -103,7 +86,6 @@ pub enum HistoryError {
     /// continuation point held was released.
     #[error("history read stopped by shutdown")]
     Stopped,
-    /// The service call failed.
     #[error("HistoryRead failed")]
     Service {
         /// The library's error, with the status code.

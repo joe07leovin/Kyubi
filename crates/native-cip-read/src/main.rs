@@ -1,4 +1,3 @@
-//! The read-only EtherNet/IP source package.
 fn main() -> std::process::ExitCode {
     kyubi_package::main(kyubi_package::Package {
         manifest: native_cip_read::manifest,

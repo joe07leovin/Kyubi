@@ -108,7 +108,6 @@ pub trait AskUploads: Send + Sync {
 pub trait AskSchemas: Send + Sync {
     /// Start drafting; the handle is the caller's alone.
     async fn start(&self, caller: &Caller, sentence: AskSentence) -> Result<JobHandle, Error>;
-    /// The draft as it stands.
     async fn draft(&self, caller: &Caller, job: &JobHandle) -> Result<SchemaDraftView, Error>;
 }
 /// Drafting one set-up field's value from a sentence (a field its package declares draftable).
@@ -125,7 +124,6 @@ pub trait AskField: Send + Sync {
 /// and confirmed through the context review and apply.
 #[async_trait]
 pub trait Uploads: Send + Sync {
-    /// Take one file.
     async fn upload(
         &self,
         caller: &Caller,

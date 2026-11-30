@@ -10,7 +10,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Why an answer is refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
     /// No such kind of proposal in the reasons data.
@@ -18,20 +17,10 @@ pub enum Refused {
     UnknownKind(String),
     /// This kind of proposal does not take this answer.
     #[error("{kind} does not take the answer {answer}")]
-    AnswerNotTaken {
-        /// The kind of proposal.
-        kind: String,
-        /// The answer given.
-        answer: &'static str,
-    },
+    AnswerNotTaken { kind: String, answer: &'static str },
     /// The reason is not one of this kind's.
     #[error("{kind} has no reason {reason}")]
-    UnknownReason {
-        /// The kind of proposal.
-        kind: String,
-        /// The reason given.
-        reason: String,
-    },
+    UnknownReason { kind: String, reason: String },
     /// The reason asks for the right value and none was given, or a value was given to an
     /// answer that takes none.
     #[error("{0}")]
@@ -47,7 +36,6 @@ pub enum Refused {
     Data(String),
 }
 
-/// What a reason does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Effect {
@@ -65,7 +53,6 @@ pub enum Effect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AnswerKind {
-    /// Yes.
     Yes,
     /// No, with a reason.
     No,
@@ -100,7 +87,6 @@ struct KindData {
     reasons: Vec<ReasonData>,
 }
 
-/// Bounds on what one answer may carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
@@ -130,7 +116,6 @@ pub struct Reasons {
 }
 
 impl Reasons {
-    /// Read and check the reasons data.
     pub fn parse(text: &str) -> Result<Self, Refused> {
         let data: Data = toml::from_str(text).map_err(|e| Refused::Data(e.to_string()))?;
         let mut kinds = BTreeMap::new();
@@ -175,12 +160,10 @@ impl Reasons {
         })
     }
 
-    /// The bounds the data sets.
     pub const fn limits(&self) -> Limits {
         self.limits
     }
 
-    /// What a reason does, for a kind of proposal.
     pub fn effects(&self, kind: &str, reason: &str) -> Option<&BTreeSet<Effect>> {
         self.kinds.get(kind)?.1.get(reason)
     }
@@ -305,15 +288,12 @@ pub struct Proposal {
     pub rule: String,
 }
 
-/// A person's answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "answer")]
 pub enum Answer {
-    /// Yes.
     Yes,
     /// No, with one of the kind's reasons.
     No {
-        /// The reason's id.
         reason: String,
         /// Anything the reason does not say.
         note: Option<String>,
@@ -329,13 +309,11 @@ pub enum Answer {
     },
     /// Not sure: for someone else.
     NotSure {
-        /// Who it is for, if anyone in particular.
         to: Option<String>,
     },
 }
 
 impl Answer {
-    /// Which of the four this is.
     pub const fn kind(&self) -> AnswerKind {
         match self {
             Self::Yes => AnswerKind::Yes,
@@ -351,11 +329,8 @@ impl Answer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Decision {
-    /// What was answered.
     pub proposal: Proposal,
-    /// The answer.
     pub answer: Answer,
-    /// Who answered.
     pub by: String,
     /// When, in milliseconds since the Unix epoch.
     pub at_ms: i64,
@@ -377,7 +352,6 @@ impl Trust {
     }
 }
 
-/// What the sealed decisions add up to.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Decided {
     latest: BTreeMap<(String, String, String), Decision>,
@@ -428,7 +402,6 @@ impl Decided {
         ))
     }
 
-    /// Whether this proposal is not to be made again.
     pub fn never_again(&self, proposal: &Proposal) -> bool {
         self.never.contains(&(
             proposal.kind.clone(),
@@ -437,7 +410,6 @@ impl Decided {
         ))
     }
 
-    /// How much a rule's proposals are kept.
     pub fn trust(&self, rule: &str) -> Trust {
         self.trust.get(rule).copied().unwrap_or_default()
     }

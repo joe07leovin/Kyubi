@@ -6,10 +6,8 @@
 use std::future::Future;
 use std::process::ExitCode;
 
-/// How a package's runtime is built.
 #[derive(Debug, Clone, Copy)]
 pub enum Runtime {
-    /// One thread.
     CurrentThread,
     /// Several threads, as many as the runtime chooses.
     MultiThread,
@@ -26,13 +24,10 @@ pub enum Stop {
     Said(Option<&'static str>),
 }
 
-/// A package, as data.
 pub struct Package<M, S> {
     /// Its manifest for an artifact, its digest and its length in bytes.
     pub manifest: fn(String, String, u64) -> Result<M, String>,
-    /// How its runtime is built.
     pub runtime: Runtime,
-    /// What it says when it stops with an error.
     pub stop: Stop,
     /// It serves with its arguments (the program's, without the program name).
     pub serve: S,

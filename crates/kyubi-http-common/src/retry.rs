@@ -41,7 +41,6 @@ pub fn retry_after(value: &[u8], now: SystemTime) -> Option<Duration> {
     Some(at.duration_since(now).unwrap_or(Duration::ZERO))
 }
 
-/// One request's retry state.
 #[derive(Debug)]
 pub struct Retry {
     settings: RetrySettings,
@@ -96,7 +95,6 @@ pub struct RateLimit {
     max_wait: Duration,
 }
 impl RateLimit {
-    /// From settings.
     pub fn new(settings: &RateSettings) -> Self {
         let window = Duration::from_millis(settings.window_ms.get());
         let step = (window / u32::try_from(settings.requests.get()).unwrap_or(u32::MAX))

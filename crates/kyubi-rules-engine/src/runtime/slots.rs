@@ -304,7 +304,6 @@ impl Slots {
     pub fn generation(&self) -> Option<u64> {
         self.journaling.then_some(self.generation)
     }
-    /// Every row of every rule awake.
     pub fn wake_all(&mut self) {
         self.rules.iter_mut().for_each(RuleSlots::wake_all);
     }

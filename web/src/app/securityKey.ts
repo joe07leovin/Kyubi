@@ -37,7 +37,6 @@ export function placeRefusal(place: Place, site: string | null): KeyRefusal | nu
   return null;
 }
 
-/** This page's place. */
 export function here(): Place {
   return {
     hostname: window.location.hostname,
@@ -162,7 +161,6 @@ function isBuffer(value: unknown): value is ArrayBuffer {
   return Object.prototype.toString.call(value) === '[object ArrayBuffer]';
 }
 
-/** Whether a touch gave an answer. */
 export function isAnswer(value: KeyAnswer | KeyRefusal): value is KeyAnswer {
   return typeof value === 'object';
 }

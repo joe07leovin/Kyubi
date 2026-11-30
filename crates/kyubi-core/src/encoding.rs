@@ -27,14 +27,12 @@ pub(crate) const GENESIS_TAG: &[u8] = b"\x73elvedge.genesis.v1";
 pub struct Encoder(Vec<u8>);
 
 impl Encoder {
-    /// Starts an encoding with its domain tag.
     pub fn new(domain_tag: &[u8]) -> Self {
         let mut enc = Self(Vec::new());
         enc.bytes(domain_tag);
         enc
     }
 
-    /// Writes one byte.
     pub fn u8(&mut self, value: u8) -> &mut Self {
         self.0.push(value);
         self
@@ -88,7 +86,6 @@ impl Encoder {
         self.bytes(value.as_bytes())
     }
 
-    /// Writes an optional `i64`.
     pub fn opt_i64(&mut self, value: Option<i64>) -> &mut Self {
         match value {
             None => self.option_tag(false),
@@ -101,7 +98,6 @@ impl Encoder {
         Hash32::from_bytes(Sha256::digest(&self.0).into())
     }
 
-    /// Returns everything written.
     pub fn into_bytes(self) -> Vec<u8> {
         self.0
     }
@@ -127,7 +123,6 @@ pub struct Decoder<'a> {
 }
 
 impl<'a> Decoder<'a> {
-    /// Reads `input` from its start.
     pub fn new(input: &'a [u8]) -> Self {
         Self { input, pos: 0 }
     }

@@ -20,7 +20,6 @@ pub fn mapping() -> Result<String, String> {
 }
 /// Package-owned example settings, including the declared entity kind.
 pub const SETTINGS: &str = include_str!("../../../connectors/template-business/settings.json");
-/// Explicit source and runtime budgets.
 pub fn policy() -> Result<Limits, String> {
     kyubi_process::data::toml(
         "policy.toml",

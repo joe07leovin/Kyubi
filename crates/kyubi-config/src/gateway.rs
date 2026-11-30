@@ -14,7 +14,6 @@ pub struct WritePoint {
     pub alias: String,
     /// The source (device) the point belongs to.
     pub device: String,
-    /// The device's endpoint.
     pub endpoint: String,
     /// The point's address at the device.
     pub address: String,
@@ -83,9 +82,7 @@ pub struct WritePoint {
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct RecordBinding {
-    /// The reader's scope.
     pub scope: String,
-    /// The reader's instance.
     pub instance: String,
     /// The kind of record the reader records it as (`cmdbuild.process.CorrectiveMaint`).
     pub entity_kind: String,
@@ -104,7 +101,6 @@ fn zero(value: &f64) -> bool {
 /// What a screen reads of a gateway's settings: its points and where it seals its writes.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct Declared {
-    /// The gateway's edge.
     pub edge: String,
     /// The folder of its write log (absolute, as the gateway requires).
     pub write_dir: PathBuf,

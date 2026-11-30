@@ -24,7 +24,6 @@ pub struct Value {
     pub value: serde_json::Value,
 }
 
-/// One parsed line.
 #[derive(Clone, Debug)]
 pub struct Line {
     /// Unescaped measurement.
@@ -125,7 +124,6 @@ struct Config {
     path: Vec<String>,
 }
 
-/// Line-protocol decoder module.
 #[derive(Debug)]
 pub struct LineProtocol {
     path: String,

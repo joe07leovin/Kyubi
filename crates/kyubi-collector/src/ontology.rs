@@ -34,26 +34,18 @@ pub fn allowed_values(dictionary: Option<&Dictionary>) -> AllowedValues {
 }
 /// One selected machine kind or quantity, with its meaning.
 pub struct TermInfo {
-    /// Its name.
     pub name: String,
-    /// What it means.
     pub description: String,
-    /// The kind it belongs to, if any.
     pub parent: Option<String>,
-    /// Other names for it.
     pub synonyms: Vec<String>,
 }
 /// Selected dictionary details for the existing reference screen/command.
 pub struct OntologyInfo {
-    /// The dictionary's id.
     pub id: String,
-    /// Its version.
     pub version: String,
-    /// The machine kinds it selects.
     pub machine_types: Vec<TermInfo>,
     /// The quantities it selects.
     pub measures: Vec<TermInfo>,
-    /// The loaded dictionary.
     pub ontology: Ontology,
 }
 /// Even an empty selection has a valid, empty reference view.

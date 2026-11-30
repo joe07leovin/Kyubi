@@ -51,8 +51,12 @@ describe('Log in with values the browser filled in', () => {
     const submit = screen.getByRole('button', { name: en.login.submit });
     await userEvent.type(screen.getByLabelText(en.login.token), '   ');
     expect(submit).toHaveProperty('disabled', true);
+    // A disabled button says why, as its description.
+    expect(submit.getAttribute('aria-describedby')).toBe('token-needed');
+    expect(document.getElementById('token-needed')?.textContent).toBe(en.login.needsToken);
     await userEvent.type(screen.getByLabelText(en.login.token), 'x');
     expect(submit).toHaveProperty('disabled', false);
+    expect(document.getElementById('token-needed')).toBeNull();
   });
 });
 

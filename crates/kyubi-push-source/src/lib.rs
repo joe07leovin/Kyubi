@@ -22,7 +22,6 @@ use std::{
 };
 use subtle::ConstantTimeEq;
 use tokio::{net::TcpListener, sync::oneshot};
-/// Sealed-through handoff shared by every push source.
 pub mod handoff;
 mod listener;
 use handoff::{Bounds, Handoff, Refusal};
@@ -31,7 +30,6 @@ use handoff::{Bounds, Handoff, Refusal};
 pub struct Policy {
     /// Package-owned channel namespace.
     pub namespace: String,
-    /// Worker threads declared by this package.
     pub runtime_threads: NonZeroUsize,
     /// Maximum compressed HTTP body bytes.
     pub body_bytes: NonZeroUsize,
@@ -82,11 +80,9 @@ pub struct Documents {
     pub rating: &'static str,
 }
 impl Documents {
-    /// Decode the explicit package policy.
     pub fn policy(&self) -> Result<Policy, String> {
         kyubi_source_process::data::toml("policy.toml", self.policy)
     }
-    /// Decode the package-owned setup form.
     pub fn declaration(&self) -> Result<SetupAdapter, String> {
         let mut setup: SetupAdapter = kyubi_source_process::data::toml("setup.toml", self.setup)?;
         let policy = self.policy()?;
@@ -239,7 +235,6 @@ pub struct Issue {
     pub cause: &'static str,
 }
 impl Issue {
-    /// Construct a fixed refusal cause at one input position.
     pub fn new(position: usize, cause: &'static str) -> Self {
         Self { position, cause }
     }
@@ -273,7 +268,6 @@ pub struct Batch {
 /// only what its own format names and refuses the rest.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Address {
-    /// The path the message was addressed to.
     pub path: String,
     /// Decoded name/value parameters, in order; a name may repeat.
     pub parameters: Vec<(String, String)>,
@@ -308,7 +302,6 @@ pub trait Codec: Send + Sync + Sized + 'static {
         }))
     }
 
-    /// Supply immutable package metadata.
     fn documents() -> &'static Documents;
     /// Validate setup and list the exact selectable points.
     fn points(settings: &SetupDraft) -> Result<Vec<WireChannel>, SourceFailure>;

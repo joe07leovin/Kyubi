@@ -25,7 +25,6 @@ use kyubi_command_contract::write::{
 /// What one request carried to the controller, as the controller read it from that request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Carried {
-    /// The pair.
     pub fence: FencePair,
     /// The request's tag ([`crate::fence::Tags`]: under the driver's own key).
     pub request: u64,
@@ -239,7 +238,6 @@ pub async fn fenced(
     let outcome = driver.write(&make("first", a, first)).await;
     refused(controller, &outcome);
     assert_eq!(controller.applied(), vec![a, c]);
-    // Restart.
     controller.restart();
     let after = pair(2, next + 2);
     match keeps {

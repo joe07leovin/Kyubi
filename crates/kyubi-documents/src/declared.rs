@@ -11,7 +11,6 @@ use kyubi_core::{DecodeError, Decoder, Encoder};
 use sha2::{Digest as _, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// One declared item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declaration {
     /// Its stable identity: the same through every version of its document.
@@ -33,22 +32,17 @@ pub struct Declaration {
     pub place: Vec<(String, String)>,
     /// Who confirmed the document.
     pub by: String,
-    /// When.
     pub at_ms: i64,
 }
 
-/// A declaration that ended, with who ended it and when.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Closed {
-    /// What was declared.
     pub declaration: Declaration,
     /// Who made the change that closed it.
     pub by: String,
-    /// When.
     pub at_ms: i64,
 }
 
-/// The identity of the item `item` of the document named `document`.
 pub fn id(document: &str, item: &str) -> String {
     let named = serde_json::json!([document, item]).to_string();
     format!(
@@ -170,10 +164,8 @@ pub trait Placing {
     fn measured(&self, owner: &str) -> bool;
 }
 
-/// An item that was not declared, with why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
-    /// The document version.
     pub version: String,
     /// The source's identifier for the item.
     pub item: String,
@@ -186,7 +178,6 @@ pub struct Refusal {
 pub struct Outcome {
     /// The records to seal, in order.
     pub records: Vec<DocumentRecord>,
-    /// Items that are not declared, with why.
     pub refused: Vec<Refusal>,
 }
 
@@ -200,7 +191,6 @@ impl Documents {
         self.declared.values()
     }
 
-    /// One open declaration.
     pub fn declaration(&self, id: &str) -> Option<&Declaration> {
         self.declared.get(id)
     }

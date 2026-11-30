@@ -25,8 +25,12 @@ tungstenite = "0.30"
 serde.workspace = true
 serde_json.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 
 [dev-dependencies]
 kyubi-http-common = { path = "../kyubi-http-common", features = ["test-support","package"] }

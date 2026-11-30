@@ -7,7 +7,6 @@ pub enum Break {
     Gone(String),
     /// A mapped field's type changed on the target.
     TypeChanged {
-        /// The field.
         field: String,
         /// The type the contract expects.
         was: String,

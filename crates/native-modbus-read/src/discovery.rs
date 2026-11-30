@@ -44,13 +44,10 @@ pub fn identification(pdu: &[u8]) -> Result<BTreeMap<u8, String>, SourceFailure>
 /// A probe request: `unit/table/start/count` (registers or bits).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Probe {
-    /// Unit.
     pub unit: u8,
-    /// Table.
     pub table: Table,
     /// First register.
     pub start: u16,
-    /// How many.
     pub count: u16,
 }
 

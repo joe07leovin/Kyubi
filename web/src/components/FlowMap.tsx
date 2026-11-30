@@ -7,13 +7,13 @@ import { tone } from './State';
 import { StatsCard } from './StatsCard';
 import type { Fact } from './DetailList';
 
-export type NodeState = 'ok' | 'warning' | 'held' | 'stopped' | 'not_set_up' | 'testing';
-export type LinkState = 'ok' | 'broken' | 'late' | 'held' | 'testing';
+export type NodeState = 'ok' | 'warning' | 'held' | 'stopped' | 'not_set_up' | 'off';
+export type LinkState = 'ok' | 'broken' | 'late' | 'held' | 'off';
 export interface FlowNode { readonly id: string; readonly name: string; readonly subtitle: string; readonly state: NodeState; readonly warning?: string | null; readonly stats?: readonly Fact[]; readonly since?: string | null; readonly action?: { readonly label: string; readonly href: string } }
 export interface FlowColumn { readonly id: string; readonly title: string; readonly nodes: readonly FlowNode[] }
 export interface FlowLink { readonly id: string; readonly from: string; readonly to: string; readonly state: LinkState }
 export interface FlowMapProps { readonly columns: readonly FlowColumn[]; readonly links: readonly FlowLink[]; readonly selected: string; readonly onSelect: (id: string) => void; readonly children?: ReactNode }
-const tones = { ok: 'ok', warning: 'warn', held: 'warn', stopped: 'fault', not_set_up: 'none', testing: 'warn' } satisfies Record<NodeState, 'ok' | 'warn' | 'fault' | 'none'>;
+const tones = { ok: 'ok', warning: 'warn', held: 'fault', stopped: 'fault', not_set_up: 'none', off: 'none' } satisfies Record<NodeState, 'ok' | 'warn' | 'fault' | 'none'>;
 
 export function NodeBox({ node, selected, onSelect }: { readonly node: FlowNode; readonly selected: string; readonly onSelect: (id: string) => void }) {
   return <div className={`node-box node-${node.state}`} {...tone(tones[node.state])} data-flow-node={node.id}>
@@ -61,7 +61,7 @@ export function FlowMap({ columns, links, selected, onSelect, children }: FlowMa
   const names = new Map(columns.flatMap((column) => column.nodes.map((node) => [node.id, node.name])));
   return <>
     {names.size === 0 ? <EmptyState text={en.r2.flowEmpty} /> : <div className="flow-map-scroll"><div className="flow-headings">{columns.map((column) => <h3 key={column.id} className={`caption flow-heading${column.nodes.some((node) => node.stats !== undefined) ? ' flow-heading-stats' : ''}`}>{column.title}</h3>)}</div><div className={links.some(skips) ? 'flow-map flow-map-routed' : 'flow-map'} ref={root}>
-      <svg className="flow-wires" aria-hidden="true"><defs>{(['ok', 'broken', 'late', 'held', 'testing'] as const).map((state) => <marker key={state} id={`${arrow}-${state}`} className={`arrow arrow-${state}`} viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 8 4 L 0 8 Z" /></marker>)}</defs>{wires.map((wire) => <g key={wire.id} className={`wire wire-${wire.state}`}><path d={wire.path} markerEnd={`url(#${arrow}-${wire.state})`} />{wire.state === 'broken' ? <g className="wire-break" transform={`translate(${String(wire.x)} ${String(wire.y)})`}><path d="M -4 -4 L 4 4 M 4 -4 L -4 4" /></g> : null}</g>)}</svg>
+      <svg className="flow-wires" aria-hidden="true"><defs>{(['ok', 'broken', 'late', 'held', 'off'] as const).map((state) => <marker key={state} id={`${arrow}-${state}`} className={`arrow arrow-${state}`} viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0 0 L 8 4 L 0 8 Z" /></marker>)}</defs>{wires.map((wire) => <g key={wire.id} className={`wire wire-${wire.state}`}><path d={wire.path} markerEnd={`url(#${arrow}-${wire.state})`} />{wire.state === 'broken' ? <g className="wire-break" transform={`translate(${String(wire.x)} ${String(wire.y)})`}><path d="M -4 -4 L 4 4 M 4 -4 L -4 4" /></g> : null}</g>)}</svg>
       {columns.map((column) => <section key={column.id} className="flow-column" aria-label={column.title}>{column.nodes.map((node) => <NodeBox key={node.id} node={node} selected={selected} onSelect={onSelect} />)}</section>)}
     </div></div>}
     <ul className="sr-only" aria-label={en.r2.links}>{links.map((link) => <li key={link.id}>{en.r2.link(names.get(link.from) ?? link.from, names.get(link.to) ?? link.to, en.r2.linkStates[link.state])}</li>)}</ul>

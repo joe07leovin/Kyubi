@@ -318,7 +318,6 @@ impl Sources {
         })
     }
 
-    /// Whether `source` is one the simulator has.
     pub(crate) fn has(&self, items: &[Item], source: &str) -> bool {
         pushed().iter().any(|p| p.name == source)
             || items.first().is_some_and(|i| i.tag.device == source)

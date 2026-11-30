@@ -13,10 +13,8 @@ use std::path::Path;
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Card {
-    /// Path data strings.
     #[serde(default)]
     pub icon: Vec<String>,
-    /// Short words.
     #[serde(default)]
     pub tags: Vec<String>,
 }
@@ -27,7 +25,6 @@ pub struct Card {
 pub struct MachineKind {
     /// The kind, as the ontology names it.
     pub name: String,
-    /// What it measures.
     pub measures: Vec<String>,
 }
 
@@ -35,13 +32,11 @@ pub struct MachineKind {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StarterRule {
-    /// Short name.
     pub name: String,
     /// What it does, in a sentence `kyubi rules draft` takes.
     pub sentence: String,
 }
 
-/// One site template.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SiteTemplate {
@@ -54,16 +49,13 @@ pub struct SiteTemplate {
     /// The schema pack it starts with; none for an empty site.
     #[serde(default)]
     pub schema: Option<String>,
-    /// The naming pack it starts with.
     #[serde(default)]
     pub naming: Option<String>,
     /// The ontology (dictionary) pack it starts with.
     #[serde(default)]
     pub ontology: Option<String>,
-    /// Its picture and tags.
     #[serde(default)]
     pub card: Option<Card>,
-    /// Machine kinds and what they measure.
     #[serde(default)]
     pub machine_kinds: Vec<MachineKind>,
     /// Adapter package ids a site like this usually reads with.
@@ -86,13 +78,10 @@ pub struct SiteTemplate {
 /// What a template may refer to: the packs and starters this Kyubi has.
 #[derive(Debug, Clone, Default)]
 pub struct Known {
-    /// Schema pack ids.
     pub schemas: BTreeSet<String>,
-    /// Naming pack ids.
     pub naming: BTreeSet<String>,
     /// Ontology (dictionary) pack ids.
     pub ontologies: BTreeSet<String>,
-    /// Deploy starter ids.
     pub starters: BTreeSet<String>,
 }
 

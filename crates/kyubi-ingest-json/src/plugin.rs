@@ -67,7 +67,6 @@ pub enum ProtocolError {
     /// Invalid shape, duplicate fields or malformed JSON.
     #[error("invalid plugin protocol document")]
     Document,
-    /// Unsupported protocol version.
     #[error("unsupported plugin protocol version")]
     Version,
     /// Reply belongs to a different operation or request.
@@ -102,7 +101,6 @@ pub struct Manifest {
     pub plugin_id: IdentityPart,
     /// Opaque installed plugin version.
     pub plugin_version: IdentityPart,
-    /// Supported read operations.
     pub capabilities: Vec<Operation>,
 }
 #[derive(Deserialize)]

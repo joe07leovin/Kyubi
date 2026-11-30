@@ -12,20 +12,15 @@ use std::num::NonZeroU32;
 pub struct BusinessTarget {
     /// Stable dataset namespace.
     pub scope: IdentityPart,
-    /// Configured adapter instance.
     pub instance: IdentityPart,
-    /// Explicit vendor resource kind.
     pub entity_kind: IdentityPart,
-    /// Exact external resource identity.
     pub external_id: IdentityPart,
 }
 
 /// Explicit local capability policy. Empty principal lists deny access.
 #[derive(Debug, Clone)]
 pub struct BusinessActionPolicy {
-    /// Exact configured resource.
     pub target: BusinessTarget,
-    /// Exact named capability.
     pub action: IdentityPart,
     /// Digest of the active policy revision.
     pub digest: Hash32,
@@ -46,7 +41,6 @@ pub struct BusinessActionPolicy {
 pub struct BusinessActionObservation {
     /// Record reference resolved by the application.
     pub record: RecordRef,
-    /// Exact sealed observation.
     pub observation: BusinessObservation,
 }
 
@@ -179,7 +173,6 @@ impl BusinessActionRequest {
     pub fn id(&self) -> &CommandId {
         &self.id
     }
-    /// Exact resource ownership.
     pub fn target(&self) -> &BusinessTarget {
         &self.target
     }
@@ -187,7 +180,6 @@ impl BusinessActionRequest {
     pub fn expected(&self) -> &Revision {
         &self.expected
     }
-    /// Named adapter capability.
     pub fn action(&self) -> &IdentityPart {
         &self.action
     }

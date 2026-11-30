@@ -3,7 +3,6 @@ use crate::{Caller, Digest, Error, JobHandle, ReadBudget};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-/// One column of a data view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DataColumnView {
@@ -12,7 +11,6 @@ pub struct DataColumnView {
     /// text, integer or real.
     #[serde(rename = "type")]
     pub kind: String,
-    /// What it is.
     pub description: String,
 }
 
@@ -24,7 +22,6 @@ pub struct DataTableView {
     pub name: String,
     /// What a row is.
     pub description: String,
-    /// Its columns.
     pub columns: Vec<DataColumnView>,
 }
 
@@ -32,7 +29,6 @@ pub struct DataTableView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DataViewsView {
-    /// The views.
     pub views: Vec<DataTableView>,
     /// Most rows in an answer.
     pub answer_rows: u64,
@@ -48,33 +44,25 @@ pub struct DataViewsView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DataQueryRequest {
-    /// The query text.
     pub sql: String,
 }
 
-/// Where a query is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DataQueryState {
     /// Filling the views or running.
     Running,
-    /// Answered.
     Ready,
     /// Not run, or stopped; `refused` says why.
     Refused,
 }
 
-/// One value of an answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DataValue {
-    /// No value.
     Null,
-    /// A whole number.
     Integer(i64),
-    /// A number.
     Real(f64),
-    /// Text.
     Text(String),
 }
 
@@ -82,15 +70,12 @@ pub enum DataValue {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DataFilledView {
-    /// The view.
     pub view: String,
-    /// Rows filled.
     pub rows: u64,
     /// False when the read side had more rows than were filled.
     pub complete: bool,
 }
 
-/// A query and its answer as it stands.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DataAnswerView {
@@ -98,17 +83,14 @@ pub struct DataAnswerView {
     pub sql: String,
     /// The SHA-256 of the query text: the access record names it.
     pub digest: Digest,
-    /// Running, ready or refused.
     pub state: DataQueryState,
     /// Why it was not run or did not finish.
     pub refused: Option<String>,
-    /// Column names.
     pub columns: Vec<String>,
     /// Rows: numbers, text or null.
     pub rows: Vec<Vec<DataValue>>,
     /// `rows` or `bytes` when the answer stops at a limit.
     pub truncated: Option<String>,
-    /// How each view it read was filled.
     pub views: Vec<DataFilledView>,
     /// Time since it was asked.
     pub elapsed_ms: u64,
@@ -117,7 +99,6 @@ pub struct DataAnswerView {
 /// Questions over the read sides as one read-only SQL query; the same checker for every caller.
 #[async_trait]
 pub trait DataQuery: Send + Sync {
-    /// The views and limits.
     async fn views(&self, caller: &Caller) -> Result<DataViewsView, Error>;
     /// Record the query (who, and its text by digest), then check and run it as engine-owned
     /// work reading the views with the caller's own rights and `budget`.

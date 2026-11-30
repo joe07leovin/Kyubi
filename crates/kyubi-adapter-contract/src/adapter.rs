@@ -26,7 +26,7 @@ pub enum ManifestError {
     /// A declaration section is malformed, or refused by the crate that reads it.
     #[error("Declaration section {name} is invalid: {reason}")]
     Section {
-        /// Key of the section.
+        /// The section's key in the manifest's `sections` table (the reader's `DeclarationSection::NAME`).
         name: String,
         /// Why it was refused.
         reason: String,

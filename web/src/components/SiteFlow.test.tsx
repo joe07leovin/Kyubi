@@ -18,3 +18,11 @@ it('shows a one-line named node with a short age, full hover timestamp and visib
   await userEvent.click(node);
   expect(select).toHaveBeenCalledWith('source:line');
 });
+
+it('draws a held box in the fault colour with its words, never the amber of stale (design system)', () => {
+  render(<EndList ends={[{ id: 'output:db', name: 'db', kind: 'SQL', state: 'held', note: '' }, { id: 'output:late', name: 'late', kind: 'SQL', state: 'stale', note: '' }]}
+    empty="" selected="output:db" onSelect={() => undefined} />);
+  const held = screen.getByText(en.site.states.held);
+  expect(held.className).toContain('state-fault');
+  expect(screen.getByText(en.site.states.stale).className).toContain('state-warn');
+});

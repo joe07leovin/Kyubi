@@ -416,7 +416,6 @@ const RULES_HEADER: [&str; 4] = ["tag contains", "means", "value", "status"];
 /// it (`Confirmed`), is not sure (`Suggested`) or said no (`Ignore`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredRule {
-    /// The rule.
     pub rule: SiteRule,
     /// Only `Confirmed` rules are applied.
     pub status: MappingStatus,

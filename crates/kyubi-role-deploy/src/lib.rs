@@ -16,7 +16,6 @@ use kyubi_base::role::{Behaviour, Commands, Context, Group, Role};
 pub use bundle::{Request, plan_bundle, run_here};
 pub use plan::{Endpoint, MachineKind, Plan};
 
-/// The deploy role.
 #[derive(Debug, Default)]
 pub struct Deploy;
 

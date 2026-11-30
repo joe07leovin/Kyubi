@@ -25,7 +25,6 @@ pub enum Case {
     NumberFormat,
     /// Unit presentation changed.
     UnitFormat,
-    /// Required field missing.
     Required,
     /// Empty value, never guessed.
     Empty,
@@ -49,7 +48,6 @@ pub struct Observation {
 }
 /// Implemented by each package's disposable simulator, never by shared code.
 pub trait Fixture {
-    /// Package mapping table.
     fn mapping(&self) -> &[u8];
     /// Captured package policy.
     fn limits(&self) -> Result<Limits, String>;

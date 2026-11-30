@@ -21,7 +21,6 @@ use kyubi_mapping_csv::write_mapping;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-/// Runs the command.
 pub fn run(
     ports: &crate::role::RolePorts,
     config: &Path,

@@ -29,7 +29,6 @@ pub struct Change {
     pub passes: bool,
 }
 
-/// What the check found.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Report {
     /// The definitions that differ.

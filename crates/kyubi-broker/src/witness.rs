@@ -17,11 +17,8 @@ use kyubi_lease_contract::{Answer, Lease, Pending, Witness, WitnessError};
 /// Where the broker is and how this box logs in.
 #[derive(Debug, Clone)]
 pub struct Settings {
-    /// The broker's host.
     pub host: String,
-    /// Its port.
     pub port: u16,
-    /// The lease's name.
     pub lease: String,
     /// This box's user name (also its name as a holder).
     pub user: String,
@@ -37,7 +34,6 @@ pub struct Settings {
     pub plaintext_fixture: bool,
 }
 
-/// The broker witness.
 #[derive(Debug)]
 pub struct BrokerLease {
     settings: Settings,

@@ -24,5 +24,9 @@ serde_json.workspace = true
 proptest.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

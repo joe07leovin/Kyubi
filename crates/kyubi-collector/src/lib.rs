@@ -24,7 +24,6 @@ pub mod discovery;
 pub mod engine_ports;
 /// Safe file writes and the destination lock, shared by the engine and the commands.
 pub mod files;
-/// Kokonoe publishing settings.
 pub(crate) mod kokonoe_config;
 /// The learning log: what the learning engine was told, sealed beside the state.
 pub mod learning_log;
@@ -38,11 +37,9 @@ pub mod mapping_commit;
 pub mod mapping_history;
 /// Watched names folders and imported names.
 pub mod names;
-/// The selected ontology packs.
 pub mod ontology;
 /// The operations record of a run (backends, storage, status).
 pub mod operations;
-/// Run metrics.
 pub mod ops_metrics;
 /// Reading checked as a whole, each output alone: one output never stops another's change.
 pub mod output_checks;
@@ -51,7 +48,6 @@ pub mod output_contracts;
 pub mod output_schemas;
 /// The run loop: opens the log, starts the sources and seals until stopped.
 pub mod run;
-/// Alarms raised during a run.
 pub mod run_alarms;
 /// Backfill of gaps from sources that keep history.
 pub(crate) mod run_backfill;
@@ -67,11 +63,9 @@ pub mod run_kokonoe;
 pub(crate) mod run_recovery;
 /// Reloading the set-up while running.
 pub mod run_reload;
-/// The source workers.
 pub(crate) mod run_sources;
 /// Site-wide settings files.
 pub(crate) mod schema_settings;
-/// The site settings.
 pub mod settings;
 pub(crate) mod site_settings;
 pub mod site_vocabulary;

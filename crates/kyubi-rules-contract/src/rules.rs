@@ -11,7 +11,7 @@ pub enum RulesError {
     /// A frozen rules contract was violated.
     #[error("invalid rules contract: {reason}")]
     Invalid {
-        /// Which contract.
+        /// Which frozen rule was broken, as a value callers can match on.
         reason: Refusal,
     },
     /// Retains the parser cause for rules action parameters.
@@ -201,13 +201,13 @@ enumeration!(BudgetScope { Rule=1, Target=2, Site=3 });
 pub enum Value {
     /// No known value.
     Unknown,
-    /// Boolean value.
+    /// A truth value; carries no unit, unlike `Quantity` and `Integer`.
     Bool(bool),
     /// Finite number and canonical UCUM code.
     Quantity(Finite, String),
     /// Exact count and canonical UCUM code, including above 2^53.
     Integer(i64, String),
-    /// Literal text.
+    /// Text with no unit.
     Text(String),
     /// Stable thing identity.
     Thing(String),

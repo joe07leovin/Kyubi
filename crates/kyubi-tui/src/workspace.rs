@@ -94,7 +94,6 @@ pub enum Screen {
         form: crate::bulk_form::BulkForm,
         /// Atomic domain preview.
         plan: kyubi_context::mapping_workspace::SharedEditPlan,
-        /// Scroll offset.
         scroll: u16,
     },
     /// Edit one semantic cell, never its source address or answer.
@@ -137,7 +136,6 @@ pub enum Screen {
         proposal: kyubi_context::mapping_template::TemplateProposal,
         /// Full field outcome list.
         text: String,
-        /// Scroll offset.
         scroll: u16,
     },
     /// Scrollable validation/stale-base failure; there is no apply action.
@@ -225,9 +223,7 @@ pub struct WorkspaceApp {
     pub page_rows: usize,
     /// Active filters; they never implicitly mutate the selected set.
     pub filter: ReviewFilter,
-    /// Current overlay.
     pub screen: Screen,
-    /// Contextual help overlay.
     pub help: bool,
     /// Metadata discovery is running; edits are paused until completion/cancel.
     pub busy: bool,

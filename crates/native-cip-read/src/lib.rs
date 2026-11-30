@@ -413,7 +413,6 @@ pub fn multiple_reply(reply: &[u8], count: usize) -> Result<Vec<Answer>, SourceF
 /// One tag a browse found: its name, type code, whether it is a structure, its dimensions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
-    /// The name.
     pub name: String,
     /// The type word (atomic code, or a structure's template with bit 15 set).
     pub ty: u16,

@@ -55,7 +55,6 @@ fn place(page: &Page, at: usize) -> String {
     format!("line {line}")
 }
 
-/// What the rules find, page by page.
 pub fn rules(pages: &[Page]) -> Vec<Finding> {
     let subject = subject(pages);
     let mut findings = Vec::new();

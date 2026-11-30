@@ -20,7 +20,7 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 
 use crate::{Answer, Lease, Witness, WitnessError};
 
-/// What the host sends.
+/// A frame the host writes, tagged by its `frame` field; unknown fields are refused.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "frame", rename_all = "snake_case", deny_unknown_fields)]
 pub enum HostFrame {
@@ -35,30 +35,30 @@ pub enum HostFrame {
     },
     /// The lease as it stands.
     Read {
-        /// The request's id.
+        /// Chosen by the host; [`answer_of`] refuses an answer to any other.
         id: u64,
     },
-    /// Take the lease.
+    /// Take the lease, or keep a tenure already held: [`Witness::acquire`].
     Acquire {
-        /// The request's id.
+        /// Chosen by the host; [`answer_of`] refuses an answer to any other.
         id: u64,
         /// For how long, ms.
         ttl_ms: u64,
         /// The highest generation the asker's write log sealed: a new tenure is above it.
         floor: u64,
     },
-    /// Renew a tenure.
+    /// Extend a held tenure: [`Witness::renew`].
     Renew {
-        /// The request's id.
+        /// Chosen by the host; [`answer_of`] refuses an answer to any other.
         id: u64,
-        /// The tenure renewed.
+        /// The generation of the tenure to extend.
         generation: u64,
         /// For how long, ms.
         ttl_ms: u64,
     },
 }
 
-/// What a witness says about a lease.
+/// A witness's word on the wire: `granted`, `held` or `none`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Said {
@@ -76,13 +76,13 @@ pub enum Said {
 pub enum Failure {
     /// The witness could not be reached.
     Unreachable,
-    /// The witness refused.
+    /// The witness refused the request itself; becomes [`WitnessError::Refused`].
     Refused,
     /// The witness answered outside its contract.
     Contract,
 }
 
-/// What the package sends.
+/// A frame the package writes, tagged by its `frame` field; unknown fields are refused.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "frame", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PackageFrame {
@@ -93,27 +93,27 @@ pub enum PackageFrame {
     },
     /// Open refused, with why.
     Refused {
-        /// Why.
+        /// The open callback's reason; the package stops serving after sending it.
         reason: String,
     },
-    /// An answer.
+    /// The witness's answer to request `id`, read by [`answer_of`].
     Answer {
-        /// The request's id.
+        /// The request this answers; [`answer_of`] refuses any other.
         id: u64,
-        /// What the witness said.
+        /// `none` comes with an empty `holder` and generation 0.
         answer: Said,
         /// The holder (empty: none).
         holder: String,
-        /// The generation.
+        /// The lease's generation, its fencing number.
         generation: u64,
     },
     /// No answer, with why.
     Failed {
-        /// The request's id.
+        /// The request this answers; [`answer_of`] refuses any other.
         id: u64,
-        /// Of what kind.
+        /// Mapped one to one onto a [`WitnessError`] by [`answer_of`].
         kind: Failure,
-        /// Why, in words.
+        /// Carried as that [`WitnessError`]'s text.
         words: String,
     },
 }
@@ -129,7 +129,7 @@ pub enum PipeError {
     Pipe,
 }
 
-/// Write one frame.
+/// Write one frame, bounded by `limit`, and flush it.
 ///
 /// # Errors
 /// It is larger than `limit`, or the pipe failed.

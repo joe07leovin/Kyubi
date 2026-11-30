@@ -17,6 +17,14 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 
+# Specs this runner never starts, each with why and where it runs instead. They are named on every
+# run (never skipped silently), and asking for one with --spec is refused.
+SIMULATOR_ONLY = {
+    "first-slice.cy.ts": "needs `kyubi run` reading the Mitsubishi memory simulator, prepared by "
+                         "tools/first-slice/prepare.py (docs/tutorials/first-slice.md); the fake "
+                         "engine has no press-line source to read",
+}
+
 
 def missing_captures(designs, manifest):
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "*.built-*.png"], cwd=designs)
@@ -28,7 +36,13 @@ def missing_captures(designs, manifest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--spec", help="Run only the selected specs, without the full capture audit")
+    parser.add_argument("--reverse", action="store_true",
+                        help="Run the full set in reverse order: each spec must start from a known engine state")
     args = parser.parse_args()
+    if args.spec is not None:
+        refused = [s for s in args.spec.split(",") if Path(s).name in SIMULATOR_ONLY]
+        if refused:
+            raise SystemExit("\n".join(f"{s} does not run here: {SIMULATOR_ONLY[Path(s).name]}" for s in refused))
     env = dict(os.environ)
     # Do not inherit a different worktree's target directory from Cargo's config.
     target = ROOT / "target"
@@ -47,12 +61,16 @@ def main():
         folder = Path(temporary)
         specs = args.spec
         if specs is None:
-            # Only a complete capture run can establish that an image has no producer.
+            # The full set (every spec the fake engine can answer); only a complete capture run
+            # can establish that an image has no producer.
             e2e = ROOT / "web/cypress/e2e"
-            core = [e2e / "design-system.cy.ts", e2e / "compact-header.cy.ts"]
-            captures = [p for p in sorted(e2e.glob("*.cy.ts"))
-                        if p not in core and ".built-" in p.read_text(encoding="utf-8")]
-            specs = ",".join(p.relative_to(ROOT / "web").as_posix() for p in core + captures)
+            full = [p for p in sorted(e2e.glob("*.cy.ts"))
+                    if not p.name.endswith((".real.cy.ts", ".walk.cy.ts")) and p.name not in SIMULATOR_ONLY]
+            if args.reverse:
+                full.reverse()
+            for name, why in SIMULATOR_ONLY.items():
+                print(f"NOT RUN HERE: {name}: {why}", flush=True)
+            specs = ",".join(p.relative_to(ROOT / "web").as_posix() for p in full)
             manifest = folder / "produced-captures.txt"
             manifest.touch()
             env["KYUBI_CAPTURE_MANIFEST"] = str(manifest)
@@ -83,6 +101,11 @@ def main():
                 else:
                     raise RuntimeError("disposable screen engine did not start")
                 env["KYUBI_WEB_URL"] = "http://" + ready[1]
+                # The fake engine's own control port: Cypress resets it before every spec.
+                control = re.search(r"CONTROL (127\.0\.0\.1:\d+)", output)
+                if control is None:
+                    raise RuntimeError("disposable screen engine printed no control port:\n" + output)
+                env["KYUBI_FAKE_CONTROL"] = control[1]
                 env["KYUBI_REFERENCE_URL"] = f"http://127.0.0.1:{reference.server_port}"
                 subprocess.run([str(cypress), "run", "--headless", "--browser", "electron", "--spec", specs],
                                cwd=ROOT / "web", env=env, check=True)

@@ -5,10 +5,7 @@ use std::collections::BTreeSet;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fit {
     /// Every group the model holds is accepted and mapped.
-    TakesEverything {
-        /// Mapped lines.
-        mapped: usize,
-    },
+    TakesEverything { mapped: usize },
     /// Some groups the model holds don't reach the output. Sign may go ahead; the loss is
     /// recorded in the signed contract.
     Loses(BTreeSet<String>),

@@ -15,9 +15,7 @@ pub struct Grid {
     pub column: i64,
     /// From one row to the next.
     pub row: i64,
-    /// A node's width.
     pub node_width: i64,
-    /// A node's height.
     pub node_height: i64,
     /// Space around the drawing.
     pub margin: i64,
@@ -41,7 +39,6 @@ pub struct Grid {
 pub struct Node {
     /// Unique in the diagram (`N1`…).
     pub xid: String,
-    /// What it says.
     pub label: String,
     /// Its path (empty for the site).
     pub path: String,
@@ -70,9 +67,7 @@ pub struct Edge {
     pub from: String,
     /// The node it reaches (`xid`).
     pub to: String,
-    /// Start.
     pub x1: i64,
-    /// Start.
     pub y1: i64,
     /// First control point (equal to the start for a straight line).
     pub cx1: i64,
@@ -82,18 +77,14 @@ pub struct Edge {
     pub cx2: i64,
     /// Second control point.
     pub cy2: i64,
-    /// End.
     pub x2: i64,
-    /// End.
     pub y2: i64,
 }
 
 /// The laid-out picture.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Diagram {
-    /// Total width.
     pub width: i64,
-    /// Total height.
     pub height: i64,
     /// Boxes, site first, then in path order.
     pub nodes: Vec<Node>,
@@ -101,7 +92,6 @@ pub struct Diagram {
     pub edges: Vec<Edge>,
 }
 
-/// Lay out `views` on `grid`.
 pub fn layout(views: &Views, grid: Grid) -> Diagram {
     // Every prefix of every machine's path, with its children.
     let mut children: BTreeMap<String, Vec<String>> = BTreeMap::new();

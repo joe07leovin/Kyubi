@@ -10,7 +10,6 @@ pub struct Entry {
     pub kind: Kind,
     /// Its id (a plain name).
     pub id: String,
-    /// Its version.
     pub version: u32,
     /// Its canonical text.
     pub canonical: String,
@@ -27,7 +26,6 @@ pub struct Budget {
     pub bytes: usize,
 }
 
-/// What an export did.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Exported {
     /// Files written (new or changed), by path from the tree's root.
@@ -36,26 +34,18 @@ pub struct Exported {
     pub unchanged: usize,
 }
 
-/// Why an export stopped.
 #[derive(Debug, thiserror::Error)]
 pub enum Stopped {
     /// A definition could not be written as a file.
     #[error("{id}: {refused}")]
-    Refused {
-        /// Its id.
-        id: String,
-        /// Why.
-        refused: Refused,
-    },
+    Refused { id: String, refused: Refused },
     /// Over the budget; nothing past it is written.
     #[error("the export is over its budget ({0})")]
     Budget(&'static str),
     /// The working tree could not be written.
     #[error("{path}: {error}")]
     Io {
-        /// Where.
         path: PathBuf,
-        /// Why.
         error: std::io::Error,
     },
 }

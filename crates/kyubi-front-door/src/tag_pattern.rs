@@ -10,7 +10,6 @@ use std::num::NonZeroUsize;
 /// One tag as the screen needs it.
 #[derive(Debug, Clone)]
 pub struct Item {
-    /// Identity.
     pub tag: api::TagRef,
     /// The source's own name.
     pub name: String,
@@ -34,7 +33,6 @@ pub struct Item {
     pub confidence: Option<u8>,
     /// Its newest value as text with its unit.
     pub last: Option<String>,
-    /// When it was read.
     pub at_ms: Option<i64>,
 }
 
@@ -42,19 +40,13 @@ pub struct Item {
 pub struct Ask<'a> {
     /// The pattern as on screen, if sent.
     pub pattern: Option<&'a api::NamePattern>,
-    /// Which tags to list.
     pub show: api::TagShow,
-    /// Words to look for.
     pub search: Option<&'a str>,
-    /// Continuation.
     pub after: Option<&'a api::Name>,
-    /// Page size.
     pub limit: NonZeroUsize,
-    /// The schema's levels.
     pub levels: &'a [api::ColumnView],
     /// How the sources' packages build their names, when one profile covers every tag.
     pub profile: Option<&'a kyubi_syntax::roles::Profile>,
-    /// Ways to confirm.
     pub evidence: &'a [api::EvidenceView],
     /// Syntax settings (bounds).
     pub settings: &'a kyubi_syntax::Settings,

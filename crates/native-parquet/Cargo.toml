@@ -40,5 +40,9 @@ tokio = { workspace = true, features = ["net", "io-util", "macros", "rt-multi-th
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
 
-[lints]
-workspace = true
+# No missing_docs: a doc stays only where it says what the code cannot (comment audit 2026-11-30).
+[lints.rust]
+unsafe_code = "forbid"
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

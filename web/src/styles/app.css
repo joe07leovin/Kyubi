@@ -210,6 +210,12 @@ label {
   align-items: center;
   gap: var(--space-2);
 }
+/* Two answers that commit on a click stand apart (review 2026-11-29: Fitts's law). */
+.answer-acts { gap: var(--space-4); }
+/* The reading in figures, its unit quiet beside it; one text size (compact-header gate). */
+.reading-unit small { color: var(--fg-2); }
+/* A gap's cause is read whole, never cut to one line (review 2026-11-29). */
+.gap-cause { white-space: normal; overflow-wrap: anywhere; }
 .field {
   display: flex;
   flex-direction: column;
@@ -530,8 +536,8 @@ textarea { min-height: var(--control); border: var(--rule) solid var(--border-st
 .wire-broken path { stroke: var(--status-error); stroke-dasharray: var(--link-dash); }
 .wire-break path { stroke-dasharray: none; stroke-width: var(--focus); }
 .wire-late path { stroke: var(--status-warning); }
-.wire-held path { stroke: var(--status-warning); stroke-dasharray: var(--link-dash); }
-.wire-testing path { stroke-dasharray: var(--link-dash); }
+.wire-off path { stroke-dasharray: var(--link-dash); }
+.wire-held path { stroke: var(--status-error); stroke-dasharray: var(--link-dash); }
 .sr-only { position: absolute; width: var(--sr-size); height: var(--sr-size); padding: 0; margin: 0; overflow: hidden; clip-path: inset(100%); white-space: nowrap; }
 .table-compact { font: var(--type-body-sm); }
 .table-compact th, .table-compact td { padding: var(--space-2); }
@@ -569,6 +575,8 @@ h3, .node-select strong { font-family: var(--font-heading); }
 .rail-label { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 var(--space-1); }
 .nav-note { font: var(--type-caption); font-family: var(--font-data); font-variant-numeric: var(--figures); color: var(--text-muted); }
 .rail a { position: relative; }
+/* A fault open behind Site (design skill, banners): a small red dot by the icon, never a number. */
+.rail-dot { position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-3); width: var(--space-2); aspect-ratio: 1; border-radius: 50%; background: var(--status-error); }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control); height: var(--control); padding: var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); cursor: pointer; }
 .icon-button svg { width: var(--icon); height: var(--icon); stroke: currentColor; stroke-width: var(--icon-stroke); fill: none; }
 .band { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-md); }
@@ -644,8 +652,8 @@ caption { padding: var(--space-2) 0; }
 .discovery-strip { padding: var(--space-2) var(--space-3); }
 .stats-card .facts dd { white-space: nowrap; }
 .arrow path { fill: var(--border-strong); }
-.arrow-broken path { fill: var(--status-error); }
-.arrow-late path, .arrow-held path { fill: var(--status-warning); }
+.arrow-broken path, .arrow-held path { fill: var(--status-error); }
+.arrow-late path { fill: var(--status-warning); }
 
 /* Set up a site (v27 setup.html): the step list at the left, one thin rule, the current step at
    the right; Back at the left of its foot and the way on at the right. */
@@ -801,6 +809,8 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .adapter-icon * { vector-effect: non-scaling-stroke; }
 .region-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-1); }
 .region-head a, .site-detail > a { font: var(--type-body-sm); font-weight: var(--weight-strong); }
+/* The selected box's Open action holds a name of any length: one line, cut with an ellipsis inside the panel. */
+.site-detail > a { max-width: 100%; min-width: 0; }
 
 /* Site: each adapter its own box and arrow (SiteFlow). */
 .site-flow { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--site-wire) var(--site-hub) var(--site-wire) minmax(0, 1fr); align-items: center; padding-bottom: var(--space-3); border-bottom: var(--rule) solid var(--border-subtle); }
@@ -819,20 +829,20 @@ th { font: var(--type-caption); color: var(--text-secondary); font-weight: var(-
 .flow-end-note { font: var(--type-body-sm); color: var(--text-secondary); font-family: var(--font-data); text-align: end; overflow-wrap: anywhere; }
 .flow-add { align-self: start; font: var(--type-body-sm); font-weight: var(--weight-strong); }
 .end-wire path { fill: none; stroke: var(--line-read); stroke-width: var(--rule); }
-.end-wire-stale path, .end-wire-held path { stroke: var(--gilt); stroke-dasharray: var(--link-dash); }
+.end-wire-stale path { stroke: var(--gilt); stroke-dasharray: var(--link-dash); }
+.end-wire-held path { stroke: var(--signal); stroke-dasharray: var(--link-dash); }
 .end-wire-down path, .end-wire-down .end-cross { stroke: var(--signal); stroke-dasharray: var(--link-dash); }
 .end-wire-down .end-cross { stroke-dasharray: none; }
 .end-wire-off path, .end-wire-unknown path { stroke-dasharray: var(--link-dash); }
 .end-arrow path { fill: none; stroke: var(--line-read); stroke-width: var(--rule); }
-.end-arrow-stale path, .end-arrow-held path { stroke: var(--gilt); }
-.end-arrow-down path { stroke: var(--signal); }
+.end-arrow-stale path { stroke: var(--gilt); }
+.end-arrow-down path, .end-arrow-held path { stroke: var(--signal); }
 .hub-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-1); }
 .hub-head strong { font-family: var(--font-heading); font-size: var(--size-h3); }
 .hub-head .mono { color: var(--text-muted); font: var(--type-caption); font-family: var(--font-data); overflow-wrap: anywhere; text-align: end; }
 .hub-parts li { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; min-height: var(--row); border-top: var(--rule) solid var(--border-subtle); }
 .hub-parts small { margin-inline-start: var(--space-2); font: var(--type-caption); color: var(--text-muted); }
 .hub-parts a, .hub-parts .help, .hub-parts .figure { font: var(--type-body-sm); }
-.hub-sec { margin: var(--space-2) 0 0; font: var(--type-caption); color: var(--text-secondary); }
 .site-lower { display: grid; grid-template-columns: minmax(0, 1fr) var(--site-detail); align-items: start; }
 .site-machines { padding-right: var(--space-4); min-width: 0; }
 .site-detail { display: flex; flex-direction: column; gap: var(--space-2); padding-left: var(--space-4); border-left: var(--rule) solid var(--border-subtle); min-height: 100%; }
@@ -1499,7 +1509,7 @@ button.rel-box:focus-visible { outline: var(--focus) solid var(--blued); outline
 .shell:has(.site-overview) .crumb li { min-width: 0; }
 .shell:has(.site-overview) .crumb [aria-current] { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-.notification-bell { position: relative; }
+.notification-bell { position: relative; display: inline-flex; align-items: center; gap: var(--space-1); }
 .notification-bell svg { width: var(--space-4); height: var(--space-4); fill: none; stroke: currentcolor; }
 .notification-dot { position: absolute; inset-block-start: 0; inset-inline-end: 0; width: var(--space-2); aspect-ratio: 1; border-radius: 50%; }
 .notification-dot[data-tone='fault'] { background: var(--status-error); }
@@ -1610,7 +1620,13 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 .tags-pattern summary { white-space: normal; overflow-wrap: anywhere; }
 #view .tags-subject .linkish:disabled { background: transparent; border-color: transparent; }
 .tag-confidence { white-space: nowrap; }
-.tag-confidence meter { width: 3em; }
+.tag-confidence meter { width: 3em; appearance: none; background: var(--edge-1); }
+/* A guess's confidence is a quiet figure, never the confirmed-healthy green (review 2026-11-29). */
+.tag-confidence meter::-webkit-meter-bar { background: var(--edge-1); }
+.tag-confidence meter::-webkit-meter-optimum-value,
+.tag-confidence meter::-webkit-meter-suboptimum-value,
+.tag-confidence meter::-webkit-meter-even-less-good-value { background: var(--fg-2); }
+.tag-confidence meter::-moz-meter-bar { background: var(--fg-2); }
 .tags-pattern .positions { margin-block: var(--space-3); }
 .tags-placement tr > th[scope="rowgroup"] { padding-block-start: var(--space-4); }
 .tags-history { border-block-start: var(--rule) solid var(--edge-2); }

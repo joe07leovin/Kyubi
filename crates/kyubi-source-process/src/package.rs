@@ -17,17 +17,12 @@ pub struct NativeSource {
     pub version: &'static str,
     /// The source contract it speaks (`source-v3`, `source-v4`).
     pub contract: &'static str,
-    /// The protocol it speaks.
     pub protocol: &'static str,
     /// The engine and host versions it works with.
     pub compatibility: Compatibility,
-    /// Its reference rating.
     pub performance: Option<SourceRating>,
-    /// Its connection setup declaration.
     pub setup: SetupAdapter,
-    /// Its per-channel setup declaration.
     pub channel_setup: SetupAdapter,
-    /// What it can do.
     pub capabilities: Vec<ReadCapability>,
     /// The arguments the host starts it with.
     pub arguments: Vec<String>,
@@ -73,7 +68,6 @@ pub fn manifest(
 
 /// Where a started package works: its source and its data folder, from the host's invocation.
 pub struct Invocation {
-    /// The source it reads.
     pub source: String,
     /// Its own data folder (absolute).
     pub directory: PathBuf,

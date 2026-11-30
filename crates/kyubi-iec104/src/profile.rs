@@ -26,7 +26,6 @@ struct Row {
 struct Types {
     r#type: Vec<Row>,
 }
-/// One reviewed monitoring type.
 #[derive(Debug)]
 pub(crate) struct Type {
     pub width: usize,
@@ -94,7 +93,6 @@ impl Profile {
     }
 }
 impl Type {
-    /// Quality of one status octet.
     pub fn quality(&self, status: u8) -> QualityClass {
         QualityClass::from_code(self.flags.quality(u32::from(status))).unwrap_or(QualityClass::Bad)
     }

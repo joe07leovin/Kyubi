@@ -663,13 +663,9 @@ pub fn confirmations(
 pub struct Identity {
     /// Physical table name (the contract's `<entity>.ids`).
     pub table: String,
-    /// Log column.
     pub log: String,
-    /// Its SQL type.
     pub log_type: String,
-    /// Id column.
     pub id: String,
-    /// Its SQL type.
     pub id_type: String,
 }
 /// One FOREIGN KEY of a history table: its columns (log, then `column`) to an identity table.
@@ -677,13 +673,10 @@ pub struct Identity {
 pub struct Link {
     /// The history table.
     pub table: String,
-    /// The constraint's name.
     pub name: String,
-    /// Its log column.
     pub log: String,
     /// The column holding the id (its own `id`, or a reference).
     pub column: String,
-    /// The entity it points at.
     pub entity: String,
     /// It is the table's own id (its identity table is filled from the rows already there).
     pub own: bool,
@@ -694,7 +687,6 @@ pub struct Link {
 pub struct Links {
     /// Identity tables by entity.
     pub identities: BTreeMap<String, Identity>,
-    /// The constraints.
     pub links: Vec<Link>,
     /// Links left out, each with its reason.
     pub left_out: Vec<String>,
@@ -808,11 +800,9 @@ pub fn foreign_keys(layout: &Layout, base: &str, plan: &SqlPlan) -> Result<Links
 /// How one constraint is added to a table that may already hold rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkPlan {
-    /// The constraint's name.
     pub name: String,
     /// The history table.
     pub table: String,
-    /// The column it checks.
     pub column: String,
     /// The identity table it points at.
     pub target: String,

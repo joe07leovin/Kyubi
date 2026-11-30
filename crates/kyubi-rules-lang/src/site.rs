@@ -17,10 +17,8 @@ pub struct Site {
 /// Commissioning refusal, retaining TOML and identity causes.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Invalid TOML.
     #[error(transparent)]
     Toml(#[from] toml::de::Error),
-    /// Invalid site id.
     #[error(transparent)]
     Id(#[from] kyubi_core::ValueError),
     /// A rules value its owner refuses.

@@ -57,11 +57,8 @@ pub struct Policy {
     pub adapter: String,
     /// Protocols named in the manifest.
     pub protocols: Vec<String>,
-    /// Worker threads.
     pub runtime_threads: NonZeroUsize,
-    /// Pipe frame bound.
     pub frame_bytes: NonZeroUsize,
-    /// Open wait.
     pub open_ms: NonZeroU64,
     /// Largest write profile.
     pub profile_bytes: NonZeroUsize,
@@ -69,8 +66,6 @@ pub struct Policy {
     pub answer_bytes: NonZeroUsize,
 }
 
-/// The package policy.
-///
 /// # Errors
 /// The shipped policy file is invalid.
 pub fn policy() -> Result<Policy, String> {

@@ -3,7 +3,7 @@ import contract from '../../src/api/contract.json';
 import type axe from 'axe-core';
 import { en } from '../../src/strings/en';
 
-import { login, reviewClock } from '../support/disposable';
+import { KNOWN_SITE, knownDraft, login, reviewClock } from '../support/disposable';
 import { askClaude, sources, unsure } from '../../src/test/samples';
 
 declare global { interface Window { axe?: typeof axe } }
@@ -52,6 +52,8 @@ function withAsk() {
 }
 
 describe('design-system gate', () => {
+  // A known set-up draft, whatever another spec left in the same engine (never spec order).
+  before(() => { knownDraft(); });
   for (const theme of ['light', 'dark']) {
     for (const [width, height] of [[1280, 720], [1366, 768]] as const) {
       it(`walks a refused name confirmation to the evidence setting, ${theme}, ${String(width)}x${String(height)}`, () => {
@@ -78,7 +80,7 @@ describe('design-system gate', () => {
         cy.contains(expected).should('be.visible');
         cy.screenshot(`evidence-refusal.built-${String(width)}x${String(height)}-${theme}`, { capture: 'viewport', overwrite: true });
         cy.contains('a', en.confirmationEvidence.settings).click();
-        cy.contains(en.confirmationEvidence.configuration).should('be.visible');
+        cy.contains(en.confirmationEvidence.add).should('be.visible');
         cy.contains(expected).should('be.visible');
       });
     }
@@ -105,10 +107,11 @@ describe('design-system gate', () => {
   });
 
   it('set-up plates (owner 2026-11-23): every titled region a panel plate, the preview 1 : 2, the sample in an inset', () => {
-    login('/#/setup');
+    // The Name step asked for by address: the known draft is past it already.
+    login('/#/setup?step=name');
     // Schema opens once the site has a name.
     cy.get('#site-name').clear();
-    cy.get('#site-name').type('Cork packaging');
+    cy.get('#site-name').type(KNOWN_SITE);
     cy.contains('button', en.setup.nextTo(en.setup.step.schema)).click();
     cy.get('.step-page h3').each(($title) => {
       const plate = $title[0].closest('.plate');
@@ -196,6 +199,9 @@ describe('design-system gate', () => {
     cy.get('aside.ask-panel').should('not.exist').then(() => { failed = true; });
     cy.get(`button[aria-label="${en.notifications.dismissToast}"]`).click();
     cy.get('.notification-toast').should('not.exist');
+    // Closing the passing notice leaves the fault banner (review 2026-11-29); the banner closes on its own x.
+    cy.get('.band').should('be.visible');
+    cy.get(`.band button[aria-label="${en.r3.hideFault}"]`).click();
     cy.get('.band').should('not.exist');
     cy.get('.state-fault').should('have.length.greaterThan', 0);
     cy.reload();
@@ -356,8 +362,8 @@ describe('design-system gate', () => {
       cy.contains(en.keys.notEnrolled).should('be.visible');
       cy.contains(w.set('simulated-source D:200', 45)).should('be.visible');
       cy.contains('button', w.approve).should('not.exist');
-      // Nothing may be approved or asked yet: no primary action here.
-      cy.get('main .btn:visible').should('not.exist');
+      // Nothing may be approved or asked yet: the only primary is the open fault banner's fix.
+      cy.get('main .btn:visible').should('have.length', 1).first().closest('.band').should('exist');
       contrast();
       cy.document().then((doc) => { expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth); });
       cy.get('nav a[href="#/settings"]').click();
@@ -548,6 +554,9 @@ describe('design-system gate', () => {
         cy.window().then((win) => { win.location.hash = route; });
         cy.get('.flow-end').should('have.length.greaterThan', 0);
         cy.contains('.flow-end', 'Northern-packaging-hall');
+        // The selected box's Open action (the primary while no fault banner leads) holds the long
+        // name on one line, cut inside the panel, whether or not the banner has come in yet.
+        if (route === '#/site') { cy.get('.site-detail > a > .truncate').should('have.length', 1); }
         cy.document().then((doc) => {
           expect(doc.documentElement.scrollWidth, 'the page scrolls sideways').to.be.at.most(doc.documentElement.clientWidth);
           for (const box of Array.from(doc.querySelectorAll<HTMLElement>('.flow-end, .flow-hub, .detail-head, .site-detail, .top-bar'))) {

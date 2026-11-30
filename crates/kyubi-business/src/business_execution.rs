@@ -13,11 +13,8 @@ pub struct BusinessEvidence {
     pub record: RecordRef,
     /// Local receipt time from that record.
     pub received_at: TimestampMs,
-    /// Connector profile attribution.
     pub config_digest: Hash32,
-    /// Exact source revision strategy and value.
     pub revision: Revision,
-    /// Exact observation content digest.
     pub content_digest: Hash32,
 }
 impl BusinessEvidence {
@@ -103,7 +100,6 @@ pub enum BusinessExecutionEvent {
     Outcome {
         /// Latest execution record for this request.
         previous: RecordRef,
-        /// Accepted, refused, definitely not sent or uncertain.
         result: BusinessExecutionResult,
     },
     /// Fresh normal-source evidence matched by the action's readback verifier.
@@ -158,7 +154,6 @@ impl BusinessExecutionRecord {
             event,
         })
     }
-    /// Original request's durable reference.
     pub fn request_ref(&self) -> &RecordRef {
         &self.request
     }
@@ -166,11 +161,9 @@ impl BusinessExecutionRecord {
     pub fn actor(&self) -> &ActorId {
         &self.by
     }
-    /// Local lifecycle time.
     pub fn at(&self) -> TimestampMs {
         self.at
     }
-    /// Exact lifecycle transition.
     pub fn event(&self) -> &BusinessExecutionEvent {
         &self.event
     }

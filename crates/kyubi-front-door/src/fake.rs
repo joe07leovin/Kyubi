@@ -44,6 +44,10 @@ pub struct FakeSettings {
     pub change_wait_ms: NonZeroU64,
     /// Values a name-position card shows before "Show all".
     pub card_values: NonZeroUsize,
+    /// How long a new fault's notice stays in the top bar.
+    pub notice_ms: NonZeroU64,
+    /// Tags placed at once above which the person confirms how many (Site › Tags).
+    pub confirm_tags: NonZeroUsize,
     /// How long a simulated mapping review stays valid.
     pub review_ms: NonZeroU64,
     /// Simulated tags in the mapping, all unsure at start.
@@ -178,6 +182,8 @@ impl FakeEngine {
             stale_after_ms: config.stale_after_ms,
             change_wait_ms: config.change_wait_ms,
             card_values: config.card_values,
+            notice_ms: config.notice_ms,
+            confirm_tags: config.confirm_tags,
             review_ms: config.review_ms,
             unsure_tags: config.unsure_tags,
             jobs: config.jobs,
@@ -200,6 +206,19 @@ impl FakeEngine {
             last_caller: Default::default(),
             jobs: Default::default(),
         }))
+    }
+    /// Back to the state it started in (the plant, Ask, packages, jobs, audits and the held
+    /// call), so each browser spec starts from a known engine whatever ran before it. The data
+    /// port's schema drafts are held by the port `ports` made, not here, and stay.
+    pub fn reset(&self) -> Result<(), Error> {
+        self.plant.reset()?;
+        self.ask.reset()?;
+        self.packages.reset()?;
+        self.jobs.lock().map_err(|_| Error::Unavailable)?.clear();
+        self.audits.lock().map_err(|_| Error::Unavailable)?.clear();
+        *self.hang.lock().map_err(|_| Error::Unavailable)? = None;
+        *self.last_caller.lock().map_err(|_| Error::Unavailable)? = None;
+        Ok(())
     }
     /// Bind segregated ports. Mutation ports other than a denying runtime stub are absent.
     pub fn ports(self: &Arc<Self>) -> Engine {

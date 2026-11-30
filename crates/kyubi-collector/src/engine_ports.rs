@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 /// Wall-clock time for the timestamps the engine seals and reports.
 pub trait WallClock: Send + Sync + std::fmt::Debug {
-    /// The time now.
     fn now(&self) -> TimestampMs;
 }
 
@@ -19,10 +18,8 @@ impl WallClock for SystemClock {
     }
 }
 
-/// The wall clock as the engine holds it.
 pub type Clock = Arc<dyn WallClock>;
 
-/// The production clock.
 pub fn system_clock() -> Clock {
     Arc::new(SystemClock)
 }
@@ -34,7 +31,6 @@ pub trait LogOpener: Send + Sync {
     fn at_rest(&self, builder: kyubi_wal::WalConfigBuilder) -> kyubi_wal::WalConfigBuilder;
     /// The storage the logs live on, for the configuration of a log about to be opened.
     fn storage(&self) -> Arc<dyn kyubi_wal::Storage>;
-    /// Open a log for sealing.
     fn writer(
         &self,
         config: kyubi_wal::WalConfig,
@@ -88,7 +84,6 @@ impl LogOpener for Wal {
     }
 }
 
-/// The log opener as the engine holds it.
 pub type Logs = Arc<dyn LogOpener>;
 
 /// The production log opener: kyubi-wal on the machine's disk.
@@ -105,11 +100,9 @@ pub fn log_clock(clock: &Clock) -> kyubi_wal::Clock {
 /// How a line the engine reports is marked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
-    /// Fine.
     Ok,
     /// A warning or a link not yet up.
     Warn,
-    /// A failure.
     Bad,
     /// A name.
     Bold,
@@ -122,13 +115,10 @@ pub enum Tone {
 pub trait Report: Send + Sync {
     /// `text` marked with `tone` (plain when the output is not styled).
     fn paint(&self, tone: Tone, text: &str) -> String;
-    /// `text` marked as done.
     fn ok(&self, text: &str) -> String;
-    /// Say one line.
     fn line(&self, text: &str);
 }
 
-/// The report as the engine holds it.
 pub type Reporter = Arc<dyn Report>;
 
 /// A report that marks nothing and says nothing.
@@ -153,7 +143,6 @@ pub trait StoreNotes: Send + Sync {
     fn cannot_store(&self, records: usize, attempts: u32, disk_full: bool, error: &anyhow::Error);
     /// An append went through after `attempts` refusals.
     fn stored_after(&self, attempts: u32);
-    /// The run's statistics at `phase`.
     fn run_statistics(&self, phase: &'static str, worst_append_ms: u64);
 }
 
@@ -235,12 +224,9 @@ impl StoreNotes for Said {
 /// Everything the engine takes from outside, built once at the composition root.
 #[derive(Clone)]
 pub struct Ports {
-    /// The secret store.
     pub credentials: Arc<dyn kyubi_credentials::CredentialProvider>,
     /// The owners of record kinds the core does not open.
     pub owners: kyubi_core::KindOwners,
-    /// The wall clock.
     pub clock: Clock,
-    /// The log opener.
     pub logs: Logs,
 }

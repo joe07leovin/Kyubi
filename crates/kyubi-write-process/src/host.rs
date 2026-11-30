@@ -20,7 +20,6 @@ use tokio::sync::mpsc;
 /// beyond the package's own bounded refusal reason.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum OpenError {
-    /// The process could not be started.
     #[error("package could not be started: {0}")]
     Start(String),
     /// The package refused the open frame; nothing was sent to any device.
@@ -321,7 +320,6 @@ pub enum IntakeEvent {
     Down,
 }
 
-/// The intake package has stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("command intake package stopped")]
 pub struct IntakeGone;
@@ -433,7 +431,6 @@ impl PackageIntake {
     pub async fn next(&mut self) -> Option<IntakeEvent> {
         self.events.recv().await
     }
-    /// The result sender.
     pub fn sender(&self) -> ResultSender {
         self.sender.clone()
     }

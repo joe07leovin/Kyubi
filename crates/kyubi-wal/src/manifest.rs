@@ -35,12 +35,10 @@ pub enum LogMode {
 }
 
 impl LogMode {
-    /// Returns the stored code.
     pub const fn code(self) -> u8 {
         self as u8
     }
 
-    /// Returns the mode with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::Sealing),
@@ -55,12 +53,10 @@ impl LogMode {
 pub struct Manifest {
     /// The log the directory holds.
     pub log: LogId,
-    /// How it is written.
     pub mode: LogMode,
 }
 
 impl Manifest {
-    /// The manifest's bytes.
     pub fn encode(&self) -> Vec<u8> {
         let id = self.log.to_string();
         // EdgeId is at most 64 bytes, so the text form fits a u16 easily.

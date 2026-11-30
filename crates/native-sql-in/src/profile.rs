@@ -57,7 +57,6 @@ pub struct VersionQuery {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Expect {
-    /// The query.
     pub query: String,
     /// Its one cell when the session is read only.
     pub expect: String,
@@ -81,7 +80,6 @@ pub enum Wire {
 pub struct Dialect {
     /// Dialect id (the set-up choice).
     pub id: String,
-    /// Wire family.
     pub driver: Wire,
     /// Statement parser: postgres, mysql or mssql.
     pub parser: String,
@@ -120,7 +118,6 @@ pub struct Dialect {
     pub bool_types: Vec<String>,
     /// Functions a read never needs.
     pub denied_functions: Vec<String>,
-    /// Version queries.
     pub versions: Vec<VersionQuery>,
 }
 
@@ -154,7 +151,6 @@ pub const PROFILES: [(&str, &str); 1] = [(
     include_str!("../../../connectors/native-sql-in/profiles/kepware-datalogger-narrow.toml"),
 )];
 
-/// The compiled limits.
 pub const LIMITS: &str = include_str!("../../../connectors/native-sql-in/limits.toml");
 
 impl Dialect {
@@ -260,7 +256,6 @@ pub struct Read {
     pub query: Option<String>,
     /// The column naming the thing a row is about.
     pub key: String,
-    /// Value columns.
     pub values: Vec<String>,
     /// Text columns whose numbers are sent as numbers.
     #[serde(default)]
@@ -287,11 +282,8 @@ pub struct Read {
 #[derive(Debug, Clone, Default, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
-    /// Profile id.
     pub id: String,
-    /// Shown name.
     pub title: String,
-    /// The reads.
     pub reads: Vec<Read>,
     /// The column naming each table's rows.
     #[serde(default)]

@@ -7,11 +7,8 @@ use crate::{MessageType, NAMESPACE};
 /// One parsed Sparkplug topic, borrowing from the topic text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Topic<'a> {
-    /// The group id.
     pub group: &'a str,
-    /// The message type.
     pub kind: MessageType,
-    /// The edge node id.
     pub node: &'a str,
     /// The device id: present exactly for device message types.
     pub device: Option<&'a str>,

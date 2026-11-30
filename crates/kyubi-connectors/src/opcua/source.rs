@@ -656,7 +656,6 @@ fn after_resubscribe(result: Result<Answer, Closed>) -> Result<(), Served> {
     }
 }
 
-/// How serving one session ended.
 enum Served {
     /// Shutdown, or the consumer is gone: the driver ends.
     Stop,
@@ -678,7 +677,6 @@ struct Driver {
     run: RunId,
     clock: Arc<dyn Clock>,
     out: mpsc::Sender<Result<SourceEvent, SourceError>>,
-    /// Every configured channel.
     channels: Vec<ChannelId>,
     /// The channels gaps are recorded for: the monitored ones once a
     /// subscription exists; empty means every configured channel.

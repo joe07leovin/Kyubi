@@ -10,7 +10,7 @@ describe('settings', () => {
       cy.contains('label', 'Front door token').click();
       cy.focused().type(value, { log: false });
     });
-    cy.contains('button', 'Log in').click();
+    cy.contains('button', 'Sign in').click();
     cy.contains('h1', 'Settings').should('be.visible');
   });
 

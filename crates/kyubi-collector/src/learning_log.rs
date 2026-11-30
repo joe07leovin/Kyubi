@@ -13,7 +13,6 @@ pub fn writing(config: &Path) -> crate::definitions_log::Writing {
     crate::definitions_log::Writing::at(config, dir(config), LogKind::Derived)
 }
 
-/// The log's folder.
 pub fn dir(config: &Path) -> PathBuf {
     crate::state::store(config).with_file_name("learning")
 }

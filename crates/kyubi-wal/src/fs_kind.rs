@@ -22,7 +22,6 @@ pub fn is_trusted(name: &str) -> bool {
     TRUSTED.contains(&name)
 }
 
-/// The file system type of `dir`.
 pub fn probe(dir: &Path) -> io::Result<String> {
     platform::probe(dir)
 }

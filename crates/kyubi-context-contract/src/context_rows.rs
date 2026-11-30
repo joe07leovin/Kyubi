@@ -9,7 +9,7 @@ pub enum ContextRowsError {
     /// A required reference is missing.
     #[error("Type {entity}: missing reference {field}")]
     MissingReference {
-        /// Declared thing type.
+        /// Schema type of the thing whose required reference field is absent or empty.
         entity: String,
         /// Required reference attribute.
         field: String,
@@ -45,35 +45,35 @@ pub enum ContextRowsError {
     /// Type {name}: reference {field} has unknown target {target}.
     #[error("Type {name}: reference {field} has unknown target {target}")]
     ReferenceDeclaration {
-        /// Declared type name.
+        /// Schema key of the type declaring the reference.
         name: String,
         /// Declared reference attribute.
         field: String,
-        /// Declared target type.
+        /// Type the reference names; either not a schema key, or `field` is not one of the type's attributes.
         target: String,
     },
     /// Type {name}: a relation needs two declared endpoints.
     #[error("Type {name}: a relation needs two declared endpoints")]
     EndpointDeclaration {
-        /// Declared type name.
+        /// Schema key of the relation type whose endpoints are not two distinct declared references.
         name: String,
     },
     /// Type {name}: acyclic requires endpoints.
     #[error("Type {name}: acyclic requires endpoints")]
     AcyclicEndpoints {
-        /// Declared type name.
+        /// Schema key of the type marked acyclic without exactly two endpoints.
         name: String,
     },
     /// Type {name}: attributes differ from declaration.
     #[error("Type {name}: attributes differ from declaration")]
     AttributeSet {
-        /// Declared type name.
+        /// Schema type of the thing whose field names differ from the type's declared attributes.
         name: String,
     },
     /// Type {name}: reference {field} has missing or wrong-type endpoint.
     #[error("Type {name}: reference {field} has missing or wrong-type endpoint")]
     ReferenceTarget {
-        /// Declared type name.
+        /// Schema type of the thing whose reference names no thing of the declared target type.
         name: String,
         /// Declared reference attribute.
         field: String,
@@ -81,7 +81,7 @@ pub enum ContextRowsError {
     /// Type {name}: cyclic relation.
     #[error("Type {name}: cyclic relation")]
     Cycle {
-        /// Declared type name.
+        /// Schema key of the acyclic relation type whose things form a cycle.
         name: String,
     },
 }

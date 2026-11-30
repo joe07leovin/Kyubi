@@ -9,7 +9,6 @@ pub struct Readable {
     pub source_time_ms: Option<i64>,
     /// Host receipt clock for records without a device clock.
     pub observed_time_ms: Option<i64>,
-    /// Device identity.
     pub device: Option<String>,
     /// Native point address.
     pub point: Option<String>,
@@ -17,13 +16,11 @@ pub struct Readable {
     pub point_id: Option<String>,
     /// Payload encoding; interpretation is never guessed.
     pub value_type: Option<String>,
-    /// Signed integer value.
     pub value_i64: Option<i64>,
     /// Unsigned integer value, exact through u64::MAX.
     pub value_u64: Option<u64>,
     /// Finite floating point value.
     pub value_f64: Option<f64>,
-    /// Boolean value.
     pub value_bool: Option<bool>,
     /// UTF-8/JSON text, or raw hex for undecodable payloads.
     pub value_text: Option<String>,

@@ -60,7 +60,6 @@ impl FreeSpace for System {
     }
 }
 
-/// The probe file's name in the measured directory.
 const PROBE_FILE: &str = ".kyubi-free-space-probe";
 /// The probe's write size: the buffer, not a limit on what is probed.
 const PROBE_CHUNK: usize = 64 * 1024;
@@ -90,7 +89,6 @@ impl Reserve {
     }
 }
 
-/// What a measurement changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
     /// Nothing: still open, or still paused.
@@ -126,12 +124,10 @@ impl Gate {
         }
     }
 
-    /// Whether intake is paused.
     pub fn paused(&self) -> bool {
         self.paused
     }
 
-    /// The last measurement, if any.
     pub fn last(&self) -> Option<VolumeBytes> {
         self.last
     }
@@ -214,7 +210,6 @@ impl Gate {
 pub struct Full {
     /// The store, as a person names it.
     pub store: String,
-    /// What happened to the change.
     pub outcome: String,
 }
 

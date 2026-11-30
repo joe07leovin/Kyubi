@@ -156,7 +156,6 @@ impl EngineLimits {
 }
 
 impl Settings {
-    /// The shipped settings.
     pub(crate) fn shipped() -> Self {
         #[expect(clippy::expect_used, reason = "the shipped file is checked by a test")]
         let mut settings: Self =

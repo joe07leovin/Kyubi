@@ -44,7 +44,6 @@ pub fn log_id() -> impl Strategy<Value = LogId> {
     (edge_id(), kind).prop_map(|(edge, kind)| LogId { edge, kind })
 }
 
-/// Any reference to a record in any log.
 pub fn record_ref() -> impl Strategy<Value = RecordRef> {
     (log_id(), seq_id()).prop_map(|(log, seq)| RecordRef { log, seq })
 }
@@ -74,7 +73,6 @@ pub fn channel() -> impl Strategy<Value = SourceChannel> {
     )
 }
 
-/// Any payload encoding.
 pub fn payload_encoding() -> impl Strategy<Value = PayloadEncoding> {
     proptest::sample::select(PayloadEncoding::ALL.to_vec())
 }
@@ -137,22 +135,25 @@ pub fn data_gap() -> impl Strategy<Value = DataGap> {
         any::<u64>(),
         timestamp(),
         timestamp(),
+        any::<bool>(),
     )
-        .prop_map(|(c, cause, last_seen, detected_at, values, first, last)| {
-            let cause = GapCause::from_code(cause).unwrap();
-            DataGap {
-                channel: c.id(),
-                cause,
-                last_seen,
-                detected_at,
-                // A counted loss exactly where the cause carries one.
-                lost: (cause == GapCause::DiskLow).then_some(crate::Lost {
-                    values,
-                    first,
-                    last,
-                }),
-            }
-        })
+        .prop_map(
+            |(c, cause, last_seen, detected_at, values, first, last, counted)| {
+                let cause = GapCause::from_code(cause).unwrap();
+                DataGap {
+                    channel: c.id(),
+                    cause,
+                    last_seen,
+                    detected_at,
+                    // A DiskLow gap always counts its loss; any other cause may (DataGapCounted).
+                    lost: (cause == GapCause::DiskLow || counted).then_some(crate::Lost {
+                        values,
+                        first,
+                        last,
+                    }),
+                }
+            },
+        )
 }
 
 /// Any source message id: 1 to 64 printable ASCII characters.

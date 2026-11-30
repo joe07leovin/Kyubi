@@ -13,11 +13,8 @@ use std::{
 /// Explicit budgets supplied by each concrete package.
 #[derive(serde::Deserialize)]
 pub struct Policy {
-    /// Protocol namespace.
     pub namespace: String,
-    /// Process runtime threads.
     pub runtime_threads: NonZeroUsize,
-    /// Maximum device frame bytes.
     pub frame_bytes: NonZeroUsize,
     /// Whole exchange deadline in milliseconds.
     pub timeout_ms: NonZeroU64,
@@ -72,7 +69,6 @@ pub fn labels(default: &str, p: &Policy) -> Result<kyubi_clr::labels::LabelQuali
 }
 /// Immutable package documents injected by the concrete adapter.
 pub struct Documents {
-    /// Setup form.
     pub setup: &'static str,
     /// Protocol limits.
     pub policy: &'static str,
@@ -84,11 +80,9 @@ pub struct Documents {
     pub events: bool,
 }
 impl Documents {
-    /// Parse explicit policy.
     pub fn policy(&self) -> Result<Policy, String> {
         document("policy.toml", self.policy).map_err(|_| "Invalid package policy".into())
     }
-    /// Parse typed form.
     pub fn declaration(&self) -> Result<SetupAdapter, String> {
         document("setup.toml", self.setup).map_err(|_| "Invalid setup declaration".into())
     }

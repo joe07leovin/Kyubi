@@ -34,7 +34,6 @@ tempfile.workspace = true
 # As kyubi-host: the COM calls of OPC DA (Windows only) are isolated in src/com.rs; everything
 # else denies unsafe code.
 unsafe_code = "deny"
-missing_docs = "deny"
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"

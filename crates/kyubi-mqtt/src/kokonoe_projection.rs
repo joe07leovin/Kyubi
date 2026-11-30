@@ -30,16 +30,13 @@ use kyubi_core::{ChannelId, Envelope, LogId, Record, SeqId};
 /// A message ready to publish.
 #[derive(Debug, Clone)]
 pub struct Projected {
-    /// Where it goes.
     pub topic: Topic,
     /// The message the writer encoded.
     pub message: EncodedMessage,
 }
 
-/// What a record projects to.
 #[derive(Debug, Clone)]
 pub enum Projection {
-    /// Publish this.
     Publish(Box<Projected>),
     /// Not a point message: a context set (the package publishes it as context), or a channel
     /// with no point in the map.
@@ -104,7 +101,6 @@ impl KokonoeProjection {
         }
     }
 
-    /// The topic map.
     pub fn map(&self) -> &TopicMap {
         &self.map
     }

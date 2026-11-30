@@ -76,10 +76,8 @@ pub enum ApprovalCategory {
     BulkFilter,
 }
 
-/// One row in a review session: the mapping row, its current answer, and its approval category.
 #[derive(Debug, Clone)]
 pub struct ReviewRow {
-    /// The mapping row.
     pub row: RawMappingRow,
     /// The answer the engineer has given, if any. `None` when not yet reviewed.
     pub answer: Option<MappingStatus>,
@@ -99,9 +97,7 @@ impl ReviewRow {
 /// Whole-session review totals, independent of the active UI filter.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ReviewCounts {
-    /// Rows currently answered Yes.
     pub yes: usize,
-    /// Rows currently answered No.
     pub no: usize,
     /// Rows currently Not sure.
     pub not_sure: usize,
@@ -112,9 +108,7 @@ pub struct ReviewCounts {
 /// A review filter: each field narrows the set of rows; all must match.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReviewFilter {
-    /// Filter by current review status.
     pub status: Option<MappingStatus>,
-    /// Filter by confidence level.
     pub confidence: Option<Confidence>,
     /// Filter by equipment class (case-insensitive exact match).
     pub equipment_class: Option<String>,
@@ -126,7 +120,6 @@ pub struct ReviewFilter {
 }
 
 impl ReviewFilter {
-    /// Whether `row` in the session matches every active field of this filter.
     pub fn matches(&self, entry: &ReviewRow) -> bool {
         if let Some(status) = self.status {
             let effective = entry.answer.unwrap_or_else(|| {
@@ -183,7 +176,6 @@ impl ReviewFilter {
     }
 }
 
-/// The review session: holds every row and its answer.
 #[derive(Debug, Clone)]
 pub struct ReviewSession {
     entries: Vec<ReviewRow>,
@@ -229,7 +221,6 @@ impl ReviewSession {
         &self.stored_rows
     }
 
-    /// All entries.
     pub fn entries(&self) -> &[ReviewRow] {
         &self.entries
     }
@@ -257,12 +248,10 @@ impl ReviewSession {
         counts
     }
 
-    /// Mutable access to all entries.
     pub fn entries_mut(&mut self) -> &mut [ReviewRow] {
         &mut self.entries
     }
 
-    /// The entries that match the filter, as `(index, &entry)`.
     pub fn filtered(&self, filter: &ReviewFilter) -> Vec<(usize, &ReviewRow)> {
         self.entries
             .iter()
@@ -285,12 +274,10 @@ impl ReviewSession {
         }
     }
 
-    /// The number of entries.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
-    /// Whether the session has no entries.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

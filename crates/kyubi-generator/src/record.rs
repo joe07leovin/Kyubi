@@ -3,25 +3,20 @@
 //! here (open record; no row in config/kinds.toml, no change to the core).
 use kyubi_core::{DecodeError, Decoder, Encoder, Hash32};
 
-/// One generated file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeneratedFile {
     /// Its path inside the set.
     pub path: String,
     /// SHA-256 of its bytes.
     pub sha256: Hash32,
-    /// Its size.
     pub bytes: u64,
 }
 
 /// One pack's files at one model position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeneratedSet {
-    /// The pack.
     pub pack: String,
-    /// The pack's version.
     pub pack_version: String,
-    /// The site.
     pub site: String,
     /// The log position the model was read at.
     pub position: u64,

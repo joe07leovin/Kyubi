@@ -134,11 +134,11 @@ pub struct PlanningPolicy {
 pub struct CollectorPolicy {
     /// Default source-time tolerance, milliseconds; explicit connection overrides retain precedence.
     pub default_dedupe_skew_ms: u64,
-    /// slow append ms; milliseconds.
+    /// An append to the log slower than this logs a `slow append` warning, milliseconds.
     pub slow_append_ms: NonZeroU64,
-    /// lookup window records; items, bytes, character cells or RGB according to the field.
+    /// Records per backward window when the collector searches the log for where each channel or source stopped.
     pub lookup_window_records: NonZeroUsize,
-    /// lookup yield records; items, bytes, character cells or RGB according to the field.
+    /// That backward search yields to other tasks after every this many records scanned.
     pub lookup_yield_records: NonZeroUsize,
 }
 /// One site-selected target for complete, delivered log segments.
@@ -163,21 +163,21 @@ pub struct StoragePolicy {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retention: Option<Retention>,
 
-    /// segment bytes; items, bytes, character cells or RGB according to the field.
+    /// Log segment size at which the writer rolls over, bytes; must exceed both runtime batch byte limits.
     pub segment_bytes: NonZeroUsize,
-    /// batch records; items, bytes, character cells or RGB according to the field.
+    /// Most records per log write batch; also the page size for central replica and cross-site replay.
     pub batch_records: NonZeroUsize,
-    /// batch wait ms; milliseconds.
+    /// Longest a log batch waits for more records before it is flushed, milliseconds.
     pub batch_wait_ms: NonZeroU64,
-    /// index stride; items, bytes, character cells or RGB according to the field.
+    /// Log frames between sparse index entries; readers seek to the nearest entry and scan on.
     pub index_stride: NonZeroUsize,
-    /// acked every batches; items, bytes, character cells or RGB according to the field.
+    /// Write the log's acknowledged head after this many batches or `acked_interval_ms`, whichever is first; at most `u32::MAX`.
     pub acked_every_batches: NonZeroUsize,
-    /// acked interval ms; milliseconds.
+    /// Write the log's acknowledged head at least this often while batches are appended, milliseconds.
     pub acked_interval_ms: NonZeroU64,
-    /// reader chunk bytes; items, bytes, character cells or RGB according to the field.
+    /// Read buffer used when log readers and recovery scan segment frames, bytes.
     pub reader_chunk_bytes: NonZeroUsize,
-    /// replay queue; items, bytes, character cells or RGB according to the field.
+    /// Records buffered between the blocking log replay reader and its async stream.
     pub replay_queue: NonZeroUsize,
 }
 fn default_compression_level() -> std::num::NonZeroU32 {
@@ -217,9 +217,9 @@ pub struct LoggingPolicy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IngressPolicy {
-    /// request timeout ms; milliseconds.
+    /// Longest one loopback business-ingress connection is handled before it is dropped, milliseconds.
     pub request_timeout_ms: NonZeroU64,
-    /// max in flight; items, bytes, character cells or RGB according to the field.
+    /// Most business-ingress connections handled at once; a connection beyond this is closed unread.
     pub max_in_flight: NonZeroUsize,
 }
 /// Read-only inspection and display budgets; captured at terminal/command entry.
@@ -247,40 +247,40 @@ pub struct InspectionPolicy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PresentationPolicy {
-    /// read last; items, bytes, character cells or RGB according to the field.
+    /// Records the log view shows when neither `--last` nor `--since` is given.
     pub read_last: NonZeroUsize,
-    /// follow ms; milliseconds.
+    /// Pause between polls while the log view follows new records, milliseconds.
     pub follow_ms: NonZeroU64,
-    /// follow name width; items, bytes, character cells or RGB according to the field.
+    /// Name-column width while the log view follows new records, character cells.
     pub follow_name_width: NonZeroUsize,
-    /// spinner ms; milliseconds.
+    /// Tick interval of the terminal progress spinner, milliseconds.
     pub spinner_ms: NonZeroU64,
-    /// stale temp ms; milliseconds.
+    /// Milliseconds; validated against `admission.max_timer_ms` but read by no component yet.
     pub stale_temp_ms: NonZeroU64,
-    /// ontology examples; items, bytes, character cells or RGB according to the field.
+    /// Most example tag addresses kept per proposed ontology word.
     pub ontology_examples: NonZeroUsize,
-    /// workbook extra width; items, bytes, character cells or RGB according to the field.
+    /// Width of each extra column after the note column in the mapping workbook, character cells; at most 255.
     pub workbook_extra_width: NonZeroUsize,
-    /// workbook spare rows; items, bytes, character cells or RGB according to the field.
+    /// Empty rows below the existing rules that still get the mapping workbook's drop-down checks.
     pub workbook_spare_rows: NonZeroUsize,
-    /// workbook grey; items, bytes, character cells or RGB according to the field.
+    /// Mapping workbook background for cells answered No, `0xRRGGBB`.
     pub workbook_grey: u32,
-    /// workbook grey light; items, bytes, character cells or RGB according to the field.
+    /// Mapping workbook background for tag and example cells, `0xRRGGBB`.
     pub workbook_grey_light: u32,
-    /// workbook guess text; items, bytes, character cells or RGB according to the field.
+    /// Mapping workbook font colour for guessed and example values, `0xRRGGBB`.
     pub workbook_guess_text: u32,
-    /// workbook red text; items, bytes, character cells or RGB according to the field.
+    /// Mapping workbook font colour for bold warning text, `0xRRGGBB`.
     pub workbook_red_text: u32,
 }
 /// Host-owned publishing deployment policy; captured once at the boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PublishingPolicy {
-    /// retry ms; milliseconds.
+    /// Milliseconds; validated against `admission.max_timer_ms` but read by no component yet (sinks retry on their own `DeliveryPolicy`).
     pub retry_ms: NonZeroU64,
-    /// shutdown slack ms; milliseconds.
+    /// Extra wait on top of an output's acknowledgement timeout at shutdown, and the runtime's shutdown bound, milliseconds.
     pub shutdown_slack_ms: NonZeroU64,
-    /// idle ack ms; milliseconds.
+    /// Default pause between checks for broker acknowledgements while none have arrived (MQTT publishers), milliseconds.
     pub idle_ack_ms: NonZeroU64,
 }
 /// Host-owned gateway deployment policy; captured once at the boundary.
@@ -291,17 +291,17 @@ pub struct GatewayPolicy {
     pub dispatch_per_s: NonZeroU32,
     /// Verified raw observations scanned per poll; cache is unavailable while catching up.
     pub observation_rows: NonZeroU32,
-    /// result timeout ms; milliseconds.
+    /// Longest the gateway waits to send a command or commissioning result back to the requester, milliseconds.
     pub result_timeout_ms: NonZeroU64,
-    /// input queue; items, bytes, character cells or RGB according to the field.
+    /// Command deliveries buffered between the gateway's intake package and its main loop.
     pub input_queue: NonZeroUsize,
-    /// reconnect ms; milliseconds.
+    /// Gateway intake reconnect wait, milliseconds; the default when the intake package's settings set no `reconnect_ms`.
     pub reconnect_ms: NonZeroU64,
-    /// health ms; milliseconds.
+    /// How often the gateway main loop wakes to check that its workers are still running, milliseconds.
     pub health_ms: NonZeroU64,
-    /// readback poll ms; milliseconds.
+    /// How often the gateway re-reads observed points for read-backs, permissives and other writers, milliseconds.
     pub readback_poll_ms: NonZeroU64,
-    /// ledger capacity; items, bytes, character cells or RGB according to the field.
+    /// Command identities the gateway ledger retains, 1 to 10,000; when full, new commands are refused, never evicted.
     pub ledger_capacity: NonZeroUsize,
 }
 
@@ -309,19 +309,19 @@ pub struct GatewayPolicy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdmissionPolicy {
-    /// max input poll ms; limits other desired fields, never automatic hardware sizing.
+    /// Ceiling for `ui.event_poll_ms`, milliseconds.
     pub max_input_poll_ms: NonZeroU64,
-    /// max capacity; limits other desired fields, never automatic hardware sizing.
+    /// Ceiling for every queue, capacity and record-count field and for inspection/package byte budgets; at most `usize::MAX >> 3`.
     pub max_capacity: NonZeroUsize,
-    /// max timer ms; limits other desired fields, never automatic hardware sizing.
+    /// Ceiling for every duration field, milliseconds; must fit in `i64` nanoseconds.
     pub max_timer_ms: NonZeroU64,
-    /// max database bytes; limits other desired fields, never automatic hardware sizing.
+    /// Ceiling for segment, batch, database, certificate and installed-package sizes, bytes; must fit in `i64`.
     pub max_database_bytes: NonZeroUsize,
-    /// max lifetime days; limits other desired fields, never automatic hardware sizing.
+    /// Ceiling for `security.validity_days`, days.
     pub max_lifetime_days: NonZeroU32,
-    /// min database bytes; limits other desired fields, never automatic hardware sizing.
+    /// Floor for `repository.max_database_bytes`, bytes; at most `max_database_bytes`.
     pub min_database_bytes: NonZeroUsize,
-    /// max shutdown attempts; limits other desired fields, never automatic hardware sizing.
+    /// Ceiling for `runtime.shutdown_attempts`.
     pub max_shutdown_attempts: NonZeroU32,
 }
 /// Protocol-neutral source-control operating policy, captured at collector startup.
@@ -696,7 +696,7 @@ pub struct SettingsView {
 pub struct SettingsEdit {
     /// Revision reviewed by the operator.
     pub expected: Hash32,
-    /// Stable field identity.
+    /// The edited `SettingField::name`, `group.field` (for example `storage.batch_records`).
     pub name: String,
     /// Reviewed replacement.
     pub value: u64,

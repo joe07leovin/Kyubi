@@ -46,7 +46,6 @@ pub enum Presence {
     Undeclared,
 }
 impl Node {
-    /// How this thing is known.
     pub fn presence(&self) -> Presence {
         match (self.declared.is_empty(), self.bindings.is_empty()) {
             (true, _) => Presence::Undeclared,
@@ -59,9 +58,7 @@ impl Node {
 /// pairs, the last one the thing itself) and its type when the source's word named one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declared {
-    /// The declaration's identity.
     pub id: String,
-    /// Where it sits.
     pub place: Vec<(String, String)>,
     /// Its type, as the mapping names types.
     pub class: Option<String>,

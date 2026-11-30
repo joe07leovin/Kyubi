@@ -65,9 +65,7 @@ pub struct Accepted {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShapeAddressing {
-    /// How a reading is addressed.
     pub readings: Addressing,
-    /// How a context set is addressed.
     pub context: Addressing,
 }
 
@@ -243,7 +241,6 @@ impl Writer {
         self
     }
 
-    /// The compiled profile.
     pub fn profile(&self) -> &Compiled {
         &self.profile
     }

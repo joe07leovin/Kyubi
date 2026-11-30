@@ -15,6 +15,19 @@ const MAX_TABS = 80;
 const JOURNEY_TIMEOUT_MS = 10_000;
 
 /** Press Tab (or Shift+Tab) until the control with this name has the focus. */
+/** Tab to the Site's box for `id` (its own name is the box's whole text) and pick it. */
+async function pickBox(user: UserEvent, id: string) {
+  for (let i = 0; i < MAX_TABS; i += 1) {
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at.closest(`[data-flow-box="${id}"]`) !== null) {
+      await user.keyboard('{Enter}');
+      return;
+    }
+    await user.tab();
+  }
+  throw new Error(`no box ${id} within ${String(MAX_TABS)} presses of Tab`);
+}
+
 async function tabTo(user: UserEvent, name: string, back = false) {
   for (let i = 0; i < MAX_TABS; i += 1) {
     const at = document.activeElement;
@@ -85,6 +98,8 @@ describe('the six goal steps by keyboard alone', () => {
     // quality (the source's Signals).
     await tabTo(user, en.nav.site, true);
     await user.keyboard('{Enter}');
+    // The Site opens on the failing source (press-2); press-1 is picked by keyboard first.
+    await pickBox(user, 'source:press-1');
     await tabTo(user, en.site.open('press-1'));
     await user.keyboard('{Enter}');
     expect(await screen.findByText('press-1 M:7')).toBeTruthy();
@@ -126,6 +141,7 @@ describe('the six goal steps by keyboard alone', () => {
     // 6: the reading now shows at its place in the model (the engine's parts follow the meaning).
     await tabTo(user, en.nav.site);
     await user.keyboard('{Enter}');
+    await pickBox(user, 'source:press-1');
     await tabTo(user, en.site.open('press-1'));
     await user.keyboard('{Enter}');
     expect(await screen.findByText('door closed')).toBeTruthy();

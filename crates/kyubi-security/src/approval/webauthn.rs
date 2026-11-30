@@ -127,7 +127,6 @@ pub enum AssertionError {
     UnknownKey,
 }
 
-/// The result of a checked assertion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Checked {
     /// The key's counter now.

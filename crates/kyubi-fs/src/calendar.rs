@@ -3,11 +3,8 @@
 
 /// One second, in milliseconds: the shared time units for millisecond arithmetic.
 pub const SECOND_MS: i64 = 1_000;
-/// One minute, in milliseconds.
 pub const MINUTE_MS: i64 = 60 * SECOND_MS;
-/// One hour, in milliseconds.
 pub const HOUR_MS: i64 = 60 * MINUTE_MS;
-/// One day, in milliseconds.
 pub const DAY_MS: i64 = 24 * HOUR_MS;
 
 /// Year, month (1-12) and day (1-31) of `days` since 1970-01-01.
