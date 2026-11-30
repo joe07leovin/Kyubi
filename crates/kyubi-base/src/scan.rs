@@ -28,9 +28,7 @@ struct ScanFile {
     settings: toml::Table,
 }
 
-/// Something that gives a verdict on a file's bytes.
 pub trait Scanner {
-    /// The verdict on these bytes.
     fn scan(&self, bytes: &[u8]) -> Verdict;
 }
 

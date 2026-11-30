@@ -147,7 +147,6 @@ pub trait Start: Send {
 pub trait Role: Send + Sync {
     /// Its name in the install profiles.
     fn name(&self) -> &str;
-    /// The commands it adds.
     fn commands(&self) -> Vec<Box<dyn Commands>> {
         Vec::new()
     }
@@ -159,7 +158,6 @@ pub trait Role: Send + Sync {
     fn formats(&self) -> Vec<Arc<dyn WorkbookFormat>> {
         Vec::new()
     }
-    /// The terminal screen it draws, if any.
     fn terminal(&self) -> Option<Arc<dyn Terminal>> {
         None
     }
@@ -281,13 +279,10 @@ pub struct RuleCards {
 /// A checked rule draft: never running until a person approves it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleDraft {
-    /// The rule's id.
     pub id: String,
-    /// The cards.
     pub cards: RuleCards,
     /// What the draft assumed, for the person to confirm.
     pub assumptions: Vec<String>,
-    /// The provider that drafted it.
     pub provider: String,
     /// The rule as its canonical file.
     pub file: Vec<u8>,
@@ -301,9 +296,7 @@ pub type PartialCards = Arc<dyn Fn(RuleCards) + Send + Sync>;
 pub struct AskDocument {
     /// Its name as the person had it.
     pub name: String,
-    /// Its media type.
     pub media_type: String,
-    /// Its text.
     pub text: String,
 }
 
@@ -325,11 +318,8 @@ pub trait RuleAsk: Send + Sync {
 pub struct WorkspaceScreens {
     /// The workspace: connections, browse, setup, mapping and settings.
     pub io: Box<dyn kyubi_context::ports::WorkspaceIo>,
-    /// The log's evidence.
     pub evidence: Box<dyn kyubi_adapter_contract::inspect::EvidenceRead>,
-    /// The business log's evidence.
     pub business_evidence: Box<dyn kyubi_adapter_contract::inspect::EvidenceRead>,
-    /// The status cache.
     pub status: Box<dyn kyubi_adapter_contract::operations::StatusRead>,
     /// The appearance file (`tui.toml` beside the configuration), as text; empty when absent.
     pub appearance: String,
@@ -349,17 +339,13 @@ pub struct MappingReview {
     pub open_digest: String,
     /// The draft file's modification time and length when opened.
     pub draft_meta: (Option<std::time::SystemTime>, u64),
-    /// The draft file.
     pub file: PathBuf,
     /// Who reviews.
     pub by: Option<String>,
-    /// Stores the reviewed draft.
     pub applier: Box<dyn kyubi_context_contract::context_audit::MappingApply>,
-    /// Saves the draft.
     pub saver: Box<dyn kyubi_context::ports::DraftSave>,
 }
 
-/// A terminal screen.
 pub trait Terminal: Send + Sync {
     /// Show the workspace until the person leaves it.
     ///

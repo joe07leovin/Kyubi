@@ -142,7 +142,6 @@ pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
     })
 }
 
-/// Runs the command on the terminal.
 pub fn run(config: &Path, args: &OntologyShowArgs) -> anyhow::Result<()> {
     let channels = if config.try_exists()? {
         Some(Channels::load(config)?)
