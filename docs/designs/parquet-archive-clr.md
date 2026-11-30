@@ -72,7 +72,7 @@ settings and refuses to open, in words, if the filesystem cannot take it.
 
 `{ version: 2, log, genesis, start: {position, predecessor | evidence | null},
 frontier: {next, last_hash}, open: {per table: active part}, chapters: {count, head sha},
-counts: {written, not_sent, refused}, retired: [names], orphans: [{name, first_seen}] }`
+counts: {written, not_sent, refused}, retired: [names], orphans: [{name, last_modified}] }`
 
 - A chapter closes every `chapter_positions` ledger rows (policy), by position, never by receipt
   time. The chapter file (`index/<sha>.json`) holds its first and last position, the parts per
@@ -101,6 +101,11 @@ counts: {written, not_sent, refused}, retired: [names], orphans: [{name, first_s
    "commit point" flag the caller passes to `publish`, not by the name: today it is
    `name == "manifest.json"` (`storage.rs:76`), which `v2/manifest.json` would not match, so
    the v2 swap would go out unconditional.
+   After a successful swap, the writer `HEAD`s every part the new manifest and its open chapter
+   name (folder: stat). Any that is missing (deleted by another writer's sweep between this
+   writer's upload and its swap) is uploaded again from the bytes still in hand; sha names make
+   this idempotent. Only then does the commit go on to confirm. A part that cannot be restored
+   is an error and the batch is not confirmed.
 8. Remove parts listed in `retired`, then clear them in the next manifest. A remove that fails
    because a reader holds the file open (Windows sharing error at `storage.rs:270`) is
    reported, stays in `retired` and is tried again on a later commit. It never stops the output.
@@ -133,6 +138,20 @@ orphans. So:
   is skipped this round and the orphan is re-checked after this writer's next swap. A writer
   that uploaded the orphan before this writer's swap can no longer commit it: its `If-Match`
   fails, and any retry re-uploads the part first, restarting the grace.
+- The listing can be stale by the time of the delete: another writer may re-upload the same
+  sha-named part after the list (fresh last-modified) without having swapped yet, so the
+  manifest ETag still matches. So immediately before each delete the sweeper `HEAD`s the part
+  (folder: stat) and re-checks its last-modified against the grace; a part now inside the grace
+  is skipped. The delete itself is conditional on the `HEAD`'s ETag where the store supports it:
+  - local folder: no conditional delete, and none needed: the lease (step 1) admits one writer,
+    so no re-upload can land between the stat and the delete.
+  - AWS S3: `DeleteObject` with `If-Match: <etag>` (conditional deletes on general purpose
+    buckets). Assumed until the bucket test runs.
+  - MinIO: conditional `DeleteObject` support not confirmed. Assumed absent: plain delete after
+    the `HEAD`, until the bucket test shows otherwise.
+  Where the delete is unconditional, a re-upload can still fall between `HEAD` and delete; the
+  writer's post-swap check (step 7) closes that: the swapping writer re-uploads any part its
+  manifest names that is missing before it confirms.
 - Only names that are a valid sha file under a valid table folder are ever deleted. Anything
   else is reported and left.
 
@@ -283,6 +302,14 @@ Failure (fault-injecting `Destination` seam, folder and bucket)
   deleted (fresh last-modified), its retried swap succeeds and every part it names is present.
   Also: a manifest swap by a third writer between the sweeper's own swap and its delete makes
   the sweeper skip the delete (ETag no longer its own).
+  Then the stale-listing case, in this exact order: the sweeper lists (the paused writer's parts
+  past the grace); the paused writer re-uploads the same sha-named parts; the sweeper deletes
+  using its stale listing while the manifest ETag is still its own. Asserted: the sweeper's
+  pre-delete `HEAD` sees the fresh last-modified and skips (folder and every store); with the
+  `HEAD` forced to race the re-upload, the conditional delete fails on stores that support it,
+  and on stores without it the paused writer's post-swap `HEAD` finds the part missing and
+  re-uploads it before confirming. In every variant the paused writer's swap succeeds, it
+  confirms, and every part its manifest names is present.
 - Lost answer to a manifest PUT that did succeed: the next attempt sees the frontier past the
   batch and confirms by replay check.
 - A part held open by a reader during removal (Windows): reported, retried on a later commit,
@@ -320,5 +347,6 @@ Agreement: `output_agrees.rs` reads each table file back and compares it with
 - Moving the offline export to the TypedRow encoder.
 - Buckets without conditional writes or listing are refused, not supported.
 - Proven vs assumed: everything here is design. Assumed until the bucket test runs against each
-  pilot store (AWS, MinIO): `If-Match` on PUT is honoured, and `ListObjectsV2` shows a part soon
+  pilot store (AWS, MinIO): `If-Match` on PUT is honoured, `If-Match` on
+  `DeleteObject` is honoured on AWS and absent on MinIO, and `ListObjectsV2` shows a part soon
   enough after upload for the grace period to cover it.
