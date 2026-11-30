@@ -1063,6 +1063,12 @@ struct Confirmed {
 /// Live doubts as last found: mapping view, pack generation, when, rows.
 type Doubts = (api::Digest, u64, i64, Arc<Vec<usize>>);
 
+/// Holds the preparation worker of the ports started for a configuration until the test says go
+/// (test only).
+#[cfg(test)]
+pub(crate) static PREPARE_GATES: Mutex<BTreeMap<PathBuf, mpsc::Receiver<()>>> =
+    Mutex::new(BTreeMap::new());
+
 /// The real engine behind the door's Look, Context, Jobs and audit ports.
 pub(crate) struct Ports {
     pub(crate) vocabulary: Option<kyubi_collector::site_vocabulary::Vocabulary>,
@@ -1095,6 +1101,9 @@ pub(crate) struct Ports {
     /// so the stop signals them (the sender goes) and joins them.
     workers: Mutex<Vec<std::thread::JoinHandle<()>>>,
     workers_stop: Mutex<Option<mpsc::SyncSender<()>>>,
+    /// The preparation worker's steps taken (test only).
+    #[cfg(test)]
+    prepare_steps: std::sync::atomic::AtomicUsize,
     prepared: Mutex<Option<Arc<Prepared>>>,
     /// The context hub, rebuilt from its sealed log when first asked for.
     hub: Mutex<Option<hub::HubHost>>,
@@ -1231,6 +1240,8 @@ impl Ports {
             words: kyubi_collector::site_language::SiteWordsCache::default(),
             workers: Mutex::new(Vec::new()),
             workers_stop: Mutex::new(Some(workers_stop)),
+            #[cfg(test)]
+            prepare_steps: std::sync::atomic::AtomicUsize::new(0),
             prepared: Mutex::new(None),
             hub: Mutex::new(None),
             syntax: Mutex::new(None),
@@ -1253,29 +1264,49 @@ impl Ports {
         // does not pay for reading and checking every row. A request that arrives earlier
         // waits on the same lock and gets the same result; a later mapping change rebuilds.
         let warm = Arc::downgrade(&ports);
+        #[cfg(test)]
+        let gate = PREPARE_GATES
+            .lock()
+            .ok()
+            .and_then(|mut gates| gates.remove(config));
         let preparing = std::thread::Builder::new()
             .name("screens-prepare".into())
             .spawn(move || {
-                if let Some(ports) = warm.upgrade() {
-                    // Sources set up before this start whose points were never offered to name
-                    // (the demo plant's points are the demo's own, never added).
-                    if !ports.demo
-                        && let Err(e) = ports.name_candidates(ENGINE)
-                    {
-                        tracing::warn!("the points to name were not added: {e:#}");
-                    }
+                // A test holds the worker here until it says go.
+                #[cfg(test)]
+                if let Some(gate) = gate {
+                    let _ = gate.recv();
+                }
+                // Each step looks at the stop first: a stop ends the worker between steps, so
+                // the stop's join waits for one step at most, never for the rest.
+                let Some(ports) = warm.upgrade() else {
+                    return;
+                };
+                // Sources set up before this start whose points were never offered to name
+                // (the demo plant's points are the demo's own, never added).
+                if !ports.demo
+                    && ports.step()
+                    && let Err(e) = ports.name_candidates(ENGINE)
+                {
+                    tracing::warn!("the points to name were not added: {e:#}");
+                }
+                if ports.step() {
                     let _ = ports.prepared();
-                    // A decision sealed before a stop whose declarations were not yet sealed is
-                    // completed now. Each declaration is dated and signed by its own
-                    // document's decision, so this start adds no claim of its own.
-                    if let Err(e) = ports.declare_items(ENGINE, (ports.now)().get()) {
-                        tracing::warn!("the documents' items were not brought in line: {e:?}");
-                    }
-                    // A drawing confirmed before its pipes were approved with it has them
-                    // approved now, signed and dated by the person who confirmed it.
-                    if let Err(e) = ports.approve_confirmed_drawings() {
-                        tracing::warn!("the confirmed drawings' pipes were not approved: {e:?}");
-                    }
+                }
+                // A decision sealed before a stop whose declarations were not yet sealed is
+                // completed now. Each declaration is dated and signed by its own document's
+                // decision, so this start adds no claim of its own.
+                if ports.step()
+                    && let Err(e) = ports.declare_items(ENGINE, (ports.now)().get())
+                {
+                    tracing::warn!("the documents' items were not brought in line: {e:?}");
+                }
+                // A drawing confirmed before its pipes were approved with it has them approved
+                // now, signed and dated by the person who confirmed it.
+                if ports.step()
+                    && let Err(e) = ports.approve_confirmed_drawings()
+                {
+                    tracing::warn!("the confirmed drawings' pipes were not approved: {e:?}");
                 }
             })
             .context("cannot start the screens' mapping preparation")?;
@@ -1304,6 +1335,23 @@ impl Ports {
             workers.extend([preparing, waiting]);
         }
         Ok(ports)
+    }
+
+    /// Whether the stop has been given: the workers' signal is taken by [`Ports::stop`] before
+    /// it joins them.
+    fn stopping(&self) -> bool {
+        self.workers_stop.lock().map_or(true, |stop| stop.is_none())
+    }
+
+    /// Whether the preparation worker may take its next step: not once the stop is given.
+    fn step(&self) -> bool {
+        let go_on = !self.stopping();
+        #[cfg(test)]
+        if go_on {
+            self.prepare_steps
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        go_on
     }
 
     /// Stop the engine: its two workers are signalled and joined, then the access log and the
@@ -3107,6 +3155,10 @@ impl Ports {
                 )
             })
             .collect();
+        // A word that folds to nothing (U+3164 HANGUL FILLER) would name nothing.
+        if !refusing && dictionary.word_names_nothing(language, &batch).is_some() {
+            return Err(api::Error::InvalidRequest);
+        }
         if !refusing && dictionary.word_taken(language, &batch).is_some() {
             return Err(api::Error::Refused(api::Reason::WordTaken));
         }

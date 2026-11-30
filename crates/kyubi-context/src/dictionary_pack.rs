@@ -416,6 +416,22 @@ impl Dictionary {
             .collect()
     }
 
+    /// The first spelling of a batch that folds to nothing in `language` (only default-ignorable
+    /// code points, white space or separators, as U+3164 HANGUL FILLER): it would name nothing,
+    /// so it is refused before a site signs it. None for a language with no fold rules.
+    pub fn word_names_nothing(
+        &self,
+        language: &str,
+        batch: &[(NonZeroU32, Vec<String>)],
+    ) -> Option<String> {
+        let rules = self.fold_rules(language)?;
+        batch
+            .iter()
+            .flat_map(|(_, spellings)| spellings)
+            .find(|spelling| crate::folds_to_nothing(spelling, rules))
+            .cloned()
+    }
+
     /// Check 1 before a site signs a batch of words: the first spelling that already names
     /// another meaning of its meaning's group in `language` (one the batch does not word anew),
     /// or that the batch itself gives to two meanings of one group, with the other meaning's
@@ -731,6 +747,15 @@ impl Dictionary {
                 .folds
                 .get(tag)
                 .ok_or_else(|| format!("{tag}: no [fold] table"))?;
+            if let Some(word) = rows
+                .values()
+                .flat_map(|row| std::iter::once(&row.label).chain(&row.synonyms))
+                .find(|word| crate::folds_to_nothing(word, rules))
+            {
+                return Err(format!(
+                    "{tag}: the word {word:?} folds to nothing: it would name nothing"
+                ));
+            }
             let mut index = WordIndex::new();
             let refused = index_words(
                 &self.concept_ids,

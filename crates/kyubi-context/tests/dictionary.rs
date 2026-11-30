@@ -1277,6 +1277,16 @@ fn a_word_names_one_meaning_per_group_and_two_groups_are_listed_as_ambiguous() {
     let mut pair = vec![tank, level];
     pair.sort();
     assert_eq!(dictionary.ambiguous_words("de"), [("behalter", pair)]);
+    // A word that folds to nothing (U+3164 HANGUL FILLER, a zero-width space) names nothing:
+    // refused before it is signed.
+    assert_eq!(
+        dictionary.word_names_nothing("de", &one(tank, "\u{3164}\u{200b}")),
+        Some("\u{3164}\u{200b}".to_owned())
+    );
+    assert_eq!(
+        dictionary.word_names_nothing("de", &one(tank, "Speicher")),
+        None
+    );
 }
 
 /// A word that names a kind and a measure in a pack's language is refused in a sentence as

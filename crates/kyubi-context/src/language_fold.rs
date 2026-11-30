@@ -74,10 +74,7 @@ impl Fold {
             })
             .collect::<Result<_, _>>()?;
         let case = self.case;
-        let form = |text: &str| {
-            let text: String = text.nfkc().collect();
-            if case { case_fold(&text) } else { text }
-        };
+        let form = |text: &str| normalized(text, case);
         for (from, to) in &mut self.replace {
             *from = form(from);
             *to = form(to);
@@ -91,6 +88,20 @@ impl Fold {
             return Err("a fold pattern folds to nothing".into());
         }
         Ok(self)
+    }
+}
+
+/// The first steps of a fold, the same for a word and for every pattern: NFKC, default-ignorable
+/// code points dropped (among them the joiners Persian and Hindi keep: they never make two
+/// spellings differ), full case folding when `case`, then NFC again (case folding can leave a
+/// letter decomposed that its precomposed form would not be).
+fn normalized(text: &str, case: bool) -> String {
+    let ignorable = icu_properties::CodePointSetData::new::<DefaultIgnorableCodePoint>();
+    let text: String = text.nfkc().filter(|c| !ignorable.contains(*c)).collect();
+    if case {
+        case_fold(&text).nfc().collect()
+    } else {
+        text
     }
 }
 
@@ -198,6 +209,12 @@ impl ScriptMixes {
     }
 }
 
+/// Whether `word` folds to nothing (it is only default-ignorable code points, white space or
+/// separators, as U+3164 HANGUL FILLER is): such a word names nothing and is refused as a word.
+pub fn folds_to_nothing(word: &str, rules: &Fold) -> bool {
+    fold(word, rules).is_empty()
+}
+
 /// Return a comparison key without changing the original display wording.
 /// Apply NFKC, optional full case folding, then the first matching substitution at each position.
 /// Substitutions do not recursively consume their own output. Then remove the marks of the listed
@@ -219,13 +236,7 @@ pub fn fold(word: &str, rules: &Fold) -> String {
             word.to_owned()
         };
     }
-    // Default-ignorable code points (among them the joiners Persian and Hindi keep) never make
-    // two spellings differ.
-    let ignorable = icu_properties::CodePointSetData::new::<DefaultIgnorableCodePoint>();
-    let mut text: String = word.nfkc().filter(|c| !ignorable.contains(*c)).collect();
-    if rules.case {
-        text = case_fold(&text);
-    }
+    let text = normalized(word, rules.case);
     let mut rest = text.as_str();
     let mut replaced = String::new();
     while let Some(c) = rest.chars().next() {
@@ -305,6 +316,44 @@ mod tests {
         assert_ne!(fold("A", &rules), fold("А", &rules));
         let kept = Fold::new(false, vec![], vec![], vec![]).prepared().unwrap();
         assert_eq!(fold("Ni\u{301}vel", &kept), "Nível");
+    }
+
+    /// A pattern is folded exactly as text is: a default-ignorable code point in it is dropped
+    /// (a joiner written in a pattern still matches the text it was written for), and the
+    /// result is composed (NFC) after case folding, as the text is.
+    #[test]
+    fn patterns_drop_default_ignorables_and_are_composed_after_case_folding() {
+        let joined = latin(vec![("a\u{200d}b".into(), "x".into())], vec![]);
+        assert_eq!(fold("ab", &joined), "x");
+        assert_eq!(fold("a\u{200d}b", &joined), "x");
+        // U+0390 folds to a decomposed iota with dialytika and tonos; NFC composes it again,
+        // so the pattern and the text meet in one form, and a mark-keeping fold keeps it whole.
+        let greek = Fold::new(true, vec![], vec![("\u{390}".into(), "i".into())], vec![])
+            .prepared()
+            .unwrap();
+        assert_eq!(greek.replace[0].0, "\u{390}");
+        assert_eq!(fold("\u{390}", &greek), "i");
+        assert_eq!(fold("\u{3b9}\u{308}\u{301}", &greek), "i");
+    }
+
+    /// A word of nothing but default-ignorable code points (U+3164 HANGUL FILLER) or white
+    /// space folds to nothing and is refused as a word; a pattern that does is refused too.
+    #[test]
+    fn a_word_that_folds_to_nothing_is_refused() {
+        let rules = latin(vec![], vec!["_".into()]);
+        assert!(folds_to_nothing("\u{3164}", &rules));
+        assert!(folds_to_nothing("\u{3164}\u{200b} _", &rules));
+        assert!(!folds_to_nothing("\u{3164}a", &rules));
+        assert!(
+            Fold::new(true, vec![], vec![("\u{3164}".into(), "x".into())], vec![])
+                .prepared()
+                .is_err()
+        );
+        assert!(
+            Fold::new(true, vec![], vec![], vec!["\u{200d}".into()])
+                .prepared()
+                .is_err()
+        );
     }
 
     /// Full case folding, not lowercase: `ß` against `SS`, and the final sigma.

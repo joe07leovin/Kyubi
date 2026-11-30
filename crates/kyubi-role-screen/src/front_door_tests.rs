@@ -244,6 +244,37 @@ fn closed_access(config: &Path, ports: Arc<Ports>) -> Vec<AccessAudit> {
     access(config)
 }
 
+/// The stop signals the preparation worker before it joins it: a worker that has not begun
+/// its steps when the stop comes takes none of them, so the join never waits for them.
+#[test]
+fn the_stop_signals_the_prepare_worker_before_joining_it() {
+    let dir = TempDir::new().unwrap();
+    let config = with_packs(dir.path());
+    let (go, gate) = std::sync::mpsc::channel::<()>();
+    crate::front_door::PREPARE_GATES
+        .lock()
+        .unwrap()
+        .insert(config.clone(), gate);
+    let ports = ports(&config);
+    let stopping = {
+        let ports = ports.clone();
+        std::thread::spawn(move || ports.stop())
+    };
+    // The stop is given (its signal taken) before the stop joins the held worker.
+    while !ports.stopping() {
+        std::thread::yield_now();
+    }
+    drop(go);
+    stopping.join().unwrap();
+    assert_eq!(
+        ports
+            .prepare_steps
+            .load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "the preparation went on after the stop"
+    );
+}
+
 fn access(config: &Path) -> Vec<AccessAudit> {
     let dir = kyubi_collector::state::dir(config).join("access-log");
     let reader = kyubi_collector::log_view::open(&dir, &Default::default()).unwrap();
