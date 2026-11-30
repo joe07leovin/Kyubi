@@ -1002,7 +1002,11 @@ impl TrustState {
                 self.recovery_open = false;
                 self.recovered = None;
             }
-            Effect::Tenure(generation) => self.ownership.tenure(generation),
+            Effect::Tenure(generation) => {
+                if let TrustEvent::Tenure { holder, .. } = event {
+                    self.ownership.tenure(generation, holder);
+                }
+            }
             Effect::Held => {
                 if let TrustEvent::Held {
                     target,

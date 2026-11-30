@@ -60,11 +60,20 @@ pub(crate) struct Config {
     /// its own signatures, and carries over its holds and its highest generation, so a hold
     /// survives a take-over and a generation is never reused (write-ownership.md, 2 and 10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub peer_write_log: Option<PathBuf>,
+    pub peer_write_log: Option<PeerWriteLog>,
     #[serde(skip)]
     pub resolved_operating: Option<ResolvedOperating>,
     #[serde(skip)]
     pub launches: Option<Launches>,
+}
+/// The other box's write log copy and whose log it must be.
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PeerWriteLog {
+    /// The copy's folder (absolute, not this box's write log).
+    pub path: PathBuf,
+    /// The paired box's edge id: the copy is believed only when it is that box's write log.
+    pub edge: String,
 }
 /// Bounds of business writes (settings, rules.md 13).
 #[derive(Deserialize, Serialize, Clone, Copy)]
@@ -379,8 +388,14 @@ impl Config {
         ensure!(
             c.peer_write_log
                 .as_ref()
-                .is_none_or(|p| p.is_absolute() && *p != c.write_dir),
+                .is_none_or(|p| p.path.is_absolute() && p.path != c.write_dir),
             "peer_write_log is the other box's copy: an absolute folder that is not this box's write log"
+        );
+        ensure!(
+            c.peer_write_log
+                .as_ref()
+                .is_none_or(|p| p.edge != c.edge && kyubi_core::EdgeId::new(&p.edge).is_ok()),
+            "peer_write_log names the paired box's edge id: a valid edge id that is not this box's"
         );
         c.launches = Some(Launches {
             driver: launch(

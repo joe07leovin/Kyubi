@@ -255,3 +255,84 @@ async fn a_witness_that_gives_a_generation_already_written_under_is_not_believed
     assert_eq!(holder.renew(&witness, true, sent).await, Renewal::Holds(8));
     assert_eq!(holder.may_write(sent), Some(8));
 }
+
+#[test]
+fn a_holder_that_gave_its_tenure_up_takes_a_new_one_above_its_floor() {
+    let ttl = 9 * S;
+    let mut core = LeaseCore::new();
+    assert!(matches!(core.acquire("box-a", ttl, 0, 0), Answer::Granted(l) if l.generation == 1));
+    // Hole 31: the other box's log wrote under 1, so box A gave 1 up and asks with floor 1.
+    assert!(matches!(core.acquire("box-a", ttl, 1, 100), Answer::Granted(l) if l.generation == 2));
+    // Asking again with a floor below its tenure keeps it.
+    assert!(matches!(core.acquire("box-a", ttl, 1, 200), Answer::Granted(l) if l.generation == 2));
+    // Another box is still told it is held.
+    assert!(matches!(core.acquire("box-b", ttl, 9, 300), Answer::Held(l) if l.generation == 2));
+    assert!(matches!(core.renew("box-a", 1, ttl, 400), Answer::Held(_)));
+}
+
+/// A witness whose renewals wait until the test lets them answer.
+#[derive(Default)]
+struct Gated {
+    core: std::sync::Mutex<LeaseCore>,
+    asked: tokio::sync::Notify,
+    answer: tokio::sync::Notify,
+}
+impl Witness for Gated {
+    fn place(&self) -> String {
+        "witness.example".into()
+    }
+    fn read(&self) -> Pending<'_, Option<Lease>> {
+        Box::pin(async move { Ok(None) })
+    }
+    fn acquire<'a>(&'a self, holder: &'a str, ttl: Duration, floor: u64) -> Pending<'a, Answer> {
+        Box::pin(async move { Ok(self.core.lock().unwrap().acquire(holder, ttl, floor, 0)) })
+    }
+    fn renew<'a>(&'a self, holder: &'a str, generation: u64, ttl: Duration) -> Pending<'a, Answer> {
+        Box::pin(async move {
+            self.asked.notify_one();
+            self.answer.notified().await;
+            Ok(self.core.lock().unwrap().renew(holder, generation, ttl, 0))
+        })
+    }
+}
+
+/// Hole 31: a tenure given up (or a floor raised) while a renewal of it is on its way stands
+/// when the renewal answers: the box writes no more under it, and its next take is above it.
+#[tokio::test]
+async fn a_tenure_given_up_during_a_renewal_stays_given_up() {
+    let settings = keeper::LeaseSettings {
+        me: "box-a".into(),
+        boxes: vec!["box-a.example".into(), "box-b.example".into()],
+        here: vec!["box-a.example".into()],
+        ttl_ms: 9_000,
+        margin_ms: 2_000,
+        drift_ms: 500,
+        take_file: "/nonexistent/example/take".into(),
+        take_at_start: true,
+        kubernetes: None,
+        broker: None,
+    };
+    let witness = std::sync::Arc::new(Gated::default());
+    let keeper = std::sync::Arc::new(
+        settings
+            .keeper(witness.clone(), Duration::from_millis(100))
+            .unwrap(),
+    );
+    assert_eq!(keeper.turn().await, Renewal::Holds(1));
+    assert_eq!(keeper.may_write(), Some(1));
+    let turning = tokio::spawn({
+        let keeper = keeper.clone();
+        async move { keeper.turn().await }
+    });
+    witness.asked.notified().await;
+    keeper.give_up(1);
+    witness.answer.notify_one();
+    assert_eq!(turning.await.unwrap(), Renewal::Holds(1));
+    assert_eq!(keeper.may_write(), None, "the give-up stands");
+    assert_eq!(
+        keeper.turn().await,
+        Renewal::Holds(2),
+        "a new tenure above 1"
+    );
+    assert_eq!(keeper.may_write(), Some(2));
+}

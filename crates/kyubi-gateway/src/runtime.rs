@@ -295,9 +295,9 @@ pub(crate) async fn run(
     )
     .map_err(|e| anyhow!("refusing to start: {e}"))?;
     trust::covered(&trust::lock(&trust), &config)?;
-    // Hole 31: what the other box's write log holds (its holds, its highest generation) is
-    // carried into this one, and a new tenure the witness gives must be above every generation
-    // either log wrote under.
+    // Hole 31: what the other box's write log holds (its holds, its commissionings) is carried
+    // into this one. Its generations are carried at each new tenure, up to what the witness
+    // confirmed then: no witness has confirmed anything yet.
     if let Some(peer) = &config.peer_write_log {
         crate::peer::carry_over(
             &mut coordinator,
@@ -306,6 +306,7 @@ pub(crate) async fn run(
             settings.storage,
             owners,
             policy.observation_rows,
+            0,
         )
         .await?;
     }
@@ -1385,52 +1386,108 @@ fn permissive_channel(
     })
 }
 
-/// A new tenure begins with its first write (write-ownership.md, 2): the other box's log copy is
-/// carried over first, then the generation is sealed before any request leaves under it. A
-/// generation at or below one either log already wrote under is never written with: `false`.
-async fn begin_tenure(shared: &Shared, generation: u64) -> Result<bool> {
-    if generation <= trust::lock(&shared.trust).ownership().highest_tenure() {
-        return Ok(true);
+/// What a write under a lease generation may do, from the highest generation the write log
+/// sealed and whether this box sealed it.
+#[derive(Debug, PartialEq, Eq)]
+enum Tenure {
+    /// This box's own tenure, sealed: write under it.
+    Held,
+    /// Above every generation sealed: seal it first.
+    New,
+    /// At or below a generation already written under (by this box before, or by the other box):
+    /// never written with; the highest sealed.
+    Refused(u64),
+}
+
+fn tenure_of(generation: u64, highest: u64, mine: bool) -> Tenure {
+    match generation.cmp(&highest) {
+        std::cmp::Ordering::Greater => Tenure::New,
+        // Generation 0 is a box with no take-over yet (no lease, no fence file): nothing sealed.
+        std::cmp::Ordering::Equal if mine || generation == 0 => Tenure::Held,
+        _ => Tenure::Refused(highest),
     }
+}
+
+/// A new tenure begins with its first write (write-ownership.md, 2): the other box's log copy is
+/// carried over first (its generations up to the highest the witness confirmed to this box), then
+/// the generation is sealed before any request leaves under it, all under the coordinator, so a
+/// worker beginning the same tenure meanwhile is seen. Only the generation this box itself sealed
+/// last is written with again ([`tenure_of`]); otherwise `false`, and the tenure is given up.
+async fn begin_tenure(shared: &Shared, generation: u64) -> Result<bool> {
+    let me = shared
+        .holder
+        .as_ref()
+        .map_or_else(|| shared.config.edge.clone(), |(me, _)| me.clone());
+    let decide = || {
+        let trust = trust::lock(&shared.trust);
+        let ownership = trust.ownership();
+        tenure_of(
+            generation,
+            ownership.highest_tenure(),
+            ownership.tenure_holder() == me,
+        )
+    };
+    match decide() {
+        Tenure::Held => return Ok(true),
+        Tenure::Refused(highest) => {
+            give_up(shared, generation, highest);
+            return Ok(false);
+        }
+        Tenure::New => {}
+    }
+    let mut coordinator = shared.coordinator.lock().await;
     if let Some(peer) = &shared.config.peer_write_log {
+        let confirmed = shared
+            .lease
+            .as_ref()
+            .map_or(generation, |lease| lease.seen().max(generation));
         crate::peer::carry_over(
-            &mut *shared.coordinator.lock().await,
+            &mut *coordinator,
             &shared.trust,
             peer,
             shared.storage,
             &shared.owners,
             shared.policy.observation_rows,
+            confirmed,
         )
         .await?;
     }
-    let highest = trust::lock(&shared.trust).ownership().highest_tenure();
-    if generation <= highest {
-        if let Some(lease) = &shared.lease {
-            lease.set_floor(highest);
+    match decide() {
+        Tenure::Held => return Ok(true),
+        Tenure::Refused(highest) => {
+            drop(coordinator);
+            give_up(shared, generation, highest);
+            return Ok(false);
         }
-        eprintln!(
-            "lease generation {generation} is not above {highest}, already written under: nothing is written with it"
-        );
-        return Ok(false);
+        Tenure::New => {}
     }
-    let holder = shared
-        .holder
-        .as_ref()
-        .map_or_else(|| shared.config.edge.clone(), |(me, _)| me.clone());
-    let event = TrustEvent::Tenure {
+    let record = trust::record(TrustEvent::Tenure {
         generation,
-        holder,
+        holder: me,
         at_ms: now().get(),
-    };
-    match shared.seal(event).await? {
+    })?;
+    match coordinator.seal(record).await {
         Ok(()) => {
             println!("{}", trust::ownership_line(&trust::lock(&shared.trust)));
             Ok(true)
         }
-        Err(reason) => {
+        Err(kyubi_command::CoordinatorError::Refused(reason)) => {
             eprintln!("lease generation {generation} not sealed: {reason}");
             Ok(false)
         }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Hole 31: a tenure at or below a generation already written under is given up, not kept: the
+/// lease is released here (no more writes, no more renewals), so it runs out at the witness for
+/// the standby, and a take asks for a new tenure above `highest`.
+fn give_up(shared: &Shared, generation: u64, highest: u64) {
+    eprintln!(
+        "lease generation {generation} is not above {highest}, already written under: nothing is written with it; the tenure is given up"
+    );
+    if let Some(lease) = &shared.lease {
+        lease.give_up(highest);
     }
 }
 
@@ -2676,6 +2733,23 @@ mod tests {
         .await
         .unwrap();
         assert!(matches!(decided, Dispatch::Send(..)), "{decided:?}");
+    }
+
+    /// Hole 31, item 4: only the generation this box sealed last is written with again; one
+    /// below it (a fence file restored from before), or one the other box's log carried in at the
+    /// same number, is refused.
+    #[test]
+    fn only_this_boxs_own_sealed_generation_is_written_with_again() {
+        assert_eq!(tenure_of(5, 5, true), Tenure::Held);
+        assert_eq!(tenure_of(6, 5, true), Tenure::New);
+        assert_eq!(tenure_of(6, 5, false), Tenure::New);
+        assert_eq!(tenure_of(3, 5, true), Tenure::Refused(5), "below its own");
+        assert_eq!(
+            tenure_of(5, 5, false),
+            Tenure::Refused(5),
+            "the other box's"
+        );
+        assert_eq!(tenure_of(0, 0, false), Tenure::Held, "no take-over yet");
     }
 
     #[test]

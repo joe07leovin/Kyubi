@@ -248,11 +248,19 @@ impl Keeper {
             Ok(holder) => holder.clone(),
             Err(_) => return Renewal::Idle,
         };
+        let asked = holder.held.is_some();
         let renewal = holder
             .renew(self.witness.as_ref(), take, Instant::now())
             .await;
         if let Ok(mut held) = self.holder.lock() {
+            // A floor set, or the tenure given up, while the witness was asked stands: the
+            // answer is about a tenure this box no longer keeps.
+            let (floor, given_up) = (held.floor, asked && held.held.is_none());
             *held = holder;
+            held.set_floor(floor);
+            if given_up {
+                held.release();
+            }
         }
         if let Ok(mut last) = self.last.lock() {
             if last.as_ref() != Some(&renewal) {
@@ -277,6 +285,22 @@ impl Keeper {
     pub fn set_floor(&self, floor: u64) {
         if let Ok(mut holder) = self.holder.lock() {
             holder.set_floor(floor);
+        }
+    }
+
+    /// The highest generation the witness has said to this box (its own grants and the leases
+    /// it saw held by the other box).
+    pub fn seen(&self) -> u64 {
+        self.holder.lock().map_or(0, |h| h.seen())
+    }
+
+    /// Give the tenure held up here, with `floor` the highest generation either box's write log
+    /// sealed (hole 31): this box writes no more under it, and renews it no more, so it runs out
+    /// at the witness for the standby; a take asks the witness for a new tenure above `floor`.
+    pub fn give_up(&self, floor: u64) {
+        if let Ok(mut holder) = self.holder.lock() {
+            holder.set_floor(floor);
+            holder.release();
         }
     }
 

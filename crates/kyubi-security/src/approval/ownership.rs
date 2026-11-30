@@ -104,6 +104,8 @@ pub struct Commissioning {
 #[derive(Debug, Default, Clone)]
 pub struct Ownership {
     highest_tenure: u64,
+    /// Who the highest tenure was sealed for (its record's holder).
+    tenure_holder: String,
     holds: BTreeMap<String, Hold>,
     released: BTreeMap<String, Released>,
     unfenced: BTreeMap<String, UnfencedWrite>,
@@ -145,6 +147,11 @@ impl Ownership {
     /// The highest lease generation this log wrote under (0: none).
     pub fn highest_tenure(&self) -> u64 {
         self.highest_tenure
+    }
+    /// The holder the highest tenure was sealed for: this box's name, or `the other box` for a
+    /// generation carried from the other box's write log (empty: none).
+    pub fn tenure_holder(&self) -> &str {
+        &self.tenure_holder
     }
     /// The hold on a point, when it is held.
     pub fn hold(&self, target: &str) -> Option<&Hold> {
@@ -251,8 +258,11 @@ impl Ownership {
         }
         Ok(())
     }
-    pub(super) fn tenure(&mut self, generation: u64) {
-        self.highest_tenure = self.highest_tenure.max(generation);
+    pub(super) fn tenure(&mut self, generation: u64, holder: &str) {
+        if generation > self.highest_tenure {
+            self.highest_tenure = generation;
+            holder.clone_into(&mut self.tenure_holder);
+        }
     }
 
     pub(super) fn check_hold(

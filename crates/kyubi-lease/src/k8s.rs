@@ -336,14 +336,17 @@ impl K8sLease {
             };
         };
         let lease = Self::lease_of(&current);
-        if lease.holder == holder {
+        // Its own tenure, given up (not above `floor`): a new one, below.
+        let given_up = lease.holder == holder && lease.generation <= floor;
+        if lease.holder == holder && !given_up {
             return self.renew_now(holder, lease.generation, ttl).await;
         }
         let length = Duration::from_secs(
             u64::try_from(current.spec.lease_duration_seconds.unwrap_or(0)).unwrap_or(0),
         )
         .max(ttl);
-        let free = lease.holder.is_empty()
+        let free = given_up
+            || lease.holder.is_empty()
             || self.unchanged_for(&current) >= length.saturating_add(self.settings.drift);
         if !free {
             return Ok(Answer::Held(lease));

@@ -296,13 +296,21 @@ opens a point it declares, from the point's settings, its **fence form** or that
   not done and changes nothing known. The result is a `Commissioned` record, printed as
   `{"commission": ..., "result": ..., "words": ...}` and in the `ownership` line, and shown on the
   Writes screen beside the point, with a **Commission** button for its approvers.
-- **Take-over.** `peer_write_log` is the copy `kyubi replica import --from <other box's write
-  log> --to <copy>` keeps (the link runs it); it carries what the other box had acknowledged
-  (`ACKED`) at the last import. At start and before the first write of every new tenure the copy
-  is read, its chain verified and every trust record checked again against its own signatures
-  under the policy then in force there; its highest generation, its holds and its commissioning
-  results are carried into this log (`Tenure`, `Held` and `Commissioned` with `copied`), once
-  each. A hold here is never dropped because the copy released it.
+- **Take-over.** `peer_write_log = { path = "<copy>", edge = "<other box's edge id>" }` names
+  the copy `kyubi replica import --from <other box's write log> --to <copy>` keeps (the link runs
+  it); it carries what the other box had acknowledged (`ACKED`) at the last import. At start and
+  before the first write of every new tenure the copy is read, its chain verified and every trust
+  record checked again against its own signatures under the policy then in force there. The copy
+  is refused as a whole (logged, nothing carried, this box goes on) unless it is the write log of
+  the configured `edge`, its first policy was trusted with the root this box pinned, and the
+  policy in force there is the one in force here. A `Tenure` carries no signature, so the copy's
+  generations count only up to the highest the witness confirmed to this box (none at start), and
+  a `Commissioned` result counts only with its signed and started commissioning in the copy. Its
+  highest generation, its holds and its commissioning results are carried into this log
+  (`Tenure`, `Held` and `Commissioned` with `copied`), once each. A hold here is never dropped
+  because the copy released it. A tenure at or below a generation either log wrote under (only
+  this box's own last one is written with again) is given up: no write under it, no renewal, so
+  it runs out at the witness for the standby, and a take asks the witness for one above it.
 - Each change prints an `ownership` line: the highest generation, the holds and each point's
   commissioning.
 

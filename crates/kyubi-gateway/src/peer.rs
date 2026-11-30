@@ -9,15 +9,83 @@
 use crate::trust::{self, Trust};
 use anyhow::{Result, anyhow, ensure};
 use kyubi_command::{CommandCoordinator, CoordinatorError};
-use kyubi_core::{Limit, LogKind, LogStore};
-use kyubi_security::approval::ownership::kyubi_writes;
+use kyubi_core::{EdgeId, Limit, LogId, LogKind, LogStore};
+use kyubi_security::approval::ownership::{CommissionResult, kyubi_writes};
 use kyubi_security::approval::trust::{TrustEvent, TrustRecord, TrustState};
 use kyubi_wal::{Manifest, WalConfig, WalReader};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
+/// What the copy must match to be believed at all (hole 31): it is the paired box's write log,
+/// its first policy was trusted with the root this box pinned, the policy in force there is the
+/// one in force here, and no generation in it is above what the witness confirmed to this box.
+pub(crate) struct Expected {
+    /// The paired box's write log, as configured (never the copy's own word for it).
+    pub(crate) log: LogId,
+    /// The admin fingerprints this box's first policy was trusted with (its pinned root).
+    pub(crate) root: Vec<String>,
+    /// The digest of the policy in force here.
+    pub(crate) policy: [u8; 32],
+    /// The highest generation the witness confirmed to this box (0: none yet, so no tenure in
+    /// the copy is believed).
+    pub(crate) tenure_bound: u64,
+}
+
+/// The copy, believed or refused.
+pub(crate) enum Seen {
+    /// What its own records prove.
+    Believed(Box<TrustState>),
+    /// Why nothing of it is believed.
+    Refused(String),
+}
+
+/// Why a record the copy's own chain holds still proves nothing here, when it does not: a tenure
+/// sealed under no policy or above the witness's bound (a tenure carries no signature, so only
+/// the witness can vouch for its number), and a commissioning result without its signed and
+/// started commissioning in the same log (one carried into the copy proves nothing here).
+fn unproven(
+    state: &TrustState,
+    event: &TrustEvent,
+    tenure_bound: u64,
+    started: &BTreeSet<String>,
+) -> Option<&'static str> {
+    match event {
+        TrustEvent::Tenure { .. } if state.policy_digest().is_none() => {
+            Some("a tenure sealed under no policy")
+        }
+        TrustEvent::Tenure { generation, .. } if *generation > tenure_bound => {
+            Some("a generation above the one the witness confirmed to this box")
+        }
+        TrustEvent::Commissioned {
+            copied: Some(_), ..
+        } => Some("a commissioning carried into the copy, without its proof there"),
+        TrustEvent::Commissioned { target, result, .. }
+            if *result != CommissionResult::NotDone && !started.contains(target) =>
+        {
+            Some("a commissioning result without its signed and started commissioning")
+        }
+        _ => None,
+    }
+}
+
+/// The started commissionings, after a record of the copy held.
+fn proof(started: &mut BTreeSet<String>, event: &TrustEvent) {
+    match event {
+        TrustEvent::CommissionSigned { target, .. } | TrustEvent::Commissioned { target, .. } => {
+            started.remove(target);
+        }
+        TrustEvent::CommissionStarted { target, .. } => {
+            started.insert(target.clone());
+        }
+        _ => {}
+    }
+}
+
 /// The trust the copy's own records prove, every record checked again as it is read; one that
-/// does not hold is set aside, as on the box that sealed it.
+/// does not hold, or proves nothing here ([`unproven`]), is set aside. The copy as a whole is
+/// refused when it is not the paired box's write log, or its policy chain does not start at this
+/// box's pinned root and end at the policy in force here.
 ///
 /// # Errors
 /// The copy cannot be read, is not a write log, or its chain is broken.
@@ -27,13 +95,20 @@ pub(crate) fn read(
     owners: &kyubi_core::KindOwners,
     page: std::num::NonZeroU32,
     signed_limit: std::num::NonZeroUsize,
-) -> Result<TrustState> {
+    expected: &Expected,
+) -> Result<Seen> {
     let manifest = Manifest::decode(&std::fs::read(dir.join("MANIFEST"))?)?;
     ensure!(
         manifest.log.kind == LogKind::Write,
         "the other box's copy at {} is not a write log",
         dir.display()
     );
+    if manifest.log != expected.log {
+        return Ok(Seen::Refused(format!(
+            "it is the log {}, not the paired box's write log {}",
+            manifest.log, expected.log
+        )));
+    }
     let log = manifest.log.clone();
     let cfg = WalConfig::builder(dir, manifest.log, manifest.mode, Arc::new(crate::Alarms))
         .plaintext("the gateway process holds no site cipher")
@@ -44,6 +119,7 @@ pub(crate) fn read(
     // standby import's replica, or a plain copy).
     let reader = WalReader::open_detached(cfg)?;
     let mut state = TrustState::new(signed_limit);
+    let mut started = BTreeSet::new();
     let mut cursor = None;
     let mut head = None;
     loop {
@@ -65,15 +141,37 @@ pub(crate) fn read(
             let position = row.id().get();
             match opened {
                 Ok(record) => {
-                    if let Err(reason) = state.apply(&record.0, position) {
-                        state.quarantine(position, Some(&record.0), &reason);
+                    let event = &record.0;
+                    if let Some(reason) = unproven(&state, event, expected.tenure_bound, &started) {
+                        state.quarantine(position, Some(event), reason);
+                        continue;
+                    }
+                    match state.apply(event, position) {
+                        Ok(()) => proof(&mut started, event),
+                        Err(reason) => state.quarantine(position, Some(event), &reason),
                     }
                 }
                 Err(_) => state.quarantine(position, None, "unreadable"),
             }
         }
     }
-    Ok(state)
+    if let Some(broken) = state.broken() {
+        return Ok(Seen::Refused(format!(
+            "its policy chain does not hold ({broken})"
+        )));
+    }
+    if state.root_fingerprints() != expected.root.as_slice() {
+        return Ok(Seen::Refused(
+            "its first policy was trusted with other admin keys than the root this box pinned"
+                .into(),
+        ));
+    }
+    if state.policy_digest() != Some(expected.policy) {
+        return Ok(Seen::Refused(
+            "the policy in force there is not the one in force here".into(),
+        ));
+    }
+    Ok(Seen::Believed(Box::new(state)))
 }
 
 /// What to seal here from the other box's proven trust: its highest generation, when above
@@ -133,21 +231,50 @@ pub(crate) fn carried(own: &TrustState, peer: &TrustState, at_ms: i64) -> Vec<Tr
     events
 }
 
-/// Read the copy and seal what it carries over, each record checked as it is sealed.
+/// Read the copy and seal what it carries over, each record checked as it is sealed; a tenure in
+/// it counts only up to `tenure_bound`, the highest generation the witness confirmed to this box.
+/// A copy that is refused ([`read`]) carries nothing, and this box goes on as it was.
 ///
 /// # Errors
 /// The copy cannot be read, or the write log failed.
 pub(crate) async fn carry_over<L: LogStore>(
     coordinator: &mut CommandCoordinator<L>,
     trust: &Trust,
-    dir: &Path,
+    peer: &crate::config::PeerWriteLog,
     storage: kyubi_adapter_contract::configuration::StoragePolicy,
     owners: &kyubi_core::KindOwners,
     page: std::num::NonZeroU32,
+    tenure_bound: u64,
 ) -> Result<()> {
-    let signed_limit = trust::lock(trust).signed_limit();
-    let peer = read(dir, storage, owners, page, signed_limit)?;
-    let events = carried(&trust::lock(trust), &peer, crate::now().get());
+    let (signed_limit, expected) = {
+        let state = trust::lock(trust);
+        let Some(policy) = state.policy_digest() else {
+            eprintln!(
+                "the other box's write log copy is not read: no approval policy is sealed here"
+            );
+            return Ok(());
+        };
+        (
+            state.signed_limit(),
+            Expected {
+                log: LogId::write(EdgeId::new(&peer.edge)?),
+                root: state.root_fingerprints().to_vec(),
+                policy,
+                tenure_bound,
+            },
+        )
+    };
+    let seen = match read(&peer.path, storage, owners, page, signed_limit, &expected)? {
+        Seen::Believed(seen) => seen,
+        Seen::Refused(reason) => {
+            eprintln!(
+                "the other box's write log copy at {} is refused, nothing of it is carried over: {reason}",
+                peer.path.display()
+            );
+            return Ok(());
+        }
+    };
+    let events = carried(&trust::lock(trust), &seen, crate::now().get());
     for event in events {
         match coordinator.seal(trust::record(event)?).await {
             Ok(()) => {}
@@ -167,12 +294,73 @@ mod tests {
     //! checked again, and carries the hold and the highest generation into its own log.
     use super::*;
     use crate::trust::tests as t;
-    use kyubi_core::{EdgeId, LogId};
-    use kyubi_security::approval::testing::{SoftKey, sign_policy, trust_state};
+    use kyubi_security::approval::digest::{Purpose, commission};
+    use kyubi_security::approval::testing::{SoftKey, sign_policy, site, trust_state};
     use kyubi_wal::{LogMode, Sealing, WalWriter};
 
     fn policy_event(state: &TrustState, root: &SoftKey, key: &SoftKey) -> TrustEvent {
         t::policy_event(state, sign_policy(t::first(root, key), &[root]))
+    }
+
+    /// What this box (`own`) expects of box A's copy, with the witness's bound.
+    fn expected(own: &TrustState, tenure_bound: u64) -> Expected {
+        Expected {
+            log: LogId::write(EdgeId::new("box-a").unwrap()),
+            root: own.root_fingerprints().to_vec(),
+            policy: own.policy_digest().unwrap(),
+            tenure_bound,
+        }
+    }
+
+    /// This box: its own log with the site's first policy (the same signed version the other
+    /// box sealed, `first`).
+    fn standby(first: &TrustEvent) -> TrustState {
+        let mut standby = trust_state();
+        standby.apply(first, 1).unwrap();
+        standby
+    }
+
+    fn believed(seen: Seen) -> TrustState {
+        match seen {
+            Seen::Believed(state) => *state,
+            Seen::Refused(reason) => panic!("refused: {reason}"),
+        }
+    }
+
+    fn refused(seen: Seen) -> String {
+        match seen {
+            Seen::Believed(_) => panic!("a copy that should be refused was believed"),
+            Seen::Refused(reason) => reason,
+        }
+    }
+
+    /// `events` sealed in the write log of `edge` at `dir`, as the link would copy it.
+    async fn sealed_log(dir: &Path, edge: &str, events: &[TrustEvent]) {
+        let log = LogId::write(EdgeId::new(edge).unwrap());
+        let cfg = WalConfig::builder(dir, log, LogMode::Sealing, Arc::new(crate::Alarms))
+            .plaintext("test fixture")
+            .build()
+            .unwrap();
+        let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
+        for event in events {
+            writer
+                .append(vec![trust::record(event.clone()).unwrap()])
+                .await
+                .unwrap();
+        }
+        writer.close().await.unwrap();
+    }
+
+    fn read_copy(dir: &Path, expected: &Expected) -> Seen {
+        read(
+            dir,
+            Default::default(),
+            &Default::default(),
+            std::num::NonZeroU32::new(2).unwrap(),
+            std::num::NonZeroUsize::new(64).unwrap(),
+            expected,
+        )
+        .unwrap()
     }
 
     fn held(other: i64) -> TrustEvent {
@@ -216,21 +404,21 @@ mod tests {
                 .unwrap();
         }
         writer.close().await.unwrap();
-        let copy = read(
-            dir.path(),
-            Default::default(),
-            &Default::default(),
-            std::num::NonZeroU32::new(1).unwrap(),
-            std::num::NonZeroUsize::new(64).unwrap(),
-        )
-        .unwrap();
+        // The standby, with its own log and the same policy; the witness confirmed 7 to it.
+        let mut standby = standby(&events[0]);
+        let copy = believed(
+            read(
+                dir.path(),
+                Default::default(),
+                &Default::default(),
+                std::num::NonZeroU32::new(1).unwrap(),
+                std::num::NonZeroUsize::new(64).unwrap(),
+                &expected(&standby, 7),
+            )
+            .unwrap(),
+        );
         assert_eq!(copy.ownership().highest_tenure(), 7);
         assert!(copy.ownership().hold("speed").is_some());
-        // The standby, with its own log and the same policy.
-        let mut standby = trust_state();
-        standby
-            .apply(&policy_event(&standby, &root, &key), 1)
-            .unwrap();
         let carried = carried(&standby, &copy, 20);
         assert_eq!(carried.len(), 2, "{carried:?}");
         for (position, event) in carried.iter().enumerate() {
@@ -305,31 +493,22 @@ mod tests {
     }
 
     async fn append(dir: &Path, events: &[TrustEvent]) {
-        let log = LogId::write(EdgeId::new("box-a").unwrap());
-        let cfg = WalConfig::builder(dir, log, LogMode::Sealing, Arc::new(crate::Alarms))
-            .plaintext("test fixture")
-            .build()
-            .unwrap();
-        let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
-        for event in events {
-            writer
-                .append(vec![trust::record(event.clone()).unwrap()])
-                .await
-                .unwrap();
-        }
         // Closing records the acknowledged head: what the import copies up to.
-        writer.close().await.unwrap();
+        sealed_log(dir, "box-a", events).await;
     }
 
-    fn copy_of(dir: &Path) -> TrustState {
-        read(
-            dir,
-            Default::default(),
-            &Arc::new(kyubi_security::approval::trust::owners()),
-            std::num::NonZeroU32::new(2).unwrap(),
-            std::num::NonZeroUsize::new(64).unwrap(),
+    fn copy_of(dir: &Path, expected: &Expected) -> TrustState {
+        believed(
+            read(
+                dir,
+                Default::default(),
+                &Arc::new(kyubi_security::approval::trust::owners()),
+                std::num::NonZeroU32::new(2).unwrap(),
+                std::num::NonZeroUsize::new(64).unwrap(),
+                expected,
+            )
+            .unwrap(),
         )
-        .unwrap()
     }
 
     /// Hole 31, item 4: the copy the standby reads is the one the standby import (`kyubi replica
@@ -337,14 +516,12 @@ mod tests {
     /// sealed since: a later hold, a commissioning and a newer generation reach the standby.
     #[tokio::test(flavor = "multi_thread")]
     async fn the_standby_import_keeps_the_other_boxs_holds_and_commissioning_current() {
-        use kyubi_security::approval::digest::{Purpose, commission};
-        use kyubi_security::approval::ownership::CommissionResult;
-        use kyubi_security::approval::testing::site;
         let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
         let work = tempfile::tempdir().unwrap();
         let (primary, copy) = (work.path().join("box-a-write"), work.path().join("copy"));
         let kyubi = kyubi_program();
         let first = policy_event(&trust_state(), &root, &key);
+        let mut standby = standby(&first);
         let mut a = trust_state();
         a.apply(&first, 1).unwrap();
         append(
@@ -360,7 +537,7 @@ mod tests {
         )
         .await;
         import(&kyubi, &primary, &copy, work.path());
-        let seen = copy_of(&copy);
+        let seen = copy_of(&copy, &expected(&standby, 8));
         assert_eq!(seen.ownership().highest_tenure(), 7);
         assert!(seen.ownership().hold("speed").is_none());
         // Box A seals a hold, a commissioning and a new generation after the first import.
@@ -400,9 +577,14 @@ mod tests {
         )
         .await;
         // Not in the copy until the next import.
-        assert!(copy_of(&copy).ownership().hold("speed").is_none());
+        assert!(
+            copy_of(&copy, &expected(&standby, 8))
+                .ownership()
+                .hold("speed")
+                .is_none()
+        );
         import(&kyubi, &primary, &copy, work.path());
-        let seen = copy_of(&copy);
+        let seen = copy_of(&copy, &expected(&standby, 8));
         assert_eq!(seen.quarantined().0, 0, "{:?}", seen.quarantined());
         assert_eq!(seen.ownership().highest_tenure(), 8);
         assert_eq!(seen.ownership().hold("speed").map(|h| h.other), Some(77));
@@ -411,10 +593,6 @@ mod tests {
             Some(CommissionResult::Proven)
         );
         // The standby carries all three into its own log, once.
-        let mut standby = trust_state();
-        standby
-            .apply(&policy_event(&standby, &root, &key), 1)
-            .unwrap();
         let events = carried(&standby, &seen, 30);
         assert_eq!(events.len(), 3, "{events:?}");
         for (n, event) in events.iter().enumerate() {
@@ -431,6 +609,7 @@ mod tests {
 
     #[test]
     fn a_doctored_copy_is_not_believed() {
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
         let dir = tempfile::tempdir().unwrap();
         assert!(
             read(
@@ -439,9 +618,192 @@ mod tests {
                 &Default::default(),
                 std::num::NonZeroU32::MIN,
                 std::num::NonZeroUsize::MIN,
+                &expected(&standby(&policy_event(&trust_state(), &root, &key)), 0),
             )
             .is_err(),
             "no copy: an error, never an empty trust"
         );
+    }
+
+    /// Hole 31 review, items 1 and 2: a tenure carries no signature, so a forged one in the copy
+    /// is believed only up to what the witness confirmed to this box; a copy that names the
+    /// highest generation there is cannot stop the site, which seals its own next one.
+    #[tokio::test]
+    async fn a_forged_generation_in_the_copy_is_refused_and_the_site_keeps_writing() {
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let first = policy_event(&trust_state(), &root, &key);
+        let mut standby = standby(&first);
+        let dir = tempfile::tempdir().unwrap();
+        sealed_log(
+            dir.path(),
+            "box-a",
+            &[
+                // Before any policy: proves nothing.
+                TrustEvent::Tenure {
+                    generation: 5,
+                    holder: "box-a".into(),
+                    at_ms: 1,
+                },
+                first,
+                TrustEvent::Tenure {
+                    generation: 7,
+                    holder: "box-a".into(),
+                    at_ms: 2,
+                },
+                TrustEvent::Tenure {
+                    generation: u64::MAX,
+                    holder: "box-a".into(),
+                    at_ms: 3,
+                },
+                held(77),
+            ],
+        )
+        .await;
+        // The witness confirmed generation 8 to this box: 7 is believed, u64::MAX is not.
+        let copy = believed(read_copy(dir.path(), &expected(&standby, 8)));
+        assert_eq!(copy.ownership().highest_tenure(), 7);
+        assert_eq!(copy.quarantined().0, 2, "{:?}", copy.quarantined());
+        assert!(
+            copy.ownership().hold("speed").is_some(),
+            "the hold still counts"
+        );
+        let events = carried(&standby, &copy, 20);
+        assert!(
+            events.iter().all(|e| !matches!(
+                e,
+                TrustEvent::Tenure { generation, .. } if *generation > 7
+            )),
+            "{events:?}"
+        );
+        for (n, event) in events.iter().enumerate() {
+            standby.apply(event, n as u64 + 2).unwrap();
+        }
+        // This box seals its own tenure and writes under it.
+        standby
+            .apply(
+                &TrustEvent::Tenure {
+                    generation: 8,
+                    holder: "box-b".into(),
+                    at_ms: 30,
+                },
+                10,
+            )
+            .unwrap();
+        assert_eq!(standby.ownership().highest_tenure(), 8);
+        // At start no witness has confirmed anything: no tenure of the copy is believed.
+        let copy = believed(read_copy(dir.path(), &expected(&standby, 0)));
+        assert_eq!(copy.ownership().highest_tenure(), 0);
+    }
+
+    /// A commissioning result counts only with its signed and started commissioning in the same
+    /// log: one written into the copy without them, or one the copy says it carried, is refused.
+    #[tokio::test]
+    async fn a_forged_commissioning_in_the_copy_is_refused() {
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let first = policy_event(&trust_state(), &root, &key);
+        let standby = standby(&first);
+        let proven = |copied: Option<String>| TrustEvent::Commissioned {
+            target: "speed".into(),
+            result: CommissionResult::Proven,
+            words: "the controller refused a deliberately stale write (6/max): proven".into(),
+            copied,
+            at_ms: 14,
+        };
+        let policy = standby.policy_digest().unwrap();
+        let signed = TrustEvent::CommissionSigned {
+            target: "speed".into(),
+            signature: key.sign(
+                &site(),
+                Purpose::Commission,
+                &commission("speed", 0, &policy),
+            ),
+            person: "operator-b".into(),
+            at_ms: 12,
+        };
+        for (events, why) in [
+            (vec![first.clone(), proven(None)], "no signed commissioning"),
+            (
+                vec![first.clone(), proven(Some(kyubi_fs::hex::encode(&[7; 32])))],
+                "said to be carried",
+            ),
+            (
+                vec![first.clone(), signed.clone(), proven(None)],
+                "signed but never started",
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            sealed_log(dir.path(), "box-a", &events).await;
+            let copy = believed(read_copy(dir.path(), &expected(&standby, 8)));
+            assert!(copy.ownership().commission("speed").is_none(), "{why}");
+            assert!(carried(&standby, &copy, 20).is_empty(), "{why}");
+        }
+        // With its signed and started commissioning: carried.
+        let dir = tempfile::tempdir().unwrap();
+        let started = TrustEvent::CommissionStarted {
+            target: "speed".into(),
+            at_ms: 13,
+        };
+        sealed_log(dir.path(), "box-a", &[first, signed, started, proven(None)]).await;
+        let copy = believed(read_copy(dir.path(), &expected(&standby, 8)));
+        assert_eq!(
+            copy.ownership().commission("speed").map(|c| c.result),
+            Some(CommissionResult::Proven)
+        );
+        assert_eq!(carried(&standby, &copy, 20).len(), 1);
+    }
+
+    /// The copy as a whole is refused when it is not the paired box's write log, when its first
+    /// policy was trusted with another root than this box pinned, or when the policy in force
+    /// there is not the one here.
+    #[tokio::test]
+    async fn a_copy_of_another_log_root_or_policy_is_refused() {
+        let (root, key) = (SoftKey::es256("root"), SoftKey::es256("operator-b"));
+        let first = policy_event(&trust_state(), &root, &key);
+        let standby = standby(&first);
+        let tenure = TrustEvent::Tenure {
+            generation: 7,
+            holder: "box-a".into(),
+            at_ms: 2,
+        };
+        // Another box's log.
+        let dir = tempfile::tempdir().unwrap();
+        sealed_log(dir.path(), "box-c", &[first.clone(), tenure.clone()]).await;
+        let reason = refused(read_copy(dir.path(), &expected(&standby, 8)));
+        assert!(reason.contains("box-c"), "{reason}");
+        // Another root, trusted on first use in the copy.
+        let other = SoftKey::es256("other-root");
+        let dir = tempfile::tempdir().unwrap();
+        sealed_log(
+            dir.path(),
+            "box-a",
+            &[policy_event(&trust_state(), &other, &key), tenure.clone()],
+        )
+        .await;
+        let reason = refused(read_copy(dir.path(), &expected(&standby, 8)));
+        assert!(reason.contains("root"), "{reason}");
+        // The same root, but a policy that is not the one in force here.
+        let mut changed = standby.policy().unwrap().clone();
+        changed.unsigned_requesters.clear();
+        let dir = tempfile::tempdir().unwrap();
+        sealed_log(
+            dir.path(),
+            "box-a",
+            &[
+                t::policy_event(&trust_state(), sign_policy(changed, &[&root])),
+                tenure.clone(),
+            ],
+        )
+        .await;
+        let reason = refused(read_copy(dir.path(), &expected(&standby, 8)));
+        assert!(reason.contains("policy in force"), "{reason}");
+        // A policy record that does not hold breaks the chain.
+        let dir = tempfile::tempdir().unwrap();
+        let mut forged = first;
+        if let TrustEvent::Policy { signed, .. } = &mut forged {
+            signed.policy.kill_clear_approvals = 2;
+        }
+        sealed_log(dir.path(), "box-a", &[forged, tenure]).await;
+        let reason = refused(read_copy(dir.path(), &expected(&standby, 8)));
+        assert!(reason.contains("chain"), "{reason}");
     }
 }
