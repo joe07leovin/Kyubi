@@ -45,11 +45,9 @@ impl From<&WalConfig> for BatchPolicy {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("record of {bytes} framed bytes exceeds max_batch_bytes {max}")]
 pub struct OversizedRecord {
-    /// The record.
     pub record: Box<Record>,
     /// Its framed size.
     pub bytes: usize,
-    /// The batch limit.
     pub max: usize,
 }
 
@@ -68,7 +66,6 @@ pub struct Batcher {
 }
 
 impl Batcher {
-    /// An empty batcher.
     pub fn new(policy: BatchPolicy) -> Self {
         Self {
             policy,
@@ -115,19 +112,16 @@ impl Batcher {
         self.opened.map(|t| t + self.policy.max_wait)
     }
 
-    /// Takes the pending records as a batch.
     pub fn take(&mut self) -> Vec<Record> {
         self.bytes = 0;
         self.opened = None;
         std::mem::take(&mut self.pending)
     }
 
-    /// Records waiting.
     pub fn len(&self) -> usize {
         self.pending.len()
     }
 
-    /// Whether no records are waiting.
     pub fn is_empty(&self) -> bool {
         self.pending.is_empty()
     }

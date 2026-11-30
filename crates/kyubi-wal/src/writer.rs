@@ -68,7 +68,6 @@ impl Mode for Importing {
 pub struct Published {
     /// Checked logical durable segment bytes; unavailable on arithmetic overflow.
     pub segment_bytes: Option<u64>,
-    /// The durable head.
     pub head: Option<ChainHead>,
     /// Every segment, with its durable length; a copy shares the closed ones (audit N09).
     pub segments: crate::frozen::Frozen<SegmentInfo>,
@@ -667,7 +666,6 @@ impl<M> WalWriter<M> {
         WalReader::live(&self.config, self.published.clone())
     }
 
-    /// Whether a fatal error has stopped the WAL from accepting writes.
     pub fn is_poisoned(&self) -> bool {
         lock(&self.core).poisoned.is_some()
     }

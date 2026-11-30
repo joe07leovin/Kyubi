@@ -17,7 +17,6 @@ use kyubi_core::{SeqId, TimestampMs};
 
 /// The lock file that keeps a second writer out.
 pub const LOCK_FILE: &str = "LOCK";
-/// The manifest file.
 pub const MANIFEST_FILE: &str = "MANIFEST";
 /// The manifest while it is being created.
 pub const MANIFEST_TEMP_FILE: &str = "MANIFEST.tmp";
@@ -32,7 +31,6 @@ const SEGMENT_SUFFIX: &str = ".seg";
 const TEMP_SUFFIX: &str = ".seg.tmp";
 const DIGITS: usize = 20;
 
-/// The file name of the segment starting at `first`.
 pub fn segment_file_name(first: SeqId) -> String {
     format!("{:020}{SEGMENT_SUFFIX}", first.get())
 }

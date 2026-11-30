@@ -8,53 +8,34 @@ pub enum FormatError {
     /// The structure does not start with its magic bytes.
     #[error("{what}: bad magic {found:02x?}")]
     BadMagic {
-        /// Which structure.
         what: &'static str,
         /// The bytes found where the magic should be (up to its length).
         found: Vec<u8>,
     },
     /// A format version this build does not read.
     #[error("{what}: unsupported version {version}")]
-    UnsupportedVersion {
-        /// Which structure.
-        what: &'static str,
-        /// The version found.
-        version: u8,
-    },
+    UnsupportedVersion { what: &'static str, version: u8 },
     /// The stored CRC does not match the bytes it covers.
     #[error("{what}: crc mismatch (stored {stored:08x}, computed {computed:08x})")]
     CrcMismatch {
-        /// Which structure.
         what: &'static str,
-        /// CRC read from storage.
         stored: u32,
-        /// CRC computed over the bytes read.
         computed: u32,
     },
     /// A fixed-size structure is shorter than its size.
     #[error("{what}: truncated ({available} of {needed} bytes)")]
     Truncated {
-        /// Which structure.
         what: &'static str,
-        /// Bytes the structure needs.
         needed: usize,
-        /// Bytes available.
         available: usize,
     },
     /// A frame declares a payload longer than any valid frame.
     #[error("frame: payload length {len} exceeds the maximum {max}")]
-    TooLarge {
-        /// Declared payload length.
-        len: u32,
-        /// Largest valid payload length.
-        max: u32,
-    },
+    TooLarge { len: u32, max: u32 },
     /// A field decoded but is not a valid value.
     #[error("{what}: invalid value")]
     InvalidValue {
-        /// Which structure.
         what: &'static str,
-        /// Why the value is invalid.
         #[source]
         source: ValueError,
     },
