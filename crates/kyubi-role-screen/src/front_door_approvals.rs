@@ -24,7 +24,7 @@ use kyubi_security::approval::digest::{
     Purpose, acknowledge_recovery, challenge, clear_kill, commission, release,
 };
 use kyubi_security::approval::policy::{
-    ApprovalPolicy, Key, Owner, Person, Recovery, SignedPolicy, TargetClass, admit,
+    ApprovalPolicy, Key, Owner, Person, Recovery, SignedPolicy, TargetClass,
 };
 use kyubi_security::approval::trust::{TrustRecord, TrustState};
 use kyubi_security::approval::webauthn::{AssertionLimits, Site};
