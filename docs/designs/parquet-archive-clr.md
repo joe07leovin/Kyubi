@@ -72,7 +72,8 @@ settings and refuses to open, in words, if the filesystem cannot take it.
 
 `{ version: 2, log, genesis, start: {position, predecessor | evidence | null},
 frontier: {next, last_hash}, open: {per table: active part}, chapters: {count, head sha},
-counts: {written, not_sent, refused}, retired: [names], orphans: [{name, last_modified}] }`
+counts: {written, not_sent, refused}, retired: [names], orphans: {count, bytes, oldest},
+hold: null | {removal, signed_by, signature, at} }`
 
 - A chapter closes every `chapter_positions` ledger rows (policy), by position, never by receipt
   time. The chapter file (`index/<sha>.json`) holds its first and last position, the parts per
@@ -85,7 +86,8 @@ counts: {written, not_sent, refused}, retired: [names], orphans: [{name, last_mo
 ### Commit (one delivered batch)
 
 1. Read the manifest (bounded). Folder: take the lease (`storage.rs:232`). Bucket: no lease
-   exists (`lock()` is `None`), so the conditional swap in step 7 is the only guard.
+   exists (`lock()` is `None`), so the conditional swap in step 7 is the only guard. If `hold`
+   is set, the output goes `held` (below) and writes nothing.
 2. Positions below `frontier.next`: the replay check (below); not written again.
 3. Positions from `frontier.next`: must start exactly there with `prev_hash == last_hash`, else
    refused ("Archive frontier differs from sealed batch", as today).
@@ -101,14 +103,14 @@ counts: {written, not_sent, refused}, retired: [names], orphans: [{name, last_mo
    "commit point" flag the caller passes to `publish`, not by the name: today it is
    `name == "manifest.json"` (`storage.rs:76`), which `v2/manifest.json` would not match, so
    the v2 swap would go out unconditional.
-   After a successful swap, the writer `HEAD`s every part the new manifest and its open chapter
-   name (folder: stat). Any that is missing (deleted by another writer's sweep between this
-   writer's upload and its swap) is uploaded again from the bytes still in hand; sha names make
-   this idempotent. Only then does the commit go on to confirm. A part that cannot be restored
-   is an error and the batch is not confirmed.
-8. Remove parts listed in `retired`, then clear them in the next manifest. A remove that fails
-   because a reader holds the file open (Windows sharing error at `storage.rs:270`) is
-   reported, stays in `retired` and is tried again on a later commit. It never stops the output.
+   There is no after-swap `HEAD` of the parts. It existed only to catch another writer's
+   automatic sweep; on a bucket nothing deletes automatically any more, and the one deleter
+   (signed removal, below) is fenced by the manifest ETag, so no other reason keeps it.
+8. Folder: remove parts listed in `retired` under the lease, then clear them in the next
+   manifest. A remove that fails because a reader holds the file open (Windows sharing error at
+   `storage.rs:270`) is reported, stays in `retired` and is tried again on a later commit. It
+   never stops the output. Bucket: nothing is removed; retired names are added to the
+   `orphans` counts at the swap and cleared from `retired`.
 9. Orphans (below).
 10. `Writer::commit(&batch)`; confirm through the last position, or return
     `Error::Refused { at }` with the refused row already in the ledger, so the host's next batch
@@ -119,41 +121,46 @@ it errors at `archive.rs:231` and the output stops). Its `_raw` copy is still wr
 
 ### Orphans (files no manifest or chapter names)
 
-On a bucket another writer may be mid-commit, and its uploaded parts look exactly like
-orphans. So:
-- Each commit lists `v2/` through a new bounded `Destination::list(prefix)` (folder: read the
-  directory; bucket: `ListObjectsV2`, paged, page count bounded by policy). Each entry carries
-  its last-modified time (bucket: `LastModified`; folder: file mtime). New unnamed files are
-  added to `orphans` and reported.
-- The grace counts from the object's last-modified time, never from when this writer first saw
-  it. Parts are sha-named, so a writer that lost a swap (`412`), restarted and re-uploads the
-  same part writes the same name; that re-upload refreshes last-modified and so restarts the
-  grace. A `first_seen` clock would not reset and could let another writer delete the part
-  between that re-upload and its `If-Match` swap.
-- An orphan is deleted only when all hold: its last-modified time is older than
-  `orphan_grace_s` (policy, far longer than any commit), this writer has made a successful
-  manifest swap after that last-modified time, and, checked immediately before the delete
-  (`HEAD` on the manifest; folder: read its version), the manifest ETag is still the one this
-  writer's own swap produced. If the ETag moved, another writer has committed since; the delete
-  is skipped this round and the orphan is re-checked after this writer's next swap. A writer
-  that uploaded the orphan before this writer's swap can no longer commit it: its `If-Match`
-  fails, and any retry re-uploads the part first, restarting the grace.
-- The listing can be stale by the time of the delete: another writer may re-upload the same
-  sha-named part after the list (fresh last-modified) without having swapped yet, so the
-  manifest ETag still matches. So immediately before each delete the sweeper `HEAD`s the part
-  (folder: stat) and re-checks its last-modified against the grace; a part now inside the grace
-  is skipped. The delete itself is conditional on the `HEAD`'s ETag where the store supports it:
-  - local folder: no conditional delete, and none needed: the lease (step 1) admits one writer,
-    so no re-upload can land between the stat and the delete.
-  - AWS S3: `DeleteObject` with `If-Match: <etag>` (conditional deletes on general purpose
-    buckets). Assumed until the bucket test runs.
-  - MinIO: conditional `DeleteObject` support not confirmed. Assumed absent: plain delete after
-    the `HEAD`, until the bucket test shows otherwise.
-  Where the delete is unconditional, a re-upload can still fall between `HEAD` and delete; the
-  writer's post-swap check (step 7) closes that: the swapping writer re-uploads any part its
-  manifest names that is missing before it confirms.
-- Only names that are a valid sha file under a valid table folder are ever deleted. Anything
-  else is reported and left.
+**Decision: on a bucket Kyubi never deletes a part automatically.** Object storage has no lock;
+another writer may be mid-commit and its uploaded parts look exactly like orphans. Every
+automatic delete rule (grace, `HEAD` before delete, conditional delete) still leaves a window
+between a check and the delete in which a part a writer is about to confirm can go. So:
+
+- **Folder:** unchanged sweep under the lease. Each commit lists `v2/` through a new bounded
+  `Destination::list(prefix)` (read the directory, page count bounded by `max_list_pages`) and
+  removes unnamed parts while it holds the lease. The lease admits one writer, so no other
+  writer can be mid-commit. No grace is needed.
+- **Bucket: list and report only.** The same bounded `list` (`ListObjectsV2`, paged) runs every
+  `orphan_scan_s` (policy), not per commit, and carries on from its continuation token so one
+  scan never costs more than `max_list_pages`. Unnamed parts, plus retired parts (step 8), are
+  counted into the manifest's `orphans` summary: count, bytes, oldest last-modified. The
+  output's screen shows "N unused files, X MB, oldest D days" with a Remove action; telemetry
+  carries the same three as gauges (`archive_orphan_count`, `archive_orphan_bytes`,
+  `archive_orphan_oldest_s`). Nothing is deleted.
+- **Signed removal (bucket).** An explicit operator action, signed like any other approval
+  (the signer and signature go into the manifest's `hold`). In order:
+  1. **Hold:** swap the manifest `If-Match` its current ETag with `hold` set. From that swap on,
+     every Kyubi writer to this path, on every box, is fenced: a writer that read the manifest
+     earlier fails its own swap (`412`), re-reads, sees `hold` and goes to the output's existing
+     `held` state (`DestinationState::Held`, output-tables.md "Held outputs") with the reason
+     "Unused files are being removed by <signer>". A writer that reads the hold first never
+     uploads. No writer has to answer; the ETag is the fence.
+  2. **Re-read** the held manifest and walk its chapter chain to build the set of named parts.
+  3. **List** `v2/` (bounded, same as the scan) and delete only names that are a valid sha file
+     under a valid table folder and that no manifest or chapter names. Anything else is
+     reported and left.
+  4. **Resume:** swap the manifest `If-Match` the hold's ETag with `hold` cleared and `orphans`
+     reset to what is left. Writers leave `held` on their next check, re-read, and every commit
+     uploads its parts again from step 6 (sha names, idempotent), so a part deleted while its
+     writer was fenced is written again before any manifest can name it.
+  A removal that dies part way leaves `hold` set: every writer stays held, the screen says who
+  started it and when, and the operator either runs it again or resumes (both signed). A hold
+  never expires on its own; an expiry would reopen the window. A hold whose signature does not
+  verify keeps the writers held and is said in words (a planted hold costs writing, never
+  data).
+- Why this is safe: a part is deleted only under a hold, and only if the held manifest does not
+  name it. Any manifest that could name it later must be swapped against an ETag read after the
+  resume, by a writer that then uploads its parts again before that swap.
 
 ### Replay and rebuild check
 
@@ -229,7 +236,7 @@ v1 files stay plain Parquet that any reader opens; the offline check keeps readi
   buckets), `remove` (270, sharing errors become a reported retry), new `list(prefix)` bounded.
 - `crates/native-parquet/tests/{conformance.rs, readback.py, bucket.py}`.
 - `connectors/native-parquet/`: `setup.toml` (`mapping_lines` gives way to `format`),
-  `policy.toml` (`max_replay_chapters`, `chapter_positions`, `orphan_grace_s`, `max_list_pages`,
+  `policy.toml` (`max_replay_chapters`, `chapter_positions`, `orphan_scan_s`, `max_list_pages`,
   `max_ledger_rows`), `versions.toml` (a `carries` entry), new `formats.toml` (`family = "row"`).
 - `context/formats/readable-row.toml` (v3, shared with PostgreSQL): no `[[gap_field]]`, no
   `gaps` table, no `[not_sent]`. Becomes `readable-row@4`; v3 is no longer shipped.
@@ -294,22 +301,23 @@ Failure (fault-injecting `Destination` seam, folder and bucket)
   `Refused { at }` again, the host sets aside once (one entry), the next batch starts at `at + 1`.
 - Manifest swap refused (`412`) by a second writer: no confirm; the loser stops with
   "Concurrent archive writer". The v2 manifest PUT carries `If-Match` (asserted on the wire).
-- Two writers on one bucket, one paused between its part uploads and its swap: the other never
-  deletes those parts before the grace period and its own swap; after both, the paused one's
-  swap fails and nothing it named is missing. Then the re-upload case: the paused one restarts
-  after its `412` with its parts already past the grace, re-uploads the same sha-named parts and
-  pauses again before its swap while the other commits and sweeps; the re-uploaded parts are not
-  deleted (fresh last-modified), its retried swap succeeds and every part it names is present.
-  Also: a manifest swap by a third writer between the sweeper's own swap and its delete makes
-  the sweeper skip the delete (ETag no longer its own).
-  Then the stale-listing case, in this exact order: the sweeper lists (the paused writer's parts
-  past the grace); the paused writer re-uploads the same sha-named parts; the sweeper deletes
-  using its stale listing while the manifest ETag is still its own. Asserted: the sweeper's
-  pre-delete `HEAD` sees the fresh last-modified and skips (folder and every store); with the
-  `HEAD` forced to race the re-upload, the conditional delete fails on stores that support it,
-  and on stores without it the paused writer's post-swap `HEAD` finds the part missing and
-  re-uploads it before confirming. In every variant the paused writer's swap succeeds, it
-  confirms, and every part its manifest names is present.
+- Two writers on one bucket, one paused between its part uploads and its swap, the other
+  committing many batches, rolling parts and running orphan scans meanwhile (clock moved past
+  any age): the `Destination` seam records zero deletes on the bucket. The scan reports the
+  paused writer's parts and the retired parts in `orphans` (count, bytes, oldest) and in the
+  three gauges. The paused one's swap fails (`412`), it restarts, re-uploads, swaps and
+  confirms; every part its manifest names is present. Same run on a folder: the sweep deletes
+  only under the lease, and the paused writer cannot reach its upload without the lease.
+- Signed removal on a bucket, with two writers on two hosts: writer A paused after its uploads
+  and before its swap, writer B idle. The removal's hold swap succeeds; B's next commit sees
+  `hold` and goes `held` with the reason in words, uploading nothing; A's swap fails (`412`),
+  it re-reads and goes `held`. The removal deletes A's unnamed parts and the retired parts and
+  nothing the held manifest or its chapters name (asserted against the chain). After resume
+  both writers leave `held`, A re-uploads its parts, swaps and confirms; the rebuild check
+  holds and no position is missing. Also: a removal killed after deleting some parts leaves
+  `hold` set and both writers held until a signed re-run or resume; an unsigned or badly signed
+  `hold` keeps writers held and is refused in words; a removal whose resume swap gets `412`
+  (manifest changed under the hold) stops and reports, never deletes again.
 - Lost answer to a manifest PUT that did succeed: the next attempt sees the frontier past the
   batch and confirms by replay check.
 - A part held open by a reader during removal (Windows): reported, retried on a later commit,
@@ -347,6 +355,9 @@ Agreement: `output_agrees.rs` reads each table file back and compares it with
 - Moving the offline export to the TypedRow encoder.
 - Buckets without conditional writes or listing are refused, not supported.
 - Proven vs assumed: everything here is design. Assumed until the bucket test runs against each
-  pilot store (AWS, MinIO): `If-Match` on PUT is honoured, `If-Match` on
-  `DeleteObject` is honoured on AWS and absent on MinIO, and `ListObjectsV2` shows a part soon
-  enough after upload for the grace period to cover it.
+  pilot store (AWS, MinIO): `If-Match` and `If-None-Match` on PUT are honoured. Nothing relies
+  on conditional delete or on listing freshness any more.
+- Cost of the bucket decision: superseded active parts are never removed automatically, so a
+  bucket grows by one retired part per batch per touched table until an operator removes them.
+  With one-record batches that is fast; the screen and gauges show the bytes, and the load test
+  reports retired bytes per record so the shipped `file_bytes` and batch size keep it sane.
