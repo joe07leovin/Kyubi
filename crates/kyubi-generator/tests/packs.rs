@@ -1495,11 +1495,7 @@ fn the_fuxa_pack_reads_value_and_time_from_a_real_encoded_message() {
     let manifest = serde_json::json!({
         "files": set.files.iter().map(|f| serde_json::json!({"path": f.path})).collect::<Vec<_>>(),
     });
-    std::fs::write(
-        dir.path().join("generated-set.json"),
-        manifest.to_string(),
-    )
-    .unwrap();
+    std::fs::write(dir.path().join("generated-set.json"), manifest.to_string()).unwrap();
     let sqlite = |args: &[&str]| {
         let out = std::process::Command::new("sqlite3")
             .current_dir(dir.path())
@@ -1514,8 +1510,14 @@ fn the_fuxa_pack_reads_value_and_time_from_a_real_encoded_message() {
         String::from_utf8(out.stdout).unwrap()
     };
     sqlite(&["project.db", ".read project.sql"]);
-    let device = sqlite(&["project.db", "SELECT value FROM devices WHERE name='d_site'"]);
-    let scripts = sqlite(&["project.db", "SELECT json_group_array(json(value)) FROM scripts"]);
+    let device = sqlite(&[
+        "project.db",
+        "SELECT value FROM devices WHERE name='d_site'",
+    ]);
+    let scripts = sqlite(&[
+        "project.db",
+        "SELECT json_group_array(json(value)) FROM scripts",
+    ]);
     // A message the live-values output's format really writes: one reading, value 42.5.
     let log = kyubi_core::testing::sample_log();
     let envelopes = kyubi_clr::writer::matrix::readings(&log, &[Typed::F64(42.5)]);

@@ -1364,8 +1364,10 @@ fn the_transports_addressing_names_its_escape_and_an_unrepresentable_part_is_ref
         .is_err()
     );
     assert!(
-        toml::from_str::<Addressing>("each = \"\"\nescape = { keep = \"a-z\", other = \"keep\" }\n")
-            .is_err()
+        toml::from_str::<Addressing>(
+            "each = \"\"\nescape = { keep = \"a-z\", other = \"keep\" }\n"
+        )
+        .is_err()
     );
     let kafka = shipped_addressing("native-kafka").readings;
     assert_eq!(

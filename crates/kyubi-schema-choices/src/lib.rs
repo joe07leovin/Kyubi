@@ -331,8 +331,7 @@ fn encode(
 ) -> Result<(String, std::collections::BTreeSet<String>), String> {
     use kyubi_core::{
         ChannelAddress, DeviceId, EdgeId, Envelope, LogId, MonoNs, Payload, PayloadEncoding,
-        QualityClass, RawReading, Record, RunId, SeqId, SourceChannel, SourceQuality,
-        TimestampMs,
+        QualityClass, RawReading, Record, RunId, SeqId, SourceChannel, SourceQuality, TimestampMs,
     };
     let class = match sample.quality.as_str() {
         "good" => QualityClass::Good,

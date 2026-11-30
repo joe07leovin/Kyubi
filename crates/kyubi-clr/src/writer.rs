@@ -389,7 +389,9 @@ impl Writer {
     /// # Errors
     /// The writer is not open.
     pub fn rows(&self, envelopes: &[Envelope]) -> Result<Batch<TypedRow>, Error> {
-        self.each(envelopes, |record| encode_row(record, &self.profile).map(|r| vec![r]))
+        self.each(envelopes, |record| {
+            encode_row(record, &self.profile).map(|r| vec![r])
+        })
     }
 
     /// `envelopes` as Sparkplug metric lists.

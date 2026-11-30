@@ -222,7 +222,10 @@ impl KokonoeProjection {
             return Err(why);
         }
         if let Some(n) = batch.not_sent.first() {
-            return Err(format!("this output's format does not send a context set: {}", n.why));
+            return Err(format!(
+                "this output's format does not send a context set: {}",
+                n.why
+            ));
         }
         batch
             .items
@@ -527,7 +530,11 @@ mod tests {
         let wild = chain
             .append(Record::of(&renamed(&open(&evidence[0]), "tank/+")).unwrap())
             .unwrap();
-        let p = projection_on(&log, &channel("a"), crate::package::json_writer(None).unwrap());
+        let p = projection_on(
+            &log,
+            &channel("a"),
+            crate::package::json_writer(None).unwrap(),
+        );
         let refused = p.context(&wild).unwrap_err();
         assert!(refused.contains("can never hold"), "{refused}");
         assert!(p.context(&evidence[1]).unwrap().is_empty(), "a reading");
