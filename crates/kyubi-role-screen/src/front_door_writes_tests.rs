@@ -725,6 +725,163 @@ fn a_new_key_is_a_policy_change_in_force_only_once_an_admin_signed_it() {
     });
 }
 
+/// Hole 63 review: what an admin signs is the change itself. The dialog's changes are computed
+/// from the waiting version against the sealed head when it is shown, never kept beside it, so
+/// a change built on another waiting change shows both, and the file holds no list to trust.
+#[test]
+fn a_policy_change_shows_every_change_against_the_sealed_head() {
+    let dir = TempDir::new().unwrap();
+    let keys = keys();
+    let (carl, dan) = (SoftKey::es256("carl-key"), SoftKey::ed25519("dan-key"));
+    let (ports, _inbox, _approval) = sealed_box(dir.path(), &keys, vec![]);
+    run(async {
+        let head = first_policy(&keys);
+        let in_force = digest_of(&kyubi_fs::hex::encode(&head.digest().unwrap()));
+        enrol(&ports, in_force, "carl", &carl, false, vec!["plant-writes".into()]).await;
+        enrol(&ports, in_force, "dan", &dan, true, vec![]).await;
+        let fingerprint = |key: &SoftKey| key.public().fingerprint().unwrap();
+        let expected = vec![
+            api::PolicyChange::AddKey {
+                person: "carl".into(),
+                fingerprint: fingerprint(&carl),
+            },
+            api::PolicyChange::Roles {
+                person: "carl".into(),
+                admin: false,
+                requests: false,
+                approves: vec!["plant-writes".into()],
+            },
+            api::PolicyChange::AddKey {
+                person: "dan".into(),
+                fingerprint: fingerprint(&dan),
+            },
+            api::PolicyChange::Roles {
+                person: "dan".into(),
+                admin: false,
+                requests: true,
+                approves: vec![],
+            },
+        ];
+        let proposal = writes(&ports, "ann").approvals.unwrap().proposal.unwrap();
+        assert_eq!(proposal.version, 2);
+        assert_eq!(proposal.changes, expected);
+        // The admin's dialog lists both people's changes.
+        let signing = review(
+            &ports,
+            "ann",
+            change(
+                "approvals",
+                digest_of(&proposal.digest),
+                api::WriteChange::SignPolicy {},
+            ),
+        )
+        .await
+        .unwrap()
+        .signing
+        .unwrap();
+        assert_eq!(
+            signing.what,
+            api::Signed::Policy {
+                version: 2,
+                changes: expected
+            }
+        );
+        // The proposal file holds the version and its signatures, no list of changes.
+        let kept: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(kyubi_collector::state::dir(&ports.config).join("approval-proposal.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(kept.get("changes").is_none(), "{kept}");
+    });
+}
+
+/// `who` registers `key` with the roles asked: the next version waits for an admin.
+async fn enrol(
+    ports: &Ports,
+    in_force: api::Digest,
+    who: &str,
+    key: &SoftKey,
+    requests: bool,
+    approves: Vec<String>,
+) {
+    let asked = review(
+        ports,
+        who,
+        change(
+            "approvals",
+            in_force,
+            api::WriteChange::RegisterKey {
+                requests,
+                approves,
+                recovery: None,
+            },
+        ),
+    )
+    .await
+    .unwrap();
+    let raw: [u8; 32] = kyubi_fs::hex::decode(&asked.signing.as_ref().unwrap().digest)
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let (object, client) = key.register(&soft::site(), &raw, false);
+    apply(
+        ports,
+        who,
+        &asked,
+        Some(api::KeyAnswer::Registered {
+            credential: key.credential(),
+            attestation: encode(&object),
+            client_data: encode(&client),
+        }),
+    )
+    .await
+    .unwrap();
+}
+
+/// The changes of a version against the sealed head: every key, role and class added, changed
+/// or removed, and any other part of the policy set.
+#[test]
+fn policy_changes_name_every_key_role_class_and_setting_changed() {
+    let keys = keys();
+    let head = first_policy(&keys);
+    let mut next = head.clone();
+    next.version = 2;
+    next.people.retain(|p| p.name != "bea");
+    next.people[0].keys = vec![SoftKey::es256("ann-new").key()];
+    next.people[0].approves = vec!["valves".into()];
+    next.classes[0].approvers = 2;
+    next.classes.push(TargetClass {
+        name: "valves".into(),
+        targets: vec!["valve-1".into()],
+        approvers: 1,
+        weaker_tier: false,
+    });
+    next.kill_clear_approvals = 2;
+    let changes = crate::front_door::approvals::policy_changes(Some(&head), &next);
+    let kinds: Vec<_> = changes
+        .iter()
+        .map(|c| serde_json::to_value(c).unwrap()["change"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "add_key",
+            "remove_key",
+            "roles",
+            "remove_person",
+            "class",
+            "class",
+            "setting"
+        ]
+    );
+    assert!(changes.contains(&api::PolicyChange::Setting {
+        name: "kill_clear_approvals".into(),
+        value: "2".into()
+    }));
+    // Nothing changed: nothing listed.
+    assert!(crate::front_door::approvals::policy_changes(Some(&head), &head).is_empty());
+}
+
 #[test]
 fn the_first_admin_enrols_with_the_recovery_key_and_signs_the_first_version_on_first_use() {
     let dir = TempDir::new().unwrap();

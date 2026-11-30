@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Signed, Signing } from '../api/types';
+import type { PolicyChange, Signed, Signing } from '../api/types';
 import { en } from '../strings/en';
-import { refusalText, signedRows } from './SignWithKey';
+import { changeText, refusalText, signedRows } from './SignWithKey';
 import { creationOptions, fromBase64url, isAddress, next, placeRefusal, refusalOf, requestOptions, toBase64url, touchKey, type Ceremony } from './securityKey';
 
 const site = 'kyubi.plant.example';
@@ -136,5 +136,25 @@ describe('what the confirm step shows of a write', () => {
     expect(shown(en.keys.approvalPolicy)).toBe('ab'.repeat(32));
     // A device write has no fields row.
     expect(signedRows(signing.what, String).some((r) => r.label === en.keys.parameters)).toBe(false);
+  });
+});
+
+describe('what a policy version changes', () => {
+  it('says every kind of change in words', () => {
+    const said = ([
+      { change: 'add_key', person: 'carl', fingerprint: 'aa bb' },
+      { change: 'remove_key', person: 'ann', fingerprint: 'cc dd' },
+      { change: 'roles', person: 'dan', admin: true, requests: true, approves: ['pumps'] },
+      { change: 'remove_person', person: 'bea' },
+      { change: 'class', name: 'valves', points: ['valve-1'], approvers: 2, weaker_tier: false },
+      { change: 'remove_class', name: 'old' },
+      { change: 'setting', name: 'kill_clear_approvals', value: '2' },
+    ] satisfies PolicyChange[]).map(changeText);
+    expect(said).toEqual([
+      en.keys.addKey('carl', 'aa bb'), en.keys.removeKey('ann', 'cc dd'), en.keys.roles('dan', true, true, ['pumps']),
+      en.keys.removePerson('bea'), en.keys.setClass('valves', ['valve-1'], 2, false), en.keys.removeClass('old'), en.keys.setting('kill_clear_approvals', '2'),
+    ]);
+    expect(said[3]).toContain('bea');
+    expect(said[6]).toContain('kill_clear_approvals');
   });
 });

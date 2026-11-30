@@ -664,7 +664,12 @@ export interface ApprovalPerson { readonly name: string; readonly keys: readonly
 export interface ApprovalClass { readonly name: string; readonly points: readonly string[]; readonly approvers: number }
 export type PolicyChange =
   | { readonly change: 'add_key'; readonly person: string; readonly fingerprint: string }
-  | { readonly change: 'roles'; readonly person: string; readonly admin: boolean; readonly requests: boolean; readonly approves: readonly string[] };
+  | { readonly change: 'remove_key'; readonly person: string; readonly fingerprint: string }
+  | { readonly change: 'roles'; readonly person: string; readonly admin: boolean; readonly requests: boolean; readonly approves: readonly string[] }
+  | { readonly change: 'remove_person'; readonly person: string }
+  | { readonly change: 'class'; readonly name: string; readonly points: readonly string[]; readonly approvers: number; readonly weaker_tier: boolean }
+  | { readonly change: 'remove_class'; readonly name: string }
+  | { readonly change: 'setting'; readonly name: string; readonly value: string };
 export interface ApprovalProposal { readonly version: number; readonly digest: string; readonly changes: readonly PolicyChange[]; readonly signed_by: readonly string[]; readonly needed: number; readonly first: boolean; readonly handed: boolean }
 export interface ApprovalsView {
   readonly site: string | null; readonly enrolled: boolean; readonly version: number; readonly digest: string | null;

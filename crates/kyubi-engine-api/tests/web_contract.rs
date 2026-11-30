@@ -90,6 +90,26 @@ fn approvals_view() -> ApprovalsView {
                     requests: false,
                     approves: vec!["plant-writes".into()],
                 },
+                PolicyChange::RemoveKey {
+                    person: "ann".into(),
+                    fingerprint: "ffee ddcc bbaa 9988 7766 5544 3322 1100".into(),
+                },
+                PolicyChange::RemovePerson {
+                    person: "cy".into(),
+                },
+                PolicyChange::Class {
+                    name: "valves".into(),
+                    points: vec!["valve-1".into()],
+                    approvers: 2,
+                    weaker_tier: false,
+                },
+                PolicyChange::RemoveClass {
+                    name: "old-writes".into(),
+                },
+                PolicyChange::Setting {
+                    name: "kill_clear_approvals".into(),
+                    value: "2".into(),
+                },
             ],
             signed_by: vec![],
             needed: 1,

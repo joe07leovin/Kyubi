@@ -144,13 +144,102 @@ pub(crate) fn site_name(config: &Path) -> Option<Site> {
     }
 }
 
-/// The next version waiting for signatures, and what it changes.
+/// The next version waiting for signatures. What it changes is never kept: it is computed
+/// from the version itself against the sealed head each time it is shown ([`policy_changes`]).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Proposal {
     signed: SignedPolicy,
-    changes: Vec<api::PolicyChange>,
     handed: bool,
+}
+
+/// Everything `next` changes against the sealed `head` (`None`: the first version, against
+/// nothing): each key added or removed, each person's roles set or the person removed, each
+/// class set or removed, and every other part of the policy set; the version and the link to
+/// the previous one are what every version changes, and are left out.
+pub(crate) fn policy_changes(
+    head: Option<&ApprovalPolicy>,
+    next: &ApprovalPolicy,
+) -> Vec<api::PolicyChange> {
+    let mut changes = Vec::new();
+    let fingerprint = |k: &Key| k.public.fingerprint().unwrap_or_default();
+    let before = |name: &str| head.and_then(|h| h.person(name));
+    for person in &next.people {
+        let was = before(&person.name);
+        for key in &person.keys {
+            if !was.is_some_and(|w| w.keys.iter().any(|k| k.credential == key.credential)) {
+                changes.push(api::PolicyChange::AddKey {
+                    person: person.name.clone(),
+                    fingerprint: fingerprint(key),
+                });
+            }
+        }
+        if let Some(was) = was {
+            for key in &was.keys {
+                if !person.keys.iter().any(|k| k.credential == key.credential) {
+                    changes.push(api::PolicyChange::RemoveKey {
+                        person: person.name.clone(),
+                        fingerprint: fingerprint(key),
+                    });
+                }
+            }
+        }
+        if was.is_none_or(|w| {
+            (w.admin, w.requests, &w.approves) != (person.admin, person.requests, &person.approves)
+        }) {
+            changes.push(api::PolicyChange::Roles {
+                person: person.name.clone(),
+                admin: person.admin,
+                requests: person.requests,
+                approves: person.approves.clone(),
+            });
+        }
+    }
+    for gone in head.map_or(&[][..], |h| &h.people) {
+        if next.person(&gone.name).is_none() {
+            changes.push(api::PolicyChange::RemovePerson {
+                person: gone.name.clone(),
+            });
+        }
+    }
+    let class_before = |name: &str| head.and_then(|h| h.classes.iter().find(|c| c.name == name));
+    for class in &next.classes {
+        if class_before(&class.name) != Some(class) {
+            changes.push(api::PolicyChange::Class {
+                name: class.name.clone(),
+                points: class.targets.clone(),
+                approvers: u64::from(class.approvers),
+                weaker_tier: class.weaker_tier,
+            });
+        }
+    }
+    for gone in head.map_or(&[][..], |h| &h.classes) {
+        if !next.classes.iter().any(|c| c.name == gone.name) {
+            changes.push(api::PolicyChange::RemoveClass {
+                name: gone.name.clone(),
+            });
+        }
+    }
+    // Every other part, as the policy itself names its parts: none is left out by a list here.
+    let parts = |policy: Option<&ApprovalPolicy>| match policy.map(serde_json::to_value) {
+        Some(Ok(serde_json::Value::Object(map))) => map,
+        _ => serde_json::Map::new(),
+    };
+    let (was, now) = (parts(head), parts(Some(next)));
+    let names: BTreeSet<&String> = was.keys().chain(now.keys()).collect();
+    for name in names {
+        if matches!(name.as_str(), "version" | "previous" | "people" | "classes") {
+            continue;
+        }
+        let value = now.get(name).unwrap_or(&serde_json::Value::Null);
+        if was.get(name).unwrap_or(&serde_json::Value::Null) != value {
+            changes.push(api::PolicyChange::Setting {
+                name: name.clone(),
+                value: value.to_string(),
+            });
+        }
+    }
+    changes
 }
 
 fn proposal_path(config: &Path) -> PathBuf {
@@ -368,7 +457,8 @@ impl Ports {
             Some(api::ApprovalProposal {
                 version: waiting.signed.policy.version,
                 digest: kyubi_fs::hex::encode(&digest),
-                changes: waiting.changes,
+                // Computed now from the version against the sealed head, never kept.
+                changes: policy_changes(policy, &waiting.signed.policy),
                 signed_by: signed_by.into_iter().collect(),
                 needed: u64::from(signers.quorum),
                 first: policy.is_none(),
@@ -527,7 +617,13 @@ impl Ports {
                             register: None,
                             what: api::Signed::Policy {
                                 version: waiting.signed.policy.version,
-                                changes: waiting.changes,
+                                // What the signed digest changes, computed now against the
+                                // sealed head (a change built on another waiting change shows
+                                // both).
+                                changes: policy_changes(
+                                    head.map(|h| &h.policy),
+                                    &waiting.signed.policy,
+                                ),
                             },
                             digest: kyubi_fs::hex::encode(&digest),
                         }),
@@ -696,7 +792,6 @@ impl Ports {
                 if registered.credential != *credential {
                     return Err(api::Reason::KeyNotTaken.into());
                 }
-                let fingerprint = registered.key.fingerprint().unwrap_or_default();
                 let key = Key {
                     credential: registered.credential,
                     public: registered.key,
@@ -707,18 +802,6 @@ impl Ports {
                         trust, &person, key, requests, approves, recovery, &site, &start,
                     )
                 })?;
-                let mut changes = vec![api::PolicyChange::AddKey {
-                    person: person.clone(),
-                    fingerprint,
-                }];
-                if let Some(p) = next.person(&person) {
-                    changes.push(api::PolicyChange::Roles {
-                        person: person.clone(),
-                        admin: p.admin,
-                        requests: p.requests,
-                        approves: p.approves.clone(),
-                    });
-                }
                 keep(
                     &self.config,
                     &Proposal {
@@ -727,7 +810,6 @@ impl Ports {
                             signatures: Vec::new(),
                             recovery: None,
                         },
-                        changes,
                         handed: false,
                     },
                 )?;

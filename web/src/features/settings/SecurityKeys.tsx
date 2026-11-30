@@ -7,7 +7,7 @@ import type { ApprovalsView } from '../../api/types';
 import { usePoll } from '../../app/engine';
 import { Show } from '../../app/Polled';
 import { refusedText } from '../../app/change';
-import { SignStep, useSignedChange } from '../../app/SignWithKey';
+import { SignStep, changeText, useSignedChange } from '../../app/SignWithKey';
 import { KeyNotices } from '../../app/KeyNotices';
 import { Button } from '../../components/Button';
 import { DetailList } from '../../components/DetailList';
@@ -71,7 +71,7 @@ function Keys({ approvals, person }: { readonly approvals: ApprovalsView; readon
       <section aria-labelledby="keys-waiting">
         <h4 id="keys-waiting" className="caption">{proposal.first ? k.firstWaiting : k.waiting}</h4>
         <ul className="plain">
-          {proposal.changes.map((c) => <li key={`${c.change}:${c.person}`}>{c.change === 'add_key' ? k.addKey(c.person, c.fingerprint) : k.roles(c.person, c.admin, c.requests, c.approves)}</li>)}
+          {proposal.changes.map((c) => { const said = changeText(c); return <li key={said}>{said}</li>; })}
         </ul>
         <p className="help">{proposal.handed ? k.handed : k.signedBy(proposal.signed_by, proposal.needed)}</p>
         {maySign ? <>

@@ -916,7 +916,12 @@ const policyChange: Decoder<PolicyChange> = (value, path) => {
   if (!isRecord(value)) { throw new ShapeError(path); }
   switch (value.change) {
     case 'add_key': return { change: 'add_key', person: text(value.person, `${path}.person`), fingerprint: text(value.fingerprint, `${path}.fingerprint`) };
+    case 'remove_key': return { change: 'remove_key', person: text(value.person, `${path}.person`), fingerprint: text(value.fingerprint, `${path}.fingerprint`) };
     case 'roles': return { change: 'roles', person: text(value.person, `${path}.person`), admin: flag(value.admin, `${path}.admin`), requests: flag(value.requests, `${path}.requests`), approves: list(text)(value.approves, `${path}.approves`) };
+    case 'remove_person': return { change: 'remove_person', person: text(value.person, `${path}.person`) };
+    case 'class': return { change: 'class', name: text(value.name, `${path}.name`), points: list(text)(value.points, `${path}.points`), approvers: count(value.approvers, `${path}.approvers`), weaker_tier: flag(value.weaker_tier, `${path}.weaker_tier`) };
+    case 'remove_class': return { change: 'remove_class', name: text(value.name, `${path}.name`) };
+    case 'setting': return { change: 'setting', name: text(value.name, `${path}.name`), value: text(value.value, `${path}.value`) };
     default: throw new ShapeError(path);
   }
 };

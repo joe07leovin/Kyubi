@@ -483,6 +483,12 @@ export const en = {
     clearKill: 'Clear the kill switch: writes may be sent again',
     acknowledge: (fingerprint: string) => `Acknowledge the recovery: the new admin key is ${fingerprint}`,
     addKey: (person: string, fingerprint: string) => `Adds a security key for ${person}, fingerprint ${fingerprint}`,
+    removeKey: (person: string, fingerprint: string) => `Removes ${person}'s security key, fingerprint ${fingerprint}`,
+    removePerson: (person: string) => `Removes ${person} and every key they hold`,
+    setClass: (name: string, points: readonly string[], approvers: number, weaker: boolean) =>
+      `Class ${name}: ${points.length === 0 ? 'no points' : andList(points)}; each write needs ${plural(approvers, 'approver', 'approvers')}${weaker ? '; the front door may countersign' : ''}`,
+    removeClass: (name: string) => `Removes class ${name}`,
+    setting: (name: string, value: string) => `Sets ${name} to ${value}`,
     roles: (person: string, admin: boolean, requests: boolean, approves: readonly string[]) =>
       `${person}: ${admin ? 'admin; ' : ''}${requests ? 'may ask for writes' : 'does not ask for writes'}; ${approves.length === 0 ? 'approves nothing' : `approves ${andList(approves)}`}`,
     honest: 'A security key cannot show what it signs: it signs the digest below. Kyubi made that digest from exactly these facts, and the write gateway records the same digest with the write, so the two can be compared.',

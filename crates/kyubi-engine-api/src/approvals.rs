@@ -120,7 +120,14 @@ pub enum PolicyChange {
         /// Its fingerprint.
         fingerprint: String,
     },
-    /// A person's roles set.
+    /// A key removed from a person.
+    RemoveKey {
+        /// Whose.
+        person: String,
+        /// Its fingerprint.
+        fingerprint: String,
+    },
+    /// A person's roles set (a person added, or their roles changed).
     Roles {
         /// Whose.
         person: String,
@@ -130,6 +137,34 @@ pub enum PolicyChange {
         requests: bool,
         /// The classes they may approve.
         approves: Vec<String>,
+    },
+    /// A person removed, with every key they held.
+    RemovePerson {
+        /// Who.
+        person: String,
+    },
+    /// A class of points set (added, or changed).
+    Class {
+        /// Its name.
+        name: String,
+        /// Its points.
+        points: Vec<String>,
+        /// Approvers each write needs.
+        approvers: u64,
+        /// Whether the front door's countersignature may approve.
+        weaker_tier: bool,
+    },
+    /// A class removed.
+    RemoveClass {
+        /// Its name.
+        name: String,
+    },
+    /// Any other part of the policy set, as the policy names it, with its new value as JSON.
+    Setting {
+        /// The part's name in the policy.
+        name: String,
+        /// Its new value.
+        value: String,
     },
 }
 
