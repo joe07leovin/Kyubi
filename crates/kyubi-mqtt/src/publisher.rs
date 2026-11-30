@@ -44,9 +44,7 @@ use crate::position::{PositionFile, PositionLoad};
 /// One message to publish for a record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutgoingMessage {
-    /// The MQTT topic.
     pub topic: String,
-    /// The payload bytes.
     pub payload: Vec<u8>,
     /// Whether the broker may retain it (config). The publisher retains it
     /// only if the compacted view also says so (it becomes the latest and
@@ -177,10 +175,8 @@ pub struct PublisherConfig {
 /// Largest in-flight window: `rumqttc`'s default in-flight limit, so the
 /// whole window is on the wire rather than queued in the client.
 pub const MAX_WINDOW: usize = crate::DEFAULT_SETTINGS.max_window as usize;
-/// Shortest ack timeout.
 pub const MIN_ACK_TIMEOUT: Duration =
     Duration::from_millis(crate::DEFAULT_SETTINGS.min_ack_timeout_ms);
-/// Longest ack timeout.
 pub const MAX_ACK_TIMEOUT: Duration =
     Duration::from_millis(crate::DEFAULT_SETTINGS.max_ack_timeout_ms);
 
@@ -229,7 +225,6 @@ impl PublisherConfig {
         }
         Ok(())
     }
-    /// Checks every value is in range.
     pub fn validate(&self) -> Result<(), PublisherConfigError> {
         if !(1..=MAX_WINDOW).contains(&self.window) {
             return Err(PublisherConfigError::Window(self.window));
@@ -254,7 +249,6 @@ impl Default for PublisherConfig {
     }
 }
 
-/// Kokonoe's publisher over a [`KokonoeTransport`].
 pub struct KokonoePublisher<T, E> {
     transport: T,
     encoder: E,
@@ -389,7 +383,6 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
         self
     }
 
-    /// The compacted view.
     pub fn view(&self) -> &CompactedView {
         &self.view
     }
@@ -404,7 +397,6 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
         &self.resumed
     }
 
-    /// The persisted position.
     pub fn persisted(&self) -> Option<SeqId> {
         self.persisted
     }
@@ -419,12 +411,10 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
         self.active
     }
 
-    /// The transport.
     pub fn transport(&self) -> &T {
         &self.transport
     }
 
-    /// The transport, mutably.
     pub fn transport_mut(&mut self) -> &mut T {
         &mut self.transport
     }

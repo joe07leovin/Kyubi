@@ -27,7 +27,6 @@ pub enum KokonoeTransportError {
     /// `publish` was called before `connect` or after `disconnect`.
     #[error("not connected")]
     NotConnected,
-    /// The adapter could not queue the publish.
     #[error("publish failed")]
     Publish(#[source] AdapterError),
 }

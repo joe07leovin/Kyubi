@@ -48,7 +48,6 @@ pub struct CompactedView {
 }
 
 impl CompactedView {
-    /// An empty view.
     pub fn new() -> Self {
         Self::default()
     }
@@ -92,12 +91,10 @@ impl CompactedView {
         became
     }
 
-    /// Every entry, by topic.
     pub fn entries(&self) -> impl Iterator<Item = (&str, &ViewEntry)> {
         self.entries.iter().map(|(t, e)| (t.as_str(), e))
     }
 
-    /// The entry of `topic`.
     pub fn get(&self, topic: &str) -> Option<&ViewEntry> {
         self.entries.get(topic)
     }
