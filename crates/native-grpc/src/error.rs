@@ -13,22 +13,17 @@ pub enum Error {
     /// Invalid local protobuf schema.
     #[error("Invalid local protobuf schema")]
     Schema(#[from] protox::Error),
-    /// Invalid protobuf descriptor.
     #[error("Invalid protobuf descriptor")]
     Descriptor(#[from] prost_reflect::DescriptorError),
-    /// Invalid protobuf bytes.
     #[error("Invalid protobuf bytes")]
     Protobuf(#[from] prost::DecodeError),
-    /// Profile mapping failed.
     #[error("Profile mapping failed")]
     Mapping(#[from] kyubi_clr::Error),
     /// Schema I/O failed.
     #[error("Schema I/O failed")]
     Io(#[from] std::io::Error),
-    /// Invalid method URI.
     #[error("Invalid method URI")]
     Uri(#[from] tonic::codegen::http::uri::InvalidUri),
-    /// gRPC connection failed.
     #[error("gRPC connection failed")]
     Connection(#[from] tonic::transport::Error),
     /// gRPC deadline exceeded.
@@ -38,7 +33,6 @@ pub enum Error {
     #[error("gRPC request failed with {0}")]
     Rpc(tonic::Code),
 }
-/// Result of an adapter operation.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 pub(crate) fn require(condition: bool, message: &'static str) -> Result<()> {
