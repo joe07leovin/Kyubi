@@ -882,7 +882,9 @@ export const languagePacksView = object<LanguagePacksView>({
 });
 export const wordsView = object<WordsView>({
   language: nullable(text),
+  version: text,
   words: list(object<WordView>({ id: count, group: languageGroup, key: text, label: text })),
+  next: nullable(count),
 });
 const languageWording = object<NonNullable<LanguageTermView['wording']>>({
   group: languageGroup, label: text, synonyms: list(text), base: flag, back: absent<string | undefined>(text, undefined),

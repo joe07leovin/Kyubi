@@ -375,7 +375,10 @@ struct Prepared {
     folders: Vec<std::path::PathBuf>,
     /// The site's dictionary, for what Site › Tags reads in a value.
     ontology: kyubi_context::mapping_ontology::Ontology,
+    /// The one site dictionary (signed words applied).
     dictionary: Option<kyubi_context::dictionary_pack::Dictionary>,
+    /// Every meaning labelled by the site's policy, versioned; the words read pages through it.
+    meaning_words: api::WordsView,
     view: api::Digest,
     base: String,
     rows: Vec<RawMappingRow>,
@@ -585,22 +588,17 @@ fn prepare(
         .collect();
     let (naming, weights) = kyubi_collector::behaviour::context(&channels, &schema, &rows);
     let folders = channels.pack_folders(config);
-    let mut dictionary = channels.ontology;
-    if let Some(d) = &mut dictionary {
-        let state = kyubi_collector::state::dir(config);
-        let limit = kyubi_collector::settings::effective(config)?
-            .runtime
-            .operations_max_bytes;
-        for word in kyubi_collector::site_language::apply_words(d, &state, limit)
-            .map_err(|e| anyhow!("{e}"))?
-        {
-            eprintln!("site word not taken: {word}");
-        }
-    }
+    // The one site dictionary, its signed words applied when the workspace was loaded.
+    let dictionary = channels.ontology;
+    let meaning_words = match (&channels.label_policy, &dictionary) {
+        (Some(policy), Some(dictionary)) => policy.words(dictionary),
+        _ => api::WordsView::whole(None, Vec::new()),
+    };
     Ok(Prepared {
         identity,
         folders,
         dictionary,
+        meaning_words,
         ontology: ontology.clone(),
         context: channels.context.clone(),
         configured: configured.clone(),
@@ -2540,21 +2538,17 @@ impl Ports {
                 }
                 Ok(R::LanguagePacks(view))
             }
-            Q::Words {} => {
+            Q::Words {
+                after,
+                limit,
+                known,
+            } => {
+                // Built once per prepared model; a page of it, or nothing when unchanged.
                 let prepared = self.prepared()?;
-                let limit = kyubi_collector::settings::effective(&self.config)
-                    .map_err(|_| api::Error::Unavailable)?
-                    .runtime
-                    .operations_max_bytes;
-                let policy =
-                    kyubi_collector::site_language::LabelPolicy::for_config(&self.config, limit)
-                        .map_err(|_| api::Error::Unavailable)?;
-                Ok(R::Words(prepared.dictionary.as_ref().map_or_else(
-                    || api::WordsView {
-                        language: None,
-                        words: Vec::new(),
-                    },
-                    |dictionary| policy.words(dictionary),
+                Ok(R::Words(prepared.meaning_words.page(
+                    after,
+                    limit,
+                    known.as_deref(),
                 )))
             }
             Q::LanguageTerms(query) => {
@@ -3031,18 +3025,21 @@ impl Ports {
             kyubi_collector::language_words::exact(dictionary, language, id, &current)
         })?;
         // Check 1 (docs/designs/thesaurus.md): a signed word never takes a word another meaning
-        // of the same kind already has in this language.
+        // of the same kind already has in this language, nor gives one word to two meanings of
+        // a kind within the same decision.
         let refusing = matches!(decision, api::LanguageDecision::LanguageRefuse { .. });
-        if !refusing
-            && rows.iter().any(|row| {
-                let spellings: Vec<String> = std::iter::once(row.wording.label.clone())
-                    .chain(row.wording.synonyms.iter().cloned())
-                    .collect();
-                dictionary
-                    .word_taken(language, row.id, &spellings)
-                    .is_some()
+        let batch: Vec<(std::num::NonZeroU32, Vec<String>)> = rows
+            .iter()
+            .map(|row| {
+                (
+                    row.id,
+                    std::iter::once(row.wording.label.clone())
+                        .chain(row.wording.synonyms.iter().cloned())
+                        .collect(),
+                )
             })
-        {
+            .collect();
+        if !refusing && dictionary.word_taken(language, &batch).is_some() {
             return Err(api::Error::Refused(api::Reason::WordTaken));
         }
         Ok((

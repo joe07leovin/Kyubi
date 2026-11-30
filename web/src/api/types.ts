@@ -327,7 +327,7 @@ export type LookQuery =
   | { readonly operation: 'ask_setup' }
   | { readonly operation: 'packages' }
   | { readonly operation: 'language_packs' }
-  | { readonly operation: 'words' }
+  | { readonly operation: 'words'; readonly after: number | null; readonly limit: number; readonly known: string | null }
   | ({ readonly operation: 'language_terms' } & LanguageTermsQuery)
   | { readonly operation: 'language_term'; readonly language: string; readonly id: number }
   | { readonly operation: 'output_contracts' }
@@ -1082,7 +1082,11 @@ export interface WordView {
 /** Every meaning, labelled in the site's language. */
 export interface WordsView {
   readonly language: string | null;
+  /** Version of the whole set: it changes when any label does. */
+  readonly version: string;
   readonly words: readonly WordView[];
+  /** Number to ask after for the next page; null on the last. */
+  readonly next: number | null;
 }
 
 export interface LanguageTermView {

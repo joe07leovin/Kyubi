@@ -390,8 +390,16 @@ pub enum LookQuery {
     Screens {},
     /// Installed language packs and coverage by concept type.
     LanguagePacks {},
-    /// Every meaning's label in the site's language, for every screen.
-    Words {},
+    /// Every meaning's label in the site's language, for every screen: one bounded page at a
+    /// time, by number; nothing at all when `known` is still the current version.
+    Words {
+        /// The last number of the page before; none for the first page.
+        after: Option<std::num::NonZeroU32>,
+        /// Maximum meanings in this page.
+        limit: NonZeroUsize,
+        /// The version the asker holds; none when it holds none.
+        known: Option<String>,
+    },
     /// Bounded wording review table for one exact language.
     LanguageTerms(crate::LanguageTermsQuery),
     /// Wording and evidence for one permanent concept in an exact language.
@@ -672,7 +680,8 @@ impl LookQuery {
             | Self::Documents { limit, .. }
             | Self::DocumentFile { limit, .. }
             | Self::MachineKindProposals { limit }
-            | Self::RegisterMap { limit } => Some(*limit),
+            | Self::RegisterMap { limit }
+            | Self::Words { limit, .. } => Some(*limit),
             Self::LanguageTerms(query) => Some(query.limit),
             Self::ReadLog { query } => Some(query.limit),
             // The trend read side applies its own points and signals limits from its settings.
@@ -688,7 +697,6 @@ impl LookQuery {
             | Self::Health {}
             | Self::Lag {}
             | Self::Screens {}
-            | Self::Words {}
             | Self::LanguagePacks {}
             | Self::LanguageTerm { .. }
             | Self::OutputContracts {}
@@ -900,7 +908,7 @@ impl LookReply {
                 | (LookQuery::Screens {}, Self::Screens(_))
                 | (LookQuery::LanguagePacks {}, Self::LanguagePacks(_))
                 | (LookQuery::LanguageTerms(_), Self::LanguageTerms(_))
-                | (LookQuery::Words {}, Self::Words(_))
+                | (LookQuery::Words { .. }, Self::Words(_))
                 | (LookQuery::LanguageTerm { .. }, Self::LanguageTerm(_))
                 | (LookQuery::OutputContracts {}, Self::OutputContracts(_))
                 | (LookQuery::SourceContracts {}, Self::SourceContracts(_))

@@ -1,4 +1,5 @@
 //! Signed site wording changes for one dictionary and exact language.
+use kyubi_context::dictionary_pack::WordSource;
 use kyubi_engine_api as api;
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -76,13 +77,19 @@ pub fn apply_words(
             continue;
         }
         let decisions = super::language_words::Decisions::for_language(&tag, &contents.decisions);
+        let signed: std::collections::BTreeSet<_> = decisions.ids().collect();
         let words: Vec<_> = dictionary
             .concept_ids
             .after(None)
             .filter_map(|(id, _, _)| {
                 let wording =
                     super::language_words::exact(dictionary, &tag, id, &decisions)?.accepted?;
-                Some((id, wording.label, wording.synonyms))
+                let source = if signed.contains(&id) {
+                    WordSource::Signed
+                } else {
+                    WordSource::Shipped
+                };
+                Some((id, wording.label, wording.synonyms, source))
             })
             .collect();
         accepted.push((tag, words));
@@ -95,7 +102,7 @@ pub fn apply_words(
 }
 
 /// Fallback policy shared by outputs that display dictionary concepts.
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LabelPolicy {
     order: Vec<kyubi_context_contract::LabelSource>,
@@ -131,9 +138,9 @@ impl LabelPolicy {
     /// Every meaning as the screens show it (docs/designs/thesaurus.md): its number, frozen key
     /// and label by this policy (the site's accepted word, else the dictionary's, else the key).
     pub fn words(&self, dictionary: &kyubi_context::dictionary_pack::Dictionary) -> api::WordsView {
-        api::WordsView {
-            language: self.site_language.clone(),
-            words: dictionary
+        api::WordsView::whole(
+            self.site_language.clone(),
+            dictionary
                 .concept_ids
                 .after(None)
                 .map(|(id, group, key)| api::WordView {
@@ -145,7 +152,7 @@ impl LabelPolicy {
                         .map_or_else(|| key.to_owned(), |(text, _)| text.to_owned()),
                 })
                 .collect(),
-        }
+        )
     }
 
     /// Resolve a concept by its stable alias using the signed output and site preferences.
@@ -160,6 +167,32 @@ impl LabelPolicy {
         let (text, source) =
             dictionary.label(id, output, self.site_language.as_deref(), &self.order)?;
         Some(kyubi_context_contract::RenderedLabel {
+            text: text.to_owned(),
+            source,
+        })
+    }
+
+    /// A meaning by its frozen key, as an output keeps it: its number, and apart from it the label
+    /// in the output's language.
+    pub fn concept_label(
+        &self,
+        dictionary: &kyubi_context::dictionary_pack::Dictionary,
+        group: kyubi_context::dictionary_pack::ConceptGroup,
+        alias: &str,
+        output: Option<&str>,
+    ) -> Option<kyubi_context_contract::ConceptLabel> {
+        let concept = dictionary.concept_ids.id(group, alias)?;
+        let (text, source) =
+            dictionary.label(concept, output, self.site_language.as_deref(), &self.order)?;
+        let language = match source {
+            kyubi_context_contract::LabelSource::Output => output.map(str::to_owned),
+            kyubi_context_contract::LabelSource::Site => self.site_language.clone(),
+            kyubi_context_contract::LabelSource::Dictionary
+            | kyubi_context_contract::LabelSource::Alias => None,
+        };
+        Some(kyubi_context_contract::ConceptLabel {
+            concept,
+            language,
             text: text.to_owned(),
             source,
         })
@@ -297,6 +330,61 @@ mod tests {
             pack.label(id, Some(tag), None, &[LabelSource::Output]),
             Some((label, LabelSource::Output))
         );
+    }
+
+    /// A signed word beats a shipped one by where it came from, not by number order: the site
+    /// signs a lower-numbered meaning's shipped word on a higher-numbered meaning.
+    #[test]
+    fn a_signed_word_beats_a_shipped_word_whatever_the_numbers() {
+        use kyubi_context::dictionary_pack::ConceptGroup;
+        let state = tempfile::tempdir().unwrap();
+        let mut pack = crate::ontology::test_dictionary();
+        let kinds: Vec<_> = pack
+            .concept_ids
+            .after(None)
+            .filter(|(_, group, _)| *group == ConceptGroup::EquipmentClass)
+            .map(|(id, _, _)| id)
+            .take(2)
+            .collect();
+        let (low, high) = (kinds[0], kinds[1]);
+        assert!(low < high);
+        let tag = "en";
+        let word = pack.base_wording(low).unwrap().label.clone();
+        let high_label = pack.base_wording(high).unwrap().label.clone();
+        let limit = NonZeroUsize::new(8192).unwrap();
+        let base = api::Digest(kyubi_core::Hash32::from_bytes([1; 32]));
+        SiteLanguage::load(state.path(), &pack.id, tag, base, limit)
+            .unwrap()
+            .append(api::SiteWordingDecision {
+                language: tag.into(),
+                refused: false,
+                signed: api::WordingAcceptance {
+                    by: "operator".into(),
+                    at_ms: 17,
+                },
+                rows: vec![api::ResolvedWording {
+                    id: high,
+                    wording: api::LanguageWording {
+                        group: api::LanguageTermGroup::EquipmentClass,
+                        label: high_label,
+                        synonyms: vec![word.clone()],
+                        back: None,
+                        base: false,
+                        provenance: vec![],
+                    },
+                }],
+            })
+            .unwrap();
+        let not_taken = apply_words(&mut pack, state.path(), limit).unwrap();
+        let named: Vec<_> = pack
+            .concepts_for_word(tag, &word)
+            .unwrap()
+            .iter()
+            .copied()
+            .collect();
+        assert_eq!(named, [high]);
+        assert_eq!(not_taken.len(), 1, "{not_taken:?}");
+        assert!(not_taken[0].contains(&format!("not taken for #{low}")));
     }
 
     #[test]

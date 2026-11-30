@@ -35,11 +35,15 @@ pub fn schema_packs_dir(config: &Path) -> PathBuf {
 
 /// The same for configuration already read (no second read of it).
 pub(crate) fn schema_packs_of(channels: &Channels) -> PathBuf {
+    dir_of(channels).join("schema-packs")
+}
+
+/// The state folder of configuration already read, respecting the process state override.
+pub(crate) fn dir_of(channels: &Channels) -> PathBuf {
     OVERRIDE
         .get()
         .cloned()
         .unwrap_or_else(|| channels.state_dir())
-        .join("schema-packs")
 }
 
 /// The state folder: `[edge] state_dir`, else the folder that holds the log (`data/`). A
@@ -90,11 +94,7 @@ pub fn store(config: &Path) -> PathBuf {
 
 /// Mapping store for an already captured configuration, respecting the process state override.
 pub fn store_for_channels(channels: &Channels) -> PathBuf {
-    OVERRIDE
-        .get()
-        .cloned()
-        .unwrap_or_else(|| channels.state_dir())
-        .join(STORE)
+    dir_of(channels).join(STORE)
 }
 
 /// Refuses to go on while files an earlier version kept beside `config` are still there and the

@@ -81,7 +81,10 @@ describe('the engine contract', () => {
     expect(documents.passages[0]?.page).toBe(2);
     expect(documents.documents[0]?.decision?.confirmed).toBe(true);
     const words = d.decode(d.wordsView, contract.words);
-    expect(words).toEqual({ language: 'de', words: [{ id: 20, group: 'equipment_class', key: 'centrifugal-pump', label: 'Kreiselpumpe' }] });
+    expect(words.words).toEqual([{ id: 20, group: 'equipment_class', key: 'centrifugal-pump', label: 'Kreiselpumpe' }]);
+    expect(words.language).toBe('de');
+    expect(words.next).toBeNull();
+    expect(words.version).toMatch(/^[0-9a-f]{64}$/u);
     const languages = d.decode(d.languagePacksView, contract.language_packs);
     expect(languages.packs[0]?.coverage[0]).toEqual({ group: 'equipment_class', total: 3, accepted: 0, proposed: 2 });
     const page = d.decode(d.languageTermsPage, contract.language_terms);

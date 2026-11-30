@@ -458,9 +458,10 @@ export class Client {
   languagePacks(signal: AbortSignal | null = null): Promise<LanguagePacksView> {
     return this.look({ operation: 'language_packs' }, d.languagePacksView, signal);
   }
-  /** Every meaning's label in the site's language: the one source of the words screens show. */
-  words(signal: AbortSignal | null = null): Promise<WordsView> {
-    return this.look({ operation: 'words' }, d.wordsView, signal);
+  /** One bounded page of every meaning's label in the site's language (the one source of the words
+   * screens show); no words at all when `known` is still the current version. */
+  words(page: { readonly after: number | null; readonly limit: number; readonly known: string | null }, signal: AbortSignal | null = null): Promise<WordsView> {
+    return this.look({ operation: 'words', ...page }, d.wordsView, signal);
   }
   languageTerms(query: LanguageTermsQuery, signal: AbortSignal | null = null): Promise<LanguageTermsPage> {
     return this.look({ operation: 'language_terms', ...query }, d.languageTermsPage, signal);

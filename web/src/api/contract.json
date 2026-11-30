@@ -3350,6 +3350,8 @@
   },
   "words": {
     "language": "de",
+    "next": null,
+    "version": "28543380676da0613a012bd09c1435c4fd404a5fd1f2279674f97fc1329c92f7",
     "words": [
       {
         "group": "equipment_class",
@@ -3360,6 +3362,9 @@
     ]
   },
   "words_query": {
+    "after": 19,
+    "known": "5f2a",
+    "limit": 50,
     "operation": "words"
   },
   "write_changes": [

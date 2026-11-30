@@ -241,7 +241,6 @@ impl Pinned {
         );
         let ceiling: DeliveryPolicy =
             kyubi_config::input::parse_toml(kyubi_config::installed_sinks::DEFAULTS)?;
-        let mut vocabulary = None;
         for launch in launches {
             let id = launch.connection.id.clone();
             let store = Arc::new(positions(&root));
@@ -254,32 +253,27 @@ impl Pinned {
             let contract = crate::output_contracts::check(&root, &id)
                 .with_context(|| format!("output {id}: mapping contract"))?;
             let mut rows = schemas.rows(&id, &mappings)?;
-            if let (Some(signed), Some(dictionary)) = (&contract, &self.channels.ontology) {
-                if vocabulary.is_none() {
-                    let budget = settings.runtime.operations_max_bytes;
-                    let policy = crate::site_language::LabelPolicy::for_config(&self.path, budget)?;
-                    let mut dictionary = dictionary.clone();
-                    // Spellings not taken are said where the screens prepare the dictionary.
-                    let _not_taken = crate::site_language::apply_words(
-                        &mut dictionary,
-                        &crate::state::dir(&self.path),
-                        budget,
-                    )
-                    .map_err(|e| anyhow::anyhow!("{e}"))?;
-                    vocabulary = Some((dictionary, policy));
-                }
-                if let Some((dictionary, policy)) = &vocabulary {
-                    for row in &mut rows {
-                        if let Some(label) = row
-                            .fields
-                            .get("measure")
-                            .and_then(|alias| policy.measure(dictionary, alias, signed.language()))
-                        {
-                            row.fields.insert(
-                                kyubi_adapter_contract::adapter_sink::MEASURE_LABEL.into(),
-                                serde_json::to_string(&label)?,
-                            );
-                        }
+            // The one site dictionary, its signed words applied when the workspace was loaded.
+            if let (Some(signed), Some(dictionary), Some(policy)) = (
+                &contract,
+                &self.channels.ontology,
+                &self.channels.label_policy,
+            ) {
+                // The measure's number with its label in the output's language: an output stores
+                // the number and keeps the label apart, so a new label never splits history.
+                for row in &mut rows {
+                    if let Some(label) = row.fields.get("measure").and_then(|alias| {
+                        policy.concept_label(
+                            dictionary,
+                            kyubi_context::dictionary_pack::ConceptGroup::SignalProperty,
+                            alias,
+                            signed.language(),
+                        )
+                    }) {
+                        row.fields.insert(
+                            kyubi_adapter_contract::adapter_sink::MEASURE_LABEL.into(),
+                            serde_json::to_string(&label)?,
+                        );
                     }
                 }
             }

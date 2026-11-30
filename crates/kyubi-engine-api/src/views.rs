@@ -4385,8 +4385,86 @@ pub struct WordView {
 pub struct WordsView {
     /// The site's language the labels are in; none means the dictionary's own.
     pub language: Option<String>,
-    /// Every meaning, by number.
+    /// The version of the whole set of words: it changes when any label does.
+    pub version: String,
+    /// Meanings of this page, by number.
     pub words: Vec<WordView>,
+    /// The number to ask after for the next page; none on the last page.
+    pub next: Option<std::num::NonZeroU32>,
+}
+
+impl WordsView {
+    /// Every meaning, labelled; its version is a digest of exactly what it holds.
+    pub fn whole(language: Option<String>, words: Vec<WordView>) -> Self {
+        use sha2::{Digest as _, Sha256};
+        let mut hash = Sha256::new();
+        hash.update(serde_json::to_vec(&(&language, &words)).unwrap_or_default());
+        Self {
+            language,
+            version: hash.finalize().iter().map(|b| format!("{b:02x}")).collect(),
+            words,
+            next: None,
+        }
+    }
+
+    /// One page after `after`, at most `limit` meanings; no meanings at all when `known` is
+    /// this version (the asker holds them already).
+    pub fn page(
+        &self,
+        after: Option<std::num::NonZeroU32>,
+        limit: NonZeroUsize,
+        known: Option<&str>,
+    ) -> Self {
+        let mut page = Self {
+            language: self.language.clone(),
+            version: self.version.clone(),
+            words: Vec::new(),
+            next: None,
+        };
+        if known == Some(self.version.as_str()) {
+            return page;
+        }
+        let mut rest = self
+            .words
+            .iter()
+            .filter(|w| after.is_none_or(|after| w.id > after));
+        page.words = rest.by_ref().take(limit.get()).cloned().collect();
+        if rest.next().is_some() {
+            page.next = page.words.last().map(|w| w.id);
+        }
+        page
+    }
+}
+
+#[cfg(test)]
+mod words_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn words_come_in_bounded_pages_and_not_at_all_when_unchanged() {
+        let word = |n: u32, label: &str| WordView {
+            id: std::num::NonZeroU32::new(n).unwrap(),
+            group: LanguageTermGroup::EquipmentClass,
+            key: format!("k{n}"),
+            label: label.into(),
+        };
+        let all = WordsView::whole(None, (1..=5).map(|n| word(n, "x")).collect());
+        let two = NonZeroUsize::new(2).unwrap();
+        let first = all.page(None, two, None);
+        assert_eq!(first.words.len(), 2);
+        let second = all.page(first.next, two, None);
+        let third = all.page(second.next, two, None);
+        assert_eq!(third.words.len(), 1);
+        assert_eq!(third.next, None);
+        assert!(all.page(None, two, Some(&all.version)).words.is_empty());
+        let relabelled = WordsView::whole(None, (1..=5).map(|n| word(n, "y")).collect());
+        assert_ne!(relabelled.version, all.version);
+        assert_eq!(
+            relabelled.page(None, two, Some(&all.version)).words.len(),
+            2
+        );
+    }
 }
 
 /// Evidence for a wording.
