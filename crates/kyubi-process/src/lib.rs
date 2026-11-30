@@ -340,8 +340,9 @@ impl ManagedChild {
 /// on Linux and macOS a write into the same file by someone allowed to write the package's
 /// files (only a rename over it is caught); on macOS every program starts by its real path
 /// after the check, so a rename in that instant is not caught; a folder on the real path
-/// renamed after the check, except on Windows while held. Each start reads every pinned file
-/// once (time grows with the package's size; the test that measures it prints it).
+/// renamed after the check, except on Windows while held. A pinned file is read whole the first time
+/// and again only once evidence that it is unchanged fails (see kyubi_fs::PinnedFile): a
+/// restart or a thousand scans of an unchanged package read it once.
 pub struct Checked {
     held: Vec<(kyubi_fs::PinnedFile, std::fs::File)>,
 }
