@@ -63,7 +63,6 @@ pub enum Scope {
     Under(String),
 }
 impl Scope {
-    /// Whether `address` is covered.
     pub fn covers(&self, address: &str) -> bool {
         match self {
             Self::All => true,
@@ -75,13 +74,10 @@ impl Scope {
 /// What one message (or a lost connection) meant.
 #[derive(Clone, Debug)]
 pub enum Out {
-    /// A value for one channel.
     Reading(Box<Point>),
     /// A declared gap; `reason` is a fixed word, never source text.
     Gap {
-        /// Covered channels.
         scope: Scope,
-        /// Canonical cause.
         cause: GapCause,
         /// Fixed reason word.
         reason: &'static str,
@@ -154,7 +150,6 @@ pub fn refusal(error: &kyubi_clr::Error) -> &'static str {
     }
 }
 
-/// A loaded language file.
 #[derive(Debug, Clone)]
 pub enum Loaded {
     /// Profile file run by the shared interpreter.

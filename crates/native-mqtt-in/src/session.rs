@@ -12,9 +12,7 @@ use tokio::time::{Instant, timeout_at};
 /// Exact broker endpoint and bounded session parameters, all from package data.
 #[derive(Clone)]
 pub struct Endpoint {
-    /// Broker host name or address.
     pub host: String,
-    /// Broker TCP port.
     pub port: u16,
     /// TLS material; `None` is plain text (refused off loopback unless a person allowed it).
     pub tls: Option<TlsOptions>,
@@ -30,7 +28,6 @@ pub struct Endpoint {
     pub connect_timeout: Duration,
     /// Requested subscription QoS (0 or 1).
     pub qos: QoS,
-    /// Start a clean session.
     pub clean_session: bool,
     /// Most deliveries waiting for an acknowledgement.
     pub inflight: u16,
@@ -60,7 +57,6 @@ pub enum Failure {
     SubscriptionRefused,
     /// The broker closed the connection instead of answering a subscription.
     SubscriptionClosed,
-    /// TLS material is unusable.
     Tls,
     /// An established connection was lost.
     Lost,
@@ -87,7 +83,6 @@ impl Acker {
     }
 }
 
-/// One subscribed session.
 pub struct Subscription {
     client: AsyncClient,
     events: EventLoop,

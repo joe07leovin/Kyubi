@@ -19,20 +19,17 @@ use tokio::time::Instant;
 
 const FORMAT: &str = "kyubi-mqtt-recording";
 
-/// Recording header.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Header {
     /// Fixed format word.
     pub format: String,
-    /// Format version.
     pub version: u32,
     /// Filters the recorder subscribed.
     pub filters: Vec<String>,
     /// Wall time the recording started.
     pub started_ms: i64,
 }
-/// One received message.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
@@ -40,7 +37,6 @@ pub struct Entry {
     pub topic: String,
     /// Payload bytes, hex.
     pub payload: String,
-    /// Delivery QoS.
     pub qos: u8,
     /// Retain flag as delivered.
     pub retain: bool,
@@ -49,13 +45,10 @@ pub struct Entry {
     /// Chain hash over the previous hash and this message.
     pub hash: String,
 }
-/// Closing seal.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Seal {
-    /// Messages recorded.
     pub messages: u64,
-    /// Payload bytes recorded.
     pub bytes: u64,
     /// Last chain hash.
     pub head: String,
@@ -71,11 +64,9 @@ enum Line {
 /// A verified recording.
 #[derive(Debug, Clone)]
 pub struct Recording {
-    /// Header.
     pub header: Header,
     /// Messages in receive order: topic, payload, receive time.
     pub messages: Vec<(String, Vec<u8>, i64)>,
-    /// Seal.
     pub seal: Seal,
 }
 
@@ -285,7 +276,6 @@ pub fn read(path: &Path, max_bytes: u64) -> Result<Recording, String> {
     })
 }
 
-/// Replay pace.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Speed {
     /// As fast as the broker takes it.
@@ -406,22 +396,16 @@ pub struct PlanMetric {
     /// Values seen.
     pub updates: u64,
 }
-/// One device.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct PlanDevice {
     /// Replacement name.
     pub name: String,
-    /// Device births.
     pub births: u64,
-    /// Device deaths.
     pub deaths: u64,
-    /// Data messages.
     pub data_messages: u64,
-    /// Metrics.
     pub metrics: Vec<PlanMetric>,
 }
-/// One edge node.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct PlanNode {
@@ -429,24 +413,18 @@ pub struct PlanNode {
     pub name: String,
     /// Node births (rebirths included).
     pub births: u64,
-    /// Node deaths.
     pub deaths: u64,
     /// Sequence gaps seen.
     pub seq_gaps: u64,
-    /// Node data messages.
     pub data_messages: u64,
-    /// Node metrics.
     pub metrics: Vec<PlanMetric>,
-    /// Devices.
     pub devices: Vec<PlanDevice>,
 }
-/// One group.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct PlanGroup {
     /// Replacement name.
     pub name: String,
-    /// Edge nodes.
     pub nodes: Vec<PlanNode>,
 }
 /// A look-alike plant: the recording's shape, none of its names or values.
@@ -459,7 +437,6 @@ pub struct Plan {
     pub duration_ms: u64,
     /// Messages outside the Sparkplug namespace, or not decodable.
     pub other_messages: u64,
-    /// Groups.
     pub groups: Vec<PlanGroup>,
 }
 
