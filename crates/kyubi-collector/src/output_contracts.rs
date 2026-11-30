@@ -3,7 +3,10 @@
 //! no schema; this module reads the contract, its edge schema and the limits, and nothing else.
 use anyhow::{Context, Result};
 use kyubi_adapter_contract::adapter_sink::DescribedField;
-use kyubi_output_mapping::{Central, Contract, Description, EdgeSchema, Library, Settings};
+use kyubi_clr::profile_record::FormatProfile;
+use kyubi_output_mapping::{
+    Central, Contract, Description, EdgeSchema, FormatPin, Library, Settings,
+};
 use std::{collections::BTreeSet, path::Path, sync::Arc, time::Duration};
 
 /// The folder, in the state folder, that holds each output's signed contract
@@ -24,6 +27,9 @@ pub struct Check {
     contract: Contract,
     schema: EdgeSchema,
     settings: Settings,
+    /// Whether the contract still pins what the output delivers under (its edge schema's
+    /// fingerprint and its format's digest, [`Contract::pinned`]): checked before every batch.
+    pinned: std::result::Result<(), String>,
 }
 
 impl kyubi_sink_process::ContractCheck for Check {
@@ -49,6 +55,9 @@ impl kyubi_sink_process::ContractCheck for Check {
             .collect()
     }
     fn check(&self, fields: &[DescribedField]) -> Result<(), String> {
+        // Pins first: a target that still matches never lets an output write under a schema or
+        // format the contract was not signed for.
+        self.pinned.clone()?;
         let described = Description::from_fields(
             fields.iter().map(|f| (f.name.as_str(), f.native.as_str())),
             &self.schema,
@@ -107,11 +116,19 @@ pub fn signed(state: &Path, output: &str, settings: &Settings) -> Result<Option<
 pub fn check(
     state: &Path,
     output: &str,
+    format: &Writes,
 ) -> Result<Option<Arc<dyn kyubi_sink_process::ContractCheck>>> {
-    newer(state, output, None)
+    newer(state, output, None, format)
 }
 
-/// Read a revised map before delivery. An unreadable or missing signed revision pauses delivery.
+/// What an output writes under now, as its contract must pin it: the format its settings name
+/// ([`format_record`]), or why that cannot be told (the output is then held, never delivered
+/// unchecked).
+pub type Writes = std::result::Result<Option<FormatPin>, String>;
+
+/// Read a revised map before delivery. An unreadable or missing signed revision pauses delivery;
+/// a revision whose pins (its edge schema's fingerprint, the format `format` the output writes
+/// under now) no longer hold pauses it before every batch, naming the pin that changed.
 ///
 /// # Errors
 /// The signed map disappeared, cannot be read, or refers to an unknown schema.
@@ -119,6 +136,7 @@ pub fn newer(
     state: &Path,
     output: &str,
     current: Option<&str>,
+    format: &Writes,
 ) -> Result<Option<Arc<dyn kyubi_sink_process::ContractCheck>>> {
     let settings = Settings::shipped().map_err(anyhow::Error::msg)?;
     let Some(contract) = signed(state, output, &settings)? else {
@@ -134,11 +152,96 @@ pub fn newer(
     };
     let (library, settings) = library()?;
     let schema = current_schema(&library, &contract.base, output, true)?;
+    let pinned = match format {
+        Ok(format) => contract
+            .pinned(&schema, format.as_ref())
+            .map_err(|e| e.to_string()),
+        Err(why) => Err(format!(
+            "contract cannot be checked: the format {output} writes: {why}"
+        )),
+    };
     Ok(Some(Arc::new(Check {
         contract,
         schema,
         settings,
+        pinned,
     })))
+}
+
+/// The write profile an output writes under, as the record that seals it (kind 42): the format
+/// its `format` setting names (`setting`), else the first its package serves
+/// (`compatibility`). None when the package serves no format, or a representation that names
+/// no version (`id@version` names a write profile, context/formats/README.md; any other shape
+/// is the package's own and pins none). The same profile and digest the output's own writer
+/// loads ([`kyubi_clr::writer::Writer::selected`]), with metric languages from the program's
+/// context folder.
+///
+/// # Errors
+/// The format is not one the package serves, or the profile does not read.
+pub fn format_record(
+    compatibility: &kyubi_adapter_contract::adapter_versions::Compatibility,
+    setting: Option<&str>,
+) -> std::result::Result<Option<FormatProfile>, String> {
+    let serves = compatibility.formats();
+    let named = match setting {
+        Some(named) => named,
+        None => match serves.first() {
+            Some(first) => first.as_str(),
+            None => return Ok(None),
+        },
+    };
+    if !serves.iter().any(|s| s == named) {
+        return Err(format!(
+            "it names format `{named}`; its package writes {}",
+            serves.join(", ")
+        ));
+    }
+    if !named.contains('@') {
+        return Ok(None);
+    }
+    let languages = crate::deploy_folder::context_folder("languages")
+        .ok_or("no context/languages folder beside the program")?;
+    kyubi_clr::writer::shipped_record(named, &languages).map(Some)
+}
+
+/// The record of the profile `pin` names, to seal when a contract first pins it: the shipped
+/// profile at that cite, refused when its digest is not the pinned one (a record never says a
+/// contract pinned a profile it did not).
+///
+/// # Errors
+/// The profile does not read, or its digest is not the pin's.
+pub fn pinned_record(pin: &FormatPin) -> std::result::Result<FormatProfile, String> {
+    let languages = crate::deploy_folder::context_folder("languages")
+        .ok_or("no context/languages folder beside the program")?;
+    let record = kyubi_clr::writer::shipped_record(&pin.cite, &languages)?;
+    if record.digest_hex() != pin.digest {
+        return Err(format!(
+            "format {} is {} here, not the pinned {}",
+            pin.cite,
+            record.digest_hex(),
+            pin.digest
+        ));
+    }
+    Ok(record)
+}
+
+/// The pin a contract carries for a sealed profile: its cite and digest.
+#[must_use]
+pub fn pin_of(record: &FormatProfile) -> FormatPin {
+    FormatPin {
+        cite: record.cite.clone(),
+        digest: record.digest_hex(),
+    }
+}
+
+/// Seal `record` in the definitions log (`log`): the profile a contract now pins, sealed before
+/// the contract is kept, so every batch written under it is answered by the log.
+///
+/// # Errors
+/// The record is refused by its owner, or the log cannot be written.
+pub fn seal_profile(log: &crate::definitions_log::Writing, record: &FormatProfile) -> Result<()> {
+    let sealed = kyubi_core::Record::of(record).map_err(|e| anyhow::anyhow!("{e}"))?;
+    log.seal(vec![sealed])
 }
 
 /// A contract (or a draft of one) made on an edge-schema version this version of Kyubi does
@@ -311,14 +414,14 @@ mod tests {
         let mut contract = Contract::propose("test-db", schema, &central, None);
         contract.version = 1;
         // No contract signed: no check, the output runs as before.
-        assert!(check(dir.path(), "test-db").unwrap().is_none());
+        assert!(check(dir.path(), "test-db", &Ok(None)).unwrap().is_none());
         std::fs::create_dir_all(dir.path().join(FOLDER)).unwrap();
         kyubi_fs::save(
             &dir.path().join(FOLDER).join("test-db.json"),
             &serde_json::to_vec(&contract).unwrap(),
         )
         .unwrap();
-        let check = check(dir.path(), "test-db").unwrap().unwrap();
+        let check = check(dir.path(), "test-db", &Ok(None)).unwrap().unwrap();
         assert_eq!(check.cite(), "test-db@1");
         // The contract's table names reach the package as `table:` lines.
         assert!(
@@ -365,6 +468,8 @@ mod tests {
             direction: kyubi_output_mapping::Direction::Out,
             version: 1,
             base: "no-such-schema@1".into(),
+            fingerprint: String::new(),
+            format: None,
             losses: BTreeSet::new(),
             line: vec![],
             table: vec![],
@@ -374,6 +479,194 @@ mod tests {
             &serde_json::to_vec(&contract).unwrap(),
         )
         .unwrap();
-        assert!(check(dir.path(), "x").is_err());
+        assert!(check(dir.path(), "x", &Ok(None)).is_err());
+    }
+
+    /// A contract signed for the edge schema and format the output writes, kept where its host
+    /// reads it, and the host check built for what the output writes now (`writes`).
+    fn signed_check(
+        signed: &Contract,
+        writes: &Writes,
+    ) -> Arc<dyn kyubi_sink_process::ContractCheck> {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(FOLDER)).unwrap();
+        kyubi_fs::save(
+            &dir.path()
+                .join(FOLDER)
+                .join(format!("{}.json", signed.output)),
+            &serde_json::to_vec(signed).unwrap(),
+        )
+        .unwrap();
+        check(dir.path(), &signed.output, writes).unwrap().unwrap()
+    }
+
+    /// The fields the target describes when it holds every mapped field as signed.
+    fn matching(contract: &Contract, schema: &EdgeSchema) -> Vec<DescribedField> {
+        contract
+            .line
+            .iter()
+            .map(|l| {
+                let kind = schema.field(&l.field).unwrap().described().to_owned();
+                let native = schema
+                    .native
+                    .iter()
+                    .find(|(_, k)| **k == kind)
+                    .map_or(kind, |(n, _)| n.clone());
+                DescribedField::target(l.field.clone(), native)
+            })
+            .collect()
+    }
+
+    /// hole 60: the signed contract pins its edge schema's fingerprint and the format its output
+    /// writes. Delivering under a contract whose pins no longer hold is refused before the batch
+    /// (the host pauses with the reason), naming which pin changed, even when the target still
+    /// describes every mapped field as signed.
+    #[test]
+    fn a_contract_whose_pins_do_not_hold_is_refused_naming_the_pin() {
+        let central = Central::shipped().unwrap();
+        let (library, _) = library().unwrap();
+        let schema = library.get("sql-context").unwrap();
+        let compat = |shape: &str| -> kyubi_adapter_contract::adapter_versions::Compatibility {
+            serde_json::from_value(serde_json::json!({
+                "serves": [{"level": "x", "shape": shape}]
+            }))
+            .unwrap()
+        };
+        let record = format_record(&compat("sql-row@4"), None).unwrap().unwrap();
+        let writes: Writes = Ok(Some(pin_of(&record)));
+        let mut contract =
+            Contract::propose("pinned-db", schema, &central, None).pinning(writes.clone().unwrap());
+        contract.version = 1;
+        assert_eq!(contract.fingerprint, schema.fingerprint());
+        let fields = matching(&contract, schema);
+        // Signed for exactly what the output writes: delivered.
+        assert_eq!(signed_check(&contract, &writes).check(&fields), Ok(()));
+        // Signed under another format digest (the profile changed under the same version).
+        let mut other_digest = contract.clone();
+        other_digest.format.as_mut().unwrap().digest = "0".repeat(64);
+        let why = signed_check(&other_digest, &writes)
+            .check(&fields)
+            .unwrap_err();
+        assert!(
+            why.starts_with("contract broken:")
+                && why.contains("format digest")
+                && why.contains(&record.digest_hex()),
+            "{why}"
+        );
+        // The output now writes another format than the one signed.
+        let other = format_record(&compat("readable-row@4"), None)
+            .unwrap()
+            .unwrap();
+        let why = signed_check(&contract, &Ok(Some(pin_of(&other))))
+            .check(&fields)
+            .unwrap_err();
+        assert!(
+            why.contains("format digest") && why.contains("readable-row@4"),
+            "{why}"
+        );
+        // Signed on another edge-schema fingerprint (its fields changed under one version).
+        let mut other_schema = contract.clone();
+        other_schema.fingerprint = "f".repeat(64);
+        let why = signed_check(&other_schema, &writes)
+            .check(&fields)
+            .unwrap_err();
+        assert!(
+            why.starts_with("contract broken:")
+                && why.contains("edge-schema fingerprint")
+                && why.contains(&schema.fingerprint()),
+            "{why}"
+        );
+        // A contract signed before pins (none) is refused the same way, never delivered.
+        let mut unpinned = contract.clone();
+        unpinned.fingerprint.clear();
+        unpinned.format = None;
+        let why = signed_check(&unpinned, &writes).check(&fields).unwrap_err();
+        assert!(
+            why.contains("edge-schema fingerprint") && why.contains(" none signed"),
+            "{why}"
+        );
+        // What the output writes cannot be told: held, saying why.
+        let why = signed_check(&contract, &Err("no such profile".into()))
+            .check(&fields)
+            .unwrap_err();
+        assert!(why.contains("no such profile"), "{why}");
+    }
+
+    /// The format an output's contract pins is the one its setting names, else the first its
+    /// package serves, with exactly the digest the output's own writer has; a representation
+    /// with no version pins none; a format the package does not serve is refused, named.
+    #[test]
+    fn the_pinned_format_is_the_one_the_output_writes() {
+        let compat: kyubi_adapter_contract::adapter_versions::Compatibility =
+            serde_json::from_value(serde_json::json!({
+                "serves": [
+                    {"level": "a", "shape": "readable-json@2"},
+                    {"level": "b", "shape": "sealed-readings"}
+                ]
+            }))
+            .unwrap();
+        let first = format_record(&compat, None).unwrap().unwrap();
+        let writer = kyubi_clr::writer::Writer::shipped("readable-json@2").unwrap();
+        assert_eq!(first.cite, "readable-json@2");
+        assert_eq!(first.digest_hex(), writer.profile().digest());
+        assert_eq!(first, writer.profile().record());
+        assert!(
+            format_record(&compat, Some("sealed-readings"))
+                .unwrap()
+                .is_none()
+        );
+        let refused = format_record(&compat, Some("readable-json@9")).unwrap_err();
+        assert!(refused.contains("readable-json@9"), "{refused}");
+        let none: kyubi_adapter_contract::adapter_versions::Compatibility =
+            serde_json::from_value(serde_json::json!({})).unwrap();
+        assert!(format_record(&none, None).unwrap().is_none());
+    }
+
+    /// The profile a contract pins is sealed in the definitions log as kind 42 and reads back
+    /// as exactly the bytes its digest covers; a pin whose digest is not the profile's is never
+    /// sealed.
+    #[test]
+    fn a_pinned_profile_is_sealed_and_reads_back_from_the_definitions_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("channels.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[edge]\nid = \"edge-test\"\nstate_dir = {:?}\n",
+                dir.path().join("state")
+            ),
+        )
+        .unwrap();
+        let record = pinned_record(&FormatPin {
+            cite: "readable-json@2".into(),
+            digest: kyubi_clr::writer::Writer::shipped("readable-json@2")
+                .unwrap()
+                .profile()
+                .digest()
+                .to_owned(),
+        })
+        .unwrap();
+        seal_profile(
+            &crate::definitions_log::Writing::definitions(&config),
+            &record,
+        )
+        .unwrap();
+        let rows =
+            crate::definitions_log::read(&config, kyubi_core::Limit::new(8).unwrap()).unwrap();
+        let opened: Vec<FormatProfile> = rows
+            .iter()
+            .filter_map(|row| row.record().open::<FormatProfile>())
+            .collect::<std::result::Result<_, _>>()
+            .unwrap();
+        assert_eq!(opened, std::slice::from_ref(&record));
+        let forged = FormatPin {
+            cite: record.cite.clone(),
+            digest: "0".repeat(64),
+        };
+        assert!(
+            pinned_record(&forged)
+                .unwrap_err()
+                .contains("not the pinned")
+        );
     }
 }

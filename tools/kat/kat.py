@@ -250,3 +250,14 @@ for number, body in enumerate(counted_bodies, 1):
     print(f"counted_env{number}", digest.hex())
     print(f"counted_stored{number}", stored(number, counted_previous, body, digest).hex())
     counted_previous = digest
+
+# Amendment 17: a sealed write profile (record type 42, FormatProfile) in the definitions log
+# (LogKind 6): the cite (text), the digest (the SHA-256 of the canonical form, 32 bytes) and the
+# canonical form (length-prefixed bytes), on its own chain.
+DEFINITIONS, FORMAT_PROFILE = 6, 42
+format_canonical = b'{"id":"kat-json","version":1}'
+format_body = u8(FORMAT_PROFILE) + tx("kat-json@1") + sha(format_canonical) + bs(format_canonical)
+format_previous = genesis(EDGE, DEFINITIONS)
+format_digest = envelope_hash(1, format_previous, format_body)
+print("format_env1", format_digest.hex())
+print("format_stored1", stored(1, format_previous, format_body, format_digest).hex())

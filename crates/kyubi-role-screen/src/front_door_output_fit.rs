@@ -114,14 +114,37 @@ impl Ports {
                 });
                 continue;
             }
+            // The format the output writes under, as its contract pins it (hole 60).
+            let format = artifacts
+                .iter()
+                .find(|(p, _)| p.manifest.id == output.adapter)
+                .map(|(p, _)| {
+                    kyubi_collector::output_contracts::format_record(
+                        &p.manifest.compatibility,
+                        output
+                            .values
+                            .get(kyubi_adapter_contract::adapter_versions::FORMAT)
+                            .map(String::as_str),
+                    )
+                })
+                .transpose()
+                .map_err(|e| format!("{}: {e}", output.id))?
+                .flatten()
+                .as_ref()
+                .map(kyubi_collector::output_contracts::pin_of);
             let contract = match before {
-                Some(c) if c.base == schema.cite() => c,
+                // Signed on this very edge schema (its version and fingerprint): kept, pinning
+                // the format the output writes now (a new version when that changed).
+                Some(c) if c.base == schema.cite() && c.fingerprint == schema.fingerprint() => {
+                    c.pinning(format)
+                }
                 previous => {
                     // Readable table names; a suffix only where another output in the same
                     // database already holds the name (earlier in this draft, or signed).
                     let taken = shared_names(draft, &output.id, &out, &folder, &settings)?;
                     let mut c = Contract::propose(&output.id, schema, &central, None)
-                        .clear_of(&taken, &settings);
+                        .clear_of(&taken, &settings)
+                        .pinning(format);
                     c.version = previous.map_or(1, |p| p.version.saturating_add(1));
                     c
                 }
@@ -555,6 +578,7 @@ impl Ports {
                 contract: Some(applied),
             }],
             by,
+            &self.definitions,
         )
         .map_err(|e| {
             tracing::warn!("{e}");
@@ -579,6 +603,7 @@ impl Ports {
             &settings,
             fits,
             by,
+            &self.definitions,
         )
     }
 }
@@ -651,12 +676,15 @@ fn shared_names(
 }
 
 /// Keep each output's contract in `folder`, with the loss the signer accepted recorded in it.
-/// An unchanged contract is not written again.
+/// An unchanged contract is not written again. A format a contract pins that the contract it
+/// replaces did not is sealed in the definitions log (`log`, record kind 42) before the contract
+/// is kept, so every batch written under it is answered by the log.
 pub(crate) fn keep(
     folder: &std::path::Path,
     settings: &kyubi_output_mapping::Settings,
     fits: &[OutputFit],
     by: &str,
+    log: &kyubi_collector::definitions_log::Writing,
 ) -> Result<(), String> {
     for f in fits {
         let Some(contract) = &f.contract else {
@@ -677,6 +705,16 @@ pub(crate) fn keep(
             .is_some_and(|b| b.digest() == contract.digest())
         {
             continue;
+        }
+        if let Some(pin) = contract
+            .format
+            .as_ref()
+            .filter(|pin| before.as_ref().and_then(|b| b.format.as_ref()) != Some(*pin))
+        {
+            let record = kyubi_collector::output_contracts::pinned_record(pin)
+                .map_err(|e| format!("the format of {} was not sealed: {e}", f.output))?;
+            kyubi_collector::output_contracts::seal_profile(log, &record)
+                .map_err(|e| format!("the format of {} was not sealed: {e:#}", f.output))?;
         }
         let bytes = serde_json::to_vec_pretty(&contract).map_err(|e| e.to_string())?;
         std::fs::create_dir_all(folder)
@@ -729,6 +767,10 @@ mod tests {
     #[test]
     fn a_loss_is_recorded_in_the_kept_contract_and_an_unchanged_one_is_not_written_again() {
         let dir = tempfile::tempdir().unwrap();
+        // No format pinned: nothing is sealed, so the log is never opened.
+        let log = kyubi_collector::definitions_log::Writing::definitions(
+            &dir.path().join("channels.toml"),
+        );
         let folder = dir.path().join(kyubi_collector::output_contracts::FOLDER);
         let settings = kyubi_output_mapping::Settings::shipped().unwrap();
         let contract = Contract {
@@ -736,6 +778,8 @@ mod tests {
             direction: kyubi_output_mapping::Direction::Out,
             version: 1,
             base: "sql-context@2".into(),
+            fingerprint: String::new(),
+            format: None,
             losses: BTreeSet::new(),
             line: vec![],
             table: vec![],
@@ -746,7 +790,14 @@ mod tests {
             contract: Some(contract),
         };
         assert_eq!(loses.line(), "test-db: loses relationship");
-        keep(&folder, &settings, std::slice::from_ref(&loses), "alice").unwrap();
+        keep(
+            &folder,
+            &settings,
+            std::slice::from_ref(&loses),
+            "alice",
+            &log,
+        )
+        .unwrap();
         let kept = kyubi_collector::output_contracts::signed(dir.path(), "test-db", &settings)
             .unwrap()
             .unwrap();
@@ -754,7 +805,14 @@ mod tests {
         // Kept again unchanged: the file is not rewritten.
         let path = folder.join("test-db.json");
         let before = std::fs::metadata(&path).unwrap().modified().unwrap();
-        keep(&folder, &settings, std::slice::from_ref(&loses), "alice").unwrap();
+        keep(
+            &folder,
+            &settings,
+            std::slice::from_ref(&loses),
+            "alice",
+            &log,
+        )
+        .unwrap();
         assert_eq!(
             std::fs::metadata(&path).unwrap().modified().unwrap(),
             before
@@ -765,7 +823,7 @@ mod tests {
             fit: Fit::Unknown,
             contract: None,
         };
-        keep(&folder, &settings, &[unknown], "alice").unwrap();
+        keep(&folder, &settings, &[unknown], "alice", &log).unwrap();
         assert!(!folder.join("other.json").exists());
     }
 

@@ -12,6 +12,8 @@ pub mod layout;
 pub mod output;
 /// Language profiles and codec port.
 pub mod profile;
+/// The write profile an output writes under, sealed (record kind 42).
+pub mod profile_record;
 /// Shared adapter conformance and performance proof.
 pub mod proof;
 /// Ordered sealed publication boundary.

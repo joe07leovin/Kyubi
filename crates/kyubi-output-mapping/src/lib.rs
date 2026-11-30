@@ -37,7 +37,7 @@ mod view;
 pub use arrived::{Arrived, Page};
 pub use card::Target;
 pub use central::{Central, Group, Part};
-pub use contract::{Change, Contract, Line, Proposal, TableLine};
+pub use contract::{Change, Contract, FormatPin, Line, Proposal, TableLine};
 pub use describe::{Description, FieldDesc};
 pub use drift::{Break, Gate, Next, drift};
 pub use edge::{

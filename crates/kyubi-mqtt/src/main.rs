@@ -64,14 +64,7 @@ impl Backend for Native {
                 .brokers(brokers);
         if matches!(self.format, Format::Sparkplug) {
             // With templates on, the layout's broker limit is the packet budget births need.
-            let layout = kyubi_mqtt::layout::Layout::load(
-                settings
-                    .values
-                    .get("layout")
-                    .map(String::as_str)
-                    .unwrap_or("layout.toml"),
-            )
-            .map_err(Error::Detail)?;
+            let layout = kyubi_mqtt::layout::Layout::reviewed().map_err(Error::Detail)?;
             let outgoing_packet_bytes = layout.sparkplug.as_ref().filter(|t| t.templates()).map_or(
                 kyubi_mqtt::DEFAULT_SETTINGS.outgoing_packet_bytes,
                 |t| {

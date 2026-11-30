@@ -418,6 +418,28 @@ impl EdgeSchema {
     pub fn cite(&self) -> String {
         format!("{}@{}", self.id, self.version)
     }
+
+    /// The fingerprint a signed contract pins (context/edge/README.md, "Fingerprint"): the
+    /// SHA-256, in lower-case hex, of the schema as loaded (a shared fields file resolved into
+    /// it) written as JSON in its declared field order, with the words a person reads emptied
+    /// (its `title`, each object's `title` and `note`, each field's `guess`). Anything that
+    /// changes what a field means on the wire changes it; a reworded title does not.
+    #[must_use]
+    pub fn fingerprint(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let mut canonical = self.clone();
+        canonical.title.clear();
+        for o in &mut canonical.object {
+            o.title.clear();
+            o.note = None;
+        }
+        for f in &mut canonical.field {
+            f.guess = None;
+        }
+        // Strings, numbers, string-keyed maps and lists only: writing it as JSON cannot fail.
+        let bytes = serde_json::to_vec(&canonical).unwrap_or_default();
+        kyubi_fs::hex::encode(&Sha256::digest(&bytes))
+    }
 }
 
 /// The `{name}`s of a template.

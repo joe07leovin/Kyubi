@@ -530,14 +530,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             entries,
         });
         let selection = crate::selection::Selection::parse(&settings)?;
-        let mut layout = crate::layout::Layout::load(
-            settings
-                .values
-                .get("layout")
-                .map(String::as_str)
-                .unwrap_or("layout.toml"),
-        )
-        .map_err(Error::Detail)?;
+        let mut layout = crate::layout::Layout::reviewed().map_err(Error::Detail)?;
         layout.context_identity = layout.context.is_some();
         self.context_layout = layout.context.clone();
         let (topics, points) = topic_maps(
@@ -1035,14 +1028,7 @@ fn credentials() -> Result<Vec<kyubi_credentials::CredentialDeclaration>, String
 
 /// Validate semantic connection settings without resolving secrets or contacting a destination.
 pub fn validate_settings(format: Format, settings: &SetupDraft) -> Result<(), Error> {
-    crate::layout::Layout::load(
-        settings
-            .values
-            .get("layout")
-            .map(String::as_str)
-            .unwrap_or("layout.toml"),
-    )
-    .map_err(Error::Detail)?;
+    crate::layout::Layout::reviewed().map_err(Error::Detail)?;
     declaration(format)
         .map_err(|_| Error::Protocol)?
         .validate_draft_details(settings)
@@ -1306,6 +1292,72 @@ mod sparkplug_preview_tests {
                 text.contains("do not read back") || text.starts_with("seq"),
                 "{text}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod carry_tests {
+    use super::*;
+
+    /// hole 60: neither set-up names `layout` any more, and a connection saved with one (the
+    /// shipped document or another key) carries off as a recorded upgrade revision naming the
+    /// old setting and value; the carried settings are exactly the set-up's own.
+    #[test]
+    fn a_saved_layout_carries_off_and_is_no_setting() {
+        for (format, name) in [(Format::Json, "json"), (Format::Sparkplug, "sparkplug")] {
+            let setup = declaration(format).unwrap();
+            assert!(
+                !setup.fields.iter().any(|f| f.id == "layout"),
+                "{name} still names layout"
+            );
+            let fresh = setup.initial_draft().unwrap();
+            for old in [crate::layout::DOCUMENT, "site-layout.toml"] {
+                let mut saved = fresh.clone();
+                saved.values.insert("layout".into(), old.into());
+                let (carried, said) = compatibility(format)
+                    .unwrap()
+                    .carry(&setup, &saved)
+                    .unwrap()
+                    .unwrap_or_else(|| panic!("{name}: a saved layout is not carried"));
+                assert_eq!(carried.values, fresh.values, "{name}");
+                assert!(
+                    said.iter()
+                        .any(|s| s.contains(&format!("`layout` = `{old}` is no longer a setting"))),
+                    "{name}: {said:?}"
+                );
+            }
+            // Nothing saved under the old name: nothing to carry.
+            assert!(
+                compatibility(format)
+                    .unwrap()
+                    .carry(&setup, &fresh)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod pin_tests {
+    use super::*;
+
+    /// hole 60: what a contract pins for this output (the profile's canonical form and digest,
+    /// read by a host that has no codec) is exactly what its own writers encode with, the
+    /// Sparkplug metrics profile included (its quality table is part of the digest).
+    #[test]
+    fn the_pinned_profile_is_the_one_each_writer_encodes_with() {
+        let languages =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/languages");
+        for (format, writer) in [
+            (Format::Json, json_writer(None).unwrap()),
+            (Format::Sparkplug, sparkplug_writer(None).unwrap()),
+        ] {
+            let served = compatibility(format).unwrap().formats();
+            let pinned = kyubi_clr::writer::shipped_record(&served[0], &languages).unwrap();
+            assert_eq!(pinned, writer.profile().record(), "{}", served[0]);
+            assert_eq!(pinned.digest_hex(), writer.profile().digest());
         }
     }
 }

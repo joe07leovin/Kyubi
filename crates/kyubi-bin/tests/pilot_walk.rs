@@ -37,6 +37,8 @@ use std::sync::Arc;
 
 /// The output's id on the plant.
 const OUTPUT: &str = "test-db";
+/// The format the plant's settings name: what the output writes and its contract pins.
+const FORMAT: &str = "readable-row@4";
 
 struct Server(Child);
 impl Drop for Server {
@@ -130,7 +132,7 @@ impl DeliveryFactory for Factory {
             ("tls", "disabled".to_owned()),
             ("table", "kyubi_evidence".to_owned()),
             ("model", "tables".to_owned()),
-            ("format", "readable-row@4".to_owned()),
+            ("format", FORMAT.to_owned()),
         ] {
             settings.values.insert(k.into(), v);
         }
@@ -152,7 +154,7 @@ impl DeliveryFactory for Factory {
 /// The contract as the set-up sign makes it for a first-time output (`output_fits` then
 /// `keep_contracts`): the package's card names its edge schema, Kyubi proposes the lines, and
 /// version 1 is kept where the host reads it.
-fn sign_as_setup_does(state: &Path) -> Contract {
+fn sign_as_setup_does(state: &Path) -> (Contract, kyubi_collector::output_contracts::Writes) {
     let central = Central::shipped().unwrap();
     let (library, settings) = kyubi_collector::output_contracts::library().unwrap();
     let card =
@@ -161,8 +163,20 @@ fn sign_as_setup_does(state: &Path) -> Contract {
         .unwrap()
         .expect("the PostgreSQL card has a target");
     let schema = library.get(&target.edge_schema).unwrap();
+    // The format the output writes, as the sign pins it (its package's served formats).
+    let compatibility: kyubi_adapter_contract::adapter_versions::Compatibility = toml::from_str(
+        &std::fs::read_to_string(repo().join("connectors/native-postgres/versions.toml")).unwrap(),
+    )
+    .unwrap();
+    let writes = kyubi_collector::output_contracts::format_record(&compatibility, Some(FORMAT))
+        .map(|r| r.as_ref().map(kyubi_collector::output_contracts::pin_of));
     let mut contract = Contract::propose(OUTPUT, schema, &central, None)
-        .clear_of(&std::collections::BTreeMap::new(), &settings);
+        .clear_of(&std::collections::BTreeMap::new(), &settings)
+        .pinning(writes.clone().unwrap());
+    assert!(
+        contract.format.is_some(),
+        "the sign pins the format the output writes"
+    );
     contract.version = 1;
     let folder = state.join(kyubi_collector::output_contracts::FOLDER);
     std::fs::create_dir_all(&folder).unwrap();
@@ -171,7 +185,7 @@ fn sign_as_setup_does(state: &Path) -> Contract {
         &serde_json::to_vec_pretty(&contract).unwrap(),
     )
     .unwrap();
-    contract
+    (contract, writes)
 }
 
 /// Rows in every table the output made.
@@ -204,14 +218,14 @@ async fn plant_values_reach_postgresql_under_the_contract_the_setup_signs() {
     let (_server, port) = start();
     let state = tempfile::tempdir().unwrap();
     // 3. The contract, signed as the set-up signs it, and the host's own check of it.
-    let contract = sign_as_setup_does(state.path());
-    let check = kyubi_collector::output_contracts::check(state.path(), OUTPUT)
+    let (contract, writes) = sign_as_setup_does(state.path());
+    let check = kyubi_collector::output_contracts::check(state.path(), OUTPUT, &writes)
         .unwrap()
         .expect("a signed contract gives the host a check");
     assert_eq!(check.cite(), contract.cite());
     let root = state.path().to_path_buf();
     let updates: Arc<kyubi_sink_process::ContractUpdate> = Arc::new(move |current| {
-        kyubi_collector::output_contracts::newer(&root, OUTPUT, current)
+        kyubi_collector::output_contracts::newer(&root, OUTPUT, current, &writes)
             .map_err(|e| format!("contract of {OUTPUT} cannot be checked: {e:#}"))
     });
     // 2. The output's host, composed as the program composes it.

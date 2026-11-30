@@ -480,9 +480,10 @@ The composition crates with the largest fan-out are:
 
 **Format notions: four closed enums** (section 5.1).
 
-**`payload_shape`:** validated at `kyubi-adapter-contract/src/adapter_versions.rs:263-277` and
-offered on the set-up form at `:292`. No encoder reads it. The `layout` setting picks the body
-instead (`native-influxdb/src/lib.rs:63,78`; `native-webhook/src/lib.rs:66,77`, `http_sql.rs:98`).
+**`payload_shape` and `layout`:** gone (hole 60). One `format` setting (`id@version`) names the
+write profile every output encodes through (`kyubi-clr/src/writer.rs` `Writer::selected`); a
+saved `payload_shape` or `layout` is carried off once as a recorded upgrade revision
+(`adapter_versions.rs` `Compatibility::carry`, each package's `carries`).
 The same-named `kyubi-source-process/src/lib.rs:1256` is an unrelated byte check.
 
 ### 4.2 Credentials and secrets
@@ -677,7 +678,6 @@ used by kyubi-mqtt, native-mqtt-in and kyubi-sparkplug-write. Retry is mostly th
 ## 6. Built but not used
 
 - **6.1 Settings validated but never read.**
-  - `payload_shape` (4.1).
   - The size, time and cache-trim parts of `tools/build-budget.toml` (4.8).
   - `config/web.toml`: dead config, read by nothing (only `.github/affected.toml:275`).
   - The `pending` metadata key (3.2).

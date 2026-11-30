@@ -27,6 +27,8 @@ generate = ["dep:kyubi-role-generate"]
 [dependencies]
 kyubi-observation-contract.workspace = true
 kyubi-collector.workspace = true
+# Owns the sealed write-profile record (kind 42): the program names every kind owner.
+kyubi-clr = { path = "../kyubi-clr" }
 kyubi-adapter-contract.workspace = true
 kyubi-context-contract.workspace = true
 kyubi-context.workspace = true

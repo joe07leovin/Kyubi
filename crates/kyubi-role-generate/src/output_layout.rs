@@ -147,14 +147,7 @@ pub(super) fn roles(
             // and where the body holds each part (`field_<part>`, the field's path), exactly as
             // the output's format writes it (its `format` setting, the write profile the CLR
             // writer encodes every message with).
-            let layout = match setup.values.get("layout").map(String::as_str) {
-                None | Some("layout.toml") => {
-                    kyubi_payload::wire::Wire::shipped().map_err(anyhow::Error::msg)?
-                }
-                Some(other) => anyhow::bail!(
-                    "output {output} publishes with its own layout {other}; generate from it once that layout is readable here"
-                ),
-            };
+            let layout = kyubi_payload::wire::Wire::shipped().map_err(anyhow::Error::msg)?;
             let profile = format_profile(output, setup)?;
             Ok(BTreeMap::from([
                 ("root".to_owned(), layout.topics.values.clone()),

@@ -10,7 +10,7 @@ application never interprets adapter-owned settings or address syntax.
 The existing `adapter.toml` manifest has optional `compatibility.speaks` entries:
 an opaque `label`, either exact `accepted` tokens or inclusive dotted-numeric
 `minimum`/`maximum` bounds. `compatibility.serves` lists supported `level`/`shape`
-pairs. A destination's `protocol_level` and `payload_shape` setup choices come
+pairs. A destination's `protocol_level` and `format` setup choices come
 from those pairs; an undeclared combination is refused. Package review/install
 refuses a new version that removes a previously declared representation.
 

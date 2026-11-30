@@ -93,6 +93,16 @@ fn only_outputs_of_one_package_with_the_same_database_settings_share_a_database(
         ("my", &s("plant", "a")),
         rules
     ));
+    // What an output writes (its format, whether the model's tables are kept) never picks the
+    // database: two outputs that differ only there share one, and their names must not clash.
+    let mut other = s("plant", "b");
+    other.insert("format".into(), "sql-row@4".into());
+    other.insert("model".into(), "tables".into());
+    assert!(same_database(
+        ("pg", &s("plant", "a")),
+        ("pg", &other),
+        rules
+    ));
 }
 
 #[test]

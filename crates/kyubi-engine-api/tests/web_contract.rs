@@ -605,7 +605,7 @@ fn samples() -> serde_json::Value {
         broader: Vec::new(),
         evidenced_kinds: Vec::new(),
             kinds: vec!["centrifugal pump".into(), "tank".into()],
-            outputs: vec![ModelOutputView { id: "plant-db".into(), table: Some("plant".into()), layout: "context".into(), register: Some("plant_point_register".into()), kind_views: vec![("centrifugal pump".into(), "plant_kind_centrifugal_pump".into()), ("tank".into(), "plant_kind_tank".into())] }],
+            outputs: vec![ModelOutputView { id: "plant-db".into(), table: Some("plant".into()), model: "tables".into(), register: Some("plant_point_register".into()), kind_views: vec![("centrifugal pump".into(), "plant_kind_centrifugal_pump".into()), ("tank".into(), "plant_kind_tank".into())] }],
         },
         "measures": MeasuresView { machine: None, view: digest(), node: PlantNode { id: name("n1"), label: "Press 1".into(), level: None, class: None, children: 0, measures: 1 }, parent: None, total: 1, page: Page { items: vec![MeasureView { tag: tag.clone(), measure: "oil temperature".into(), kind: Some("reading".into()), unit: Some("degC".into()), reading: Some(ReadingView { source: Some("press-1".into()), address: Some("D:100".into()), point: "press-1 D:100".into(), meaning: None, value: Some("41".into()), unit: Some("degC".into()), quality: Some("good".into()), at_ms: Some(1), gap: None, unconfirmed: false, parts: vec![] }) }], next: None } },
         "name_groups": NameGroupsView {

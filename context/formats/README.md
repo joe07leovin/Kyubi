@@ -37,6 +37,18 @@ loss). No record is confirmed with neither a message nor a declaration.
 Fingerprint: the parsed profile without its `label`, plus, for a Sparkplug profile, the quality
 table it writes from (the language's property name and codes). A field added to the profile
 format later is optional and left out when absent, so existing profiles keep their fingerprint.
+The canonical form (ADR 0002 amendment 17) is at most `max_canonical_bytes`
+(config/output-formats.toml); a profile whose form is longer does not load.
+
+An output's signed mapping contract pins its format: `id@version` and this digest
+(`kyubi_output_mapping::FormatPin`), beside its edge schema's `id@version` and fingerprint
+(context/edge/README.md). Before every batch the host checks the pins against what the output
+writes now (its `format` setting, else the first format its package serves; a served shape that
+names no version is the package's own and pins none); a pin that no longer holds holds the
+output with `contract broken: ...` naming the edge-schema fingerprint or the format digest that
+changed, never a batch written under the old one. The profile a contract first pins is sealed in
+the definitions log as record kind 42 (`FormatProfile`: cite, digest and exactly the canonical
+bytes), before the contract is kept, so the log says which profile wrote what.
 
 Addressing (a transport's key and topic or path parts, its own data in the package's
 `addressing.toml`): each part is the record part's text (`{ part = ... }`), one of its settings

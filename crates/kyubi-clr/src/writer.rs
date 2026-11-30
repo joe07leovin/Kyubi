@@ -27,17 +27,67 @@ use crate::output::{
 /// # Errors
 /// The pinned copy does not read, or a limit is zero.
 pub fn shipped_formats() -> Result<Formats, Error> {
-    let settings = kyubi_process::data::text(
-        "output-formats.toml",
-        include_str!("../../../config/output-formats.toml"),
-    )
-    .map_err(|_| Error::Document("output-format settings do not read"))?;
+    let settings = shipped_settings()?;
     let limit = std::num::NonZeroUsize::new(
         crate::output::OutputLimits::from_settings(&settings)?.max_profile_bytes,
     )
     .ok_or(Error::Budget("zero output-format limit"))?;
     Ok(Formats::without_languages(&settings)?
         .with_context_model(kyubi_context::schema_pack::Engine::empty(limit).pack.shape))
+}
+
+/// The output-format settings document: the shipped one, or the package's pinned copy.
+fn shipped_settings() -> Result<String, Error> {
+    kyubi_process::data::text(
+        "output-formats.toml",
+        include_str!("../../../config/output-formats.toml"),
+    )
+    .map_err(|_| Error::Document("output-format settings do not read"))
+}
+
+/// The bounds of [`shipped_formats`]: what a sealed profile record (kind 42) is held to.
+///
+/// # Errors
+/// The settings do not read, or a limit is zero.
+pub fn shipped_limits() -> Result<crate::output::OutputLimits, Error> {
+    crate::output::OutputLimits::from_settings(&shipped_settings()?)
+}
+
+/// A format's name read as `id` and version (`id@version`).
+fn named(format: &str) -> Result<(&str, u64), String> {
+    format
+        .rsplit_once('@')
+        .and_then(|(id, v)| Some((id, v.parse::<u64>().ok()?)))
+        .ok_or_else(|| format!("format `{format}` names no version"))
+}
+
+/// The shipped write profile `format` (`id@version`) as the record that seals it (kind 42): its
+/// canonical form and digest, exactly as the output's own writer has them
+/// ([`crate::output::Compiled::record`]), read with metric languages from `languages` (a metrics
+/// profile writes from its language's quality table). What a contract pins and the log seals.
+///
+/// # Errors
+/// The format names no version, is not shipped, does not read, or is shipped at another
+/// version.
+pub fn shipped_record(
+    format: &str,
+    languages: &std::path::Path,
+) -> Result<crate::profile_record::FormatProfile, String> {
+    let (id, _) = named(format)?;
+    let shipped = shipped_profile(id)
+        .ok_or_else(|| format!("format `{id}` is not shipped with this version"))?;
+    let text = kyubi_process::data::text(&format!("{id}.toml"), shipped)?;
+    let settings = shipped_settings().map_err(|e| e.to_string())?;
+    let record = Formats::new(&settings, languages)
+        .and_then(|formats| formats.canonical(text.as_bytes()))
+        .map_err(|e| format!("format `{id}`: {e}"))?;
+    if record.cite != format {
+        return Err(format!(
+            "format `{format}` is not here: this version has `{}`",
+            record.cite
+        ));
+    }
+    Ok(record)
 }
 
 include!(concat!(env!("OUT_DIR"), "/shipped_profiles.rs"));
@@ -220,10 +270,7 @@ impl Writer {
     /// # Errors
     /// As [`Writer::shipped`].
     pub fn shipped_with(format: &str, formats: &Formats) -> Result<Self, String> {
-        let (id, version) = format
-            .rsplit_once('@')
-            .and_then(|(id, v)| Some((id, v.parse::<u64>().ok()?)))
-            .ok_or_else(|| format!("format `{format}` names no version"))?;
+        let (id, version) = named(format)?;
         let shipped = shipped_profile(id)
             .ok_or_else(|| format!("format `{id}` is not shipped with this output"))?;
         let text = kyubi_process::data::text(&format!("{id}.toml"), shipped)?;

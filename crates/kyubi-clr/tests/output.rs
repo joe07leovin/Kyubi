@@ -1086,7 +1086,7 @@ fn a_row_has_one_time_column_per_shape_and_names_its_tables() {
 
 fn small_settings(max_record_bytes: usize) -> String {
     format!(
-        "[limits]\nmax_fields = 64\nmax_depth = 4\nmax_profile_bytes = 65536\nmax_record_bytes = {max_record_bytes}\nmax_language_bytes = 65536\n"
+        "[limits]\nmax_fields = 64\nmax_depth = 4\nmax_profile_bytes = 65536\nmax_canonical_bytes = 262144\nmax_record_bytes = {max_record_bytes}\nmax_language_bytes = 65536\n"
     )
 }
 
