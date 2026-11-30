@@ -272,8 +272,8 @@ fn no_schema_retains_exact_raw_identity_and_supports_both_publishers() {
             None,
             kyubi_mqtt::package::sparkplug_writer(None).unwrap(),
         )
-            .birth(BdSeq::new(0), TimestampMs::new(1))
-            .is_empty()
+        .birth(BdSeq::new(0), TimestampMs::new(1))
+        .is_empty()
     );
 }
 

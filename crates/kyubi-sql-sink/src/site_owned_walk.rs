@@ -5,7 +5,7 @@
 //! The site runs exactly those statements (the documented set-up, e.g.
 //! docs/tutorials/adapter-native-postgres.md "A site-owned database"); the output then opens and
 //! writes. EXAMPLE data only.
-use crate::{Connect, Database, Documents, Driver, deliver, profile::Planned};
+use crate::{Connect, Database, Documents, deliver, profile::Planned};
 use kyubi_adapter_contract::connection_setup::SetupDraft;
 use kyubi_core::{Envelope, LogId};
 use kyubi_credentials::CredentialValues;
@@ -34,7 +34,9 @@ async fn open<D: Connect>(
     log: &LogId,
 ) -> Planned<D> {
     let plan = step(
-        documents.sql_plan().and_then(|p| p.ok_or("no SQL plan".into())),
+        documents
+            .sql_plan()
+            .and_then(|p| p.ok_or("no SQL plan".into())),
         "the SQL plan",
     );
     let (driver, _) = step(
@@ -92,7 +94,9 @@ pub async fn walk<D: Connect>(
         assert!(missing.contains(table), "{table} is not named: {refused}");
     }
     let plan = step(
-        documents.sql_plan().and_then(|p| p.ok_or("no SQL plan".into())),
+        documents
+            .sql_plan()
+            .and_then(|p| p.ok_or("no SQL plan".into())),
         "the SQL plan",
     );
     let (mut raw, _) = step(

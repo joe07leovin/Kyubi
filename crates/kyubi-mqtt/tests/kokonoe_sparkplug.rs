@@ -726,8 +726,8 @@ mod templates {
             Some(MappingVersion::new(2)),
             kyubi_mqtt::package::sparkplug_writer(None).unwrap(),
         )
-            .with_templates(t)
-            .with_engineering(facts)
+        .with_templates(t)
+        .with_engineering(facts)
     }
 
     /// Two tanks (one without temp), a pump, and a thing with no kind.

@@ -21,18 +21,18 @@
 use std::collections::BTreeMap;
 
 use crate::kokonoe_topic::PointPath;
+use kyubi_clr::output::{MetricList, ReadContext};
+use kyubi_clr::writer::Writer;
 use kyubi_context::mapping_suggest::suggest_segment;
 use kyubi_core::ChannelId;
 use kyubi_core::Envelope;
+use kyubi_core::LogId;
 use kyubi_core::PayloadEncoding;
+use kyubi_core::QualityClass;
 use kyubi_core::Record;
 use kyubi_core::SeqId;
 use kyubi_core::TimestampMs;
 use kyubi_core::UnitOfMeasure;
-use kyubi_clr::output::{MetricList, ReadContext};
-use kyubi_clr::writer::Writer;
-use kyubi_core::LogId;
-use kyubi_core::QualityClass;
 use kyubi_payload::{Latest, MappingVersion, Origin, replaces_latest};
 
 use crate::kokonoe_template::{Engineering, Instance, Model, TemplateError, TemplateLayout};
@@ -739,7 +739,11 @@ impl SparkplugFace {
                 match crate::sparkplug_metrics::metric(&list, DataType::of(def.encoding)) {
                     Ok(metric) => metric,
                     Err(why) => {
-                        tracing::warn!(seq = seq.get(), why, "kokonoe sparkplug does not publish a record");
+                        tracing::warn!(
+                            seq = seq.get(),
+                            why,
+                            "kokonoe sparkplug does not publish a record"
+                        );
                         return None;
                     }
                 }
@@ -888,8 +892,11 @@ mod tests {
 
     /// The shipped Sparkplug format's writer, as the package composes it.
     fn writer() -> Writer {
-        Writer::shipped_with("sparkplug-b@2", &crate::sparkplug_metrics::formats().unwrap())
-            .unwrap()
+        Writer::shipped_with(
+            "sparkplug-b@2",
+            &crate::sparkplug_metrics::formats().unwrap(),
+        )
+        .unwrap()
     }
 
     fn log() -> LogId {
@@ -1192,7 +1199,13 @@ mod tests {
         };
         // Not written by the format (the log position is `seq`, the bundle its contract), or
         // written as its own kind (native status u32, the gap's cause by its code).
-        let changed = ["status", "recordRef", "mappingVersion", "source", "gapCause"];
+        let changed = [
+            "status",
+            "recordRef",
+            "mappingVersion",
+            "source",
+            "gapCause",
+        ];
         let said = |mut m: Metric| {
             m.properties.retain(|p| !changed.contains(&p.key.as_str()));
             m
@@ -1228,7 +1241,10 @@ mod tests {
                 .find(|p| p.key == "gapCause");
             match envelope.record() {
                 Record::RawPayload(_) => {
-                    assert_eq!(kept, ["Quality", "status", "unit", "seq", "site", "pointId"]);
+                    assert_eq!(
+                        kept,
+                        ["Quality", "status", "unit", "seq", "site", "pointId"]
+                    );
                     assert_eq!(status.unwrap().value, PropertyValue::UInt32(None));
                 }
                 _ => {
@@ -1294,9 +1310,15 @@ mod tests {
             let m = f.data(envelope).unwrap().payload.metrics[0].clone();
             let (datatype, want) = match value {
                 Typed::Bool(v) => (DataType::Boolean, MetricValue::Boolean(*v)),
-                Typed::I8(v) => (DataType::Int8, MetricValue::Int(i32::from(*v).cast_unsigned())),
+                Typed::I8(v) => (
+                    DataType::Int8,
+                    MetricValue::Int(i32::from(*v).cast_unsigned()),
+                ),
                 Typed::U8(v) => (DataType::UInt8, MetricValue::Int(u32::from(*v))),
-                Typed::I16(v) => (DataType::Int16, MetricValue::Int(i32::from(*v).cast_unsigned())),
+                Typed::I16(v) => (
+                    DataType::Int16,
+                    MetricValue::Int(i32::from(*v).cast_unsigned()),
+                ),
                 Typed::U16(v) => (DataType::UInt16, MetricValue::Int(u32::from(*v))),
                 Typed::I32(v) => (DataType::Int32, MetricValue::Int(v.cast_unsigned())),
                 Typed::U32(v) => (DataType::UInt32, MetricValue::Int(*v)),
@@ -1304,7 +1326,9 @@ mod tests {
                 Typed::U64(v) => (DataType::UInt64, MetricValue::Long(*v)),
                 Typed::F32(v) => (DataType::Float, MetricValue::Float(*v)),
                 Typed::F64(v) => (DataType::Double, MetricValue::Double(*v)),
-                Typed::Utf8(v) | Typed::Json(v) => (DataType::String, MetricValue::String(v.clone())),
+                Typed::Utf8(v) | Typed::Json(v) => {
+                    (DataType::String, MetricValue::String(v.clone()))
+                }
                 Typed::Bytes(v) => (DataType::Bytes, MetricValue::Bytes(v.clone())),
             };
             assert_eq!(m.datatype, datatype, "{value:?}");
@@ -1317,7 +1341,11 @@ mod tests {
                 }
                 (got, w) => assert_eq!(got.as_ref(), Some(w), "{value:?}"),
             }
-            assert_eq!(m.timestamp, envelope_time(envelope), "{value:?}: the source time");
+            assert_eq!(
+                m.timestamp,
+                envelope_time(envelope),
+                "{value:?}: the source time"
+            );
         }
     }
 

@@ -1944,7 +1944,9 @@ fn written_under(
                     let m = encode_message(&r, profile, &no_address()).unwrap();
                     String::from_utf8(m.bytes().to_vec()).unwrap()
                 }
-                kyubi_clr::output::Family::Row => format!("{:?}", encode_row(&r, profile).unwrap().cells()),
+                kyubi_clr::output::Family::Row => {
+                    format!("{:?}", encode_row(&r, profile).unwrap().cells())
+                }
                 kyubi_clr::output::Family::Metrics => {
                     format!("{:?}", encode_metrics(&r, profile).unwrap().metrics())
                 }
@@ -1966,7 +1968,10 @@ fn per_record_cost_is_independent_of_the_contract_size() {
         let p = profile(name);
         let (a, small_time) = written_under(&small, &p, 400, 7);
         let (b, large_time) = written_under(&large, &p, 400, 7);
-        assert_eq!(a, b, "{name}: the same record writes the same under any model size");
+        assert_eq!(
+            a, b,
+            "{name}: the same record writes the same under any model size"
+        );
         // Measured from 2,000 times the model: a walk over it would be thousands of times slower.
         assert!(
             large_time < small_time * 4,

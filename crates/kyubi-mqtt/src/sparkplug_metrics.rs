@@ -38,7 +38,7 @@ pub fn metric(list: &MetricList, announced: DataType) -> Result<Metric, String> 
             list.metrics().len()
         ));
     };
-    let datatype = match metric.datatype() {
+    let written = match metric.datatype() {
         Some(name) => datatype(name)?,
         None => announced,
     };
@@ -46,9 +46,9 @@ pub fn metric(list: &MetricList, announced: DataType) -> Result<Metric, String> 
         name: None,
         alias: None,
         timestamp: metric.timestamp_ms().and_then(|t| u64::try_from(t).ok()),
-        datatype,
+        datatype: written,
         is_historical: false,
-        value: value(metric.value(), datatype)?,
+        value: value(metric.value(), written)?,
         properties: metric
             .properties()
             .iter()
