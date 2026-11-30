@@ -1468,29 +1468,60 @@ fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
     }
 }
 
+/// The three answers to what a written body holds (docs/designs/output-map-gate.md), as
+/// (package, module, function).
+const BODY_ANSWERS: [(&str, &str, &str); 3] = [
+    ("kyubi-sql-sink", "mapped", "emitted"),
+    ("kyubi-sql-sink", "mapped", "influx_emitted"),
+    ("kyubi-payload", "wire", "emitted"),
+];
+
 /// What one source file says about what a written body holds, read from its parsed code
 /// outside test code (by [`what_a_body_holds_has_exactly_three_answers`]).
 #[derive(Default)]
 struct BodyHolds {
     /// Functions and methods (in an impl block or a trait) named `emitted` or `*_emitted`.
     defined: Vec<String>,
-    /// The last segment of every function path the code names, called (`emitted(..)`) or
-    /// passed by path (`.map(mapped::emitted)`), and every called method's name.
+    /// Which of [`BODY_ANSWERS`] the code names, as `module::function`: a called function's
+    /// path, or a path passed as an argument that has 2+ segments or is brought in by a `use`
+    /// of one of them. Never a method name, a local variable or another module's function.
     called: BTreeSet<String>,
     /// Whether `DescribedField::self_made` is named, called or passed by path.
     self_made: bool,
     /// Whether `enable_mapped` is named, called or passed by path.
     mapped: bool,
-    /// What `fn influx_keys` (free or a method) names.
+    /// Which of [`BODY_ANSWERS`] `fn influx_keys` (free or a method) names, as in `called`.
     influx_keys: BTreeSet<String>,
     in_influx_keys: bool,
+    /// The file's module (its stem): a bare call to a free function the file defines is
+    /// `module::function`.
+    module: String,
+    /// What each `use` brings in: local name to full path.
+    uses: HashMap<String, Vec<String>>,
+    /// The prefixes of `use prefix::*`.
+    globs: Vec<Vec<String>>,
+    /// Free functions the file defines outside test code.
+    free_fns: HashSet<String>,
+    /// Each path named: its segments, whether it is a call's function, and in `influx_keys`.
+    named: Vec<(Vec<String>, bool, bool)>,
 }
 
 impl BodyHolds {
-    fn read(file: &syn::File) -> Self {
+    fn read(file: &syn::File, module: &str) -> Self {
         use syn::visit::Visit;
-        let mut code = Self::default();
+        let mut code = Self {
+            module: module.to_owned(),
+            ..Self::default()
+        };
         code.visit_file(file);
+        for (path, call, in_keys) in std::mem::take(&mut code.named) {
+            if let Some(answer) = code.answer(&path, call) {
+                if in_keys {
+                    code.influx_keys.insert(answer.clone());
+                }
+                code.called.insert(answer);
+            }
+        }
         code
     }
 
@@ -1514,14 +1545,89 @@ impl BodyHolds {
         self.in_influx_keys = outer;
     }
 
-    fn named(&mut self, last: String) {
-        if last == "enable_mapped" {
-            self.mapped = true;
+    fn used(&mut self, tree: &syn::UseTree, mut prefix: Vec<String>) {
+        match tree {
+            syn::UseTree::Path(p) => {
+                prefix.push(p.ident.to_string());
+                self.used(&p.tree, prefix);
+            }
+            syn::UseTree::Name(n) if n.ident == "self" => {
+                if let Some(last) = prefix.last().cloned() {
+                    self.uses.insert(last, prefix);
+                }
+            }
+            syn::UseTree::Name(n) => {
+                prefix.push(n.ident.to_string());
+                self.uses.insert(n.ident.to_string(), prefix);
+            }
+            syn::UseTree::Rename(r) => {
+                if r.ident != "self" {
+                    prefix.push(r.ident.to_string());
+                }
+                self.uses.insert(r.rename.to_string(), prefix);
+            }
+            syn::UseTree::Glob(_) => self.globs.push(prefix),
+            syn::UseTree::Group(g) => {
+                for item in &g.items {
+                    self.used(item, prefix.clone());
+                }
+            }
         }
-        if self.in_influx_keys {
-            self.influx_keys.insert(last.clone());
+    }
+
+    fn name(&mut self, path: &syn::Path, call: bool) {
+        let segments = path.segments.iter().map(|s| s.ident.to_string()).collect();
+        self.named.push((segments, call, self.in_influx_keys));
+    }
+
+    fn arguments<'a>(&mut self, args: impl IntoIterator<Item = &'a syn::Expr>) {
+        for arg in args {
+            if let syn::Expr::Path(p) = arg {
+                self.name(&p.path, false);
+            }
         }
-        self.called.insert(last);
+    }
+
+    /// Which of [`BODY_ANSWERS`] a named path is, once its `use` is resolved.
+    fn answer(&self, path: &[String], call: bool) -> Option<String> {
+        let full: Vec<String> = match path {
+            [] => return None,
+            [only] => {
+                if let Some(used) = self.uses.get(only) {
+                    used.clone()
+                } else if let Some(glob) = self
+                    .globs
+                    .iter()
+                    .find(|g| Self::is_answer(&[g.as_slice(), path].concat()).is_some())
+                {
+                    [glob.as_slice(), path].concat()
+                } else if call && self.free_fns.contains(only) {
+                    vec![self.module.clone(), only.clone()]
+                } else {
+                    return None;
+                }
+            }
+            [first, rest @ ..] => match self.uses.get(first) {
+                Some(used) => [used.as_slice(), rest].concat(),
+                None => path.to_vec(),
+            },
+        };
+        Self::is_answer(&full)
+    }
+
+    fn is_answer(full: &[String]) -> Option<String> {
+        let full: Vec<&str> = full
+            .iter()
+            .map(String::as_str)
+            .skip_while(|s| matches!(*s, "crate" | "self" | "super"))
+            .collect();
+        BODY_ANSWERS
+            .iter()
+            .find(|(package, module, function)| {
+                let krate = package.replace('-', "_");
+                full == [*module, *function] || full == [krate.as_str(), module, function]
+            })
+            .map(|(_, module, function)| format!("{module}::{function}"))
     }
 }
 
@@ -1536,8 +1642,14 @@ impl<'ast> syn::visit::Visit<'ast> for BodyHolds {
             syn::visit::visit_item_impl(self, node);
         }
     }
+    fn visit_item_use(&mut self, node: &'ast syn::ItemUse) {
+        if !Self::test_only(&node.attrs) {
+            self.used(&node.tree, Vec::new());
+        }
+    }
     fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
         if !Self::test_only(&node.attrs) {
+            self.free_fns.insert(node.sig.ident.to_string());
             self.function(&node.sig.ident, |me| syn::visit::visit_item_fn(me, node));
         }
     }
@@ -1555,8 +1667,25 @@ impl<'ast> syn::visit::Visit<'ast> for BodyHolds {
             });
         }
     }
-    /// Every path expression: a called function's path (`f(..)` visits its `f` here) and a
-    /// function passed by path (`.map(DescribedField::self_made)`).
+    /// A called function's path, and each path passed as an argument.
+    fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+        if let syn::Expr::Path(f) = &*node.func {
+            self.name(&f.path, true);
+        }
+        self.arguments(&node.args);
+        syn::visit::visit_expr_call(self, node);
+    }
+    /// Each path passed as an argument (`.map(mapped::emitted)`); the method's own name is
+    /// never one of the three.
+    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+        if node.method == "enable_mapped" {
+            self.mapped = true;
+        }
+        self.arguments(&node.args);
+        syn::visit::visit_expr_method_call(self, node);
+    }
+    /// Every path expression: `DescribedField::self_made` and `enable_mapped`, called or
+    /// passed by path.
     fn visit_expr_path(&mut self, node: &'ast syn::ExprPath) {
         let names: Vec<String> = node
             .path
@@ -1567,22 +1696,19 @@ impl<'ast> syn::visit::Visit<'ast> for BodyHolds {
         if names.ends_with(&["DescribedField".into(), "self_made".into()]) {
             self.self_made = true;
         }
-        if let Some(last) = names.last() {
-            self.named(last.clone());
+        if names.last().is_some_and(|last| last == "enable_mapped") {
+            self.mapped = true;
         }
         syn::visit::visit_expr_path(self, node);
-    }
-    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
-        self.named(node.method.to_string());
-        syn::visit::visit_expr_method_call(self, node);
     }
 }
 
 /// The guard below reads what it claims: a function passed by path, a method in an impl block
-/// or a trait, and a called method all count; test code never does. Each fixture is valid Rust.
+/// or a trait, and a call to one of the three all count; test code never does. Each fixture is
+/// valid Rust.
 #[test]
 fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
-    let read = |text: &str| BodyHolds::read(&syn::parse_file(text).unwrap());
+    let read = |text: &str| BodyHolds::read(&syn::parse_file(text).unwrap(), "lib");
     let passed = read(
         "fn d(l: &[String]) -> Vec<F> { l.iter().cloned().map(DescribedField::self_made).collect() }",
     );
@@ -1590,21 +1716,56 @@ fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
         passed.self_made,
         "a path-form DescribedField::self_made is missed"
     );
-    let by_path = read("fn d(l: &[L]) { l.iter().map(mapped::emitted); }");
-    assert!(
-        by_path.called.contains("emitted"),
-        "a path-form emitted is missed: {:?}",
-        by_path.called
-    );
+    for (text, answer) in [
+        (
+            "fn d(l: &[L]) { l.iter().map(mapped::emitted); }",
+            "mapped::emitted",
+        ),
+        (
+            "fn d(k: &K) { kyubi_payload::wire::emitted(k); }",
+            "wire::emitted",
+        ),
+        (
+            "use kyubi_sql_sink::mapped::emitted; fn d(l: &[L]) { l.iter().map(emitted); }",
+            "mapped::emitted",
+        ),
+        (
+            "use kyubi_sql_sink::mapped; fn d(l: &L) { mapped::influx_emitted(l); }",
+            "mapped::influx_emitted",
+        ),
+        (
+            "use kyubi_payload::wire::{emitted as held}; fn d(k: &K) { held(k); }",
+            "wire::emitted",
+        ),
+    ] {
+        let code = read(text);
+        assert_eq!(
+            code.called,
+            BTreeSet::from([answer.to_owned()]),
+            "missed in {text}"
+        );
+    }
     let method = read("impl Layout { pub fn own_emitted(&self) -> u8 { 0 } }");
     assert_eq!(method.defined, ["own_emitted"], "an impl method is missed");
     let default = read("trait T { fn own_emitted(&self) -> u8 { 0 } }");
     assert_eq!(default.defined, ["own_emitted"], "a trait method is missed");
-    let keys = read("impl L { fn influx_keys(&self) { self.influx_emitted(); } }");
+    let keys = read("impl L { fn influx_keys(&self) { mapped::influx_emitted(self); } }");
     assert!(
-        keys.influx_keys.contains("influx_emitted"),
+        keys.influx_keys.contains("mapped::influx_emitted"),
         "what a method influx_keys calls is missed: {:?}",
         keys.influx_keys
+    );
+    let own = BodyHolds::read(
+        &syn::parse_file(
+            "fn influx_emitted(l: &L) {} fn influx_keys(l: &L) { influx_emitted(l); }",
+        )
+        .unwrap(),
+        "mapped",
+    );
+    assert!(
+        own.influx_keys.contains("mapped::influx_emitted"),
+        "a call to the module's own influx_emitted is missed: {:?}",
+        own.influx_keys
     );
     let mapped = read("fn m(x: Option<M>) { x.map(package::enable_mapped); }");
     assert!(mapped.mapped, "a path-form enable_mapped is missed");
@@ -1620,6 +1781,47 @@ fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
     );
 }
 
+/// Names that are not one of the three are refused: a local variable named `emitted`, an
+/// `.emitted()` method, and an unrelated `emitted` function from another module.
+#[test]
+fn what_a_body_holds_guard_refuses_look_alikes() {
+    for (text, module) in [
+        (
+            "fn d(l: &L) { let emitted = l.keys(); f(emitted); l.check(emitted); }",
+            "lib",
+        ),
+        ("fn d() { let emitted = |x: u8| x; emitted(1); }", "lib"),
+        (
+            "fn d(l: &L) { l.emitted(); l.influx_emitted(); l.iter().map(L::own); }",
+            "lib",
+        ),
+        (
+            "impl L { fn influx_keys(&self) { self.influx_emitted(); } }",
+            "lib",
+        ),
+        (
+            "use other::emitted; fn d(k: &K) { emitted(k); k.iter().map(emitted); }",
+            "lib",
+        ),
+        (
+            "fn d(k: &K) { other::emitted(k); elsewhere::mapped::emitted(k); other::wire::emitted(k); }",
+            "lib",
+        ),
+        ("fn emitted(k: &K) {} fn d(k: &K) { emitted(k); }", "other"),
+        (
+            "use other::mapped; fn d(k: &K) { mapped::emitted(k); }",
+            "lib",
+        ),
+    ] {
+        let code = BodyHolds::read(&syn::parse_file(text).unwrap(), module);
+        assert!(
+            code.called.is_empty() && code.influx_keys.is_empty(),
+            "counted {:?} in {text}",
+            code.called
+        );
+    }
+}
+
 /// What a written body holds has exactly three answers in the workspace (docs/designs/
 /// output-map-gate.md): `kyubi_sql_sink::mapped::emitted` (JSON paths),
 /// `kyubi_sql_sink::mapped::influx_emitted` (line protocol) and `kyubi_payload::wire::emitted`
@@ -1629,11 +1831,6 @@ fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
 /// Read from the parsed code ([`BodyHolds`]).
 #[test]
 fn what_a_body_holds_has_exactly_three_answers() {
-    const THREE: [(&str, &str, &str); 3] = [
-        ("kyubi-sql-sink", "mapped", "emitted"),
-        ("kyubi-sql-sink", "mapped", "influx_emitted"),
-        ("kyubi-payload", "wire", "emitted"),
-    ];
     let meta = metadata();
     let mut defined = BTreeSet::new();
     let mut unbacked = Vec::new();
@@ -1662,7 +1859,7 @@ fn what_a_body_holds_has_exactly_three_answers() {
             else {
                 continue;
             };
-            let code = BodyHolds::read(&file);
+            let code = BodyHolds::read(&file, &stem);
             for name in code.defined {
                 defined.insert((package.name.to_string(), stem.clone(), name));
             }
@@ -1671,14 +1868,11 @@ fn what_a_body_holds_has_exactly_three_answers() {
             all.mapped |= code.mapped;
             influx_keys.extend(code.influx_keys);
         }
-        if all.mapped
-            && all.self_made
-            && !THREE.iter().any(|(_, _, name)| all.called.contains(*name))
-        {
+        if all.mapped && all.self_made && all.called.is_empty() {
             unbacked.push(package.name.to_string());
         }
     }
-    let three: BTreeSet<(String, String, String)> = THREE
+    let three: BTreeSet<(String, String, String)> = BODY_ANSWERS
         .iter()
         .map(|(p, m, f)| ((*p).to_owned(), (*m).to_owned(), (*f).to_owned()))
         .collect();
@@ -1691,7 +1885,7 @@ fn what_a_body_holds_has_exactly_three_answers() {
         "packages answering self_made from lines without one of the three: {unbacked:?}"
     );
     assert!(
-        influx_keys.contains("influx_emitted"),
+        influx_keys.contains("mapped::influx_emitted"),
         "mapped::influx_keys does not read influx_emitted: {influx_keys:?}"
     );
 }
