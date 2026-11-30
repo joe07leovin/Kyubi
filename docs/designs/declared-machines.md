@@ -1,4 +1,4 @@
-# Declared machines in the outputs' tree (hole 13, revision 3)
+# Declared machines in the outputs' tree (hole 13, revision 4)
 
 Status: design, not built. Replaces the build on `main-work/hole-13` (head 0d8eb709), rejected at
 design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` (the records) and
@@ -25,6 +25,17 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
 - `drawing_positions::read` does not read from a position: it replays the whole log on every
   call (`drawing_positions.rs:156-177`).
 
+## What revision 3 got wrong (approver, checked in the code)
+- The codec it moved calls `kyubi_register_map` in `check` (`lib.rs:610,625`), and the design
+  named neither that dependency nor where the guard admits it.
+- Reconcile ran only on document decisions and at start, so a machine made measured by a
+  mapping or link confirmation kept its declaration open, and the close later took another
+  person's who and when (`declared.rs:377`). It also called the existing start-up run new.
+- With no mapping, withdrawing the last declaration left the last context standing, so the
+  withdrawn machines stayed in the outputs.
+- The version always carried `+{digest}@{log}:{seq}`, which broke "no declarations, the same
+  bytes", and `valid_from` ignored the fix-the-past time.
+
 ## What
 1. **The record already exists; nothing new is invented.** Every confirmed declaration is an
    `ItemDeclared` record in the documents log (`DocumentRecord`, kind version 7), and every end
@@ -32,13 +43,35 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
    Each holds who (`by`), when (`at_ms`, the time of the decision that confirmed it), the source
    document version (`version`, a SHA-256), the item's id in that document, the place, and the
    concept number. Only the documents engine writes that log. That stays as it is.
-2. **One codec, one owner.** A new light crate, `kyubi-documents-contract` (built on
-   `kyubi-core` and `serde` only, like the other `*-contract` crates), takes `DocumentRecord`,
+2. **One codec, one owner.** A new crate, `kyubi-documents-contract`, takes `DocumentRecord`,
    its `RecordKind` impl and `owners()`, and the plain types it holds (`Kind`, `Sure`,
    `Finding`, `DrawingFrame`, `DrawingPosition`, `Declaration`, with `encode` / `decode` /
    `check`). The code moves; it is not copied. `kyubi-documents` re-exports them under the
    same paths and its `owners()` delegates, so sealed bytes and callers do not change. There is
    no second decoder anywhere. `version()` and `id()` (sha2) stay in `kyubi-documents`.
+
+   Its dependencies: `kyubi-core`, `serde`, and `kyubi-register-map`, by name. `check` refuses a
+   kept register pack that does not parse and a register decision without a valid address
+   (`Pack::parse`, `valid_address`, `lib.rs:610,625`). `check` is part of the same `RecordKind`
+   impl, and Rust keeps that impl in the crate that owns the type, so the check moves with the
+   codec; taking it out would let a bad pack be sealed. `kyubi-register-map` is a library on
+   `kyubi-strict`, `kyubi-expr`, `kyubi-rules-lang` and `kyubi-rules-contract`: no family, no
+   package, no I/O, no tokio (`jsonschema` has default features off).
+
+   Where the guard (`kyubi-connectors/tests/architecture.rs`) admits it:
+   - The crate joins `NEW` (beside `kyubi-documents` and `kyubi-register-map`), not
+     `CORE_FAMILY`: the core family holds only crates split out of the core, and those do not
+     reach a feature library like `kyubi-register-map`.
+   - It is not in `GENERIC` and declares no family or package, so the codec and package rules
+     do not apply to it.
+   - The collector may use it: the engine rule bans only command crates, roles and terminal
+     libraries (`the_engine_library_depends_on_no_command_crate`); none is reached.
+   - `the_model_code_names_no_document_kind` reads `Kind` from `kyubi-documents/src/lib.rs` and
+     checks `kyubi-documents/src/declared.rs`. Both paths change to the moved files in the
+     contract crate: the same check on the same code. `documents_follow.rs` joins its list.
+   - The cost, plainly: the collector gains `kyubi-register-map`, `kyubi-expr`,
+     `kyubi-rules-lang`, `jsonschema` and `serde-saphyr`. It still does not get `kyubi-ask`,
+     `calamine` or the PDF readers.
 3. **One fold.** The same crate takes the fold of declarations: `Declared::take(&record)`.
    It is the code now in `take_declared` / `take_closed` (open set, close only for the open
    version, `declared_most` and `closed_most` bounds, the not-kept counters, the change
@@ -75,7 +108,10 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
    - (c) Add the confirmed links.
 
    A site with drawings and no mapping yet seals a context of its declared machines. A site
-   with neither seals nothing, as today. If a declaration and a mapping row give the same
+   with neither that never sealed a context seals nothing, as today. Once a context has been
+   sealed, an empty open set (the last declaration withdrawn, no mapping) seals a new, empty
+   context: the snapshot allows an empty set, and its transition closes the previous rows, so
+   the withdrawn machines leave the outputs. If a declaration and a mapping row give the same
    machine different kinds, the declared kind stays; the difference is counted as a
    contradiction and shown, never silently overwritten. The screens' tree
    (`kyubi-base::model_show::Model`) uses the same rule, so the screens and the outputs show
@@ -84,14 +120,29 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
    fields as a measured one, plus its containment rows, and no point rows. "No point" is the
    mark that it is not measured. No new column, table or format. Output crates are unchanged.
    With no declarations, the snapshot is byte-identical to today's.
-8. **Each context names its own sources and time.** The version is
-   `{mapping digest or "none"}+{digest of (links, open declarations)}@{documents log id}:{seq}`,
-   where seq is the position of the newest declaration record folded (not the log head, so an
-   upload's evidence records do not seal a new context). The log id is in it because a replaced
-   log reuses seqs. `valid_from` is the later of the mapping change's time (when there is one)
-   and the newest folded declaration record's own time, and never earlier than the context
-   sealed before it. Any context traces back to the records behind it, with no new field in the
-   snapshot record.
+8. **Each context names its own sources and time.**
+   - Version. If the documents log holds no declaration record at all (no `ItemDeclared`, no
+     `DeclarationClosed`), the version is built exactly as today (`run_reload.rs:750-759`): the
+     mapping digest, plus `+{links digest}` only when links exist. Same bytes, same digest.
+     Once any declaration record exists, it is
+     `{mapping digest or "none"}+{digest of (links, open declarations)}@{documents log id}:{seq}`,
+     where seq is the position of the newest declaration record folded (not the log head, so an
+     upload's evidence records do not seal a new context). The log id is in it because a
+     replaced log reuses seqs. The suffix stays after the last withdrawal, so the empty set gets
+     its own version (item 6).
+   - `valid_from`. Today it is `corrected.unwrap_or(change.at)`: the fix-the-past time when the
+     change asked for one, else the change's time (`run_reload.rs:743,766`). That stays as the
+     mapping's time. With declarations, `valid_from` is the later of the mapping's time and the
+     newest folded declaration record's own `at_ms`; with no mapping, it is that record's time.
+     So every fact in the context held from `valid_from`: a correction still dates names back,
+     but never dates a declaration before it was made. If a declaration is newer than the
+     corrected time, the names take effect from the declaration's time instead, said once in the
+     log.
+   - `plain_at` (the fallback when a correction cannot be applied in order) becomes the later of
+     `change.at` and that declaration time. Order against the previous context stays the
+     existing `transition` check (`run_reload.rs:664-683`); no new floor is added.
+
+   Any context traces back to the records behind it, with no new field in the snapshot record.
 9. **Refused, one word, one check, on the screen.** A declaration that is not in the model is
    "refused", with a reason, everywhere: in records, metrics, logs and the screen. There are
    two moments, one check:
@@ -121,17 +172,26 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
     used only if the log has the same id and holds that seq with that hash; otherwise it is
     ignored and the log is replayed. Deleting it only costs a replay. No role writes a file for
     another role to read.
-11. **Start-up reconcile, with an honest who and when.** The documents engine runs `reconcile`
-    once at start, as soon as a model is prepared (today `declare` returns early with no
-    prepared model, `front_door_declared.rs:173-176`; the start-up run waits for the first one).
-    A declaration it seals takes its who and when from the confirming decision
-    (`declared.rs:431-434`). A close caused by a decline takes the decline's
-    (`declared.rs:371-376`). Any other close it seals (a machine became measured while the
-    engine was down) has no person behind it: `by` is the fixed actor `start-up` and `at_ms` is
-    the clock at that start. It is never dated as if a person did it.
+11. **Reconcile on every change that moves it, with that change's who and when.** Today
+    `declare_items(by, at)` runs after a document decision (`front_door_declared.rs:161`) and
+    once at start (`front_door.rs:1225`). It does not run when a mapping or link is confirmed. A
+    machine made measured then keeps its declaration open, and the close is sealed later with
+    whoever triggers the next run (`declared.rs:377` falls back to the `by` / `at_ms` passed
+    in). Fix:
+    - The mapping review (`Work::Mapping`, `front_door.rs:3787-3806`, after `store`, beside
+      `hub_confirmed`) and the link review (`Work::Link`, `apply_link`, `front_door.rs:3779`)
+      call `declare_items` with the reviewing person and the clock reading of that apply. A
+      close a mapping or link causes carries that person and that time.
+    - A declaration still takes its who and when from its confirming decision
+      (`declared.rs:431-434`); a close a decline causes takes the decline's (`:371-376`).
+    - The start-up run stays where it is; only its actor changes. Today it passes `ENGINE`
+      (`"kyubi"`, `front_door.rs:3929`, the name-proposal actor). It passes the fixed actor
+      `start-up` and the clock at that start, used only for a close no person caused (a mapping
+      changed while the screens were down). It is never dated as if a person did it.
 
 ## Where (checked in the code on this branch's base)
-- New crate `crates/kyubi-documents-contract`: `DocumentRecord` and its codec, the plain types,
+- New crate `crates/kyubi-documents-contract` (on `kyubi-core`, `serde`,
+  `kyubi-register-map`): `DocumentRecord` and its codec with its `check`, the plain types,
   `Declaration` with `encode` / `decode` / `check` / `is_id`, `owners()`, and the `Declared`
   fold. Moved from `kyubi-documents/src/lib.rs` (`:37-195`, `:219-690`) and `declared.rs`
   (`:14-155`, `:244-271`).
@@ -147,9 +207,11 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
 - `crates/kyubi-context/src/schema_pack.rs`: `place_fits` split out of `declared_place`.
 - `crates/kyubi-context/src/context_mapping.rs`: `snapshot_with_links` becomes the
   knowledge-first build and takes an optional mapping.
-- `crates/kyubi-role-screen/src/front_door_documents.rs`: `declare` keeps the refusals; the
-  start-up reconcile. `front_door_declared.rs`: the "not in the outputs" list with
-  `place_fits`. The view in `kyubi-engine-api/src/views.rs` and the web files above.
+- `crates/kyubi-role-screen/src/front_door_documents.rs`: `declare` keeps the refusals.
+  `front_door.rs`: `declare_items` after the mapping and link reviews; the start-up run's actor.
+  `front_door_declared.rs`: the "not in the outputs" list with `place_fits`.
+- `crates/kyubi-connectors/tests/architecture.rs`: the new crate in `NEW`; the document-kind
+  guard reads the moved files (item 2). The view in `kyubi-engine-api/src/views.rs` and the web files above.
 - `crates/kyubi-base/src/model_show.rs`: `Model::build` / `Model::declare` get "declared kind
   stays". Today the row's kind wins (`get_or_insert_with`).
 
@@ -181,15 +243,18 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
 - History comes free: closing, superseding and moving a declaration are already records.
   "Which machines were in the outputs' tree on day X" is a replay up to the log id and seq
   named in that day's context.
-- The contract crate keeps the collector light, and it is the seam hole 10 (link approvals,
+- The contract crate keeps the documents engine's readers (Ask, spreadsheets, PDFs) out of the
+  collector, and it is the seam hole 10 (link approvals,
   the same file pattern in `context_links.rs`) and hole 65 can reuse.
 
 ## Blast radius
-- New crate: `kyubi-documents-contract`. Workspace `Cargo.toml` gains it.
+- New crate: `kyubi-documents-contract`. Workspace `Cargo.toml` gains it. The collector's
+  dependency tree grows by `kyubi-register-map` and what it brings (item 2).
 - Crates that change: `kyubi-documents` (types and fold move out, re-exported; bytes
-  unchanged; reconcile at start), `kyubi-context` (build order, `place_fits`),
-  `kyubi-collector` (follower, probe, cache, no-mapping context, version and time),
-  `kyubi-role-screen` (refusals kept, "not in the outputs", start-up reconcile),
+  unchanged), `kyubi-context` (build order, `place_fits`),
+  `kyubi-collector` (follower, probe, cache, no-mapping and empty contexts, version and time),
+  `kyubi-role-screen` (refusals kept, "not in the outputs", reconcile after mapping and link
+  reviews, start-up actor),
   `kyubi-engine-api` (two fields on `DocumentsView`), `kyubi-base` (kind precedence),
   `web` (types, decoder, Documents screen and its tests).
 - Crates that do not change: every output crate, the sink contract, `kyubi-role-generate`
@@ -197,7 +262,9 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
 - Behaviour on a running site: the first collector start after the update replays the
   documents log once and seals one new context with the declared machines; outputs receive
   their asset and containment rows once. A site with drawings and no mapping gets its first
-  context. A site with no confirmed documents sees no change, with the same digest.
+  context. A site whose documents log has no declaration record sees no change: the same
+  version string, the same digest.
+- A mapping or link review now also seals the closes it causes, at once, signed by that person.
 - Screens: a declaration whose source was never confirmed, or whose close names another
   version, is now refused on the screens too (today `take_declared` accepts it). Only a forged
   or damaged log has such records; `reconcile` never seals them.
@@ -220,7 +287,8 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
 - `ItemDeclared` / `DeclarationClosed` already in documents logs: read as they are, by the same
   codec moved to its new crate. No rewrite, no version bump.
 - Documents confirmed before kind version 7, or a decision whose declarations were never sealed
-  (the process died in between): the start-up `reconcile` seals them, dated by the decision.
+  (the process died in between): the start-up run seals them, dated by the decision. A mapping
+  applied while the screens were down: its closes are sealed at the next start, as `start-up`.
 - `context-declared.json` on test boxes that ran the rejected branch: never read. The collector
   deletes it at start (one line, dev phase, no compatibility code).
 - Earlier sealed contexts are untouched.
@@ -236,16 +304,25 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
   When the head has not moved, a probe reads zero records. Work grows with the change.
 
 **Failure**
-- No documents log: the same digest and the same snapshot as today.
+- No documents log, or one with no declaration record: the same version string, digest and
+  snapshot bytes as today, with and without links.
+- The last declaration withdrawn with no mapping, after a context was sealed: a new, empty
+  context is sealed and the outputs close the machines' rows.
+- A mapping confirmed with a fix-the-past time earlier than the newest declaration:
+  `valid_from` is the declaration's time, said once in the log. Later than every declaration:
+  `valid_from` is the corrected time, as today.
+- A mapping review that makes a declared machine measured: its close is sealed in that review,
+  with that person and that time. The same for a link review.
+- Start-up after a mapping changed while the screens were down: the close carries `start-up`.
 - No mapping, three confirmed declarations: one context with three asset rows and no point
   rows. Then a mapping is imported: the next context attaches points to the same nodes.
 - A damaged or unreadable documents log: the collector keeps the last sealed context and says
   why. It never seals a context that has lost declared machines.
 - The documents log replaced (new log id, seqs from 1): the follower drops its fold and
   replays; the cache for the old id is ignored.
-- Kill between the decision and its declarations: the start-up `reconcile` completes them,
-  dated by the decision. Kill after a measured change: its closes carry `start-up` and the
-  start's time.
+- Kill between the decision and its declarations: the start-up run completes them, dated by
+  the decision. Kill between a mapping review's store and its reconcile: the start-up run seals
+  the closes, with `start-up` and the start's time.
 - Kill between the collector's fold and its seal: the restart gets the same version string and
   seals no duplicate context.
 - A cache with a wrong hash, a wrong log id, or a missing or garbled file: ignored, and a full
@@ -273,6 +350,10 @@ design review. Language: Rust (web: TypeScript). Reads with `declared-items.md` 
   refusals and counters.
 - `place_fits` accepts every path `declared_place` returns, for every pack in the repo.
 - Bytes sealed before the move decode the same after it (a fixture log from kind version 7).
+- `check` still refuses a register pack that does not parse and a register decision without a
+  valid address, now from the contract crate.
+- The architecture guard passes with the new crate in `NEW`, and the document-kind guard finds
+  the kinds in the moved file.
 - The sealed log still verifies after a full run.
 
 ## Not covered
