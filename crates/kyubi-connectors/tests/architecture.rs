@@ -1550,69 +1550,120 @@ fn the_protocol_guard_finds_a_planted_protocol_and_skips_comments_and_tests() {
     }
 }
 
-/// Kafka and the webhook send only what the CLR writer builds (`kyubi_clr::writer::Writer::
-/// messages`, hole 60): each crate's library calls it, and neither builds a body itself (a
-/// readings layout's `reading_body` or `object`, `Row::from_envelope`, or a `serde_json`
-/// writer). Read from the parsed code, so a comment naming them does not count.
+/// What one message transport's encoding file calls: the CLR writer's messages (`messages`,
+/// `messages_from`), and any body it builds itself (a readings layout's `reading_body` or
+/// `object`, `Row::from_envelope`, `kyubi_payload::encode`, or a `serde_json` writer). Read from
+/// the parsed code, so a comment naming them does not count.
+#[derive(Default)]
+struct MessageCalls {
+    shared: bool,
+    own: Vec<String>,
+}
+
+impl<'ast> syn::visit::Visit<'ast> for MessageCalls {
+    // Test code builds what it compares against; only the shipped code is held to the rule.
+    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+        let test = node.attrs.iter().any(|a| {
+            a.path().is_ident("cfg") && a.parse_args::<syn::Ident>().is_ok_and(|i| i == "test")
+        });
+        if !test {
+            syn::visit::visit_item_mod(self, node);
+        }
+    }
+    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+        match node.method.to_string().as_str() {
+            "messages" | "messages_from" => self.shared = true,
+            own @ ("reading_body" | "reading_body_of" | "object") => {
+                self.own.push(format!(".{own}(..)"));
+            }
+            _ => {}
+        }
+        syn::visit::visit_expr_method_call(self, node);
+    }
+    fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+        if let syn::Expr::Path(path) = &*node.func {
+            let names: Vec<String> = path
+                .path
+                .segments
+                .iter()
+                .map(|s| s.ident.to_string())
+                .collect();
+            let last = names.last().map_or("", String::as_str);
+            let first = names.first().map_or("", String::as_str);
+            if last == "from_envelope" && names.iter().any(|n| n == "Row")
+                || first == "serde_json" && last.starts_with("to_")
+                || first == "kyubi_payload" && last.starts_with("encode")
+            {
+                self.own.push(names.join("::"));
+            }
+        }
+        syn::visit::visit_expr_call(self, node);
+    }
+}
+
+impl MessageCalls {
+    fn read(text: &str) -> Self {
+        let mut calls = Self::default();
+        syn::visit::Visit::visit_file(&mut calls, &syn::parse_file(text).unwrap());
+        calls
+    }
+}
+
+/// Kafka, the webhook and MQTT JSON send only what the CLR writer builds
+/// (`kyubi_clr::writer::Writer::messages`, hole 60): each one's encoding file calls it, and none
+/// builds a body itself ([`MessageCalls`]).
 #[test]
-fn kafka_and_webhook_send_only_what_the_clr_writer_builds() {
-    use syn::visit::Visit;
-    #[derive(Default)]
-    struct Calls {
-        shared: bool,
-        own: Vec<String>,
-    }
-    impl<'ast> Visit<'ast> for Calls {
-        fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
-            match node.method.to_string().as_str() {
-                "messages" => self.shared = true,
-                own @ ("reading_body" | "reading_body_of" | "object") => {
-                    self.own.push(format!(".{own}(..)"));
-                }
-                _ => {}
-            }
-            syn::visit::visit_expr_method_call(self, node);
-        }
-        fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
-            if let syn::Expr::Path(path) = &*node.func {
-                let names: Vec<String> = path
-                    .path
-                    .segments
-                    .iter()
-                    .map(|s| s.ident.to_string())
-                    .collect();
-                let last = names.last().map_or("", String::as_str);
-                if last == "from_envelope" && names.iter().any(|n| n == "Row")
-                    || names.first().is_some_and(|n| n == "serde_json") && last.starts_with("to_")
-                {
-                    self.own.push(names.join("::"));
-                }
-            }
-            syn::visit::visit_expr_call(self, node);
-        }
-    }
+fn message_outputs_send_only_what_the_clr_writer_builds() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
-    for name in ["kyubi-kafka", "native-webhook"] {
-        let lib = ws[name]
+    for (name, file) in [
+        ("kyubi-kafka", "src/lib.rs"),
+        ("native-webhook", "src/lib.rs"),
+        ("kyubi-mqtt", "src/kokonoe_projection.rs"),
+        ("kyubi-mqtt", "src/package.rs"),
+    ] {
+        let path = ws[name]
             .manifest_path
             .parent()
             .unwrap()
-            .join("src/lib.rs")
+            .join(file)
             .into_std_path_buf();
-        let file = syn::parse_file(&std::fs::read_to_string(&lib).unwrap()).unwrap();
-        let mut calls = Calls::default();
-        calls.visit_file(&file);
-        assert!(
-            calls.shared,
-            "{name} does not send what the CLR writer builds"
-        );
+        let calls = MessageCalls::read(&std::fs::read_to_string(&path).unwrap());
         assert!(
             calls.own.is_empty(),
-            "{name} builds a readings body itself: {:?}",
+            "{name} {file} builds a readings body itself: {:?}",
             calls.own
         );
+        if file != "src/package.rs" {
+            assert!(
+                calls.shared,
+                "{name} does not send what the CLR writer builds"
+            );
+        }
     }
+}
+
+/// The message-output guard is red on a planted encoder and green on the writer's call.
+#[test]
+fn the_message_output_guard_catches_a_planted_encoder() {
+    for planted in [
+        "fn f(e: &E) -> Vec<u8> { serde_json::to_vec(&body(e)).unwrap() }",
+        "fn f(e: &E) -> M { kyubi_payload::encode(&l, e, &i, &s) }",
+        "fn f(e: &E) -> R { kyubi_sql_sink::Row::from_envelope(e) }",
+        "fn f(l: &L, e: &E) -> B { l.reading_body(e) }",
+    ] {
+        assert!(!MessageCalls::read(planted).own.is_empty(), "{planted}");
+    }
+    let clean = MessageCalls::read(
+        "fn f(w: &W, r: R, e: &[E]) { w.messages_from(r, e); } #[cfg(test)] mod t { fn g() { serde_json::to_vec(&1).unwrap(); } }",
+    );
+    assert!(clean.shared && clean.own.is_empty());
+    // A comment naming them is not a call.
+    assert!(
+        MessageCalls::read("/// serde_json::to_vec\nfn f() {}")
+            .own
+            .is_empty()
+    );
 }
 
 /// The three answers to what a written body holds (docs/designs/output-map-gate.md), as
