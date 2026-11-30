@@ -319,7 +319,7 @@ mod tests {
             ],
             &kinds,
         );
-        assert_eq!(outputs.len(), 2, "only outputs with a layout");
+        assert_eq!(outputs.len(), 2, "only outputs with a model setting");
         let model = &outputs[0];
         assert_eq!(model.register.as_deref(), Some("plant_point_register"));
         assert_eq!(
@@ -334,7 +334,7 @@ mod tests {
             "a kind that is not plain words gets no view, as the output decides"
         );
         // Another layout: its names are the output's own, so none are claimed here.
-        assert_eq!(outputs[1].layout, "shipped");
+        assert_eq!(outputs[1].layout, "none");
         assert!(outputs[1].register.is_none() && outputs[1].kind_views.is_empty());
     }
 }
