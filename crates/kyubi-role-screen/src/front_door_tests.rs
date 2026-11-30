@@ -5908,8 +5908,8 @@ fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, mpsc::Receiver<AccessEnt
         let (queue, receiver) = mpsc::sync_channel(capacity);
         entries = Some(receiver);
         Ok(AccessLog {
-            queue: Some(queue),
-            thread: None,
+            queue: Mutex::new(Some(queue)),
+            thread: Mutex::new(None),
             closed: Mutex::new(None),
         })
     })
