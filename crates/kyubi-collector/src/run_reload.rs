@@ -458,6 +458,9 @@ pub(crate) struct Watch {
     clock: crate::engine_ports::Clock,
     /// Where the engine's logs are stored, from the program.
     pub logs: crate::engine_ports::Logs,
+    /// The program's one writer of the definitions log, where outputs seal labels coming into
+    /// force.
+    labels_log: Arc<crate::definitions_log::Writing>,
 }
 impl Watch {
     pub fn observe_publication(&mut self) {
@@ -465,6 +468,16 @@ impl Watch {
             p.with_policy(self.publishing)
                 .observed(self.metrics.clone())
         });
+    }
+    /// Outputs seal labels coming into force through the program's one writer of the
+    /// definitions log.
+    pub fn with_definitions(mut self, log: Arc<crate::definitions_log::Writing>) -> Self {
+        self.publication = self
+            .publication
+            .take()
+            .map(|p| p.with_definitions(log.clone()));
+        self.labels_log = log;
+        self
     }
     pub fn new(
         config: &Path,
@@ -483,6 +496,8 @@ impl Watch {
             .map_err(anyhow::Error::msg)?;
         let publishing = crate::settings::existing(config)?
             .map_or_else(Default::default, |s| s.policy.publishing);
+        let labels_log = Arc::new(crate::definitions_log::Writing::definitions(config));
+        let sealing = clock.clone();
         Ok(Self {
             credentials: credentials.clone(),
             owners: owners.clone(),
@@ -528,11 +543,14 @@ impl Watch {
                                 &owners,
                             )?
                             .with_credentials(credentials.clone())?
-                            .with_policy(publishing),
+                            .with_policy(publishing)
+                            .with_clock(sealing.clone())
+                            .with_definitions(labels_log.clone()),
                         )
                     })
                     .transpose()?
             },
+            labels_log,
         })
     }
     fn prepare(&self, candidate: &Snapshot) -> Result<Candidate> {
@@ -609,6 +627,8 @@ impl Watch {
                 p.with_credentials(self.credentials.clone()).map(|p| {
                     p.with_policy(self.publishing)
                         .observed(self.metrics.clone())
+                        .with_clock(self.clock.clone())
+                        .with_definitions(self.labels_log.clone())
                 })
             })
             .transpose()?;

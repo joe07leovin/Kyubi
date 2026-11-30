@@ -32,6 +32,8 @@ pub mod schema_pack;
 pub mod context_mapping;
 
 pub mod custom_schema;
+/// When a label came into force, as a sealed record.
+pub mod label_record;
 /// A group of tag names confirmed in one step, as a sealed record.
 pub mod names_confirmed;
 /// Custom schema versions as sealed records.
@@ -42,6 +44,7 @@ pub fn owners() -> Vec<Box<dyn kyubi_core::KindOwner>> {
     vec![
         kyubi_core::kinds::owner::<schema_record::SchemaDefinition>(),
         kyubi_core::kinds::owner::<names_confirmed::NamesConfirmed>(),
+        kyubi_core::kinds::owner::<label_record::LabelInForce>(),
     ]
 }
 

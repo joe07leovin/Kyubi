@@ -345,6 +345,34 @@ fn the_book_rebuilt_from_the_same_records_is_the_same_and_the_list_stays_bounded
     assert_eq!(Kept.rules(&config, 7).unwrap().items.len(), 7);
 }
 
+/// The definitions log holds the site's other definitions beside the rules (a label coming into
+/// force): the book reads past them, and its view moves only with a rule record.
+#[test]
+fn the_book_reads_past_the_sites_other_definitions() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config(dir.path());
+    let log = kyubi_collector::definitions_log::Writing::definitions(&config);
+    let label = |at_ms| {
+        kyubi_core::Record::of(&kyubi_context::label_record::LabelInForce {
+            concept: std::num::NonZeroU32::new(151).unwrap(),
+            language: None,
+            text: format!("Temperature {at_ms}"),
+            source: kyubi_context_contract::LabelSource::Dictionary,
+            cause: kyubi_context::label_record::LabelCause::FirstLoad,
+            at_ms,
+        })
+        .unwrap()
+    };
+    log.seal(vec![label(1)]).unwrap();
+    Kept.propose(&log, "engineer", "Hot tank", RULE.as_bytes(), 5)
+        .unwrap();
+    let view = Kept.rules(&config, 10).unwrap().view;
+    log.seal(vec![label(2)]).unwrap();
+    let after = Kept.rules(&config, 10).unwrap();
+    assert_eq!(after.items.len(), 1);
+    assert_eq!(after.view, view, "a label moved the rules' view");
+}
+
 #[test]
 fn a_record_of_another_kind_never_enters_the_definitions_log() {
     let dir = tempfile::tempdir().unwrap();

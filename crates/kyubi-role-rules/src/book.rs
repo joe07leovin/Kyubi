@@ -193,14 +193,12 @@ impl Book {
             let Some(last) = rows.last() else { break };
             after = Some(last.id());
             for row in &rows {
-                let record = row
-                    .record()
-                    .open::<RulesRecord>()
-                    .ok_or_else(|| {
-                        unavailable("a record in the definitions log is not a rule record")
-                    })?
-                    .map_err(unavailable)?;
-                book.fold(record, row.id().get(), row.hash());
+                // The log holds the site's other definitions too (custom schemas, labels in
+                // force): those are not the book's. A rule record that does not open is refused.
+                let Some(record) = row.record().open::<RulesRecord>() else {
+                    continue;
+                };
+                book.fold(record.map_err(unavailable)?, row.id().get(), row.hash());
             }
         }
         Ok(book)

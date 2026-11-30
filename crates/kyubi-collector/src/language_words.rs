@@ -21,13 +21,6 @@ impl<'a> Decisions<'a> {
     pub fn ids(&self) -> impl Iterator<Item = NonZeroU32> + '_ {
         self.0.keys().copied()
     }
-    /// When each concept's wording took effect: the signed time of its last decision.
-    pub fn signed_at(&self) -> BTreeMap<NonZeroU32, i64> {
-        self.0
-            .iter()
-            .filter_map(|(id, changes)| Some((*id, changes.last()?.signed.at_ms)))
-            .collect()
-    }
 }
 
 /// Review group corresponding to a dictionary namespace.

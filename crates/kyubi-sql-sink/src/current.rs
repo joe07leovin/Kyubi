@@ -219,9 +219,10 @@ pub fn labels_kept_apart(layout: &Layout, plan: &SqlPlan) -> bool {
 
 /// The labels table's creation and one insert per label that is not already the current one of
 /// its meaning and language (none when the labels are not kept apart, see
-/// [`labels_kept_apart`]). A new row is dated by when its label took effect (given with each
-/// label: the signed decision that worded it), never by a host's clock, and never before the
-/// meaning's last row (a later number is never dated earlier). Each insert takes its number in
+/// [`labels_kept_apart`]). A new row is dated by when its label took effect, given with each
+/// label: the sealed time of the label-in-force record the collector sealed in the definitions
+/// log when that label came into force (docs/designs/thesaurus.md); never a host's clock and
+/// never a guess. Each insert takes its number in
 /// the same statement as its check, and the meaning, language and number are the table's
 /// primary key: two hosts writing at once can never give two labels one number (the second
 /// insert is refused by the key). Run outside the evidence transaction.
@@ -331,13 +332,8 @@ pub fn labels(
             b.value(Param::Text(version.clone()))?,
             b.value(Param::Text(label.text.clone()))?,
             b.value(Param::Text(source.clone()))?,
-            // The later of when it took effect and the meaning's last row's date.
-            format!(
-                "COALESCE((SELECT MAX({since}) FROM {name} WHERE {} AND {since}>{}),{})",
-                of(&mut b)?,
-                b.value(Param::Integer(*took_effect))?,
-                b.value(Param::Integer(*took_effect))?
-            ),
+            // When it took effect: the sealed time of its label-in-force record.
+            b.value(Param::Integer(*took_effect))?,
         ];
         let current = format!(
             "SELECT 1 FROM {name} WHERE {} AND {label_column}={} AND {source_column}={} AND \
@@ -1022,27 +1018,45 @@ mod labels_tests {
         Ok(())
     }
 
-    /// The label a reading observed at `at` was shown under: the last one dated at or before it.
+    /// The label a reading observed at `at` was shown under: the last one dated at or before it;
+    /// a reading older than the meaning's first row, the first row's (the label in force when
+    /// Kyubi first knew the meaning).
     fn shown_at(db: &rusqlite::Connection, concept: u32, at: i64) -> String {
         db.query_row(
-            "SELECT label FROM fixture_labels WHERE concept = ?1 AND since_ms <= ?2 \
-             ORDER BY sequence DESC LIMIT 1",
+            "SELECT label FROM fixture_labels WHERE concept = ?1              ORDER BY (since_ms <= ?2) DESC,              CASE WHEN since_ms <= ?2 THEN -sequence ELSE sequence END LIMIT 1",
             [i64::from(concept), at],
             |r| r.get(0),
         )
         .unwrap()
     }
 
-    /// A relabel signed at 5 000 reaches an output that was down and opens at 9 000 with a
-    /// backlog: the new label row is dated 5 000 (when it took effect), so the backlog's readings
-    /// observed between are shown under the new label and those before under the old one. A
-    /// label whose change has no signed time (0) is never dated before the meaning's last row.
+    /// Each row's date, in number order.
+    fn dates(db: &rusqlite::Connection, concept: u32) -> Vec<i64> {
+        db.prepare("SELECT since_ms FROM fixture_labels WHERE concept = ?1 ORDER BY sequence")
+            .unwrap()
+            .query_map([i64::from(concept)], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    }
+
+    /// A label row is dated exactly by the sealed time given with it (its label-in-force
+    /// record), never by when the output opened and never by a guess. The first label, sealed
+    /// when Kyubi first knew the meaning (1 000), is the one older readings resolve to; a pack
+    /// update that relabels, sealed at its install (5 000) and reaching an output that was down
+    /// and opens at 9 000 with a backlog, labels the backlog by when each reading was observed
+    /// and never hides the previous label for earlier readings.
     #[test]
-    fn a_label_row_is_dated_when_the_label_took_effect_never_when_the_output_opened() {
+    fn a_label_row_is_dated_by_its_sealed_time_never_when_the_output_opened() {
         let db = rusqlite::Connection::open_in_memory().unwrap();
-        run(&db, &[(label(151, "Temperatura"), 0)]).unwrap();
-        // The output is down from 4 000; the site signs a new label at 5 000; it opens at 9 000.
+        run(&db, &[(label(151, "Temperatura"), 1_000)]).unwrap();
         run(&db, &[(label(151, "Temperatura do ar"), 5_000)]).unwrap();
+        assert_eq!(dates(&db, 151), [1_000, 5_000]);
+        assert_eq!(
+            shown_at(&db, 151, 500),
+            "Temperatura",
+            "before the first record"
+        );
         assert_eq!(shown_at(&db, 151, 3_000), "Temperatura");
         assert_eq!(
             shown_at(&db, 151, 6_000),
@@ -1050,17 +1064,9 @@ mod labels_tests {
             "the backlog"
         );
         assert_eq!(shown_at(&db, 151, 9_500), "Temperatura do ar");
-        // A change with no signed time is dated by the meaning's last row, never before it.
-        run(&db, &[(label(151, "Temperatura média"), 0)]).unwrap();
-        let since: Vec<i64> = db
-            .prepare("SELECT since_ms FROM fixture_labels WHERE concept = 151 ORDER BY sequence")
-            .unwrap()
-            .query_map([], |r| r.get(0))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        assert_eq!(since, [0, 5_000, 5_000]);
-        assert_eq!(shown_at(&db, 151, 3_000), "Temperatura");
+        // The same label again with its same record: nothing new, no date moves.
+        run(&db, &[(label(151, "Temperatura do ar"), 5_000)]).unwrap();
+        assert_eq!(dates(&db, 151), [1_000, 5_000]);
     }
 
     /// Two hosts writing one label at once take the same next number: the table's key refuses
@@ -1068,7 +1074,7 @@ mod labels_tests {
     #[test]
     fn two_hosts_can_never_give_two_labels_one_number() {
         let db = rusqlite::Connection::open_in_memory().unwrap();
-        run(&db, &[(label(151, "Temperatura"), 0)]).unwrap();
+        run(&db, &[(label(151, "Temperatura"), 1_000)]).unwrap();
         // The other host's insert, numbered as this one's would be (the next after 1).
         db.execute(
             "INSERT INTO fixture_labels (concept, language, sequence, version, label, source, \

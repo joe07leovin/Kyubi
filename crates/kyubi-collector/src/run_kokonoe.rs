@@ -134,6 +134,11 @@ pub struct Pinned {
     only: Option<std::collections::BTreeSet<String>>,
     /// The site dictionaries this host built, shared by every check of its outputs.
     words: Arc<crate::site_language::SiteWordsCache>,
+    /// The site's definitions log, where a label coming into force is sealed: the program's
+    /// one writer of it when given ([`Pinned::with_definitions`]).
+    definitions: Arc<crate::definitions_log::Writing>,
+    /// The wall clock a label coming into force is sealed by, from the program.
+    clock: crate::engine_ports::Clock,
 }
 impl Pinned {
     /// Pin the destinations, channels and mappings of a configuration.
@@ -162,7 +167,20 @@ impl Pinned {
             rules_only: false,
             only: None,
             words: Arc::default(),
+            definitions: Arc::new(crate::definitions_log::Writing::definitions(path)),
+            clock: crate::engine_ports::system_clock(),
         })
+    }
+    /// Seal labels coming into force by the program's clock.
+    pub fn with_clock(mut self, clock: crate::engine_ports::Clock) -> Self {
+        self.clock = clock;
+        self
+    }
+    /// Seal labels coming into force through the program's one writer of the definitions log,
+    /// so a label's check and its record never race another change of that log.
+    pub fn with_definitions(mut self, log: Arc<crate::definitions_log::Writing>) -> Self {
+        self.definitions = log;
+        self
     }
     /// Keep only the destinations whose package declares the rules capability: the outputs
     /// the rules role attaches to its rules log (rule actions, rule results).
@@ -483,7 +501,8 @@ impl Pinned {
                         // The measure's number with its label in the output's language: an
                         // output stores the number and keeps the label apart, so a new label
                         // never splits history.
-                        for row in &mut rows {
+                        let mut labelled = Vec::new();
+                        for (n, row) in rows.iter().enumerate() {
                             if let Some(label) = row.fields.get("measure").and_then(|alias| {
                                 labels.concept_label(
                                     dictionary,
@@ -492,20 +511,47 @@ impl Pinned {
                                     signed.language(),
                                 )
                             }) {
-                                // When the label took effect (its signed decision), so a
-                                // label row is dated by that, never by when the output opens.
-                                row.fields.insert(
-                                    kyubi_adapter_contract::adapter_sink::MEASURE_LABEL_SINCE
-                                        .into(),
-                                    words
-                                        .since(label.language.as_deref(), label.concept)
-                                        .to_string(),
-                                );
-                                row.fields.insert(
-                                    kyubi_adapter_contract::adapter_sink::MEASURE_LABEL.into(),
-                                    serde_json::to_string(&label)?,
-                                );
+                                labelled.push((n, label));
                             }
+                        }
+                        // When each label took effect: its label-in-force record, sealed now
+                        // when the label is new or changed (docs/designs/thesaurus.md), so a
+                        // label row is dated by that, never by when the output opens.
+                        let concept_labels: Vec<_> =
+                            labelled.iter().map(|(_, label)| label.clone()).collect();
+                        let since = crate::labels_in_force::seal(
+                            &self.definitions,
+                            kyubi_core::Limit::new(
+                                u32::try_from(
+                                    crate::settings::effective(&self.path)?
+                                        .inspection
+                                        .page_records
+                                        .get(),
+                                )
+                                .unwrap_or(u32::MAX)
+                                .min(kyubi_core::Limit::MAX),
+                            )?,
+                            &concept_labels,
+                            crate::labels_in_force::cause_in(dictionary),
+                            self.clock.now().get(),
+                        )
+                        .context(Plain(format!(
+                            "{id} waits: when its labels took effect cannot be sealed"
+                        )))?;
+                        for (n, label) in labelled {
+                            let at = since
+                                .get(&(label.concept, label.language.clone()))
+                                .copied()
+                                .ok_or_else(|| anyhow::anyhow!("a label was not sealed"))?;
+                            let row = &mut rows[n];
+                            row.fields.insert(
+                                kyubi_adapter_contract::adapter_sink::MEASURE_LABEL_SINCE.into(),
+                                at.to_string(),
+                            );
+                            row.fields.insert(
+                                kyubi_adapter_contract::adapter_sink::MEASURE_LABEL.into(),
+                                serde_json::to_string(&label)?,
+                            );
                         }
                     }
                     let (host, policy) = host(

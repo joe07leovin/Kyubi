@@ -78,6 +78,22 @@ space. Gap: unspaced scripts (Japanese, Chinese, Thai) are compared as one word,
 A site's signed word beats a shipped word for the same spelling, whatever the numbers. Outputs
 store a meaning's number with readings and keep its label in a separate, versioned labels table.
 
+### When a label took effect (built)
+A label's effective time is proven by the sealed log, never guessed. Whenever the label of a
+meaning in a language changes, for any cause (the site's decision, a pack installed or upgraded,
+the first load), the collector seals one `LabelInForce` record (config/kinds.toml, code 39) in
+the definitions log at that moment: the meaning, the language, the new label, its source, its
+cause and the time (`labels_in_force.rs`). It is sealed when an output is prepared with that label
+(an output opens after every change of the packs or the site's words), under the program's one
+writer of the log and by the program's clock; a label already in force seals nothing, so a
+restart re-uses the records and a decision that changes no label (refused, synonyms only) moves no
+time. A record is never dated before the one it follows. An output dates its label row by that
+record's time (`measure_label_since_ms`); a label sent without it is refused. The first record of
+a meaning and language is sealed at its first load with that time: it is **the label in force
+when Kyubi first knew the meaning**, and readings older than it are shown under it. A damaged
+record is refused, never read past. The rules book and the schema list read past records that are
+not theirs.
+
 1. **One word, one meaning per group (refused)**: within a (group, language), a folded word
    (pref, alt or hidden) resolves to at most one number. The error names both numbers.
 2. **Same word, two groups (asked)**: allowed, marked ambiguous; Kyubi asks which, never guesses.

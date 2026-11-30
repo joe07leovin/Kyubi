@@ -2017,13 +2017,10 @@ mod register_tests {
         assert_eq!(labels.len(), 2);
         assert_eq!(labels[0][0], Param::Unsigned(151));
         // concept, language, the meaning twice for the next number, version, label, source, then
-        // the date: the meaning twice for its last row's date, and twice when it took effect
+        // the date: the sealed time of its label-in-force record, as given
         assert_eq!(labels[0][5], Param::Text("Temperatura".into()));
         assert_eq!(labels[1][5], Param::Text("Temperatura do ar".into()));
-        assert_eq!(
-            labels[1][9..11],
-            [Param::Integer(2_000), Param::Integer(2_000)]
-        );
+        assert_eq!(labels[1][7], Param::Integer(2_000));
         assert_ne!(labels[0][4], labels[1][4], "a new label is a new version");
         let readings = sent("INSERT INTO fixture_context_readings ");
         assert!(!readings.is_empty());

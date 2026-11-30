@@ -26,6 +26,8 @@ pub mod engine_ports;
 pub mod files;
 /// Kokonoe publishing settings.
 pub(crate) mod kokonoe_config;
+/// When each label took effect, sealed in the definitions log.
+pub mod labels_in_force;
 /// Language decisions projected onto dictionary concepts.
 pub mod language_words;
 /// The learning log: what the learning engine was told, sealed beside the state.

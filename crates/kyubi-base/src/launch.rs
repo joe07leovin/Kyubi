@@ -108,53 +108,65 @@ pub(crate) fn run(
             });
         };
         let mut waiting = Some(services);
-        let mut setup =
-            match prepare_setup(config, &options, credentials.clone(), owners, clock, logs) {
-                Ok(setup) => setup,
-                // Nothing to read yet, but a role serves (the web front door, for the first run and the
-                // set-up form): serve it, and when the set-up gains a source go on into the full run in
-                // this same process, the services still serving. No exit, so no restart to count.
-                Err(e)
-                    if e.is::<NoSources>() && waiting.as_ref().is_some_and(|s| !s.is_empty()) =>
-                {
-                    if let Some(supervisor) = &supervision {
-                        supervisor.watch().blocked();
-                    }
-                    // `say`, not `println!`: a full disk under the output must not stop the run.
-                    say("No sources yet: serving only the roles' services until one is set up.");
-                    start_services(waiting.take().unwrap_or_default());
-                    let every = Duration::from_millis(reload_interval(config).get());
-                    let store = kyubi_collector::state::store(config);
-                    let mut last = kyubi_collector::run_reload::Snapshot::capture(
+        let mut setup = match prepare_setup(
+            config,
+            &options,
+            credentials.clone(),
+            owners,
+            clock,
+            logs,
+            context.definitions.clone(),
+        ) {
+            Ok(setup) => setup,
+            // Nothing to read yet, but a role serves (the web front door, for the first run and the
+            // set-up form): serve it, and when the set-up gains a source go on into the full run in
+            // this same process, the services still serving. No exit, so no restart to count.
+            Err(e) if e.is::<NoSources>() && waiting.as_ref().is_some_and(|s| !s.is_empty()) => {
+                if let Some(supervisor) = &supervision {
+                    supervisor.watch().blocked();
+                }
+                // `say`, not `println!`: a full disk under the output must not stop the run.
+                say("No sources yet: serving only the roles' services until one is set up.");
+                start_services(waiting.take().unwrap_or_default());
+                let every = Duration::from_millis(reload_interval(config).get());
+                let store = kyubi_collector::state::store(config);
+                let mut last =
+                    kyubi_collector::run_reload::Snapshot::capture(config, &store, owners, logs)
+                        .ok();
+                let changed = || {
+                    let now = kyubi_collector::run_reload::Snapshot::capture(
                         config, &store, owners, logs,
                     )
                     .ok();
-                    let changed = || {
-                        let now = kyubi_collector::run_reload::Snapshot::capture(
-                            config, &store, owners, logs,
-                        )
-                        .ok();
-                        let moved = now.is_some() && now != last;
-                        if moved {
-                            last = now;
-                        }
-                        moved
-                    };
-                    match until_sources(&stop, every, changed, || {
-                        prepare_setup(config, &options, credentials.clone(), owners, clock, logs)
-                    }) {
-                        Some(setup) => {
-                            say("A source is set up: starting collection.");
-                            setup
-                        }
-                        None => {
-                            join_services();
-                            return Ok(());
-                        }
+                    let moved = now.is_some() && now != last;
+                    if moved {
+                        last = now;
+                    }
+                    moved
+                };
+                match until_sources(&stop, every, changed, || {
+                    prepare_setup(
+                        config,
+                        &options,
+                        credentials.clone(),
+                        owners,
+                        clock,
+                        logs,
+                        context.definitions.clone(),
+                    )
+                }) {
+                    Some(setup) => {
+                        say("A source is set up: starting collection.");
+                        setup
+                    }
+                    None => {
+                        join_services();
+                        return Ok(());
                     }
                 }
-                Err(e) => return Err(e),
-            };
+            }
+            Err(e) => return Err(e),
+        };
         if let Some(supervisor) = &supervision {
             supervisor.storage(setup.evidence_directory().to_owned())?;
             setup = setup.supervised(supervisor.watch());

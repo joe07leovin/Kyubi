@@ -46,11 +46,15 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
 
 - **Readings name their measure by number** (`measure_concept`). Its label, in the output's
   language, is in the labels table (`{table}_labels`): one row per label a meaning and language
-  had, numbered in order (`sequence`) and dated when the label took effect (`since_ms`: the signed
-  decision that worded it, sent with the label; never the output's clock, never before the
-  meaning's last row). The current
-  label is the highest number; the label a reading was shown under is the last one dated at or
-  before the reading's `observed_time_ms`. A label that comes back is a new row.
+  had, numbered in order (`sequence`) and dated when the label took effect (`since_ms`: the time
+  of the label's `LabelInForce` record in the definitions log, sent with the label; never the
+  output's clock, never a guess; docs/designs/thesaurus.md, "When a label took effect"). The
+  current label is the highest number; the label a reading was shown under is the last one dated
+  at or before the reading's `observed_time_ms`, and for a reading older than the meaning's first
+  row, that first row's label (the label in force when Kyubi first knew the meaning). A label
+  that comes back is a new row. Two hosts that open at once cannot give two labels one number:
+  the meaning, language and number are the table's key, the loser's insert is refused, and it
+  writes its label under the next number when it opens again.
 - **No labels table, the label stays with the reading.** An output whose tables are the site's
   (`existing`), or whose profile cannot create the table (`context_current_prepare`), writes
   `measure_label` and `measure_label_source` in each reading beside the number
@@ -60,8 +64,9 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
   opens, `measure_concept` is added and filled where it resolves: the reading's channel measures
   that meaning now and the reading's label is that meaning's current label. Each fill is said in
   what arrived and in the program's log (`backfill_measures`, profile.rs). It runs once per
-  table: when done it is recorded in the migrations table (`{table}_migrations`), and a later
-  open fills nothing again. The two label columns
+  channel: each channel's fill is recorded as done in the migrations table (`{table}_migrations`,
+  one row per channel, named by a digest of the channel), so a later open fills nothing again for
+  it and a channel mapped later is still filled at its first open. The two label columns
   are kept, never dropped: older rows keep their text; on an output with a labels table new rows
   leave them empty.
 - **History split, said.** A reading whose stored label is not its channel's current label (the
