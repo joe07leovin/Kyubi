@@ -3,7 +3,6 @@
 //! reason.
 use serde::Deserialize;
 
-/// What a pack learns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
@@ -84,7 +83,6 @@ impl Default for Settings {
     }
 }
 
-/// One learning pack.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pack {
@@ -94,7 +92,6 @@ pub struct Pack {
     pub label: String,
     /// What it learns, in a line.
     pub description: String,
-    /// What it learns.
     pub kind: Kind,
     /// Input words (ontology paths or measure words), in order.
     pub inputs: Vec<String>,
@@ -107,7 +104,6 @@ pub struct Pack {
     /// The word a model or curve predicts.
     #[serde(default)]
     pub target: Option<String>,
-    /// Its numbers.
     #[serde(default)]
     pub settings: Settings,
 }

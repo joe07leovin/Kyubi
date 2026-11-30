@@ -27,11 +27,9 @@ pub struct RangeEvidence {
     pub seq: u64,
     /// Time in milliseconds.
     pub at_ms: i64,
-    /// Measured value.
     pub value: f64,
     /// Source of the measurement.
     pub device: String,
-    /// Signal address.
     pub address: String,
     /// Lowest earlier value.
     pub observed_low: f64,
@@ -43,25 +41,20 @@ pub struct RangeEvidence {
     pub agrees: Option<bool>,
 }
 
-/// Why the engine refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refused {
-    /// No such pack.
     UnknownPack,
-    /// No such model version.
     UnknownModel,
     /// The version was not approved by a person (or was refused): no rule may use it.
     NotApproved,
     /// The version was decided on already.
     AlreadyDecided,
-    /// Training could not run.
     NotTrained(NotTrained),
 }
 
 /// What the engine holds at most, declared for the engine bus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budget {
-    /// Packs loaded.
     pub packs: usize,
     /// Samples the training windows may hold in all.
     pub samples: usize,
@@ -72,11 +65,9 @@ pub struct Budget {
 /// One state's learned range, for the read side.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RangeLook {
-    /// The input word.
     pub input: String,
     /// The operating state.
     pub state: i64,
-    /// Its statistics.
     pub stats: Stats,
     /// Recent outliers: sealed sequence, observed time, and value.
     pub outside: Vec<RangeEvidence>,
@@ -85,19 +76,15 @@ pub struct RangeLook {
 /// One version and its decision, for the read side.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VersionLook {
-    /// The version.
     pub model: ModelVersion,
-    /// Its decision, if one was made.
     pub decision: Option<ModelDecision>,
 }
 
 /// One bin of a curve on screen: its centre, the mean target there, samples.
 pub type Bin = (f64, f64, u64);
 
-/// One pack as the read side shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PackLook {
-    /// The pack.
     pub pack: Pack,
     /// Normal ranges per input and state (normal-range packs).
     pub ranges: Vec<RangeLook>,
@@ -109,11 +96,9 @@ pub struct PackLook {
     pub samples: usize,
     /// Versions, oldest first, with their decisions.
     pub versions: Vec<VersionLook>,
-    /// The last training run.
     pub last_run: Option<TrainingRun>,
 }
 
-/// The learning engine.
 #[derive(Debug, Clone)]
 pub struct Learning {
     packs: Vec<Pack>,
@@ -444,7 +429,6 @@ impl Learning {
         self.last_seq
     }
 
-    /// What the engine may hold.
     pub fn budget(&self) -> Budget {
         let samples: usize = self.packs.iter().map(|p| p.settings.max_samples).sum();
         let sample_bytes: usize = self
