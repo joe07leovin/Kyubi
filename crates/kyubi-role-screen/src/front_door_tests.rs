@@ -251,11 +251,16 @@ fn the_stop_signals_the_prepare_worker_before_joining_it() {
     let dir = TempDir::new().unwrap();
     let config = with_packs(dir.path());
     let (go, gate) = std::sync::mpsc::channel::<()>();
-    crate::front_door::PREPARE_GATES
-        .lock()
-        .unwrap()
-        .insert(config.clone(), gate);
-    let ports = ports(&config);
+    let ports = Ports::start_with_access(
+        &context(&config),
+        pinned,
+        true,
+        AccessLog::start,
+        move || {
+            let _ = gate.recv();
+        },
+    )
+    .unwrap();
     let stopping = {
         let ports = ports.clone();
         std::thread::spawn(move || ports.stop())
@@ -5933,15 +5938,21 @@ fn with_jobs(config: &Path, jobs: usize) {
 fn ports_with_held_audit(config: &Path) -> (Arc<Ports>, mpsc::Receiver<AccessEntry>) {
     let capacity = Screens::load(config).unwrap().jobs.get();
     let mut entries = None;
-    let door = Ports::start_with_access(&context(config), pinned, true, |_, _, _| {
-        let (queue, receiver) = mpsc::sync_channel(capacity);
-        entries = Some(receiver);
-        Ok(AccessLog {
-            queue: Mutex::new(Some(queue)),
-            thread: Mutex::new(None),
-            closed: Mutex::new(None),
-        })
-    })
+    let door = Ports::start_with_access(
+        &context(config),
+        pinned,
+        true,
+        |_, _, _| {
+            let (queue, receiver) = mpsc::sync_channel(capacity);
+            entries = Some(receiver);
+            Ok(AccessLog {
+                queue: Mutex::new(Some(queue)),
+                thread: Mutex::new(None),
+                closed: Mutex::new(None),
+            })
+        },
+        || {},
+    )
     .unwrap();
     (door, entries.unwrap())
 }

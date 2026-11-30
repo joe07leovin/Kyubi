@@ -1063,12 +1063,6 @@ struct Confirmed {
 /// Live doubts as last found: mapping view, pack generation, when, rows.
 type Doubts = (api::Digest, u64, i64, Arc<Vec<usize>>);
 
-/// Holds the preparation worker of the ports started for a configuration until the test says go
-/// (test only).
-#[cfg(test)]
-pub(crate) static PREPARE_GATES: Mutex<BTreeMap<PathBuf, mpsc::Receiver<()>>> =
-    Mutex::new(BTreeMap::new());
-
 /// The real engine behind the door's Look, Context, Jobs and audit ports.
 pub(crate) struct Ports {
     pub(crate) vocabulary: Option<kyubi_collector::site_vocabulary::Vocabulary>,
@@ -1159,7 +1153,7 @@ impl Ports {
         now: Clock,
         demo: bool,
     ) -> anyhow::Result<Arc<Self>> {
-        Self::start_with_access(context, now, demo, AccessLog::start)
+        Self::start_with_access(context, now, demo, AccessLog::start, || {})
     }
 
     /// Construct the access port before workers can borrow the completed front door.
@@ -1168,6 +1162,7 @@ impl Ports {
         now: Clock,
         demo: bool,
         access: impl FnOnce(PathBuf, kyubi_core::EdgeId, usize) -> anyhow::Result<AccessLog>,
+        before_preparing: impl FnOnce() + Send + 'static,
     ) -> anyhow::Result<Arc<Self>> {
         let (config, owners) = (context.config.as_path(), &context.owners);
         let screens = Screens::load(config)?;
@@ -1264,19 +1259,11 @@ impl Ports {
         // does not pay for reading and checking every row. A request that arrives earlier
         // waits on the same lock and gets the same result; a later mapping change rebuilds.
         let warm = Arc::downgrade(&ports);
-        #[cfg(test)]
-        let gate = PREPARE_GATES
-            .lock()
-            .ok()
-            .and_then(|mut gates| gates.remove(config));
         let preparing = std::thread::Builder::new()
             .name("screens-prepare".into())
             .spawn(move || {
-                // A test holds the worker here until it says go.
-                #[cfg(test)]
-                if let Some(gate) = gate {
-                    let _ = gate.recv();
-                }
+                // Whatever the composition runs first (nothing; a test holds the worker here).
+                before_preparing();
                 // Each step looks at the stop first: a stop ends the worker between steps, so
                 // the stop's join waits for one step at most, never for the rest.
                 let Some(ports) = warm.upgrade() else {
@@ -3155,7 +3142,7 @@ impl Ports {
                 )
             })
             .collect();
-        // A word that folds to nothing (U+3164 HANGUL FILLER) would name nothing.
+        // shape: a word of only invisible characters (U+3164 HANGUL FILLER) names nothing.
         if !refusing && dictionary.word_names_nothing(language, &batch).is_some() {
             return Err(api::Error::InvalidRequest);
         }

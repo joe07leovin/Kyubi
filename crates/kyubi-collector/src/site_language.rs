@@ -186,7 +186,7 @@ fn signed_times(
 /// A site dictionary built: from which packs (their revision), under which decisions (each
 /// language's file as it was read, and its digest) and policy.
 struct Built {
-    revision: u64,
+    revision: kyubi_context::dictionary_pack::Revision,
     languages: std::collections::BTreeMap<String, Read>,
     words: std::sync::Arc<SiteWords>,
 }
@@ -286,7 +286,7 @@ pub fn site_words(
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(b) = built
         .get_mut(state)
-        .filter(|b| b.revision == base.revision())
+        .filter(|b| b.revision.same(&base.revision()))
     {
         let mut changed = Vec::new();
         for (tag, read) in &b.languages {
@@ -775,7 +775,7 @@ order = [\"alias\"]
         assert_eq!(reads(), 0);
         let reloaded = crate::ontology::test_dictionary();
         assert_eq!(reloaded, pack, "two loads of the same packs say the same");
-        assert_ne!(reloaded.revision(), pack.revision());
+        assert!(!reloaded.revision().same(&pack.revision()));
         let rebuilt = site_words(&cache, &reloaded, &state, &config, limit).unwrap();
         assert!(!std::sync::Arc::ptr_eq(&rebuilt, &same));
         assert!(

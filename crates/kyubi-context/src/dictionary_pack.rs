@@ -220,15 +220,19 @@ pub struct Dictionary {
     revision: Revision,
 }
 
-/// A number given to each dictionary made and to each change of its words: a reader that
-/// built something from one knows in one comparison that it is still the same. It is not part
+/// Which dictionary this is: a token made with each dictionary and anew at each change of its
+/// words, shared by its clones. A reader that built something from one keeps its revision and
+/// knows in one comparison ([`Revision::same`]) that it is still that dictionary. It is not part
 /// of what the dictionary says: two loads of the same packs are equal.
-#[derive(Clone, Copy, Debug)]
-struct Revision(u64);
+#[derive(Clone, Debug)]
+pub struct Revision(std::sync::Arc<()>);
 impl Revision {
     fn next() -> Self {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+        Self(std::sync::Arc::new(()))
+    }
+    /// Whether `other` is this very revision (held, a token is never given to another).
+    pub fn same(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
     }
 }
 impl PartialEq for Revision {
@@ -277,13 +281,13 @@ pub struct WordingCoverage {
 }
 
 impl Dictionary {
-    /// Which dictionary this is: a number of this process given at each load (and each
-    /// default) and at each change of its accepted words, kept by a clone. The same number is
-    /// the same dictionary, so a reader keys what it built from one by this, never by comparing
-    /// whole dictionaries. A change made through a public field is not counted: a loaded
-    /// dictionary is changed only through its methods.
-    pub fn revision(&self) -> u64 {
-        self.revision.0
+    /// Which dictionary this is: made at each load (and each default) and anew at each change of
+    /// its accepted words, kept by a clone. The same revision is the same dictionary, so a reader
+    /// keys what it built from one by this, never by comparing whole dictionaries. A change made
+    /// through a public field is not counted: a loaded dictionary is changed only through its
+    /// methods.
+    pub fn revision(&self) -> Revision {
+        self.revision.clone()
     }
 
     /// Coverage for each exact tag, without rendering fallbacks or counting synonyms as terms.
