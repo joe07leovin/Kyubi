@@ -117,12 +117,22 @@ it errors at `archive.rs:231` and the output stops). Its `_raw` copy is still wr
 On a bucket another writer may be mid-commit, and its uploaded parts look exactly like
 orphans. So:
 - Each commit lists `v2/` through a new bounded `Destination::list(prefix)` (folder: read the
-  directory; bucket: `ListObjectsV2`, paged, page count bounded by policy). New unnamed files
-  are added to `orphans` with the time first seen, and reported.
-- An orphan is deleted only when both hold: it is older than `orphan_grace_s` (policy, far
-  longer than any commit), and this writer has made a successful manifest swap after it was
-  first seen. That swap changed the ETag, so any writer that uploaded the orphan before it can
-  no longer commit it; its `If-Match` will fail.
+  directory; bucket: `ListObjectsV2`, paged, page count bounded by policy). Each entry carries
+  its last-modified time (bucket: `LastModified`; folder: file mtime). New unnamed files are
+  added to `orphans` and reported.
+- The grace counts from the object's last-modified time, never from when this writer first saw
+  it. Parts are sha-named, so a writer that lost a swap (`412`), restarted and re-uploads the
+  same part writes the same name; that re-upload refreshes last-modified and so restarts the
+  grace. A `first_seen` clock would not reset and could let another writer delete the part
+  between that re-upload and its `If-Match` swap.
+- An orphan is deleted only when all hold: its last-modified time is older than
+  `orphan_grace_s` (policy, far longer than any commit), this writer has made a successful
+  manifest swap after that last-modified time, and, checked immediately before the delete
+  (`HEAD` on the manifest; folder: read its version), the manifest ETag is still the one this
+  writer's own swap produced. If the ETag moved, another writer has committed since; the delete
+  is skipped this round and the orphan is re-checked after this writer's next swap. A writer
+  that uploaded the orphan before this writer's swap can no longer commit it: its `If-Match`
+  fails, and any retry re-uploads the part first, restarting the grace.
 - Only names that are a valid sha file under a valid table folder are ever deleted. Anything
   else is reported and left.
 
@@ -267,7 +277,12 @@ Failure (fault-injecting `Destination` seam, folder and bucket)
   "Concurrent archive writer". The v2 manifest PUT carries `If-Match` (asserted on the wire).
 - Two writers on one bucket, one paused between its part uploads and its swap: the other never
   deletes those parts before the grace period and its own swap; after both, the paused one's
-  swap fails and nothing it named is missing.
+  swap fails and nothing it named is missing. Then the re-upload case: the paused one restarts
+  after its `412` with its parts already past the grace, re-uploads the same sha-named parts and
+  pauses again before its swap while the other commits and sweeps; the re-uploaded parts are not
+  deleted (fresh last-modified), its retried swap succeeds and every part it names is present.
+  Also: a manifest swap by a third writer between the sweeper's own swap and its delete makes
+  the sweeper skip the delete (ETag no longer its own).
 - Lost answer to a manifest PUT that did succeed: the next attempt sees the frontier past the
   batch and confirms by replay check.
 - A part held open by a reader during removal (Windows): reported, retried on a later commit,
