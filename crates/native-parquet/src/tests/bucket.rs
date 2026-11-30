@@ -310,7 +310,10 @@ async fn a_merge_under_the_hold_keeps_every_row_and_link_and_leaves_no_dead_part
     let envelopes = mixed(10_000);
     let memory = Memory::default();
     let signer = Signer::new();
-    let tune = |a: &mut Archive| a.policy.chapter_positions = 1024;
+    let tune = |a: &mut Archive| {
+        a.policy.chapter_positions = 256;
+        a.config.window_ms = 86_400_000;
+    };
     let mut w = archive(Faulty::new(memory.clone()), Clock::default(), tune);
     trusted(&mut w, &signer);
     run(&mut w, &envelopes, 1).await;
@@ -359,6 +362,19 @@ async fn a_merge_under_the_hold_keeps_every_row_and_link_and_leaves_no_dead_part
     let all = parts(&memory);
     assert!(all.iter().all(|n| named_now.contains(n)), "a dead part is left");
     assert!(all.len() * 10 < parts_before, "{} parts from {parts_before}", all.len());
+    // Per chapter and table (and window), what file_bytes needs: here one part each.
+    let m = manifest_of(&w).await;
+    let mut head = m.chapters.head.clone();
+    while let Some(h) = head {
+        let (_, c) = w.chapter(&h).await.unwrap();
+        let mut groups = std::collections::BTreeMap::new();
+        for p in &c.parts {
+            let key = if p.table.starts_with('_') { String::new() } else { p.key.clone() };
+            *groups.entry((p.table.clone(), key)).or_insert(0) += 1;
+        }
+        assert!(groups.values().all(|n| *n == 1), "chapter {}: {groups:?}", c.first);
+        head = c.previous;
+    }
     let temp = tempfile::tempdir().unwrap();
     let (held, words) = rebuild(&spill(&memory, temp.path()), &[]);
     assert!(held, "{words}");
@@ -378,14 +394,111 @@ async fn links(a: &Archive) -> Vec<String> {
     out
 }
 
-/// A bucket that ignores conditional writes is found when the output opens and refused in
-/// words.
+/// The loopback S3 simulator (`tests/bucket.py`), killed when dropped.
+struct Simulator(std::process::Child, String);
+impl Drop for Simulator {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn simulator(root: &Path) -> Simulator {
+    use std::io::{BufRead, BufReader};
+    let mut child = std::process::Command::new(
+        std::env::var_os("KYUBI_PARQUET_DUCKDB_PYTHON").expect("a Python for the simulator"),
+    )
+    .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/bucket.py"))
+    .arg(root)
+    .stdout(std::process::Stdio::piped())
+    .spawn()
+    .unwrap();
+    let port = BufReader::new(child.stdout.take().unwrap())
+        .lines()
+        .next()
+        .unwrap()
+        .unwrap();
+    Simulator(child, port)
+}
+
+fn on_the_wire(port: &str) -> (SetupDraft, kyubi_credentials::CredentialValues) {
+    let mut d = draft("s3://plant/line");
+    for (k, v) in [
+        ("endpoint", format!("http://127.0.0.1:{port}")),
+        ("access_key", "env:FIXTURE_ID".into()),
+        ("secret_key", "env:FIXTURE_SECRET".into()),
+    ] {
+        d.values.insert(k.into(), v);
+    }
+    let creds = [("access_key", "sample"), ("secret_key", "test-secret")]
+        .into_iter()
+        .map(|(k, v)| {
+            (
+                k.into(),
+                kyubi_credentials::SecretValue::new(v.into(), policy().unwrap().credential_value_bytes)
+                    .unwrap(),
+            )
+        })
+        .collect();
+    (d, creds)
+}
+
+/// Over a real HTTP S3 wire (the loopback simulator): the open check finds the bucket honours
+/// conditional writes; the first manifest goes out `If-None-Match: *` and the next `If-Match`
+/// the ETag the writer read; a listing pages through every name with its continuation token;
+/// a store that ignores conditions is refused at open, in words.
 #[tokio::test]
-async fn a_bucket_that_ignores_conditional_writes_is_refused_at_open() {
-    let memory = Memory::default();
-    memory.0.lock().unwrap().ignores_conditions = true;
-    let said = memory.reachable("").await.unwrap_err().to_string();
+async fn over_the_s3_wire_the_swap_names_the_version_it_read() {
+    let root = tempfile::tempdir().unwrap();
+    let sim = simulator(root.path());
+    let (settings, creds) = on_the_wire(&sim.1);
+    let envelopes = mixed(30);
+    let mut native = Native::default();
+    native
+        .open(sample_log(), settings.clone(), vec![], creds.clone())
+        .await
+        .unwrap();
+    native.deliver(envelopes[..10].to_vec()).await.unwrap();
+    let a = native.archive.as_ref().unwrap();
+    let read = a.store.read(MANIFEST, 1 << 20).await.unwrap().unwrap().etag.unwrap();
+    native.deliver(envelopes[10..20].to_vec()).await.unwrap();
+    let wire = std::fs::read_to_string(root.path().join("wire.log")).unwrap();
+    let swaps: Vec<&str> = wire.lines().filter(|l| l.contains("/v2/manifest.json\t")).collect();
+    assert_eq!(swaps.len(), 2, "{wire}");
+    assert!(swaps[0].ends_with("\t*\t"), "{}", swaps[0]);
+    assert!(swaps[1].ends_with(&format!("\t\t{read}")), "{} vs {read}", swaps[1]);
+    // Paged listing: three names a page, every name once.
+    let a = native.archive.as_ref().unwrap();
+    let mut token = None;
+    let mut listed = Vec::new();
+    loop {
+        let page = a
+            .store
+            .list("v2", token.as_deref(), crate::storage::PageBounds { keys: 3, bytes: 1 << 20 })
+            .await
+            .unwrap();
+        assert!(page.entries.len() <= 3);
+        listed.extend(page.entries.into_iter().map(|l| l.name));
+        token = page.next;
+        if token.is_none() {
+            break;
+        }
+    }
+    let mut want: Vec<String> = named(a).await.into_iter().collect();
+    want.push(MANIFEST.into());
+    want.sort();
+    let parts_listed: Vec<String> = listed
+        .iter()
+        .filter(|n| crate::manifest::part_path(n, 48).is_some() || n.as_str() == MANIFEST)
+        .cloned()
+        .collect();
+    assert_eq!(parts_listed, want);
+    // A store that ignores conditional writes is refused when the output opens.
+    std::fs::write(root.path().join("ignore"), b"").unwrap();
+    let said = Native::default()
+        .open(sample_log(), settings, vec![], creds)
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(said.contains("does not honour conditional writes"), "{said}");
-    memory.0.lock().unwrap().ignores_conditions = false;
-    memory.reachable("").await.unwrap();
 }

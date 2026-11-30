@@ -408,3 +408,46 @@ async fn every_value_kind_lands_as_written_a_loss_or_refused_never_a_stall() {
     .collect();
     assert!(ledger.iter().any(|r| r.losses.iter().any(|(f, _)| f == "value_text")), "no loss recorded");
 }
+
+/// "Describe yourself" (hole 49): a writable folder answers each signed line whose field the
+/// format writes for a reading, as unchecked (the files are its own); a line naming a column
+/// the format does not write is left unanswered (gone); a folder that cannot be made is said.
+#[tokio::test]
+async fn describe_answers_the_lines_the_format_writes_and_says_an_unwritable_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut native = Native::default();
+    native
+        .open(sample_log(), draft(dir.path().to_str().unwrap()), vec![], Default::default())
+        .await
+        .unwrap();
+    let line = |field: &str| MappedLine {
+        part: "value".into(),
+        field: field.into(),
+        layout_column: false,
+    };
+    native.lines(vec![line("value_f64"), line("pressure")]);
+    assert_eq!(
+        native.describe(Vec::new()).await.unwrap(),
+        [DescribedField::self_made("value_f64")]
+    );
+    kyubi_sink_process::conformance::describe_claims_only_what_is_written(
+        &manifest("native-parquet".into(), "0".repeat(64), 1).unwrap(),
+        &mut native,
+        line("value_f64"),
+        Vec::new(),
+    )
+    .await;
+    let file = dir.path().join("a-file");
+    std::fs::write(&file, b"x").unwrap();
+    let said = Native::default()
+        .open(
+            sample_log(),
+            draft(file.join("archive").to_str().unwrap()),
+            vec![],
+            Default::default(),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(said.contains("cannot be made"), "{said}");
+}
