@@ -108,11 +108,12 @@ pub fn json_type(value: &serde_json::Value) -> Option<&'static str> {
 }
 
 /// A JSON body as [`Found`]: each key with a value under its full path (`payload.value` is the
-/// key `value` of the object `payload`). A nested key never stands for an outer one: a field is
-/// matched only where the body really holds it.
+/// key `value` of the object `payload`), read `depth` nested objects deep (the setting
+/// `json_depth`). A nested key never stands for an outer one: a field is matched only where the
+/// body really holds it.
 #[must_use]
-pub fn json(body: &serde_json::Value) -> Found {
-    fn walk(prefix: &str, value: &serde_json::Value, out: &mut Found, depth: usize) {
+pub fn json(body: &serde_json::Value, depth: usize) -> Found {
+    fn walk(prefix: &str, value: &serde_json::Value, out: &mut Found, depth: usize, most: usize) {
         let Some(map) = value.as_object() else {
             return;
         };
@@ -124,12 +125,30 @@ pub fn json(body: &serde_json::Value) -> Found {
             };
             if let Some(kind) = json_type(item) {
                 out.insert(path, kind.to_owned());
-            } else if depth < 4 {
-                walk(&path, item, out, depth + 1);
+            } else if depth < most {
+                walk(&path, item, out, depth + 1, most);
             }
         }
     }
     let mut out = Found::new();
-    walk("", body, &mut out, 0);
+    walk("", body, &mut out, 0, depth);
     out
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::json;
+
+    /// How deep a body is read is the setting, not a number in the code: a key five objects
+    /// down is read under a depth of five and not under the shipped four.
+    #[test]
+    fn json_reads_as_deep_as_the_setting_says() {
+        let body = serde_json::json!({"a": {"b": {"c": {"d": {"e": {"f": 1}}}}}, "top": true});
+        let shipped = crate::Settings::shipped().unwrap().json_depth;
+        assert_eq!(shipped, 4);
+        assert!(!json(&body, shipped).contains_key("a.b.c.d.e.f"));
+        assert_eq!(json(&body, 5)["a.b.c.d.e.f"], "integer");
+        assert_eq!(json(&body, 0).keys().collect::<Vec<_>>(), ["top"]);
+    }
 }

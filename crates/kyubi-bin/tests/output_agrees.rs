@@ -11,6 +11,16 @@ use std::path::{Path, PathBuf};
 
 use kyubi_output_mapping::{Central, Contract, EdgeSchema, Target, agree};
 
+/// A JSON body read as deep as the shipped settings say (`json_depth`).
+fn json(body: &serde_json::Value) -> agree::Found {
+    agree::json(
+        body,
+        kyubi_output_mapping::Settings::shipped()
+            .unwrap()
+            .json_depth,
+    )
+}
+
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -276,8 +286,10 @@ async fn the_webhook_posts_the_body_its_edge_schema_describes() {
     let log = kyubi_core::testing::sample_log();
     let mut held = std::collections::BTreeSet::new();
     for envelope in readings() {
-        let body = native_webhook::body(&layout, &log, Some("Site"), &envelope).unwrap();
-        let found = agree::json(&body);
+        let body: serde_json::Value =
+            serde_json::from_slice(&layout.reading_body(&log, Some("Site"), &envelope).unwrap())
+                .unwrap();
+        let found = json(&body);
         held.extend(found.keys().cloned());
         assert_agrees("webhook", &schema, &found);
     }
@@ -430,7 +442,7 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
     assert_eq!(landed.len(), envelopes.len(), "one message per reading");
     for (m, envelope) in landed.iter().zip(&envelopes) {
         let body: serde_json::Value = serde_json::from_slice(&m.body).unwrap();
-        assert_agrees("kafka", &schema, &agree::json(&body));
+        assert_agrees("kafka", &schema, &json(&body));
         assert_eq!(m.headers["kyubi-position"], envelope.id().get().to_string());
         assert_eq!(m.headers["kyubi-hash"], envelope.hash().to_string());
         assert_eq!(m.headers["kyubi-log"], log.to_string());
@@ -453,7 +465,7 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
     }
     let held: std::collections::BTreeSet<String> = landed
         .iter()
-        .flat_map(|m| agree::json(&serde_json::from_slice(&m.body).unwrap()).into_keys())
+        .flat_map(|m| json(&serde_json::from_slice(&m.body).unwrap()).into_keys())
         .collect();
     assert_tied(
         "kafka",
@@ -736,7 +748,7 @@ fn mqtt_json_publishes_the_payload_its_edge_schema_describes() {
             assert_record(
                 "mqtt",
                 &schema,
-                &agree::json(&serde_json::json!({ "payload": body })),
+                &json(&serde_json::json!({ "payload": body })),
                 &agree::Found::from([("payload.value".into(), value_type(envelope).into())]),
             );
             published += 1;

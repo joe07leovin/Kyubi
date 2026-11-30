@@ -392,7 +392,9 @@ async fn without_a_receiver_schema_only_what_the_body_holds_is_answered() {
         kyubi_sql_sink::mapped::apply(native.layout.as_ref().unwrap(), &native.lines).unwrap();
     let log = kyubi_core::testing::sample_log();
     let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
-    let body = body(&layout, &log, Some("Site"), &envelope).unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&layout.reading_body(&log, Some("Site"), &envelope).unwrap())
+            .unwrap();
     assert!(body["readable"].get("value").is_some(), "{body}");
     assert!(body["readable"].get("tag").is_some(), "{body}");
     assert!(body["readable"].get("unit").is_none(), "{body}");
