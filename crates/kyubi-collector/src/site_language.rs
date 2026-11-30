@@ -205,9 +205,9 @@ enum Seen {
 }
 
 impl Seen {
-    /// Taken before the file is read, so a change after it is seen at the next look.
-    fn take(path: &Path) -> Result<Self, api::Error> {
-        match kyubi_fs::Unchanged::take(path, std::time::SystemTime::now()) {
+    /// Taken before the file is read, at `now`, so a change after it is seen at the next look.
+    fn take(path: &Path, now: std::time::SystemTime) -> Result<Self, api::Error> {
+        match kyubi_fs::Unchanged::take(path, now) {
             Ok(Some(held)) => Ok(Self::Held(held)),
             Ok(None) => Ok(Self::Unknown),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::Absent),
@@ -229,9 +229,29 @@ impl Seen {
 /// The site dictionaries a reader has built: one per state folder (a workspace), built again on
 /// its new revision; one whose folder is gone is dropped when another is built. Made where the
 /// reader is composed (the screens, an output host, a command) and passed in.
-#[derive(Default)]
 pub struct SiteWordsCache {
     built: std::sync::Mutex<std::collections::BTreeMap<PathBuf, Built>>,
+    /// The clock a decisions file's last change is measured against before its evidence is
+    /// kept ([`kyubi_fs::Unchanged::take`]); the system clock unless [`Self::clocked`].
+    clock: fn() -> std::time::SystemTime,
+}
+
+impl Default for SiteWordsCache {
+    fn default() -> Self {
+        Self {
+            built: std::sync::Mutex::default(),
+            clock: std::time::SystemTime::now,
+        }
+    }
+}
+
+impl SiteWordsCache {
+    /// The same cache measuring a file's age with `clock` (a test shows decisions files as long
+    /// settled, or as changed within the tick, without waiting).
+    #[must_use]
+    pub fn clocked(self, clock: fn() -> std::time::SystemTime) -> Self {
+        Self { clock, ..self }
+    }
 }
 
 #[cfg(test)]
@@ -248,10 +268,11 @@ fn read_language(
     dictionary: &str,
     tag: &str,
     limit: NonZeroUsize,
+    clock: fn() -> std::time::SystemTime,
 ) -> Result<(Read, Contents), String> {
     let failed = |e: api::Error| format!("the site's signed words in {tag} cannot be read: {e}");
     let (_, path) = location(state, dictionary, tag).map_err(failed)?;
-    let seen = Seen::take(&path).map_err(failed)?;
+    let seen = Seen::take(&path, clock()).map_err(failed)?;
     let (digest, contents) = decisions_of(state, dictionary, tag, limit).map_err(failed)?;
     Ok((Read { path, seen, digest }, contents))
 }
@@ -288,7 +309,7 @@ pub fn site_words(
             if read.seen.holds(&read.path) {
                 continue;
             }
-            let (now, contents) = read_language(state, &base.id, tag, limit)?;
+            let (now, contents) = read_language(state, &base.id, tag, limit, cache.clock)?;
             changed.push((tag.clone(), now, contents));
         }
         let reindex: Vec<_> = changed
@@ -321,7 +342,7 @@ pub fn site_words(
     }
     let mut read = std::collections::BTreeMap::new();
     for tag in languages(base) {
-        let (now, contents) = read_language(state, &base.id, &tag, limit)?;
+        let (now, contents) = read_language(state, &base.id, &tag, limit, cache.clock)?;
         read.insert(tag, (now, contents));
     }
     let mut dictionary = base.clone();
@@ -723,7 +744,9 @@ order = [\"alias\"]
     /// A call that finds nothing changed reads no decisions file and compares no dictionaries:
     /// what it built is keyed by the packs' revision and each file as it was read. A file
     /// written again with the same words is read again but not indexed again; another load of
-    /// the same packs is built again.
+    /// the same packs is built again. The check clock is put well after every write, as if each
+    /// file were long settled; [`a_decisions_file_changed_within_the_tick_is_read_again`] shows
+    /// the other side.
     #[test]
     fn a_call_that_finds_nothing_changed_reads_no_decisions_file() {
         let root = tempfile::tempdir().unwrap();
@@ -735,7 +758,8 @@ order = [\"alias\"]
         let reads = || READS.with(|r| r.replace(0));
         let indexed = || INDEXED.with(|i| std::mem::take(&mut *i.borrow_mut()));
         sign(&state, &pack, "Werkspumpe");
-        let cache = SiteWordsCache::default();
+        let cache = SiteWordsCache::default()
+            .clocked(|| std::time::SystemTime::now() + std::time::Duration::from_secs(3600));
         reads();
         let first = site_words(&cache, &pack, &state, &config, limit).unwrap();
         assert_eq!(reads(), languages(&pack).len());
@@ -768,6 +792,56 @@ order = [\"alias\"]
                 .concepts_for_word("de", "Hauspumpe")
                 .is_some()
         );
+    }
+
+    /// A decisions file changed within one timestamp tick of the check gives no evidence that
+    /// it is unchanged (a rewrite in the same tick could look the same), so every call reads it
+    /// again; once the check is more than a tick after the change, the evidence is kept and a
+    /// call that finds nothing changed reads nothing. Unix only: on Windows the kept handle
+    /// refuses writers, so evidence is always given.
+    #[cfg(unix)]
+    #[test]
+    fn a_decisions_file_changed_within_the_tick_is_read_again() {
+        thread_local! {
+            static CHECK_AT: std::cell::Cell<std::time::SystemTime> =
+                const { std::cell::Cell::new(std::time::SystemTime::UNIX_EPOCH) };
+        }
+        use std::os::unix::fs::MetadataExt as _;
+        let root = tempfile::tempdir().unwrap();
+        let state = root.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let config = root.path().join("channels.toml");
+        let pack = crate::ontology::test_dictionary();
+        let limit = NonZeroUsize::new(65_536).unwrap();
+        let reads = || READS.with(|r| r.replace(0));
+        sign(&state, &pack, "Werkspumpe");
+        let (_, path) = location(&state, &pack.id, "de").unwrap();
+        let meta = std::fs::metadata(&path).unwrap();
+        let changed = std::time::UNIX_EPOCH
+            + std::time::Duration::new(
+                u64::try_from(meta.ctime()).unwrap(),
+                u32::try_from(meta.ctime_nsec()).unwrap(),
+            );
+        let last = meta.modified().unwrap().max(changed);
+        let cache = SiteWordsCache::default().clocked(|| CHECK_AT.with(std::cell::Cell::get));
+        CHECK_AT.with(|c| c.set(last + std::time::Duration::from_millis(500)));
+        reads();
+        let first = site_words(&cache, &pack, &state, &config, limit).unwrap();
+        assert_eq!(reads(), languages(&pack).len());
+        for _ in 0..3 {
+            let again = site_words(&cache, &pack, &state, &config, limit).unwrap();
+            assert!(std::sync::Arc::ptr_eq(&first, &again));
+            assert_eq!(
+                reads(),
+                1,
+                "a file changed within the tick was trusted unread"
+            );
+        }
+        CHECK_AT.with(|c| c.set(last + std::time::Duration::from_secs(2)));
+        site_words(&cache, &pack, &state, &config, limit).unwrap();
+        assert_eq!(reads(), 1, "the last unproven look reads it once more");
+        site_words(&cache, &pack, &state, &config, limit).unwrap();
+        assert_eq!(reads(), 0, "a settled file read again with nothing changed");
     }
 
     /// A decisions file that cannot be read refuses only the readers that need words, with
