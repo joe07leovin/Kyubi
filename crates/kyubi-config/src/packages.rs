@@ -526,7 +526,7 @@ impl DirectoryPackages {
         let files = paths
             .into_iter()
             .map(|path| {
-                kyubi_fs::Unchanged::take(&path)
+                kyubi_fs::Unchanged::take(&path, std::time::SystemTime::now())
                     .ok()
                     .flatten()
                     .map(|unchanged| (path, unchanged))

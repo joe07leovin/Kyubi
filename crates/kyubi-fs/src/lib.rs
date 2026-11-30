@@ -221,24 +221,29 @@ pub struct Unchanged {
     held: windows::Held,
 }
 impl Unchanged {
-    /// Take the evidence before reading the file. `None` where the platform offers none; the
-    /// caller then reads the file again each time.
-    pub fn take(path: &Path) -> io::Result<Option<Self>> {
+    /// Take the evidence before reading the file, at `now`. `None` where it cannot be trusted;
+    /// the caller then reads the file whole again each time. That is where the platform offers
+    /// none, and on Unix where the file's last change is not yet older than a timestamp tick at
+    /// `now` (the racy-git rule, see [`settled`]): a write in the same tick, with the write
+    /// time put back, leaves length, times and identity as they were, so such evidence could
+    /// never tell it apart, however late it is checked. On Windows the kept handle refuses
+    /// every writer, so evidence is always given.
+    pub fn take(path: &Path, now: std::time::SystemTime) -> io::Result<Option<Self>> {
         #[cfg(unix)]
         {
-            Ok(Some(Self {
-                stamp: unix_stamp(path)?,
-            }))
+            let stamp = unix_stamp(path)?;
+            Ok(settled(stamp.1, stamp.2, now).then_some(Self { stamp }))
         }
         #[cfg(windows)]
         {
+            let _ = now;
             Ok(Some(Self {
                 held: windows::Held::take(path)?,
             }))
         }
         #[cfg(not(any(unix, windows)))]
         {
-            let _ = path;
+            let _ = (path, now);
             Ok(None)
         }
     }
@@ -260,23 +265,6 @@ impl Unchanged {
         {
             let _ = file;
             false
-        }
-    }
-    /// Whether the file's last change is old enough, at `now`, that a change after this was
-    /// taken cannot share its timestamps (the racy-git rule): a write within the same timestamp
-    /// tick leaves length and times unchanged. The tick is not known per file system (ext3,
-    /// HFS+, FAT and SMB count whole seconds; others a coarse clock), so the coarsest, one
-    /// second, is assumed. A file changed more recently is read whole again next time. On
-    /// Windows the kept handle refuses every writer, so any evidence is settled.
-    pub fn settled(&self, now: std::time::SystemTime) -> bool {
-        #[cfg(unix)]
-        {
-            settled(self.stamp.1, self.stamp.2, now)
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = now;
-            true
         }
     }
     /// Whether `path` is still the same file with the bytes it had when this was taken. Any
@@ -305,8 +293,10 @@ fn unix_stamp(
     let meta = std::fs::symlink_metadata(path)?;
     stamp_of(&meta)
 }
-/// The racy-git rule for [`Unchanged::settled`]: the latest of the write and change times is
-/// more than one timestamp tick (taken as one second) before `now`.
+/// The racy-git rule for [`Unchanged::take`]: the latest of the write and change times is
+/// more than one timestamp tick before `now`, so any later change gets a later change time.
+/// The tick is not known per file system (ext3, HFS+, FAT and SMB count whole seconds; others
+/// a coarse kernel clock), so the coarsest, one second, is assumed.
 #[cfg_attr(not(unix), allow(dead_code))]
 fn settled(
     modified: Option<std::time::SystemTime>,
@@ -559,7 +549,14 @@ mod tests {
         let path = dir.path().join("package.bin");
         std::fs::write(&path, b"verified bytes").unwrap();
         let before = std::fs::metadata(&path).unwrap();
-        let unchanged = Unchanged::take(&path).unwrap().unwrap();
+        // Unix: the file changed within a tick of now, so a rewrite in the same tick could
+        // leave every stamp as it is; no evidence is given and the caller reads it again.
+        let unchanged = Unchanged::take(&path, std::time::SystemTime::now()).unwrap();
+        if cfg!(unix) {
+            assert!(unchanged.is_none(), "a just-changed file has no evidence");
+            return;
+        }
+        let unchanged = unchanged.unwrap();
         assert!(unchanged.holds(&path));
         match std::fs::OpenOptions::new().write(true).open(&path) {
             // Windows: the held file refuses writers; its bytes cannot change.
