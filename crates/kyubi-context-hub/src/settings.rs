@@ -155,7 +155,6 @@ impl Settings {
         self.confidence.get(&word.to_lowercase()).copied()
     }
 
-    /// How much `source` counts.
     pub fn weight(&self, source: Source) -> f64 {
         self.weights.get(&source).copied().unwrap_or_default()
     }
