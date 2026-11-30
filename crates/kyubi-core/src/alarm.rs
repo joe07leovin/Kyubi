@@ -24,14 +24,11 @@ pub enum Severity {
     Critical,
 }
 
-/// Where an alarm happened.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AlarmSite {
-    /// At a specific record.
     Record(RecordRef),
     /// Below the record level: a byte offset in a storage segment.
     Bytes {
-        /// The log the segment belongs to.
         log: LogId,
         /// The segment, named by the first id it holds.
         segment: SeqId,
@@ -42,7 +39,6 @@ pub enum AlarmSite {
     Device {
         /// The log the device's readings go to.
         log: LogId,
-        /// The device.
         device: DeviceId,
     },
     /// At a log as a whole: its storage volume.
@@ -50,7 +46,6 @@ pub enum AlarmSite {
 }
 
 impl AlarmSite {
-    /// The log the alarm concerns.
     pub fn log(&self) -> &LogId {
         match self {
             AlarmSite::Record(r) => &r.log,
@@ -60,7 +55,6 @@ impl AlarmSite {
     }
 }
 
-/// What happened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AlarmKind {
     /// An imported envelope has the id of a stored one but a different hash.
@@ -71,10 +65,7 @@ pub enum AlarmKind {
         received: Hash32,
     },
     /// Stored envelopes do not form a valid chain.
-    ChainBroken {
-        /// How the chain is broken.
-        fault: ChainFault,
-    },
+    ChainBroken { fault: ChainFault },
     /// Stored bytes are damaged beyond what recovery may repair.
     Corruption {
         /// What is wrong, for the operator.
@@ -83,7 +74,6 @@ pub enum AlarmKind {
     /// Recovery would leave the log without a record that was acknowledged
     /// (its head stored outside the log), or with a different one.
     AcknowledgedDataLost {
-        /// The acknowledged id.
         acknowledged: SeqId,
         /// The head recovery could establish, if any.
         recovered: Option<SeqId>,
@@ -95,12 +85,7 @@ pub enum AlarmKind {
         reason: String,
     },
     /// A torn tail was copied to quarantine and truncated on recovery.
-    TornTailQuarantined {
-        /// Bytes moved to quarantine.
-        bytes: u64,
-        /// Name of the quarantine file.
-        file: String,
-    },
+    TornTailQuarantined { bytes: u64, file: String },
     /// A device's server certificate is not trusted, so no secure session
     /// can be opened and the device sends no data. It may be a new
     /// certificate, or a man in the middle (ADR 0008).
@@ -114,7 +99,6 @@ pub enum AlarmKind {
     /// Kyubi's own client certificate for a device expires soon: replace
     /// it before then, or the device stops sending (ADR 0013, step 11).
     ClientCertificateExpiring {
-        /// The certificate file.
         file: String,
         /// The end of its validity, RFC 3339.
         not_after: String,
@@ -123,7 +107,6 @@ pub enum AlarmKind {
     /// session was closed and no new one is opened until the certificate is
     /// replaced; the gaps say so meanwhile (ADR 0013, step 11).
     ClientCertificateExpired {
-        /// The certificate file.
         file: String,
         /// The end of its validity, RFC 3339.
         not_after: String,
@@ -138,7 +121,6 @@ pub enum AlarmKind {
     /// A destination stopped after records it never accepts, or because its
     /// set-aside store is full. It waits for a person; nothing is deleted.
     DeliveryStopped {
-        /// The destination that stopped.
         destination: String,
         /// What stopped it, for the operator.
         reason: String,
@@ -181,24 +163,19 @@ impl AlarmKind {
     }
 }
 
-/// One alarm: what happened, where, and when.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alarm {
-    /// What happened.
     pub kind: AlarmKind,
     /// Where it happened; names the log.
     pub location: AlarmSite,
-    /// When it was raised.
     pub raised_at: TimestampMs,
 }
 
 impl Alarm {
-    /// The log the alarm concerns.
     pub fn log(&self) -> &LogId {
         self.location.log()
     }
 
-    /// How severe the alarm is.
     pub fn severity(&self) -> Severity {
         self.kind.severity()
     }
@@ -238,7 +215,6 @@ pub struct Collapser {
 }
 
 impl Collapser {
-    /// A collapser with the given window.
     pub fn new(window: Duration) -> Self {
         Self {
             window,

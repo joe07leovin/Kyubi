@@ -40,7 +40,6 @@ impl GapCause {
         !matches!(self, Self::EncodeFailure)
     }
 
-    /// Returns the variant with this code, if any.
     pub const fn from_code(code: u8) -> Option<Self> {
         match code {
             1 => Some(Self::Disconnected),
@@ -78,7 +77,6 @@ pub struct Lost {
 pub struct DataGap {
     /// Channel whose ordered reading sequence may have missing values.
     pub channel: ChannelId,
-    /// Why values may be missing.
     pub cause: GapCause,
     /// Receive time of the channel's last reading before the gap. If none
     /// was received in this run, when the source started waiting for it.

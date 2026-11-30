@@ -31,7 +31,6 @@ macro_rules! text_id {
                 Ok(Self(value))
             }
 
-            /// Returns the identifier as a string slice.
             pub fn as_str(&self) -> &str {
                 &self.0
             }

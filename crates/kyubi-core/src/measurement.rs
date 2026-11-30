@@ -25,12 +25,10 @@ impl EngineeringRange {
         }
     }
 
-    /// The lower end.
     pub fn min(&self) -> f64 {
         self.min
     }
 
-    /// The upper end.
     pub fn max(&self) -> f64 {
         self.max
     }
@@ -58,7 +56,6 @@ impl UnitOfMeasure {
         }
     }
 
-    /// Returns the text.
     pub fn as_str(&self) -> &str {
         &self.0
     }

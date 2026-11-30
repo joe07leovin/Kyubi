@@ -3,7 +3,6 @@
 /// Failure while validating source position.
 #[derive(Debug, thiserror::Error)]
 pub enum PositionTokenError {
-    /// source position token is empty.
     #[error("source position token is empty")]
     Empty,
     /// source position token exceeds declared byte budget.

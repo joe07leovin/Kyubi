@@ -44,7 +44,6 @@ pub fn log_id() -> impl Strategy<Value = LogId> {
     (edge_id(), kind).prop_map(|(edge, kind)| LogId { edge, kind })
 }
 
-/// Any reference to a record in any log.
 pub fn record_ref() -> impl Strategy<Value = RecordRef> {
     (log_id(), seq_id()).prop_map(|(log, seq)| RecordRef { log, seq })
 }
@@ -74,7 +73,6 @@ pub fn channel() -> impl Strategy<Value = SourceChannel> {
     )
 }
 
-/// Any payload encoding.
 pub fn payload_encoding() -> impl Strategy<Value = PayloadEncoding> {
     proptest::sample::select(PayloadEncoding::ALL.to_vec())
 }

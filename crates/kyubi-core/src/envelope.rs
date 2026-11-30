@@ -35,7 +35,6 @@ pub struct Envelope {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("site of a {kind} record is unknown (old frame): its owner was not given to the reader")]
 pub struct SiteUnknown {
-    /// The record's kind.
     pub kind: crate::Kind,
 }
 
@@ -152,7 +151,6 @@ impl Envelope {
         &self.prev_hash
     }
 
-    /// The sealed record.
     pub fn record(&self) -> &Record {
         &self.record
     }
@@ -349,7 +347,6 @@ impl Envelope {
         self.site_after_body || self.site_unknown
     }
 
-    /// Whether the site is unknown (see [`Envelope::site`]).
     pub fn site_unknown(&self) -> bool {
         self.site_unknown
     }
