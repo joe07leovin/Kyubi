@@ -90,7 +90,7 @@ impl PinnedFile {
         let evidence = if cached {
             None
         } else {
-            crate::Unchanged::take(&self.path)?
+            crate::Unchanged::take(&self.path, checked_at)?
         };
         let mut options = std::fs::OpenOptions::new();
         options.read(true);
@@ -140,13 +140,10 @@ impl PinnedFile {
             .unwrap_or_else(PoisonError::into_inner);
         match checked {
             Some(digest) if digest.eq_ignore_ascii_case(&self.sha256) => {
-                // No evidence, or the file changed while it was read: nothing is kept, so the
-                // next start reads it again.
-                // Remembered only when the evidence is about this handle and the file's last
-                // change is older than a timestamp tick (a write in the same tick would leave
-                // the evidence as it is).
-                *remembered = evidence
-                    .filter(|evidence| evidence.describes(&file) && evidence.settled(checked_at));
+                // No evidence (none on this platform, or the file changed within a tick of the
+                // check), or the file changed while it was read: nothing is kept, so the next
+                // start reads it again.
+                *remembered = evidence.filter(|evidence| evidence.describes(&file));
                 Ok(file)
             }
             _ => {
@@ -333,12 +330,18 @@ mod tests {
             drop(pinned.open().unwrap());
         }
         assert_eq!(pinned.reads(), 1, "a thousand starts read the file once");
-        // A write into the same file: Unix sees its change time move and reads it again (and
-        // refuses it); on Windows the kept evidence refuses the writer.
-        match std::fs::OpenOptions::new().write(true).open(&path) {
+        // A write into the same file: Unix sees its length move and reads it again (and
+        // refuses it); on Windows the kept evidence refuses the writer. (The clock above says
+        // the file is long settled while it is not, so a same-length write in this tick could
+        // not be told apart: that is why real evidence is never taken within a tick.)
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(&path)
+        {
             Ok(mut file) => {
                 use std::io::Write as _;
-                file.write_all(b"replaced").unwrap();
+                file.write_all(b"replace").unwrap();
                 drop(file);
                 assert!(pinned.open().is_err());
                 assert_eq!(pinned.reads(), 2);
