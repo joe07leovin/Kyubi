@@ -3,6 +3,7 @@
 //! no schema; this module reads the contract, its edge schema and the limits, and nothing else.
 use anyhow::{Context, Result};
 use kyubi_adapter_contract::adapter_sink::DescribedField;
+use kyubi_clr::profile_record::FormatProfile;
 use kyubi_output_mapping::{
     Central, Contract, Description, EdgeSchema, FormatPin, Library, Settings,
 };
@@ -233,8 +234,6 @@ pub fn pin_of(record: &FormatProfile) -> FormatPin {
     }
 }
 
-/// The write profile record a contract pins (kind 42).
-pub use kyubi_clr::profile_record::FormatProfile;
 
 /// Seal `record` in the definitions log (`log`): the profile a contract now pins, sealed before
 /// the contract is kept, so every batch written under it is answered by the log.
