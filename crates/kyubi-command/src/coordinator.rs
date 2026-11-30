@@ -843,8 +843,8 @@ impl<L: LogStore> CommandCoordinator<L> {
     pub fn last_written(&self) -> &std::collections::HashMap<kyubi_core::ChannelId, Option<i64>> {
         self.journal.state.written.newest()
     }
-    /// How many commands and points keeping [`Self::last_written`] looked at so far: one per
-    /// change, never one per command the ledger holds.
+    /// How many commands and points keeping and reading [`Self::last_written`] looked at so far:
+    /// one per change and one per read, never one per command the ledger holds.
     pub fn last_written_work(&self) -> u64 {
         self.journal.state.written.work()
     }

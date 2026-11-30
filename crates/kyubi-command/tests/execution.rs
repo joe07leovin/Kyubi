@@ -827,13 +827,14 @@ async fn the_last_written_index_costs_one_step_per_change_not_per_command() {
         .await
         .unwrap();
     }
-    assert!(c.last_written().is_empty(), "nothing was applied");
     assert_eq!(c.last_written_work(), 600, "one step per change");
-    // Reading it, as every tick does, looks at no command.
+    assert!(c.last_written().is_empty(), "nothing was applied");
+    // Reading it, as every tick does, looks at no command: one step a read, with 300 commands
+    // in the ledger as with none.
     for _ in 0..1_000 {
         assert!(c.last_written().is_empty());
     }
-    assert_eq!(c.last_written_work(), 600);
+    assert_eq!(c.last_written_work(), 1_601, "one step per read");
     // One write accepted and read back: three changes, three steps.
     let (_, op) = begin(&mut c, "written").await;
     let op = op.unwrap();
@@ -861,7 +862,7 @@ async fn the_last_written_index_costs_one_step_per_change_not_per_command() {
     .await
     .unwrap()
     .unwrap();
-    assert_eq!(c.last_written_work(), 603);
+    assert_eq!(c.last_written_work(), 1_605, "three changes, one read");
     assert_eq!(
         c.last_written().get(&op.target().id()),
         Some(&Some(op.value()))
@@ -881,5 +882,5 @@ async fn the_last_written_index_costs_one_step_per_change_not_per_command() {
         c.last_written().get(&op.target().id()),
         Some(&Some(op.value()))
     );
-    assert_eq!(c.last_written_work(), 605);
+    assert_eq!(c.last_written_work(), 1_609, "two changes, two reads");
 }

@@ -287,9 +287,73 @@ pub(crate) async fn carry_over<L: LogStore>(
     Ok(())
 }
 
+/// What says the copy changed: its manifest and the acknowledged head the import wrote last, a
+/// few bytes whatever the copy holds (`None`: unreadable, or no head yet).
+fn mark(dir: &Path) -> Option<Vec<u8>> {
+    let mut mark = std::fs::read(dir.join(kyubi_wal::names::MANIFEST_FILE)).ok()?;
+    mark.extend(std::fs::read(dir.join(kyubi_wal::names::ACKED_FILE)).ok()?);
+    Some(mark)
+}
+
+/// The copy as last carried over, and the witness's bound it was read with (hole 31
+/// follow-up): a tenure held here reads the copy again only when the import changed it or the
+/// witness confirmed a higher generation, so a held write costs two small file reads, never a
+/// read of the copy's log.
+#[derive(Clone, Default)]
+pub(crate) struct Watch(Arc<std::sync::Mutex<Option<Read>>>);
+
+/// The copy's mark and the witness's bound one carry-over read it with.
+type Read = (Option<Vec<u8>>, u64);
+
+impl Watch {
+    /// Whether the copy, or the bound it would be read with, changed since it was last carried
+    /// over (or it was never carried over).
+    pub(crate) fn changed(&self, dir: &Path, tenure_bound: u64) -> bool {
+        let last = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        last.as_ref() != Some(&(mark(dir), tenure_bound))
+    }
+
+    /// [`carry_over`], remembering the copy it read: its mark is taken first, so an import
+    /// meanwhile is seen as a change the next time.
+    ///
+    /// # Errors
+    /// As [`carry_over`].
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn carry_over<L: LogStore>(
+        &self,
+        coordinator: &mut CommandCoordinator<L>,
+        trust: &Trust,
+        peer: &crate::config::PeerWriteLog,
+        storage: kyubi_adapter_contract::configuration::StoragePolicy,
+        owners: &kyubi_core::KindOwners,
+        page: std::num::NonZeroU32,
+        tenure_bound: u64,
+    ) -> Result<()> {
+        let seen = mark(&peer.path);
+        carry_over(
+            coordinator,
+            trust,
+            peer,
+            storage,
+            owners,
+            page,
+            tenure_bound,
+        )
+        .await?;
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((seen, tenure_bound));
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
+pub(crate) mod tests {
     //! A hold survives a take-over: the standby replays the other box's sealed records, each
     //! checked again, and carries the hold and the highest generation into its own log.
     use super::*;
@@ -298,7 +362,7 @@ mod tests {
     use kyubi_security::approval::testing::{SoftKey, sign_policy, site, trust_state};
     use kyubi_wal::{LogMode, Sealing, WalWriter};
 
-    fn policy_event(state: &TrustState, root: &SoftKey, key: &SoftKey) -> TrustEvent {
+    pub(crate) fn policy_event(state: &TrustState, root: &SoftKey, key: &SoftKey) -> TrustEvent {
         t::policy_event(state, sign_policy(t::first(root, key), &[root]))
     }
 
@@ -335,7 +399,7 @@ mod tests {
     }
 
     /// `events` sealed in the write log of `edge` at `dir`, as the link would copy it.
-    async fn sealed_log(dir: &Path, edge: &str, events: &[TrustEvent]) {
+    pub(crate) async fn sealed_log(dir: &Path, edge: &str, events: &[TrustEvent]) {
         let log = LogId::write(EdgeId::new(edge).unwrap());
         let cfg = WalConfig::builder(dir, log, LogMode::Sealing, Arc::new(crate::Alarms))
             .plaintext("test fixture")
