@@ -59,7 +59,12 @@ architecture guard reads the cards and fails when one does not
    the check says it is gone. Kafka, webhook and InfluxDB take the lines and answer from the
    body they shape: their readings layout reshaped by them (`mapped::apply`), read by
    `mapped::emitted` (JSON paths) or `mapped::influx_emitted` (`tag.`/`field.` keys), the same
-   fields the encoded body holds. Of two lines for one part the body holds only the last, so
+   fields the encoded body holds. Exactly three functions say what a body holds and are the
+   only sources for a `self_made` answer from the contract's lines: `mapped::emitted`,
+   `mapped::influx_emitted` (also read by InfluxDB's per-line `mapped::influx_keys`) and
+   `kyubi_payload::wire::emitted` (MQTT JSON); no package keeps its own copy, and the
+   architecture guard (`what_a_body_holds_has_exactly_three_answers`) refuses a fourth. Of two
+   lines for one part the body holds only the last, so
    only the last is answered. `crates/kyubi-bin/tests/output_agrees.rs` ties emitted, the real
    body's keys and the package's Describe answer, both ways, for all three. Every package that
    answers describe itself runs `conformance::describe_claims_only_what_is_written` in its

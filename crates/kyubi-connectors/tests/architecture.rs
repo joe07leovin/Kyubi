@@ -1468,6 +1468,147 @@ fn kafka_and_webhook_bodies_come_from_the_one_shared_encoder() {
     }
 }
 
+/// What a written body holds has exactly three answers in the workspace (docs/designs/
+/// output-map-gate.md): `kyubi_sql_sink::mapped::emitted` (JSON paths),
+/// `kyubi_sql_sink::mapped::influx_emitted` (line protocol) and `kyubi_payload::wire::emitted`
+/// (a payload's own keys). No other function is named so; a package that takes the contract's
+/// lines (`enable_mapped`) and answers a field `self_made` calls one of them; InfluxDB's
+/// per-line keys (`mapped::influx_keys`) read `influx_emitted`. Read from the parsed code.
+#[test]
+fn what_a_body_holds_has_exactly_three_answers() {
+    use syn::visit::Visit;
+    const THREE: [(&str, &str, &str); 3] = [
+        ("kyubi-sql-sink", "mapped", "emitted"),
+        ("kyubi-sql-sink", "mapped", "influx_emitted"),
+        ("kyubi-payload", "wire", "emitted"),
+    ];
+    #[derive(Default)]
+    struct Code {
+        /// Functions named `emitted` or `*_emitted` outside test code.
+        defined: Vec<String>,
+        /// Path segments of every called function, and every called method's name.
+        called: BTreeSet<String>,
+        /// Whether `DescribedField::self_made(..)` is called.
+        self_made: bool,
+        /// Whether `enable_mapped(..)` is called.
+        mapped: bool,
+        /// Functions `fn influx_keys` calls.
+        influx_keys: BTreeSet<String>,
+        in_influx_keys: bool,
+    }
+    fn test_only(attrs: &[syn::Attribute]) -> bool {
+        attrs.iter().any(|a| {
+            a.path().is_ident("test")
+                || a.path().is_ident("cfg")
+                    && a.parse_args::<syn::Ident>().is_ok_and(|i| i == "test")
+        })
+    }
+    impl<'ast> Visit<'ast> for Code {
+        fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+            if !test_only(&node.attrs) {
+                syn::visit::visit_item_mod(self, node);
+            }
+        }
+        fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+            if test_only(&node.attrs) {
+                return;
+            }
+            let name = node.sig.ident.to_string();
+            if name == "emitted" || name.ends_with("_emitted") {
+                self.defined.push(name.clone());
+            }
+            let outer = self.in_influx_keys;
+            self.in_influx_keys = name == "influx_keys";
+            syn::visit::visit_item_fn(self, node);
+            self.in_influx_keys = outer;
+        }
+        fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+            if let syn::Expr::Path(path) = &*node.func {
+                let names: Vec<String> = path
+                    .path
+                    .segments
+                    .iter()
+                    .map(|s| s.ident.to_string())
+                    .collect();
+                if names.ends_with(&["DescribedField".into(), "self_made".into()]) {
+                    self.self_made = true;
+                }
+                if names.last().is_some_and(|n| n == "enable_mapped") {
+                    self.mapped = true;
+                }
+                if let Some(last) = names.last() {
+                    if self.in_influx_keys {
+                        self.influx_keys.insert(last.clone());
+                    }
+                    self.called.insert(last.clone());
+                }
+            }
+            syn::visit::visit_expr_call(self, node);
+        }
+    }
+    let meta = metadata();
+    let mut defined = BTreeSet::new();
+    let mut unbacked = Vec::new();
+    let mut influx_keys = BTreeSet::new();
+    for package in meta.workspace_packages() {
+        let src = package
+            .manifest_path
+            .parent()
+            .unwrap()
+            .join("src")
+            .into_std_path_buf();
+        if !src.is_dir() {
+            continue;
+        }
+        let mut files = Vec::new();
+        rust_files(&src, &mut files);
+        let mut all = Code::default();
+        for path in files {
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            if stem.ends_with("tests") || stem == "testing" {
+                continue;
+            }
+            let Some(file) = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|text| syn::parse_file(&text).ok())
+            else {
+                continue;
+            };
+            let mut code = Code::default();
+            code.visit_file(&file);
+            for name in code.defined {
+                defined.insert((package.name.to_string(), stem.clone(), name));
+            }
+            all.called.extend(code.called);
+            all.self_made |= code.self_made;
+            all.mapped |= code.mapped;
+            influx_keys.extend(code.influx_keys);
+        }
+        if all.mapped
+            && all.self_made
+            && !THREE.iter().any(|(_, _, name)| all.called.contains(*name))
+        {
+            unbacked.push(package.name.to_string());
+        }
+    }
+    let three: BTreeSet<(String, String, String)> = THREE
+        .iter()
+        .map(|(p, m, f)| ((*p).to_owned(), (*m).to_owned(), (*f).to_owned()))
+        .collect();
+    assert_eq!(
+        defined, three,
+        "what a body holds is answered by these three only"
+    );
+    assert!(
+        unbacked.is_empty(),
+        "packages answering self_made from lines without one of the three: {unbacked:?}"
+    );
+    assert!(
+        influx_keys.contains("influx_emitted"),
+        "mapped::influx_keys does not read influx_emitted: {influx_keys:?}"
+    );
+}
+
 /// Top-level modules of kyubi-core: `src/<name>.rs` files and `src/<name>/` folders.
 fn core_modules(meta: &Metadata) -> BTreeSet<String> {
     std::fs::read_dir(core_src(meta))

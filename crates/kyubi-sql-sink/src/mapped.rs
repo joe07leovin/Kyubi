@@ -122,9 +122,14 @@ pub struct InfluxKey {
 /// As [`apply`], or the central fields do not read.
 pub fn influx_keys(layout: &Layout, lines: &[MappedLine]) -> Result<Vec<InfluxKey>, Error> {
     let applied = apply(layout, lines)?;
+    // What the body holds is [`influx_emitted`]'s answer, never this function's own.
+    let held = influx_emitted(&applied)?;
     let parts = parts()?;
     let mut out = Vec::new();
     for line in lines {
+        if !held.contains(&(line.part.clone(), line.field.clone())) {
+            continue;
+        }
         let Some(fields) = parts.get(&line.part) else {
             continue;
         };
