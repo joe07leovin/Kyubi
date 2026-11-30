@@ -26,6 +26,7 @@ pub(crate) fn read(
     storage: kyubi_adapter_contract::configuration::StoragePolicy,
     owners: &kyubi_core::KindOwners,
     page: std::num::NonZeroU32,
+    signed_limit: std::num::NonZeroUsize,
 ) -> Result<TrustState> {
     let manifest = Manifest::decode(&std::fs::read(dir.join("MANIFEST"))?)?;
     ensure!(
@@ -42,7 +43,7 @@ pub(crate) fn read(
     // Read-only, nothing repaired: the copy is served up to the head its own ACKED names (the
     // standby import's replica, or a plain copy).
     let reader = WalReader::open_detached(cfg)?;
-    let mut state = TrustState::default();
+    let mut state = TrustState::new(signed_limit);
     let mut cursor = None;
     let mut head = None;
     loop {
@@ -144,7 +145,8 @@ pub(crate) async fn carry_over<L: LogStore>(
     owners: &kyubi_core::KindOwners,
     page: std::num::NonZeroU32,
 ) -> Result<()> {
-    let peer = read(dir, storage, owners, page)?;
+    let signed_limit = trust::lock(trust).signed_limit();
+    let peer = read(dir, storage, owners, page, signed_limit)?;
     let events = carried(&trust::lock(trust), &peer, crate::now().get());
     for event in events {
         match coordinator.seal(trust::record(event)?).await {
@@ -166,7 +168,7 @@ mod tests {
     use super::*;
     use crate::trust::tests as t;
     use kyubi_core::{EdgeId, LogId};
-    use kyubi_security::approval::testing::{SoftKey, sign_policy};
+    use kyubi_security::approval::testing::{SoftKey, sign_policy, trust_state};
     use kyubi_wal::{LogMode, Sealing, WalWriter};
 
     fn policy_event(state: &TrustState, root: &SoftKey, key: &SoftKey) -> TrustEvent {
@@ -196,7 +198,7 @@ mod tests {
             .build()
             .unwrap();
         let mut writer = WalWriter::<Sealing>::open(cfg).await.unwrap();
-        let mut primary = TrustState::default();
+        let mut primary = trust_state();
         let events = [
             policy_event(&primary, &root, &key),
             TrustEvent::Tenure {
@@ -219,12 +221,13 @@ mod tests {
             Default::default(),
             &Default::default(),
             std::num::NonZeroU32::new(1).unwrap(),
+            std::num::NonZeroUsize::new(64).unwrap(),
         )
         .unwrap();
         assert_eq!(copy.ownership().highest_tenure(), 7);
         assert!(copy.ownership().hold("speed").is_some());
         // The standby, with its own log and the same policy.
-        let mut standby = TrustState::default();
+        let mut standby = trust_state();
         standby
             .apply(&policy_event(&standby, &root, &key), 1)
             .unwrap();
@@ -324,6 +327,7 @@ mod tests {
             Default::default(),
             &Arc::new(kyubi_security::approval::trust::owners()),
             std::num::NonZeroU32::new(2).unwrap(),
+            std::num::NonZeroUsize::new(64).unwrap(),
         )
         .unwrap()
     }
@@ -340,8 +344,8 @@ mod tests {
         let work = tempfile::tempdir().unwrap();
         let (primary, copy) = (work.path().join("box-a-write"), work.path().join("copy"));
         let kyubi = kyubi_program();
-        let first = policy_event(&TrustState::default(), &root, &key);
-        let mut a = TrustState::default();
+        let first = policy_event(&trust_state(), &root, &key);
+        let mut a = trust_state();
         a.apply(&first, 1).unwrap();
         append(
             &primary,
@@ -407,7 +411,7 @@ mod tests {
             Some(CommissionResult::Proven)
         );
         // The standby carries all three into its own log, once.
-        let mut standby = TrustState::default();
+        let mut standby = trust_state();
         standby
             .apply(&policy_event(&standby, &root, &key), 1)
             .unwrap();

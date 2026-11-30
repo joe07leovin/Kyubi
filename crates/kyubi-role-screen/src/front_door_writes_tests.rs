@@ -1421,7 +1421,7 @@ fn a_held_point_shows_both_values_and_is_released_by_one_signed_approval_of_its_
         assert_eq!(commands[0].action, "release");
         assert_eq!(commands[0].body["hold"], kyubi_fs::hex::encode(&hold));
         // The gateway's own check of the ownership record it would seal holds.
-        let mut state = TrustState::default();
+        let mut state = kyubi_security::approval::testing::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),
@@ -1517,7 +1517,7 @@ fn a_point_shows_its_commissioning_and_an_approver_commissions_it_with_their_key
         assert_eq!(commands[0].action, "commission");
         assert_eq!(commands[0].body["target"], "speed-sp");
         // The gateway's own check of what it would seal holds: the next round, signed once.
-        let mut state = TrustState::default();
+        let mut state = kyubi_security::approval::testing::trust_state();
         state
             .apply(
                 &admitted(soft::sign_policy(first_policy(&keys), &[&keys.ann])),

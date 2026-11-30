@@ -244,7 +244,7 @@ pub struct TrustState {
     clearers: BTreeSet<String>,
     signed: BTreeMap<String, Vec<Signer>>,
     /// At most this many commands carry signatures (the gateway's ledger capacity).
-    signed_limit: usize,
+    signed_limit: std::num::NonZeroUsize,
     quarantined: usize,
     last_quarantine: Option<String>,
     /// A policy record (or an unreadable one) failed replay: nothing it decided can be known,
@@ -357,11 +357,16 @@ impl TrustState {
             engaged: None,
             clearers: BTreeSet::new(),
             signed: BTreeMap::new(),
-            signed_limit: signed_limit.get(),
+            signed_limit,
+            ownership: Ownership::default(),
             quarantined: 0,
             last_quarantine: None,
             broken: None,
         }
+    }
+    /// At most this many commands carry signatures at once.
+    pub fn signed_limit(&self) -> std::num::NonZeroUsize {
+        self.signed_limit
     }
     /// Commands that carry signatures now.
     pub fn signed_commands(&self) -> usize {
@@ -687,8 +692,8 @@ impl TrustState {
                 // Bounded: a new command is refused while as many commands still open (`live`)
                 // carry signatures as the ledger keeps; the others are dropped when it is applied.
                 if !self.signed.contains_key(command)
-                    && self.signed.len() >= self.signed_limit
-                    && self.signed.keys().filter(|c| live(c)).count() >= self.signed_limit
+                    && self.signed.len() >= self.signed_limit.get()
+                    && self.signed.keys().filter(|c| live(c)).count() >= self.signed_limit.get()
                 {
                     return Err("as many open commands carry signatures as the ledger keeps".into());
                 }
@@ -969,7 +974,9 @@ impl TrustState {
                 counter,
             } => {
                 self.counters.extend(counter);
-                if !self.signed.contains_key(&command) && self.signed.len() >= self.signed_limit {
+                if !self.signed.contains_key(&command)
+                    && self.signed.len() >= self.signed_limit.get()
+                {
                     self.signed.retain(|c, _| live(c));
                 }
                 self.signed.entry(command).or_default().push(signer);

@@ -1358,7 +1358,7 @@ fn two_people_release_a_two_person_class_and_a_policy_change_withdraws_a_pending
     let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
         .unwrap()
         .admission;
-    let mut state = TrustState::default();
+    let mut state = super::testing::trust_state();
     state
         .apply(
             &TrustEvent::Policy {
@@ -1472,7 +1472,7 @@ fn ownership_is_rebuilt_from_the_records_alone() {
         let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
             .unwrap()
             .admission;
-        let mut fresh = TrustState::default();
+        let mut fresh = super::testing::trust_state();
         fresh
             .apply(
                 &TrustEvent::Policy {
