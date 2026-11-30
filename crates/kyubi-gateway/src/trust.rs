@@ -613,21 +613,46 @@ pub(crate) mod tests {
         assert!(names_valid(&policy).is_err());
     }
 
-    /// The gateway's subject is the command contract's digest of the sealed request: the very
-    /// bytes the front door builds from the fields it hands over (hole 63, one builder).
+    /// The gateway's subject (production [`subject`], over a configured point with its alias
+    /// and unit) is the command contract's digest of the sealed request: the very bytes the
+    /// front door builds from the fields it hands over (hole 63, one builder).
     #[test]
     fn the_gateway_subject_is_the_front_doors_digest() {
         let request = f::request("w-1");
         let approval = [3; 32];
-        let (alias, subject) = fixture_subject()(&request, &approval).unwrap();
+        let target = f::target();
+        let point = Point {
+            alias: "speed-sp".into(),
+            device: target.device.to_string(),
+            endpoint: "opc.tcp://127.0.0.1:50000".into(),
+            address: target.address.to_string(),
+            datatype: "i16be".into(),
+            unit: Some("rpm".into()),
+            minimum: -32_768.0,
+            maximum: 32_767.0,
+            max_step: 100.0,
+            ttl_ms: 30_000,
+            observation_age_ms: 5_000,
+            write_timeout_ms: 1_000,
+            confirmation_timeout_ms: 1_000,
+            writes_per_s: 4,
+            pv: None,
+            pv_datatype: None,
+            tolerance: 0.0,
+            settle_ms: 0,
+            alarm_not_reached: false,
+            record: None,
+        };
+        let subject = subject(&point, &request, &approval);
         let context = request.context();
+        // As the front door builds a request's facts, one field at a time.
         let front_door = RequestFacts {
             id: "w-1",
-            target: &alias,
+            target: "speed-sp",
             encoding: "i16be",
             value: request.value(),
             parameters: &[],
-            unit: "",
+            unit: "rpm",
             by: context.by.as_str(),
             issued_at_ms: context.issued_at.get(),
             expires_at_ms: context.expires_at.get(),
