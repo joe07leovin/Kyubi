@@ -7,7 +7,9 @@ feed = "connectors/template-source/smoke.toml"
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-source", "-p", "native-influxdb"]]
 simulator_command = ["{python}", "{root}/connectors/native-influxdb/simulate.py", "{port}", "{receipts}"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
-consumed_kinds = ["reading", "gap", "other"]
+# The write profile writes readings, context sets and gaps (each other kind it declares not
+# sent); the readings are checked back here, in order.
+consumed_kinds = ["reading"]
 duplicates = "identical-evidence"
 settings = {"endpoint" = "http://{endpoint}/"}
 
@@ -20,7 +22,9 @@ feed = "connectors/template-source/smoke.toml"
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-source", "-p", "native-influxdb"]]
 simulator_command = ["{python}", "{root}/connectors/native-influxdb/smoke_server.py", "{owner}", "{port}", "{receipts}"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
-consumed_kinds = ["reading", "gap", "other"]
+# The write profile writes readings, context sets and gaps (each other kind it declares not
+# sent); the readings are checked back here, in order.
+consumed_kinds = ["reading"]
 duplicates = "identical-evidence"
 settings = {"endpoint" = "http://{endpoint}/"}
 requires_commands = ["docker"]

@@ -1542,6 +1542,193 @@ fn influx_rows_take_the_reading_time_and_bound_the_context_set_to_the_string_fie
     );
 }
 
+/// One InfluxDB line of `r` under influx-row, read back by the line protocol's own reader.
+fn influx_line(r: &OutputRecord) -> (String, kyubi_clr::influx_line::Line) {
+    let row = encode_row(r, &profile("influx-row")).unwrap();
+    let text = kyubi_clr::influx_line::write(&row).unwrap();
+    assert!(text.ends_with('\n'), "{text}");
+    let line = kyubi_clr::influx_line::parse(text.strip_suffix('\n').unwrap())
+        .unwrap()
+        .unwrap();
+    (text, line)
+}
+
+fn influx_field<'a>(
+    line: &'a kyubi_clr::influx_line::Line,
+    name: &str,
+) -> Option<&'a kyubi_clr::influx_line::Value> {
+    line.fields
+        .iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, v)| v.as_ref().unwrap())
+}
+
+#[test]
+fn an_influx_row_is_one_line_its_wire_reads_back_with_the_audit_set() {
+    let (_, line) = influx_line(&record(&Typed::F64(2.5)));
+    assert_eq!(line.measurement, "readings");
+    assert_eq!(line.tags["point"], "tank/level");
+    assert_eq!(line.tags["point_id"], point_id());
+    assert_eq!(line.tags["contract"], "test-db");
+    // The sealed record identifies the point: a replay is the same point, two records never one.
+    assert_eq!(line.tags["kyubi-position"], "7");
+    assert_eq!(line.tags["kyubi-log-genesis"], log().genesis().to_string());
+    let hash = sealed(Record::RawPayload(raw(
+        &Typed::F64(2.5),
+        Some(QualityClass::Good),
+        "fixture",
+    )))
+    .hash()
+    .to_string();
+    assert_eq!(influx_field(&line, "kyubi-hash").unwrap().value, hash);
+    assert_eq!(
+        influx_field(&line, "kyubi-format").unwrap().value,
+        "influx-row@3"
+    );
+    assert_eq!(
+        influx_field(&line, "kyubi-log").unwrap().value,
+        log().to_string()
+    );
+    assert_eq!(
+        influx_field(&line, "kyubi-contract").unwrap().value,
+        "test-db@3"
+    );
+    assert_eq!(influx_field(&line, "value_f64").unwrap().value, 2.5);
+    assert_eq!(influx_field(&line, "quality").unwrap().kind, "i64");
+    // The reading's time (the device clock) is the line's, in milliseconds; a null cell is not
+    // written (line protocol has no null).
+    assert_eq!(line.timestamp, Some(1000));
+    assert!(influx_field(&line, "value_i64").is_none());
+    assert!(!line.duplicated());
+}
+
+#[test]
+fn every_value_kind_is_one_influx_field_of_its_own_type_and_reads_back_exactly() {
+    let want: Vec<(Typed, &str, &str)> = vec![
+        (Typed::Bool(true), "value_bool", "bool"),
+        (Typed::I8(i8::MIN), "value_i64", "i64"),
+        (Typed::U8(u8::MAX), "value_i64", "i64"),
+        (Typed::I32(i32::MIN), "value_i64", "i64"),
+        (Typed::U32(u32::MAX), "value_i64", "i64"),
+        (Typed::I64(i64::MIN), "value_i64", "i64"),
+        (Typed::U64(u64::MAX), "value_u64", "u64"),
+        (Typed::F32(1.5), "value_f64", "f64"),
+        (Typed::F64(-1e300), "value_f64", "f64"),
+        (Typed::F64(f64::MIN_POSITIVE), "value_f64", "f64"),
+        (
+            Typed::Utf8("a \"q\" \\ , = \n\u{1F6E2}".into()),
+            "value_text",
+            "string",
+        ),
+        (Typed::Json(r#"{"a":1}"#.into()), "value_text", "string"),
+        (Typed::Bytes(vec![0, 255, 7]), "value_bytes", "string"),
+    ];
+    for (value, field, kind) in want {
+        let (text, line) = influx_line(&record(&value));
+        let got = influx_field(&line, field).unwrap_or_else(|| panic!("{value:?}: {text}"));
+        assert_eq!(got.kind, kind, "{value:?}");
+        let exact = match &value {
+            Typed::Bool(b) => serde_json::json!(b),
+            Typed::I8(x) => serde_json::json!(x),
+            Typed::U8(x) => serde_json::json!(x),
+            Typed::I32(x) => serde_json::json!(x),
+            Typed::U32(x) => serde_json::json!(x),
+            Typed::I64(x) => serde_json::json!(x),
+            Typed::U64(x) => serde_json::json!(x),
+            Typed::F32(x) => serde_json::json!(f64::from(*x)),
+            Typed::F64(x) => serde_json::json!(x),
+            Typed::Utf8(s) | Typed::Json(s) => serde_json::json!(s),
+            Typed::Bytes(_) => serde_json::json!("AP8H"),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(got.value, exact, "{value:?}: {text}");
+    }
+    // NaN has no line protocol form: no value field and a recorded loss, never a refused write.
+    let row = encode_row(&record(&Typed::F64(f64::NAN)), &profile("influx-row")).unwrap();
+    assert!(row.losses().iter().any(|l| l.field == "value_f64"));
+    let line = kyubi_clr::influx_line::write(&row).unwrap();
+    assert!(!line.contains("value_f64"), "{line}");
+}
+
+#[test]
+fn what_line_protocol_cannot_carry_is_refused_never_rewritten() {
+    // A tag (the point's address) ending in a backslash or holding a line break, where the
+    // address takes it at all.
+    let mut refused_once = false;
+    for address in ["tank\\", "tank\nlevel"] {
+        let Ok(address) = ChannelAddress::new(address) else {
+            continue;
+        };
+        let mut reading = raw(&Typed::F64(1.0), None, "fixture");
+        reading.channel.address = address;
+        let r = read_with(&sealed(Record::RawPayload(reading)), &mut reader());
+        let row = encode_row(&r, &profile("influx-row")).unwrap();
+        assert!(matches!(
+            kyubi_clr::influx_line::write(&row),
+            Err(Refused::Wire(_))
+        ));
+        refused_once = true;
+    }
+    assert!(refused_once, "no address reached the line writer");
+    // Escaped names and tags read back exactly.
+    let mut reading = raw(&Typed::F64(1.0), None, "fixture");
+    reading.channel.address = ChannelAddress::new("tank 1,a=b").unwrap();
+    let r = read_with(&sealed(Record::RawPayload(reading)), &mut reader());
+    let (_, line) = influx_line(&r);
+    assert_eq!(line.tags["point"], "tank 1,a=b");
+    // A profile naming a cell like an audit entry would shadow the record's identity.
+    let text = profile_text("influx-row").replace("name = \"unit\"", "name = \"kyubi-hash\"");
+    let shadow = formats().load(text.as_bytes()).unwrap();
+    let row = encode_row(&record(&Typed::F64(1.0)), &shadow).unwrap();
+    assert_eq!(
+        kyubi_clr::influx_line::write(&row),
+        Err(Refused::Wire("a cell named like an audit entry"))
+    );
+}
+
+#[test]
+fn influx_writes_gaps_and_context_sets_and_declares_every_other_kind_not_sent() {
+    let influx = profile("influx-row");
+    let gap = read_with(
+        &sealed(Record::DataGap(DataGap {
+            channel: channel(PayloadEncoding::F32Be, "fixture").id(),
+            last_seen: TimestampMs::new(500),
+            detected_at: TimestampMs::new(900),
+            cause: GapCause::Disconnected,
+            lost: None,
+        })),
+        &mut reader(),
+    );
+    let (_, line) = influx_line(&gap);
+    assert_eq!(line.measurement, "gaps");
+    assert_eq!(line.timestamp, Some(900));
+    assert_eq!(line.tags["point_id"], point_id());
+    assert_eq!(influx_field(&line, "gap_from_ms").unwrap().value, 500);
+    assert!(influx_field(&line, "gap_lost").is_none());
+    let set = read_with(
+        &sealed(Record::of(&snapshot("rev", "Level")).unwrap()),
+        &mut reader(),
+    );
+    let (_, line) = influx_line(&set);
+    assert_eq!(line.measurement, "context_sets");
+    assert_eq!(influx_field(&line, "context_set").unwrap().kind, "string");
+    let check = read_with(
+        &sealed(Record::CheckResult {
+            subject: RecordRef {
+                log: log(),
+                seq: SeqId::FIRST,
+            },
+            check: CheckId::new("range").unwrap(),
+            outcome: CheckOutcome::Pass,
+        }),
+        &mut reader(),
+    );
+    assert!(matches!(
+        influx.disposition(&check),
+        kyubi_clr::output::Disposition::NotSent(_)
+    ));
+}
+
 #[test]
 fn every_row_profile_names_each_targets_type_for_every_column_and_no_integer_is_cut() {
     // Types that hold every u8 and every u64 exactly, per target (the targets' own documents).

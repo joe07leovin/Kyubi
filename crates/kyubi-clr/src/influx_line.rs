@@ -3,7 +3,7 @@
 //! by its name in a source's settings. [`parse`] reads one line into measurement, sorted
 //! tags, typed fields and time, for sources that keep a line's own envelope; [`LineProtocol`]
 //! is the language itself. A point's key is the unambiguous triple measurement, sorted tag
-//! set and field.
+//! set and field. [`write`] is its write side: one CLR typed row as one line.
 use crate::{
     Error, Limits,
     profile::{Capability, Language, Model, Wire},
@@ -287,6 +287,120 @@ impl Language for LineProtocol {
             bytes,
         })
     }
+}
+
+/// The audit entries a line carries as tags: they identify the sealed record, so a replayed
+/// record is the same point (written again with the same values) and two records are never one.
+pub const AUDIT_TAGS: [&str; 2] = ["kyubi-log-genesis", "kyubi-position"];
+
+/// One CLR typed row ([`crate::output::TypedRow`], the only form a row target sends) as one
+/// line of line protocol, newline-terminated: the row's table is the measurement; its tag cells
+/// are tags and its other cells fields, each as its declared type is written on this wire
+/// (integers `i`, unsigned `u`, floats, booleans, quoted text); its one time cell is the
+/// line's timestamp in milliseconds. The audit set travels on every line: the record's log
+/// genesis and position as tags, the rest as text fields. A null cell is not written (line
+/// protocol has no null), nor is an empty tag (an empty tag is no tag to the target).
+///
+/// # Errors
+/// What this wire cannot carry is refused, never rewritten: a line break or a trailing
+/// backslash in a name or tag, bytes, a non-finite float, a row with no time, or a cell named
+/// like an audit entry.
+pub fn write(row: &crate::output::TypedRow) -> Result<String, crate::output::Refused> {
+    use crate::output::{Cell, Refused, Role};
+    let name = |text: &str, special: &[char]| -> Result<String, Refused> {
+        if text.contains(['\n', '\r']) || text.ends_with('\\') {
+            return Err(Refused::Wire(
+                "a line break or a trailing backslash in a name or tag",
+            ));
+        }
+        Ok(escape(text, special))
+    };
+    const KEY: &[char] = &[',', '=', ' '];
+    let audit = row.audit().headers();
+    let mut line = name(row.table(), &[',', ' '])?;
+    let mut fields = Vec::new();
+    let mut time = None;
+    for cell in row.cells() {
+        if audit.iter().any(|(entry, _)| *entry == cell.name()) {
+            return Err(Refused::Wire("a cell named like an audit entry"));
+        }
+        let value = cell.cell();
+        if matches!(value, Cell::Null(_)) {
+            if cell.role() == Role::Time {
+                return Err(Refused::Wire("a row without its time"));
+            }
+            continue;
+        }
+        match cell.role() {
+            Role::Time => {
+                let Cell::TimeMs(ms) = value else {
+                    return Err(Refused::Wire("a time that is not milliseconds"));
+                };
+                time = Some(*ms);
+            }
+            Role::Tag => {
+                let text = value.text().unwrap_or_default();
+                if !text.is_empty() {
+                    line.push(',');
+                    line.push_str(&name(cell.name(), KEY)?);
+                    line.push('=');
+                    line.push_str(&name(&text, KEY)?);
+                }
+            }
+            _ => fields.push((name(cell.name(), KEY)?, field(value)?)),
+        }
+    }
+    for (entry, value) in &audit {
+        if AUDIT_TAGS.contains(entry) {
+            line.push(',');
+            line.push_str(&name(entry, KEY)?);
+            line.push('=');
+            line.push_str(&name(value, KEY)?);
+        } else {
+            fields.push(((*entry).to_owned(), field(&Cell::Text(value.clone()))?));
+        }
+    }
+    let time = time.ok_or(Refused::Wire("a row without its time"))?;
+    line.push(' ');
+    line.push_str(
+        &fields
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join(","),
+    );
+    line.push(' ');
+    line.push_str(&time.to_string());
+    line.push('\n');
+    Ok(line)
+}
+
+/// One field value as line protocol writes its type.
+fn field(value: &crate::output::Cell) -> Result<String, crate::output::Refused> {
+    use crate::output::{Cell, Refused};
+    let float = |x: f64| {
+        if x.is_finite() {
+            Ok(format!("{x:?}"))
+        } else {
+            Err(Refused::Wire("a non-finite number"))
+        }
+    };
+    Ok(match value {
+        Cell::Bool(b) => b.to_string(),
+        Cell::I8(x) => format!("{x}i"),
+        Cell::I16(x) => format!("{x}i"),
+        Cell::I32(x) => format!("{x}i"),
+        Cell::I64(x) | Cell::TimeMs(x) => format!("{x}i"),
+        Cell::U8(x) => format!("{x}u"),
+        Cell::U16(x) => format!("{x}u"),
+        Cell::U32(x) => format!("{x}u"),
+        Cell::U64(x) => format!("{x}u"),
+        Cell::F32(x) => float(f64::from(*x))?,
+        Cell::F64(x) => float(*x)?,
+        Cell::Text(s) => format!("\"{}\"", escape(s, &['"', '\\'])),
+        Cell::Bytes(_) => return Err(Refused::Wire("bytes")),
+        Cell::Null(_) => return Err(Refused::Wire("no value")),
+    })
 }
 
 #[cfg(test)]

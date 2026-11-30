@@ -46,8 +46,13 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
 
 - `reading.unit` has no column in the shipped readings layouts: a mapped unit is not written to
   the readings table (it is in the model's point tables).
-- InfluxDB writes quality as the code (`Field::Quality`, layout.rs); its edge fields are
-  `integer`. Kafka and the webhook write every record through the CLR writer under the
+- InfluxDB writes every record as the CLR writer's typed row under its `format`
+  (`influx-row@3`): one line per row by the line protocol's write side
+  (`kyubi_clr::influx_line::write`), the row's table its measurement (`readings`, `gaps`,
+  `context_sets`), quality as its code, the audit set on every line (log genesis and position as
+  tags, so a replay is the same point; log name, hash, format and contract as text fields);
+  every other kind is declared not sent. Edge schema `influx-series@2` names the row's own
+  fields; points written before (`kyubi_readings`, `kyubi_evidence`) stay as they are. Kafka and the webhook write every record through the CLR writer under the
   connection's `format` (`readable-json@2`, hole 60): quality as its code, the audit set
   (`kyubi-log` the log's name, `kyubi-log-genesis`, `kyubi-position`, `kyubi-hash`,
   `kyubi-format`, `kyubi-contract`) in headers; gaps are written, every other kind is declared

@@ -10,7 +10,6 @@ import tomllib
 def verify(folder,real,layout,owner,port,receipts):
     selected=tomllib.loads(Path(layout).read_text(encoding='utf-8'))
     docs=Path(receipts).with_suffix('.documents.jsonl')
-    lines=Path(receipts).with_suffix('.context-lines.jsonl')
     point=next(t for t in selected['context'] if t['entity']=='point')
     if docs.exists():
         effective={}
@@ -23,11 +22,6 @@ def verify(folder,real,layout,owner,port,receipts):
         assert any(r[point['columns']['measure']]=='temperature' and r[point['columns']['valid_to']]==2000 for r in effective.values())
         assert any(r[point['columns']['measure']]=='pressure' and r[point['columns']['valid_to']] is None for r in effective.values())
         print('PASS: webhook carries closed and current context rows; replay preserves two meanings');return
-    if lines.exists():
-        rows=[json.loads(line) for line in lines.read_text(encoding='utf-8').splitlines()];rows=[r for r in rows if r.startswith(point['document']+',')]
-        assert any(point['columns']['valid_to']+'=2000i' in r and point['columns']['measure']+'="temperature"' in r for r in rows)
-        assert any(point['columns']['measure']+'="pressure"' in r for r in rows)
-        print('PASS: Influx carries the same closed/current versioned point rows');return
     tables={t['entity']:t for t in selected['context']}
     columns={c['field']:c['name'] for c in selected['column']}
     def table(entity):return tables[entity]['table'].replace('{table}','kyubi_evidence')

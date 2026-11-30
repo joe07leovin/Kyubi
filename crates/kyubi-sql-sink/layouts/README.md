@@ -9,7 +9,7 @@ reviewed file; the adapter never opens an arbitrary Setup path. A mapping for
 `layout.toml` replaces the default directly. Invalid or modified documents fail
 closed. `layout-policy.toml` is also a standard runtime document.
 The shipped layout is compiled into the generic executables; its names, field types,
-JSON scopes and Influx tag aliases reproduce the existing schema.
+and JSON scopes reproduce the existing schema.
 
 `table` names the readable SQL table (the shipped `{table}_readings` expands the
 existing evidence-table setting). Each `column` declares `name`, neutral `field`,
@@ -38,10 +38,8 @@ rounded to a float. Use separate point selectors/type choices for mixed point ty
 For webhook JSON, `json_scope` selects an object (empty means root); names are the
 same `name` values. `json_text` requests an exact text representation (the shipped
 position). `json_metadata` defines full-log, sequence and sealed-evidence fields.
-Sealed evidence metadata is mandatory. For Influx, `influx` defines measurements,
-the evidence field and timestamp sources; `tag` and optional `influx_name` define
-the same columns' tag/field names. Evidence identity must be tags, and a non-null
-field such as record kind must remain to represent gap/non-reading records too.
+Sealed evidence metadata is mandatory. InfluxDB takes no layout: it writes the rows of its
+`format` (context/formats/influx-row.toml).
 
 `renamed.toml` demonstrates a smaller `site_samples` table with `journal`, `ordinal`,
 `event`, `sensor`, a native `at_utc` timestamp and one signed `reading` value. Each

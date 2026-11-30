@@ -3,7 +3,9 @@ version = "1.0.0"
 licence = "Apache-2.0"
 description = "Process area and machine kind dashboards for a selected InfluxDB readings output."
 cites = ["https://grafana.com/docs/grafana/latest/reference/dashboard/", "https://docs.influxdata.com/flux/v0/stdlib/universe/pivot/"]
-output_roles = ["bucket", "measurement", "time", "point", "field_value", "tag_evidence_log", "tag_evidence_position"]
+# A reading's value is in the column of its kind (the output's format): each numeric one is
+# plotted, a flag as 0 or 1; a text value is not a series.
+output_roles = ["bucket", "measurement", "time", "point", "field_value_f64", "field_value_i64", "field_value_u64", "field_value_bool", "tag_evidence_log", "tag_evidence_position"]
 
 optional_output_roles = ["source"]
 

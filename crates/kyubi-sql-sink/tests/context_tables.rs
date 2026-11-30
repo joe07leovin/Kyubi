@@ -154,8 +154,6 @@ fn context_remap_replay_and_point_time_join_are_layout_independent() {
                 .iter()
                 .any(|r| r[p("valid_to")] == 2000)
         );
-        let lines = layout.influx_lines(&last).unwrap();
-        assert!(lines.contains(&format!("{}=2000i", p("valid_to"))));
     }
 }
 #[test]

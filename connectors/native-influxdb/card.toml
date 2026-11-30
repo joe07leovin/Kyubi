@@ -12,7 +12,7 @@ edge_schema = "influx-series"
 
 # What it can carry: the central groups it accepts (docs/designs/output-mapping.md).
 [target]
-accepts = ["tree", "reading", "kind"]
+accepts = ["tree", "reading"]
 style = "series"
 
 # How the release packages it (tools/package_adapters.py): one package per entry.

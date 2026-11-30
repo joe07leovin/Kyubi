@@ -1981,6 +1981,10 @@ pub enum Refused {
     /// An addressing value the transport's syntax cannot represent.
     #[error("the transport cannot address by {0}")]
     Escape(&'static str),
+    /// A cell the target's wire grammar cannot carry (a line protocol tag holding a line
+    /// break): the record is refused, never rewritten.
+    #[error("the target's wire cannot carry {0}")]
+    Wire(&'static str),
 }
 
 /// A part of a record written as no value (a non-finite float, a quality the format has no code
@@ -2386,8 +2390,8 @@ impl Cell {
         }
     }
 
-    /// The cell as plain text (addressing values).
-    fn text(&self) -> Option<String> {
+    /// The cell as plain text (addressing values, a line protocol tag).
+    pub(crate) fn text(&self) -> Option<String> {
         Some(match self {
             Self::Null(_) => return None,
             Self::Bool(x) => x.to_string(),

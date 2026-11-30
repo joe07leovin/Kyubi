@@ -48,7 +48,7 @@ pub struct Table {
     pub entity: String,
     /// SQL identifier template over the configured evidence table.
     pub table: String,
-    /// JSON collection and Influx measurement name.
+    /// JSON collection name.
     pub document: String,
     /// Immutable semantic role to physical column/field spelling.
     pub columns: BTreeMap<String, String>,
@@ -551,60 +551,6 @@ pub fn statements(
     }
     statements.extend(crate::current::statements(layout, base, plan, row)?);
     Ok(statements)
-}
-
-/// Version/id tags make a replay replace the same Influx point. A close adds only
-/// the end-time field; replaying the earlier open cannot erase that field.
-pub fn influx(tables: &[Table], log: &str, snapshot: &Snapshot) -> Result<String, Error> {
-    let documents = documents(tables, log, snapshot)?;
-    let mut lines = String::new();
-    fn escape(s: &str) -> String {
-        s.replace('\\', "\\\\")
-            .replace(',', "\\,")
-            .replace(' ', "\\ ")
-            .replace('=', "\\=")
-    }
-    for table in tables {
-        for object in documents[&table.document]
-            .as_array()
-            .ok_or(Error::Protocol)?
-        {
-            let object = object.as_object().ok_or(Error::Protocol)?;
-            let mut tags = Vec::new();
-            let mut fields = Vec::new();
-            for (role, name) in &table.columns {
-                let value = &object[name];
-                if value.is_null() {
-                    continue;
-                }
-                let name = escape(name);
-                if matches!(role.as_str(), "log" | "id" | "version") {
-                    let text = value.as_str().ok_or(Error::Protocol)?;
-                    if text.contains(['\r', '\n']) {
-                        return Err(Error::Protocol);
-                    }
-                    tags.push(format!("{name}={}", escape(text)));
-                } else {
-                    let text = match value {
-                        Value::String(s) => serde_json::to_string(s).map_err(crate::failure)?,
-                        Value::Number(n) => format!("{n}i"),
-                        _ => return Err(Error::Protocol),
-                    };
-                    fields.push(format!("{name}={text}"));
-                }
-            }
-            let time = object[table.key("valid_from")?]
-                .as_i64()
-                .ok_or(Error::Protocol)?;
-            lines.push_str(&format!(
-                "{},{} {} {time}\n",
-                table.document,
-                tags.join(","),
-                fields.join(",")
-            ));
-        }
-    }
-    Ok(lines)
 }
 
 fn members(table: &Table, snapshot: &Snapshot) -> Result<Vec<Projection>, Error> {

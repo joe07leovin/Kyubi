@@ -5,12 +5,6 @@ table = "{table}_custom_context_readings"
 log = "log_name"
 sequence = "evidence_position"
 evidence = "evidence"
-[influx]
-measurement = "kyubi_readings"
-evidence_measurement = "kyubi_evidence"
-evidence_field = "evidence"
-time = "source_time"
-fallback_time = "observed_time"
 
 [[column]]
 name = "custom_log_id"
@@ -18,8 +12,6 @@ field = "evidence_log"
 type = "text"
 sql_type = "identity_log"
 json_scope = ""
-influx_name = "custom_log"
-tag = true
 
 [[column]]
 name = "custom_position"
@@ -28,8 +20,6 @@ type = "unsigned"
 sql_type = "position"
 json_scope = ""
 json_text = true
-influx_name = "custom_position"
-tag = true
 
 [[column]]
 name = "custom_kind"

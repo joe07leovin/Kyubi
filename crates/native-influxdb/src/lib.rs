@@ -1,4 +1,7 @@
-//! InfluxDB v2 HTTP line protocol: one stable point per log/sequence, exact evidence.
+//! InfluxDB v2 HTTP line protocol: every record is written as the CLR writer's typed row under
+//! the output's `format` (a write profile of the `row` family), one line per row built by the
+//! line protocol's own write side (`kyubi_clr::influx_line::write`). A replayed record is the same
+//! point (its log and position are its tags), written again with the same values.
 use async_trait::async_trait;
 use kyubi_adapter_contract::{adapter_sink::MappingRow, connection_setup::SetupDraft};
 use kyubi_core::{Envelope, LogId, SeqId};
@@ -15,7 +18,7 @@ pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Docum
     rating: include_str!("../../../connectors/native-influxdb/rating.toml"),
     namespace: "influxdb",
     describes: true,
-    writes_lines: true,
+    writes_lines: false,
 };
 /// Exact native inventory.
 pub fn manifest(
@@ -24,14 +27,41 @@ pub fn manifest(
     bytes: u64,
 ) -> Result<kyubi_adapter_contract::adapter::AdapterManifest, String> {
     let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
-    // It writes from its signed contract's lines and keeps copies of what it sent.
-    kyubi_sink_process::package::enable_mapped(&mut manifest)?;
+    // Every record is written as the row its write profile writes (the CLR output layer); the
+    // signed lines say which of its fields the contract maps, they never reshape it. It keeps
+    // copies of what it sent.
     kyubi_sink_process::package::enable_arrived(&mut manifest)?;
     kyubi_sink_process::package::enable_preview(&mut manifest)?;
     // It asks its bucket what it holds, so its contract is checked before each batch.
     kyubi_sink_process::package::enable_describe(&mut manifest)?;
     kyubi_sink_context::enable(&mut manifest)?;
     Ok(manifest)
+}
+
+/// The output's writer: the write profile its `format` setting names among the ones this
+/// package takes (`formats.toml`, data). Rows need no addressing: a row names its own table.
+///
+/// # Errors
+/// The format is not one this package serves, or does not load.
+pub fn writer(settings: &SetupDraft) -> Result<kyubi_clr::writer::Writer, Error> {
+    kyubi_clr::writer::Writer::selected(
+        settings
+            .values
+            .get(kyubi_adapter_contract::adapter_versions::FORMAT)
+            .map(String::as_str),
+        &kyubi_sink_process::data::text(
+            "formats.toml",
+            include_str!("../../../connectors/native-influxdb/formats.toml"),
+        )
+        .map_err(Error::Detail)?,
+        &DOCUMENTS.compatibility().map_err(Error::Detail)?.formats(),
+    )
+    .map_err(Error::Detail)
+}
+
+/// One row as the line its wire writes, or the record refused with why.
+fn line(row: &kyubi_clr::output::TypedRow) -> Result<String, String> {
+    kyubi_clr::influx_line::write(row).map_err(|e| e.to_string())
 }
 
 /// How this output asks its bucket what it holds (`connectors/native-influxdb/describe.toml`).
@@ -41,6 +71,10 @@ struct Describe {
     dialect: String,
     start: String,
     max_bytes: std::num::NonZeroUsize,
+    /// The write profile's name for this target (its `[native.<target>]` table).
+    target: String,
+    /// The bucket's type name for each type the profile names for this target.
+    types: std::collections::BTreeMap<String, String>,
     flux: Flux,
 }
 
@@ -138,68 +172,62 @@ fn under(endpoint: &reqwest::Url, path: &str) -> Result<reqwest::Url, Error> {
     endpoint.join(path.trim_start_matches('/')).map_err(failure)
 }
 
-/// The type name the bucket holds for a key this output writes as `written`.
-fn flux_type(written: kyubi_sql_sink::layout::Type) -> &'static str {
-    use kyubi_sql_sink::layout::Type;
-    match written {
-        Type::Float => "double",
-        Type::Unsigned => "unsignedLong",
-        Type::Boolean => "boolean",
-        Type::Text => "string",
-        Type::Signed | Type::Timestamp => "long",
-    }
-}
-
-/// The bucket as it holds the keys `keys` land under: a key it holds reports the type it
-/// holds (any type other than the one written is reported, so the check sees the conflict);
-/// a key it does not hold yet is created by the next write. Tags are always strings. A mapped
-/// field outside any container (the point's own time) is not something the bucket describes:
-/// where the writer really writes it (`held`: [`kyubi_sql_sink::mapped::influx_emitted`] of the
-/// layout under the lines) it is this output's own, shown unchecked; a line it does not write
-/// gets no answer, so it shows as gone.
+/// The bucket as it holds what a reading's row writes for each answered line (`answered`: the
+/// mapped lines whose field the write profile writes, `Writer::answered`, the one answer for
+/// every output). A tag is a tag key: held, it is a string; not held yet, the next write
+/// creates it. A field reports the type the bucket holds (any type other than the one written
+/// is reported, so the check sees the conflict), or is created by the next write. The line's
+/// timestamp is not a key the bucket describes: this output's own, shown unchecked.
+///
+/// # Errors
+/// The profile names a type for this target that the describe data has no bucket name for.
 fn described(
-    lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
-    held: &std::collections::BTreeSet<(String, String)>,
-    keys: Vec<kyubi_sql_sink::mapped::InfluxKey>,
-    only: &[String],
+    profile: &kyubi_clr::output::Compiled,
+    answered: Vec<&kyubi_adapter_contract::adapter_sink::MappedLine>,
+    d: &Describe,
     tags: &std::collections::BTreeSet<String>,
     fields: &std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
-) -> Vec<kyubi_adapter_contract::adapter_sink::DescribedField> {
+) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
     use kyubi_adapter_contract::adapter_sink::DescribedField;
-    keys.into_iter()
-        .filter(|k| {
-            k.field
-                .split_once('.')
-                .is_some_and(|(container, _)| only.iter().any(|o| o == container))
-        })
-        .map(|k| {
-            if k.tag {
-                return if tags.contains(&k.key) {
-                    DescribedField::target(k.field, "string")
-                } else {
-                    DescribedField::created(k.field)
-                };
+    use kyubi_clr::output::Role;
+    let mut out = Vec::new();
+    for line in answered {
+        let Some(rule) = profile
+            .profile()
+            .fields
+            .iter()
+            .find(|f| f.name == line.field)
+        else {
+            continue;
+        };
+        out.push(match rule.role {
+            Some(Role::Time) => DescribedField::self_made(line.field.clone()),
+            Some(Role::Tag) if tags.contains(&rule.name) => {
+                DescribedField::target(line.field.clone(), "string")
             }
-            match fields.get(&k.key) {
-                Some(held) => {
-                    let ours = flux_type(k.written);
-                    let reported = held
-                        .iter()
-                        .find(|t| t.as_str() != ours)
-                        .map_or(ours, String::as_str);
-                    DescribedField::target(k.field, reported)
+            Some(Role::Tag) => DescribedField::created(line.field.clone()),
+            _ => {
+                let ours = rule
+                    .column_type
+                    .and_then(|t| profile.native(&d.target, t))
+                    .and_then(|native| d.types.get(native))
+                    .ok_or_else(|| {
+                        Error::Detail(format!(
+                            "the bucket's type for {} is not known to this output",
+                            rule.name
+                        ))
+                    })?;
+                match fields.get(&rule.name) {
+                    Some(held) => DescribedField::target(
+                        line.field.clone(),
+                        held.iter().find(|t| *t != ours).unwrap_or(ours).clone(),
+                    ),
+                    None => DescribedField::created(line.field.clone()),
                 }
-                None => DescribedField::created(k.field),
             }
-        })
-        .chain(
-            // Asked about no container: only the lines outside any.
-            kyubi_adapter_contract::adapter_sink::asked(lines, &[])
-                .filter(|l| held.contains(&(l.part.clone(), l.field.clone())))
-                .map(|l| l.field.clone())
-                .map(DescribedField::self_made),
-        )
-        .collect()
+        });
+    }
+    Ok(out)
 }
 /// Owned HTTP write session. Fixed epoch requires an infinite-retention bucket.
 #[derive(Default)]
@@ -212,14 +240,13 @@ pub struct Native {
     credentials: CredentialValues,
     org: String,
     bucket: String,
-    layout: Option<kyubi_sql_sink::layout::Layout>,
-    /// The signed contract's lines the next delivery is written from (the layout is only the
-    /// proposal they reshape).
+    /// The output's writer: the write profile its `format` setting names, the only place a row
+    /// is built.
+    writer: Option<kyubi_clr::writer::Writer>,
+    /// The signed contract's lines (the host sends them with every batch), for describe.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
     /// Copies of what was sent, for "What arrived".
     sent: Option<kyubi_sink_process::sent::Sent>,
-    /// The site's signed name for readable points (`site` tag); the box keeps its own tag.
-    site_name: Option<String>,
 }
 #[async_trait]
 impl Backend for Native {
@@ -234,7 +261,7 @@ impl Backend for Native {
     }
     async fn validate(&mut self, s: SetupDraft) -> Result<(), Error> {
         DOCUMENTS.validate(&s)?;
-        kyubi_sql_sink::layout::Layout::selected(&s)?.validate_influx()?;
+        writer(&s)?;
         let url = kyubi_http_sink::endpoint(&s.values["endpoint"])?;
         if url.path() != "/" {
             return Err(Error::Protocol);
@@ -249,7 +276,9 @@ impl Backend for Native {
         credentials: CredentialValues,
     ) -> Result<(), Error> {
         self.validate(s.clone()).await?;
-        self.layout = Some(kyubi_sql_sink::layout::Layout::selected(&s)?);
+        let mut writer = writer(&s)?;
+        writer.open(log.clone());
+        self.writer = Some(writer);
         self.sent = kyubi_sink_process::sent::Sent::from_env()?;
         credential(&credentials, "token")?;
         let endpoint = kyubi_http_sink::endpoint(&s.values["endpoint"])?;
@@ -259,26 +288,49 @@ impl Backend for Native {
             &DOCUMENTS.delivery().map_err(failure)?,
         )?);
         self.log = Some(log);
-        self.site_name = kyubi_sql_sink::site_name();
         self.credentials = credentials;
         self.org = s.values["org"].clone();
         self.bucket = s.values["bucket"].clone();
         Ok(())
     }
+    /// The batch's rows as lines, in one write: line protocol points are idempotent by their
+    /// identity, so a write retried after a lost answer leaves the bucket as one write would. A
+    /// record the format declares not sent writes nothing and is confirmed; the first record
+    /// refused (by the format or by what the wire can carry) ends the batch: the records before
+    /// it are written and it is reported refused, for the host to set aside.
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
-        let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let layout = kyubi_sql_sink::mapped::apply(
-            self.layout.as_ref().ok_or(Error::Protocol)?,
-            &self.lines,
-        )?;
+        let writer = self.writer.as_ref().ok_or(Error::Protocol)?;
+        let mut batch = writer.rows(&envelopes).map_err(failure)?;
+        let mut body = String::new();
         let mut sent = Vec::new();
-        for envelope in envelopes {
-            let row = kyubi_sql_sink::Row::from_envelope(log, &envelope)
-                .map_err(|e| Error::Detail(e.to_string()))?
-                .named(self.site_name.as_deref());
-            let body = layout.influx_lines(&row)?;
-
+        let mut refused = batch.refused.clone();
+        for (at, row) in &batch.items {
+            match line(row) {
+                Ok(text) => {
+                    body.push_str(&text);
+                    sent.push(kyubi_adapter_contract::adapter_sink::ArrivedItem {
+                        place: self.bucket.clone(),
+                        text,
+                    });
+                }
+                Err(why) => {
+                    refused = Some((*at, why));
+                    break;
+                }
+            }
+        }
+        // Refused by the wire: the reader stops at that record, as a refusal by the format does.
+        if let Some((at, _)) = &refused
+            && batch.refused.as_ref().is_none_or(|(by, _)| by != at)
+        {
+            let upto = envelopes
+                .iter()
+                .position(|e| e.id() == *at)
+                .ok_or(Error::Protocol)?;
+            batch = writer.rows(&envelopes[..=upto]).map_err(failure)?;
+        }
+        if !body.is_empty() {
             kyubi_http_sink::confirmed(
                 self.client
                     .as_ref()
@@ -294,24 +346,37 @@ impl Backend for Native {
                         format!("Token {}", credential(&self.credentials, "token")?),
                     )
                     .header("Content-Type", "text/plain; charset=utf-8")
-                    .body(body.clone()),
+                    .body(body),
             )
             .await?;
-            sent.push(kyubi_adapter_contract::adapter_sink::ArrivedItem {
-                place: self.bucket.clone(),
-                text: body,
-            });
         }
         if let Some(copies) = &self.sent {
             copies.record(sent)?;
         }
-        Ok(through)
+        if let Some(writer) = self.writer.as_mut() {
+            writer.commit(&batch);
+        }
+        match refused {
+            Some((at, reason)) => Err(Error::Refused { at, reason }),
+            None => Ok(through),
+        }
     }
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
     }
+    fn contract(&mut self, contract: Option<String>) {
+        if let Some(writer) = self.writer.as_mut() {
+            writer.contract(contract.as_deref());
+        }
+    }
+    fn resume(&mut self, in_force: Envelope) {
+        if let Some(writer) = self.writer.as_mut() {
+            writer.resume(&in_force);
+        }
+    }
     /// (a) Can it deliver: the bucket is there and this token may see it. (b) The keys the
-    /// mapped lines land under, as the bucket holds them ([`described`]).
+    /// mapped lines land under in the readings' measurement, as the bucket holds them
+    /// ([`described`]).
     async fn describe(
         &mut self,
         only: Vec<String>,
@@ -344,10 +409,18 @@ impl Backend for Native {
             )));
         }
         let bucket = flux_text(&self.bucket)?;
-        // Types are asked of the measurement the readings are written to, not bucket-wide:
-        // another measurement may hold the same key with another type, and that is no break.
-        let layout = self.layout.as_ref().ok_or(Error::Protocol)?;
-        let measurement = flux_text(&layout.influx.measurement)?;
+        // Types are asked of the measurement the readings are written to (the profile's
+        // readings table), not bucket-wide: another measurement may hold the same key with
+        // another type, and that is no break.
+        let writer = self.writer.as_ref().ok_or(Error::Protocol)?;
+        let profile = writer.profile();
+        let readings = profile
+            .profile()
+            .tables
+            .as_ref()
+            .map(|t| t.readings.clone())
+            .ok_or_else(|| Error::Detail("this output's format names no readings table".into()))?;
+        let measurement = flux_text(&readings)?;
         let ask = |flux: &str| -> Result<reqwest::RequestBuilder, Error> {
             Ok(client
                 .post(at(&d.flux.query)?)
@@ -373,19 +446,16 @@ impl Backend for Native {
         for (key, kind) in csv_pairs(&String::from_utf8_lossy(&held), "_field", "_value")? {
             fields.entry(key).or_default().insert(kind);
         }
-        let keys = kyubi_sql_sink::mapped::influx_keys(layout, &self.lines)?;
-        let written = kyubi_sql_sink::mapped::influx_emitted(&kyubi_sql_sink::mapped::apply(
-            layout,
-            &self.lines,
-        )?)?;
-        Ok(described(
-            &self.lines,
-            &written,
-            keys,
-            &only,
+        described(
+            profile,
+            writer.answered(kyubi_adapter_contract::adapter_sink::asked(
+                &self.lines,
+                &only,
+            )),
+            &d,
             &tags,
             &fields,
-        ))
+        )
     }
     async fn preview(
         &mut self,
@@ -393,24 +463,54 @@ impl Backend for Native {
         lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
         limit: std::num::NonZeroUsize,
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
-        // The layout and body the delivery builds, without sending them.
-        let log = self.log.as_ref().ok_or(Error::Protocol)?;
-        let layout =
-            kyubi_sql_sink::mapped::apply(self.layout.as_ref().ok_or(Error::Protocol)?, &lines)?;
-
-        kyubi_sql_sink::mapped::preview::each(
-            log,
-            self.site_name.as_deref(),
-            &envelopes,
-            limit,
-            |row| {
-                let body = layout.influx_lines(row)?;
-                Ok(kyubi_sink_process::preview::item(
-                    format!("bucket {}", self.bucket),
-                    kyubi_sink_process::preview::influx(&body, &lines),
-                ))
-            },
-        )
+        // The lines the delivery builds, by its own writer, without sending them; the writer's
+        // reader is left as it was.
+        use kyubi_sink_process::preview;
+        let place = format!("bucket {}", self.bucket);
+        let batch = self
+            .writer
+            .as_ref()
+            .ok_or(Error::Protocol)?
+            .rows(&envelopes)
+            .map_err(failure)?;
+        // A record the format declares not sent, or refuses, is shown as such, with why: never
+        // hidden.
+        let declared = batch
+            .not_sent
+            .iter()
+            .map(|n| (n.at, preview::declared(n.at.get(), &n.kind, &n.why)));
+        let refused = batch.refused.iter().map(|(at, why)| {
+            let mut pieces = Vec::new();
+            preview::push(&mut pieces, format!("refused, not sent: {why}"));
+            (*at, preview::item(place.clone(), pieces))
+        });
+        let written = batch.items.iter().map(|(at, row)| {
+            let mut pieces = match line(row) {
+                Ok(text) => preview::influx(&text, &lines),
+                Err(why) => {
+                    let mut pieces = Vec::new();
+                    preview::push(&mut pieces, format!("refused, not sent: {why}"));
+                    pieces
+                }
+            };
+            for loss in row.losses() {
+                preview::push(
+                    &mut pieces,
+                    format!("\nno value for {}: {}", loss.field, loss.reason),
+                );
+            }
+            (*at, preview::item(place.clone(), pieces))
+        });
+        let mut items: Vec<_> = declared.chain(refused).chain(written).collect();
+        let more = items.len().saturating_sub(limit.get());
+        // Newest first, in log order.
+        items.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        let items = items
+            .into_iter()
+            .take(limit.get())
+            .map(|(_, i)| i)
+            .collect();
+        Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
     }
     async fn arrived(
         &mut self,

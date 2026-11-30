@@ -11,12 +11,7 @@ use std::path::Path;
 fn every_offered_layout_loads_and_context_brings_the_plant_model() {
     let connectors = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../connectors");
     let mut packages = 0;
-    for package in [
-        "native-postgres",
-        "native-mysql",
-        "native-sqlserver",
-        "native-influxdb",
-    ] {
+    for package in ["native-postgres", "native-mysql", "native-sqlserver"] {
         let text = std::fs::read_to_string(connectors.join(package).join("setup.toml")).unwrap();
         let setup: toml::Table = toml::from_str(&text).unwrap();
         let field = setup["fields"]
@@ -54,5 +49,5 @@ fn every_offered_layout_loads_and_context_brings_the_plant_model() {
         }
         packages += 1;
     }
-    assert_eq!(packages, 4);
+    assert_eq!(packages, 3);
 }

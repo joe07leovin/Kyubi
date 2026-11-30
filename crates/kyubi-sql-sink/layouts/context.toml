@@ -4,12 +4,6 @@ table = "{table}_context_readings"
 log = "log_name"
 sequence = "evidence_position"
 evidence = "evidence"
-[influx]
-measurement = "kyubi_readings"
-evidence_measurement = "kyubi_evidence"
-evidence_field = "evidence"
-time = "source_time"
-fallback_time = "observed_time"
 
 [[column]]
 name = "log_id"
@@ -17,8 +11,6 @@ field = "evidence_log"
 type = "text"
 sql_type = "identity_log"
 json_scope = ""
-influx_name = "log"
-tag = true
 
 [[column]]
 name = "position"
@@ -27,8 +19,6 @@ type = "unsigned"
 sql_type = "position"
 json_scope = ""
 json_text = true
-influx_name = "position"
-tag = true
 
 [[column]]
 name = "kind"
@@ -137,8 +127,6 @@ field = "site"
 type = "text"
 sql_type = "short_text"
 json_scope = ""
-influx_name = "site"
-tag = true
 added = true
 
 [[column]]
@@ -147,8 +135,6 @@ field = "box"
 type = "text"
 sql_type = "short_text"
 json_scope = ""
-influx_name = "box"
-tag = true
 added = true
 
 [[context]]

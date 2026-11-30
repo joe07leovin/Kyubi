@@ -1667,16 +1667,16 @@ fn the_message_output_guard_catches_a_planted_encoder() {
     );
 }
 
-/// The three answers to what a written body holds (docs/designs/output-map-gate.md), as
-/// (package, module, function).
-const BODY_ANSWERS: [(&str, &str, &str); 3] = [
+/// The two answers to what a written body holds (docs/designs/output-map-gate.md), as
+/// (package, module, function): a write profile's own fields (every output that writes through
+/// the CLR writer, the line protocol's rows included) and a payload's own keys.
+const BODY_ANSWERS: [(&str, &str, &str); 2] = [
     ("kyubi-clr", "output", "emitted"),
-    ("kyubi-sql-sink", "mapped", "influx_emitted"),
     ("kyubi-payload", "wire", "emitted"),
 ];
 
 /// What one source file says about what a written body holds, read from its parsed code
-/// outside test code (by [`what_a_body_holds_has_exactly_three_answers`]).
+/// outside test code (by [`what_a_body_holds_has_exactly_two_answers`]).
 #[derive(Default)]
 struct BodyHolds {
     /// Functions and methods (in an impl block or a trait) named `emitted` or `*_emitted`.
@@ -1689,9 +1689,6 @@ struct BodyHolds {
     self_made: bool,
     /// Whether `enable_mapped` is named, called or passed by path.
     mapped: bool,
-    /// Which of [`BODY_ANSWERS`] `fn influx_keys` (free or a method) names, as in `called`.
-    influx_keys: BTreeSet<String>,
-    in_influx_keys: bool,
     /// The file's module (its stem): a bare call to a free function the file defines is
     /// `module::function`.
     module: String,
@@ -1701,8 +1698,8 @@ struct BodyHolds {
     globs: Vec<Vec<String>>,
     /// Free functions the file defines outside test code.
     free_fns: HashSet<String>,
-    /// Each path named: its segments, whether it is a call's function, and in `influx_keys`.
-    named: Vec<(Vec<String>, bool, bool)>,
+    /// Each path named: its segments, and whether it is a call's function.
+    named: Vec<(Vec<String>, bool)>,
 }
 
 impl BodyHolds {
@@ -1713,11 +1710,8 @@ impl BodyHolds {
             ..Self::default()
         };
         code.visit_file(file);
-        for (path, call, in_keys) in std::mem::take(&mut code.named) {
+        for (path, call) in std::mem::take(&mut code.named) {
             if let Some(answer) = code.answer(&path, call) {
-                if in_keys {
-                    code.influx_keys.insert(answer.clone());
-                }
                 code.called.insert(answer);
             }
         }
@@ -1736,12 +1730,9 @@ impl BodyHolds {
     fn function(&mut self, name: &syn::Ident, walk: impl FnOnce(&mut Self)) {
         let name = name.to_string();
         if name == "emitted" || name.ends_with("_emitted") {
-            self.defined.push(name.clone());
+            self.defined.push(name);
         }
-        let outer = self.in_influx_keys;
-        self.in_influx_keys = name == "influx_keys";
         walk(self);
-        self.in_influx_keys = outer;
     }
 
     fn used(&mut self, tree: &syn::UseTree, mut prefix: Vec<String>) {
@@ -1776,7 +1767,7 @@ impl BodyHolds {
 
     fn name(&mut self, path: &syn::Path, call: bool) {
         let segments = path.segments.iter().map(|s| s.ident.to_string()).collect();
-        self.named.push((segments, call, self.in_influx_keys));
+        self.named.push((segments, call));
     }
 
     fn arguments<'a>(&mut self, args: impl IntoIterator<Item = &'a syn::Expr>) {
@@ -1875,7 +1866,7 @@ impl<'ast> syn::visit::Visit<'ast> for BodyHolds {
         syn::visit::visit_expr_call(self, node);
     }
     /// Each path passed as an argument (`.map(mapped::emitted)`); the method's own name is
-    /// never one of the three.
+    /// never one of the two.
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
         if node.method == "enable_mapped" {
             self.mapped = true;
@@ -1903,7 +1894,7 @@ impl<'ast> syn::visit::Visit<'ast> for BodyHolds {
 }
 
 /// The guard below reads what it claims: a function passed by path, a method in an impl block
-/// or a trait, and a call to one of the three all count; test code never does. Each fixture is
+/// or a trait, and a call to one of the two all count; test code never does. Each fixture is
 /// valid Rust.
 #[test]
 fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
@@ -1929,10 +1920,6 @@ fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
             "output::emitted",
         ),
         (
-            "use kyubi_sql_sink::mapped; fn d(l: &L) { mapped::influx_emitted(l); }",
-            "mapped::influx_emitted",
-        ),
-        (
             "use kyubi_payload::wire::{emitted as held}; fn d(k: &K) { held(k); }",
             "wire::emitted",
         ),
@@ -1948,23 +1935,14 @@ fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
     assert_eq!(method.defined, ["own_emitted"], "an impl method is missed");
     let default = read("trait T { fn own_emitted(&self) -> u8 { 0 } }");
     assert_eq!(default.defined, ["own_emitted"], "a trait method is missed");
-    let keys = read("impl L { fn influx_keys(&self) { mapped::influx_emitted(self); } }");
-    assert!(
-        keys.influx_keys.contains("mapped::influx_emitted"),
-        "what a method influx_keys calls is missed: {:?}",
-        keys.influx_keys
-    );
     let own = BodyHolds::read(
-        &syn::parse_file(
-            "fn influx_emitted(l: &L) {} fn influx_keys(l: &L) { influx_emitted(l); }",
-        )
-        .unwrap(),
-        "mapped",
+        &syn::parse_file("fn emitted(k: &K) {} fn d(k: &K) { emitted(k); }").unwrap(),
+        "wire",
     );
-    assert!(
-        own.influx_keys.contains("mapped::influx_emitted"),
-        "a call to the module's own influx_emitted is missed: {:?}",
-        own.influx_keys
+    assert_eq!(
+        own.called,
+        BTreeSet::from(["wire::emitted".to_owned()]),
+        "a call to the module's own emitted is missed"
     );
     let mapped = read("fn m(x: Option<M>) { x.map(package::enable_mapped); }");
     assert!(mapped.mapped, "a path-form enable_mapped is missed");
@@ -1980,7 +1958,7 @@ fn what_a_body_holds_guard_reads_path_forms_methods_and_skips_tests() {
     );
 }
 
-/// Names that are not one of the three are refused: a local variable named `emitted`, an
+/// Names that are not one of the two are refused: a local variable named `emitted`, an
 /// `.emitted()` method, and an unrelated `emitted` function from another module.
 #[test]
 fn what_a_body_holds_guard_refuses_look_alikes() {
@@ -1996,6 +1974,11 @@ fn what_a_body_holds_guard_refuses_look_alikes() {
         ),
         (
             "impl L { fn influx_keys(&self) { self.influx_emitted(); } }",
+            "lib",
+        ),
+        // The line protocol's old answer is one no more: its rows are a write profile's.
+        (
+            "use kyubi_sql_sink::mapped; fn d(l: &L) { mapped::influx_emitted(l); }",
             "lib",
         ),
         (
@@ -2014,26 +1997,24 @@ fn what_a_body_holds_guard_refuses_look_alikes() {
     ] {
         let code = BodyHolds::read(&syn::parse_file(text).unwrap(), module);
         assert!(
-            code.called.is_empty() && code.influx_keys.is_empty(),
+            code.called.is_empty(),
             "counted {:?} in {text}",
             code.called
         );
     }
 }
 
-/// What a written body holds has exactly three answers in the workspace (docs/designs/
-/// output-map-gate.md): `kyubi_clr::output::Compiled::emitted` (a write profile's own fields),
-/// `kyubi_sql_sink::mapped::influx_emitted` (line protocol) and `kyubi_payload::wire::emitted`
-/// (a payload's own keys). No other function or method is named so; a package that takes the
-/// contract's lines (`enable_mapped`) and answers a field `self_made` names one of them (called
-/// or passed by path); InfluxDB's per-line keys (`mapped::influx_keys`) read `influx_emitted`.
-/// Read from the parsed code ([`BodyHolds`]).
+/// What a written body holds has exactly two answers in the workspace (docs/designs/
+/// output-map-gate.md): `kyubi_clr::output::Compiled::emitted` (a write profile's own fields,
+/// InfluxDB's line protocol rows included) and `kyubi_payload::wire::emitted` (a payload's own
+/// keys). No other function or method is named so; a package that takes the contract's lines
+/// (`enable_mapped`) and answers a field `self_made` names one of them (called or passed by
+/// path). Read from the parsed code ([`BodyHolds`]).
 #[test]
-fn what_a_body_holds_has_exactly_three_answers() {
+fn what_a_body_holds_has_exactly_two_answers() {
     let meta = metadata();
     let mut defined = BTreeSet::new();
     let mut unbacked = Vec::new();
-    let mut influx_keys = BTreeSet::new();
     for package in meta.workspace_packages() {
         let src = package
             .manifest_path
@@ -2065,27 +2046,22 @@ fn what_a_body_holds_has_exactly_three_answers() {
             all.called.extend(code.called);
             all.self_made |= code.self_made;
             all.mapped |= code.mapped;
-            influx_keys.extend(code.influx_keys);
         }
         if all.mapped && all.self_made && all.called.is_empty() {
             unbacked.push(package.name.to_string());
         }
     }
-    let three: BTreeSet<(String, String, String)> = BODY_ANSWERS
+    let two: BTreeSet<(String, String, String)> = BODY_ANSWERS
         .iter()
         .map(|(p, m, f)| ((*p).to_owned(), (*m).to_owned(), (*f).to_owned()))
         .collect();
     assert_eq!(
-        defined, three,
-        "what a body holds is answered by these three only"
+        defined, two,
+        "what a body holds is answered by these two only"
     );
     assert!(
         unbacked.is_empty(),
-        "packages answering self_made from lines without one of the three: {unbacked:?}"
-    );
-    assert!(
-        influx_keys.contains("mapped::influx_emitted"),
-        "mapped::influx_keys does not read influx_emitted: {influx_keys:?}"
+        "packages answering self_made from lines without one of the two: {unbacked:?}"
     );
 }
 

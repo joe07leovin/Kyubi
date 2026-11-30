@@ -11,12 +11,21 @@ dialect = "flux"
 start = "-30d"
 # The most bytes one answer may hold; a larger answer is refused before it is read.
 max_bytes = 262144
+# The write profile's name for this target (its `[native.influxdb]` table), and the bucket's own
+# name for each type the profile writes there (what the field question below answers).
+target = "influxdb"
+[types]
+integer = "long"
+unsigned = "unsignedLong"
+float = "double"
+boolean = "boolean"
+string = "string"
 
 [flux]
 # Where the bucket list and the queries go (relative to the endpoint).
 buckets = "api/v2/buckets"
 query = "api/v2/query"
-# Every tag key of the measurement the readings are written to. {bucket}, {measurement} and
+# Every tag key of the measurement the readings are written to (the profile's readings table). {bucket}, {measurement} and
 # {start} are filled in, the names escaped.
 tags = '''
 import "influxdata/influxdb/schema"

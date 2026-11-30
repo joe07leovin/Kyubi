@@ -1,0 +1,5 @@
+# The form this output sends: InfluxDB stores points of named, typed tags and fields, so the
+# formats it takes (the shapes its versions declaration serves, offered by the setup's `format`
+# choice) are write profiles of the `row` family (context/formats). A row names its own table,
+# the point's measurement.
+family = "row"

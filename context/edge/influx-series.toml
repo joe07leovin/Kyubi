@@ -1,9 +1,13 @@
 id = "influx-series"
-version = 1
+version = 2
 title = "InfluxDB series (measurement, tags, fields)"
 directions = ["out"]
 style = "series"
 template = "{signal}"
+# Version 2: the reading's point as the InfluxDB row format writes it (context/formats/
+# influx-row.toml): each field named as the row names it, the value in the column of its kind;
+# the point is never reshaped by the lines, so a field the format does not write cannot be
+# mapped. A contract signed on version 1 is signed again.
 
 # The bucket's own type names (connectors/native-influxdb/describe.toml asks for them), read as
 # central types. Tags are always strings.
@@ -15,32 +19,85 @@ template = "{signal}"
 "string" = "text"
 
 [[field]]
-name = "tag.site"
+name = "point"
+object = "tag"
 type = "text"
-from = "site"
+from = "signal"
 [[field]]
-name = "tag.machine"
+name = "point_id"
+object = "tag"
+type = "text"
+[[field]]
+name = "machine"
+object = "tag"
 type = "text"
 from = "machine"
 [[field]]
-name = "tag.kind"
+name = "contract"
+object = "tag"
 type = "text"
-from = "kind"
 [[field]]
-name = "field.value"
+name = "value_f64"
+object = "field"
 type = "number"
 from = "value"
 [[field]]
-name = "field.quality"
+name = "value_i64"
+object = "field"
+type = "integer"
+[[field]]
+name = "value_u64"
+object = "field"
+type = "integer"
+[[field]]
+name = "value_bool"
+object = "field"
+type = "flag"
+[[field]]
+name = "value_text"
+object = "field"
+type = "text"
+[[field]]
+name = "value_bytes"
+object = "field"
+type = "text"
+[[field]]
+name = "value_kind"
+object = "field"
+type = "text"
+[[field]]
+name = "quality"
+object = "field"
 type = "integer"
 from = "quality"
 [[field]]
-name = "time"
+name = "unit"
+object = "field"
+type = "text"
+from = "unit"
+[[field]]
+name = "source_time_ms"
+object = "field"
+type = "integer"
+[[field]]
+name = "observed_time_ms"
+object = "field"
+type = "integer"
+[[field]]
+name = "messages"
+object = "field"
+type = "integer"
+[[field]]
+name = "contract_version"
+object = "field"
+type = "integer"
+[[field]]
+name = "time_ms"
 object = "stamp"
 type = "time"
 from = "time"
 required = true
-# The line's timestamp: whole nanoseconds since the epoch.
+# The line's timestamp: whole milliseconds since the epoch (written at millisecond precision).
 described = "integer"
 
 # The target's own objects, in the order the map shows them (title, and what one is made for).

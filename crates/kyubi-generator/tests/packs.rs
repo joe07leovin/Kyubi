@@ -1389,6 +1389,11 @@ fn renamed_readings_roles() -> std::collections::BTreeMap<String, String> {
         ("time", "_time"),
         ("point", "sensor"),
         ("field_value", "reading"),
+        // A readings output's value columns, one per kind (its format's row).
+        ("field_value_f64", "reading"),
+        ("field_value_i64", "reading_whole"),
+        ("field_value_u64", "reading_count"),
+        ("field_value_bool", "reading_flag"),
         ("tag_evidence_log", "journal"),
         ("tag_evidence_position", "ordinal"),
         // A live-values output's wire (MQTT): broker, topic parts and payload keys.
@@ -1417,7 +1422,16 @@ fn grafana_dashboards_use_the_selected_names_and_model_ranges() {
         let panel = &dashboard["panels"][0];
         for target in panel["targets"].as_array().unwrap() {
             let query = target["query"].as_str().unwrap();
-            for name in ["site_samples", "sensor", "reading", "journal", "ordinal"] {
+            for name in [
+                "site_samples",
+                "sensor",
+                "reading",
+                "reading_whole",
+                "reading_count",
+                "reading_flag",
+                "journal",
+                "ordinal",
+            ] {
                 assert!(query.contains(&format!("\"{name}\"")), "{query}");
             }
         }

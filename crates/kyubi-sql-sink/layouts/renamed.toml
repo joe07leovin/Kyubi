@@ -3,19 +3,12 @@ table = "site_samples"
 log = "log_name"
 sequence = "evidence_position"
 evidence = "evidence"
-[influx]
-measurement = "site_samples"
-evidence_measurement = "kyubi_evidence"
-evidence_field = "evidence"
-time = "source_time"
-fallback_time = "observed_time"
 
 [[column]]
 name="journal"
 field="evidence_log"
 type="text"
 sql_type="identity_log"
-tag=true
 json_scope=""
 
 [[column]]
@@ -24,7 +17,6 @@ field="evidence_position"
 type="unsigned"
 sql_type="position"
 json_text=true
-tag=true
 json_scope=""
 
 [[column]]

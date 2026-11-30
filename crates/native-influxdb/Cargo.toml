@@ -16,6 +16,7 @@ kyubi-credentials.workspace = true
 kyubi-adapter-contract.workspace = true
 kyubi-http-sink = { path = "../kyubi-http-sink" }
 kyubi-sql-sink = { path = "../kyubi-sql-sink" }
+kyubi-clr = { path = "../kyubi-clr" }
 kyubi-core.workspace = true
 kyubi-sink-context.workspace = true
 kyubi-sink-process.workspace = true
@@ -32,6 +33,8 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["rustls",
 kyubi-core = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["net", "io-util", "macros", "rt-multi-thread"] }
 kyubi-sql-sink = { path = "../kyubi-sql-sink", features = ["test-support"] }
+kyubi-clr = { path = "../kyubi-clr", features = ["test-support"] }
+kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-config.workspace = true
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

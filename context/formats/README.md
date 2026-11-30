@@ -64,8 +64,10 @@ the shipped profile (embedded by kyubi-clr's build from this folder, or the pack
 copy) only at that version and family, and the package's `addressing.toml` gives its key and
 topic or path parts per shape, a setting part (a configured topic) bound and escaped once when
 the output opens. Built for the broker and post outputs and MQTT JSON (whose reading topics are its point's state
-topic from the site's map, its own addressing; its context topic is in its `addressing.toml`); the
-other transports follow.
+topic from the site's map, its own addressing; its context topic is in its `addressing.toml`), and
+for InfluxDB (`row` family: a row names its own table, the line's measurement; the line protocol's
+write side, `kyubi_clr::influx_line::write`, turns the row into one line carrying the audit set);
+the other transports follow.
 
 Every message carries the audit set (`kyubi_clr::output::Audit::headers`) where its transport has
 headers: `kyubi-log` is the log's name (`<site>/<log>`, what consumers key on, as before),

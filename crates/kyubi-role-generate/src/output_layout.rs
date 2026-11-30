@@ -55,18 +55,52 @@ pub(super) fn roles(
         "signed map's edge schema version changed"
     );
     let setup = &launch.connection.settings;
-    let layout = Layout::selected_from_launch(setup, &launch.data_environment)?;
     let lines = output_contracts::mapped_lines(&contract, schema);
     match schema.style.as_str() {
         "series" => {
-            let mut roles = mapped::apply(&layout, &lines)?.influx_roles()?;
-            // After a pivot both tags and fields are addressable as columns.
-            for (role, tag, field) in [
-                ("point", "tag_point", "field_point"),
-                ("source", "tag_device", "field_device"),
-            ] {
-                if let Some(name) = roles.get(tag).or_else(|| roles.get(field)).cloned() {
-                    roles.insert(role.into(), name);
+            // Where a point holds each part, exactly as the output's format writes it (its
+            // `format` setting, the row profile the CLR writer encodes every point with; the
+            // line protocol's write side, `kyubi_clr::influx_line::write`).
+            let profile = format_profile(output, setup)?;
+            let tables = profile
+                .profile()
+                .tables
+                .as_ref()
+                .with_context(|| format!("output {output}'s format writes no table"))?;
+            let mut roles = BTreeMap::from([
+                ("measurement".to_owned(), tables.readings.clone()),
+                // After a pivot every tag and field is a column; the point's time is `_time`.
+                ("time".to_owned(), "_time".to_owned()),
+                (
+                    "tag_evidence_log".to_owned(),
+                    kyubi_clr::influx_line::AUDIT_TAGS[0].to_owned(),
+                ),
+                (
+                    "tag_evidence_position".to_owned(),
+                    kyubi_clr::influx_line::AUDIT_TAGS[1].to_owned(),
+                ),
+            ]);
+            for (part, name) in profile.written(kyubi_clr::output::Shape::Reading) {
+                match part.as_str() {
+                    "point" => {
+                        roles.insert("point".into(), name.to_owned());
+                    }
+                    "device" => {
+                        roles.insert("source".into(), name.to_owned());
+                    }
+                    _ => {}
+                }
+            }
+            // The value's column per kind (`field_value_<type>`): a pack reads each one it
+            // plots, so no kind is named here.
+            for field in &profile.profile().fields {
+                if field.part == kyubi_clr::output::Part::Value
+                    && let Some(kind) = field
+                        .column_type
+                        .and_then(|t| serde_json::to_value(t).ok())
+                        .and_then(|t| t.as_str().map(str::to_owned))
+                {
+                    roles.insert(format!("field_value_{kind}"), field.name.clone());
                 }
             }
             if !roles.contains_key("source") {
@@ -93,6 +127,7 @@ pub(super) fn roles(
                 .values
                 .get("table")
                 .context("selected output has no evidence table")?;
+            let layout = Layout::selected_from_launch(setup, &launch.data_environment)?;
             Ok(mapped::reshape(&layout, &lines, mapped::Unmapped::Keep)?.sql_roles(table)?)
         }
         "topic" => {
@@ -110,21 +145,7 @@ pub(super) fn roles(
                     "output {output} publishes with its own layout {other}; generate from it once that layout is readable here"
                 ),
             };
-            let format = setup
-                .values
-                .get(kyubi_adapter_contract::adapter_versions::FORMAT)
-                .with_context(|| format!("output {output} names no format"))?;
-            let (id, _) = format
-                .rsplit_once('@')
-                .with_context(|| format!("output {output}'s format {format} names no version"))?;
-            let text = kyubi_clr::writer::shipped_profile(id)
-                .with_context(|| format!("output {output}'s format {format} is not shipped"))?;
-            let profile = kyubi_clr::writer::shipped_formats()?.load(text.as_bytes())?;
-            ensure!(
-                &profile.cite() == format,
-                "output {output} writes {format}; this version has {}",
-                profile.cite()
-            );
+            let profile = format_profile(output, setup)?;
             Ok(BTreeMap::from([
                 ("root".to_owned(), layout.topics.values.clone()),
                 ("suffix".to_owned(), layout.topics.state.clone()),
@@ -147,4 +168,27 @@ pub(super) fn roles(
         }
         style => anyhow::bail!("output schema style {style} has no readable query layout"),
     }
+}
+
+/// The write profile the output's `format` setting names, at exactly that version.
+fn format_profile(
+    output: &str,
+    setup: &kyubi_adapter_contract::connection_setup::SetupDraft,
+) -> Result<kyubi_clr::output::Compiled> {
+    let format = setup
+        .values
+        .get(kyubi_adapter_contract::adapter_versions::FORMAT)
+        .with_context(|| format!("output {output} names no format"))?;
+    let (id, _) = format
+        .rsplit_once('@')
+        .with_context(|| format!("output {output}'s format {format} names no version"))?;
+    let text = kyubi_clr::writer::shipped_profile(id)
+        .with_context(|| format!("output {output}'s format {format} is not shipped"))?;
+    let profile = kyubi_clr::writer::shipped_formats()?.load(text.as_bytes())?;
+    ensure!(
+        &profile.cite() == format,
+        "output {output} writes {format}; this version has {}",
+        profile.cite()
+    );
+    Ok(profile)
 }

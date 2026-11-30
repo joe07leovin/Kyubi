@@ -46,21 +46,6 @@ fn signed(
     (schema, lines)
 }
 
-/// The readings layout a set-up's default selects (`layout` setting).
-fn readings_layout(
-    defaults: &kyubi_adapter_contract::connection_setup::SetupAdapter,
-) -> kyubi_sql_sink::layout::Layout {
-    let draft = kyubi_adapter_contract::connection_setup::SetupDraft {
-        adapter: defaults.id.clone(),
-        values: defaults
-            .fields
-            .iter()
-            .map(|f| (f.id.clone(), f.default.clone().unwrap_or_default()))
-            .collect(),
-    };
-    kyubi_sql_sink::layout::Layout::selected(&draft).unwrap()
-}
-
 /// Sealed readings the encoders are run on: one per value type (signed, unsigned, floating,
 /// flag, text), each with a source quality, on channels of their own.
 fn readings() -> Vec<kyubi_core::Envelope> {
@@ -507,40 +492,61 @@ async fn kafka_sends_the_body_its_edge_schema_describes_with_the_sealed_record_i
     assert_never("kafka", &schema, &[]);
 }
 
+/// InfluxDB through its own writer: each record is the CLR writer's typed row as the line
+/// protocol's write side writes it, read back by the line protocol's own reader against the
+/// edge schema (a reading's point; gaps and context sets go to their own measurements); describe
+/// and the writer cannot drift.
 #[tokio::test]
 async fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
     let (schema, lines) = signed("native-influxdb");
-    let layout = kyubi_sql_sink::mapped::apply(
-        &readings_layout(&native_influxdb::DOCUMENTS.declaration().unwrap()),
-        &lines,
-    )
-    .unwrap();
     let log = kyubi_core::testing::sample_log();
-    let mut held = std::collections::BTreeSet::new();
-    let readings_measurement = format!("{},", layout.influx.measurement);
-    for envelope in readings() {
-        let row = kyubi_sql_sink::Row::from_envelope(&log, &envelope)
-            .unwrap()
-            .named(Some("Site"));
-        let body = layout.influx_lines(&row).unwrap();
-        for line in body.lines().filter(|l| !l.trim().is_empty()) {
-            let found = line_protocol(line);
-            // The readings' own measurement is the body the lines shape; the evidence line
-            // beside it carries the sealed record.
-            if line.starts_with(&readings_measurement) {
-                held.extend(found.keys().cloned());
-            }
-            assert_agrees("influxdb", &schema, &found);
-        }
-    }
-    // The package's own describe against a bucket stand-in (the bucket is there and holds no
-    // key yet): which keys it answers depends only on what the body holds.
-    use kyubi_sink_process::server::Backend;
     let mut settings = native_influxdb::DOCUMENTS
         .declaration()
         .unwrap()
         .initial_draft()
         .unwrap();
+    // The package's own writer, as its delivery builds it, under a signed contract.
+    let mut writer = native_influxdb::writer(&settings).unwrap();
+    writer.open(log.clone());
+    writer.contract(Some("agrees@1"));
+    // The message outputs' records, and a reading of each kind the other columns take (a
+    // 64-bit unsigned value, bytes), so every column of a reading's point is written.
+    let mut chain = kyubi_core::Chain::new(log.clone());
+    let envelopes: Vec<_> = records()
+        .iter()
+        .map(|e| e.record().clone())
+        .chain(
+            [
+                kyubi_clr::seal::Typed::U64(u64::MAX),
+                kyubi_clr::seal::Typed::Bytes(vec![0, 255]),
+            ]
+            .iter()
+            .flat_map(|v| kyubi_clr::writer::matrix::readings(&log, std::slice::from_ref(v)))
+            .map(|e| e.record().clone()),
+        )
+        .map(|r| chain.append(r).unwrap())
+        .collect();
+    let batch = writer.rows(&envelopes).unwrap();
+    assert!(batch.refused.is_none(), "{:?}", batch.refused);
+    let readings = writer.profile().profile().tables.clone().unwrap().readings;
+    let mut held = std::collections::BTreeSet::new();
+    for (_, row) in &batch.items {
+        let text = kyubi_clr::influx_line::write(row).unwrap();
+        let line = kyubi_clr::influx_line::parse(text.strip_suffix('\n').unwrap())
+            .unwrap()
+            .unwrap();
+        // The readings' own measurement is the point the edge schema describes; gaps and
+        // context sets are points of their own measurements.
+        if line.measurement != readings {
+            continue;
+        }
+        let found = line_protocol(&line, &writer);
+        held.extend(found.keys().cloned());
+        assert_agrees("influxdb", &schema, &found);
+    }
+    // The package's own describe against a bucket stand-in (the bucket is there and holds no
+    // key yet): which keys it answers depends only on what the point holds.
+    use kyubi_sink_process::server::Backend;
     settings.values.insert(
         "endpoint".into(),
         format!("http://{}/", empty_bucket().await),
@@ -556,17 +562,12 @@ async fn influxdb_writes_the_line_protocol_its_edge_schema_describes() {
         "influxdb",
         &schema,
         &lines,
-        &kyubi_sql_sink::mapped::influx_emitted(&layout)
-            .unwrap()
-            .into_iter()
-            .map(|(_, path)| path)
-            .collect(),
+        &emitted(&writer),
         &held,
         &answered,
     );
-    // The machine and its kind are tags only under the layout that writes the plant model
-    // (`layout = context`); the shipped default writes readings and evidence.
-    assert_never("influxdb", &schema, &["tag.machine", "tag.kind"]);
+    // Every field the schema maps from a central part is written by some record.
+    assert_never("influxdb", &schema, &[]);
 }
 
 /// A local InfluxDB stand-in for one bucket (`evidence`) that holds no tag or field key yet:
@@ -621,65 +622,37 @@ async fn empty_bucket() -> std::net::SocketAddr {
     at
 }
 
-/// Split `text` on `at` outside double quotes, keeping escapes.
-fn split_unquoted(text: &str, at: char) -> Vec<String> {
-    let mut out = Vec::new();
-    let (mut current, mut quoted, mut escaped) = (String::new(), false, false);
-    for c in text.chars() {
-        if escaped {
-            current.push(c);
-            escaped = false;
-        } else if c == '\\' {
-            current.push(c);
-            escaped = true;
-        } else if c == '"' {
-            current.push(c);
-            quoted = !quoted;
-        } else if c == at && !quoted {
-            out.push(std::mem::take(&mut current));
-        } else {
-            current.push(c);
-        }
-    }
-    out.push(current);
-    out
-}
-
-/// One line of InfluxDB line protocol read in its own terms: tags are text; a field is integer
-/// with the `i` or `u` suffix, text when quoted, a flag for t/f, else a number; the timestamp is
-/// integer nanoseconds.
-fn line_protocol(line: &str) -> agree::Found {
-    let parts = split_unquoted(line, ' ');
+/// One line of InfluxDB line protocol read in its own terms, by its own reader: tags are text;
+/// a field is integer (signed or unsigned), a number, a flag or text, as its type says; the
+/// timestamp is whole milliseconds, under the name of the row's time column. The audit set the
+/// line carries is the record's identity, not a field of the point.
+fn line_protocol(
+    line: &kyubi_clr::influx_line::Line,
+    writer: &kyubi_clr::writer::Writer,
+) -> agree::Found {
+    let audit = |name: &str| name.starts_with("kyubi-");
     let mut found = agree::Found::new();
-    let mut head = parts[0].split(',');
-    head.next();
-    for tag in head {
-        if let Some((k, _)) = tag.split_once('=') {
-            found.insert(format!("tag.{k}"), "text".into());
-        }
+    for tag in line.tags.keys().filter(|t| !audit(t)) {
+        found.insert(tag.clone(), "text".into());
     }
-    if let Some(fields) = parts.get(1) {
-        for field in split_unquoted(fields, ',') {
-            let Some((k, v)) = field.split_once('=') else {
-                continue;
-            };
-            let kind = if v.starts_with('"') {
-                "text"
-            } else if v.ends_with('i') || v.ends_with('u') {
-                "integer"
-            } else if matches!(
-                v,
-                "t" | "f" | "true" | "false" | "T" | "F" | "TRUE" | "FALSE"
-            ) {
-                "flag"
-            } else {
-                "number"
-            };
-            found.insert(format!("field.{k}"), kind.into());
-        }
+    for (name, value) in line.fields.iter().filter(|(n, _)| !audit(n)) {
+        let kind = match value.as_ref().unwrap().kind {
+            "i64" | "u64" => "integer",
+            "f64" => "number",
+            "bool" => "flag",
+            _ => "text",
+        };
+        found.insert(name.clone(), kind.into());
     }
-    if parts.get(2).is_some_and(|t| t.parse::<i64>().is_ok()) {
-        found.insert("time".into(), "integer".into());
+    if line.timestamp.is_some() {
+        let time = writer
+            .profile()
+            .profile()
+            .fields
+            .iter()
+            .find(|f| f.role == Some(kyubi_clr::output::Role::Time))
+            .unwrap();
+        found.insert(time.name.clone(), "integer".into());
     }
     found
 }

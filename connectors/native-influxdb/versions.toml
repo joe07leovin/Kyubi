@@ -3,7 +3,16 @@ label = "InfluxDB write API"
 accepted = ["v2"]
 [[serves]]
 level = "v2"
-shape = "readable-evidence-v2"
-[[serves]]
-level = "v2"
-shape = "sealed-line-v1"
+shape = "influx-row@3"
+
+# Settings an earlier version saved: carried once into this version as a recorded upgrade.
+[[carries]]
+setting = "payload_shape"
+to = "format"
+# Both earlier forms (readable evidence, and sealed lines) are written as InfluxDB rows now; the
+# sealed record's log, position and hash still travel with every point, as its audit set.
+values = { "readable-evidence-v2" = "influx-row@3", "sealed-line-v1" = "influx-row@3" }
+why = "one format setting now names the write profile each point is written in"
+[[carries]]
+setting = "layout"
+why = "every point is written by the format, context sets and gaps included"

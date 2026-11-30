@@ -79,7 +79,7 @@ pub fn json(body: &Value, lines: &[MappedLine]) -> Vec<PreviewPiece> {
     out
 }
 
-/// An Influx line as `Layout::influx_lines` writes it, split at its unescaped commas and
+/// An Influx line as `kyubi_clr::influx_line::write` writes it, split at its unescaped commas and
 /// spaces so each `name=value` is one piece.
 #[must_use]
 pub fn influx(text: &str, lines: &[MappedLine]) -> Vec<PreviewPiece> {

@@ -1,6 +1,6 @@
 //! The bucket's own description (hole 49): its answers read, keys mapped, a removed bucket said.
 use super::*;
-use kyubi_adapter_contract::adapter_sink::{DescribedField, DescribedSource, MappedLine};
+use kyubi_adapter_contract::adapter_sink::{DescribedField, DescribedSource, MappedLine, asked};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[test]
@@ -41,108 +41,97 @@ fn a_bucket_name_cannot_leave_its_flux_string() {
     assert!(flux_text("a\nb").is_err());
 }
 
-fn keys() -> Vec<kyubi_sql_sink::mapped::InfluxKey> {
-    use kyubi_sql_sink::layout::Type;
-    let key = |field: &str, tag, key: &str, written| kyubi_sql_sink::mapped::InfluxKey {
-        field: field.into(),
-        tag,
-        key: key.into(),
-        written,
-    };
-    vec![
-        key("tag.site", true, "site", Type::Text),
-        key("tag.kind", true, "kind", Type::Text),
-        key("field.value", false, "value", Type::Float),
-        key("field.quality", false, "quality", Type::Signed),
-        key("field.unit", false, "unit", Type::Text),
-    ]
-}
-
-/// What the writer writes under `lines`: the shipped layout reshaped by them, as `describe`
-/// derives it.
-fn writes(lines: &[MappedLine]) -> BTreeSet<(String, String)> {
-    let settings = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
-    let layout = kyubi_sql_sink::layout::Layout::selected(&settings).unwrap();
-    kyubi_sql_sink::mapped::influx_emitted(&kyubi_sql_sink::mapped::apply(&layout, lines).unwrap())
-        .unwrap()
-}
-
-/// A line outside any container is answered only where the writer really writes it: the
-/// point's own time, from the part it stamps points with. A top-level line it never writes
-/// there (`point`: the signal is written as a tag) gets no answer, so it shows as gone.
-#[test]
-fn a_top_level_line_the_writer_does_not_write_is_not_answered() {
-    let line = |part: &str, field: &str| MappedLine {
+fn line(part: &str, field: &str) -> MappedLine {
+    MappedLine {
         part: part.into(),
         field: field.into(),
         layout_column: false,
-    };
-    let lines = [
-        line("time", "time"),
-        line("signal", "point"),
-        line("value", "field.value"),
-    ];
-    let written = writes(&lines);
-    let got = described(
-        &lines,
-        &written,
-        Vec::new(),
-        &["field".to_owned()],
-        &BTreeSet::new(),
-        &BTreeMap::new(),
-    );
-    assert_eq!(got, [DescribedField::self_made("time")], "{got:?}");
-    // The time slot named for a part points are never stamped with: gone too.
-    let value_as_time = [line("value", "time"), line("site", "tag.site")];
-    let none = described(
-        &value_as_time,
-        &writes(&value_as_time),
-        Vec::new(),
-        &["tag".to_owned()],
-        &BTreeSet::new(),
-        &BTreeMap::new(),
-    );
-    assert!(none.is_empty(), "{none:?}");
+    }
 }
 
+/// The shipped output's writer (its default format).
+fn shipped() -> kyubi_clr::writer::Writer {
+    writer(&DOCUMENTS.declaration().unwrap().initial_draft().unwrap()).unwrap()
+}
+
+/// Every type the write profile names for this target has the bucket's name for it.
+#[test]
+fn every_type_the_profile_writes_here_has_the_buckets_name() {
+    let d = describe_data().unwrap();
+    let w = shipped();
+    let profile = w.profile();
+    for f in &profile.profile().fields {
+        let t = f.column_type.unwrap();
+        let native = profile.native(&d.target, t).unwrap();
+        assert!(d.types.contains_key(native), "{} {native}", f.name);
+    }
+}
+
+/// Only a line whose field the write profile writes is answered: a line the row never holds
+/// (an old `tag.site`) gets no answer, so it shows as gone. Tags and fields are checked against
+/// the bucket; a key not held yet is created by the next write, never gone; the line's
+/// timestamp is the output's own, unchecked.
 #[test]
 fn held_keys_report_their_type_and_missing_ones_are_created_never_gone() {
-    let tags = BTreeSet::from(["site".to_owned()]);
+    let w = shipped();
+    let lines = [
+        line("site", "tag.site"),
+        line("signal", "point"),
+        line("machine", "machine"),
+        line("value", "value_f64"),
+        line("quality", "quality"),
+        line("unit", "unit"),
+        line("time", "time_ms"),
+    ];
+    let tags = BTreeSet::from(["point".to_owned()]);
     let fields = BTreeMap::from([
-        ("value".to_owned(), BTreeSet::from(["double".to_owned()])),
+        (
+            "value_f64".to_owned(),
+            BTreeSet::from(["double".to_owned()]),
+        ),
         // Written as an integer, held as both: the other type is what the check sees.
         (
             "quality".to_owned(),
             BTreeSet::from(["long".to_owned(), "string".to_owned()]),
         ),
     ]);
-    let only = ["tag".to_owned(), "field".to_owned()];
-    let time = [MappedLine {
-        part: "time".into(),
-        field: "time".into(),
-        layout_column: false,
-    }];
-    let written = writes(&time);
-    let got = described(&time, &written, keys(), &only, &tags, &fields);
+    let d = describe_data().unwrap();
+    let got = described(
+        w.profile(),
+        w.answered(asked(&lines, &[])),
+        &d,
+        &tags,
+        &fields,
+    )
+    .unwrap();
     assert_eq!(
         got,
         [
-            DescribedField::target("tag.site", "string"),
-            DescribedField::created("tag.kind"),
-            DescribedField::target("field.value", "double"),
-            DescribedField::target("field.quality", "string"),
-            DescribedField::created("field.unit"),
-            // The point's own time: no container the bucket describes, so unchecked.
-            DescribedField::self_made("time"),
+            DescribedField::target("point", "string"),
+            DescribedField::created("machine"),
+            DescribedField::target("value_f64", "double"),
+            DescribedField::target("quality", "string"),
+            DescribedField::created("unit"),
+            DescribedField::self_made("time_ms"),
         ]
     );
-    // Only the asked containers are answered.
-    let tags_only = described(&[], &written, keys(), &["tag".to_owned()], &tags, &fields);
-    assert!(tags_only.iter().all(|f| f.name.starts_with("tag.")));
     assert!(
         got.iter()
             .filter(|f| f.source == DescribedSource::Created)
             .all(|f| f.native.is_empty())
+    );
+    // Describe data that lacks the bucket's name for a type is refused, never guessed.
+    let mut partial = describe_data().unwrap();
+    partial.types.remove("float");
+    assert!(
+        described(
+            w.profile(),
+            w.answered(asked(&lines, &[])),
+            &partial,
+            &tags,
+            &fields
+        )
+        .is_err()
     );
 }
 
@@ -242,7 +231,7 @@ async fn describe_asks_the_bucket_and_a_removed_bucket_is_said() {
                     answer(
                         flux,
                         &[
-                            ("kyubi_readings", &[("value", "long")], &["site"]),
+                            ("readings", &[("value_f64", "long")], &["point"]),
                             (
                                 "site_notes",
                                 &[("value", "string"), ("site", "string")],
@@ -282,29 +271,15 @@ async fn describe_asks_the_bucket_and_a_removed_bucket_is_said() {
         )
         .await
         .unwrap();
-    native.lines(vec![
-        MappedLine {
-            part: "site".into(),
-            field: "tag.site".into(),
-            layout_column: false,
-        },
-        MappedLine {
-            part: "value".into(),
-            field: "field.value".into(),
-            layout_column: false,
-        },
-    ]);
-    let got = native
-        .describe(vec!["tag".into(), "field".into()])
-        .await
-        .unwrap();
+    native.lines(vec![line("signal", "point"), line("value", "value_f64")]);
+    let got = native.describe(Vec::new()).await.unwrap();
     // The bucket holds the value as an integer: reported, so the check sees the conflict.
     assert!(
-        got.contains(&DescribedField::target("tag.site", "string")),
+        got.contains(&DescribedField::target("point", "string")),
         "{got:?}"
     );
     assert!(
-        got.contains(&DescribedField::target("field.value", "long")),
+        got.contains(&DescribedField::target("value_f64", "long")),
         "{got:?}"
     );
     kyubi_sink_process::conformance::describe_claims_only_what_is_written(
@@ -315,16 +290,12 @@ async fn describe_asks_the_bucket_and_a_removed_bucket_is_said() {
         )
         .unwrap(),
         &mut native,
-        MappedLine {
-            part: "value".into(),
-            field: "field.value".into(),
-            layout_column: false,
-        },
-        vec!["tag".into(), "field".into()],
+        line("value", "value_f64"),
+        Vec::new(),
     )
     .await;
     bucket_there.store(false, std::sync::atomic::Ordering::SeqCst);
-    let gone = native.describe(vec!["tag".into()]).await.unwrap_err();
+    let gone = native.describe(Vec::new()).await.unwrap_err();
     assert!(
         gone.to_string().contains("bucket evidence does not exist"),
         "{gone}"

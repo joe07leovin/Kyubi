@@ -11,13 +11,29 @@ fn fixture(version: Option<&str>) -> Arc<Installed> {
         version,
     )
 }
+/// `n` readings of one point of the sample log: the records its write profile writes.
+fn readings(n: i64) -> Vec<kyubi_core::Envelope> {
+    let mut chain = kyubi_core::Chain::new(kyubi_core::testing::sample_log());
+    (1..=n)
+        .map(|i| {
+            chain
+                .append(kyubi_context_contract::testing::reading(1000 + i, i, true))
+                .unwrap()
+        })
+        .collect()
+}
 #[tokio::test]
 async fn installed_sink_shared_contract() {
     kyubi_sink_process::conformance::contract(fixture(None), fixture(None), fixture(None)).await;
 }
 #[tokio::test]
 async fn replay_and_lost_confirmation_keep_exact_remote_rows() {
-    kyubi_sql_sink::qualification::replay(fixture(None)).await;
+    // Readings, the records its write profile writes; each receipt is the sealed record's hash
+    // its line's audit set carries.
+    kyubi_sql_sink::qualification::replay_with(fixture(None), &readings(4), |e| {
+        e.hash().to_string()
+    })
+    .await;
 }
 #[tokio::test]
 async fn undeclared_shape_is_refused_before_connect() {
@@ -29,16 +45,54 @@ async fn undeclared_shape_is_refused_before_connect() {
     settings.values.insert("format".into(), "undeclared".into());
     assert!(native_influxdb::DOCUMENTS.validate(&settings).is_err());
 }
+/// An InfluxDB output saved before hole 60, in either form it served (readable evidence, or
+/// sealed lines) and with either layout, carries into this version's one format setting, by the
+/// package's data; as saved it does not load. The new package keeps the shapes it carries (its
+/// upgrade is admitted).
+#[test]
+fn a_saved_influxdb_output_of_either_earlier_form_carries_into_the_format() {
+    use kyubi_adapter_contract::adapter_versions::{Compatibility, FORMAT};
+    let declaration = native_influxdb::DOCUMENTS.declaration().unwrap();
+    let compatibility = native_influxdb::DOCUMENTS.compatibility().unwrap();
+    for old in ["readable-evidence-v2", "sealed-line-v1"] {
+        for layout in ["shipped", "context"] {
+            let mut saved = declaration.initial_draft().unwrap();
+            saved.values.remove(FORMAT).unwrap();
+            saved.values.insert("payload_shape".into(), old.into());
+            saved.values.insert("layout".into(), layout.into());
+            assert!(declaration.validate_draft_details(&saved).is_err());
+            let (carried, said) = compatibility.carry(&declaration, &saved).unwrap().unwrap();
+            native_influxdb::DOCUMENTS.validate(&carried).unwrap();
+            assert_eq!(carried.values[FORMAT], "influx-row@3", "{said:?}");
+            assert!(!carried.values.contains_key("layout"));
+        }
+    }
+    let earlier: Compatibility = toml::from_str(
+        r#"
+[[speaks]]
+label = "InfluxDB write API"
+accepted = ["v2"]
+[[serves]]
+level = "v2"
+shape = "readable-evidence-v2"
+[[serves]]
+level = "v2"
+shape = "sealed-line-v1"
+"#,
+    )
+    .unwrap();
+    compatibility.preserves(&earlier).unwrap();
+}
 #[tokio::test]
 async fn missing_confirmation_never_advances_remote_rows() {
-    kyubi_sql_sink::qualification::blocked(fixture(None)).await;
+    kyubi_sql_sink::qualification::blocked_with(fixture(None), &readings(4)).await;
 }
 #[tokio::test]
 async fn http_failure_and_redirect_never_confirm() {
     use kyubi_sink_process::DeliveryFactory;
     let f = fixture(None);
     let log = kyubi_core::testing::sample_log();
-    let bytes = kyubi_core::testing::sealed_chain(&log, 1)
+    let bytes = readings(1)
         .iter()
         .map(kyubi_core::Envelope::to_wire)
         .collect::<Vec<_>>();
@@ -50,14 +104,48 @@ async fn http_failure_and_redirect_never_confirm() {
         let _ = session.close().await;
     }
 }
-
+/// A record line protocol cannot carry (a point name ending in a backslash, or holding a line
+/// break: no tag can hold it) ends its batch: the records before it are written and confirmed,
+/// it is refused with why, for the host to set aside, and the records after it go on in the
+/// next batch. Nothing after it is written in the refused batch.
 #[tokio::test]
-async fn confirmed_context_remap_replay_and_join_share_the_installed_contract() {
-    let fixture = Installed::new_context(
-        Path::new(env!("CARGO_BIN_EXE_native-influxdb")),
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../connectors/native-influxdb/simulate.py"),
-        &native_influxdb::DOCUMENTS,
-        native_influxdb::manifest,
-    );
-    kyubi_sql_sink::qualification::context(fixture).await;
+async fn a_record_the_wire_cannot_carry_is_refused_after_the_ones_before_it_land() {
+    use kyubi_core::{ChannelAddress, Record};
+    use kyubi_sink_process::DeliveryFactory;
+    let bad = ["tank\\", "tank\nlevel"]
+        .into_iter()
+        .find_map(|a| ChannelAddress::new(a).ok())
+        .expect("an address no line protocol tag can hold");
+    let mut chain = kyubi_core::Chain::new(kyubi_core::testing::sample_log());
+    let records: Vec<_> = (1..=3)
+        .map(|i| {
+            let mut record = kyubi_context_contract::testing::reading(1000 + i, i, true);
+            if i == 2
+                && let Record::RawPayload(reading) = &mut record
+            {
+                reading.channel.address = bad.clone();
+            }
+            chain.append(record).unwrap()
+        })
+        .collect();
+    let f = fixture(None);
+    let log = kyubi_core::testing::sample_log();
+    let wire = |e: &[kyubi_core::Envelope]| e.iter().map(kyubi_core::Envelope::to_wire).collect();
+    let mut session = f.open(&log).await.unwrap();
+    let refused = session.deliver(wire(&records)).await.unwrap_err();
+    assert!(refused.to_string().contains("cannot carry"), "{refused}");
+    let landed: Vec<u64> = f
+        .rows()
+        .iter()
+        .map(|r| r["sequence"].as_u64().unwrap())
+        .collect();
+    assert_eq!(landed, [1], "only the record before the refused one");
+    assert_eq!(session.deliver(wire(&records[2..])).await.unwrap().get(), 3);
+    let landed: Vec<u64> = f
+        .rows()
+        .iter()
+        .map(|r| r["sequence"].as_u64().unwrap())
+        .collect();
+    assert_eq!(landed, [1, 3]);
+    session.close().await.unwrap();
 }
