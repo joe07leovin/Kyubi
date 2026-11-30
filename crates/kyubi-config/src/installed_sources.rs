@@ -19,7 +19,6 @@ pub const SOURCE_HOST: &str = include_str!("../../../config/source-host.toml");
 /// File name a site uses, in the state folder, to replace [`SOURCE_HOST`].
 pub const SOURCE_HOST_FILE: &str = "source-host.toml";
 
-/// How the program hosts every source package.
 #[derive(Debug, Clone, Copy, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceHost {

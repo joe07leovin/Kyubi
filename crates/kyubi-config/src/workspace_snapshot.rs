@@ -68,7 +68,6 @@ pub fn verify_provenance(
 /// the record that sealed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SealedBundle {
-    /// The bundle's name.
     pub bundle: String,
     /// The digest it was sealed with.
     pub digest: String,
