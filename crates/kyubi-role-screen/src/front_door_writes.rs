@@ -95,6 +95,10 @@ impl Ports {
                     // The sealed form of the value: what the key signs and the gateway seals.
                     let raw = kyubi_command_contract::command::value::from_number(encoding, value)
                         .ok_or(api::Error::InvalidRequest)?;
+                    // What the dialog shows: the value as sealed and signed, read back from the
+                    // raw form (an f32 rounds), never the number typed.
+                    let sealed = kyubi_command_contract::command::value::number(encoding, raw)
+                        .ok_or(api::Error::InvalidRequest)?;
                     let reason = reason.trim();
                     if reason.is_empty()
                         || reason.len() > 256
@@ -137,7 +141,7 @@ impl Ports {
                             site,
                             keys,
                             register: None,
-                            what: signed_write(api::WriteAction::Request, &facts, value.into()),
+                            what: signed_write(api::WriteAction::Request, &facts, sealed.into()),
                             digest: kyubi_fs::hex::encode(&subject),
                         },
                         (Purpose::Request, subject, head.digest),

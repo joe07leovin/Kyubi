@@ -500,6 +500,39 @@ fn a_signed_request_and_a_signed_approval_are_left_over_exactly_the_sealed_facts
     });
 }
 
+/// The request dialog shows the value as it is sealed and signed: on an f32 point the nearest
+/// float, never the number typed.
+#[test]
+fn a_request_shows_the_value_as_sealed_after_its_encoding() {
+    let dir = TempDir::new().unwrap();
+    let keys = keys();
+    let (ports, inbox, _) = sealed_box(dir.path(), &keys, vec![]);
+    let gateway = inbox.parent().unwrap().join("gateway.toml");
+    let text = std::fs::read_to_string(&gateway).unwrap();
+    let f32_point = text.replace("unit = \"rpm\"\n", "unit = \"rpm\"\ndatatype = \"f32be\"\n");
+    assert_ne!(f32_point, text);
+    std::fs::write(&gateway, f32_point).unwrap();
+    run(async {
+        let asked = review(&ports, "ann", change("speed-sp", policy(), request(0.1)))
+            .await
+            .unwrap();
+        let signing = asked.signing.unwrap();
+        let api::Signed::Write {
+            encoding, value, ..
+        } = &signing.what
+        else {
+            panic!("not a write")
+        };
+        assert_eq!(encoding, "f32be");
+        assert_ne!(value.0.to_bits(), 0.1_f64.to_bits());
+        assert_eq!(value.0.to_bits(), f64::from(0.1_f32).to_bits());
+        assert_eq!(
+            kyubi_fs::hex::encode(&shown_digest(&signing.what)),
+            signing.digest
+        );
+    });
+}
+
 fn facts_expiry(body: &serde_json::Value) -> i64 {
     body["expires_at_ms"].as_i64().unwrap()
 }
