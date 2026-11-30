@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import bootstrap from './bootstrap.json';
-import { finishFirstRun, firstRunState, forgetFirstRun, signIn } from './firstRun';
+import { finishFirstRun, firstRunState, forgetFirstRun, SETTLED_KEY, signIn } from './firstRun';
 
 describe('first-run discovery', () => {
   afterEach(() => { vi.useRealTimers(); });
@@ -79,16 +79,19 @@ describe('first-run discovery', () => {
   it('asks every time when the browser keeps nothing (private or blocked storage)', async () => {
     const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
     const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
-    const asked = vi.fn(() => Promise.resolve(new Response(null, { status: 410 })));
-    await expect(firstRunState(asked)).resolves.toBe('finished');
-    await expect(firstRunState(asked)).resolves.toBe('finished');
-    expect(asked).toHaveBeenCalledTimes(2);
-    blocked.mockRestore();
-    refused.mockRestore();
+    try {
+      const asked = vi.fn(() => Promise.resolve(new Response(null, { status: 410 })));
+      await expect(firstRunState(asked)).resolves.toBe('finished');
+      await expect(firstRunState(asked)).resolves.toBe('finished');
+      expect(asked).toHaveBeenCalledTimes(2);
+    } finally {
+      blocked.mockRestore();
+      refused.mockRestore();
+    }
   });
 
   it('ignores a kept word it does not know and asks', async () => {
-    window.sessionStorage.setItem('kyubi.first-run.settled', 'admin');
+    window.sessionStorage.setItem(SETTLED_KEY, 'admin');
     const asked = vi.fn(() => Promise.resolve(Response.json({ step: 'recovery' })));
     await expect(firstRunState(asked)).resolves.toBe('recovery');
     expect(asked).toHaveBeenCalledTimes(1);

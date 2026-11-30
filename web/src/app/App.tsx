@@ -75,7 +75,12 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   const [firstRun, setFirstRun] = useState<FirstRunState | 'checking'>('checking');
   // Bumped to ask the box again (it refused this tab's session: it may have been reset).
   const [asking, setAsking] = useState(0);
-  const askAgain = useCallback(() => { forgetFirstRun(); setFirstRun('checking'); setAsking((n) => n + 1); }, []);
+  const askAgain = useCallback(() => {
+    forgetFirstRun();
+    // Asked in the background: what shows stays until the box answers (a wrong password's
+    // message is not lost), and a box in its wizard again then shows it.
+    setAsking((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -125,17 +130,26 @@ export function App({ fetcher, now = systemClock }: AppProps) {
   };
 
   const engine = useMemo<Engine | null>(
-    () =>
-      session === null
+    () => {
+      // Once per session: a new session starts with nothing refused.
+      let refusedOnce = false;
+      return session === null
         ? null
         : {
             client: session.client,
             settings: session.settings,
             now,
             answered: () => undefined,
-            lost: askAgain,
+            lost: () => undefined,
+            // A refused session asks the box once (not on every refused poll after it).
+            refused: () => {
+              if (refusedOnce) { return; }
+              refusedOnce = true;
+              askAgain();
+            },
             logout: () => { remember(null); cache.clear(); setSession(null); },
-          },
+          };
+    },
     [session, now, cache, askAgain],
   );
 
@@ -178,6 +192,7 @@ export function App({ fetcher, now = systemClock }: AppProps) {
         passwords={firstRun === 'finished'}
         fetcher={fetcher}
         onAuthenticated={authenticate}
+        onRefused={askAgain}
         onLogin={(next, token) => {
           remember(token);
           setSession(next);

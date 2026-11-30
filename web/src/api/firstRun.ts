@@ -76,7 +76,7 @@ async function ok(fetcher: Fetch, path: string, body: unknown, token: string | n
 // The box's confirmed answer that set-up is over (410), kept for this tab's session, so a page
 // load asks the box once, not each time. Only that answer is kept: "no wizard here" (404, 501)
 // may be a front door that is still starting or a proxy in between, so it is asked again.
-const SETTLED_KEY = 'kyubi.first-run.settled';
+export const SETTLED_KEY = 'kyubi.first-run.settled';
 
 function settled(): FirstRunState | null {
   try {

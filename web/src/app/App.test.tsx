@@ -7,6 +7,7 @@ import { expectAccessible } from '../test/a11y';
 import { fakeEngine, ok, refuse, settings, type Handler } from '../test/fakeEngine';
 import { NOW, askClaude, readings, ruleDetail, ruleList, sources, unsure, tag, liveReading } from '../test/samples';
 import { App } from './App';
+import { SETTLED_KEY } from '../api/firstRun';
 
 function go(hash: string) {
   act(() => {
@@ -61,13 +62,45 @@ describe('App', () => {
   });
 
   it('forgets the kept answer when the box refuses the remembered session', async () => {
-    window.sessionStorage.setItem('kyubi.first-run.settled', 'finished');
+    window.sessionStorage.setItem(SETTLED_KEY, 'finished');
     window.sessionStorage.setItem('kyubi.front-door', 'stale-token');
     // The box was reset: it is in its wizard again, and the page shows it without a reload.
     const fake = fakeEngine({ 'look:screens': refuse(401, 'unauthorized'), '/v1/first-run': ok({ step: 'admin', code_required: true }) });
     render(<App fetcher={fake.fetcher} now={() => NOW} />);
     expect(await screen.findByRole('heading', { name: en.firstRun.admin.title })).toBeTruthy();
-    expect(window.sessionStorage.getItem('kyubi.first-run.settled')).toBeNull();
+    expect(window.sessionStorage.getItem(SETTLED_KEY)).toBeNull();
+  });
+
+  it('a refused password sign-in asks the box again: a reset box shows its wizard without a reload', async () => {
+    let reset = false;
+    const fake = fakeEngine({
+      '/v1/first-run': () => (reset ? { status: 200, body: { step: 'admin', code_required: true } } : { status: 410, body: { error: 'finished' } }),
+      '/v1/login': () => { reset = true; return { status: 401, body: { error: 'wrong_password' } }; },
+    });
+    render(<App fetcher={fake.fetcher} now={() => NOW} />);
+    await screen.findByRole('heading', { name: en.password.title });
+    fireEvent.change(screen.getByLabelText(en.password.name), { target: { value: 'anna' } });
+    fireEvent.change(screen.getByLabelText(en.password.password), { target: { value: 'nope' } });
+    const form = screen.getByLabelText(en.password.password).closest('form');
+    if (form === null) { throw new Error('the sign-in form'); }
+    fireEvent.submit(form);
+    expect(await screen.findByRole('heading', { name: en.firstRun.admin.title })).toBeTruthy();
+  });
+
+  it('a signed-in screen refused (401) asks the box once, not on every failed poll', async () => {
+    let polls = 0;
+    const { fake } = await logIn({ 'look:sources': () => { polls += 1; return polls > 1 ? { status: 401, body: { error: 'unauthorized' } } : { status: 200, body: sources }; } }, { ...settings, refresh_ms: 20 });
+    const asked = () => fake.calls.filter((call) => call.path === '/v1/first-run').length;
+    await waitFor(() => { expect(polls).toBeGreaterThan(5); });
+    expect(asked()).toBe(2);
+  });
+
+  it('an outage on a signed-in screen asks nothing of first-run set-up (the paced retry is the polls)', async () => {
+    let polls = 0;
+    const { fake } = await logIn({ 'look:sources': () => { polls += 1; return polls > 1 ? 'unreachable' : { status: 200, body: sources }; } }, { ...settings, refresh_ms: 20 });
+    const asked = () => fake.calls.filter((call) => call.path === '/v1/first-run').length;
+    await waitFor(() => { expect(polls).toBeGreaterThan(5); });
+    expect(asked()).toBe(1);
   });
   it('shows no "Site not named" crumb while the site has no name yet (set-up names it when signed)', async () => {
     const unnamed = { ...sources, overview: { ...sources.overview, site: null } };
