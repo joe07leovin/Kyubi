@@ -382,19 +382,25 @@ impl Dictionary {
     }
 
     /// Check 1 before a site signs a batch of words: the first spelling that already names
-    /// another meaning of its meaning's group in `language`, or that the batch itself gives to two
-    /// meanings of one group, with the other meaning's number.
+    /// another meaning of its meaning's group in `language` (one the batch does not word anew),
+    /// or that the batch itself gives to two meanings of one group, with the other meaning's
+    /// number. Each batch row is its meaning's whole new wording.
     pub fn word_taken(
         &self,
         language: &str,
         batch: &[(NonZeroU32, Vec<String>)],
     ) -> Option<(String, NonZeroU32)> {
         let rules = self.fold_rules(language)?;
+        // A meaning the batch words anew gives up its current words: a batch may move a word
+        // from one meaning to another of its kind.
+        let reworded: BTreeSet<NonZeroU32> = batch.iter().map(|(id, _)| *id).collect();
         if let Some(current) = self.names_by_language.get(language) {
             for (id, spellings) in batch {
                 for spelling in spellings {
                     let key = crate::fold(spelling, rules);
-                    if let Some(other) = holder(&self.concept_ids, current, &key, *id) {
+                    if let Some(other) = holder(&self.concept_ids, current, &key, *id)
+                        && !reworded.contains(&other)
+                    {
                         return Some((spelling.clone(), other));
                     }
                 }

@@ -1265,6 +1265,15 @@ fn a_word_names_one_meaning_per_group_and_two_groups_are_listed_as_ambiguous() {
         Some(("SPEICHER".to_owned(), tank))
     );
     assert_eq!(dictionary.word_taken("de", &batch[..1]), None);
+    // One decision moves the pump's word to the tank: the pump is worded anew without it.
+    let moved = [one(pump, "Kreiselpumpe"), one(tank, "Pumpe")].concat();
+    assert_eq!(dictionary.word_taken("de", &moved), None);
+    // Still refused when the pump keeps it in the same decision.
+    let kept = [one(pump, "PUMPE"), one(tank, "Pumpe")].concat();
+    assert_eq!(
+        dictionary.word_taken("de", &kept),
+        Some(("Pumpe".to_owned(), pump))
+    );
     let mut pair = vec![tank, level];
     pair.sort();
     assert_eq!(dictionary.ambiguous_words("de"), [("behalter", pair)]);
