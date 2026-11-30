@@ -370,7 +370,7 @@ mod tests {
                     signature: key.sign(
                         &site(),
                         Purpose::Commission,
-                        &commission("speed", &policy),
+                        &commission("speed", 0, &policy),
                     ),
                     person: "operator-b".into(),
                     at_ms: 12,

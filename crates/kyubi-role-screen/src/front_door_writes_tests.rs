@@ -1039,7 +1039,7 @@ fn a_point_shows_its_commissioning_and_an_approver_commissions_it_with_their_key
         signature: keys.bea.sign(
             &soft::site(),
             Purpose::Commission,
-            &kyubi_security::approval::digest::commission("speed-sp", &policy),
+            &kyubi_security::approval::digest::commission("speed-sp", 0, &policy),
         ),
         person: "bea".into(),
         at_ms: AT - 3_000,
@@ -1052,7 +1052,7 @@ fn a_point_shows_its_commissioning_and_an_approver_commissions_it_with_their_key
         copied: None,
         at_ms: AT - 2_000,
     };
-    let (ports, inbox, _) = sealed_box(dir.path(), &keys, vec![trust(signed), trust(done)]);
+    let (ports, inbox, _) = sealed_box(dir.path(), &keys, vec![trust(signed.clone()), trust(done)]);
     run(async {
         // Shown as not proven, with the gateway's words and who commissioned it.
         let seen = writes(&ports, "bea");
@@ -1103,7 +1103,7 @@ fn a_point_shows_its_commissioning_and_an_approver_commissions_it_with_their_key
         let commands = left(&inbox);
         assert_eq!(commands[0].action, "commission");
         assert_eq!(commands[0].body["target"], "speed-sp");
-        // The gateway's own check of what it would seal holds.
+        // The gateway's own check of what it would seal holds: the next round, signed once.
         let mut state = TrustState::default();
         state
             .apply(
@@ -1111,6 +1111,8 @@ fn a_point_shows_its_commissioning_and_an_approver_commissions_it_with_their_key
                 1,
             )
             .unwrap();
+        assert_eq!(state.admits(&signed), Ok(()));
+        state.apply(&signed, 2).unwrap();
         let sealed = TrustEvent::CommissionSigned {
             target: "speed-sp".into(),
             signature: carried(&commands[0]).clone(),

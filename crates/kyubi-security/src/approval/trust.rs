@@ -805,7 +805,11 @@ impl TrustState {
                     .check(
                         signature,
                         Purpose::Commission,
-                        &digest::commission(target, &head.digest),
+                        &digest::commission(
+                            target,
+                            self.ownership.commission_round(target),
+                            &head.digest,
+                        ),
                         &self.counters,
                     )
                     .map_err(|e| e.to_string())?;

@@ -1478,12 +1478,22 @@ fn a_policy_names_each_points_owner_with_bounds_that_hold() {
 }
 
 fn commission(key: &SoftKey, person: &str, target: &str, policy: [u8; 32]) -> TrustEvent {
+    commission_at(key, person, target, 0, policy)
+}
+
+fn commission_at(
+    key: &SoftKey,
+    person: &str,
+    target: &str,
+    round: u64,
+    policy: [u8; 32],
+) -> TrustEvent {
     TrustEvent::CommissionSigned {
         target: target.into(),
         signature: key.sign(
             &site(),
             Purpose::Commission,
-            &super::digest::commission(target, &policy),
+            &super::digest::commission(target, round, &policy),
         ),
         person: person.into(),
         at_ms: 20,
@@ -1528,10 +1538,11 @@ fn a_point_is_commissioned_only_by_a_signed_approver_and_a_failed_try_keeps_what
         at_ms: 20,
     };
     assert!(state.admits(&started).is_err(), "nothing signed to start");
-    state
-        .apply(&commission(&bea, "bea", "speed", policy), 7)
-        .unwrap();
+    let first = commission(&bea, "bea", "speed", policy);
+    state.apply(&first, 7).unwrap();
     assert_eq!(state.ownership().commissioning("speed"), Some(("bea", 7)));
+    // The same signature again is no new commissioning (its round has passed).
+    assert!(state.admits(&first).is_err(), "a replayed commissioning");
     state.apply(&started, 8).unwrap();
     // One that could not be done leaves nothing known and nothing on its way.
     state
@@ -1540,7 +1551,7 @@ fn a_point_is_commissioned_only_by_a_signed_approver_and_a_failed_try_keeps_what
     assert!(state.ownership().commission("speed").is_none());
     assert!(state.ownership().commissioning("speed").is_none());
     state
-        .apply(&commission(&bea, "bea", "speed", policy), 9)
+        .apply(&commission_at(&bea, "bea", "speed", 1, policy), 9)
         .unwrap();
     state
         .apply(&commissioned(CommissionResult::Proven, None), 10)
@@ -1552,7 +1563,7 @@ fn a_point_is_commissioned_only_by_a_signed_approver_and_a_failed_try_keeps_what
     );
     // A later try that could not be done keeps the proof.
     state
-        .apply(&commission(&bea, "bea", "speed", policy), 11)
+        .apply(&commission_at(&bea, "bea", "speed", 2, policy), 11)
         .unwrap();
     state
         .apply(&commissioned(CommissionResult::NotDone, None), 12)

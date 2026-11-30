@@ -116,6 +116,8 @@ pub struct Ownership {
     commissioning: BTreeMap<String, (String, u64)>,
     /// The last commissioning copied from the other box's write log, per point.
     copied_commission: BTreeMap<String, [u8; 32]>,
+    /// How many commissionings of each point were signed (what the next one signs).
+    rounds: BTreeMap<String, u64>,
 }
 
 fn hex<S: serde::Serializer>(digest: &[u8; 32], s: S) -> Result<S::Ok, S::Error> {
@@ -185,6 +187,10 @@ impl Ownership {
             .get(target)
             .map(|(person, position)| (person.as_str(), *position))
     }
+    /// How many commissionings of a point were signed so far: the round the next one signs.
+    pub fn commission_round(&self, target: &str) -> u64 {
+        self.rounds.get(target).copied().unwrap_or(0)
+    }
     /// The last commissioning copied from the other box's write log onto a point.
     pub fn last_copied_commission(&self, target: &str) -> Option<&[u8; 32]> {
         self.copied_commission.get(target)
@@ -208,6 +214,8 @@ impl Ownership {
     pub(super) fn commission_signed(&mut self, target: &str, person: String, position: u64) {
         self.commissioning
             .insert(target.to_owned(), (person, position));
+        let round = self.rounds.entry(target.to_owned()).or_insert(0);
+        *round = round.saturating_add(1);
     }
     pub(super) fn commissioned(
         &mut self,

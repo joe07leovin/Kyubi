@@ -578,7 +578,7 @@ async fn a_fenced_point_is_commissioned_before_it_takes_writes_and_writes_condit
             json!({"target": target}),
             key,
             Purpose::Commission,
-            &commission(target, &policy_digest),
+            &commission(target, 0, &policy_digest),
         )
     };
     people

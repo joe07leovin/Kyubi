@@ -299,6 +299,28 @@ async fn driver_cases() {
         );
     }
 
+    // Commissioning's stale write goes past the package's own fence only below the last pair it
+    // sent (so it can never be a pair a real request still gets), and is never kept.
+    assert_eq!(
+        driver
+            .stale(&at(command("s-above", 3, ADAPTER), 0, 1_000_000))
+            .await,
+        WriteOutcome::NotSent(NotSentReason::UnsupportedTarget),
+        "a pair above the last one sent is no stale write"
+    );
+    assert_eq!(
+        driver
+            .stale(&at(command("s-below", 3, ADAPTER), 0, 1))
+            .await,
+        WriteOutcome::Accepted(NativeStatus::new(3)),
+        "a stale pair reaches the far side"
+    );
+    assert_eq!(
+        driver.write(&command("after-stale", 2, ADAPTER)).await,
+        WriteOutcome::Accepted(NativeStatus::new(2)),
+        "the package's own fence is as it was"
+    );
+
     // A refused open is shown, plain, and the driver does not start.
     let refused = PackageDriver::open(spec("driver"), declaration(Some(ADAPTER)), open("refuse"))
         .await

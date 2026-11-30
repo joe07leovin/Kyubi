@@ -282,8 +282,10 @@ opens a point it declares, from the point's settings, its **fence form** or that
   sent. The refused command is not resent; the person asks again.
 - **Commissioning** (write-ownership.md, 11). A fenced point takes no write until it is
   commissioned (`NotCommissioned`). The `commission` action (`{"target": ...}`) is an approver of
-  the point's class signing `commission(point, approval policy)`; it is sealed as it comes in
-  (`CommissionSigned`, in order with the key's other signatures). The point's worker then, only
+  the point's class signing `commission(point, round, approval policy)` (the round counts the
+  point's signed commissionings, so a signature is never taken twice, also from a key without a
+  counter); it is sealed as it comes in (`CommissionSigned`, in order with the key's other
+  signatures). The point's worker then, only
   with the lease held, the kill switch clear, the point not held and free, a fresh good reading
   and (on a handshake point) the permissive on, seals `CommissionStarted` (its position is the
   sequence) and writes the value the point holds twice: under this box's pair, then under a

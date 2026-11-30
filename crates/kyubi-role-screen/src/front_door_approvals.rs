@@ -260,8 +260,13 @@ pub(crate) enum Step {
         hold: [u8; 32],
         policy: [u8; 32],
     },
-    /// A fenced point's commissioning, under the policy in force (write-ownership.md, 11).
-    Commission { target: String, policy: [u8; 32] },
+    /// A fenced point's commissioning, its round, under the policy in force (write-ownership.md,
+    /// 11).
+    Commission {
+        target: String,
+        round: u64,
+        policy: [u8; 32],
+    },
 }
 
 /// What commissioning showed for each point, as the gateway sealed it.
@@ -717,10 +722,12 @@ impl Ports {
                     if me.keys.is_empty() {
                         return Err(api::Reason::NoSecurityKey.into());
                     }
-                    let subject = commission(point, &head.digest);
+                    let round = trust.ownership().commission_round(point);
+                    let subject = commission(point, round, &head.digest);
                     Ok((
                         Step::Commission {
                             target: point.clone(),
+                            round,
                             policy: head.digest,
                         },
                         Some(api::Signing {
@@ -992,12 +999,17 @@ impl Ports {
                     assertion: Some(Assertion::Key(signature)),
                 }))
             }
-            Step::Commission { target, policy } => {
+            Step::Commission {
+                target,
+                round,
+                policy,
+            } => {
                 let signature = key_signature(answer)?;
                 self.with_trust(|_, trust| {
                     let head = trust.head().ok_or(api::Error::Unavailable)?;
-                    // The policy the person saw, still in force.
-                    if head.digest != policy {
+                    // The policy and the round the person saw, still in force.
+                    if head.digest != policy || trust.ownership().commission_round(&target) != round
+                    {
                         return Err(api::Error::Conflict);
                     }
                     verify(
@@ -1006,7 +1018,7 @@ impl Ports {
                         &person,
                         &signature,
                         Purpose::Commission,
-                        &commission(&target, &policy),
+                        &commission(&target, round, &policy),
                     )
                 })?;
                 Ok(Leave::Command(InboxCommand {

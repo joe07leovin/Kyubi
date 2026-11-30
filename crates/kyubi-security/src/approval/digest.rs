@@ -141,9 +141,11 @@ pub fn clear_kill(engaged: &[u8; 32], approval_policy: &[u8; 32]) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-/// The digest of a commissioning: the point, under the policy in force, so a signature to
-/// commission one point or under one policy is never one for another.
-pub fn commission(target: &str, approval_policy: &[u8; 32]) -> [u8; 32] {
+/// The digest of a commissioning: the point, its round (how many commissionings of it were
+/// signed before) and the policy in force, so a signature to commission one point, once, under
+/// one policy is never one for another, nor for the same one again (also from a key that keeps
+/// no counter).
+pub fn commission(target: &str, round: u64, approval_policy: &[u8; 32]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(b"kyubi-commission-v1\0");
     hasher.update(
@@ -152,6 +154,7 @@ pub fn commission(target: &str, approval_policy: &[u8; 32]) -> [u8; 32] {
             .to_be_bytes(),
     );
     hasher.update(target.as_bytes());
+    hasher.update(round.to_be_bytes());
     hasher.update(approval_policy);
     hasher.finalize().into()
 }
