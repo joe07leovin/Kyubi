@@ -37,7 +37,6 @@ fn digest(bytes: &[u8]) -> String {
 /// Package-owned resource bounds.
 #[derive(Deserialize)]
 pub struct Policy {
-    /// Package worker thread count.
     pub runtime_threads: NonZeroUsize,
     namespace: String,
     credential_value_bytes: NonZeroUsize,
