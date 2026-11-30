@@ -85,7 +85,6 @@ pub enum Area {
     Outputs,
     /// Markers (M).
     Markers,
-    /// A data block.
     Db(u16),
 }
 
@@ -149,13 +148,11 @@ impl Kind {
 /// One S7 point: an area, a byte offset, a bit for a Bool, and how it reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Point {
-    /// The area.
     pub area: Area,
     /// Byte offset.
     pub byte: u32,
     /// Bit (0-7) for a Bool.
     pub bit: u8,
-    /// How it reads.
     pub kind: Kind,
 }
 
