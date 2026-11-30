@@ -43,6 +43,9 @@ pub struct Waiting {
     pub reason: String,
     /// A business request's fields, name and value as text; empty for a device write.
     pub fields: Vec<(String, String)>,
+    /// The request exactly as sealed: what an approver's signature is over (its digest is
+    /// computed from these facts, never from what a screen shows).
+    pub sealed: Box<kyubi_command_contract::command::CommandRequest>,
 }
 
 /// A business request's fields as name and text, in the order sealed.
@@ -253,6 +256,7 @@ impl Feed for Writes {
                             expires_ms: context.expires_at.get(),
                             reason: context.reason.clone(),
                             fields: fields(request.parameters()),
+                            sealed: Box::new(request.clone()),
                         },
                     );
                 } else if audit.is_approved() {

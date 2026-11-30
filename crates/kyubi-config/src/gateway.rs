@@ -93,12 +93,11 @@ pub struct Declared {
     pub write_dir: PathBuf,
     /// The points it may write.
     pub points: Vec<WritePoint>,
-    /// Who may approve a write.
+    /// The signed approval policy file the gateway takes its next version from. Who may ask
+    /// and approve is that policy's to say, never this file's; a screen writes a version there
+    /// only once the admins' signatures make it valid, and the gateway checks it again.
     #[serde(default)]
-    pub approvers: Vec<String>,
-    /// Who may ask for a write.
-    #[serde(default)]
-    pub requesters: Vec<String>,
+    pub approval_policy: Option<PathBuf>,
 }
 
 /// The file, in the gateway's policy archive (`<write_dir>.policies`), naming the policy in force.
@@ -151,7 +150,7 @@ mod tests {
         std::fs::write(
             &path,
             format!(
-                "edge = \"edge-a\"\nwrite_dir = \"{write_dir}\"\nusername = \"env:USER\"\npassword = \"env:SECRET\"\napprovers = [\"operator-b\"]\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 30000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n"
+                "edge = \"edge-a\"\nwrite_dir = \"{write_dir}\"\nusername = \"env:USER\"\npassword = \"env:SECRET\"\napproval_policy = \"{write_dir}.json\"\n[[points]]\nalias = \"speed-sp\"\ndevice = \"pump-1\"\nendpoint = \"127.0.0.1:1883\"\naddress = \"pump-1/speed_sp\"\nminimum = -100\nmaximum = 100\nmax_step = 10\nttl_ms = 30000\nobservation_age_ms = 60000\nwrite_timeout_ms = 5000\nconfirmation_timeout_ms = 5000\n"
             ),
         )
         .unwrap();
@@ -161,7 +160,10 @@ mod tests {
             (read.points[0].minimum, read.points[0].maximum),
             (-100.0, 100.0)
         );
-        assert_eq!(read.approvers, vec!["operator-b".to_owned()]);
+        assert_eq!(
+            read.approval_policy,
+            Some(PathBuf::from(format!("{write_dir}.json")))
+        );
         assert!(!format!("{read:?}").contains("SECRET"));
         std::fs::write(
             &path,

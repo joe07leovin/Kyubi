@@ -15,6 +15,7 @@ import { TopBar, type Crumb } from '../components/TopBar';
 import { FaultToast } from '../components/FaultToast';
 import { useFaultToast } from './faultToast';
 import { useAttention } from './Faults';
+import { RecoveryBanner } from './KeyNotices';
 import type { Fault } from '../lib/notifications';
 import { PreferencesContext, usePreferences } from '../components/Preferences';
 import { useViewerPreferences } from './preferences';
@@ -262,6 +263,7 @@ function Workspace() {
         end={screens.filter((s) => s.placement === 'end').map(item)}
       />
       <main id="view">
+        <RecoveryBanner />
         <DropAnywhere client={client}>
         <PageTabsHost.Provider value={tabsHost}>{Screen === null ? null : <Screen key={entry.route} />}</PageTabsHost.Provider>
         </DropAnywhere>

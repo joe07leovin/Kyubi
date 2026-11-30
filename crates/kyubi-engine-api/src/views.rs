@@ -271,6 +271,10 @@ pub struct WritesView {
     /// Whether the person looking may approve or refuse one.
     #[serde(default)]
     pub you_approve: bool,
+    /// How writes are signed here: the signed approval policy the gateway sealed, its kill
+    /// switch and the change waiting for admins' signatures; none on a box without a gateway.
+    #[serde(default)]
+    pub approvals: Option<crate::ApprovalsView>,
 }
 
 /// One point that may be written, with its limits.
@@ -295,6 +299,9 @@ pub struct WritablePoint {
     /// limits do not apply.
     #[serde(default)]
     pub business: bool,
+    /// The unit its values are in, when the point declares one (part of what is signed).
+    #[serde(default)]
+    pub unit: Option<String>,
 }
 
 /// One field of a business request, as asked.
@@ -330,6 +337,12 @@ pub struct WaitingWrite {
     /// A business request's fields (the record it would create); empty for a device write.
     #[serde(default)]
     pub fields: Vec<WriteField>,
+    /// The people whose approvals are signed so far (a class may need more than one).
+    #[serde(default)]
+    pub signed_by: Vec<String>,
+    /// The unit of the point it would write, when the point declares one.
+    #[serde(default)]
+    pub unit: Option<String>,
 }
 
 /// How a write ended.
@@ -3955,6 +3968,29 @@ pub enum WriteChange {
         /// Its id.
         id: String,
     },
+    /// Register a security key for the person signed in, with the roles they ask for. It
+    /// becomes the next policy version, in force only once admins sign it. The first key on a
+    /// site without a policy enrols its first admin and needs the site's recovery key, from
+    /// which only a public half is kept.
+    RegisterKey {
+        /// May ask for writes.
+        #[serde(default)]
+        requests: bool,
+        /// The classes they ask to approve.
+        #[serde(default)]
+        approves: Vec<String>,
+        /// The site's recovery key, for the first admin only; never kept or logged.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recovery: Option<SecretText>,
+    },
+    /// Sign the policy change waiting (`candidate.digest` is the change's digest).
+    SignPolicy {},
+    /// Drop the policy change waiting (admins only; nothing is in force before it is signed).
+    DiscardPolicy {},
+    /// Sign the clear of the kill switch in force (admins only).
+    ClearKill {},
+    /// Sign the acknowledgement of a recovery (admins only).
+    AcknowledgeRecovery {},
 }
 
 /// The only resource the writes change takes.
@@ -3966,7 +4002,9 @@ pub enum WriteResource {
 }
 
 /// A write change, made on the gateway policy the person saw (`candidate.digest`); a changed
-/// policy is refused. `candidate.id` is the point (a request) or the request's id.
+/// policy is refused. `candidate.id` is the point (a request) or the request's id. A key,
+/// policy or kill-switch change names `approvals` and the approval policy's digest seen (the
+/// waiting change's digest when signing it).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WriteChangeRequest {

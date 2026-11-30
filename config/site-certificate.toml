@@ -1,0 +1,10 @@
+# The site's own certificate authority and the front door's certificate, made by
+# `kyubi first-run site-name <host name>` on this computer, offline. Copy this file beside the
+# configuration as site-certificate.toml to change it before running the command.
+
+# RSA key size of the authority and of the front door's key.
+key_bits = 3072
+# How long the site's authority is valid, in days (each computer trusts it once).
+authority_days = 3650
+# How long the front door's certificate is valid, in days; run the command again to renew it.
+certificate_days = 397

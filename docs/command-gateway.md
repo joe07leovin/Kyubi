@@ -79,16 +79,19 @@ do not create a second container on the same port. For a new simulator:
 docker run -d --name kyubi-return-plc -p 127.0.0.1:50000:50000 \
   mcr.microsoft.com/iotedge/opc-plc
 cargo build -p kyubi-bin -p kyubi-gateway
+cargo build -p kyubi-security --features test-support --example demo_policy
 python3 tools/command-demo/rehearse.py "$HOME/kyubi-return-rehearsal" \
   --binary target/debug/kyubi --gateway target/debug/kyubi-gateway
 ```
 
 The output folder must be new. The script owns a separate authenticated broker
-on an available loopback port, collector and gateway. It reuses the simulator,
-changes one static Int16 by one, verifies confirmation and competing-user Busy,
-retries the original ID, rejects a live retained request, then restores the
-original value through a second independently approved, audited command. It
-verifies both WAL chains and saves `audit.txt`, `messages.json`, verification
+on an available loopback port, collector and gateway. **Requests only:** an approval is a
+person's security-key signature, made in the browser and carried by the screens' inbox, and a
+broker message can only ask. The demo's signed approval policy (`demo_policy`, a test-support
+example) lets the two consumers ask without a key and is signed by a throwaway software key that
+is forgotten at once, so nothing in the rehearsal can approve or clear the kill switch. The
+script seals two requests as Pending, shows an unsigned MQTT approval refused with nothing
+written, retries the original ID, rejects a live retained request, and verifies both WAL chains and saves `audit.txt`, `messages.json`, verification
 results and process logs. It never stops existing brokers or the simulator.
 If interrupted after a write, inspect the audit and restore through the gateway;
 cleanup is not an assurance of restoration after abrupt termination.
@@ -124,7 +127,9 @@ python3 tools/command-demo/client.py "$HOME/kyubi-return-demo" watch --as observ
 ```
 
 Read the current value first. Choose a change within 100 native Int16 units and
-request it with a unique ID; the example assumes the initial value is 20846:
+request it with a unique ID; the example assumes the initial value is 20846. The `approve`
+step only shows the refusal: over MQTT an approval carries no signature (approving is Site,
+Writes, with a security key, on a site with the screens' inbox):
 
 ```sh
 python3 tools/command-demo/client.py "$HOME/kyubi-return-demo" request \
@@ -133,7 +138,8 @@ python3 tools/command-demo/client.py "$HOME/kyubi-return-demo" approve \
   --as operator-b --id demo-1
 ```
 
-Expect Pending → Executing → AwaitingReadback → Confirmed. Approval must arrive
+Expect Pending, then the approval refused. (Through the screens with a key: Pending →
+Executing → AwaitingReadback → Confirmed.) Approval must arrive
 within 30 seconds of request issue. Repeating the same request command reuses
 its saved issue/expiry times and durable receipt; it never creates a second
 attempt. Changed intent needs a new ID. Observe, then restore the original value
@@ -303,10 +309,48 @@ names requesters or approvers.
   name a review takes (1 to 128 bytes, no control characters), checked when the file
   is read; otherwise the version is refused.
 
-Not built yet: the front door's key registration, admin enrolment (trust on first
-use with the fingerprint shown) and approval ceremony in the browser, the site host
-name and local CA for its TLS, and the screens. Until they are, the screens' write
-requests and approvals are refused by the gateway (unsigned).
+### The front door's part (hole 63, front door piece)
+
+- **Who may do what is read from the sealed log.** The screens follow the gateway's write log
+  and rebuild the trust from its `ApprovalTrust` records as the gateway does (a record that does
+  not hold is set aside; a policy record that does not hold breaks the trust and the screens
+  sign nothing). The gateway settings file names no people; the screens read only its points,
+  its write log and its `approval_policy` path.
+- **The ceremony.** Ask, approve and refuse are a review, then one touch: the review returns a
+  WebAuthn challenge over the digest of the request (for a request, the facts the gateway will
+  seal; for an approval or refusal, the request exactly as sealed), the policy's keys for that
+  person, and the facts in plain words (what, point, value and unit, who asked, valid until)
+  with the digest beside them. The browser calls `navigator.credentials.get` with
+  `userVerification: "required"`; the front door checks the signature against the sealed policy
+  before it leaves the command in the inbox with the signature (`intake-v2`), and the gateway
+  checks it again. An IP address, plain http or another host name is refused in the browser,
+  naming the site to open.
+- **What the screen can and cannot prove.** A security key signs a digest; it cannot show what
+  the digest means. The words on the screen are only as honest as the front door that made
+  them. The digest is shown beside the words, and the gateway seals the same digest with the
+  signed request (`ApprovalTrust`, `Signed { subject }`), so a person can compare the two
+  (`kyubi read` on the write log). A key with a display of its own shows the site, not the facts.
+- **Keys.** Settings, Security keys: `navigator.credentials.create` with a cross-platform
+  authenticator, `userVerification: "required"`, attestation `none`; the sign-in (password or
+  work account) says who, the key proves the approval. A registration becomes the next policy
+  version, kept beside the state (`approval-proposal.json`) until enough admins sign it with
+  their keys; only then is it written to the gateway's `approval_policy` file, and it counts
+  once the gateway takes it.
+- **First admin.** With no sealed policy, the first registrant types the site's recovery key
+  (checked against the key store, never kept; only the derived public half goes into the
+  policy), registers a key, checks its fingerprint on the screen and signs version 1 with it
+  (trust on first use). The first gateway start engages the kill switch; that admin clears it
+  in the browser with a signature (the kill-switch file must say `off` too). A recovery shows a
+  band on every screen until an admin acknowledges it, signing the recovered key's fingerprint.
+- **Site name and local authority.** `kyubi first-run site-name <host name>` makes the site's
+  own certificate authority (once, offline, its key in the local secret store), a certificate
+  for the name, turns the front door to https on it and writes `site-name.toml` (the name the
+  first policy signs for). Each computer trusts the authority once; the command prints the
+  Windows, macOS and Linux steps and the fingerprint. Run it after the browser set-up (the
+  installer's `first-run wait` asks over plain http and is used before it).
+- **Broker-only sites.** A gateway whose intake is MQTT only can be asked but never approve:
+  the screens say so ("Approvals need the screens' inbox") and offer no approval until
+  `write_inbox` names the gateway's folder intake.
 
 ## Security and production limits
 

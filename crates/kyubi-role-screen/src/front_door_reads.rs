@@ -8,10 +8,11 @@ use std::path::Path;
 use std::sync::{Arc, RwLock, mpsc};
 use std::time::Duration;
 
+use crate::front_door::approvals::WriteSide;
 use anyhow::Context as _;
 use kyubi_core::Envelope;
 use kyubi_profiler::read::{Feed, Follower};
-use kyubi_screen_reads::{FlowSettings, Flows, Kept, WriteSettings, Writes};
+use kyubi_screen_reads::{FlowSettings, Flows, Kept, WriteSettings};
 
 /// Every read side the follower feeds.
 pub(crate) struct Sides {
@@ -70,7 +71,7 @@ pub(crate) struct ScreenReads {
     /// The learning engine, followed on its own (it starts again when the mapping changes).
     learning: RwLock<LearningSide>,
     /// From the write gateway's own log, when this box has one.
-    writes: RwLock<Writes>,
+    writes: RwLock<WriteSide>,
 }
 
 impl ScreenReads {
@@ -110,7 +111,7 @@ impl ScreenReads {
                 flows: Flows::new(flows),
                 kept: Kept::new(log),
             }),
-            writes: RwLock::new(Writes::new(writes)),
+            writes: RwLock::new(WriteSide::new(writes)),
         });
         let policy = kyubi_collector::settings::effective(config)?;
         let dir = kyubi_collector::log_view::log_dir(config, None);
@@ -241,7 +242,7 @@ impl ScreenReads {
     }
 
     /// Read the writes side under its lock.
-    pub(crate) fn with_writes<T>(&self, read: impl FnOnce(&Writes) -> T) -> Option<T> {
+    pub(crate) fn with_writes<T>(&self, read: impl FnOnce(&WriteSide) -> T) -> Option<T> {
         self.writes.read().ok().map(|writes| read(&writes))
     }
 

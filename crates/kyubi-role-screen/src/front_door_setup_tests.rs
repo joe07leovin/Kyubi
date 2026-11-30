@@ -46,6 +46,7 @@ async fn apply_setup(
         api::Apply {
             digest,
             approvals: vec![],
+            signature: None,
         },
     )
     .await?;

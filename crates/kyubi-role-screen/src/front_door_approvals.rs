@@ -1,0 +1,880 @@
+//! Signed approvals behind the writes port (hole 63, front door piece). Who may ask for and
+//! approve writes is read from the signed approval policy exactly as the write gateway sealed it
+//! in its write log (the trust records, replayed and checked again here), never from a file the
+//! gateway does not seal. What a person signs is a WebAuthn challenge over the digest of the
+//! facts the gateway itself checks; the front door verifies the signature against the sealed
+//! policy before handing it over, so a wrong key is refused at once, and the gateway checks it
+//! again before it counts.
+//!
+//! The front door is trusted to show the facts it made the challenge from: a security key signs
+//! a digest and cannot show what it means. The digest is shown beside the words, and the
+//! gateway's sealed record names the same digest, so a person can compare the two.
+//!
+//! A new key, a person's roles or the first admin are a policy change: the next version, kept
+//! beside the state until enough admins signed it, then handed to the gateway's policy file;
+//! never in force before the gateway takes it.
+use super::{Ports, Work, beside, gateway_declared};
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use kyubi_adapter_contract::adapter_write::{Assertion, InboxCommand, KeySignature};
+use kyubi_command_contract::command::CommandRequest;
+use kyubi_engine_api as api;
+use kyubi_security::approval::cbor::CborLimits;
+use kyubi_security::approval::digest::{
+    Purpose, RequestFacts, acknowledge_recovery, challenge, clear_kill,
+};
+use kyubi_security::approval::policy::{
+    ApprovalPolicy, Key, Person, Recovery, SignedPolicy, TargetClass, admit,
+};
+use kyubi_security::approval::trust::{TrustRecord, TrustState};
+use kyubi_security::approval::webauthn::{AssertionLimits, Site};
+use kyubi_security::keys::KeyProvider as _;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+/// The gateway's write log as the screens read it: the writes and the approval trust.
+pub(crate) struct WriteSide {
+    /// Waiting requests and last writes.
+    pub(crate) writes: kyubi_screen_reads::Writes,
+    /// The trust rebuilt from the sealed records, set aside and checked as the gateway does.
+    pub(crate) trust: TrustState,
+}
+
+impl WriteSide {
+    pub(crate) fn new(settings: kyubi_screen_reads::WriteSettings) -> Self {
+        Self {
+            writes: kyubi_screen_reads::Writes::new(settings),
+            trust: TrustState::default(),
+        }
+    }
+    /// The trust, as the gateway rebuilt it from the same records.
+    pub(crate) fn trust(&self) -> Option<&TrustState> {
+        Some(&self.trust)
+    }
+}
+
+impl kyubi_profiler::read::Feed for WriteSide {
+    fn feed(&mut self, envelope: &kyubi_core::Envelope) {
+        self.writes.feed(envelope);
+        // As the gateway takes them: a record that does not hold is set aside (a policy record
+        // that does not hold breaks the trust, and writes stay blocked).
+        if let Some(opened) = envelope.open::<TrustRecord>() {
+            let position = envelope.id().get();
+            let failed = match &opened {
+                Ok(record) => self.trust.apply(&record.0, position).err(),
+                Err(_) => Some("unreadable".to_owned()),
+            };
+            if let Some(reason) = failed {
+                tracing::warn!(
+                    "approval trust record {position} does not hold and is set aside: {reason}"
+                );
+                self.trust
+                    .quarantine(position, opened.as_ref().ok().map(|r| &r.0), &reason);
+            }
+        }
+    }
+}
+
+/// How the first policy version is made (`approval-start.toml` beside the configuration, else
+/// the shipped config/approval-start.toml).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Start {
+    class: String,
+    approvers: u32,
+    kill_clear_approvals: u32,
+    unsigned_requesters: Vec<String>,
+    recovery_rounds: std::num::NonZeroU32,
+    recovery_min_interval_ms: u64,
+    limits: AssertionLimits,
+    registration: Registration,
+}
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Registration {
+    max_bytes: usize,
+    max_depth: usize,
+    max_items: usize,
+}
+
+const SHIPPED_START: &str = include_str!("../../../config/approval-start.toml");
+/// The file beside the configuration naming the site's host name and https origin.
+pub(crate) const SITE_FILE: &str = "site-name.toml";
+const START_FILE: &str = "approval-start.toml";
+const PROPOSAL_FILE: &str = "approval-proposal.json";
+
+fn read_text(path: &Path) -> Option<String> {
+    // Bounded by the site's input limit, as every settings file is.
+    let limit = kyubi_collector::settings::bootstrap()
+        .runtime
+        .runtime_input_max_bytes;
+    let bytes = kyubi_config::input::read_bounded(path, limit).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+pub(crate) fn start(config: &Path) -> Result<Start, api::Error> {
+    let text = read_text(&beside(config, START_FILE)).unwrap_or_else(|| SHIPPED_START.into());
+    toml::from_str(&text).map_err(|e| {
+        tracing::warn!("{START_FILE} is not valid: {e}");
+        api::Error::Unavailable
+    })
+}
+
+/// The site's host name and origin, as `kyubi first-run site-name` wrote them.
+pub(crate) fn site_name(config: &Path) -> Option<Site> {
+    let site: Site = toml::from_str(&read_text(&beside(config, SITE_FILE))?).ok()?;
+    match site.validate() {
+        Ok(()) => Some(site),
+        Err(e) => {
+            tracing::warn!("{SITE_FILE}: {e}");
+            None
+        }
+    }
+}
+
+/// The next version waiting for signatures, and what it changes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Proposal {
+    signed: SignedPolicy,
+    changes: Vec<api::PolicyChange>,
+    handed: bool,
+}
+
+fn proposal_path(config: &Path) -> PathBuf {
+    kyubi_collector::state::dir(config).join(PROPOSAL_FILE)
+}
+
+/// The waiting proposal, when it still follows the sealed head.
+fn proposal(config: &Path, trust: &TrustState) -> Option<Proposal> {
+    let proposal: Proposal = serde_json::from_str(&read_text(&proposal_path(config))?).ok()?;
+    let sealed = trust.head().map_or(0, |h| h.policy.version);
+    (proposal.signed.policy.version == sealed + 1).then_some(proposal)
+}
+
+fn keep(config: &Path, proposal: &Proposal) -> Result<(), api::Error> {
+    let bytes = serde_json::to_vec_pretty(proposal).map_err(|_| api::Error::Unavailable)?;
+    kyubi_fs::save_private(&proposal_path(config), &bytes).map_err(|_| api::Error::Unavailable)
+}
+fn b64(bytes: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+fn random32() -> Result<[u8; 32], api::Error> {
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).map_err(|_| api::Error::Unavailable)?;
+    Ok(bytes)
+}
+
+fn credentials(person: Option<&Person>) -> Vec<String> {
+    person.map_or_else(Vec::new, |p| {
+        p.keys.iter().map(|k| k.credential.clone()).collect()
+    })
+}
+
+/// The digest a person signs for a sealed request on the point `alias` (unit as the gateway
+/// declares it), under the approval policy `approval`: the same facts, in the same order, the
+/// gateway checks.
+pub(crate) fn sealed_subject(
+    request: &CommandRequest,
+    alias: &str,
+    unit: &str,
+    approval: &[u8; 32],
+) -> [u8; 32] {
+    let context = request.context();
+    RequestFacts {
+        id: request.id().as_str(),
+        target: alias,
+        encoding: request.target().encoding.name(),
+        value: request.value(),
+        parameters: request.parameters(),
+        unit,
+        by: context.by.as_str(),
+        issued_at_ms: context.issued_at.get(),
+        expires_at_ms: context.expires_at.get(),
+        gateway_policy: context.policy.as_bytes(),
+        approval_policy: approval,
+    }
+    .digest()
+}
+
+/// A key signature from the browser's answer; anything else is no signature.
+pub(crate) fn key_signature(answer: Option<&api::KeyAnswer>) -> Result<KeySignature, api::Error> {
+    match answer {
+        Some(api::KeyAnswer::Signed {
+            credential,
+            authenticator_data,
+            client_data,
+            signature,
+        }) => Ok(KeySignature {
+            credential: credential.clone(),
+            authenticator_data: authenticator_data.clone(),
+            client_data: client_data.clone(),
+            signature: signature.clone(),
+        }),
+        _ => Err(api::Reason::SignatureNeeded.into()),
+    }
+}
+
+/// Check `signature` for `purpose` over `subject` by `person`'s key in `policy`.
+pub(crate) fn verify(
+    trust: &TrustState,
+    policy: &ApprovalPolicy,
+    person: &str,
+    signature: &KeySignature,
+    purpose: Purpose,
+    subject: &[u8; 32],
+) -> Result<(), api::Error> {
+    match policy.check(signature, purpose, subject, trust.counters()) {
+        Ok((who, _)) if who.name == person => Ok(()),
+        Ok(_) | Err(_) => Err(api::Reason::SignatureRefused.into()),
+    }
+}
+
+/// A signing step waiting for the person's key.
+#[derive(Debug, Clone)]
+pub(crate) enum Step {
+    /// A key to register, with the roles asked and, for the first admin, the recovery key's
+    /// public half (derived here; the recovery key itself is never kept).
+    Register {
+        person: String,
+        requests: bool,
+        approves: Vec<String>,
+        recovery: Option<Recovery>,
+        site: Site,
+        challenge: [u8; 32],
+    },
+    /// The waiting policy version to sign.
+    SignPolicy { digest: [u8; 32] },
+    /// The waiting policy version to drop.
+    Discard,
+    /// The kill switch's engage record to clear, under the policy in force.
+    ClearKill { engaged: [u8; 32], policy: [u8; 32] },
+    /// The open recovery to acknowledge, under the policy in force.
+    Acknowledge { policy: [u8; 32], subject: [u8; 32] },
+}
+
+impl Ports {
+    /// The trust from the gateway's write log; `Unavailable` when it cannot be believed.
+    pub(crate) fn with_trust<T>(
+        &self,
+        read: impl FnOnce(&kyubi_screen_reads::Writes, &TrustState) -> Result<T, api::Error>,
+    ) -> Result<T, api::Error> {
+        self.reads
+            .with_writes(|side| match side.trust() {
+                // Broken trust: nothing is signed for until the gateway's log holds again.
+                Some(trust) if trust.broken().is_none() => read(&side.writes, trust),
+                _ => Err(api::Error::Unavailable),
+            })
+            .unwrap_or(Err(api::Error::Unavailable))
+    }
+
+    /// The approvals part of the writes view for `person`.
+    pub(crate) fn approvals_view(
+        &self,
+        trust: &TrustState,
+        person: Option<&str>,
+        points: &[String],
+    ) -> api::ApprovalsView {
+        let policy = trust.policy();
+        let start = start(&self.config).ok();
+        let people = policy.map_or_else(Vec::new, |p| {
+            p.people
+                .iter()
+                .map(|p| api::ApprovalPerson {
+                    name: p.name.clone(),
+                    keys: p
+                        .keys
+                        .iter()
+                        .map(|k| api::ApprovalKey {
+                            credential: k.credential.clone(),
+                            fingerprint: k.public.fingerprint().unwrap_or_default(),
+                        })
+                        .collect(),
+                    admin: p.admin,
+                    requests: p.requests,
+                    approves: p.approves.clone(),
+                })
+                .collect()
+        });
+        // Before the first version: the class it would make, so the first admin can choose.
+        let classes = match (policy, &start) {
+            (Some(p), _) => p
+                .classes
+                .iter()
+                .map(|c| api::ApprovalClass {
+                    name: c.name.clone(),
+                    points: c.targets.clone(),
+                    approvers: u64::from(c.approvers),
+                })
+                .collect(),
+            (None, Some(s)) => vec![api::ApprovalClass {
+                name: s.class.clone(),
+                points: points.to_vec(),
+                approvers: u64::from(s.approvers),
+            }],
+            (None, None) => Vec::new(),
+        };
+        let proposal = proposal(&self.config, trust).and_then(|waiting| {
+            let digest = waiting.signed.policy.digest().ok()?;
+            let signers = policy.unwrap_or(&waiting.signed.policy);
+            let signed_by: BTreeSet<String> = waiting
+                .signed
+                .signatures
+                .iter()
+                .filter_map(|s| signers.key(&s.credential).map(|(p, _)| p.name.clone()))
+                .collect();
+            Some(api::ApprovalProposal {
+                version: waiting.signed.policy.version,
+                digest: kyubi_fs::hex::encode(&digest),
+                changes: waiting.changes,
+                signed_by: signed_by.into_iter().collect(),
+                needed: u64::from(signers.quorum),
+                first: policy.is_none(),
+                handed: waiting.handed,
+            })
+        });
+        api::ApprovalsView {
+            site: policy
+                .map(|p| p.site.hostname.clone())
+                .or_else(|| site_name(&self.config).map(|s| s.hostname)),
+            enrolled: policy.is_some(),
+            version: policy.map_or(0, |p| p.version),
+            digest: trust.policy_digest().map(|d| kyubi_fs::hex::encode(&d)),
+            people,
+            classes,
+            stopped: trust.kill_engaged(),
+            clears_signed: trust.clearers() as u64,
+            clears_needed: policy.map_or(0, |p| u64::from(p.kill_clear_approvals)),
+            recovery_open: trust.recovery_open(),
+            recovered_key: trust.recovered_fingerprint().map(str::to_owned),
+            writes_blocked: trust.writes_blocked(),
+            set_aside: trust.quarantined().0 as u64,
+            last_set_aside: trust.quarantined().1.map(str::to_owned),
+            broken: trust.broken().map(str::to_owned),
+            proposal,
+            you_admin: person
+                .is_some_and(|me| policy.and_then(|p| p.person(me)).is_some_and(|p| p.admin)),
+            inbox: !self.screens.write_inbox.trim().is_empty(),
+        }
+    }
+
+    /// Review a key, policy or kill-switch change: the challenge the person's key signs.
+    pub(crate) fn approvals_review(
+        &self,
+        caller: &api::Caller,
+        person: &str,
+        change: &api::WriteChangeRequest,
+        key: [u8; 32],
+    ) -> Result<api::ReviewResult, api::Error> {
+        let seen = change.candidate.digest.0.as_bytes();
+        let (step, signing) = self.with_trust(|_, trust| {
+            let head = trust.head();
+            let in_force = head.map_or([0; 32], |h| h.digest);
+            let me = head.and_then(|h| h.policy.person(person));
+            let admin = || -> Result<&Person, api::Error> {
+                let me = me.filter(|p| p.admin).ok_or(api::Error::Forbidden)?;
+                if me.keys.is_empty() {
+                    return Err(api::Reason::NoSecurityKey.into());
+                }
+                Ok(me)
+            };
+            let fresh = || {
+                if *seen == in_force {
+                    Ok(())
+                } else {
+                    Err(api::Error::Conflict)
+                }
+            };
+            match &change.change {
+                api::WriteChange::RegisterKey {
+                    requests,
+                    approves,
+                    recovery,
+                } => {
+                    fresh()?;
+                    let waiting = proposal(&self.config, trust);
+                    if waiting
+                        .as_ref()
+                        .is_some_and(|w| !w.signed.signatures.is_empty())
+                    {
+                        return Err(api::Reason::PolicyChangeWaiting.into());
+                    }
+                    let (site, recovery) = match head {
+                        Some(h) => {
+                            if recovery.is_some() {
+                                return Err(api::Error::InvalidRequest);
+                            }
+                            let known = &h.policy.classes;
+                            if approves.iter().any(|a| !known.iter().any(|c| &c.name == a)) {
+                                return Err(api::Error::InvalidRequest);
+                            }
+                            (h.policy.site.clone(), None)
+                        }
+                        None => {
+                            let site = site_name(&self.config).ok_or(api::Reason::NoSiteName)?;
+                            let start = start(&self.config)?;
+                            if approves.iter().any(|a| a != &start.class) {
+                                return Err(api::Error::InvalidRequest);
+                            }
+                            let typed = recovery.as_ref().ok_or(api::Reason::RecoveryKeyWrong)?;
+                            (site, Some(self.recovery_public(&typed.0, &start)?))
+                        }
+                    };
+                    let challenge = random32()?;
+                    let handle = Sha256::digest(format!("kyubi-user\0{person}").as_bytes());
+                    Ok((
+                        Step::Register {
+                            person: person.to_owned(),
+                            requests: *requests,
+                            approves: approves.clone(),
+                            recovery,
+                            site: site.clone(),
+                            challenge,
+                        },
+                        Some(api::Signing {
+                            challenge: b64(&challenge),
+                            site: site.hostname,
+                            keys: credentials(me),
+                            register: Some(api::SigningPerson {
+                                name: person.to_owned(),
+                                handle: b64(&handle[..16]),
+                            }),
+                            what: api::Signed::Key {
+                                person: person.to_owned(),
+                            },
+                            digest: kyubi_fs::hex::encode(&challenge),
+                        }),
+                    ))
+                }
+                api::WriteChange::SignPolicy {} => {
+                    let waiting = proposal(&self.config, trust).ok_or(api::Error::NotFound)?;
+                    let digest = waiting
+                        .signed
+                        .policy
+                        .digest()
+                        .map_err(|_| api::Error::Unavailable)?;
+                    if *seen != digest {
+                        return Err(api::Error::Conflict);
+                    }
+                    if waiting.handed {
+                        return Err(api::Error::Conflict);
+                    }
+                    let signers = head.map_or(&waiting.signed.policy, |h| &h.policy);
+                    let me = signers
+                        .person(person)
+                        .filter(|p| p.admin)
+                        .ok_or(api::Error::Forbidden)?;
+                    if me.keys.is_empty() {
+                        return Err(api::Reason::NoSecurityKey.into());
+                    }
+                    let keys = credentials(Some(me));
+                    if waiting
+                        .signed
+                        .signatures
+                        .iter()
+                        .any(|s| keys.contains(&s.credential))
+                    {
+                        return Err(api::Error::Conflict);
+                    }
+                    Ok((
+                        Step::SignPolicy { digest },
+                        Some(api::Signing {
+                            challenge: b64(&challenge(Purpose::Policy, &digest)),
+                            site: signers.site.hostname.clone(),
+                            keys,
+                            register: None,
+                            what: api::Signed::Policy {
+                                version: waiting.signed.policy.version,
+                                changes: waiting.changes,
+                            },
+                            digest: kyubi_fs::hex::encode(&digest),
+                        }),
+                    ))
+                }
+                api::WriteChange::DiscardPolicy {} => {
+                    let waiting = proposal(&self.config, trust).ok_or(api::Error::NotFound)?;
+                    let digest = waiting
+                        .signed
+                        .policy
+                        .digest()
+                        .map_err(|_| api::Error::Unavailable)?;
+                    if *seen != digest {
+                        return Err(api::Error::Conflict);
+                    }
+                    // Admins drop a change; before the first version, the person it enrols.
+                    let allowed = match head {
+                        Some(_) => admin().is_ok(),
+                        None => waiting.signed.policy.person(person).is_some(),
+                    };
+                    if !allowed {
+                        return Err(api::Error::Forbidden);
+                    }
+                    Ok((Step::Discard, None))
+                }
+                api::WriteChange::ClearKill {} => {
+                    fresh()?;
+                    let head = head.ok_or(api::Error::Unavailable)?;
+                    let me = admin()?;
+                    let engaged = trust.engaged().ok_or(api::Error::Conflict)?;
+                    let subject = clear_kill(&engaged, &head.digest);
+                    Ok((
+                        Step::ClearKill {
+                            engaged,
+                            policy: head.digest,
+                        },
+                        Some(api::Signing {
+                            challenge: b64(&challenge(Purpose::ClearKill, &subject)),
+                            site: head.policy.site.hostname.clone(),
+                            keys: credentials(Some(me)),
+                            register: None,
+                            what: api::Signed::ClearKill {},
+                            digest: kyubi_fs::hex::encode(&subject),
+                        }),
+                    ))
+                }
+                api::WriteChange::AcknowledgeRecovery {} => {
+                    fresh()?;
+                    let head = head.ok_or(api::Error::Unavailable)?;
+                    let me = admin()?;
+                    if !trust.recovery_open() {
+                        return Err(api::Error::Conflict);
+                    }
+                    // The person confirms the key the recovery enrolled, by its fingerprint.
+                    let fingerprint = trust
+                        .recovered_fingerprint()
+                        .ok_or(api::Error::Unavailable)?;
+                    let subject = acknowledge_recovery(&head.digest, fingerprint);
+                    Ok((
+                        Step::Acknowledge {
+                            policy: head.digest,
+                            subject,
+                        },
+                        Some(api::Signing {
+                            challenge: b64(&challenge(Purpose::AcknowledgeRecovery, &subject)),
+                            site: head.policy.site.hostname.clone(),
+                            keys: credentials(Some(me)),
+                            register: None,
+                            what: api::Signed::AcknowledgeRecovery {
+                                fingerprint: fingerprint.to_owned(),
+                            },
+                            digest: kyubi_fs::hex::encode(&subject),
+                        }),
+                    ))
+                }
+                _ => Err(api::Error::InvalidRequest),
+            }
+        })?;
+        let mut reviewed = self.pend(key, caller, api::Group::Act, Work::Approvals(step))?;
+        if let api::ReviewResult::Ready(review) = &mut reviewed {
+            review.signing = signing.map(Box::new);
+        }
+        Ok(reviewed)
+    }
+
+    /// The recovery key's public half for a new policy: the typed key must open this site.
+    fn recovery_public(&self, typed: &str, start: &Start) -> Result<Recovery, api::Error> {
+        let keys = kyubi_security::keys::StoreKeys::new(
+            kyubi_collector::state::dir(&self.config).join("secrets"),
+        );
+        if !keys.check_recovery(typed).unwrap_or(false) {
+            return Err(api::Reason::RecoveryKeyWrong.into());
+        }
+        let mut salt = [0_u8; 16];
+        getrandom::fill(&mut salt).map_err(|_| api::Error::Unavailable)?;
+        let pair = kyubi_security::keys::recovery_signing_key(typed, &salt, start.recovery_rounds)
+            .map_err(|_| api::Reason::RecoveryKeyWrong)?;
+        use ring::signature::KeyPair as _;
+        Ok(Recovery {
+            public: kyubi_fs::hex::encode(pair.public_key().as_ref()),
+            salt: kyubi_fs::hex::encode(&salt),
+            rounds: start.recovery_rounds.get(),
+            min_interval_ms: start.recovery_min_interval_ms,
+        })
+    }
+
+    /// Apply a signed key, policy or kill-switch step. Checked now against the trust in force;
+    /// the gateway checks again.
+    pub(crate) fn approvals_apply(
+        &self,
+        caller: &api::Caller,
+        step: Step,
+        answer: Option<&api::KeyAnswer>,
+    ) -> Result<Leave, api::Error> {
+        let person = caller
+            .person
+            .as_ref()
+            .ok_or(api::Error::Unauthorized)?
+            .as_str()
+            .to_owned();
+        match step {
+            Step::Register {
+                person: whose,
+                requests,
+                approves,
+                recovery,
+                site,
+                challenge,
+            } => {
+                if whose != person {
+                    return Err(api::Error::UnknownReview);
+                }
+                let Some(api::KeyAnswer::Registered {
+                    credential,
+                    attestation,
+                    client_data,
+                }) = answer
+                else {
+                    return Err(api::Reason::SignatureNeeded.into());
+                };
+                let start = start(&self.config)?;
+                let limit = start.registration.max_bytes;
+                let decode = |part: &str| {
+                    URL_SAFE_NO_PAD
+                        .decode(part)
+                        .ok()
+                        .filter(|b| b.len() <= limit)
+                        .ok_or(api::Error::from(api::Reason::KeyNotTaken))
+                };
+                let registered = kyubi_security::approval::registration::verify(
+                    &decode(attestation)?,
+                    &decode(client_data)?,
+                    &site,
+                    &challenge,
+                    CborLimits {
+                        max_bytes: limit,
+                        max_depth: start.registration.max_depth,
+                        max_items: start.registration.max_items,
+                    },
+                    start.limits.credential_id_bytes,
+                )
+                .map_err(|e| {
+                    tracing::info!("a security key registration for {person} was refused: {e}");
+                    api::Error::from(api::Reason::KeyNotTaken)
+                })?;
+                if registered.credential != *credential {
+                    return Err(api::Reason::KeyNotTaken.into());
+                }
+                let fingerprint = registered.key.fingerprint().unwrap_or_default();
+                let key = Key {
+                    credential: registered.credential,
+                    public: registered.key,
+                };
+                let next = self.with_trust(|writes, trust| {
+                    let _ = writes;
+                    self.next_with_key(
+                        trust, &person, key, requests, approves, recovery, &site, &start,
+                    )
+                })?;
+                let mut changes = vec![api::PolicyChange::AddKey {
+                    person: person.clone(),
+                    fingerprint,
+                }];
+                if let Some(p) = next.person(&person) {
+                    changes.push(api::PolicyChange::Roles {
+                        person: person.clone(),
+                        admin: p.admin,
+                        requests: p.requests,
+                        approves: p.approves.clone(),
+                    });
+                }
+                keep(
+                    &self.config,
+                    &Proposal {
+                        signed: SignedPolicy {
+                            policy: next,
+                            signatures: Vec::new(),
+                            recovery: None,
+                        },
+                        changes,
+                        handed: false,
+                    },
+                )?;
+                Ok(Leave::Nothing)
+            }
+            Step::SignPolicy { digest } => {
+                let signature = key_signature(answer)?;
+                let file = gateway_declared(&self.config, &self.screens)
+                    .and_then(|(_, d)| d.approval_policy)
+                    .ok_or(api::Error::Unsupported)?;
+                self.with_trust(|_, trust| {
+                    let mut waiting = proposal(&self.config, trust).ok_or(api::Error::NotFound)?;
+                    if waiting.signed.policy.digest().ok() != Some(digest) || waiting.handed {
+                        return Err(api::Error::Conflict);
+                    }
+                    let head = trust.head();
+                    let signers = head.map_or(&waiting.signed.policy, |h| &h.policy).clone();
+                    verify(
+                        trust,
+                        &signers,
+                        &person,
+                        &signature,
+                        Purpose::Policy,
+                        &digest,
+                    )?;
+                    waiting.signed.signatures.push(signature);
+                    // Enough admins: the gateway's own admission check, then its file.
+                    if let Ok(_admitted) = admit(
+                        head,
+                        &waiting.signed,
+                        trust.counters(),
+                        trust.last_recovery_ms(),
+                        (self.now)().get(),
+                    ) {
+                        let bytes = serde_json::to_vec_pretty(&waiting.signed)
+                            .map_err(|_| api::Error::Unavailable)?;
+                        kyubi_fs::save(&file, &bytes).map_err(|_| api::Error::Unavailable)?;
+                        waiting.handed = true;
+                    }
+                    keep(&self.config, &waiting)
+                })?;
+                Ok(Leave::Nothing)
+            }
+            Step::Discard => {
+                if answer.is_some() {
+                    return Err(api::Error::InvalidRequest);
+                }
+                match std::fs::remove_file(proposal_path(&self.config)) {
+                    Ok(()) => Ok(Leave::Nothing),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Leave::Nothing),
+                    Err(_) => Err(api::Error::Unavailable),
+                }
+            }
+            Step::ClearKill { engaged, policy } => {
+                let signature = key_signature(answer)?;
+                self.with_trust(|_, trust| {
+                    let head = trust.head().ok_or(api::Error::Unavailable)?;
+                    if head.digest != policy || trust.engaged() != Some(engaged) {
+                        return Err(api::Error::Conflict);
+                    }
+                    verify(
+                        trust,
+                        &head.policy,
+                        &person,
+                        &signature,
+                        Purpose::ClearKill,
+                        &clear_kill(&engaged, &policy),
+                    )
+                })?;
+                Ok(Leave::Command(InboxCommand {
+                    actor: person,
+                    action: "clear-kill".into(),
+                    body: serde_json::json!({ "engaged": kyubi_fs::hex::encode(&engaged) }),
+                    assertion: Some(Assertion::Key(signature)),
+                }))
+            }
+            Step::Acknowledge { policy, subject } => {
+                let signature = key_signature(answer)?;
+                self.with_trust(|_, trust| {
+                    let head = trust.head().ok_or(api::Error::Unavailable)?;
+                    if head.digest != policy || !trust.recovery_open() {
+                        return Err(api::Error::Conflict);
+                    }
+                    verify(
+                        trust,
+                        &head.policy,
+                        &person,
+                        &signature,
+                        Purpose::AcknowledgeRecovery,
+                        &subject,
+                    )
+                })?;
+                Ok(Leave::Command(InboxCommand {
+                    actor: person,
+                    action: "acknowledge-recovery".into(),
+                    body: serde_json::json!({}),
+                    assertion: Some(Assertion::Key(signature)),
+                }))
+            }
+        }
+    }
+
+    /// The next policy version with `key` added for `person` and their roles as asked: on the
+    /// waiting unsigned change when there is one, else on the version in force; the first
+    /// version when there is none.
+    #[allow(clippy::too_many_arguments)]
+    fn next_with_key(
+        &self,
+        trust: &TrustState,
+        person: &str,
+        key: Key,
+        requests: bool,
+        approves: Vec<String>,
+        recovery: Option<Recovery>,
+        site: &Site,
+        start: &Start,
+    ) -> Result<ApprovalPolicy, api::Error> {
+        let waiting = proposal(&self.config, trust);
+        if waiting
+            .as_ref()
+            .is_some_and(|w| !w.signed.signatures.is_empty())
+        {
+            return Err(api::Reason::PolicyChangeWaiting.into());
+        }
+        let mut next = match (trust.head(), waiting) {
+            (Some(_), Some(w)) => w.signed.policy,
+            (Some(head), None) => {
+                let mut next = head.policy.clone();
+                next.version = head.policy.version + 1;
+                next.previous = kyubi_fs::hex::encode(&head.digest);
+                next
+            }
+            (None, _) => {
+                let points = gateway_declared(&self.config, &self.screens)
+                    .map(|(_, d)| d.points.into_iter().map(|p| p.alias).collect())
+                    .unwrap_or_default();
+                ApprovalPolicy {
+                    version: 1,
+                    previous: kyubi_fs::hex::encode(&[0; 32]),
+                    site: site.clone(),
+                    people: Vec::new(),
+                    quorum: 1,
+                    classes: vec![TargetClass {
+                        name: start.class.clone(),
+                        targets: points,
+                        approvers: start.approvers,
+                        weaker_tier: false,
+                    }],
+                    unsigned_requesters: start.unsigned_requesters.clone(),
+                    kill_clear_approvals: start.kill_clear_approvals,
+                    recovery: recovery.ok_or(api::Reason::RecoveryKeyWrong)?,
+                    front_door: None,
+                    limits: start.limits,
+                }
+            }
+        };
+        if next.key(&key.credential).is_some() {
+            return Err(api::Error::Conflict);
+        }
+        let first = trust.head().is_none();
+        match next.people.iter_mut().find(|p| p.name == person) {
+            Some(p) => {
+                p.keys.push(key);
+                p.requests = requests;
+                p.approves = approves;
+            }
+            None => next.people.push(Person {
+                name: person.to_owned(),
+                keys: vec![key],
+                admin: first,
+                requests,
+                approves,
+            }),
+        }
+        next.validate().map_err(|e| {
+            tracing::info!("the policy change for {person} is not valid: {e}");
+            api::Error::InvalidRequest
+        })?;
+        Ok(next)
+    }
+}
+
+/// What an applied step leaves for the gateway.
+pub(crate) enum Leave {
+    /// Nothing (the change is kept beside the state, or handed to the policy file).
+    Nothing,
+    /// A signed command for the gateway's inbox.
+    Command(InboxCommand),
+}

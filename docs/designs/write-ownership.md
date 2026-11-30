@@ -89,7 +89,9 @@ it stands for (front door piece). User present, user verified and "not synced" a
 authenticator's own claims; registration takes "none" attestation, so no maker vouches for the
 key.
 
-Still to build (front door piece): key registration and admin enrolment screens (fingerprint
-confirmed on first use), the approval ceremony in the browser, the site host name and local CA
-for the front door's TLS with an IP-only browser refused, the SSO link at registration, and the
-recovery notice on every screen.
+Built (front door piece, main-work/hole-63): who may ask and approve read from the trust the
+gateway sealed; the review-then-sign step in the browser (the facts in plain words beside the
+digest the key signs, PIN required, refused on an IP address); key registration as a policy
+change admins sign; first-admin enrolment with the recovery key and the fingerprint confirmed;
+the kill-switch clear and the recovery band; `kyubi first-run site-name` with a local authority
+(docs/command-gateway.md, "The front door's part"; tutorial 053).

@@ -169,6 +169,7 @@ async fn apply_rule(
         api::Apply {
             digest,
             approvals: vec![],
+            signature: None,
         },
     )
     .await?;
@@ -283,7 +284,8 @@ fn a_rule_change_is_reviewed_on_its_view_and_recorded_by_its_job() {
                 &bob,
                 api::Apply {
                     digest: paused.digest,
-                    approvals: vec![]
+                    approvals: vec![],
+                    signature: None,
                 }
             )
             .await

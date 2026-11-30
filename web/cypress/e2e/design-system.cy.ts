@@ -348,35 +348,23 @@ describe('design-system gate', () => {
     });
   }
 
-  // Writes against the fake engine's simulated gateway: ask, approve, refuse, each outcome shown.
-  // The fake engine keeps its writes for the whole run, so this is one flow, checked in both themes.
-  it('asks for, approves and refuses writes, in light and dark', () => {
+  // Writes against the fake engine's simulated gateway before anyone enrolled a security key:
+  // nothing may be approved, and the page says why; the signed walk is security-keys.cy.ts.
+  it('shows writes before anyone may approve, in light and dark', () => {
       const w = en.writes;
       login('/#/site?tab=writes');
-      cy.contains(w.approveMeans).should('be.visible');
-      // The simulated site has a stopped source: its banner's action is the one primary action.
-      cy.get('main .btn').filter(':visible').should('have.length', 1);
-      contrast();
-      cy.contains('button', w.approve).click();
-      cy.contains(w.handed).should('be.visible');
-      cy.contains(w.noneWaiting).should('be.visible');
-      cy.contains(w.outcomes.confirmed).should('be.visible');
-      cy.get('#writes-value').type('400');
-      cy.contains(w.outside(-100, 100)).should('be.visible');
-      cy.get('#writes-value').clear().type('50');
-      cy.get('#writes-reason').type('Next batch runs faster');
-      cy.contains('button', w.send).should('not.be.disabled').click();
-      cy.contains(w.set('simulated-source D:200', 50)).should('be.visible');
-      cy.contains('button', w.refuse).click();
-      cy.contains(w.noneWaiting).should('be.visible');
-      cy.contains(w.outcomes.rejected).should('be.visible');
+      cy.contains(en.keys.notEnrolled).should('be.visible');
+      cy.contains(w.set('simulated-source D:200', 45)).should('be.visible');
+      cy.contains('button', w.approve).should('not.exist');
+      // Nothing may be approved or asked yet: no primary action here.
+      cy.get('main .btn:visible').should('not.exist');
       contrast();
       cy.document().then((doc) => { expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth); });
       cy.get('nav a[href="#/settings"]').click();
       cy.contains('button', en.settings.dark).click();
       cy.visit('/#/site?tab=writes');
       cy.get('html').should('have.attr', 'data-theme', 'dark');
-      cy.contains(w.outcomes.rejected).should('be.visible');
+      cy.contains(en.keys.notEnrolled).should('be.visible');
       contrast();
   });
 
