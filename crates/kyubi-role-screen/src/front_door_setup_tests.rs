@@ -696,6 +696,7 @@ fn a_source_is_added_from_the_package_fields_and_its_secret_goes_only_to_the_sto
     assert!(draft(&ports).draft.sources.is_empty());
     // Nor in any sealed log: every sealed record's bytes, read through the log's own reader once
     // the engine that writes them has closed (its open segment is locked while it runs).
+    ports.stop();
     drop(ports);
     for log in logs {
         let records = sealed_records(&log);

@@ -2379,10 +2379,8 @@ fn two_versions_uploaded_under_one_name_are_both_kept_across_a_restart() {
     });
     assert_ne!(a.version, b.version);
     // Stopped straight after both were acknowledged; started again on the same site once the
-    // first engine has closed its log (whichever thread let go of it last).
-    let closed = before.documents.closed().unwrap();
-    drop(before);
-    let _ = closed.recv();
+    // first engine's stop has closed its logs.
+    stop(before);
     let after = ports(&config);
     // One entry per name, its newest version first, with how many versions are kept.
     // A receipt goes on the engine's turn after its version is sealed.
@@ -2921,9 +2919,8 @@ fn a_model_is_trained_approved_through_review_and_apply_and_used_only_then_and_k
                 .unwrap_err(),
             api::Error::Conflict
         );
-        drop(ports);
+        stop(ports);
         // Started again: the version and its decision come back from the learning log.
-        tokio::time::sleep(Duration::from_millis(200)).await;
         let again = super::Ports::start_with(&context(&config), pinned, true).unwrap();
         let _ = again.prepared();
         again.reads.bind(bindings());
@@ -4808,7 +4805,7 @@ fn register_proposals_are_confirmed_changed_and_kept_as_a_pack() {
         assert_eq!(view.packs, ["EXAMPLE-EM3"]);
     };
     check(register_map(&ports));
-    drop(ports);
+    stop(ports);
     // A restart rebuilds it from the documents log.
     let ports = self::ports(&config);
     let mut view = register_map(&ports);
@@ -6076,9 +6073,7 @@ fn a_change_past_the_running_limit_is_refused_and_the_running_one_stays_known() 
     });
     assert!(!ran_second.load(std::sync::atomic::Ordering::SeqCst));
     // After a restart the engine does not know the handle: not found, never "no effect".
-    let closed = door.documents.closed().unwrap();
-    drop(door);
-    let _ = closed.recv();
+    stop(door);
     let again = ports(&config);
     assert_eq!(
         run(again.progress(&who, &third)).unwrap_err(),
