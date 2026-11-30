@@ -58,6 +58,7 @@
 - [Rules engine: specification v1.4](rules-engine.md)
 - [Seed ontology licence review](seed-ontology.md)
 - [Site exclusion: one writer per site, settled by a witness](site-exclusion.md)
+- [Telemetry: proving every reading and Kyubi's own health](telemetry.md)
 - [The dictionary as a thesaurus on numbers](thesaurus.md)
 - [The model in a time-series store](timeseries-model.md)
 - [Writes to a real plant: row 31](write-ownership.md)
