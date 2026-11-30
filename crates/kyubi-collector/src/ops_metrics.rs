@@ -182,21 +182,25 @@ impl LinkObserver for Face {
     }
     fn link(&self, state: LinkState) {
         self.sample.link(state);
+        self.register();
+    }
+}
+impl Face {
+    /// This face becomes the one shown for its name, unless a newer one already is.
+    fn register(&self) {
         self.current
             .fetch_max(self.generation, std::sync::atomic::Ordering::AcqRel);
+        let mut faces = self
+            .owner
+            .faces
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if self.current.load(std::sync::atomic::Ordering::Acquire) == self.generation
+            && faces
+                .get(&self.name)
+                .is_none_or(|(generation, _)| *generation <= self.generation)
         {
-            let mut faces = self
-                .owner
-                .faces
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            if self.current.load(std::sync::atomic::Ordering::Acquire) == self.generation
-                && faces
-                    .get(&self.name)
-                    .is_none_or(|(generation, _)| *generation <= self.generation)
-            {
-                faces.insert(self.name.clone(), (self.generation, self.sample.clone()));
-            }
+            faces.insert(self.name.clone(), (self.generation, self.sample.clone()));
         }
     }
 }
@@ -212,6 +216,13 @@ impl PublishObserver for Face {
     }
     fn state(&self, state: &kyubi_adapter_contract::operations::DestinationState) {
         self.sample.state(state);
+        // An output held before it ever connects is shown too: its state is all there is.
+        if matches!(
+            state,
+            kyubi_adapter_contract::operations::DestinationState::Held { .. }
+        ) {
+            self.register();
+        }
     }
     fn acknowledged(&self, elapsed: Duration) {
         self.sample.acknowledged(elapsed);
