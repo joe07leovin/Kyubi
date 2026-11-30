@@ -18,12 +18,17 @@ fn main() {
         std::process::exit(2);
     };
     let list = |text: &str| -> Vec<String> {
-        text.split(',').filter(|s| !s.is_empty()).map(str::to_owned).collect()
+        text.split(',')
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect()
     };
     let admin = SoftKey::es256("demo-admin-forgotten");
     let rng = ring::rand::SystemRandom::new();
     let recovery = ring::signature::Ed25519KeyPair::from_pkcs8(
-        ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).unwrap().as_ref(),
+        ring::signature::Ed25519KeyPair::generate_pkcs8(&rng)
+            .unwrap()
+            .as_ref(),
     )
     .unwrap();
     let policy = ApprovalPolicy {
