@@ -1,5 +1,5 @@
 # Numbers the web screens use and the engine's bounds behind them. The page gets the first
-# five (refresh_ms to card_values) through the engine API; it holds none of its own.
+# seven (refresh_ms to confirm_tags) through the engine API; it holds none of its own.
 refresh_ms = 2000
 page_items = 100
 stale_after_ms = 15000
@@ -7,6 +7,12 @@ stale_after_ms = 15000
 change_wait_ms = 600000
 # Values a name-position card on Tags shows before "Show all" (with a search inside the card).
 card_values = 12
+# How long a new fault's notice stays in the top bar before it folds into the bell; the fault
+# banner on Home and Site stays until the fault ends or is dismissed.
+notice_ms = 4000
+# Tags placed at once on Site › Tags above which the person confirms how many (a count that
+# matters to the plant, never the page size).
+confirm_tags = 100
 # How often the rules Kyubi holds until their tags exist are checked against the model.
 rule_wait_check_ms = 5000
 # Latest readings: points kept, records read back at start and per step while following.

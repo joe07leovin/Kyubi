@@ -24,6 +24,10 @@ pub struct ScreenSettings {
     pub card_values: NonZeroUsize,
     /// Calls a page may have in flight at once: the door's own per-caller limit, never a page number.
     pub calls_at_once: NonZeroUsize,
+    /// How long a new fault's notice stays in the top bar before it folds into the bell.
+    pub notice_ms: NonZeroU64,
+    /// Tags placed at once above which the person confirms how many (Site › Tags).
+    pub confirm_tags: NonZeroUsize,
 }
 
 /// What the engine knows about whether a source is reading.

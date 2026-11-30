@@ -15,7 +15,8 @@ import { Age } from '../../components/Age';
 import { DetailList } from '../../components/DetailList';
 import { EmptyState } from '../../components/EmptyState';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { SiteFlow } from '../../components/SiteFlow';
+import { SiteFlow, type FlowEnd } from '../../components/SiteFlow';
+import { useFaultBanner } from '../../app/FaultBand';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Truncate } from '../../components/Truncate';
 import { Table } from '../../components/Table';
@@ -37,8 +38,10 @@ export function SiteScreen() {
   const tab: TabId = isTab(asked) ? asked : 'overview';
   const view = state.kind === 'ready' ? state.data : null;
   const title = view === null ? en.nav.site : siteName(view);
+  const banner = useFaultBanner();
   return <>
     <ScreenHeader title={title} />
+    {banner}
     <TabPanel placement="page"
       label={t.sections}
       selected={tab}
@@ -57,23 +60,33 @@ export function SiteScreen() {
       {(data, at) => tab === 'in' ? <Inbound view={data} at={at} />
         : tab === 'out' ? <Outbound view={data} at={at} />
         : tab === 'kept' ? <Kept view={data} at={at} />
-        : tab === 'writes' ? <Writes />
-        : tab === 'tags' ? <Tags />
-        : <Overview view={data} at={at} />}
+        : tab === 'writes' ? <Writes bannered={banner !== null} />
+        : tab === 'tags' ? <Tags bannered={banner !== null} />
+        : <Overview view={data} at={at} bannered={banner !== null} />}
     </Show>
     </TabPanel>
   </>;
 }
 
-function Overview({ view, at }: { readonly view: SourcesView; readonly at: number }) {
+/** Worst first: what an operator must look at is picked before they pick (review 2026-11-29). */
+const severity = { down: 0, held: 1, stale: 2, unknown: 3, off: 4, flowing: 5 } as const satisfies Record<FlowEnd['state'], number>;
+export function worstEnd(ends: readonly FlowEnd[]): FlowEnd | undefined {
+  return ends.reduce<FlowEnd | undefined>((worst, end) => worst === undefined || severity[end.state] < severity[worst.state] ? end : worst, undefined);
+}
+
+function Overview({ view, at, bannered }: { readonly view: SourcesView; readonly at: number; readonly bannered: boolean }) {
   const { settings } = useEngine();
   const [selected, setSelected] = useUrlState('selected');
   const ins = view.sources.map((s) => sourceEnd(s, at, settings.stale_after_ms));
   const outs = view.overview.outputs.map((o) => outputEnd(o, at, settings.stale_after_ms));
-  const chosen = selected !== '' ? selected : (ins[0]?.id ?? outs[0]?.id ?? '');
+  const worst = worstEnd([...ins, ...outs]);
+  const chosen = selected !== '' ? selected : (worst?.id ?? '');
+  // One primary: the banner's fix while it shows; the picked failing box's Open when it does not;
+  // Add a source only when nothing is down.
+  const failing = worst?.state === 'down';
   return <div className="site-overview">
     <SiteFlow
-      inbound={{ title: t.boxes(t.in, ins.length + view.not_shown), summary: sideSummary(ins), ends: ins, empty: t.noSources, add: { label: t.addSource, href: '#/setup?step=sources', primary: true } }}
+      inbound={{ title: t.boxes(t.in, ins.length + view.not_shown), summary: sideSummary(ins), ends: ins, empty: t.noSources, add: { label: t.addSource, href: '#/setup?step=sources', primary: !bannered && !failing } }}
       outbound={{ title: t.boxes(t.out, outs.length + view.overview.outputs_not_shown), summary: sideSummary(outs), ends: outs, empty: t.noOutputs, add: { label: t.addOutput, href: '#/setup?step=outputs' } }}
       hub={<Hub view={view} />}
       selected={chosen}
@@ -81,7 +94,7 @@ function Overview({ view, at }: { readonly view: SourcesView; readonly at: numbe
     />
     <div className="site-lower">
       <Machines />
-      <Selected view={view} id={chosen} at={at} />
+      <Selected view={view} id={chosen} at={at} primary={!bannered && failing && chosen === worst.id} />
     </div>
   </div>;
 }
@@ -94,7 +107,6 @@ function Hub({ view }: { readonly view: SourcesView }) {
     <ul className="plain hub-parts">
       <li><Icon name="model" /><span>{t.model}<small>{t.modelLine(o.assets, o.named)}</small></span>{o.needs_naming > 0 ? <a href="#/site?tab=tags">{t.uncertain(o.needs_naming)}</a> : <span />}</li>
     </ul>
-    <p className="hub-sec">{t.kept}</p>
     <ul className="plain hub-parts">
       <li><Icon name="log" /><span>{t.log}<small>{t.logHere}</small></span>{o.log_bytes === null || o.capacity_bytes === null ? <span /> : <a className="figure" href="#/site?tab=kept">{en.r2.storage(o.log_bytes, o.capacity_bytes)}</a>}</li>
     </ul>
@@ -130,7 +142,7 @@ function Machines() {
 }
 
 /** The selected box, at the right: what it speaks, where, and how it is doing. */
-function Selected({ view, id, at }: { readonly view: SourcesView; readonly id: string; readonly at: number }) {
+function Selected({ view, id, at, primary }: { readonly view: SourcesView; readonly id: string; readonly at: number; readonly primary: boolean }) {
   const { settings } = useEngine();
   const source = view.sources.find((s) => `source:${s.source}` === id);
   const output = view.overview.outputs.find((o) => `output:${o.id}` === id);
@@ -149,8 +161,9 @@ function Selected({ view, id, at }: { readonly view: SourcesView; readonly id: s
           { label: f.last, value: source.last_received_ms === null ? null : <Age at={source.last_received_ms} now={at} /> },
           { label: f.received, value: <span className="figure">{en.count(source.received)}</span> },
         ]} />
-        {source.cause === null ? null : <p className="field-problem"><Truncate text={source.cause} /></p>}
-        <a href={`#/site?tab=in&selected=${encodeURIComponent(id)}`}>{t.open(source.source)}</a>
+        {/* A cause is read whole: it wraps, never cut (review 2026-11-29). */}
+        {source.cause === null ? null : <p className="field-problem">{source.cause}</p>}
+        <a className={primary ? 'btn' : undefined} data-primary={primary ? true : undefined} href={`#/site?tab=in&selected=${encodeURIComponent(id)}`}><Truncate text={t.open(source.source)} /></a>
       </aside>
     );
   }
@@ -167,8 +180,8 @@ function Selected({ view, id, at }: { readonly view: SourcesView; readonly id: s
           { label: f.backlog, value: output.backlog === null ? null : <span className="figure">{en.count(output.backlog)}</span> },
           { label: f.delivered, value: output.at_ms === null ? null : <Age at={output.at_ms} now={at} /> },
         ]} />
-        {output.cause === null ? null : <p className="field-problem"><Truncate text={output.cause} /></p>}
-        <a href={`#/site?tab=out&selected=${encodeURIComponent(id)}`}>{t.open(output.id)}</a>
+        {output.cause === null ? null : <p className="field-problem">{output.cause}</p>}
+        <a className={primary ? 'btn' : undefined} data-primary={primary ? true : undefined} href={`#/site?tab=out&selected=${encodeURIComponent(id)}`}><Truncate text={t.open(output.id)} /></a>
       </aside>
     );
   }

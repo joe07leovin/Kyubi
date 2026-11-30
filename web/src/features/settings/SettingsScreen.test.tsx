@@ -7,7 +7,7 @@ import { askClaude, askOff } from '../../test/samples';
 import { SettingsScreen } from './SettingsScreen';
 
 describe('Settings', () => {
-  it('holds who is viewing, the theme and Log out', async () => {
+  it('holds who is viewing, the theme and Sign out', async () => {
     let out = false;
     const viewer = { person: 'engineer', role: 'operator', roles: ['observer', 'operator'] };
     const { node } = engineFor({ 'look:viewer': ok(viewer) }, <SettingsScreen />, { logout: () => { out = true; } });

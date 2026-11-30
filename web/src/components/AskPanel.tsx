@@ -10,7 +10,7 @@ export const ASK_SETUP_HREF = '#/settings?section=ask';
  */
 /** `upload` is the one upload flow's button, given by the app (a shared part imports no feature). */
 export function AskPanel({ setup, children, upload }: {
-  readonly setup: { readonly ready: boolean; readonly reason: string | null } | null;
+  readonly setup: { readonly ready: boolean; readonly reason: string | null; readonly provider?: string } | null;
   readonly children?: ReactNode;
   readonly upload?: ReactNode;
 }) {
@@ -19,6 +19,7 @@ export function AskPanel({ setup, children, upload }: {
   return <>
     {children !== undefined && ready ? children : <div className="ask-body">{ready
       ? <p>{en.r2.askNotHere}</p>
-      : <p role="status"><span className="field-problem">{en.r2.askWhy(reason)}</span> <a href={ASK_SETUP_HREF}>{en.r2.askSetUp}</a></p>}{upload}</div>}
+      // Switched off on purpose is a choice, said plainly; red only when Ask was meant to work and cannot (review 2026-11-29).
+      : <p role="status"><span className={setup?.provider === 'off' ? 'help' : 'field-problem'}>{en.r2.askWhy(reason)}</span> <a href={ASK_SETUP_HREF}>{en.r2.askSetUp}</a></p>}{upload}</div>}
   </>;
 }

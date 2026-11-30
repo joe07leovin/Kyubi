@@ -16,16 +16,22 @@ describe('local site impact', () => {
     expect(window.location.hash).toContain('selected=output%3AArchive');
   });
 
-  it('shows a held output as held, with why, never as late nor as a raw state word', async () => {
+  it('shows a held output as held, with why, in the fault colour, never as late nor as a raw state word', async () => {
     const why = 'Archive was signed on an older form: sign it again';
     const site = { ...sources, sources: [upSource], overview: { ...sources.overview, outputs: [{ id: 'Archive', profile, state: 'held', cause: why, at_ms: null, backlog: null }] } };
     const { container } = render(engineFor({ 'look:sources': ok(site) }, <HomeScreen />).node);
-    expect(await screen.findByText(en.r2.siteSummary(1, 0, 1))).toBeTruthy();
-    const plant = screen.getByRole('region', { name: 'Plant' }).textContent;
-    expect(plant).toContain(en.r2.held);
-    expect(plant).toContain(why);
-    expect(plant).not.toContain(en.r2.late);
-    expect(container.querySelector('[data-flow-node="output:Archive"]')?.className).toContain('node-held');
+    // Held is a fault (design system): counted as one, never as a warning.
+    expect(await screen.findByText(en.r2.siteSummary(1, 1, 0))).toBeTruthy();
+    const plant = screen.getByRole('region', { name: 'Plant' });
+    expect(plant.textContent).toContain(en.r2.held);
+    expect(plant.textContent).toContain(why);
+    expect(plant.textContent).not.toContain(en.r2.late);
+    expect(plant.querySelector('.state')?.className).toContain('state-fault');
+    const node = container.querySelector('[data-flow-node="output:Archive"]');
+    expect(node?.className).toContain('node-held');
+    // One colour for held everywhere: the fault's, never the amber of stale or uncertain.
+    expect(node?.getAttribute('data-tone')).toBe('fault');
+    expect(container.querySelector('[data-flow-node="site:plant"]')?.getAttribute('data-tone')).toBe('fault');
     fireEvent.click(screen.getByRole('button', { name: /Archive.*Sends with/ }));
     const detail = screen.getByRole('region', { name: 'Archive' }).textContent;
     expect(detail).toContain(why);

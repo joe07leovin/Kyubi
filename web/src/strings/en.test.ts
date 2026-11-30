@@ -32,3 +32,14 @@ describe('only what Kyubi has', () => {
     expect(other).not.toMatch(/not available|in this version/iu);
   });
 });
+
+describe('one word per concept', () => {
+  it('says Sign out and Sealed log everywhere, never Log out or Kept for them', () => {
+    expect(en.settings.logout).toBe('Sign out');
+    expect(en.login.logout).toBe(en.settings.logout);
+    const text = readFileSync(join(import.meta.dirname, 'en.ts'), 'utf8');
+    expect(text).not.toMatch(/Log out/u);
+    expect(en.site.tabs.kept).toBe(en.site.log);
+    expect(en.source.kept.log).toBe(en.site.log);
+  });
+});

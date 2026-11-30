@@ -21,7 +21,7 @@ export function SettingsScreen() {
   const [choices] = usePoll((client, signal) => client.setupChoices(signal), 'setup_choices');
   const [section] = useUrlState('section');
   const evidence = <Panel title={en.confirmationEvidence.title}>
-    <div className="panel-body"><p><AcceptedEvidence /></p><p className="help">{en.confirmationEvidence.configuration}</p></div>
+    <div className="panel-body"><p><AcceptedEvidence /></p><p className="help">{en.confirmationEvidence.add}</p></div>
   </Panel>;
   if (section === 'confirmation-evidence') {
     return <><ScreenHeader title={t.title} /><div className="settings">{evidence}</div></>;

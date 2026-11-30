@@ -215,6 +215,8 @@ export const screenSettings = object<ScreenSettings>({
   change_wait_ms: count,
   card_values: count,
   calls_at_once: count,
+  notice_ms: count,
+  confirm_tags: count,
 });
 
 const sourceStates: readonly SourceState[] = ['up', 'stale', 'retrying', 'stopped', 'unknown'];

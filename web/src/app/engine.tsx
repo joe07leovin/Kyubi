@@ -47,6 +47,11 @@ export function useReachability(): Reachability {
   const query = useQuery({ queryKey: reachKey, queryFn: () => initialReach, enabled: false, initialData: initialReach });
   return query.data;
 }
+/** Ask the engine again for every view on the page (Try again): the page stays, nothing reloads. */
+export function useAskAgain(): () => void {
+  const cache = useQueryClient();
+  return useCallback(() => { void cache.invalidateQueries({ queryKey: queryKeys.engine }); }, [cache]);
+}
 /** One cache entry per exact engine question; all observers share its in-flight request.
  * Query owns refresh, cancellation, stale time and garbage collection; no second poll store. */
 export function usePoll<T>(load: Load<T>, key: string, enabled = true): readonly [Polled<T>, () => void] {

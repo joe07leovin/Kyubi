@@ -69,6 +69,11 @@ CTA conversion, SEO, bento grids) apply only to a future marketing site, never t
   drawn. This replaces keeping such regions with a "not available" state.
 - The fault banner shows on Home and Site only; elsewhere a small red dot on the Site rail item
   (owner 2026-11-22). Kyubi not answering, or every value old, still bands every screen.
+- Built (review 2026-11-29): the banner is dismissible until the open faults change; a new
+  fault's top-bar notice lasts `notice_ms` (engine setting) and folds into the bell; warnings show
+  on their own; a held output is a fault with its reason and fix; a live view shows no green
+  badge (quiet when normal); causes and alerts wrap; a choice someone made (Ask off) is neutral,
+  never red; a disabled action says why. See the skill's Banners section.
 - No number in the rail; how many decisions wait is said to screen readers and shown on Decisions.
 - Icons (owner 2026-11-22, "the icons still look the same"): Lucide (lucide-react 1.70.0, ISC,
   bundled), every one through components/Icon.tsx at 16 px (--icon) or 20 px in the rail

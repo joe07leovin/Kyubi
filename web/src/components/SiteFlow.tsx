@@ -8,7 +8,7 @@ import { AdapterIcon } from './AdapterIcon';
 import { useBoxes } from './useBoxes';
 
 /** flowing: readings arrive or leave; stale: late; down: stopped or failing; held: cannot start
- * until its cause is fixed (it says why); off: not started. */
+ * until its cause is fixed (it says why); off: switched off on purpose. */
 export type EndState = 'flowing' | 'stale' | 'down' | 'held' | 'off' | 'unknown';
 
 /** One adapter at the edge of the site: its own box, its own arrow, its own state. */
@@ -35,7 +35,7 @@ export interface FlowSide {
   readonly add: { readonly label: string; readonly href: string; readonly primary?: boolean | undefined };
 }
 
-const marks = { flowing: 'ok', stale: 'warn', down: 'fault', held: 'warn', off: 'none', unknown: 'none' } as const;
+const marks = { flowing: 'ok', stale: 'warn', down: 'fault', held: 'fault', off: 'none', unknown: 'none' } as const;
 // Wires leave each box at its middle and land spread over the hub's height, a lane apart, so
 // no two wires share a line (v27: one arrow per adapter, never a shared bus).
 const HALF = 2;
@@ -124,7 +124,7 @@ export function EndList({ ends, empty, selected, onSelect }: { readonly ends: re
   }
   return <Stack className="flow-ends">
     {ends.map((end) => (
-      <Selectable key={end.id} className="flow-end" data-flow-box={end.id} data-state={end.state} state={end.state === 'down' ? 'failing' : end.state === 'stale' || end.state === 'held' ? 'stale' : 'ok'} selected={selected === end.id} onSelect={() => { onSelect(end.id); }}>
+      <Selectable key={end.id} className="flow-end" data-flow-box={end.id} data-state={end.state} state={end.state === 'down' || end.state === 'held' ? 'failing' : end.state === 'stale' ? 'stale' : 'ok'} selected={selected === end.id} onSelect={() => { onSelect(end.id); }}>
         <AdapterIcon paths={end.icon} />
         <span className="flow-end-name"><Truncate text={end.name} /><small><Truncate text={end.kind} /></small></span>
         <span className="flow-end-state">

@@ -52,7 +52,7 @@ function Signals({ id }: { readonly id: string }) {
       { key: 'unit', header: c.unit, cell: (item) => item.unit ?? en.r2.noUnit },
       { key: 'tag', header: c.tag, cell: (item) => <Truncate text={item.tag.address} mono /> },
       { key: 'from', header: c.from, cell: (item) => item.tag.device },
-      { key: 'now', align: 'end', header: c.now, cell: (item) => <span className="stack"><Quantity value={item.reading?.value ?? null} unit={item.unit} />{item.reading?.at_ms === null || item.reading?.at_ms === undefined ? null : <Freshness at={item.reading.at_ms} now={at} staleAfter={settings.stale_after_ms} />}{item.reading?.gap?.cause == null ? null : <Truncate text={item.reading.gap.cause} />}</span> },
+      { key: 'now', align: 'end', header: c.now, cell: (item) => <span className="stack"><Quantity value={item.reading?.value ?? null} unit={item.unit} />{item.reading?.at_ms === null || item.reading?.at_ms === undefined ? null : <Freshness at={item.reading.at_ms} now={at} staleAfter={settings.stale_after_ms} />}{item.reading?.gap?.cause == null ? null : <span className="help gap-cause">{item.reading.gap.cause}</span>}</span> },
     ]} /><CursorControls label={m.measures} previous={pages.index === 0 ? null : pages.previous} next={view.page.next === null ? null : () => { if (view.page.next !== null) { pages.next(view.page.next); } }} /></Panel>
     {view.parent === null ? null : <Panel title={m.relations}><div className="panel-body"><DetailList rows={[{ label: en.r2.partOf, value: <Truncate text={view.parent.label} /> }]} /></div></Panel>}
   </>}</Show>;

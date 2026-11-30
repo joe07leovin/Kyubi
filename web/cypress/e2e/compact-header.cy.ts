@@ -1,7 +1,7 @@
 import contract from '../../src/api/contract.json';
 import { machines, ruleDetail, ruleList } from '../../src/test/samples';
 import { en } from '../../src/strings/en';
-import { login, reviewClock, toSources } from '../support/disposable';
+import { knownDraft, login, reviewClock, toSources } from '../support/disposable';
 
 const cases = [
   ['home', '/', '[data-flow-node]'],
@@ -37,6 +37,8 @@ function capture(name: string) {
 }
 
 describe('Shared compact header', () => {
+  // A known set-up draft, whatever another spec left in the same engine (never spec order).
+  before(() => { knownDraft(); });
   beforeEach(() => { cy.viewport(1366, 768); reviewClock(); });
   for (const [name, route, ready] of cases) {
     it(name, () => {
@@ -173,7 +175,9 @@ describe('Shared compact header', () => {
       cy.get('html').should('have.attr', 'data-theme', theme);
       cy.get('.tags-placement table').should('be.visible');
       cy.get('.tags-pattern').should('not.have.attr', 'open');
-      cy.get('.tags-subject [data-primary]').should('have.length', 1);
+      // The simulator holds an output, so the fault banner's fix is the page's one primary (review 2026-11-29).
+      cy.get('main [data-primary]').filter(':visible').should('have.length', 1);
+      cy.get('.tags-subject [data-primary]').should('not.exist');
       cy.document().then((doc) => doc.fonts.ready);
       cy.screenshot(`site-tags.built-1366x768-${theme}`, { capture: 'viewport', overwrite: true });
     });

@@ -1,3 +1,5 @@
+import { en } from '../strings/en';
+
 export interface Tab<T extends string> {
   readonly id: T;
   readonly label: string;
@@ -16,6 +18,6 @@ export function ViewTabs<T extends string>({ label, tabs, selected, onSelect }: 
 }) {
   return <div className="view-tabs" role="group" aria-label={label}>
     {/* A tab for something Kyubi does not have is not drawn (owner 2026-11-22). */}
-    {tabs.filter((tab) => tab.soon === undefined).map((tab) => <button key={tab.id} type="button" aria-pressed={selected === tab.id} onClick={() => { onSelect(tab.id); }}>{tab.label}{tab.count === undefined ? null : <span className="tab-count">{tab.count}</span>}</button>)}
+    {tabs.filter((tab) => tab.soon === undefined).map((tab) => <button key={tab.id} type="button" aria-pressed={selected === tab.id} onClick={() => { onSelect(tab.id); }}>{tab.label}{tab.count === undefined ? null : <span className="tab-count">{en.count(tab.count)}</span>}</button>)}
   </div>;
 }

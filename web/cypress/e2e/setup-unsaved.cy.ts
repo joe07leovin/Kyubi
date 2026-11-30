@@ -1,7 +1,9 @@
 import { en } from '../../src/strings/en';
-import { login } from '../support/disposable';
+import { knownDraft, login } from '../support/disposable';
 
 describe('Unsaved setup edits', () => {
+  // A known set-up draft, whatever another spec left in the same engine (never spec order).
+  before(() => { knownDraft(); });
   for (const theme of ['light', 'dark']) {
     it(`keeps the typed site name when navigation is declined in ${theme}`, () => {
       cy.viewport(1366, 768);
