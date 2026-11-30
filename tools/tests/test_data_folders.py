@@ -121,6 +121,16 @@ def without(*names: str, **changed: str) -> dict[str, str]:
     return files
 
 
+def unlink_link(link: Path) -> None:
+    """Remove a folder link or junction itself, never what it points to."""
+    if not os.path.lexists(link):
+        return
+    if sys.platform == "win32":
+        os.rmdir(link)
+    else:
+        os.unlink(link)
+
+
 class ExactCopy(unittest.TestCase):
     """An update makes every shipped folder match the release; the site's own files stay."""
 
@@ -278,15 +288,48 @@ class ExactCopy(unittest.TestCase):
         self.assertEqual(done.removed, [])
 
     def test_a_link_in_a_shipped_folder_is_never_followed(self):
+        def symlink(target: Path, link: Path) -> None:
+            try:
+                os.symlink(target, link, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("this account cannot make links")
+        self.check_link_is_never_followed(symlink)
+
+    @unittest.skipUnless(sys.platform == "win32", "junctions are Windows folders")
+    def test_a_junction_in_a_shipped_folder_is_never_followed(self):
+        # A junction needs no privilege, so this runs on every Windows machine; is_symlink() is
+        # False for it.
+        import _winapi
+
+        def junction(target: Path, link: Path) -> None:
+            _winapi.CreateJunction(str(target), str(link))
+            self.assertFalse(link.is_symlink())
+        self.check_link_is_never_followed(junction)
+
+    @unittest.skipUnless(sys.platform == "win32", "junctions are Windows folders")
+    def test_a_junction_as_the_manifest_or_a_temporary_file_is_refused(self):
+        import _winapi
+        self.copy()
+        victim_root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, victim_root, True)
+        for n, name in enumerate((f".{data_folders.MANIFEST}.new", ".isa95.toml.data-folders-new")):
+            link = self.site / ("context/schema/" if "isa95" in name else "") / name
+            _winapi.CreateJunction(str(victim_root), str(link))
+            self.release.set(without("context/schema/isa95.toml", **{"context__schema__isa95.toml": f"isa95 = {n + 9}\n"}))
+            with self.subTest(name=name), self.assertRaises(SystemExit):
+                self.copy()
+            unlink_link(link)
+        self.assertEqual(list(victim_root.iterdir()), [])
+
+    def check_link_is_never_followed(self, make_link):
         self.copy()
         victim_root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, victim_root, True)
         (victim_root / "postgres-context.toml").write_text("postgres = 1\n", encoding="utf-8")
         shutil.rmtree(self.site / "context/edge")
-        try:
-            os.symlink(victim_root, self.site / "context/edge", target_is_directory=True)
-        except (OSError, NotImplementedError):
-            self.skipTest("this account cannot make links")
+        link = self.site / "context/edge"
+        make_link(victim_root, link)
+        self.addCleanup(unlink_link, link)
         self.release.set(without(POSTGRES, "context/edge/mqtt-context.toml"))
         self.assertEqual(self.copy().removed, [])
         self.assertTrue((victim_root / "postgres-context.toml").is_file())

@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import sys
 import tomllib
 from dataclasses import dataclass, field
@@ -106,6 +107,7 @@ def read_manifest(into: Path, tops: set[str]) -> dict[str, str]:
     does not name a plain file path inside a shipped folder is left out, so a manifest never
     leads a removal outside the shipped folders."""
     path = into / MANIFEST
+    refuse_link(path)
     if not path.exists():
         return {}
     try:
@@ -122,12 +124,33 @@ def read_manifest(into: Path, tops: set[str]) -> dict[str, str]:
     }
 
 
+def is_link(path: Path) -> bool:
+    """Any path that can lead elsewhere: a symbolic link, a Windows junction, any reparse point.
+
+    `is_symlink()` is False for a junction, which Windows follows like a folder. A path that
+    cannot even be looked at is treated as a link: nothing is done through it."""
+    try:
+        status = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    if stat.S_ISLNK(status.st_mode):
+        return True
+    return bool(getattr(status, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def refuse_link(path: Path) -> None:
+    if is_link(path):
+        raise SystemExit(f"data_folders: {path} is a link; nothing is done through it")
+
+
 def target_of(into: Path, name: str) -> Path | None:
     """The file `name` in `into`, or None when a link on the way could lead out of the folder."""
     walk = into
     for part in name.split("/"):
         walk = walk / part
-        if walk.is_symlink():
+        if is_link(walk):
             return None
     return walk
 
@@ -135,7 +158,7 @@ def target_of(into: Path, name: str) -> Path | None:
 def aside_name(target: Path, stamp: str) -> Path:
     aside = target.with_name(f"{target.name}{ASIDE}{stamp}")
     n = 2
-    while aside.exists() or aside.is_symlink():
+    while aside.exists() or is_link(aside):
         aside = target.with_name(f"{target.name}{ASIDE}{stamp}-{n}")
         n += 1
     return aside
@@ -145,6 +168,7 @@ def write(source: Path, target: Path) -> None:
     """Replace `target` with `source` in one step: never a half-written file under its name."""
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(f".{target.name}.data-folders-new")
+    refuse_link(temporary)
     shutil.copy2(source, temporary)
     os.replace(temporary, target)
 
@@ -180,7 +204,7 @@ def copy(into: Path, root: Path = ROOT, now: datetime | None = None) -> Copied:
         if name in wanted:
             continue
         target = target_of(into, name)
-        if target is None or target.is_symlink() or not target.is_file():
+        if target is None or not target.is_file():
             continue
         if digest(target) == sha:
             target.unlink()
@@ -191,7 +215,7 @@ def copy(into: Path, root: Path = ROOT, now: datetime | None = None) -> Copied:
 
     for name, sha in sorted(wanted.items()):
         target = target_of(into, name)
-        if target is None or target.is_symlink() or (target.exists() and not target.is_file()):
+        if target is None or (target.exists() and not target.is_file()):
             raise SystemExit(f"data_folders: {into / name} is a link or not a plain file; not written")
         if target.exists():
             have = digest(target)
@@ -204,6 +228,7 @@ def copy(into: Path, root: Path = ROOT, now: datetime | None = None) -> Copied:
 
     document = {"format": FORMAT, "files": dict(sorted(wanted.items()))}
     temporary = into / f".{MANIFEST}.new"
+    refuse_link(temporary)
     temporary.write_text(json.dumps(document, indent=1) + "\n", encoding="utf-8")
     os.replace(temporary, into / MANIFEST)
     return done
