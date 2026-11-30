@@ -35,7 +35,6 @@ struct Session {
     filters: BTreeSet<String>,
 }
 
-/// A running broker.
 pub struct Broker {
     address: SocketAddr,
     stop: watch::Sender<bool>,
@@ -43,7 +42,6 @@ pub struct Broker {
 }
 
 impl Broker {
-    /// Where it listens.
     pub fn address(&self) -> SocketAddr {
         self.address
     }
@@ -197,7 +195,6 @@ impl Drop for OwnedSlot {
     }
 }
 
-/// Read one packet, within the bounds.
 async fn read_packet<R: AsyncRead + Unpin>(
     reader: &mut R,
     buf: &mut Vec<u8>,

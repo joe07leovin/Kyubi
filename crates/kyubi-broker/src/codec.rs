@@ -14,60 +14,37 @@
 pub enum Reason {
     /// Success / normal disconnection / granted QoS 0.
     Success = 0x00,
-    /// Granted QoS 1.
     GrantedQos1 = 0x01,
-    /// Unspecified error.
     Unspecified = 0x80,
-    /// Malformed packet.
     Malformed = 0x81,
-    /// Protocol error.
     ProtocolError = 0x82,
-    /// Implementation specific error.
     ImplementationSpecific = 0x83,
-    /// Unsupported protocol version.
     UnsupportedProtocolVersion = 0x84,
-    /// Client identifier not valid.
     ClientIdNotValid = 0x85,
-    /// Bad user name or password.
     BadUserNameOrPassword = 0x86,
-    /// Not authorized.
     NotAuthorized = 0x87,
-    /// Server busy.
     ServerBusy = 0x89,
-    /// Session taken over.
     SessionTakenOver = 0x8E,
-    /// Topic filter invalid.
     TopicFilterInvalid = 0x8F,
-    /// Topic name invalid.
     TopicNameInvalid = 0x90,
-    /// Keep alive timeout.
     KeepAliveTimeout = 0x8D,
-    /// Packet too large.
     PacketTooLarge = 0x95,
-    /// Message rate too high.
     MessageRateTooHigh = 0x96,
-    /// Quota exceeded.
     QuotaExceeded = 0x97,
-    /// Retain not supported.
     RetainNotSupported = 0x9A,
-    /// QoS not supported.
     QosNotSupported = 0x9B,
-    /// Shared subscriptions not supported.
     SharedSubscriptionsNotSupported = 0x9E,
     /// Topic alias invalid (this broker supports none).
     TopicAliasInvalid = 0x94,
-    /// Wildcard subscriptions not supported.
     WildcardSubscriptionsNotSupported = 0xA2,
 }
 
 impl Reason {
-    /// The code on the wire.
     pub fn code(self) -> u8 {
         self as u8
     }
 }
 
-/// Bounds a decoder holds to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     /// Largest whole packet, fixed header included.
@@ -85,7 +62,6 @@ pub struct Limits {
 pub enum Version {
     /// MQTT 3.1.1: no properties, CONNACK and SUBACK return codes, no server DISCONNECT.
     V311,
-    /// MQTT 5.
     V5,
 }
 
@@ -98,9 +74,7 @@ impl Version {
 /// A CONNECT's will: published by the broker when the session ends without DISCONNECT.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Will {
-    /// Its topic.
     pub topic: String,
-    /// Its payload.
     pub payload: Vec<u8>,
     /// Its QoS (2 is refused by the session).
     pub qos: u8,
@@ -175,30 +149,21 @@ pub enum Property {
     Other(u8),
 }
 
-/// A packet a client sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Inbound {
-    /// CONNECT.
     Connect(Connect),
-    /// PUBLISH.
     Publish(Publish),
     /// PUBACK for a QoS 1 message the broker sent.
     PubAck(u16),
-    /// SUBSCRIBE.
     Subscribe {
-        /// Packet identifier.
         id: u16,
         /// Filters with their requested QoS and options.
         filters: Vec<(String, u8)>,
     },
-    /// UNSUBSCRIBE.
     Unsubscribe {
-        /// Packet identifier.
         id: u16,
-        /// Filters.
         filters: Vec<String>,
     },
-    /// PINGREQ.
     PingReq,
     /// DISCONNECT (its reason code).
     Disconnect(u8),
@@ -211,36 +176,25 @@ pub struct Connect {
     pub client_id: String,
     /// Keep alive, seconds.
     pub keep_alive: u16,
-    /// Clean start.
     pub clean_start: bool,
-    /// Its will, if one was set.
     pub will: Option<Will>,
-    /// The version it speaks.
     pub version: Version,
-    /// User name.
     pub username: Option<String>,
     /// Password (bytes, never logged).
     pub password: Option<Vec<u8>>,
-    /// Its properties.
     pub properties: Vec<Property>,
 }
 
-/// PUBLISH.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Publish {
-    /// Topic name.
     pub topic: String,
     /// QoS (0 or 1; 2 is refused by the session).
     pub qos: u8,
-    /// Retain flag.
     pub retain: bool,
-    /// Duplicate flag.
     pub dup: bool,
     /// Packet identifier (QoS 1).
     pub id: Option<u16>,
-    /// Its properties.
     pub properties: Vec<Property>,
-    /// The payload.
     pub payload: Vec<u8>,
 }
 
@@ -626,52 +580,35 @@ fn properties_skip(bytes: &[u8], at: &mut usize, limits: &Limits) -> Result<(), 
     properties(bytes, at, limits).map(|_| ())
 }
 
-/// A packet the broker sends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outbound {
-    /// CONNACK.
     ConnAck {
-        /// Session present.
         session_present: bool,
-        /// Reason code.
         code: u8,
-        /// Its properties.
         properties: Vec<Property>,
     },
     /// PUBLISH (to a subscriber).
     Publish(Publish),
-    /// PUBACK.
     PubAck {
-        /// Packet identifier.
         id: u16,
-        /// Reason code.
         code: u8,
         /// Reason string, when not success.
         words: Option<String>,
     },
     /// SUBACK, one code per filter.
     SubAck {
-        /// Packet identifier.
         id: u16,
-        /// Reason codes.
         codes: Vec<u8>,
         /// Reason string, when one was refused.
         words: Option<String>,
     },
-    /// UNSUBACK.
     UnsubAck {
-        /// Packet identifier.
         id: u16,
-        /// Reason codes.
         codes: Vec<u8>,
     },
-    /// PINGRESP.
     PingResp,
-    /// DISCONNECT with why.
     Disconnect {
-        /// Reason code.
         code: u8,
-        /// Reason string.
         words: Option<String>,
     },
 }

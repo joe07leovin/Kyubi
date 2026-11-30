@@ -41,7 +41,6 @@ pub struct Reply {
     /// The holder (empty: none).
     #[serde(default)]
     pub holder: String,
-    /// The generation.
     #[serde(default)]
     pub generation: u64,
     /// Why, when refused.
@@ -60,7 +59,6 @@ impl Reply {
     }
 }
 
-/// Every lease the broker keeps.
 pub struct Leases {
     dir: PathBuf,
     started: Instant,
@@ -107,7 +105,6 @@ impl Leases {
         u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 
-    /// Whether `name` is a lease this broker keeps.
     pub fn has(&self, name: &str) -> bool {
         self.cores.contains_key(name)
     }
