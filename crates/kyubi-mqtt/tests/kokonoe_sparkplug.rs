@@ -121,6 +121,7 @@ fn gap(c: &SourceChannel, ms: i64) -> Record {
         cause: GapCause::Disconnected,
         last_seen: TimestampMs::new(ms - 500),
         detected_at: TimestampMs::new(ms),
+        lost: None,
     })
 }
 

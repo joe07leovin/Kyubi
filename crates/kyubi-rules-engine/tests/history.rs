@@ -122,6 +122,7 @@ fn gap_uses_log_neighbors_and_backfill_origin_is_bounded() {
             cause: GapCause::Disconnected,
             last_seen: TimestampMs::new(1000),
             detected_at: TimestampMs::new(3000),
+            lost: None,
         }))
         .expect("gap");
     history

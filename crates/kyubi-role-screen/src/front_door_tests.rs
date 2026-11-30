@@ -740,6 +740,7 @@ fn latest_readings_show_value_quality_gap_and_the_meaning_once_mapped() {
                     cause: kyubi_core::GapCause::Disconnected,
                     last_seen: TimestampMs::new(AT - 5),
                     detected_at: TimestampMs::new(AT),
+                    lost: None,
                 }),
             ],
         )

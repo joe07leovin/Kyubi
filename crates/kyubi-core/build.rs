@@ -10,6 +10,14 @@ mod table;
 struct Kinds {
     frame: Frame,
     kind: Vec<KindRow>,
+    gap_cause: Vec<GapCauseRow>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GapCauseRow {
+    code: u8,
+    name: String,
+    word: String,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -49,12 +57,30 @@ fn kinds() -> Result<(), Box<dyn std::error::Error>> {
         .zip(&kinds.kind)
         .map(|(r, k)| format!("({}, {:?}, {:?}, &{:?}),", r.code, r.name, r.owner, k.logs))
         .collect();
+    let mut codes = std::collections::BTreeSet::new();
+    let mut names = std::collections::BTreeSet::new();
+    for cause in &kinds.gap_cause {
+        if cause.code == 0 || !codes.insert(cause.code) || !names.insert(cause.name.as_str()) {
+            return Err(format!(
+                "gap cause {} {:?} collides or is zero",
+                cause.code, cause.name
+            )
+            .into());
+        }
+    }
+    let causes: String = kinds
+        .gap_cause
+        .iter()
+        .map(|c| format!("({}, {:?}, {:?}),", c.code, c.name, c.word))
+        .collect();
     let frame = kinds.frame;
     fs::write(
         PathBuf::from(env::var("OUT_DIR")?).join("kinds_table.rs"),
         format!(
             "/// Listed kinds from `config/kinds.toml`: code, name, owner, the logs it may be sealed in.\n\
              pub const TABLE: &[(u8, &str, &str, &[&str])] = &[{rows}];\n\
+             /// Listed gap causes from `config/kinds.toml`: code, published name, screen word.\n\
+             pub const GAP_CAUSES: &[(u8, &str, &str)] = &[{causes}];\n\
              /// Frame code of the site header.\npub const SITE: u8 = {};\n\
              /// Frame code of a named kind.\npub const NAMED: u8 = {};\n\
              /// Longest named-kind name, in bytes.\npub const NAMED_MAX_BYTES: usize = {};\n",

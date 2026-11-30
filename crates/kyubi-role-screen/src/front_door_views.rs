@@ -289,6 +289,9 @@ impl Ports {
             log_bytes: storage.and_then(|s| s.wal_segment_bytes),
             capacity_bytes: storage.and_then(|s| s.total_bytes),
             storage_at_ms: storage.map(|s| s.at_ms),
+            intake_paused_since_ms: storage.and_then(|s| s.intake_paused_since_ms),
+            reserve_bytes: storage.and_then(|s| s.reserve_bytes),
+            set_aside_values: storage.and_then(|s| s.set_aside_values),
             outputs,
             outputs_not_shown: all_outputs.len().saturating_sub(budget.items.get()) as u64,
         })

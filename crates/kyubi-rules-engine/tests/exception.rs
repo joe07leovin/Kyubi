@@ -103,6 +103,7 @@ fn source(
                 cause: GapCause::Disconnected,
                 last_seen: TimestampMs::new(wall - 1000),
                 detected_at: TimestampMs::new(wall),
+                lost: None,
             }));
             continue;
         }

@@ -610,6 +610,7 @@ mod tests {
                 cause,
                 last_seen: TimestampMs::new(last),
                 detected_at: TimestampMs::new(detected),
+                lost: None,
             })
         };
         let mut other = reading().channel;
@@ -753,6 +754,7 @@ mod tests {
             cause: GapCause::Disconnected,
             last_seen: TimestampMs::new(0),
             detected_at: TimestampMs::new(0),
+            lost: None,
         });
         let check = Record::CheckResult {
             subject: rref(1),

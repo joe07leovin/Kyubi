@@ -83,7 +83,6 @@ pub(crate) fn run(
         // Keep the existing startup warning when the program and installed adapters differ.
         for warning in crate::adapters::stale_bundled_warnings(config) {
             tracing::warn!("{warning}");
-            eprintln!("Kyubi: {warning}");
         }
         // In this process: no second program to start, and they stop with the run (joined below).
         let serving = std::cell::RefCell::new(Vec::new());
@@ -121,9 +120,8 @@ pub(crate) fn run(
                     if let Some(supervisor) = &supervision {
                         supervisor.watch().blocked();
                     }
-                    println!(
-                        "No sources yet: serving only the roles' services until one is set up."
-                    );
+                    // `say`, not `println!`: a full disk under the output must not stop the run.
+                    say("No sources yet: serving only the roles' services until one is set up.");
                     start_services(waiting.take().unwrap_or_default());
                     let every = Duration::from_millis(reload_interval(config).get());
                     let store = kyubi_collector::state::store(config);
@@ -146,7 +144,7 @@ pub(crate) fn run(
                         prepare_setup(config, &options, credentials.clone(), owners, clock, logs)
                     }) {
                         Some(setup) => {
-                            println!("A source is set up: starting collection.");
+                            say("A source is set up: starting collection.");
                             setup
                         }
                         None => {
@@ -188,7 +186,7 @@ pub(crate) fn run(
         && !control_stop.is_cancelled()
     {
         supervisor.watch().blocked();
-        eprintln!(
+        tracing::error!(
             "Collection is blocked; restore its storage/configuration before restarting: {error:#}"
         );
         runtime.block_on(control_stop.cancelled());
@@ -245,7 +243,7 @@ fn until_sources<T>(
             Err(e) => {
                 let cause = format!("{e:#}");
                 if said.as_ref() != Some(&cause) {
-                    eprintln!("The set-up is not ready yet: {cause}");
+                    tracing::warn!("The set-up is not ready yet: {cause}");
                     said = Some(cause);
                 }
             }
@@ -271,6 +269,13 @@ pub async fn stop_on_signal(stop: CancellationToken) {
     #[cfg(not(unix))]
     let _ = tokio::signal::ctrl_c().await;
     stop.cancel();
+}
+
+/// One line for the person running Kyubi, on standard output; a stream that refuses it (a full
+/// disk, a closed pipe) is not an error of the run.
+fn say(line: &str) {
+    use std::io::Write as _;
+    let _ = writeln!(std::io::stdout(), "{line}");
 }
 
 #[cfg(test)]

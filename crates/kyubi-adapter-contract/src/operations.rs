@@ -283,6 +283,17 @@ pub struct StorageObservation {
     pub available_bytes: Option<u64>,
     /// Visible failure reason; missing measurements never become zero.
     pub unavailable: Option<String>,
+    /// When intake paused because free space fell below the reserve (hole 57); none while
+    /// intake runs. Older snapshots have none.
+    #[serde(default)]
+    pub intake_paused_since_ms: Option<i64>,
+    /// The free bytes the reserve keeps (or, while paused, waits for).
+    #[serde(default)]
+    pub reserve_bytes: Option<u64>,
+    /// Values set aside unstored in the current pause; each channel's count is sealed in its
+    /// DiskLow gap when intake resumes.
+    #[serde(default)]
+    pub set_aside_values: Option<u64>,
 }
 impl Snapshot {
     /// A future timestamp is not considered fresh. Freshness is not a PID/liveness check.

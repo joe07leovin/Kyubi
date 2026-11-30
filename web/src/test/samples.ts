@@ -7,7 +7,7 @@ export const AT = 1_763_400_000_000;
 export const NOW = AT + 4_000;
 
 export const profile: ConnectionView = { adapter: 'test-adapter', version: '1.0.0', protocol: 'Test protocol', address: '127.0.0.1', tags: 2, enabled: true, presentation: { icon: ['M3 3.5h10v9H3z'], tags: ['Plant', 'Poll'] } };
-export const overview = { command_help: { install: 'Usage: kyubi adapters install', source: 'Usage: kyubi connections template' }, site: { id: 'plant', label: 'Plant', purpose: 'Packaging' }, collector: 'edge', runtimes: 2, needs_naming: 1, named: 1, assets: 1, missing: 1, log_bytes: 1024, capacity_bytes: 1048576, storage_at_ms: AT, outputs: [], outputs_not_shown: 0 };
+export const overview = { command_help: { install: 'Usage: kyubi adapters install', source: 'Usage: kyubi connections template' }, site: { id: 'plant', label: 'Plant', purpose: 'Packaging' }, collector: 'edge', runtimes: 2, needs_naming: 1, named: 1, assets: 1, missing: 1, log_bytes: 1024, capacity_bytes: 1048576, storage_at_ms: AT, intake_paused_since_ms: null, reserve_bytes: 1073741824, set_aside_values: null, outputs: [], outputs_not_shown: 0 };
 
 export const upSource: SourceView = { profile, source: 'press-1', state: 'up', cause: null, down_since_ms: null, last_received_ms: AT, next_try_ms: null, received: 12 };
 export const downSource: SourceView = { profile, source: 'press-2', state: 'retrying', cause: 'connection refused', down_since_ms: AT, last_received_ms: null, next_try_ms: AT, received: 0 };

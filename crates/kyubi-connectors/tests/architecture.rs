@@ -1376,6 +1376,9 @@ fn workspace_has_no_dependency_cycle() {
 struct KindTable {
     frame: Frame,
     kind: Vec<KindRow>,
+    /// Gap causes; checked against `GapCause` by kyubi-core's own tests.
+    #[serde(rename = "gap_cause")]
+    _gap_cause: Vec<toml::Value>,
 }
 
 #[derive(serde::Deserialize)]

@@ -104,6 +104,7 @@ fn fixtures() -> [Envelope; 10] {
             cause: GapCause::Disconnected,
             last_seen: TimestampMs::new(1_761_739_200_000),
             detected_at: TimestampMs::new(1_761_739_260_000),
+            lost: None,
         }),
     );
     let check = Envelope::seal(

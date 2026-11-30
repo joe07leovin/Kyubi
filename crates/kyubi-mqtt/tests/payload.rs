@@ -124,6 +124,7 @@ fn gap_envelope() -> Envelope {
             cause: GapCause::Disconnected,
             last_seen: TimestampMs::new(T0),
             detected_at: TimestampMs::new(T0 + 4_877), // 22:13:25.000Z
+            lost: None,
         }),
     )
 }
@@ -304,6 +305,7 @@ fn every_gap_cause_has_its_own_name() {
                 cause,
                 last_seen: TimestampMs::new(T0),
                 detected_at: TimestampMs::new(T0),
+                lost: None,
             }),
         );
         names.insert(json(&envelope)["gap"]["cause"].as_str().unwrap().to_owned());

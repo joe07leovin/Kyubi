@@ -2769,6 +2769,7 @@
       "capacity_bytes": null,
       "collector": "edge",
       "command_help": {},
+      "intake_paused_since_ms": null,
       "log_bytes": null,
       "missing": 1,
       "named": 1,
@@ -2800,7 +2801,9 @@
         }
       ],
       "outputs_not_shown": 0,
+      "reserve_bytes": null,
       "runtimes": 1,
+      "set_aside_values": null,
       "site": {
         "id": "plant",
         "label": "Plant",

@@ -226,7 +226,7 @@ const helpMap: Decoder<Readonly<Record<string, string>>> = (value, path) => {
   if (!isRecord(value)) { throw new ShapeError(path); }
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, text(item, `${path}.${key}`)]));
 };
-const siteOverview = object<SiteOverview>({ command_help: helpMap, site: nullable(siteView), collector: text, runtimes: count, needs_naming: count, named: count, assets: count, missing: count, log_bytes: nullable(count), capacity_bytes: nullable(count), storage_at_ms: nullable(count), outputs: list(destinationView), outputs_not_shown: count });
+const siteOverview = object<SiteOverview>({ command_help: helpMap, site: nullable(siteView), collector: text, runtimes: count, needs_naming: count, named: count, assets: count, missing: count, log_bytes: nullable(count), capacity_bytes: nullable(count), storage_at_ms: nullable(count), intake_paused_since_ms: nullable(count), reserve_bytes: nullable(count), set_aside_values: nullable(count), outputs: list(destinationView), outputs_not_shown: count });
 
 const sourceView = object<SourceView>({
   profile: nullable(connectionView),

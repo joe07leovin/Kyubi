@@ -50,6 +50,7 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 #[async_trait]
 pub trait Source: Send {
     /// Optional durable receipt port, captured before borrowing the event stream.
+    /// Also says back-pressure (hole 57): with one the source waits, else `DiskLow` counts.
     fn seal_observer(&self) -> Option<std::sync::Arc<dyn crate::source_position::SealObserver>> {
         None
     }

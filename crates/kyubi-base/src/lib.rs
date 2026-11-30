@@ -10,6 +10,7 @@ mod cert;
 pub mod commands;
 /// `kyubi run`: the roles' services composed around the engine.
 pub mod launch;
+pub mod output;
 pub mod scan;
 /// `kyubi status` (a command over the engine's state folder).
 mod status;
@@ -41,13 +42,16 @@ use cli::{
     CertCommand, Cli, Command, DemoCommand, MappingCommand, ModelCommand, OntologyCommand,
     StateCommand,
 };
+use std::io::Write as _;
 
 /// Run the program with the roles this build carries; the exit status is the command's.
 pub fn main(program: role::Program) -> ExitCode {
     match run(program) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!(
+            // Not `eprintln!`: on a full disk under the output it would panic at the very end.
+            let _ = writeln!(
+                std::io::stderr(),
                 "{}: {}",
                 NAME,
                 style::bad(style::Stream::Err, plain_error(&error))
@@ -238,15 +242,16 @@ fn run(program: role::Program) -> anyhow::Result<()> {
         return Ok(());
     }
     style::init(cli.color);
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .with_max_level(if behaviour.info_log {
-            tracing::Level::INFO
-        } else {
-            tracing::Level::WARN
-        })
-        .with_ansi(style::enabled(style::Stream::Err))
-        .init();
+    // The output never fails and never panics, whatever the disk under it (hole 57); its
+    // bounds are the shipped settings, as the program starts before any store is open.
+    output::install(
+        output::Output::new(
+            output::Sink::stderr(),
+            &kyubi_adapter_contract::configuration::LoggingPolicy::default(),
+        ),
+        behaviour.info_log,
+        style::enabled(style::Stream::Err),
+    );
     if let Some(dir) = &cli.state {
         kyubi_collector::state::set_override(dir.clone());
     }

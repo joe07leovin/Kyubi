@@ -979,6 +979,7 @@ mod tests {
             cause: GapCause::Silence,
             last_seen: TimestampMs::new(ms - 500),
             detected_at: TimestampMs::new(ms),
+            lost: None,
         })
     }
 

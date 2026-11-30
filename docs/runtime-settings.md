@@ -367,6 +367,20 @@ Excel width and row-read API bounds are fixed interface/format definitions.
 | `storage.reader_chunk_bytes` | bytes | 262144 |
 | `storage.replay_queue` | items | 64 |
 
+| `disk` setting | Unit | Shipped default |
+|---|---|---|
+| `disk.reserve_bytes` | bytes | 1073741824 |
+| `disk.reserve_percent` | percent | 2 |
+| `disk.resume_margin_bytes` | bytes | 268435456 |
+| `disk.check_ms` | milliseconds | 1000 |
+| `disk.replay_window_ms` | milliseconds | 604800000 |
+
+| `logging` setting | Unit | Shipped default |
+|---|---|---|
+| `logging.pending_bytes` | bytes | 1048576 |
+| `logging.file_bytes` | bytes | 10485760 |
+| `logging.repeat_ms` | milliseconds | 60000 |
+
 | `ingress` setting | Unit | Shipped default |
 |---|---|---|
 | `ingress.request_timeout_ms` | milliseconds | 5000 |
@@ -413,6 +427,42 @@ Excel width and row-read API bounds are fixed interface/format definitions.
 | `admission.min_database_bytes` | bytes | 65536 |
 | `admission.max_shutdown_attempts` | items | 1000 |
 
+
+### A full disk (hole 57)
+
+On 2026-11-29 a full disk under the service's output made a log line panic and stopped Kyubi;
+the readings of the next minute and a half were lost. Now:
+
+- Kyubi's own output never fails. A line the output refuses (no space, a closed pipe) waits in
+  memory up to `logging.pending_bytes`, the oldest dropped and counted beyond that; once the
+  output takes writes again a line says how many were dropped. The subscriber's own error
+  printing is off, and the runtime paths print through it or through a write that cannot panic.
+  A repeating append failure is said once, then once per `logging.repeat_ms` with its count.
+- The output file is bounded. When the output is a regular file Kyubi keeps it within
+  `logging.file_bytes`: past it the file is emptied and a line says so. This covers macOS,
+  where launchd writes `StandardErrorPath` (`crates/kyubi-host/launchd.plist`); newsyslog
+  (`service.toml [launchd] newsyslog`) still keeps rotated copies, but launchd holds the file
+  open, so without this bound the renamed file would keep growing. Linux sends the output to
+  the journal (`packaging/linux/kyubi.service`), which journald keeps within its own limits;
+  the Windows service host writes size-limited files (`service.toml [logs]`). The shipped
+  logging values hold from the start of the program, before any settings store is open.
+- Free space is kept on the log's volume. The reserve is the larger of `disk.reserve_bytes`
+  and `disk.reserve_percent` of the volume, measured through one free-space port
+  (`kyubi_fs::free_space`; `statvfs` on Unix, `GetDiskFreeSpaceExW` on Windows) every
+  `disk.check_ms` and before a batch. Below it intake pauses: sources acknowledged after
+  sealing (a replay position) and history recovery wait and lose nothing; values from sources
+  that cannot wait (an MQTT retained value, QoS 1 without a persistent session, a Sparkplug
+  rebirth) are counted per channel and sealed as one `DiskLow` gap each, with the count and
+  the receive times of the first and last, when intake resumes or at the stop. Intake resumes
+  once `disk.resume_margin_bytes` more is free. A `DiskLow` alarm is raised and every screen
+  shows the log disk in Notifications; outputs keep delivering. A write the disk still refuses
+  is retried as before (nothing of a failed append is stored).
+- Under pressure retention may remove only history every destination has delivered and never
+  what was sealed within `disk.replay_window_ms` (`kyubi_wal::retention::pressure_prefix`).
+  The log does not yet retire segments at all, so today nothing is removed and intake stays
+  paused until space is freed.
+- The definitions log, the mapping store and the status cache say a full disk as their own
+  typed error (`kyubi_fs::free_space::Full`), naming the store and what it means for the change.
 
 ### Authority, precedence and compatibility
 

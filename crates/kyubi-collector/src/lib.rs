@@ -55,6 +55,8 @@ pub mod run_alarms;
 pub(crate) mod run_backfill;
 /// Business submissions sealed during a run.
 pub(crate) mod run_business;
+/// The free-space reserve around the sealing loop (hole 57).
+pub(crate) mod run_disk;
 /// History reads for gap recovery.
 pub(crate) mod run_history;
 /// Delivery to Kokonoe from the sealed log.

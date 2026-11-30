@@ -45,6 +45,8 @@ pub enum AlarmSite {
         /// The device.
         device: DeviceId,
     },
+    /// At a log as a whole: its storage volume.
+    Log(LogId),
 }
 
 impl AlarmSite {
@@ -53,6 +55,7 @@ impl AlarmSite {
         match self {
             AlarmSite::Record(r) => &r.log,
             AlarmSite::Bytes { log, .. } | AlarmSite::Device { log, .. } => log,
+            AlarmSite::Log(log) => log,
         }
     }
 }
@@ -148,6 +151,13 @@ pub enum AlarmKind {
         /// What failed, for the operator.
         reason: String,
     },
+    /// The log's disk is below its reserve: intake paused, losses counted (hole 57).
+    DiskLow {
+        /// Bytes available to Kyubi on the volume when measured.
+        available_bytes: u64,
+        /// The reserve kept free; intake resumes at it plus the resume margin.
+        reserve_bytes: u64,
+    },
 }
 
 impl AlarmKind {
@@ -161,6 +171,7 @@ impl AlarmKind {
             | AlarmKind::DurabilityLost { .. }
             | AlarmKind::DeviceFailed { .. }
             | AlarmKind::DeliveryStopped { .. }
+            | AlarmKind::DiskLow { .. }
             | AlarmKind::ServerCertificateRejected { .. }
             | AlarmKind::ClientCertificateExpired { .. } => Severity::Critical,
             AlarmKind::TornTailQuarantined { .. }

@@ -183,6 +183,32 @@ pub struct StoragePolicy {
 fn default_compression_level() -> std::num::NonZeroU32 {
     StoragePolicy::default().compression_level
 }
+/// Free space kept on the sealed log's volume (hole 57); captured once at the boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiskPolicy {
+    /// Bytes kept free on the log's volume; below this intake pauses.
+    pub reserve_bytes: NonZeroU64,
+    /// Percent of the volume kept free; the larger of the two reserves holds.
+    pub reserve_percent: NonZeroU32,
+    /// More free bytes than the reserve before intake resumes, so it does not flap.
+    pub resume_margin_bytes: NonZeroU64,
+    /// How often free space is measured, milliseconds.
+    pub check_ms: NonZeroU64,
+    /// History sealed within this many milliseconds is never retired under pressure.
+    pub replay_window_ms: NonZeroU64,
+}
+/// Kyubi's own output; captured at program start from the shipped settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoggingPolicy {
+    /// Bytes of output held in memory while the output cannot be written.
+    pub pending_bytes: NonZeroUsize,
+    /// Largest size of a regular file used as the output, bytes.
+    pub file_bytes: NonZeroU64,
+    /// A repeating line is said at most once per this many milliseconds.
+    pub repeat_ms: NonZeroU64,
+}
 /// Host-owned ingress deployment policy; captured once at the boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -348,6 +374,12 @@ pub struct ConfigurationPolicy {
     pub inspection: InspectionPolicy,
     /// Managed adapter installation and verification budgets.
     pub packages: PackagesPolicy,
+    /// Free space kept on the log's volume. A store from before it has the shipped values.
+    #[serde(default)]
+    pub disk: DiskPolicy,
+    /// Kyubi's own output. A store from before it has the shipped values.
+    #[serde(default)]
+    pub logging: LoggingPolicy,
 }
 impl ConfigurationPolicy {
     /// Validate the complete snapshot against operator admission budgets and fixed representations.
@@ -464,6 +496,10 @@ impl ConfigurationPolicy {
             || self.gateway.health_ms.get() > max_timer_ms
             || self.gateway.readback_poll_ms.get() > max_timer_ms
             || self.gateway.ledger_capacity.get() > max_capacity
+            || self.disk.reserve_percent.get() > 100
+            || self.disk.check_ms.get() > max_timer_ms
+            || self.logging.pending_bytes.get() > max_database_bytes
+            || self.logging.repeat_ms.get() > max_timer_ms
         {
             return Err(ConfigurationError::Invalid);
         }
