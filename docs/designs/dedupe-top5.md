@@ -11,12 +11,13 @@ copy.
 
 ## 1. "Is this a plain file name?" (5 copies + 13 inline checks)
 
-**Home.** `kyubi-core`, new module `file_name` (pure string rules, no I/O, no new dependency).
-Why core: `kyubi-adapter-contract` is a core-family crate (tier Adapter); by
-`core_family_tiers_depend_only_downward` it may use only `kyubi-core` or Leaf-tier family crates,
-never `kyubi-fs`. So core is the lowest crate every caller may use. Cost: about 60 lines, core is at
-5 909 of its 6 100 cap; the hostile tests live in `kyubi-core/tests/file_name.rs` (not counted).
-`CORE_CONTRACT_MODULES` gains `file_name` in the same commit.
+**Home.** New crate `crates/kyubi-paths` (pure string rules, no I/O, no workspace dependency;
+`src/lib.rs` holds the rule and the lookalike table). Why a new leaf crate: `kyubi-adapter-contract`
+is a core-family crate (tier Adapter) and must use it, and
+`core_family_tiers_depend_only_downward` (`kyubi-connectors/tests/architecture.rs:2144`) lets an
+Adapter or Feature member use a Leaf member. So the only architecture-table change is one row in
+`CORE_FAMILY` (`architecture.rs:31-44`): `("kyubi-paths", Tier::Leaf)`; the workspace-member list
+at `:444` picks it up through `CORE_FAMILY`. `kyubi-core` is not touched.
 
 **The rule (strictest of the copies, plus the Windows rules only `package_path` had).** A file name:
 - not empty, not only spaces; at most 255 bytes (the file-system limit: 255 bytes on ext4/APFS,
@@ -56,23 +57,25 @@ Four entry points, one rule:
 | `kyubi-http-common/src/client.rs:207`, `kyubi-ingest-json/src/http_read.rs:166` | split the whole URL string | split `url.path()`; a base URL path with `%` escapes is now refused (otherwise `%2e%2e` hides `..`) |
 | `native-parquet/src/storage.rs:159` | decoded prefix, controls, `.`/`..` | `plain_url_segment` on each decoded segment |
 
-**Tests.** `kyubi-core/tests/file_name.rs`, one table, each case named:
+**Tests.** `kyubi-paths/tests/file_name.rs`, one table, each case named:
 `.`, `..`, `...`, `.hidden`, `a/b`, `a\b`, `C:`, `C:a`, `a:stream`, `\\?\C:\x`, `a\0b`, `a\nb`, tab,
 `CON`, `con.txt`, `Nul.tar.gz`, `COM1`, `COM¹`, `LPT9.log`, `COM0` (allowed), `CONSOLE` (allowed),
-`a.`, `a `, ` ` , `""`, U+2215 / U+FF0F / U+FF3C / U+2044 / U+FF1A in the middle, U+202E
+`a.`, `a `, ` ` , `""`, `a..b.json` (allowed: no separator; the mqtt-in case), U+2215 / U+FF0F / U+FF3C / U+2044 / U+FF1A in the middle, U+202E
 (right-to-left override: `exe.txt` that reads as `txt.exe`), U+200B, U+FEFF, 255 bytes (allowed),
 256 bytes, 128 two-byte chars (256 bytes, refused), 85 three-byte chars (255, allowed); good names:
 `Pumpe Übersicht.pdf`, `日本語.csv`, `a.b.c`. Same table run through `portable_*` (non-ASCII
 refused) and `plain_url_segment` (device names allowed, `%2e%2e` and `%` refused). A property test
 (proptest, already in the workspace) feeds random strings: anything admitted joined under a temp
 dir stays a direct child of it, on all three OSes. Each switched crate keeps one test that its
-endpoint refuses `..` and `CON` with its own error text.
+endpoint refuses `..` and `CON` with its own error text; `native-mqtt-in` also keeps a named
+case that `a..b.json` is admitted by the rule and still refused when no shipped or data file has
+that name.
 
-**Order.** 1) core module + tests. 2) one commit per caller crate (security+host together, then
+**Order.** 1) `kyubi-paths` + tests + the `CORE_FAMILY` row. 2) one commit per caller crate (security+host together, then
 engine-api, role-screen, promotion, adapter-contract+config, context, the URL callers, mqtt-in,
 parquet), deleting that crate's copy in the same commit. 3) an architecture test: no
 `fn plain_name`, `fn plain_file_name`, `fn package_path` or `"." | ".."` match outside
-`kyubi-core/src/file_name.rs`.
+`kyubi-paths/src`.
 
 ---
 
@@ -90,13 +93,34 @@ through `opcua::PackageHistory`. So no running behaviour changes.
 **Callers that switch.** None in production. Removed from `kyubi-connectors`: `opcua/backfill.rs`,
 `opcua/backfill_hub.rs`, the `pub use` lines in `opcua/mod.rs:49-53`, the `hub` field,
 `with_backfill_hub`, `publish_backfill`, `withdraw_backfill` and `backfill_tags` in
-`opcua/source.rs`. `HistorySupportLookup`, if still needed by `PackageHistory`, moves next to it.
+`opcua/source.rs`, and `HistoryReadPolicy::settings` (`opcua/history_policy.rs:39-56`) with its
+`use super::BackfillSettings` (`:2`): it only builds the deleted worker's `BackfillSettings`, so
+nothing calls it once the worker is gone. In `tests/setup_browse.rs` the
+`BackfillSettings` import and default checks (`:350-360`) and the `settings(...)` assertions
+(`:382-396`) go; the test keeps the setup round-trip and the zero-refused loop (`:397-409`) for
+the five fields that remain, asserted on `device.history` directly.
+`HistorySupportLookup`, if still needed by `PackageHistory`, moves next to it.
+
+**`HistoryReadPolicy` fields after the deletion.** `PackageHistory`
+(`opcua/package_history.rs:121-134`) reads `chunk_values`, `max_values_per_chunk`,
+`request_timeout_ms`, `overall_timeout_ms`, `max_requests_per_s`. Nothing else reads
+`retry_after_ms`, `pause_poll_ms`, `emitted_key_capacity` (only `settings` and the `summary`
+text). They are removed in the same change: struct fields, `take_settings` keys, `summary` lines,
+the three rows in `build.rs:120-126`, the three settings in `opcua/setup-base.toml` and
+`setup.toml` (`history_retry_after_ms`, `history_pause_poll_ms`, `history_emitted_key_capacity`),
+and the same three blocks in `tests/fixtures/setup-pre-sdk-sharing.toml` (it must equal the
+declaration bytes, `sdk_limits.rs:148`). A stored setup that still names one is refused by
+`deny_unknown_fields`; dev phase, no shim. The engine's own recovery budgets are a different type,
+`RecoveryReadPolicy` in `kyubi-adapter-contract` (read at collector `run.rs:774-778`:
+`max_requests_per_s`, `retry_after_ms`, `pause_poll_ms`, `emitted_key_capacity`, `retry_limit`),
+and do not change.
 
 **Tests.** Before deleting, every case in `backfill.rs`'s test module is matched to a case in
 `run_recovery/tests.rs`; a case with no twin is ported there over the fake `HistoryReader` (same
 planner, dedupe, seal-order and pause-on-busy assertions). One OPC UA test proves `PackageHistory`
 answers a raw history read through the port, including `Truncated` and `Stopped`. Load: the
-existing bounded-channel and rate-limit tests run against the one worker. Hostile: a history
+existing bounded-channel and rate-limit tests run against the one worker. `setup_browse.rs`
+asserts each removed setting id is refused as unknown. Hostile: a history
 reply larger than the chunk, out of span, or with duplicate timestamps is refused or deduped.
 
 **Order.** 1) port missing cases to the collector tests. 2) delete the OPC UA worker and its
@@ -136,9 +160,16 @@ catalogue already reads the name from the manifest.
 `<crate>::manifest`; they call `kyubi_plant_source::manifest::<Pkg>` or the write twin).
 `connectors/native-opcua/tests/rehearsal.py:169` and `connectors/tests/conformance.py:133` call
 `python tools/package_adapters.py --only kyubi-opcua-native --built target/debug --out <dir>`.
-The five connector READMEs say the same command. `kyubi-plant-source` gains a `kyubi-package`
-dependency; if the architecture test lists its allowed set, `PACKAGE` is added there in the same
-commit.
+`rehearsal.py:37` starts the hardcoded `source-adapter.exe`; it reads the binary name from the
+package's manifest instead (the artifact is now named after the card's `binary`).
+`kyubi-iec104/src/tests.rs:345` passes `"source-adapter.exe"` to `manifest`; it passes the card's
+binary name. The five connector READMEs say the same command. One Python script for every
+package; per-package data stays in `card.toml`.
+
+**Architecture change (exact).** `kyubi-plant-source` gains a `kyubi-package` dependency, so
+`PACKAGE` is added to `family_ports` (`architecture.rs:617-622`) in the same commit. Reason:
+`kyubi-package` is the shared package runtime, a leaf with no feature (`:605`), already allowed
+for every package; the source family needs it to own the shell. No other row changes.
 
 **Tests.** A contract test in each shared crate runs every package through the generic shell:
 manifest is deterministic for the same bytes, a broken shipped document is refused with the
@@ -195,17 +226,20 @@ rebirth and commands for Sparkplug.
 - Persist: Kokonoe's, which tells the encoder what was delivered; Sparkplug receives the new
   position from `drain_acks` and ignores it. Log text becomes one ("could not persist its
   position") with the publisher kind as a field.
-- Context acks go through `apply`, so they count as progress. Changes both: a context publish no
-  longer leaves `last_progress` old, so a slow context round can no longer cause a needless
-  republish.
+- Data acks that arrive during a context round (`publisher.rs:363-366`, which today only calls
+  `tracker.ack`) go through `apply`, so they update `last_progress`. A context-only ack (a token
+  not in the data tokens) does not: it confirms context, not data, so it never resets the stall
+  clock. Change: a data ack seen inside a slow context round now counts as progress in both
+  publishers, so it can no longer cause a needless republish.
 
 **Callers that switch.** Inside `kyubi-mqtt` only: `publisher.rs:341-378`, `:583-647`;
 `sparkplug.rs:309-345`, `:579-608`, `:654-666`. Public methods keep their names on both
 publishers (thin forwards), so `package.rs` and tests do not change.
 
 **Tests.** `publish_core` unit tests over the fake transport: acks out of order, duplicate ack,
-unknown token, no ack for `ack_timeout` then rewind, persist failure then retry, context ack
-counts as progress, window 1 and window at its cap with 10 000 queued (load). The existing
+unknown token, no ack for `ack_timeout` then rewind, persist failure then retry, a data ack
+during a context round updates `last_progress`, a context-only ack does not reset the stall clock
+(rewind still fires after `ack_timeout`), window 1 and window at its cap with 10 000 queued (load). The existing
 Kokonoe and Sparkplug suites run unchanged.
 
 **Order.** 1) `publish_core` + tests. 2) Kokonoe uses it. 3) Sparkplug uses it.
