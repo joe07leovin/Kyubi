@@ -7,10 +7,10 @@ const THEMES = ['light', 'dark'] as const;
 type Theme = (typeof THEMES)[number];
 
 const palette = {
-  light: ['#f7f7f5', '#e7e9e8', '#d8dbdd', '#c8d2dd', '#111213', '#46494c', '#46494c', '#14243d',
+  light: ['#f7f7f5', '#e7e9e8', '#d8dbdd', '#c8d2dd', '#111213', '#46494c', '#5c5f62', '#14243d',
     '#8a8e92', '#e3e5e4', '#d0d3d3', '#bcc1c4', '#747a7f', '#1f3c88', '#d0342c', '#a8700f', '#2f6a55',
     '#f5d9d5', '#f2e3c4', '#d6e8de', '#005b9c', '#017862', '#e26922', '#b19168', '#665d72', '#a9604f', '#00344c'],
-  dark: ['#0b1625', '#15253b', '#1f3554', '#2b4a76', '#eeeae0', '#b9bcc2', '#b9bcc2', '#eef2f8',
+  dark: ['#0b1625', '#15253b', '#1f3554', '#2b4a76', '#eeeae0', '#b9bcc2', '#9b9ea4', '#eef2f8',
     '#7d8796', '#172638', '#23374f', '#2f4a6e', '#8295ae', '#a9bff0', '#ff8a70', '#e2bf68', '#86c7b0',
     '#44232b', '#3d3420', '#183d3a', '#5fa0d6', '#3fb39b', '#f2884a', '#cdb08a', '#a598b8', '#d08a78', '#6aa3bf'],
 } satisfies Record<Theme, readonly string[]>;
@@ -49,6 +49,8 @@ function checkPalette(doc: Document, theme: Theme) {
     for (const ink of ['--text-primary', '--text-secondary', '--text-muted', '--link-ink']) { pair(ink, surface, TEXT); }
     pair('--focus-ring', surface, MARK);
   }
+  // The third ink is for the page, panel and inset grounds only (never a tint or the selection).
+  for (const surface of ordinary) { pair('--text-tertiary', surface, TEXT); }
   for (const surface of [...ordinary, ...notices]) {
     for (const mark of ['--status-error', '--status-warning', '--status-success', '--status-pending', '--status-unknown', '--outline-functional']) {
       pair(mark, surface, MARK);
@@ -129,7 +131,7 @@ for (const theme of THEMES) {
     cy.document().then((doc) => { checkPalette(doc, theme); checkControls(doc); });
     systemTheme(theme === 'light' ? 'dark' : 'light');
     cy.window().then((win) => {
-      win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null }));
+      win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] }));
     });
     cy.reload();
     cy.get('html').should('have.attr', 'data-theme', theme);
@@ -143,7 +145,7 @@ for (const theme of THEMES) {
   it(`captures the working canvas and keyboard focus in ${theme} on desktop and tablet`, () => {
     login('/#/site');
     cy.window().then((win) => {
-      win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null }));
+      win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] }));
     });
     cy.reload();
     for (const [width, height] of [[1440, 900], [1024, 768]] as const) {

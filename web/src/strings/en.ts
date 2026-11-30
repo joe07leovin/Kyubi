@@ -158,7 +158,7 @@ export const en = {
     questions: { Home: ['What depends on this site?', 'Which systems need attention?'], Sources: ['Why is this source stopped?', 'Which tags have no name yet?', 'Add a source'], Model: ['What does this machine measure?', 'Where do these readings go?', 'Add context from a drawing'] } satisfies Record<string, readonly string[]>,
     generalQuestions: ['What can I do on this page?'],
     affectedState: 'Affected', siteDetail: (purpose: string, fault: string | null, at: number | null) => `${purpose}${fault === null ? '' : `. ${fault} stopped${at === null ? '' : ` at ${shortClock.format(at)}`}`}`,
-    pickSite: 'Pick any site or shared system to see what depends on it.', broken: 'Broken', late: 'Late',
+    pickSite: 'Pick any site or shared system to see what depends on it.', broken: 'Broken', late: 'Late', cause: (reason: string) => `${reason}.`,
     openSite: (site: string) => `Open ${site}`, approvals: 'Open Decisions', site: 'Site', item: 'Item', origin: 'Origin', review: 'Review', mappingOrigin: 'Stored naming proposals',
     affected: (name: string, reason: string) => `${name} is affected: ${reason}.`, dependencies: 'Systems this site depends on',
     sourcesStopped: (n: number, stopped: number) => `${count(n)}, ${count(stopped)} stopped`,

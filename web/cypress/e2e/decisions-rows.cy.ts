@@ -6,7 +6,7 @@ describe('Decisions › Names', () => {
       it(`shoots Decisions › Names, ${theme}, ${String(width)}x${String(height)}`, () => {
         cy.viewport(width, height);
         login('/#/decisions?filter=names');
-        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         cy.reload();
         cy.get('html').should('have.attr', 'data-theme', theme);
         cy.get('.tab-body a[href="#/site?tab=tags"]').should('be.visible');

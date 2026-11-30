@@ -605,10 +605,6 @@ h3, .node-select strong { font-family: var(--font-heading); }
 .stats-card .facts { grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--space-2); }
 .stats-card .facts dd { text-align: end; font-family: var(--font-data); }
 .node-select { position: relative; }
-.node-select .state { border-radius: var(--radius-pill); padding: 0 var(--space-2); font: var(--type-caption); }
-.node-stopped .node-select .state { position: absolute; top: var(--space-2); right: var(--space-2); background: var(--bg-surface); }
-.node-stopped .node-select strong { padding-right: var(--space-6); }
-.node-stopped .node-select .help { margin-top: var(--space-2); }
 .flow-legend { display: flex; justify-content: end; gap: var(--space-4); padding: 0 var(--space-4) var(--space-3); font: var(--type-caption); }
 .flow-legend .broken, .flow-legend .late { color: var(--text-secondary); }
 .chevron { font-family: var(--font-data); margin-inline-end: var(--space-2); }
@@ -1683,3 +1679,48 @@ main#view { padding: var(--space-3) var(--space-4); background: var(--bg-1); }
 /* The add button stays on the tool line; what happened to an upload is said on its own line. */
 .documents-top .upload { display: contents; }
 .documents-top .upload .help { flex: 1 1 100%; margin: 0; }
+
+/* Home (owner 2026-11-30). A map box says its state by its ground alone, no badge: a fault or a
+   warning tints it; working stays calm (quiet when normal). A picked box that is tinted keeps
+   its tint, and the pick shows as its name underlined, the rail's selection cue. */
+.node-box[data-tone='fault'] { background: var(--tint-error); }
+.node-box[data-tone='warn'] { background: var(--tint-warning); }
+.panel .node-box:is([data-tone='fault'], [data-tone='warn']) .node-select[aria-pressed='true'] { background: transparent; color: var(--text-primary); }
+.node-select[aria-pressed='true'] strong { text-decoration: underline; text-underline-offset: var(--space-1); }
+/* Three inks (owner 2026-11-30, OpenBridge-style depth): names strongest, descriptions in the
+   index ink, column headings and helper lines in the third ink; spacing does the grouping. */
+.node-select strong { color: var(--text-primary); font-weight: var(--weight-strong); }
+.node-select .help { color: var(--text-secondary); }
+.panel .node-box:not([data-tone='fault'], [data-tone='warn']) .node-select[aria-pressed='true'] :is(strong, .help) { color: var(--sel-fg); }
+.flow-heading, .flow-heading:last-child, .flow-heading-stats, .flow-legend, .flow-legend :is(.broken, .late), .panel-head > .help { color: var(--text-tertiary); }
+.fault-cause { color: var(--text-primary); }
+.fault-reaches, .fault-headline time { color: var(--text-secondary); }
+/* A panel folded to its title row (Panel's fold): the title is the button, its chevron before it. */
+.panel-fold { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.panel-fold:hover { text-decoration: underline; }
+.panel-fold:focus-visible { outline: var(--focus) solid var(--focus-ring); outline-offset: var(--focus); }
+.panel[data-folded] > .panel-head { border-bottom: 0; }
+/* The bell alone in the top bar: its name as a tip under it on hover and keyboard focus. */
+.icon-tip { position: absolute; inset-block-start: calc(100% + var(--space-1)); inset-inline-end: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--layer-inset); color: var(--text-primary); font: var(--type-caption); white-space: nowrap; pointer-events: none; opacity: 0; z-index: var(--layer-menu); }
+.notification-bell:is(:hover, :focus-visible) .icon-tip { opacity: 1; }
+/* Layout fixes (owner 2026-11-30). The map keeps each column wide enough for its heading and box
+   names (no name broken under a mark, no heading cut); a narrow screen scrolls the map inside its
+   panel, headings and boxes together. */
+.flow-map, .flow-headings { grid-auto-columns: minmax(var(--flow-column-min), 1fr); min-width: min-content; }
+.node-select { overflow-wrap: break-word; }
+/* A panel's title and subtitle take the row's free width and wrap, never run under its badge. */
+.panel-title { flex: 1 1 0; min-width: 0; }
+.panel-title .help { overflow-wrap: anywhere; }
+/* The top bar: the place shrinks first, then this box's name ends in an ellipsis (whole on hover);
+   nothing runs under the bell or Ask. */
+.top-right { flex-shrink: 1; min-width: 0; }
+.top-right > :not(.box-name) { flex: none; }
+.top-right .box-name { min-width: 0; }
+.top-bar .crumb { flex: 0 1 auto; }
+@media (max-width: 44.9375em) {
+  /* The top bar on a phone: tighter gaps so the place and this box's name stay whole. */
+  .top-bar, .top-right { gap: var(--space-2); }
+  /* The banner on a phone: what happened over the whole width, its links and action under it. */
+  .band { grid-template-columns: var(--mark) minmax(0, 1fr) auto; }
+  .band .fault-actions { grid-column: 2 / -1; grid-row: 2; flex-wrap: wrap; }
+}

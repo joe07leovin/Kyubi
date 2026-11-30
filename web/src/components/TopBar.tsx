@@ -3,6 +3,7 @@ import type { ReactNode, Ref } from 'react';
 import { Brand } from './Brand';
 import { Icon } from './Icon';
 import { tone } from './State';
+import { Truncate } from './Truncate';
 import { en } from '../strings/en';
 
 export interface Crumb {
@@ -32,10 +33,12 @@ export function TopBar({ tabsRef, connection, crumb, box, askOpen, onAsk, notice
       <div className="top-right">
         {/* Quiet when normal (review 2026-11-29): live says nothing on screen; colour only on a change. */}
         {connection === undefined || connection === null ? null : connection === 'live' ? <span className="sr-only">{en.shell.connection.live}</span> : <StatusBadge tone={connection === 'offline' ? 'fault' : 'warn'} label={en.shell.connection[connection]} />}
-        {box === null ? null : <span className="mono" title={en.shell.box}>{box}</span>}
-        <button type="button" id="notifications-toggle" className="linkish notification-bell" aria-expanded={noticesOpen} aria-describedby={hasFault || hasWarning ? "notifications-summary" : undefined} onClick={onNotices}>
+        {box === null ? null : <span className="box-name"><Truncate text={box} mono /></span>}
+        {/* The bell alone (owner 2026-11-30, over the skill's "icons need a text label" line for this
+            control): its name for screen readers, the same word as a tip on hover and focus. */}
+        <button type="button" id="notifications-toggle" className="linkish notification-bell" aria-label={en.notifications.title} aria-expanded={noticesOpen} aria-describedby={hasFault || hasWarning ? "notifications-summary" : undefined} onClick={onNotices}>
           <Icon name="bell" />
-          <span>{en.notifications.title}</span>
+          <span className="icon-tip" aria-hidden="true">{en.notifications.title}</span>
           {hasFault || hasWarning ? <span className="notification-dot" {...tone(hasFault ? 'fault' : 'warn')} /> : null}
         </button>
         {hasFault || hasWarning ? <span id="notifications-summary" className="sr-only">{en.notifications.summary(faultCount, warningCount)}</span> : null}

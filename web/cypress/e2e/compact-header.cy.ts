@@ -170,7 +170,7 @@ describe('Shared compact header', () => {
   for (const theme of ['light', 'dark']) {
     it(`captures Site Tags for owner comparison in ${theme}`, () => {
       login('/#/site?tab=tags');
-      cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+      cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
       cy.reload();
       cy.get('html').should('have.attr', 'data-theme', theme);
       cy.get('.tags-placement table').should('be.visible');

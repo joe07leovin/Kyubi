@@ -11,7 +11,7 @@ describe('Site tabs', () => {
       it(`lays out Overview, In and Kept, ${theme}, ${String(width)}x${String(height)}`, () => {
         cy.viewport(width, height);
         login('/#/');
-        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFault: null })); });
+        cy.window().then((win) => { win.localStorage.setItem('kyubi.viewer.preferences.v1', JSON.stringify({ theme, askOpen: false, dismissedFaults: [] })); });
         cy.reload();
         for (const tab of ['overview', 'in', 'kept'] as const) {
           cy.visit(`/#/site?tab=${tab}`);

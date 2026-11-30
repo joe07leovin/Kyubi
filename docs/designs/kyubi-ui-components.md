@@ -23,13 +23,18 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   Decisions; Settings at the bottom); a count beside Decisions; the current screen marked in the
   selection tone; a screen not in this version is greyed, marked "soon" and opens nothing. Used: all.
 - **TopBar**: one row across the page (v27): Kyubi's logo (home) above the rail, the crumb (where you
-  are), this box's name, Ask. "Viewing as", the theme and Log out live on Settings. Used: all.
+  are; it shrinks first), this box's name (Truncate when there is no room), the bell alone with its
+  unread dot (owner 2026-11-30: no "Notifications" word on screen; that name for screen readers and
+  as a tip on hover and focus, over the "icon with a text label" rule for this one control), Ask.
+  Nothing in it overlaps, down to 390 px. "Viewing as", the theme and Log out live on Settings. Used: all.
 - **AskPanel**: right side panel; "Beside you on <screen>"; suggested questions for this
   screen; input and Send; New; close. Closed by default (owner 2026-11-18); opens from Ask in
   the TopBar; the choice is remembered per viewer. Used: all.
 - **FaultBanner**: the one banner (see the UI skill's banner rule), compact as v26: one
   headline line, one detail line, links and the one action on the same row, "Show N more"
-  collapsed, a close x remembered per viewer until the fault changes. Used: Home, Sources (any screen).
+  collapsed, a close x remembered per viewer and per fault (its id and since when) until a fault
+  changes: a new fault or a later stop shows it again; closing hides only the banner, never the
+  counts. Used: Home, Sources (any screen).
 
 ## Page structure
 - **PageHeader**: title, one summary line, breadcrumb, actions on the right (Install an
@@ -49,7 +54,9 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
 - **Stack** (components/Stack.tsx, owner 2026-11-23): every list of cards or rows: one column, the
   token gap between items (tight 4, rows 8, cards 16); two items never touch. Used: the Site
   flow's In and Out columns; every new list.
-- **Panel**: titled card with optional subtitle and header action. Used: all.
+- **Panel**: titled card with optional subtitle and header action. Optional `fold` (owner
+  2026-11-30): the title becomes the button that folds the panel to its title row, kept per viewer
+  (preferences `folded`, never engine data). Used: all; folding on Home (how the sites connect).
 - **ListDetail**: list on the left (optional search, grouped headings, selected row, counts
   on rows), detail on the right reading the selection. Used: Model (plant tree + machine),
   Rules (rule list + rule), Settings (side menu + section), Home (sites + selected site).
@@ -118,7 +125,9 @@ error, stale, full; keyboard; screen reader), tokens only, strings from the stri
   dashed), a centre node with stats, selection raised to the page. Used: Home (how the sites
   connect), Sources (data flow); later Nexo, impact, Outputs.
 - **NodeBox**: one box of the flow map: name, subtitle (211 tags, read with Siemens S7),
-  warning line, state badge. Used: inside FlowMap.
+  warning line. Its state is its ground's tint only (fault, warning; working stays calm) and part
+  of its name for screen readers, never a badge (owner 2026-11-30); a picked tinted box keeps its
+  tint and underlines its name. Used: inside FlowMap.
 - **StatsCard**: titled card with labelled figures (Sent, Delivered, Errors), a bar, a
   footer (Built in, v1.4.0), state badge. Used: Outputs (sending adapters), Sources (edge
   box), Settings (bundles).

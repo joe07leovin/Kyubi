@@ -2,7 +2,6 @@ import { useId, useRef, type ReactNode } from 'react';
 import { useBoxes } from './useBoxes';
 import { en } from '../strings/en';
 import { EmptyState } from './EmptyState';
-import { StatusBadge } from './StatusBadge';
 import { tone } from './State';
 import { StatsCard } from './StatsCard';
 import type { Fact } from './DetailList';
@@ -15,9 +14,14 @@ export interface FlowLink { readonly id: string; readonly from: string; readonly
 export interface FlowMapProps { readonly columns: readonly FlowColumn[]; readonly links: readonly FlowLink[]; readonly selected: string; readonly onSelect: (id: string) => void; readonly children?: ReactNode }
 const tones = { ok: 'ok', warning: 'warn', held: 'fault', stopped: 'fault', not_set_up: 'none', off: 'none' } satisfies Record<NodeState, 'ok' | 'warn' | 'fault' | 'none'>;
 
+/**
+ * One box of the map. Its state is its ground's tint only (design system: states by tint, never a
+ * badge or border; owner 2026-11-30: the banner and the detail already say it in words); a screen
+ * reader hears the state as part of the box's name.
+ */
 export function NodeBox({ node, selected, onSelect }: { readonly node: FlowNode; readonly selected: string; readonly onSelect: (id: string) => void }) {
   return <div className={`node-box node-${node.state}`} {...tone(tones[node.state])} data-flow-node={node.id}>
-    <button type="button" className="node-select" aria-pressed={selected === node.id} onClick={() => { onSelect(node.id); }}><strong>{node.name}</strong><span className="help">{node.subtitle}</span><StatusBadge tone={tones[node.state]} label={en.r2.flowStates[node.state]} /></button>
+    <button type="button" className="node-select" aria-pressed={selected === node.id} onClick={() => { onSelect(node.id); }}><strong>{node.name}</strong><span className="help">{node.subtitle}</span><span className="sr-only">{en.r2.flowStates[node.state]}</span></button>
     {node.since ? <p className="help node-message">{node.since}</p> : null}
     {node.warning ? <p className="help node-message">{node.warning}</p> : null}
     {node.stats === undefined ? null : <StatsCard rows={node.stats} />}
