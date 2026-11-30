@@ -330,6 +330,105 @@ async fn an_unannounced_oversize_schema_and_a_not_modified_without_a_kept_one_ar
     assert!(said.to_string().contains("304"), "{said}");
 }
 
+/// The receiver's schema answered with a redirect to another host is refused, never followed
+/// (the shared HTTP client's redirect policy is none): the other host is never asked, so the
+/// delivery's token never reaches it.
+#[tokio::test]
+async fn a_schema_redirect_to_another_host_is_refused_and_the_token_never_sent() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::AsyncWriteExt;
+    let elsewhere = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let elsewhere_port = elsewhere.local_addr().unwrap().port();
+    let asked_elsewhere = std::sync::Arc::new(AtomicUsize::new(0));
+    let seen = asked_elsewhere.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = elsewhere.accept().await.unwrap();
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                let _ = request_head(&mut socket).await;
+                seen.fetch_add(1, Ordering::SeqCst);
+                let body = serde_json::json!({"components": {"schemas": {"Reading": {
+                    "properties": {"readable": {"properties": {"value": {"type": "number"}}}}
+                }}}})
+                .to_string();
+                let _ = socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 200 OK
+content-length: {}
+connection: close
+
+{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await;
+            });
+        }
+    });
+    let receiver = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = receiver.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = receiver.accept().await.unwrap();
+            tokio::spawn(async move {
+                let _ = request_head(&mut socket).await;
+                let reply = format!(
+                    "HTTP/1.1 302 Found
+location: http://localhost:{elsewhere_port}/openapi.json
+content-length: 0
+connection: close
+
+"
+                );
+                let _ = socket.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+    let base = format!("http://127.0.0.1:{port}");
+    let mut settings = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+    settings
+        .values
+        .insert("endpoint".into(), format!("{base}/in"));
+    settings.values.insert(
+        "schema".into(),
+        format!("{base}/openapi.json#/components/schemas/Reading"),
+    );
+    let mut credentials = CredentialValues::new();
+    credentials.insert(
+        "token".into(),
+        kyubi_credentials::SecretValue::new(
+            "secret-token".into(),
+            std::num::NonZeroUsize::new(64).unwrap(),
+        )
+        .unwrap(),
+    );
+    let mut native = Native::default();
+    native
+        .open(
+            kyubi_core::testing::sample_log(),
+            settings,
+            Vec::new(),
+            credentials,
+        )
+        .await
+        .unwrap();
+    native.lines(vec![MappedLine {
+        part: "value".into(),
+        field: "readable.value".into(),
+        layout_column: false,
+    }]);
+    let said = native.describe(vec!["readable".into()]).await.unwrap_err();
+    assert!(said.to_string().contains("302"), "{said}");
+    assert_eq!(
+        asked_elsewhere.load(Ordering::SeqCst),
+        0,
+        "the other host was asked, so the redirect was followed"
+    );
+}
+
 /// With no receiver schema named, each mapped field the body really holds is answered as this
 /// output's own (unchecked): a part the readings layout does not write (unit) is not answered,
 /// and of two lines for one part only the last, where the reshaped body holds it, is answered.
