@@ -847,9 +847,16 @@ async fn one_writer_with_two_gateway_processes_and_the_broker_as_its_own_process
     until("B ending its last request", Duration::from_secs(20), || {
         gateway_b.states(&last).last().is_some_and(|s| {
             s["state"].as_str().is_some_and(|state| {
-                ["Confirmed", "Failed", "Refused", "Cancelled", "Reached", "NotReached"]
-                    .iter()
-                    .any(|end| state.starts_with(end))
+                [
+                    "Confirmed",
+                    "Failed",
+                    "Refused",
+                    "Cancelled",
+                    "Reached",
+                    "NotReached",
+                ]
+                .iter()
+                .any(|end| state.starts_with(end))
             })
         })
     })
