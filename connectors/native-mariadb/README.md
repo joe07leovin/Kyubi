@@ -46,17 +46,17 @@ the artifact digest and size are those of that executable. The existing smoke ru
 computes these and reviews/installs the resulting package through the normal host.
 There are no engine edits or profile registry.
 
-## Select a site layout
+## What it writes
 
-The `layout` setup field selects `shipped` or an absolute TOML file path. The same
-file controls SQL identifiers/types/clock units, webhook JSON names, and Influx
-field/tag names. The shipped file keeps the existing schema. See the
-[layout format and validation rules](../../crates/kyubi-sql-sink/layouts/README.md)
-and [renamed example](../../crates/kyubi-sql-sink/layouts/renamed.toml). Missing evidence
-references, duplicate columns and unavailable neutral fields are refused with a
-cause. A site may use fewer columns, a typed `value` column, point selectors, and a
-native timestamp without code changes. A type mismatch remains unconfirmed.
-Changing a layout does not migrate old tables; select fresh table names for a new
-schema (also a fresh evidence table for the wide HTTP SQL profile).
+Every reading and gap is written by the output's format: the `format` setting (`id@version`,
+one of the write profiles the package serves, [context/formats](../../context/formats/README.md))
+names each row's table and typed columns. The `model` setting says whether the plant model's own
+tables are kept too: `none` (readings only) or `tables` (the plant model's tables, the
+[model layout](../../crates/kyubi-sql-sink/layouts/context.toml)). A connection saved by an
+earlier version (`payload_shape`, `layout`) is carried once onto `format` and `model` as a
+recorded upgrade revision (the profile's `[[compatibility.carries]]`). Changing the format does
+not migrate old tables; select fresh table names for a new schema.
 
-Caught-up runtime data: `--profile PATH` only assembles/reviews package metadata; installed sessions use the host-pinned `profile.toml` document. Map a reviewed layout under `[data]` and inventory its exact bytes/hash. `layout = "shipped"` uses the `layout.toml` document (compiled default if absent); another value is a logical package data key, never an arbitrary filesystem path. Malformed or changed reviewed documents fail closed.
+Caught-up runtime data: `--profile PATH` only assembles/reviews package metadata; installed
+sessions use the host-pinned `profile.toml` document. Malformed or changed reviewed documents
+fail closed.

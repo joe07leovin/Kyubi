@@ -782,8 +782,8 @@ pub struct ModelOutputView {
     pub id: String,
     /// Its base table, as set.
     pub table: Option<String>,
-    /// Its layout, as set (`context`: the shipped model layout).
-    pub layout: String,
+    /// Its `model` setting, as set (`tables`: the plant model's own tables are kept too).
+    pub model: String,
     /// The point register the readings refer to, when the layout names it.
     pub register: Option<String>,
     /// One view per kind in the model, when the layout names them: (kind, view).

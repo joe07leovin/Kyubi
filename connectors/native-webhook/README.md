@@ -15,16 +15,8 @@ reshape the body: "describe yourself" answers a line only where the profile writ
 `context/edge/fields/readable-json.toml`), and with the
 receiver's schema named, only where that schema has it too.
 
-## SQL over HTTP: select a site layout
+## SQL over HTTP: what it writes
 
-The SQL-over-HTTP profile's `layout` setup field is a reviewed package data key, never a path: `shipped`
-(evidence and readings tables) or `context` (the plant model's tables). The same
-layout controls SQL identifiers/types/clock units, webhook JSON names, and Influx
-field/tag names. The shipped file keeps the existing schema. See the
-[layout format and validation rules](../../crates/kyubi-sql-sink/layouts/README.md)
-and [renamed example](../../crates/kyubi-sql-sink/layouts/renamed.toml). Missing evidence
-references, duplicate columns and unavailable neutral fields are refused with a
-cause. A site may use fewer columns, a typed `value` column, point selectors, and a
-native timestamp without code changes. A type mismatch remains unconfirmed.
-Changing a layout does not migrate old tables; select fresh table names for a new
-schema (also a fresh evidence table for the wide HTTP SQL profile).
+The SQL-over-HTTP profile writes every post by the output's format too (the `format` setting,
+`id@version`). A connection saved by an earlier version (`payload_shape`, `layout`) is carried
+once onto `format` as a recorded upgrade revision (`versions.toml`); no setting picks a layout.

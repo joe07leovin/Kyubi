@@ -1,5 +1,7 @@
 //! Package-owned publication layout, admitted as runtime data.
 use std::collections::{BTreeMap, BTreeSet};
+/// The publication layout's key in the package's reviewed data inventory.
+pub const DOCUMENT: &str = "layout.toml";
 /// Complete output spelling table; roles and domain values remain independent.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -140,15 +142,13 @@ impl Layout {
             None
         }
     }
-    /// Resolve a pinned selected document without trusting arbitrary paths.
-    pub fn load(key: &str) -> Result<Self, String> {
+    /// The package's publication layout: its reviewed runtime document ([`DOCUMENT`], pinned by
+    /// the host), else the shipped one. No setting names another document (hole 60: the
+    /// `layout` setting is gone; a saved one is carried off as an upgrade revision).
+    pub fn reviewed() -> Result<Self, String> {
         let mut layout: Self = kyubi_sink_process::data::toml(
-            key,
-            if key == "layout.toml" {
-                include_str!("../../../config/publication-layout.toml")
-            } else {
-                ""
-            },
+            DOCUMENT,
+            include_str!("../../../config/publication-layout.toml"),
         )?;
         layout.quality = kyubi_sink_process::data::toml(
             "quality-words.toml",

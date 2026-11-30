@@ -21,6 +21,10 @@
         "kyubi-json-v1": "readable-json@2"
       },
       "why": "every message is now written by one format, the readable JSON every message output sends"
+    },
+    {
+      "setting": "layout",
+      "why": "the format writes every message; the topics and keys are the package's reviewed publication layout, no setting"
     }
   ]
 }

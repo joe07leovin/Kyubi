@@ -154,12 +154,3 @@ required = false
 max_bytes = 4096
 [fields.kind]
 type = "reference"
-
-[[fields]]
-id = "layout"
-essential = false
-label = "Publication layout"
-help = "Logical document key in the reviewed package data inventory; never an arbitrary path"
-required = false
-max_bytes = 64
-default = "layout.toml"

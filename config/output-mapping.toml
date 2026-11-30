@@ -64,4 +64,4 @@ suffix_chars = 8
 reserved = ["all", "and", "as", "by", "check", "column", "constraint", "create", "delete", "drop", "from", "grant", "group", "having", "in", "index", "insert", "into", "is", "join", "key", "not", "null", "on", "or", "order", "primary", "references", "select", "set", "table", "to", "union", "unique", "update", "user", "values", "view", "where", "with"]
 # Output settings that do not pick the database: two outputs of one package whose other settings
 # are equal write into the same database, so their table names must not clash.
-own_settings = ["table", "layout"]
+own_settings = ["table", "format", "model"]

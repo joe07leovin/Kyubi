@@ -1119,7 +1119,7 @@ impl Plant {
                     outputs: vec![ModelOutputView {
                         id: "simulated-output".into(),
                         table: Some("plant".into()),
-                        layout: "context".into(),
+                        model: "tables".into(),
                         register: Some("plant_point_register".into()),
                         // A view per kind a person set: what a SQL output on the model keeps.
                         kind_views: state

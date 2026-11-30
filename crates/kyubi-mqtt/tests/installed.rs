@@ -358,7 +358,7 @@ async fn installed_sparkplug_contracts_pass_with_templates_on() {
         );
         return;
     }
-    let layout = kyubi_mqtt::layout::Layout::load("layout.toml").unwrap();
+    let layout = kyubi_mqtt::layout::Layout::reviewed().unwrap();
     assert!(
         layout.sparkplug.unwrap().templates(),
         "the pinned layout is in use"

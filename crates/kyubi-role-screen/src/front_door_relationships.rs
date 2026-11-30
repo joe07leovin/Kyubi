@@ -238,9 +238,9 @@ pub(super) fn model_outputs(
         .iter()
         .filter(|c| c.resource == kyubi_adapter_contract::adapter::ResourceKind::Sink)
         .filter_map(|c| {
-            let layout = c.settings.values.get(&setting)?.clone();
+            let model = c.settings.values.get(&setting)?.clone();
             let table = c.settings.values.get("table").cloned();
-            let on_model = !model_key.is_empty() && layout == model_key;
+            let on_model = !model_key.is_empty() && model == model_key;
             let base = table.clone().filter(|_| on_model);
             let named = |template: Option<&str>| template.map(str::to_owned).zip(base.clone());
             Some(api::ModelOutputView {
@@ -255,7 +255,7 @@ pub(super) fn model_outputs(
                     })
                     .unwrap_or_default(),
                 table,
-                layout,
+                model,
             })
         })
         .collect()
@@ -333,8 +333,8 @@ mod tests {
             ],
             "a kind that is not plain words gets no view, as the output decides"
         );
-        // Another layout: its names are the output's own, so none are claimed here.
-        assert_eq!(outputs[1].layout, "none");
+        // Readings only: its names are the output's own, so none are claimed here.
+        assert_eq!(outputs[1].model, "none");
         assert!(outputs[1].register.is_none() && outputs[1].kind_views.is_empty());
     }
 }

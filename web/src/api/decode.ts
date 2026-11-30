@@ -716,7 +716,7 @@ const linkedNode = object<LinkedNode>({ relation: text, word: text, node: plantN
 const linkProposalView = object<LinkProposalView>({ id: text, from: plantNode, relation: text, word: text, to: plantNode, why: text, by: text, at_ms: count, remove: flag });
 export const linkProposalsView = object<LinkProposalsView>({ items: list(linkProposalView), total: count, digest: text });
 export const linkDraftView = object<LinkDraftView>({ from: plantNode, relation: text, word: text, to: plantNode });
-const modelOutputView = object<ModelOutputView>({ id: text, table: nullable(text), layout: text, register: nullable(text), kind_views: list(pairOfText) });
+const modelOutputView = object<ModelOutputView>({ id: text, table: nullable(text), model: text, register: nullable(text), kind_views: list(pairOfText) });
 export const kindProposalsView = object<KindProposalsView>({ total: count, items: list(pairOfText) });
 const optionalTerms: Decoder<readonly string[]> = (value, path) => value === undefined ? [] : list(text)(value, path);
 export const relationshipsView = object<RelationshipsView>({

@@ -1677,7 +1677,7 @@
             "plant_kind_tank"
           ]
         ],
-        "layout": "context",
+        "model": "tables",
         "register": "plant_point_register",
         "table": "plant"
       }
