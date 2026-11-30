@@ -11,7 +11,7 @@ shared = true
 [[output]]
 name = "example-uns"
 edge_schema = "uns-isa95"
-paused = "contract broken: `payload.value` is gone"
+paused = "contract broken: `readable.value` is gone"
 
 [[output]]
 name = "simulated-archive"

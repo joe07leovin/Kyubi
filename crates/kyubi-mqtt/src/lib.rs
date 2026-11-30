@@ -40,7 +40,7 @@ pub use kokonoe_sparkplug::{
 pub use kokonoe_topic::{PointPath, Topic, TopicError, TopicMap, TopicRoot, TopicTree};
 pub use kokonoe_transport::{BrokerAddr, PublishToken};
 pub use kokonoe_view::{CompactedView, ViewEntry};
-pub use payload::{PayloadContext, status_json};
+pub use payload::status_json;
 mod port;
 pub use port::{KokonoeTransport, KokonoeTransportError};
 

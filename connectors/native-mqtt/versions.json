@@ -10,7 +10,17 @@
   "serves": [
     {
       "level": "3.1.1",
-      "shape": "kyubi-json-v1"
+      "shape": "readable-json@2"
+    }
+  ],
+  "carries": [
+    {
+      "setting": "payload_shape",
+      "to": "format",
+      "values": {
+        "kyubi-json-v1": "readable-json@2"
+      },
+      "why": "every message is now written by one format, the readable JSON every message output sends"
     }
   ]
 }

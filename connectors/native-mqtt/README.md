@@ -19,6 +19,14 @@ before broker confirmation. A crash can replay data; it cannot skip an unconfirm
 Compacted evidence preserves forward-time latest values and unresolved gap references. At its
 configured record/byte budget delivery stops rather than discarding evidence.
 
+MQTT JSON writes every message through Kyubi's one output encoding layer, in the format its
+connection names (`format`, the readable JSON every message output sends): a reading and a gap go
+to their point's retained state topic, exactly the topic they always went to; the newest context
+set the output's selection admits is retained on `kyubi/context/<site>`; every other record kind
+is declared not sent, with why, on "Will send" (a history recovery's readings go out as
+readings). A connection saved with the old payload shape carries onto the format once, as a
+recorded revision; its map is signed again (the edge schema's version 2).
+
 Changes to approved context clear vacated retained topics before publishing the new birth.
 Replica publishing has an independent data directory, positions and client identity suffix.
 The local WAL and verified imported replica both use `sink-v1`; neither publisher writes to a PLC.

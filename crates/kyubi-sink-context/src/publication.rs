@@ -212,46 +212,11 @@ impl Layout {
     }
 }
 
-/// Select admitted source identities and their declared upstream reference closure.
-/// Relations use their declared directed endpoints; unrelated source members stay excluded.
+/// Select admitted source identities and their declared upstream reference closure
+/// ([`kyubi_context_contract::context_rows::Snapshot::admitted`], the one rule).
 pub fn admitted(
     snapshot: &kyubi_context_contract::context_rows::Snapshot,
     channels: &BTreeSet<String>,
 ) -> kyubi_context_contract::context_rows::Snapshot {
-    let mut ids = channels.clone();
-    let rows = snapshot.rows();
-    loop {
-        let before = ids.len();
-        for row in rows.iter().chain(&snapshot.closed) {
-            let Some(definition) = snapshot.schema.get(&row.entity) else {
-                continue;
-            };
-            if definition.endpoints.last().is_some_and(|target| {
-                row.fields
-                    .get(target)
-                    .and_then(Option::as_ref)
-                    .is_some_and(|id| ids.contains(id))
-            }) {
-                ids.insert(row.id.clone());
-            }
-            if ids.contains(&row.id) {
-                for reference in definition.references.keys() {
-                    if let Some(Some(id)) = row.fields.get(reference) {
-                        ids.insert(id.clone());
-                    }
-                }
-            }
-        }
-        if ids.len() == before {
-            break;
-        }
-    }
-    let mut selected = snapshot.clone();
-    selected.things.retain(|thing| ids.contains(&thing.id));
-    selected.current = rows
-        .into_iter()
-        .filter(|row| ids.contains(&row.id))
-        .collect();
-    selected.closed.retain(|row| ids.contains(&row.id));
-    selected
+    snapshot.admitted(channels)
 }

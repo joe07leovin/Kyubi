@@ -144,10 +144,10 @@ fn fit_states_takes_loses_cant_take_and_unknown() {
     ));
     // A required field unmapped: can't take it.
     let mut no_time = contract.clone();
-    no_time.line.retain(|l| l.field != "payload.time");
+    no_time.line.retain(|l| l.field != "readable.time");
     assert_eq!(
         fit(&held, target.as_ref(), schema, &no_time, &central),
-        Fit::CantTake("needs payload.time; none mapped".into())
+        Fit::CantTake("needs readable.time; none mapped".into())
     );
     // A card with no [target]: fit unknown, never "takes everything".
     assert_eq!(fit(&held, None, schema, &contract, &central), Fit::Unknown);
@@ -586,7 +586,7 @@ fn what_arrived_defaults_to_its_setting_pages_and_refuses_past_the_hard_bound() 
 #[test]
 fn export_is_schema_only_and_refuses_site_words() {
     let (central, settings, _) = setup();
-    let text = std::fs::read_to_string(root().join("context/edge/uns-isa95.toml")).unwrap();
+    let text = std::fs::read_to_string(root().join("context/edge/sparkplug-paths.toml")).unwrap();
     let words: BTreeSet<String> = ["Porto Plant", "P-101", "1482"].map(String::from).into();
     let exported = export(&text, &words, &central, &settings).unwrap();
     assert!(exported.review.iter().any(|l| l.starts_with("template:")));

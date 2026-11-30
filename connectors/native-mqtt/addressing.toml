@@ -2,9 +2,13 @@
 # fills is one MQTT topic level, written reversibly: every byte outside RFC 3986's unreserved set
 # percent-encoded, so no `/`, `+`, `#`, NUL or space survives (`tank/level` is `tank%2Flevel`).
 # This is the rule MQTT topics have always been written by, so no topic or subscription changes.
-# MQTT's facts, kept here as data; the shared writer knows no transport.
+# A reading and a gap go to their point's state topic, from the site's map (the topic tree); a
+# context set goes to one retained topic per site, `kyubi/context/<site>`, holding the newest set
+# the output's selection admits. MQTT's facts, kept here as data; the shared writer knows no
+# transport.
 [readings]
 escape = { keep = "A-Za-z0-9-_.~", other = "percent" }
 
 [context]
-escape = { keep = "A-Za-z0-9-_.~", other = "percent" }
+topic = [{ fixed = "kyubi" }, { fixed = "context" }, { part = "site" }]
+escape = { keep = "A-Za-z0-9-_.~", other = "percent", refuse = [""] }

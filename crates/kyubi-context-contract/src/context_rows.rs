@@ -180,6 +180,48 @@ impl Snapshot {
             closed: vec![],
         }
     }
+    /// The set restricted to the things `ids` names and their declared upstream reference
+    /// closure (what an output whose selection admits those things may publish of it).
+    /// Relations use their declared directed endpoints; unrelated members stay out.
+    #[must_use]
+    pub fn admitted(&self, ids: &BTreeSet<String>) -> Self {
+        let mut ids = ids.clone();
+        let rows = self.rows();
+        loop {
+            let before = ids.len();
+            for row in rows.iter().chain(&self.closed) {
+                let Some(definition) = self.schema.get(&row.entity) else {
+                    continue;
+                };
+                if definition.endpoints.last().is_some_and(|target| {
+                    row.fields
+                        .get(target)
+                        .and_then(Option::as_ref)
+                        .is_some_and(|id| ids.contains(id))
+                }) {
+                    ids.insert(row.id.clone());
+                }
+                if ids.contains(&row.id) {
+                    for reference in definition.references.keys() {
+                        if let Some(Some(id)) = row.fields.get(reference) {
+                            ids.insert(id.clone());
+                        }
+                    }
+                }
+            }
+            if ids.len() == before {
+                break;
+            }
+        }
+        let mut selected = self.clone();
+        selected.things.retain(|thing| ids.contains(&thing.id));
+        selected.current = rows
+            .into_iter()
+            .filter(|row| ids.contains(&row.id))
+            .collect();
+        selected.closed.retain(|row| ids.contains(&row.id));
+        selected
+    }
     /// Canonical rows in declared type/identity order.
     pub fn rows(&self) -> Vec<Projection> {
         if !self.current.is_empty() {

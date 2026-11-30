@@ -39,8 +39,9 @@ table it writes from (the language's property name and codes). A field added to 
 format later is optional and left out when absent, so existing profiles keep their fingerprint.
 
 Addressing (a transport's key and topic or path parts, its own data in the package's
-`addressing.toml`): each part is the record part's text, written by the transport's `escape`
-rule, which is data too: `keep` (the ASCII bytes a part keeps as they are, characters and `a-z`
+`addressing.toml`): each part is the record part's text (`{ part = ... }`), one of its settings
+(`{ setting = ... }`) or a fixed level of its own (`{ fixed = ... }`), written by the transport's
+`escape` rule, which is data too: `keep` (the ASCII bytes a part keeps as they are, characters and `a-z`
 ranges), `other` (`percent`: any other byte as `%` and two upper-case hex digits, reversible;
 `refuse`: the transport has no escape), `refuse` (values a part can never be, such as `""`, `.`,
 `..`) and `max_bytes` (the longest part). `parts = { min, max }` says how many topic or path parts
@@ -57,7 +58,9 @@ shapes the package serves; the screens show the profile's `label` and `version`)
 the shipped profile (embedded by kyubi-clr's build from this folder, or the package's pinned
 copy) only at that version and family, and the package's `addressing.toml` gives its key and
 topic or path parts per shape, a setting part (a configured topic) bound and escaped once when
-the output opens. Built for the broker and post outputs; the other transports follow.
+the output opens. Built for the broker and post outputs and MQTT JSON (whose reading topics are its point's state
+topic from the site's map, its own addressing; its context topic is in its `addressing.toml`); the
+other transports follow.
 
 Every message carries the audit set (`kyubi_clr::output::Audit::headers`) where its transport has
 headers: `kyubi-log` is the log's name (`<site>/<log>`, what consumers key on, as before),

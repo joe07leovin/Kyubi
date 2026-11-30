@@ -33,9 +33,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }).collect::<Vec<_>>()
                     }).collect::<Vec<_>>()
                 } else if message.topic.ends_with("/state") {
+                    // The readable JSON body names its sealed record's position.
                     let value: serde_json::Value = serde_json::from_slice(&message.payload)?;
                     value
-                        .get("seq")
+                        .get("position")
                         .and_then(serde_json::Value::as_u64)
                         .map(|seq| (seq, None))
                         .into_iter()

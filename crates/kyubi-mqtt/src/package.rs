@@ -54,6 +54,30 @@ pub fn policy() -> Result<DeliveryPolicy, String> {
     )
     .map_err(|_| "Invalid delivery policy".into())
 }
+/// The JSON output's writer (hole 60): the format its connection names (`format`, one of the
+/// shapes it serves; none: the first), loaded only through the CLR, addressed by the package's own
+/// `addressing.toml`. Every message body is this writer's; the transport builds none.
+///
+/// # Errors
+/// The format is not served or not shipped, or the addressing does not read.
+pub fn json_writer(settings: Option<&SetupDraft>) -> Result<kyubi_clr::writer::Writer, String> {
+    let setting = |name: &str| settings.and_then(|s| s.values.get(name).cloned());
+    kyubi_clr::writer::Writer::selected(
+        setting(kyubi_adapter_contract::adapter_versions::FORMAT).as_deref(),
+        &kyubi_sink_process::data::text(
+            "formats.toml",
+            include_str!("../../../connectors/native-mqtt/formats.toml"),
+        )?,
+        &compatibility(Format::Json)?.formats(),
+    )?
+    .addressed(
+        &kyubi_sink_process::data::text(
+            "addressing.toml",
+            include_str!("../../../connectors/native-mqtt/addressing.toml"),
+        )?,
+        setting,
+    )
+}
 /// Adapter-owned settings, independent of host UI or protocol knowledge.
 pub fn declaration(format: Format) -> Result<SetupAdapter, String> {
     let key = match format {
@@ -116,11 +140,8 @@ pub fn manifest(
     }
     kyubi_sink_context::enable(&mut manifest)?;
     kyubi_sink_process::package::enable_window(&mut manifest)?;
-    // The JSON output writes from its signed contract's lines; Sparkplug's metric shape does not
-    // take them yet, so it is not sent them. Both show what they will send.
-    if matches!(format, Format::Json) {
-        kyubi_sink_process::package::enable_mapped(&mut manifest)?;
-    }
+    // Neither format writes from the contract's lines: JSON's body is its format's (hole 60),
+    // Sparkplug's metric shape is fixed. Both show what they will send.
     // Both formats' topics and payloads are Kyubi's own on a broker that keeps no schema: each
     // answers "describe yourself" from the signed map, as unchecked, so a signed contract is
     // delivered under (docs/designs/output-map-gate.md, decision 4), never held for want of it.
@@ -212,13 +233,12 @@ pub struct Package<T: KokonoeTransport> {
     owned_topics: BTreeSet<String>,
     /// Publishes awaiting `PUBACK`: the package's number until the host sends its window.
     window: usize,
-    /// The signed contract's lines the next delivery is written from, and those applied.
+    /// The signed contract's lines, for describe: what the format writes of them is answered.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
-    applied: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
+    /// The contract the host names, as it cites it, applied to the JSON writer when it opens.
+    contract: Option<String>,
     /// The Sparkplug quality property's name when the opened layout renamed it.
     renamed_quality: Option<String>,
-    /// The publication layout opened (`layout` setting); before Open, the shipped default.
-    layout: Option<crate::layout::Layout>,
 }
 /// The most publishes awaiting `PUBACK` the client takes: its admission, in-flight and
 /// acknowledgement limits from the shipped MQTT settings. The host's window stays below it.
@@ -257,9 +277,8 @@ impl<T: KokonoeTransport> Package<T> {
             owned_topics: BTreeSet::new(),
             window: in_flight,
             lines: Vec::new(),
-            applied: Vec::new(),
+            contract: None,
             renamed_quality: None,
-            layout: None,
         }
     }
     fn context_messages(
@@ -267,6 +286,14 @@ impl<T: KokonoeTransport> Package<T> {
         log: &LogId,
         envelope: &Envelope,
     ) -> Result<Vec<(String, Vec<u8>)>, Error> {
+        // JSON: the context set is the writer's message, on the addressing's context topic.
+        if let Some(Publisher::Json(p)) = self.publisher.as_ref() {
+            return p
+                .encoder()
+                .context(envelope)
+                .map(|m| m.into_iter().collect())
+                .map_err(Error::Detail);
+        }
         if self.context_layout.is_none() {
             return Ok(vec![]);
         }
@@ -307,12 +334,14 @@ impl<T: KokonoeTransport> Package<T> {
         let mut latest: BTreeMap<ChannelId, (SeqId, Latest)> = BTreeMap::new();
         let mut gaps = BTreeSet::new();
         let mut context = None;
+        let mut contexts = BTreeSet::new();
         for (seq, envelope) in &evidence.entries {
             let view =
                 kyubi_observation_contract::reading_view(envelope).map_err(|_| Error::Protocol)?;
             let channel = match view.record() {
                 Record::Unknown(_) if <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(&envelope.kind()) => {
                     context = Some(*seq);
+                    contexts.insert(*seq);
                     None
                 }
                 Record::RawPayload(value) => Some(value.channel.id()),
@@ -343,11 +372,25 @@ impl<T: KokonoeTransport> Package<T> {
                 latest.insert(channel, (*seq, candidate));
             }
         }
+        // JSON: a kept reading is written again at a restart (the view is rebuilt from what is
+        // kept) against the context in force at its position, so that context set is kept too and
+        // the reading reads exactly as it was first published.
+        let in_force: Vec<SeqId> = if matches!(self.format, Format::Json) {
+            latest
+                .values()
+                .map(|(seq, _)| *seq)
+                .chain(gaps.iter().copied())
+                .filter_map(|seq| contexts.range(..seq).next_back().copied())
+                .collect()
+        } else {
+            Vec::new()
+        };
         let kept: BTreeSet<_> = latest
             .values()
             .map(|(seq, _)| *seq)
             .chain(gaps)
             .chain(context)
+            .chain(in_force)
             .collect();
         let removed: Vec<_> = evidence
             .entries
@@ -501,7 +544,6 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         layout.context_identity = layout.context.is_some();
         self.context_layout = layout.context.clone();
         self.renamed_quality = renamed_quality(&layout);
-        self.layout = Some(layout.clone());
         let (topics, points) = topic_maps(
             &mappings,
             &selection,
@@ -517,7 +559,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     .map(|id| id.to_string())
             })
             .collect();
-        let cached_context = self
+        let latest_context = self
             .evidence
             .as_ref()
             .and_then(|e| {
@@ -527,9 +569,32 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     )
                 })
             })
-            .map(|e| self.context_messages(&log, e))
-            .transpose()?
-            .unwrap_or_default();
+            .cloned();
+        // JSON: every message is the writer's, under the connection's format and contract.
+        let mut projection = match self.format {
+            Format::Json => {
+                let mut projection = KokonoeProjection::new(
+                    log.clone(),
+                    topics.clone(),
+                    // A context set carries only what this output's selection admits.
+                    json_writer(Some(&settings))
+                        .map_err(Error::Detail)?
+                        .admitting(self.context_channels.clone()),
+                );
+                projection.contract(self.contract.as_deref());
+                Some(projection)
+            }
+            Format::Sparkplug => None,
+        };
+        let cached_context = match (&projection, &latest_context) {
+            (Some(projection), Some(e)) => projection
+                .context(e)
+                .map_err(Error::Detail)?
+                .into_iter()
+                .collect(),
+            (None, Some(e)) => self.context_messages(&log, e)?,
+            (_, None) => Vec::new(),
+        };
         self.owned_topics = if matches!(self.format, Format::Json) {
             topics
                 .owned_topics()
@@ -565,7 +630,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 let status = topics.tree().status(&log.edge).as_str().to_owned();
                 let mut publisher = KokonoePublisher::open(
                     transport,
-                    KokonoeProjection::new(log.clone(), topics, None),
+                    projection.take().ok_or(Error::Protocol)?,
                     position,
                     log.clone(),
                     config,
@@ -663,50 +728,54 @@ impl<T: KokonoeTransport> Backend for Package<T> {
     fn lines(&mut self, lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>) {
         self.lines = lines;
     }
+    fn contract(&mut self, contract: Option<String>) {
+        if let Some(Publisher::Json(p)) = self.publisher.as_mut() {
+            p.encoder_mut().contract(contract.as_deref());
+        }
+        self.contract = contract;
+    }
+    fn resume(&mut self, in_force: Envelope) {
+        if let Some(Publisher::Json(p)) = self.publisher.as_mut() {
+            p.encoder_mut().resume(&in_force);
+        }
+    }
     /// The target as this output makes it: a broker keeps no schema, so a field is the
-    /// publisher's own, answered as unchecked, never as the target's description. JSON writes
-    /// from the contract's lines: a line is answered only where the payload they spell holds its
-    /// part under that line's key (`kyubi_payload::wire::emitted` of the layout's keys respelt
-    /// by the lines, as the publisher writes them), so of two lines for one part only the last
-    /// is. Sparkplug does not take them (its metric shape is fixed): only a line naming a field
-    /// it really writes for that part ([`sparkplug_writes`]) is answered; another is left
+    /// publisher's own, answered as unchecked, never as the target's description. JSON: a line
+    /// is answered where the format writes its field (`kyubi_clr::writer::Writer::answered`, the
+    /// one answer for every message output); the body is the format's, never reshaped by the
+    /// lines. Sparkplug does not take them (its metric shape is fixed): only a line naming a
+    /// field it really writes for that part ([`sparkplug_writes`]) is answered; another is left
     /// unanswered, so the check says it is gone rather than claim a rename the publisher ignores.
     async fn describe(
         &mut self,
         only: Vec<String>,
     ) -> Result<Vec<kyubi_adapter_contract::adapter_sink::DescribedField>, Error> {
-        let writes = match self.format {
+        let asked = kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only);
+        let answered: Vec<&kyubi_adapter_contract::adapter_sink::MappedLine> = match self.format {
             Format::Json => {
-                let opened = match &self.layout {
-                    Some(layout) => layout.clone(),
-                    None => crate::layout::Layout::load("layout.toml").map_err(Error::Detail)?,
+                let opened;
+                let writer = match self.publisher.as_ref() {
+                    Some(Publisher::Json(p)) => p.encoder().writer(),
+                    _ => {
+                        opened = json_writer(None).map_err(Error::Detail)?;
+                        &opened
+                    }
                 };
-                let spelt = crate::kokonoe_projection::mapped_layout(&opened, &self.lines)
-                    .map_err(Error::Detail)?;
-                // The payload key a line's field gives is the part after its container.
-                let held = kyubi_payload::wire::emitted(&spelt.keys).map_err(Error::Detail)?;
-                self.lines
-                    .iter()
-                    .filter(|l| {
-                        let key = l
-                            .field
-                            .rsplit_once('.')
-                            .map_or(l.field.as_str(), |(_, k)| k);
-                        held.contains(&(l.part.clone(), key.to_owned()))
-                    })
-                    .map(|l| (l.part.clone(), l.field.clone()))
+                writer.answered(asked)
+            }
+            Format::Sparkplug => {
+                let writes = sparkplug_writes(self.renamed_quality.as_deref())?;
+                asked
+                    .filter(|l| writes.contains(&(l.part.clone(), l.field.clone())))
                     .collect()
             }
-            Format::Sparkplug => sparkplug_writes(self.renamed_quality.as_deref())?,
         };
-        Ok(
-            kyubi_adapter_contract::adapter_sink::asked(&self.lines, &only)
-                .filter(|l| writes.contains(&(l.part.clone(), l.field.clone())))
-                .map(|l| {
-                    kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
-                })
-                .collect(),
-        )
+        Ok(answered
+            .into_iter()
+            .map(|l| {
+                kyubi_adapter_contract::adapter_sink::DescribedField::self_made(l.field.clone())
+            })
+            .collect())
     }
     async fn preview(
         &mut self,
@@ -714,8 +783,8 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
         limit: std::num::NonZeroUsize,
     ) -> Result<(Vec<kyubi_adapter_contract::adapter_sink::PreviewItem>, u64), Error> {
-        // A copy of the delivering encoder, respelt by these lines: topic and payload exactly
-        // as the next delivery would publish them; nothing is published.
+        // A copy of the delivering encoder: topic and message exactly as the next delivery
+        // would publish them, read in log order; nothing is published.
         let publisher = match self.publisher.as_mut() {
             Some(Publisher::Json(publisher)) => publisher,
             Some(Publisher::Sparkplug(publisher)) => {
@@ -727,28 +796,53 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 ));
             }
         };
-        let mut encoder = publisher.encoder_mut().clone();
-        encoder.map_lines(&lines).map_err(Error::Detail)?;
+        let mut encoder = publisher.encoder().clone();
+        // Every body is the format's JSON.
+        let shown = |bytes: &[u8]| {
+            serde_json::from_slice::<serde_json::Value>(bytes)
+                .map(|body| kyubi_sink_process::preview::json(&body, &lines))
+                .map_err(|_| Error::Protocol)
+        };
         let mut items = Vec::new();
-        let mut shown = 0usize;
-        for envelope in envelopes.iter().rev() {
-            let Projection::Publish(Projected { topic, message }) =
-                encoder.project_resolved(envelope, None)
-            else {
-                continue;
+        for envelope in &envelopes {
+            let at = envelope.id();
+            let item = match encoder.context(envelope) {
+                Ok(Some((topic, bytes))) => Some(kyubi_sink_process::preview::item(
+                    format!("topic {topic}"),
+                    shown(&bytes)?,
+                )),
+                Ok(None) => None,
+                Err(why) => Some(kyubi_sink_process::preview::declared(
+                    at.get(),
+                    "refused",
+                    &why,
+                )),
             };
-            shown += 1;
-            if items.len() == limit.get() {
-                continue;
-            }
-            let body: serde_json::Value =
-                serde_json::from_str(message.as_str()).map_err(|_| Error::Protocol)?;
-            items.push(kyubi_sink_process::preview::item(
-                topic.to_string(),
-                kyubi_sink_process::preview::json(&body, &lines),
-            ));
+            let item = match (item, encoder.project(envelope)) {
+                (Some(item), _) => item,
+                (None, Projection::Publish(Projected { topic, message })) => {
+                    let mut pieces = shown(message.bytes())?;
+                    for loss in message.losses() {
+                        kyubi_sink_process::preview::push(
+                            &mut pieces,
+                            format!("\nno value for {}: {}", loss.field, loss.reason),
+                        );
+                    }
+                    kyubi_sink_process::preview::item(format!("topic {topic}"), pieces)
+                }
+                (None, Projection::NotSent(n)) => {
+                    kyubi_sink_process::preview::declared(at.get(), &n.kind, &n.why)
+                }
+                (None, Projection::Refused(why)) => {
+                    kyubi_sink_process::preview::declared(at.get(), "refused", &why)
+                }
+                (None, Projection::NotPublished) => continue,
+            };
+            items.push(item);
         }
-        let more = shown.saturating_sub(items.len());
+        let more = items.len().saturating_sub(limit.get());
+        // Newest first.
+        let items = items.into_iter().rev().take(limit.get()).collect();
         Ok((items, u64::try_from(more).unwrap_or(u64::MAX)))
     }
     async fn arrived(
@@ -766,16 +860,21 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             "an MQTT broker keeps no history to read back; subscribe to the output's topics to see what arrives".into(),
         ))
     }
-    async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
-        if self.lines != self.applied {
-            if let Some(Publisher::Json(p)) = self.publisher.as_mut() {
-                p.encoder_mut()
-                    .map_lines(&self.lines)
-                    .map_err(Error::Detail)?;
-            }
-            self.applied = self.lines.clone();
+    async fn deliver(&mut self, mut envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        // JSON: the batch is written first; a record the format refuses is refused to the host
+        // (set aside, a recorded loss) once every record before it is confirmed, and is never
+        // staged, so nothing publishes it.
+        let mut refused = None;
+        if let Some(Publisher::Json(p)) = self.publisher.as_mut()
+            && let Some((at, reason)) = p.encoder_mut().prepare(&envelopes)
+        {
+            envelopes.retain(|e| e.id() < at);
+            refused = Some(Error::Refused { at, reason });
         }
-        let through = envelopes.last().ok_or(Error::Protocol)?.id();
+        let Some(last) = envelopes.last() else {
+            return Err(refused.unwrap_or(Error::Protocol));
+        };
+        let through = last.id();
         self.cache
             .as_mut()
             .ok_or(Error::Protocol)?
@@ -860,7 +959,10 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         .await
         .map_err(|_| Error::Timeout)??;
         self.compact(through)?;
-        Ok(through)
+        match refused {
+            Some(refused) => Err(refused),
+            None => Ok(through),
+        }
     }
     async fn maintain(&mut self) -> Result<(), Error> {
         let publisher = self.publisher.as_mut().ok_or(Error::Protocol)?;

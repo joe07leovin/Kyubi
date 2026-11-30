@@ -1397,7 +1397,7 @@ fn renamed_readings_roles() -> std::collections::BTreeMap<String, String> {
         ("setting_tls", "true"),
         ("root", "kokonoe"),
         ("suffix", "state"),
-        ("field_source_time", "sourceTime"),
+        ("field_time", "readable.time"),
     ]
     .into_iter()
     .map(|(role, name)| (role.to_owned(), name.to_owned()))

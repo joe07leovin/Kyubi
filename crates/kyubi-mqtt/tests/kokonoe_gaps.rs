@@ -1,6 +1,7 @@
-//! Kokonoe step 6: gaps and backfill through the real encoder (ADR 0018, Gaps):
-//! the gap is retained, a backfill moves the view only forward in source
-//! time, and the recovery goes to `_recovery`, never retained.
+//! Kokonoe step 6: gaps and backfill through the real encoder (ADR 0018, Gaps; hole 60):
+//! the gap is retained, a backfill moves the view only forward in source time, and a recovery
+//! is what the format says of it: declared not sent (its recovered readings go out as readings),
+//! never published.
 #![allow(clippy::unwrap_used)] // Test-only file: fixtures are valid by construction.
 
 use std::collections::VecDeque;
@@ -19,11 +20,9 @@ use kyubi_mqtt::{
     TopicTree,
 };
 use kyubi_mqtt::{KokonoePublisher, PositionFile, PublisherConfig};
-use kyubi_payload::MappingVersion;
 use serde_json::Value;
 
 const STATE: &str = "kokonoe/_unmapped/plc/ns-2-s-t/state";
-const RECOVERY: &str = "kokonoe-meta/_unmapped/plc/ns-2-s-t/_recovery";
 
 #[derive(Clone, Default)]
 struct Fake {
@@ -140,7 +139,11 @@ fn projection() -> KokonoeProjection {
     let c = channel();
     let point = PointPath::unmapped(&c.device, &c.address).unwrap();
     let map = TopicMap::build(TopicTree::default(), [(c.id(), point)]).unwrap();
-    KokonoeProjection::new(sample_log(), map, Some(MappingVersion::new(1)))
+    KokonoeProjection::new(
+        sample_log(),
+        map,
+        kyubi_mqtt::package::json_writer(None).unwrap(),
+    )
 }
 
 fn open(t: &Fake, file: &PositionFile) -> KokonoePublisher<Fake, KokonoeProjection> {
@@ -162,15 +165,15 @@ async fn turns(
     }
 }
 
-/// (topic, seq, retain) of each publish.
+/// (topic, position, retain) of each publish.
 fn summary(sent: &[(String, Value, bool)]) -> Vec<(&str, u64, bool)> {
     sent.iter()
-        .map(|(t, j, r)| (t.as_str(), j["seq"].as_u64().unwrap(), *r))
+        .map(|(t, j, r)| (t.as_str(), j["position"].as_u64().unwrap(), *r))
         .collect()
 }
 
 #[tokio::test]
-async fn gap_retained_backfill_forward_only_recovery_on_its_topic() {
+async fn gap_retained_backfill_forward_only_and_a_recovery_is_not_sent() {
     let dir = tempfile::tempdir().unwrap();
     let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = InMemoryLogStore::new(sample_log());
@@ -193,23 +196,15 @@ async fn gap_retained_backfill_forward_only_recovery_on_its_topic() {
     let sent = t.sent();
     assert_eq!(
         summary(&sent),
-        [
-            (STATE, 1, true),
-            (STATE, 2, true),
-            (STATE, 3, false),
-            (RECOVERY, 4, false),
-        ]
+        [(STATE, 1, true), (STATE, 2, true), (STATE, 3, false)]
     );
-    // The gap: no value, bad, and it is the retained latest.
-    assert_eq!(sent[1].1["value"], Value::Null);
-    assert_eq!(sent[1].1["quality"], "bad");
-    assert_eq!(sent[1].1["gap"]["cause"], "disconnected");
-    // The backfill names its gap; it updates history, not the latest.
-    assert_eq!(sent[2].1["source"], "backfill");
-    assert_eq!(sent[2].1["recovery"]["gapRecord"], at(2).to_string());
-    // The recovery is explicit, on `_recovery`.
-    assert_eq!(sent[3].1["recovery"]["outcome"]["kind"], "full");
-    assert_eq!(sent[3].1["recovery"]["gapRecord"], at(2).to_string());
+    // The gap: written by the format's gap fields, and it is the retained latest.
+    assert!(sent[1].1.get("readable").is_none());
+    assert_eq!(sent[1].1["gap"]["cause"], GapCause::Disconnected.code());
+    assert_eq!(sent[1].1["gap"]["from"], 2500);
+    // The backfill is a reading at its own source time; it updates history, not the latest.
+    assert_eq!(sent[2].1["readable"]["time"], 2000);
+    // The recovery is declared not sent: confirmed, never published.
     assert_eq!(p.view().get(STATE).map(|e| e.seq().get()), Some(2));
     assert_eq!(p.persisted().map(SeqId::get), Some(4));
 
@@ -221,7 +216,7 @@ async fn gap_retained_backfill_forward_only_recovery_on_its_topic() {
 }
 
 #[tokio::test]
-async fn a_restart_births_the_gap_not_an_older_backfill_and_routes_the_recovery() {
+async fn a_restart_births_the_gap_not_an_older_backfill() {
     let dir = tempfile::tempdir().unwrap();
     let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = InMemoryLogStore::new(sample_log());
@@ -245,15 +240,13 @@ async fn a_restart_births_the_gap_not_an_older_backfill_and_routes_the_recovery(
     turns(&mut p, &mut log, 5).await;
     assert_eq!(
         summary(&t.sent()),
-        [
-            (STATE, 2, true), // birth: the gap, not the older backfill (3)
-            (RECOVERY, 4, false),
-        ]
+        [(STATE, 2, true)], // birth: the gap, not the older backfill (3); 4 is not sent
     );
+    assert_eq!(p.persisted().map(SeqId::get), Some(4));
 }
 
 #[tokio::test]
-async fn a_recovery_after_a_restart_past_its_gap_is_published_on_recovery() {
+async fn a_recovery_after_a_restart_past_its_gap_is_confirmed_unpublished() {
     let dir = tempfile::tempdir().unwrap();
     let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = InMemoryLogStore::new(sample_log());
@@ -279,11 +272,7 @@ async fn a_recovery_after_a_restart_past_its_gap_is_published_on_recovery() {
     let mut p = open(&t2, &file);
     turns(&mut p, &mut log, 3).await;
     let sent = t2.sent();
-    assert_eq!(
-        summary(&sent),
-        [(STATE, GAPS, true), (RECOVERY, GAPS + 1, false)]
-    );
-    assert_eq!(sent[1].1["recovery"]["gapRecord"], at(1).to_string());
+    assert_eq!(summary(&sent), [(STATE, GAPS, true)]);
     assert_eq!(p.persisted().map(SeqId::get), Some(GAPS + 1));
     assert_eq!(p.gap_entries(), 0);
 }

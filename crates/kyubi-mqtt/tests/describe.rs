@@ -1,6 +1,7 @@
 //! "Describe yourself" for both MQTT formats (hole 49): a broker keeps no schema, so a field
-//! is the publisher's own (unchecked). JSON writes from the contract's lines, so a rename is its
-//! own; Sparkplug does not take them, so a rename it ignores is never claimed.
+//! is the publisher's own (unchecked). JSON answers what its format writes (hole 60): a field the
+//! format does not write is never claimed; Sparkplug does not take the lines, so a rename it
+//! ignores is never claimed.
 #![allow(clippy::unwrap_used)]
 use kyubi_adapter_contract::adapter_sink::{DescribedSource, MappedLine};
 use kyubi_mqtt::package::{Format, Package, manifest, policy};
@@ -19,7 +20,7 @@ fn line(part: &str, field: &str) -> MappedLine {
 }
 
 #[tokio::test]
-async fn sparkplug_answers_only_what_its_metrics_carry_and_json_its_own_lines() {
+async fn sparkplug_answers_only_what_its_metrics_carry_and_json_what_its_format_writes() {
     let hash = "0".repeat(64);
     for format in [Format::Sparkplug, Format::Json] {
         let sparkplug = matches!(format, Format::Sparkplug);
@@ -27,7 +28,7 @@ async fn sparkplug_answers_only_what_its_metrics_carry_and_json_its_own_lines() 
         let written = if sparkplug {
             line("value", "metric.value")
         } else {
-            line("value", "payload.value")
+            line("value", "readable.value")
         };
         kyubi_sink_process::conformance::describe_claims_only_what_is_written(
             &manifest(format, "kyubi-mqtt".into(), hash.clone(), 1).unwrap(),
@@ -45,6 +46,16 @@ async fn sparkplug_answers_only_what_its_metrics_carry_and_json_its_own_lines() 
             let got = p.describe(vec!["metric".into()]).await.unwrap();
             let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
             assert_eq!(names, ["metric.timestamp"]);
+            assert!(got.iter().all(|f| f.source == DescribedSource::SelfMade));
+        } else {
+            // A rename the format does not write is never claimed; the format's own field is.
+            p.lines(vec![
+                line("value", "readable.measured"),
+                line("time", "readable.time"),
+            ]);
+            let got = p.describe(vec!["readable".into()]).await.unwrap();
+            let names: Vec<&str> = got.iter().map(|f| f.name.as_str()).collect();
+            assert_eq!(names, ["readable.time"]);
             assert!(got.iter().all(|f| f.source == DescribedSource::SelfMade));
         }
     }

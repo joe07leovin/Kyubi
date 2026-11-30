@@ -99,7 +99,9 @@ pub(super) fn roles(
             // What a subscribing screen needs: where the output connects (its own settings,
             // `setting_<id>`; the pack spells the address in its protocol), the topic each
             // reading is published on (values root, the reading's publication path, state leaf)
-            // and the payload keys, exactly as the publisher spells them under this map.
+            // and where the body holds each part (`field_<part>`, the field's path), exactly as
+            // the output's format writes it (its `format` setting, the write profile the CLR
+            // writer encodes every message with).
             let layout = match setup.values.get("layout").map(String::as_str) {
                 None | Some("layout.toml") => {
                     kyubi_payload::wire::Wire::shipped().map_err(anyhow::Error::msg)?
@@ -108,21 +110,32 @@ pub(super) fn roles(
                     "output {output} publishes with its own layout {other}; generate from it once that layout is readable here"
                 ),
             };
-            let keys = kyubi_payload::wire::mapped_keys(
-                &layout.keys,
-                lines.iter().map(|l| (l.part.as_str(), l.field.as_str())),
-            )
-            .map_err(anyhow::Error::msg)?;
+            let format = setup
+                .values
+                .get(kyubi_adapter_contract::adapter_versions::FORMAT)
+                .with_context(|| format!("output {output} names no format"))?;
+            let (id, _) = format
+                .rsplit_once('@')
+                .with_context(|| format!("output {output}'s format {format} names no version"))?;
+            let text = kyubi_clr::writer::shipped_profile(id)
+                .with_context(|| format!("output {output}'s format {format} is not shipped"))?;
+            let profile = kyubi_clr::writer::shipped_formats()?.load(text.as_bytes())?;
+            ensure!(
+                &profile.cite() == format,
+                "output {output} writes {format}; this version has {}",
+                profile.cite()
+            );
             Ok(BTreeMap::from([
                 ("root".to_owned(), layout.topics.values.clone()),
                 ("suffix".to_owned(), layout.topics.state.clone()),
             ])
             .into_iter()
-            // Every payload key under its role, `field_<role>`: a pack names the ones it reads,
-            // so no role is named here.
+            // Every part the body holds under its role, `field_<part>`: a pack names the ones it
+            // reads, so no part is named here.
             .chain(
-                keys.iter()
-                    .map(|(role, key)| (format!("field_{role}"), key.clone())),
+                profile
+                    .written(kyubi_clr::output::Shape::Reading)
+                    .map(|(part, path)| (format!("field_{part}"), path.to_owned())),
             )
             .chain(
                 setup

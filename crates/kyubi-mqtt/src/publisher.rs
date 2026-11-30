@@ -16,10 +16,9 @@
 //! reports a new session (`session_present` false), not on a reconnect
 //! that kept the session.
 //!
-//! Step 6: [`KokonoeProjection`] is the encoder (topic map + JSON payload).
-//! A gap becomes the retained latest; a backfilled value is published but
-//! retained only forward in source time; a `GapRecovery` goes to the
-//! signal's `_recovery`, never retained.
+//! Step 6: [`KokonoeProjection`] is the encoder (topic map + the message the CLR writer
+//! encodes). A gap becomes the retained latest; a backfilled value is published but retained only
+//! forward in source time; a kind the format does not send is declared so, never published.
 
 use std::collections::{HashMap, HashSet};
 use std::future::poll_fn;
@@ -33,10 +32,8 @@ use crate::{
 use async_trait::async_trait;
 use futures_core::Stream;
 use kyubi_adapter_contract::{AckTracker, KokonoePosition};
-use kyubi_core::{
-    BoxFuture, Envelope, LogId, LogReplay, LogStoreError, Record, SeqId, Sink, SinkError,
-};
-use kyubi_payload::{Latest, MessageKind};
+use kyubi_core::{BoxFuture, Envelope, LogId, LogReplay, LogStoreError, SeqId, Sink, SinkError};
+use kyubi_payload::Latest;
 use tokio::time::{Instant, sleep, timeout};
 
 use crate::position::{PositionFile, PositionLoad};
@@ -96,9 +93,9 @@ where
     }
 }
 
-/// Step 6: the topic map and the JSON payload. A `state` message may be
-/// retained (the view decides); a `_recovery` message never is. A recovery
-/// whose gap is unknown is logged and not published.
+/// Step 6: the topic map and the message the CLR writer encodes. A `state` message may be
+/// retained (the view decides). A record the format refuses is never published here: the package
+/// prepares each batch and refuses it to the host before it is staged ([`KokonoeProjection::prepare`]).
 #[async_trait]
 impl KokonoeEncoder for KokonoeProjection {
     fn status_payload(&self, online: bool) -> Vec<u8> {
@@ -109,37 +106,8 @@ impl KokonoeEncoder for KokonoeProjection {
         outgoing(envelope, self.project(envelope))
     }
 
-    async fn encode_from_log(
-        &mut self,
-        envelope: &Envelope,
-        log: &mut dyn LogReplay,
-        retained_only: bool,
-    ) -> Result<Option<OutgoingMessage>, LogStoreError> {
-        let mut channel = None;
-        if let Some(Ok(recovery)) = envelope.open::<kyubi_history_contract::GapRecovery>() {
-            if retained_only {
-                return Ok(None);
-            }
-            let gap = &recovery.gap;
-            if &gap.log == log.log() && gap.seq < envelope.id() {
-                channel = read_batch(log, gap.seq, 1)
-                    .await?
-                    .first()
-                    .and_then(|entry| match entry.record() {
-                        Record::DataGap(data) if entry.id() == gap.seq => Some(data.channel),
-                        _ => None,
-                    });
-            }
-        }
-        Ok(outgoing(envelope, self.project_resolved(envelope, channel)))
-    }
-
     fn delivered(&mut self, through: SeqId) {
         KokonoeProjection::delivered(self, through);
-    }
-
-    fn gap_entries(&self) -> usize {
-        self.known_gaps()
     }
 }
 
@@ -147,12 +115,12 @@ fn outgoing(envelope: &Envelope, projection: Projection) -> Option<OutgoingMessa
     match projection {
         Projection::Publish(Projected { topic, message }) => Some(OutgoingMessage {
             topic: topic.as_str().to_owned(),
-            retain: message.kind() == MessageKind::State,
-            payload: message.into_bytes(),
+            payload: message.bytes().to_vec(),
+            retain: true,
         }),
-        Projection::NotPublished => None,
-        Projection::UnknownGap(gap) => {
-            tracing::warn!(seq = envelope.id().get(), gap = %gap, "kokonoe: recovery of an unknown gap; not published");
+        Projection::NotPublished | Projection::NotSent(_) => None,
+        Projection::Refused(why) => {
+            tracing::warn!(seq = envelope.id().get(), reason = %why, "kokonoe: the format refuses this record; not published");
             None
         }
     }
@@ -279,7 +247,11 @@ pub struct KokonoePublisher<T, E> {
 }
 
 impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
-    /// The encoder, to respell its payloads from a signed contract's lines.
+    /// The encoder.
+    pub fn encoder(&self) -> &E {
+        &self.encoder
+    }
+    /// The encoder, mutably (its contract, the record in force at resume, a batch to prepare).
     pub fn encoder_mut(&mut self) -> &mut E {
         &mut self.encoder
     }

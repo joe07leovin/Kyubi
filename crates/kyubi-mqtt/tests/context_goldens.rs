@@ -162,6 +162,15 @@ fn selected_pack_preserves_csv_workbook_topics_and_birth_bytes() {
         .as_bytes(),
         fixture("topics.txt")
     );
+    // The live topic a reading is published on, through the JSON output's own projection (its
+    // body the CLR writer's), is byte for byte the topic main published it on.
+    assert_eq!(
+        format!("{}\n", published_topic(map, &channel)).as_bytes(),
+        fixture("topics.txt")
+            .split_inclusive(|b| *b == b'\n')
+            .next()
+            .unwrap()
+    );
     let map = SparkplugMap::build(
         SparkplugId::new("gis").unwrap(),
         SparkplugId::new("edge01").unwrap(),
@@ -231,6 +240,7 @@ fn no_schema_retains_exact_raw_identity_and_supports_both_publishers() {
     let topic = topics.state(&channel.id()).unwrap();
     assert!(!topic.as_str().contains(['+', '#']));
     assert!(topic.as_str().contains("%2B%2F%23"));
+    assert_eq!(published_topic(topics, &channel), topic.as_str());
     let map = SparkplugMap::build(
         SparkplugId::new("group").unwrap(),
         SparkplugId::new("node").unwrap(),
@@ -247,6 +257,37 @@ fn no_schema_retains_exact_raw_identity_and_supports_both_publishers() {
             .birth(BdSeq::new(0), TimestampMs::new(1))
             .is_empty()
     );
+}
+
+/// The topic the JSON output publishes a sealed reading of `channel` on, through its projection.
+fn published_topic(map: TopicMap, channel: &SourceChannel) -> String {
+    let mut chain = Chain::new(testing::sample_log());
+    let reading = chain
+        .append(Record::RawPayload(RawReading {
+            channel: channel.clone(),
+            payload: Payload::from(2.5f64.to_be_bytes().to_vec()),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(2),
+            t_mono: MonoNs::new(0),
+            t_origin: Some(TimestampMs::new(1)),
+            source_id: None,
+            source_quality: None,
+            late: None,
+        }))
+        .unwrap();
+    let mut projection = KokonoeProjection::new(
+        testing::sample_log(),
+        map,
+        kyubi_mqtt::package::json_writer(None).unwrap(),
+    );
+    match projection.project(&reading) {
+        Projection::Publish(p) => {
+            let body: serde_json::Value = serde_json::from_slice(p.message.bytes()).unwrap();
+            assert_eq!(body["readable"]["value"], 2.5);
+            p.topic.as_str().to_owned()
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 #[path = "../../kyubi-context/tests/support/schema.rs"]

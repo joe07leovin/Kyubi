@@ -54,6 +54,11 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
   not sent with why. `kafka-json@4` and `webhook-json@4` take the profile's fields from one
   shared file (`context/edge/fields/readable-json.toml`) and keep only their own addressing; a
   contract signed on version 3 is refused and signed again.
+- MQTT JSON writes every message through the same writer under its `format` (`readable-json@2`,
+  edge schema `uns-isa95@2` from the same fields file): each reading's and gap's topic is its
+  point's state topic from the site's map, byte for byte as before
+  (`crates/kyubi-mqtt/tests/context_goldens.rs`); the newest admitted context set is retained on
+  `kyubi/context/<site>`; a history recovery is declared not sent.
 - Every non-SQL output has an agreement test (`crates/kyubi-bin/tests/output_agrees.rs`): each
   package's own encoder, its bytes read back in the target's terms, compared with its edge schema.
 

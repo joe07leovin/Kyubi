@@ -1,114 +1,107 @@
-//! Kokonoe's projection (ADR 0018, M6 step 6): a sealed record becomes its
-//! topic ([`TopicMap`]) and its JSON message ([`crate::payload`]).
-//! Broker-agnostic, no I/O.
+//! Kokonoe's projection (ADR 0018, M6 step 6; hole 60): a sealed record becomes its topic
+//! ([`TopicMap`], MQTT's own addressing from the site's map) and the message the CLR writer
+//! encodes under the connection's format. The body is never built here: it is the writer's.
 //!
 //! | Record | Topic |
 //! |---|---|
-//! | `RawPayload` (live, backfill, operator) | the channel's `state` |
+//! | A reading (live, backfill, operator, a fold receipt's latest) | the channel's `state` |
 //! | `DataGap` | the channel's `state` |
-//! | `GapRecovery` | the gap's channel's `_recovery` (meta tree) |
+//! | A context set | the addressing's context topic, published by the package ([`KokonoeProjection::context`]) |
 //!
-//! A `GapRecovery` names its gap by [`RecordRef`], not by channel, so the
-//! projection remembers each `DataGap`'s channel by `seq` as it sees it. The
-//! publisher rebuilds its view from record 1 before the first publish, so
-//! every gap is seen before its recovery. A recovery whose gap was not seen
-//! (another log, or not a gap) is [`Projection::UnknownGap`], for the caller
-//! to log. A channel with no point in the map is not published.
+//! Every other kind is what the format says of it: declared not sent (with why, shown on "Will
+//! send"), or refused (a loss the host sets aside). A channel with no point in the map is not
+//! published (the output's selection).
 //!
-//! The table is pruned by [`KokonoeProjection::delivered`]: a gap whose
-//! recovery is `Full` or `NotRecoverable` is dropped once that recovery is
-//! at or below the persisted position. Not at projection time: the view
-//! rebuild and the replay both project the same recovery, and the second
-//! must still resolve. A `Partial` recovery keeps the gap, so a later
-//! recovery of it still routes.
+//! Records are read in log order, and a reading resolves against the context in force at its
+//! position. The reader as it stood after each context record is kept by position, so a record
+//! read again (a republish after a lost session, a preview) reads exactly as it did the first
+//! time; [`KokonoeProjection::delivered`] forgets the readers no undelivered record needs.
 //!
-//! Whether a message is retained is the compacted view's call
-//! ([`crate::kokonoe_view`]): a gap and a live value become the retained latest,
-//! a late value only forward in source time, and a `_recovery` message never.
+//! Whether a message is retained is the compacted view's call ([`crate::kokonoe_view`]): a gap
+//! and a live value become the retained latest, a late value only forward in source time.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use crate::kokonoe_topic::{Topic, TopicMap};
-use crate::payload::{PayloadContext, encode_with_layout};
-use kyubi_core::ChannelId;
-use kyubi_core::Envelope;
-use kyubi_core::Record;
-use kyubi_core::SeqId;
-use kyubi_core::{LogId, RecordRef};
-use kyubi_history_contract::{GapRecovery, RecoveryOutcome};
-use kyubi_payload::{KokonoeMessage, MappingVersion, MessageKind};
+use kyubi_clr::output::{EncodedMessage, ReadContext};
+use kyubi_clr::writer::{Batch, NotSent, Writer};
+use kyubi_core::{ChannelId, Envelope, LogId, Record, SeqId};
 
 /// A message ready to publish.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Projected {
     /// Where it goes.
     pub topic: Topic,
-    /// The JSON message; its [`KokonoeMessage::kind`] says which topic.
-    pub message: KokonoeMessage,
+    /// The message the writer encoded.
+    pub message: EncodedMessage,
 }
 
 /// What a record projects to.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum Projection {
     /// Publish this.
     Publish(Projected),
-    /// Not a point message, or its channel has no point.
+    /// Not a point message: a context set (the package publishes it as context), or a channel
+    /// with no point in the map.
     NotPublished,
-    /// A `GapRecovery` whose gap record was not seen as a `DataGap` of this log.
-    UnknownGap(RecordRef),
+    /// The format declares this kind not sent, with why.
+    NotSent(NotSent),
+    /// The format refuses this record, with why: a loss the host records.
+    Refused(String),
 }
 
-/// Turns sealed records of one log into topics and messages under one
-/// mapping bundle.
+/// Turns sealed records of one log into topics and messages.
 #[derive(Debug, Clone)]
 pub struct KokonoeProjection {
-    log: LogId,
     map: TopicMap,
-    mapping_version: Option<MappingVersion>,
-    kinds: BTreeMap<ChannelId, String>,
-    gaps: HashMap<SeqId, ChannelId>,
-    /// Gap seq to the seq of the `Full`/`NotRecoverable` recovery that closed it.
-    closed: HashMap<SeqId, SeqId>,
-    /// The layout as the signed contract's lines respell it; `None` writes the topic tree's own.
-    mapped: Option<crate::layout::Layout>,
+    writer: Writer,
+    /// The reader before any context record was read.
+    base: ReadContext,
+    /// The reader as it stood after each context record read, by the record's position.
+    readers: BTreeMap<SeqId, ReadContext>,
+    /// Records already projected for a batch the package is delivering, by position.
+    prepared: BTreeMap<SeqId, Projection>,
 }
 
 impl KokonoeProjection {
-    /// A projection of `log` through `map`, named by bundle
-    /// `mapping_version` (`None` before any bundle exists).
-    pub fn new(log: LogId, map: TopicMap, mapping_version: Option<MappingVersion>) -> Self {
+    /// A projection of `log` through `map`, written by `writer` (its format and addressing),
+    /// opened here on `log`.
+    #[must_use]
+    pub fn new(log: LogId, map: TopicMap, mut writer: Writer) -> Self {
+        writer.open(log.clone());
+        let base = writer.reader().cloned().unwrap_or_else(|| {
+            ReadContext::new(
+                log,
+                kyubi_adapter_contract::sample_reading::Sources::shipped(),
+            )
+        });
         Self {
-            log,
             map,
-            mapping_version,
-            kinds: BTreeMap::new(),
-            gaps: HashMap::new(),
-            closed: HashMap::new(),
-            mapped: None,
+            writer,
+            base,
+            readers: BTreeMap::new(),
+            prepared: BTreeMap::new(),
         }
     }
 
-    /// Write from a signed contract's lines: each line naming a central part respells the key
-    /// of the role that carries it (data, `central-roles.toml`); no lines restores the layout.
-    ///
-    /// # Errors
-    /// A line gives an empty key, or two roles the same key.
-    pub fn map_lines(
-        &mut self,
-        lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
-    ) -> Result<(), String> {
-        if lines.is_empty() {
-            self.mapped = None;
-            return Ok(());
-        }
-        self.mapped = Some(mapped_layout(self.map.tree().layout(), lines)?);
-        Ok(())
+    /// The contract the next records are written under, as the host cites it.
+    pub fn contract(&mut self, cited: Option<&str>) {
+        self.writer.contract(cited);
+        // A message prepared under another contract is written again under this one.
+        self.prepared.clear();
     }
 
-    /// Sets the ontology kind (ADR 0017) carried in `channel`'s messages.
-    pub fn with_kind(mut self, channel: ChannelId, kind: impl Into<String>) -> Self {
-        self.kinds.insert(channel, kind.into());
-        self
+    /// The record in force before where delivery resumes, from the host: the reader after it is
+    /// kept at its position, as if this projection had read it.
+    pub fn resume(&mut self, in_force: &Envelope) {
+        let mut writer = self.writer.clone();
+        writer.open(self.base.log().clone());
+        writer.resume(in_force);
+        if let Some(reader) = writer.reader() {
+            self.readers
+                .entry(in_force.id())
+                .or_insert_with(|| reader.clone());
+        }
     }
 
     /// The topic map.
@@ -116,137 +109,151 @@ impl KokonoeProjection {
         &self.map
     }
 
-    /// Gaps still in the table.
-    pub fn known_gaps(&self) -> usize {
-        self.gaps.len()
+    /// The writer: its profile is the one answer to what a message holds.
+    pub fn writer(&self) -> &Writer {
+        &self.writer
     }
 
-    /// Records up to `through` are delivered and persisted: forgets the
-    /// gaps closed by a final recovery at or below it.
-    pub fn delivered(&mut self, through: SeqId) {
-        let gaps = &mut self.gaps;
-        self.closed.retain(|gap, recovery| {
-            let keep = *recovery > through;
-            if !keep {
-                gaps.remove(gap);
-            }
-            keep
-        });
+    fn reader_at(&self, at: SeqId) -> ReadContext {
+        self.readers
+            .range(..at)
+            .next_back()
+            .map_or_else(|| self.base.clone(), |(_, r)| r.clone())
     }
 
-    /// Projects `envelope`. Call it in log order: a `DataGap` is remembered
-    /// so its `GapRecovery` can be routed.
+    fn is_context(envelope: &Envelope) -> bool {
+        <kyubi_context_contract::context_rows::Snapshot as kyubi_core::RecordKind>::is(
+            &envelope.record().kind(),
+        )
+    }
+
+    /// The point channel a reading or a gap is published for.
+    fn channel(envelope: &Envelope) -> Option<ChannelId> {
+        let view = kyubi_observation_contract::reading_view(envelope).ok()?;
+        match view.record() {
+            Record::RawPayload(reading) => Some(reading.channel.id()),
+            Record::DataGap(gap) => Some(gap.channel),
+            _ => None,
+        }
+    }
+
+    /// Projects `envelope`. Call it in log order: a context record read here is in force for the
+    /// readings after it.
     pub fn project(&mut self, envelope: &Envelope) -> Projection {
-        let Ok(view) = kyubi_observation_contract::reading_view(envelope) else {
+        if let Some(prepared) = self.prepared.remove(&envelope.id()) {
+            return prepared;
+        }
+        let context = Self::is_context(envelope);
+        let channel = Self::channel(envelope);
+        let topic = channel
+            .and_then(|c| self.map.point(&c))
+            .map(|p| self.map.tree().state(p));
+        if channel.is_some() && topic.is_none() {
             return Projection::NotPublished;
+        }
+        let batch = match self.writer.messages_from(
+            self.reader_at(envelope.id()),
+            std::slice::from_ref(envelope),
+        ) {
+            Ok(batch) => batch,
+            Err(error) => return Projection::Refused(error.to_string()),
         };
-        let envelope = &*view;
-        let channel = match envelope.record() {
-            Record::RawPayload(reading) => reading.channel.id(),
-            Record::DataGap(gap) => {
-                self.gaps.insert(envelope.id(), gap.channel);
-                gap.channel
+        if context {
+            self.readers.insert(envelope.id(), batch.reader().clone());
+        }
+        let Batch {
+            mut items,
+            refused,
+            mut not_sent,
+            ..
+        } = batch;
+        if let Some((_, why)) = refused {
+            return Projection::Refused(why);
+        }
+        if let Some(declared) = not_sent.pop() {
+            return Projection::NotSent(declared);
+        }
+        match (items.pop(), topic) {
+            (Some((_, message)), Some(topic)) => Projection::Publish(Projected { topic, message }),
+            (Some(_), None) if context => Projection::NotPublished,
+            (Some(_), None) => {
+                Projection::Refused("this output has no topic for this record's kind".into())
             }
-            _ => {
-                let Some(Ok(recovery)) = envelope.open::<GapRecovery>() else {
-                    return Projection::NotPublished;
-                };
-                let known = (recovery.gap.log == self.log)
-                    .then(|| self.gaps.get(&recovery.gap.seq).copied())
-                    .flatten();
-                match known {
-                    Some(channel) => {
-                        if !matches!(recovery.outcome, RecoveryOutcome::Partial(_)) {
-                            self.closed.insert(recovery.gap.seq, envelope.id());
-                        }
-                        channel
-                    }
-                    None => return Projection::UnknownGap(recovery.gap),
+            (None, _) => Projection::Refused("the format wrote nothing for this record".into()),
+        }
+    }
+
+    /// Projects a batch the package is about to deliver, in log order, and keeps each result
+    /// for the publisher. The first record the format refuses, with why, ends the batch: none
+    /// after it is projected.
+    pub fn prepare(&mut self, envelopes: &[Envelope]) -> Option<(SeqId, String)> {
+        for envelope in envelopes {
+            self.prepared.remove(&envelope.id());
+            match self.project(envelope) {
+                Projection::Refused(why) => return Some((envelope.id(), why)),
+                projected => {
+                    self.prepared.insert(envelope.id(), projected);
                 }
             }
-        };
-        self.project_channel(envelope, channel)
+        }
+        None
     }
 
-    /// Projects a record without retaining gap state. The caller resolves a
-    /// recovery's original gap from the same log before supplying its channel.
-    pub fn project_resolved(
-        &self,
-        envelope: &Envelope,
-        gap_channel: Option<ChannelId>,
-    ) -> Projection {
-        let Ok(view) = kyubi_observation_contract::reading_view(envelope) else {
-            return Projection::NotPublished;
-        };
-        let envelope = &*view;
-        let channel = match envelope.record() {
-            Record::RawPayload(reading) => reading.channel.id(),
-            Record::DataGap(gap) => gap.channel,
-            _ => {
-                let Some(Ok(recovery)) = envelope.open::<GapRecovery>() else {
-                    return Projection::NotPublished;
-                };
-                match gap_channel {
-                    Some(channel) if recovery.gap.log == self.log => channel,
-                    _ => return Projection::UnknownGap(recovery.gap),
-                }
-            }
-        };
-        self.project_channel(envelope, channel)
+    /// A context set's message: its topic (the addressing's context topic, its parts joined as
+    /// MQTT levels) and bytes. `Ok(None)` for a record that is not a context set.
+    ///
+    /// # Errors
+    /// The format refuses it, or writes no message for it.
+    pub fn context(&self, envelope: &Envelope) -> Result<Option<(String, Vec<u8>)>, String> {
+        if !Self::is_context(envelope) {
+            return Ok(None);
+        }
+        let batch = self
+            .writer
+            .messages_from(
+                self.reader_at(envelope.id()),
+                std::slice::from_ref(envelope),
+            )
+            .map_err(|e| e.to_string())?;
+        if let Some((_, why)) = batch.refused {
+            return Err(why);
+        }
+        let (_, message) = batch
+            .items
+            .into_iter()
+            .next()
+            .ok_or("this output's format writes no context set")?;
+        if message.topic().is_empty() {
+            return Err("this output's addressing names no context topic".into());
+        }
+        Ok(Some((message.topic().join("/"), message.bytes().to_vec())))
     }
 
-    fn project_channel(&self, envelope: &Envelope, channel: ChannelId) -> Projection {
-        let Some(point) = self.map.point(&channel) else {
-            return Projection::NotPublished;
-        };
-        let ctx = PayloadContext {
-            point,
-            mapping_version: self.mapping_version,
-            kind: self.kinds.get(&channel).map(String::as_str),
-        };
-        let layout = self.mapped.as_ref().unwrap_or(self.map.tree().layout());
-        let Some(message) = encode_with_layout(&self.log, envelope, &ctx, layout) else {
-            return Projection::NotPublished;
-        };
-        let tree = self.map.tree();
-        let topic = match message.kind() {
-            MessageKind::State => tree.state(point),
-            MessageKind::Recovery => tree.recovery(point),
-        };
-        Projection::Publish(Projected { topic, message })
+    /// Records up to `through` are delivered and persisted: forgets the readers only earlier
+    /// records needed (the newest one at or before `through` stays) and what was prepared for
+    /// them.
+    pub fn delivered(&mut self, through: SeqId) {
+        if let Some(keep) = self
+            .readers
+            .range(..=through)
+            .next_back()
+            .map(|(at, _)| *at)
+        {
+            self.readers.retain(|at, _| *at >= keep);
+        }
+        self.prepared.retain(|at, _| *at > through);
     }
-}
-
-/// The publication layout under a signed map's lines: each line naming a central part respells
-/// the payload key of the role that carries it (data, `central-roles.toml`). The publisher writes
-/// with it, and anything generated to read what it publishes takes its keys from it, so the two
-/// never hold two copies of the format.
-///
-/// # Errors
-/// A line gives an empty key, or two roles the same key.
-pub fn mapped_layout(
-    layout: &crate::layout::Layout,
-    lines: &[kyubi_adapter_contract::adapter_sink::MappedLine],
-) -> Result<crate::layout::Layout, String> {
-    let mut layout = layout.clone();
-    layout.keys = kyubi_payload::wire::mapped_keys(
-        &layout.keys,
-        lines.iter().map(|l| (l.part.as_str(), l.field.as_str())),
-    )?;
-    Ok(layout)
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::kokonoe_topic::{PointPath, TopicTree};
-    use kyubi_core::Chain;
-    use kyubi_core::EdgeId;
-    use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
-    use kyubi_core::{DataGap, GapCause};
-    use kyubi_core::{LateDelivery, Payload, RawReading};
-    use kyubi_core::{MonoNs, RunId, TimestampMs};
-    use kyubi_history_contract::{GapRecovery, RecoveryOutcome};
+    use kyubi_core::{
+        Chain, ChannelAddress, DataGap, DeviceId, EdgeId, GapCause, LateDelivery, MonoNs, Payload,
+        PayloadEncoding, RawReading, RecordRef, RunId, SourceChannel, TimestampMs,
+    };
 
     fn sample_log() -> LogId {
         LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
@@ -285,201 +292,196 @@ mod tests {
         })
     }
 
-    fn at(n: u64) -> RecordRef {
-        RecordRef {
-            log: sample_log(),
-            seq: SeqId::new(n).unwrap(),
-        }
-    }
-
-    fn recovery(gap: RecordRef) -> Record {
-        Record::of(&GapRecovery {
-            gap,
-            recovered: None,
-            outcome: RecoveryOutcome::Full,
-            dedupe: None,
-        })
-        .unwrap()
-    }
-
-    fn sealed(records: Vec<Record>) -> Vec<Envelope> {
-        let mut chain = Chain::new(sample_log());
+    fn sealed(log: &LogId, records: Vec<Record>) -> Vec<Envelope> {
+        let mut chain = Chain::new(log.clone());
         records
             .into_iter()
             .map(|r| chain.append(r).unwrap())
             .collect()
     }
 
-    fn projection(mapped: &SourceChannel) -> KokonoeProjection {
+    fn projection_on(log: &LogId, mapped: &SourceChannel, writer: Writer) -> KokonoeProjection {
         let point = PointPath::unmapped(&mapped.device, &mapped.address).unwrap();
         let map = TopicMap::build(TopicTree::default(), [(mapped.id(), point)]).unwrap();
-        KokonoeProjection::new(sample_log(), map, Some(MappingVersion::new(4)))
-            .with_kind(mapped.id(), "tank")
+        KokonoeProjection::new(log.clone(), map, writer)
     }
 
-    fn topic(p: Projection) -> String {
+    fn projection(mapped: &SourceChannel) -> KokonoeProjection {
+        projection_on(
+            &sample_log(),
+            mapped,
+            crate::package::json_writer(None).unwrap(),
+        )
+    }
+
+    fn published(p: Projection) -> Projected {
         match p {
-            Projection::Publish(m) => m.topic.as_str().to_owned(),
+            Projection::Publish(m) => m,
             other => panic!("{other:?}"),
         }
     }
 
+    fn body(m: &Projected) -> serde_json::Value {
+        serde_json::from_slice(m.message.bytes()).unwrap()
+    }
+
+    /// A value, a gap and a backfill go to the channel's state topic (the topic rule as it
+    /// always was), each body the writer's readable JSON for its record.
     #[test]
-    fn value_gap_and_backfill_go_to_state_recovery_to_the_gaps_signal() {
+    fn value_gap_and_backfill_go_to_state_with_the_writers_body() {
         let a = channel("a");
+        let log = sample_log();
         let records = vec![
             value(&a, 1000, None),
             gap(&a, 3000),
-            value(&a, 2000, Some(LateDelivery::Backfill { gap: at(2) })),
-            recovery(at(2)),
+            value(
+                &a,
+                2000,
+                Some(LateDelivery::Backfill {
+                    gap: RecordRef {
+                        log: log.clone(),
+                        seq: SeqId::new(2).unwrap(),
+                    },
+                }),
+            ),
         ];
         let mut p = projection(&a);
-        let out: Vec<Projection> = sealed(records).iter().map(|e| p.project(e)).collect();
-        let [v, g, b, r] = <[Projection; 4]>::try_from(out).unwrap();
-        assert_eq!(topic(v), "kokonoe/_unmapped/plc/a/state");
-        assert_eq!(topic(g), "kokonoe/_unmapped/plc/a/state");
-        assert_eq!(topic(b), "kokonoe/_unmapped/plc/a/state");
-        let Projection::Publish(r) = r else {
-            panic!("recovery not published")
-        };
-        assert_eq!(r.topic.as_str(), "kokonoe-meta/_unmapped/plc/a/_recovery");
-        assert_eq!(r.message.kind(), MessageKind::Recovery);
-        let json: serde_json::Value = serde_json::from_str(r.message.as_str()).unwrap();
-        assert_eq!(json["recovery"]["gapRecord"], at(2).to_string());
-        assert_eq!(
-            (json["mappingVersion"].as_u64(), json["kind"].as_str()),
-            (Some(4), Some("tank"))
-        );
+        let envelopes = sealed(&log, records);
+        let out: Vec<Projected> = envelopes.iter().map(|e| published(p.project(e))).collect();
+        for m in &out {
+            assert_eq!(m.topic.as_str(), "kokonoe/_unmapped/plc/a/state");
+        }
+        assert_eq!(body(&out[0])["readable"]["value"], 7);
+        assert_eq!(body(&out[0])["position"], 1);
+        assert_eq!(body(&out[1])["gap"]["cause"], GapCause::Disconnected.code());
+        assert_eq!(body(&out[2])["readable"]["time"], 2000);
     }
 
+    /// A fold receipt publishes its latest reading, written by the writer like that reading.
     #[test]
-    fn reporting_receipt_publishes_exact_latest_value_with_its_own_evidence_reference() {
+    fn a_reporting_receipt_publishes_its_latest_reading() {
         let a = channel("a");
         let Record::RawPayload(last) = value(&a, 2000, None) else {
             panic!("fixture")
         };
-        let receipt = kyubi_observation_contract::testing::receipt(last.clone(), 8);
+        let receipt = kyubi_observation_contract::testing::receipt(last, 8);
         let row = Envelope::seal(
             SeqId::new(2).unwrap(),
             sample_log().genesis(),
             Record::of(&receipt).unwrap(),
         );
-        let expected = Envelope::seal(row.id(), *row.prev_hash(), Record::RawPayload(last));
-        let Projection::Publish(actual) = projection(&a).project(&row) else {
-            panic!("receipt not published")
-        };
-        let Projection::Publish(wanted) = projection(&a).project(&expected) else {
-            panic!("reading not published")
-        };
-        assert_eq!(actual.message.as_str(), wanted.message.as_str());
-        let json: serde_json::Value = serde_json::from_str(actual.message.as_str()).unwrap();
-        assert_eq!(json["seq"], 2);
+        let actual = body(&published(projection(&a).project(&row)));
+        assert_eq!(actual["readable"]["value"], 7);
+        assert_eq!(actual["readable"]["messages"], 8);
+        assert_eq!(actual["position"], 2);
     }
 
+    /// A kind the format declares not sent is said so, with why; a channel with no point is
+    /// not published; nothing is dropped unsaid.
     #[test]
-    fn a_changed_contract_line_respells_the_payload_key() {
-        let a = channel("a");
-        let envelope = sealed(vec![value(&a, 1000, None)]).remove(0);
-        let mut p = projection(&a);
-        let line = |field: &str| kyubi_adapter_contract::adapter_sink::MappedLine {
-            part: "value".into(),
-            field: field.into(),
-            layout_column: false,
-        };
-        let json = |p: &mut KokonoeProjection| {
-            let Projection::Publish(m) = p.project(&envelope) else {
-                panic!("not published")
-            };
-            serde_json::from_str::<serde_json::Value>(m.message.as_str()).unwrap()
-        };
-        assert!(json(&mut p).get("value").is_some());
-        p.map_lines(&[line("payload.measured")]).unwrap();
-        let mapped = json(&mut p);
-        assert!(mapped.get("measured").is_some() && mapped.get("value").is_none());
-        // A line giving a key another role holds is refused; no lines restore the layout.
-        assert!(p.map_lines(&[line("payload.quality")]).is_err());
-        p.map_lines(&[]).unwrap();
-        assert!(json(&mut p).get("value").is_some());
-    }
-
-    #[test]
-    fn a_recovery_of_an_unseen_gap_is_reported_not_published() {
-        let a = channel("a");
-        // Record 1 is a value, not a gap; record 9 does not exist.
-        let records = vec![value(&a, 1000, None), recovery(at(1)), recovery(at(9))];
-        let mut p = projection(&a);
-        let out: Vec<Projection> = sealed(records).iter().map(|e| p.project(e)).collect();
-        assert_eq!(out[1], Projection::UnknownGap(at(1)));
-        assert_eq!(out[2], Projection::UnknownGap(at(9)));
-    }
-
-    #[test]
-    fn a_channel_without_a_point_is_not_published_nor_its_recovery() {
+    fn a_declared_kind_is_not_sent_and_a_channel_without_a_point_is_not_published() {
         let (a, b) = (channel("a"), channel("b"));
-        let records = vec![value(&b, 1000, None), gap(&b, 2000), recovery(at(2))];
         let mut p = projection(&a);
-        let out: Vec<Projection> = sealed(records).iter().map(|e| p.project(e)).collect();
-        assert!(
-            out.iter().all(|x| *x == Projection::NotPublished),
-            "{out:?}"
-        );
-    }
-
-    fn recovery_with(gap: RecordRef, outcome: RecoveryOutcome) -> Record {
-        Record::of(&GapRecovery {
-            gap,
-            recovered: None,
-            outcome,
-            dedupe: None,
-        })
-        .unwrap()
-    }
-
-    #[test]
-    fn final_recovery_prunes_its_gap_once_delivered_not_before() {
-        use kyubi_history_contract::NotRecoverableReason;
-        let a = channel("a");
-        let records = vec![
-            gap(&a, 1000),
-            gap(&a, 2000),
-            recovery_with(at(1), RecoveryOutcome::Full),
-            recovery_with(
-                at(2),
-                RecoveryOutcome::NotRecoverable(NotRecoverableReason::NoHistory),
-            ),
-        ];
-        let mut p = projection(&a);
-        let envs = sealed(records);
-        for e in &envs {
-            p.project(e);
+        let checks = kyubi_core::testing::sealed_chain(&sample_log(), 1);
+        match p.project(&checks[0]) {
+            Projection::NotSent(n) => {
+                assert_eq!(n.kind, "CheckResult");
+                assert!(!n.why.is_empty());
+            }
+            other => panic!("{other:?}"),
         }
-        // Both closed, neither delivered: a replay of the recovery still resolves.
-        assert_eq!(p.known_gaps(), 2);
-        assert!(matches!(p.project(&envs[2]), Projection::Publish(_)));
-        p.delivered(SeqId::new(3).unwrap());
-        assert_eq!(p.known_gaps(), 1);
-        p.delivered(SeqId::new(4).unwrap());
-        assert_eq!(p.known_gaps(), 0);
+        for e in &sealed(&sample_log(), vec![value(&b, 1000, None), gap(&b, 2000)]) {
+            assert!(matches!(p.project(e), Projection::NotPublished));
+        }
     }
 
+    /// A reading read again after later context sets (a republish after a lost session) reads
+    /// exactly as it did the first time; once delivered, the readers before it are forgotten.
     #[test]
-    fn a_partial_recovery_keeps_the_gap_so_a_later_one_resolves() {
-        use kyubi_history_contract::PartialReason;
+    fn a_record_read_again_reads_as_the_first_time() {
+        let evidence = kyubi_context_contract::testing::evidence();
+        let channel = match evidence[1].record() {
+            Record::RawPayload(r) => r.channel.clone(),
+            _ => panic!("fixture"),
+        };
+        let mut p = projection_on(
+            &kyubi_core::testing::sample_log(),
+            &channel,
+            crate::package::json_writer(None).unwrap(),
+        );
+        let first: Vec<Projection> = evidence.iter().map(|e| p.project(e)).collect();
+        let again = p.project(&evidence[1]);
+        let bytes = |p: &Projection| match p {
+            Projection::Publish(m) => m.message.bytes().to_vec(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(bytes(&first[1]), bytes(&again));
+        assert_eq!(
+            body(&published(again))["context"]["machine"],
+            "tank",
+            "resolved against the context in force at its position"
+        );
+        assert!(
+            matches!(first[0], Projection::NotPublished),
+            "a context set"
+        );
+        assert_eq!(p.readers.len(), 2);
+        p.delivered(evidence[4].id());
+        assert_eq!(p.readers.len(), 1, "only the newest reader at or before it");
+    }
+
+    /// A context set is written by the writer onto the addressing's context topic.
+    #[test]
+    fn a_context_set_goes_to_the_context_topic() {
+        let evidence = kyubi_context_contract::testing::evidence();
+        let log = kyubi_core::testing::sample_log();
+        let p = projection_on(
+            &log,
+            &channel("a"),
+            crate::package::json_writer(None).unwrap(),
+        );
+        let (topic, bytes) = p.context(&evidence[0]).unwrap().unwrap();
+        assert_eq!(topic, format!("kyubi/context/{}", log.edge));
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(!body["context"]["set"].is_null(), "{body}");
+        assert_eq!(p.context(&evidence[1]).unwrap(), None, "a reading");
+    }
+
+    /// A batch is prepared in log order: the first refused record ends it, with why, and the
+    /// records before it are kept for the publisher.
+    #[test]
+    fn a_prepared_batch_stops_at_the_first_refused_record() {
+        // A profile that neither writes nor declares a check result refuses it.
+        let shipped = kyubi_clr::writer::shipped_profile("readable-json").unwrap();
+        let line = shipped
+            .lines()
+            .find(|l| l.starts_with("CheckResult = "))
+            .unwrap();
+        let strict = Writer::load(
+            &kyubi_clr::writer::shipped_formats().unwrap(),
+            &shipped.replace(line, ""),
+        )
+        .unwrap()
+        .addressed(
+            include_str!("../../../connectors/native-mqtt/addressing.toml"),
+            |_| None,
+        )
+        .unwrap();
+        let log = sample_log();
         let a = channel("a");
-        let records = vec![
-            gap(&a, 1000),
-            recovery_with(at(1), RecoveryOutcome::Partial(PartialReason::CutShort)),
-            recovery_with(at(1), RecoveryOutcome::Full),
-        ];
-        let mut p = projection(&a);
-        let envs = sealed(records);
-        assert!(matches!(p.project(&envs[0]), Projection::Publish(_)));
-        assert!(matches!(p.project(&envs[1]), Projection::Publish(_)));
-        p.delivered(SeqId::new(2).unwrap());
-        // Still open: the partial recovery did not close it.
-        assert_eq!(p.known_gaps(), 1);
-        assert!(matches!(p.project(&envs[2]), Projection::Publish(_)));
-        p.delivered(SeqId::new(3).unwrap());
-        assert_eq!(p.known_gaps(), 0);
+        let mut p = projection_on(&log, &a, strict);
+        let mut chain = Chain::new(log.clone());
+        let good = chain.append(value(&a, 1000, None)).unwrap();
+        let check = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
+        let check = chain.append(check.record().clone()).unwrap();
+        let after = chain.append(value(&a, 2000, None)).unwrap();
+        let (at, why) = p
+            .prepare(&[good.clone(), check.clone(), after.clone()])
+            .expect("a kind the format does not know is refused");
+        assert_eq!(at, check.id());
+        assert!(why.contains("CheckResult"), "{why}");
+        assert!(matches!(p.project(&good), Projection::Publish(_)));
+        // Nothing after the refused record was prepared: it is read when it comes.
+        assert!(!p.prepared.contains_key(&after.id()));
     }
 }

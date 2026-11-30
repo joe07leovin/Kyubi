@@ -562,6 +562,17 @@ impl OutputRecord {
         self
     }
 
+    /// The same record, a context set holding only the things `ids` names and what they refer
+    /// to ([`Snapshot::admitted`]): what an output whose selection admits those things writes.
+    /// Any other record is unchanged.
+    #[must_use]
+    pub fn admitted(mut self, ids: &std::collections::BTreeSet<String>) -> Self {
+        if let Some(snapshot) = &self.context {
+            self.context = Some(snapshot.admitted(ids));
+        }
+        self
+    }
+
     /// Record kind code.
     pub fn kind(&self) -> u8 {
         self.kind
@@ -1612,6 +1623,23 @@ impl Compiled {
         .map(|f| f.name.as_str())
     }
 
+    /// [`Self::emitted`] with each field's record part, by the part's data name (`value`,
+    /// `time`, ...): what a reader of this profile's output (a generated screen) takes a part
+    /// from. A context field names its path too, so only the plain parts are given.
+    pub fn written(&self, shape: Shape) -> impl Iterator<Item = (String, &str)> {
+        match shape {
+            Shape::Reading => &self.profile.fields,
+            Shape::Context => &self.profile.context_fields,
+            Shape::Gap => &self.profile.gap_fields,
+        }
+        .iter()
+        .filter(|f| f.path.is_none())
+        .filter_map(|f| {
+            let part = serde_json::to_value(f.part).ok()?;
+            Some((part.as_str()?.to_owned(), f.name.as_str()))
+        })
+    }
+
     /// The type `target` declares a column of type `column` with (`[native.<target>]`), as the
     /// profile names it; `None` for a target the profile does not write.
     pub fn native(&self, target: &str, column: ColumnType) -> Option<&str> {
@@ -1948,6 +1976,12 @@ pub enum AddressPart {
         /// The setting's name.
         setting: String,
     },
+    /// A fixed part of the transport's own addressing data (a topic's first levels), written
+    /// under the escape rule when the addressing is bound.
+    Fixed {
+        /// The part as written in the data.
+        fixed: String,
+    },
     /// A setting's value, bound and written under the escape rule (only [`Addressing::bind`]
     /// makes one; never read from data).
     #[serde(skip)]
@@ -2049,6 +2083,11 @@ impl Addressing {
                     value
                 }))
             }
+            AddressPart::Fixed { fixed } => Ok(AddressPart::Bound(if escaped {
+                self.escape.apply(fixed)?
+            } else {
+                fixed.clone()
+            })),
             other => Ok(other.clone()),
         };
         Ok(Self {
@@ -2891,7 +2930,9 @@ fn address(
     let (part, path) = match part {
         AddressPart::Record { part, path } => (*part, path.clone()),
         AddressPart::Bound(value) => return Ok((value.clone(), true)),
-        AddressPart::Setting { .. } => return Err(Refused::Address("unbound setting")),
+        AddressPart::Setting { .. } | AddressPart::Fixed { .. } => {
+            return Err(Refused::Address("unbound setting"));
+        }
     };
     let field = FieldRule {
         name: String::new(),

@@ -730,52 +730,56 @@ fn arrow_word(kind: &arrow_schema::DataType) -> &'static str {
     }
 }
 
-#[test]
-fn mqtt_json_publishes_the_payload_its_edge_schema_describes() {
+/// MQTT JSON through its own projection: each body is the CLR writer's (hole 60), read back as
+/// JSON against the edge schema; describe and the writer cannot drift.
+#[tokio::test]
+async fn mqtt_json_publishes_the_payload_its_edge_schema_describes() {
     use kyubi_mqtt::{KokonoeProjection, PointPath, Projection, TopicMap, TopicRoot, TopicTree};
     let (schema, lines) = signed("native-mqtt");
     let log = kyubi_core::testing::sample_log();
-    let envelopes = readings();
-    let points = envelopes.iter().filter_map(|e| match e.record() {
-        kyubi_core::Record::RawPayload(r) => Some((
-            r.channel.id(),
-            PointPath::unmapped(&r.channel.device, &r.channel.address).unwrap(),
-        )),
-        _ => None,
-    });
+    let envelopes = records();
+    let points: std::collections::BTreeMap<_, _> = envelopes
+        .iter()
+        .filter_map(|e| match e.record() {
+            kyubi_core::Record::RawPayload(r) => Some((
+                r.channel.id(),
+                PointPath::unmapped(&r.channel.device, &r.channel.address).unwrap(),
+            )),
+            _ => None,
+        })
+        .collect();
     let tree = TopicTree::new(
         TopicRoot::new("kokonoe").unwrap(),
         TopicRoot::new("kokonoe-meta").unwrap(),
     );
     let map = TopicMap::build(tree, points).unwrap();
-    // Each point's machine kind, as the publisher learns it from the model.
-    let mut projection = envelopes
-        .iter()
-        .filter_map(|e| match e.record() {
-            kyubi_core::Record::RawPayload(r) => Some(r.channel.id()),
-            _ => None,
-        })
-        .fold(KokonoeProjection::new(log, map, None), |p, channel| {
-            p.with_kind(channel, "pump")
-        });
-    projection.map_lines(&lines).unwrap();
+    let writer = kyubi_mqtt::package::json_writer(None).unwrap();
+    let mut projection = KokonoeProjection::new(log, map, writer.clone());
+    projection.contract(Some("agrees@1"));
+    let mut held = std::collections::BTreeSet::new();
     let mut published = 0;
     for envelope in &envelopes {
         if let Projection::Publish(p) = projection.project(envelope) {
-            let body: serde_json::Value = serde_json::from_str(p.message.as_str()).unwrap();
-            // The message is the edge schema's `payload` object.
-            assert_record(
-                "mqtt",
-                &schema,
-                &json(&serde_json::json!({ "payload": body })),
-                &agree::Found::from([("payload.value".into(), value_type(envelope).into())]),
-            );
+            let body: serde_json::Value = serde_json::from_slice(p.message.bytes()).unwrap();
+            held.extend(json(&body).into_keys());
+            assert_body("mqtt", &schema, &body, envelope);
             published += 1;
         }
     }
     assert!(published > 0, "no reading was published");
-    // The JSON message carries no unit (kyubi-payload has none): a known gap, pinned here.
-    assert_never("mqtt", &schema, &["payload.unit"]);
+    // The package's own describe, asked as the host asks before a batch.
+    use kyubi_sink_process::server::Backend;
+    let mut package = kyubi_mqtt::package::Package::<kyubi_mqtt::MqttKokonoeTransport>::new(
+        kyubi_mqtt::package::Format::Json,
+        kyubi_mqtt::package::policy().unwrap(),
+        std::path::PathBuf::new(),
+        None,
+    );
+    package.lines(lines.clone());
+    let answered = package.describe(containers(&lines)).await.unwrap();
+    assert_tied("mqtt", &schema, &lines, &emitted(&writer), &held, &answered);
+    // Every field the schema maps from a central part is written by some record.
+    assert_never("mqtt", &schema, &[]);
 }
 
 #[path = "../../kyubi-context/tests/support/schema.rs"]

@@ -3840,6 +3840,7 @@ dependencies = [
  "clap",
  "kyubi-adapter-contract",
  "kyubi-base",
+ "kyubi-clr",
  "kyubi-collector",
  "kyubi-config",
  "kyubi-core",

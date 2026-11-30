@@ -1,0 +1,4 @@
+# The form the JSON output sends: one message per record, so the formats it takes (the shapes its
+# versions declaration serves, offered by the setup's `format` choice) are write profiles of the
+# `json` family (context/formats). The Sparkplug output sends metrics and declares its own.
+family = "json"

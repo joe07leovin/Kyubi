@@ -1,38 +1,10 @@
 id = "uns-isa95"
-version = 1
+version = 2
 title = "ISA-95 UNS over MQTT"
 directions = ["out"]
 style = "topic"
 template = "{site}/{area}/{machine}/{signal}"
-
-[[field]]
-name = "payload.value"
-type = "number"
-from = "value"
-[[field]]
-name = "payload.unit"
-type = "text"
-from = "unit"
-[[field]]
-name = "payload.quality"
-type = "integer"
-from = "quality"
-# The class code written as its word, from the label file (config/quality-words.toml).
-described = "text"
-[[field]]
-name = "payload.time"
-type = "time"
-from = "time"
-required = true
-# Written as RFC 3339 text.
-described = "text"
-[[field]]
-name = "payload.kind"
-type = "text"
-from = "kind"
-
-# The target's own objects, in the order the map shows them (title, and what one is made for).
-[[object]]
-name = "payload"
-title = "Message"
-each = "reading"
+# Version 2: the readable JSON body's fields from its one shared file (gaps included); MQTT keeps
+# only its own addressing here (each point's state topic from the site's map, as before). A
+# contract signed on version 1 is signed again.
+fields_from = "readable-json"

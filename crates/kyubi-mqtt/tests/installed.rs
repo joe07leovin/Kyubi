@@ -287,7 +287,7 @@ fn received(publications: &[(String, Vec<u8>, bool)]) -> Vec<conformance::Receiv
             }
         } else if topic.ends_with("/state") && !payload.is_empty() {
             let value: serde_json::Value = serde_json::from_slice(payload).unwrap();
-            if let Some(seq) = value.get("seq").and_then(serde_json::Value::as_u64) {
+            if let Some(seq) = value.get("position").and_then(serde_json::Value::as_u64) {
                 out.push(conformance::Received {
                     key: topic.clone(),
                     sequence: seq,
@@ -432,12 +432,18 @@ async fn both_faces_confirm_context_before_advancing_and_rebirth_never_regresses
         {
             let value: serde_json::Value = serde_json::from_slice(payload).unwrap();
             topics.insert(topic);
+            // JSON: the format's context set (its version under `context`); Sparkplug: the
+            // layout's context documents.
+            let version = match format {
+                Format::Json => &value["context"]["version"],
+                Format::Sparkplug => &value["version"],
+            };
             if *retained {
-                if value["version"] == "approved-b" {
+                if version == "approved-b" {
                     newest = true;
                 }
                 if newest {
-                    assert_eq!(value["version"], "approved-b");
+                    assert_eq!(version, "approved-b");
                 }
             }
         }
@@ -445,7 +451,7 @@ async fn both_faces_confirm_context_before_advancing_and_rebirth_never_regresses
         let layout = kyubi_sink_context::publication::Layout::load("layout.toml").unwrap();
         let identity = &layout.keys["point_identity"];
         let joined=messages.iter().filter(|(topic,_,_)|!topic.starts_with(&layout.root)).any(|(_,body,_)|match format {
-            Format::Json=>serde_json::from_slice::<serde_json::Value>(body).ok().is_some_and(|v|v.get(identity).and_then(serde_json::Value::as_str)==Some(point.as_str())),
+            Format::Json=>serde_json::from_slice::<serde_json::Value>(body).ok().is_some_and(|v|v["readable"]["point_id"].as_str()==Some(point.as_str())),
             Format::Sparkplug=>kyubi_mqtt::sparkplug_proto::decode(body).ok().is_some_and(|p|p.metrics.iter().any(|m|m.properties.as_ref().is_some_and(|properties|properties.keys.iter().zip(&properties.values).any(|(key,value)|key==identity&&matches!(&value.value,Some(kyubi_mqtt::sparkplug_proto::property_value::Value::StringValue(v)) if v==&point)))))
         });
         assert!(
@@ -453,7 +459,12 @@ async fn both_faces_confirm_context_before_advancing_and_rebirth_never_regresses
             "readings must expose the same point identity as context"
         );
         assert!(newest);
-        assert_eq!(topics.len(), 2);
+        // JSON: one retained context set per site; Sparkplug: one document per asset.
+        let expected = match format {
+            Format::Json => 1,
+            Format::Sparkplug => 2,
+        };
+        assert_eq!(topics.len(), expected);
     }
 }
 
@@ -466,16 +477,29 @@ async fn context_honors_the_same_selection_and_clears_previous_retained_ownershi
         Arc::get_mut(&mut installed).unwrap().deny_context = true;
         conformance::context_contract(installed.as_ref(), &installed.policy()).await;
         let messages = installed.publications.lock().unwrap();
-        let cleared: Vec<_> = messages
+        let context: Vec<_> = messages
             .iter()
             .filter(|(topic, _, _)| topic.starts_with("kyubi/context/"))
             .collect();
-        assert_eq!(cleared.len(), 2);
-        assert!(
-            cleared
-                .iter()
-                .all(|(_, body, retain)| body.is_empty() && *retain)
-        );
+        match format {
+            // One retained set per site, now holding nothing the selection leaves out.
+            Format::Json => {
+                assert!(!context.is_empty());
+                for (_, body, _) in &context {
+                    let value: serde_json::Value = serde_json::from_slice(body).unwrap();
+                    assert_eq!(value["context"]["things"], 0, "{value}");
+                }
+            }
+            // The documents it no longer owns are cleared.
+            Format::Sparkplug => {
+                assert_eq!(context.len(), 2);
+                assert!(
+                    context
+                        .iter()
+                        .all(|(_, body, retain)| body.is_empty() && *retain)
+                );
+            }
+        }
     }
 }
 
@@ -574,7 +598,7 @@ fn assert_retained_newest(installed: &Installed, log: &[kyubi_core::Envelope], l
                 .keys()
                 .find(|t| t.contains(&format!("line-{line}/")) && t.ends_with("/state"))
                 .unwrap();
-            serde_json::from_slice::<serde_json::Value>(&retained[topic]).unwrap()["seq"]
+            serde_json::from_slice::<serde_json::Value>(&retained[topic]).unwrap()["position"]
                 .as_u64()
                 .unwrap()
         })
@@ -696,8 +720,8 @@ async fn a_foreign_retained_message_newer_or_older_than_the_log_is_never_read_an
         .collect();
     assert_eq!(topics.len(), LINES);
     for (topic, body) in topics.iter().zip([
-        br#"{"seq":999999999,"value":"newer"}"#.to_vec(),
-        br#"{"seq":1,"value":"older"}"#.to_vec(),
+        br#"{"position":999999999,"readable":{"value":"newer"}}"#.to_vec(),
+        br#"{"position":1,"readable":{"value":"older"}}"#.to_vec(),
     ]) {
         installed
             .retained

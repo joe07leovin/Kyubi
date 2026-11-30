@@ -189,3 +189,88 @@ fn nothing_is_confirmed_silently_a_kind_is_written_declared_not_sent_or_refused(
     let closed = Writer::selected(None, JSON, &served(&["readable-json@2"])).unwrap();
     assert!(closed.rows(&checks).is_err());
 }
+
+/// An output that writes an earlier record again (a republish after a lost session) reads it
+/// from the reader a batch left before it, so it reads exactly as it did the first time, and the
+/// writer's own reader does not move. A reader of another log is refused.
+#[test]
+fn an_earlier_record_written_again_from_its_kept_reader_reads_as_the_first_time() {
+    let mut writer = Writer::selected(None, JSON, &served(&["readable-json@2"]))
+        .unwrap()
+        .addressed(ADDRESSING, |_| None)
+        .unwrap();
+    writer.open(kyubi_core::testing::sample_log());
+    let evidence = kyubi_context_contract::testing::evidence();
+    let before = writer.reader().unwrap().clone();
+    let all = writer.messages(&evidence).unwrap();
+    writer.commit(&all);
+    // Every record again, from the reader kept before the first: the same bytes.
+    let again = writer.messages_from(before.clone(), &evidence).unwrap();
+    let bytes = |b: &kyubi_clr::writer::Batch<kyubi_clr::output::EncodedMessage>| {
+        b.items
+            .iter()
+            .map(|(at, m)| (*at, m.bytes().to_vec()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(bytes(&all), bytes(&again));
+    // From the reader the whole batch left, an earlier reading has no context in force at its
+    // position: a recorded loss, which is why the earlier reader is kept.
+    let late = writer.messages(&evidence[1..2]).unwrap();
+    assert!(!late.items[0].1.losses().is_empty());
+    // Another log's reader is refused.
+    let other = kyubi_core::LogId::raw(kyubi_core::EdgeId::new("elsewhere").unwrap());
+    let foreign = kyubi_clr::output::ReadContext::new(
+        other,
+        kyubi_adapter_contract::sample_reading::Sources::shipped(),
+    );
+    assert!(writer.messages_from(foreign, &evidence).is_err());
+}
+
+/// A fixed addressing part is the transport's own data, written under its escape rule when
+/// the addressing is bound: a part its rule cannot hold is refused then, never at a record.
+#[test]
+fn a_fixed_part_is_bound_under_the_escape_rule() {
+    let addressing = "[readings]\nescape = { keep = \"A-Za-z0-9-_.~\", other = \"percent\" }\n[context]\ntopic = [{ fixed = \"kyubi\" }, { fixed = \"con text\" }, { part = \"site\" }]\nescape = { keep = \"A-Za-z0-9-_.~\", other = \"percent\" }\n";
+    let mut writer = Writer::selected(None, JSON, &served(&["readable-json@2"]))
+        .unwrap()
+        .addressed(addressing, |_| None)
+        .unwrap();
+    writer.open(kyubi_core::testing::sample_log());
+    let evidence = kyubi_context_contract::testing::evidence();
+    let batch = writer.messages(&evidence[..1]).unwrap();
+    let site = kyubi_core::testing::sample_log().edge.to_string();
+    assert_eq!(
+        batch.items[0].1.topic(),
+        ["kyubi", "con%20text", site.as_str()]
+    );
+    assert!(
+        Writer::selected(None, JSON, &served(&["readable-json@2"]))
+            .unwrap()
+            .addressed(
+                "[readings]\nescape = { keep = \"a-z\", other = \"refuse\" }\ntopic = [{ fixed = \"A B\" }]\n[context]\nescape = { keep = \"a-z\", other = \"percent\" }\n",
+                |_| None,
+            )
+            .is_err()
+    );
+}
+
+/// A writer that admits only some things writes of each context set only those and what they
+/// refer to: an output whose selection leaves a point out never publishes its context.
+#[test]
+fn an_admitting_writer_writes_only_the_admitted_things_of_a_context_set() {
+    let evidence = kyubi_context_contract::testing::evidence();
+    let things = |writer: Writer| {
+        let mut writer = writer.addressed(ADDRESSING, |_| None).unwrap();
+        writer.open(kyubi_core::testing::sample_log());
+        let batch = writer.messages(&evidence[..1]).unwrap();
+        let body: serde_json::Value = serde_json::from_slice(batch.items[0].1.bytes()).unwrap();
+        body["context"]["things"].as_u64().unwrap()
+    };
+    let writer = || Writer::selected(None, JSON, &served(&["readable-json@2"])).unwrap();
+    let all = things(writer());
+    assert!(all > 0);
+    assert_eq!(things(writer().admitting(Default::default())), 0);
+    let point = kyubi_context_contract::testing::channel().id().to_string();
+    let one = things(writer().admitting([point].into()));
+    assert!(one > 0 && one <= all, "{one} of {all}");
+}

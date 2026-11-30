@@ -86,6 +86,21 @@ pub struct Batch<T> {
     reader: ReadContext,
 }
 
+impl<T> Batch<T> {
+    /// The reader as it stands after this batch: what the next records read from.
+    pub fn reader(&self) -> &ReadContext {
+        &self.reader
+    }
+}
+
+/// How a writer reads each record: its profile, contract, site name and selection.
+struct ReadAs<'a> {
+    profile: &'a Compiled,
+    contract: &'a ContractRef,
+    site_name: Option<&'a str>,
+    admitted: Option<&'a BTreeSet<String>>,
+}
+
 /// A record the profile declares not sent, as the screens show it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotSent {
@@ -107,6 +122,8 @@ pub struct Writer {
     contract: ContractRef,
     /// The site's signed name, read once when the writer opens.
     site_name: Option<String>,
+    /// The things this output's selection admits; none: every thing a context set holds.
+    admitted: Option<std::sync::Arc<BTreeSet<String>>>,
 }
 
 impl Writer {
@@ -125,6 +142,7 @@ impl Writer {
                 version: 0,
             },
             site_name: None,
+            admitted: None,
         })
     }
 
@@ -202,6 +220,15 @@ impl Writer {
         Ok(self)
     }
 
+    /// The same writer writing of each context set only the things `ids` names and what they
+    /// refer to: an output whose selection admits only some points never publishes the others'
+    /// context.
+    #[must_use]
+    pub fn admitting(mut self, ids: BTreeSet<String>) -> Self {
+        self.admitted = Some(std::sync::Arc::new(ids));
+        self
+    }
+
     /// The compiled profile.
     pub fn profile(&self) -> &Compiled {
         &self.profile
@@ -256,6 +283,11 @@ impl Writer {
         }
     }
 
+    /// The reader the next batch reads from; none before [`Writer::open`].
+    pub fn reader(&self) -> Option<&ReadContext> {
+        self.reader.as_ref()
+    }
+
     /// Keep the reader of a batch the target confirmed.
     pub fn commit<T>(&mut self, batch: &Batch<T>) {
         self.reader = Some(batch.reader.clone());
@@ -266,11 +298,37 @@ impl Writer {
     /// # Errors
     /// The writer is not open or has no addressing.
     pub fn messages(&self, envelopes: &[Envelope]) -> Result<Batch<EncodedMessage>, Error> {
+        let reader = self
+            .reader
+            .clone()
+            .ok_or(Error::Document("the writer is not open"))?;
+        self.messages_from(reader, envelopes)
+    }
+
+    /// `envelopes` as messages read from `reader`: one a batch of this writer left
+    /// ([`Batch::reader`]), kept by an output that writes an earlier record again (a republish
+    /// after a lost session) so it reads exactly as it did the first time. The writer's own
+    /// reader is left as it is.
+    ///
+    /// # Errors
+    /// The writer has no addressing, or `reader` reads another log.
+    pub fn messages_from(
+        &self,
+        reader: ReadContext,
+        envelopes: &[Envelope],
+    ) -> Result<Batch<EncodedMessage>, Error> {
         let addressing = self
             .addressing
             .as_ref()
             .ok_or(Error::Document("a message output names its addressing"))?;
-        self.each(envelopes, |record| {
+        if self
+            .reader
+            .as_ref()
+            .is_some_and(|r| r.log() != reader.log())
+        {
+            return Err(Error::Document("the reader reads another log"));
+        }
+        Self::each_from(&self.read_as(), reader, envelopes, |record| {
             let a = match record.shape() {
                 Some(Shape::Context) => &addressing.context,
                 _ => &addressing.readings,
@@ -300,17 +358,38 @@ impl Writer {
         envelopes: &[Envelope],
         encode: impl Fn(&OutputRecord) -> Result<T, Refused>,
     ) -> Result<Batch<T>, Error> {
-        let mut reader = self
+        let reader = self
             .reader
             .clone()
             .ok_or(Error::Document("the writer is not open"))?;
+        Self::each_from(&self.read_as(), reader, envelopes, encode)
+    }
+
+    fn read_as(&self) -> ReadAs<'_> {
+        ReadAs {
+            profile: &self.profile,
+            contract: &self.contract,
+            site_name: self.site_name.as_deref(),
+            admitted: self.admitted.as_deref(),
+        }
+    }
+
+    fn each_from<T>(
+        how: &ReadAs<'_>,
+        mut reader: ReadContext,
+        envelopes: &[Envelope],
+        encode: impl Fn(&OutputRecord) -> Result<T, Refused>,
+    ) -> Result<Batch<T>, Error> {
         let mut items = Vec::with_capacity(envelopes.len());
         let mut not_sent = Vec::new();
         for envelope in envelopes {
             let at = envelope.id();
             let record =
-                match OutputRecord::from_envelope(envelope, self.contract.clone(), &mut reader) {
-                    Ok(record) => record.named(self.site_name.as_deref()),
+                match OutputRecord::from_envelope(envelope, how.contract.clone(), &mut reader) {
+                    Ok(record) => match how.admitted {
+                        Some(ids) => record.named(how.site_name).admitted(ids),
+                        None => record.named(how.site_name),
+                    },
                     Err(e) => {
                         return Ok(Batch {
                             items,
@@ -320,7 +399,7 @@ impl Writer {
                         });
                     }
                 };
-            let result = match self.profile.disposition(&record) {
+            let result = match how.profile.disposition(&record) {
                 Disposition::Written => encode(&record).map_err(|e| e.to_string()),
                 Disposition::NotSent(why) => {
                     not_sent.push(NotSent {

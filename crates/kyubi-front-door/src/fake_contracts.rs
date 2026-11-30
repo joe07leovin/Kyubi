@@ -645,7 +645,7 @@ mod tests {
         ] {
             assert!(super::preview(&edits, "simulated-output", &[bad]).is_err());
         }
-        let uns = super::preview(&edits, "example-uns", &[line("time", "payload.time")]).unwrap();
+        let uns = super::preview(&edits, "example-uns", &[line("time", "readable.time")]).unwrap();
         assert!(uns.items.is_empty() && uns.unavailable.is_some());
     }
 
