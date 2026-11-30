@@ -212,11 +212,12 @@ fn views_for_output(config: &Path, output: Option<&str>) -> anyhow::Result<Views
         .collect();
     let mut outputs = None;
     if let Some(output) = output {
-        let (roles, language) = output_layout::roles(config, channels.installed, output, &signals)?;
-        outputs = Some(roles);
         // The one site dictionary (signed words applied), shared; words that cannot be read
         // refuse the generation for an output, with why.
-        if let Some(site) = channels.site_words(config).map_err(anyhow::Error::msg)? {
+        let site = channels.site_words(config).map_err(anyhow::Error::msg)?;
+        let (roles, language) = output_layout::roles(config, channels.installed, output, &signals)?;
+        outputs = Some(roles);
+        if let Some(site) = site {
             for signal in &mut signals {
                 signal.measure_label = signal.measure.as_deref().and_then(|alias| {
                     site.labels

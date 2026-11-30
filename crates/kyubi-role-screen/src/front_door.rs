@@ -2498,7 +2498,7 @@ impl Ports {
                     self.documents
                         .look(search.as_deref(), limit.get(), &self.filing_targets())?;
                 meanings::name(
-                    self.prepared()?.dictionary.as_ref(),
+                    self.prepared()?.dictionary.as_deref(),
                     view.documents.iter_mut().flat_map(|d| &mut d.findings),
                 );
                 Ok(R::Documents(view))
