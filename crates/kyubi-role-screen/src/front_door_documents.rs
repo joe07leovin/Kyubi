@@ -551,9 +551,6 @@ impl DocumentSide {
                             return;
                         }
                     };
-                    // The stop closes the queue: one last turn seals what the folders hold by then,
-                    // so a stop never leaves a found document's records to timing.
-                    let mut closing = false;
                     loop {
                         let Some(side) = worker.upgrade() else { break };
                         let records =
@@ -587,9 +584,6 @@ impl DocumentSide {
                             }
                         }
                         drop(side);
-                        if closing {
-                            break;
-                        }
                         match seals.recv_timeout(refresh) {
                             Ok((records, done)) => {
                                 let sealed = match rebuild.writer(&mut wal).await {
@@ -615,7 +609,7 @@ impl DocumentSide {
                                 let _ = done.send(sealed);
                             }
                             Err(mpsc::RecvTimeoutError::Timeout) => {}
-                            Err(mpsc::RecvTimeoutError::Disconnected) => closing = true,
+                            Err(mpsc::RecvTimeoutError::Disconnected) => break,
                         }
                     }
                     if let Some(wal) = wal {
