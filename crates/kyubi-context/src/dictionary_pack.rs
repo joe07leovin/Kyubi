@@ -216,7 +216,28 @@ pub struct Dictionary {
     pub draft: bool,
     /// The writing systems one word may mix (`config/script-mixes.toml`).
     script_mixes: crate::ScriptMixes,
+    /// Which load or change of words this is (see [`Dictionary::revision`]).
+    revision: Revision,
 }
+
+/// A number given to each dictionary made and to each change of its words: a reader that
+/// built something from one knows in one comparison that it is still the same. It is not part
+/// of what the dictionary says: two loads of the same packs are equal.
+#[derive(Clone, Copy, Debug)]
+struct Revision(u64);
+impl Revision {
+    fn next() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+impl PartialEq for Revision {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for Revision {}
+
 impl Default for Dictionary {
     fn default() -> Self {
         Self {
@@ -234,6 +255,7 @@ impl Default for Dictionary {
             descriptions: BTreeMap::new(),
             draft: false,
             script_mixes: crate::ScriptMixes::default(),
+            revision: Revision::next(),
         }
     }
 }
@@ -255,6 +277,15 @@ pub struct WordingCoverage {
 }
 
 impl Dictionary {
+    /// Which dictionary this is: a number of this process given at each load (and each
+    /// default) and at each change of its accepted words, kept by a clone. The same number is
+    /// the same dictionary, so a reader keys what it built from one by this, never by comparing
+    /// whole dictionaries. A change made through a public field is not counted: a loaded
+    /// dictionary is changed only through its methods.
+    pub fn revision(&self) -> u64 {
+        self.revision.0
+    }
+
     /// Coverage for each exact tag, without rendering fallbacks or counting synonyms as terms.
     pub fn language_coverage(&self) -> BTreeMap<&str, BTreeMap<ConceptGroup, WordingCoverage>> {
         let mut totals = BTreeMap::<ConceptGroup, WordingCoverage>::new();
@@ -376,6 +407,7 @@ impl Dictionary {
         };
         self.active_labels.insert(language.to_owned(), labels);
         self.names_by_language.insert(language.to_owned(), index);
+        self.revision = Revision::next();
         refused
             .into_iter()
             .map(|(spelling, other, id)| {

@@ -95,6 +95,8 @@ fn decisions_of(
     limit: NonZeroUsize,
 ) -> Result<([u8; 32], Contents), api::Error> {
     let (_, path) = location(state, dictionary, tag)?;
+    #[cfg(test)]
+    READS.with(|reads| reads.set(reads.get() + 1));
     let (bytes, contents) = read(&path, limit)?;
     let digest = if bytes.is_empty() {
         [0; 32]
@@ -151,11 +153,52 @@ pub struct SiteWords {
     pub labels: LabelPolicy,
 }
 
-/// A site dictionary built: from which packs, under which decisions and policy.
+/// A site dictionary built: from which packs (their revision), under which decisions (each
+/// language's file as it was read, and its digest) and policy.
 struct Built {
-    base: kyubi_context::dictionary_pack::Dictionary,
-    languages: std::collections::BTreeMap<String, [u8; 32]>,
+    revision: u64,
+    languages: std::collections::BTreeMap<String, Read>,
     words: std::sync::Arc<SiteWords>,
+}
+
+/// One language's decisions file as it was read: the evidence that it is unchanged since (taken
+/// before it was read) and the digest of its bytes (all zero when there was no file).
+struct Read {
+    path: PathBuf,
+    seen: Seen,
+    digest: [u8; 32],
+}
+
+/// What is known of a decisions file since it was read.
+enum Seen {
+    /// There was no file.
+    Absent,
+    /// The file, unchanged while this holds.
+    Held(kyubi_fs::Unchanged),
+    /// The platform offers no evidence: read again each time.
+    Unknown,
+}
+
+impl Seen {
+    /// Taken before the file is read, so a change after it is seen at the next look.
+    fn take(path: &Path) -> Result<Self, api::Error> {
+        match kyubi_fs::Unchanged::take(path) {
+            Ok(Some(held)) => Ok(Self::Held(held)),
+            Ok(None) => Ok(Self::Unknown),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::Absent),
+            Err(_) => Err(api::Error::Unavailable),
+        }
+    }
+
+    /// Whether the file at `path` is still as it was read; any doubt is `false`.
+    fn holds(&self, path: &Path) -> bool {
+        match self {
+            Self::Absent => std::fs::symlink_metadata(path)
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound),
+            Self::Held(held) => held.holds(path),
+            Self::Unknown => false,
+        }
+    }
 }
 
 /// The site dictionaries a reader has built: one per state folder (a workspace), built again on
@@ -170,11 +213,30 @@ pub struct SiteWordsCache {
 thread_local! {
     /// The languages this thread indexed, for the tests.
     static INDEXED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The decisions files this thread read, for the tests.
+    static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// One language's decisions, read now with the evidence taken before.
+fn read_language(
+    state: &Path,
+    dictionary: &str,
+    tag: &str,
+    limit: NonZeroUsize,
+) -> Result<(Read, Contents), String> {
+    let failed = |e: api::Error| format!("the site's signed words in {tag} cannot be read: {e}");
+    let (_, path) = location(state, dictionary, tag).map_err(failed)?;
+    let seen = Seen::take(&path).map_err(failed)?;
+    let (digest, contents) = decisions_of(state, dictionary, tag, limit).map_err(failed)?;
+    Ok((Read { path, seen, digest }, contents))
 }
 
 /// The site dictionary for these packs (`base`, as loaded), the site's decisions under `state`
 /// and the policy beside `config`: the one already built when none of them changed; only the
-/// languages whose decisions changed indexed again when only those did.
+/// languages whose decisions changed indexed again when only those did. A call that finds
+/// nothing changed reads no decisions file and compares no dictionaries: it looks whether each
+/// language's file is still the one read (one look per language) and compares the packs'
+/// revision numbers.
 ///
 /// # Errors
 /// A decisions file or the label policy cannot be read, with why: never a partial site
@@ -188,60 +250,75 @@ pub fn site_words(
 ) -> Result<std::sync::Arc<SiteWords>, String> {
     let labels = LabelPolicy::for_config(config, limit)
         .map_err(|e| format!("the site's label settings cannot be read: {e:#}"))?;
-    let mut read = std::collections::BTreeMap::new();
-    for tag in languages(base) {
-        let (digest, contents) = decisions_of(state, &base.id, &tag, limit)
-            .map_err(|e| format!("the site's signed words in {tag} cannot be read: {e}"))?;
-        read.insert(tag, (digest, contents));
-    }
     let mut built = cache
         .built
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let same = built.get(state).filter(|b| b.base == *base);
-    let (dictionary, not_taken) = match same {
-        Some(b) => {
-            let changed: Vec<_> = read
-                .iter()
-                .filter(|(tag, (digest, _))| b.languages.get(*tag) != Some(digest))
-                .map(|(tag, (_, contents))| (tag.as_str(), contents))
-                .collect();
-            if changed.is_empty() {
-                if b.words.labels == labels {
-                    return Ok(b.words.clone());
-                }
-                (b.words.dictionary.clone(), Vec::new())
-            } else {
-                let mut dictionary = (*b.words.dictionary).clone();
-                let not_taken = apply_languages(&mut dictionary, changed);
-                (std::sync::Arc::new(dictionary), not_taken)
+    if let Some(b) = built
+        .get_mut(state)
+        .filter(|b| b.revision == base.revision())
+    {
+        let mut changed = Vec::new();
+        for (tag, read) in &b.languages {
+            if read.seen.holds(&read.path) {
+                continue;
             }
+            let (now, contents) = read_language(state, &base.id, tag, limit)?;
+            changed.push((tag.clone(), now, contents));
         }
-        None => {
-            let mut dictionary = base.clone();
-            let not_taken = apply_languages(
-                &mut dictionary,
-                read.iter()
-                    .filter(|(_, (_, contents))| !contents.decisions.is_empty())
-                    .map(|(tag, (_, contents))| (tag.as_str(), contents)),
-            );
-            (std::sync::Arc::new(dictionary), not_taken)
+        let reindex: Vec<_> = changed
+            .iter()
+            .filter(|(tag, now, _)| b.languages.get(tag).is_none_or(|r| r.digest != now.digest))
+            .map(|(tag, _, contents)| (tag.as_str(), contents))
+            .collect();
+        let dictionary = if reindex.is_empty() {
+            if b.words.labels == labels {
+                for (tag, now, _) in changed {
+                    b.languages.insert(tag, now);
+                }
+                return Ok(b.words.clone());
+            }
+            b.words.dictionary.clone()
+        } else {
+            let mut dictionary = (*b.words.dictionary).clone();
+            let not_taken = apply_languages(&mut dictionary, reindex);
+            // Said once per build: a spelling signed before the check, or a later shipped clash.
+            for word in not_taken {
+                tracing::warn!("site word not taken: {word}");
+            }
+            std::sync::Arc::new(dictionary)
+        };
+        for (tag, now, _) in changed {
+            b.languages.insert(tag, now);
         }
-    };
-    // Said once per build: a spelling signed before the check, or a later shipped clash.
+        b.words = std::sync::Arc::new(SiteWords { dictionary, labels });
+        return Ok(b.words.clone());
+    }
+    let mut read = std::collections::BTreeMap::new();
+    for tag in languages(base) {
+        let (now, contents) = read_language(state, &base.id, &tag, limit)?;
+        read.insert(tag, (now, contents));
+    }
+    let mut dictionary = base.clone();
+    let not_taken = apply_languages(
+        &mut dictionary,
+        read.iter()
+            .filter(|(_, (_, contents))| !contents.decisions.is_empty())
+            .map(|(tag, (_, contents))| (tag.as_str(), contents)),
+    );
     for word in not_taken {
         tracing::warn!("site word not taken: {word}");
     }
-    let words = std::sync::Arc::new(SiteWords { dictionary, labels });
+    let words = std::sync::Arc::new(SiteWords {
+        dictionary: std::sync::Arc::new(dictionary),
+        labels,
+    });
     built.retain(|folder, _| folder.exists());
     built.insert(
         state.to_owned(),
         Built {
-            base: base.clone(),
-            languages: read
-                .into_iter()
-                .map(|(tag, (digest, _))| (tag, digest))
-                .collect(),
+            revision: base.revision(),
+            languages: read.into_iter().map(|(tag, (now, _))| (tag, now)).collect(),
             words: words.clone(),
         },
     );
@@ -616,6 +693,56 @@ order = [\"alias\"]
             &changed.dictionary
         ));
         assert_ne!(relabelled.labels, changed.labels);
+    }
+
+    /// A call that finds nothing changed reads no decisions file and compares no dictionaries:
+    /// what it built is keyed by the packs' revision and each file as it was read. A file
+    /// written again with the same words is read again but not indexed again; another load of
+    /// the same packs is built again.
+    #[test]
+    fn a_call_that_finds_nothing_changed_reads_no_decisions_file() {
+        let root = tempfile::tempdir().unwrap();
+        let state = root.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let config = root.path().join("channels.toml");
+        let pack = crate::ontology::test_dictionary();
+        let limit = NonZeroUsize::new(65_536).unwrap();
+        let reads = || READS.with(|r| r.replace(0));
+        let indexed = || INDEXED.with(|i| std::mem::take(&mut *i.borrow_mut()));
+        sign(&state, &pack, "Werkspumpe");
+        let cache = SiteWordsCache::default();
+        reads();
+        let first = site_words(&cache, &pack, &state, &config, limit).unwrap();
+        assert_eq!(reads(), languages(&pack).len());
+        indexed();
+        for _ in 0..3 {
+            let again = site_words(&cache, &pack, &state, &config, limit).unwrap();
+            assert!(std::sync::Arc::ptr_eq(&first, &again));
+        }
+        assert_eq!(reads(), 0, "a decisions file was read with nothing changed");
+        sign(&state, &pack, "Hauspumpe");
+        let changed = site_words(&cache, &pack, &state, &config, limit).unwrap();
+        assert_eq!(reads(), 1, "only the changed language's file");
+        assert_eq!(indexed(), ["de"]);
+        let (_, path) = location(&state, &pack.id, "de").unwrap();
+        kyubi_fs::save(&path, &std::fs::read(&path).unwrap()).unwrap();
+        let same = site_words(&cache, &pack, &state, &config, limit).unwrap();
+        assert_eq!(reads(), 1);
+        assert!(indexed().is_empty(), "the same words indexed again");
+        assert!(std::sync::Arc::ptr_eq(&changed, &same));
+        site_words(&cache, &pack, &state, &config, limit).unwrap();
+        assert_eq!(reads(), 0);
+        let reloaded = crate::ontology::test_dictionary();
+        assert_eq!(reloaded, pack, "two loads of the same packs say the same");
+        assert_ne!(reloaded.revision(), pack.revision());
+        let rebuilt = site_words(&cache, &reloaded, &state, &config, limit).unwrap();
+        assert!(!std::sync::Arc::ptr_eq(&rebuilt, &same));
+        assert!(
+            rebuilt
+                .dictionary
+                .concepts_for_word("de", "Hauspumpe")
+                .is_some()
+        );
     }
 
     /// A decisions file that cannot be read refuses only the readers that need words, with
