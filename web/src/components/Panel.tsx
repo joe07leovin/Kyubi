@@ -14,33 +14,23 @@ export interface PanelProps {
   readonly children: ReactNode;
 }
 
+/** One panel, drawn once: a foldable one only makes its title the fold button and wraps its body. */
 export function Panel({ title, sub, actions, fold, children }: PanelProps) {
   const body = useId();
-  if (fold === undefined) {
-    return (
-      <section className="panel" aria-label={title}>
-        <header className="panel-head">
-          <div className="panel-title">
-            <h2 className="h3"><Truncate text={title} /></h2>
-            {sub === undefined ? null : <p className="help">{sub}</p>}
-          </div>
-          {actions}
-        </header>
-        {children}
-      </section>
-    );
-  }
-  const open = !fold.folded;
+  const open = fold?.folded !== true;
+  const name = fold === undefined
+    ? <Truncate text={title} />
+    : <button type="button" className="panel-fold" aria-expanded={open} aria-controls={body} onClick={() => { fold.onFold(open); }}><Icon name={open ? 'chevron-down' : 'chevron-right'} /><Truncate text={title} /></button>;
   return (
     <section className="panel" aria-label={title} data-folded={open ? undefined : true}>
       <header className="panel-head">
         <div className="panel-title">
-          <h2 className="h3"><button type="button" className="panel-fold" aria-expanded={open} aria-controls={body} onClick={() => { fold.onFold(open); }}><Icon name={open ? 'chevron-down' : 'chevron-right'} /><Truncate text={title} /></button></h2>
+          <h2 className="h3">{name}</h2>
           {sub === undefined ? null : <p className="help">{sub}</p>}
         </div>
         {open ? actions : null}
       </header>
-      <div id={body} className="panel-fold-body" hidden={!open}>{children}</div>
+      {fold === undefined ? children : <div id={body} className="panel-fold-body" hidden={!open}>{children}</div>}
     </section>
   );
 }

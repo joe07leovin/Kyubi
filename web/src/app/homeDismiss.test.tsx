@@ -1,6 +1,9 @@
 // Home's top area (owner 2026-11-30): the fault banner closes per fault and comes back when a
 // fault changes; the map folds to its title row and stays so for this viewer; map boxes say their
 // state by tint and name, never a badge; the bell is an icon with its name for screen readers.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { faultKeys, faultsDismissed } from '../components/FaultBanner';
@@ -54,6 +57,21 @@ describe('viewer preferences', () => {
 });
 
 describe('a panel the viewer can fold', () => {
+  it('is the same panel as a plain one: one header, only the title becomes the fold button', () => {
+    // Drawn once (components drawn once): never a second copy of the header for the foldable case.
+    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../components/Panel.tsx'), 'utf8');
+    expect(source.match(/<header[\s>]/g)).toHaveLength(1);
+    expect(source.match(/<section[\s>]/g)).toHaveLength(1);
+    const head = (fold?: { folded: boolean; onFold: () => void }) => {
+      const view = render(<Panel title="Map" sub="All sites" actions={<p>Pick one</p>} fold={fold}><p>body</p></Panel>);
+      const header = view.container.querySelector('header');
+      const html = header?.outerHTML.replace(/<button[^>]*>|<\/button>|<svg[\s\S]*?<\/svg>/g, '');
+      view.unmount();
+      return html;
+    };
+    expect(head({ folded: false, onFold: () => undefined })).toBe(head());
+  });
+
   it('shows only its title row while folded and says so to a screen reader', () => {
     const onFold = vi.fn();
     const view = render(<Panel title="How the sites connect" actions={<p className="help">Pick one</p>} fold={{ folded: false, onFold }}><p>map</p></Panel>);
