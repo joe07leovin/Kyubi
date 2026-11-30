@@ -119,9 +119,7 @@ pub(crate) fn compare_before_write(
 pub(crate) enum Expect {
     /// Kyubi's own command is on its way: from `baseline` to `target`, sent at `since`.
     InFlight {
-        /// The reading the write started from.
         baseline: f64,
-        /// Kyubi's value.
         target: f64,
         /// When the write started, UTC ms.
         since: TimestampMs,
