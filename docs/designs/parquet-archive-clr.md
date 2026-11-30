@@ -42,7 +42,7 @@ reason in words. It never quietly begins mid-log.
 <dest>/<sha256(log)>/manifest.json                 v1, frozen (existing archives)
 <dest>/<sha256(log)>/<sha>.parquet                 v1 parts, untouched
 <dest>/<sha256(log)>/v2/manifest.json              the one commit point
-<dest>/<sha256(log)>/v2/index/<sha>.json           closed chapters (immutable)
+<dest>/<sha256(log)>/v2/index/<first>.json         closed chapters (rewritten only under hold)
 <dest>/<sha256(log)>/v2/t=<t>/w=<start_ms>/<sha>.parquet
 <dest>/<sha256(log)>/v2/t=_ledger/p=<first>/<sha>.parquet
 <dest>/<sha256(log)>/v2/t=_raw/p=<first>/<sha>.parquet
@@ -71,14 +71,18 @@ settings and refuses to open, in words, if the filesystem cannot take it.
 ### Manifest v2
 
 `{ version: 2, log, genesis, start: {position, predecessor | evidence | null},
-frontier: {next, last_hash}, open: {per table: active part}, chapters: {count, head sha},
+frontier: {next, last_hash}, open: {per table: parts of the open chapter (folder: the one
+active part; bucket: one part per batch)}, chapters: {count, head link},
 counts: {written, not_sent, refused}, retired: [names], orphans: {count, bytes, oldest},
 hold: null | {removal, signed_by, signature, at} }`
 
 - A chapter closes every `chapter_positions` ledger rows (policy), by position, never by receipt
-  time. The chapter file (`index/<sha>.json`) holds its first and last position, the parts per
-  table with sha, rows and position range, and the previous chapter's sha. The manifest keeps
-  only the open chapter and the head of the chain, so its size does not grow with age (today
+  time. The chapter file (`index/<first>.json`) holds its first and last position, the parts per
+  table with sha, rows and position range, and its chain link: a sha over its position range,
+  the digest of its ledger rows, its counts and the previous chapter's link. The link does not
+  cover part names, so a merge under the hold (which rewrites the chapter file, If-Match) leaves
+  the chain and retention receipts unchanged. Outside a hold a chapter file is never rewritten.
+  The manifest keeps only the open chapter and the head link, so its size does not grow with age (today
   `files` grows until `max_manifest_bytes` stops the output).
 - The pending intent that embeds the whole part as base64 in the manifest (`archive.rs:252`) is
   dropped: data files are written first under content names, then the manifest is swapped.
@@ -93,8 +97,14 @@ hold: null | {removal, signed_by, signature, at} }`
    refused ("Archive frontier differs from sealed batch", as today).
 4. `Writer::rows` over the whole batch, replayed positions included, so the context reader
    advances exactly as in one pass; only positions at or after the frontier are kept.
-5. Per touched table and window, and for `_ledger` and `_raw`: append to the active part (read,
-   digest-checked, rewritten, bounded by `file_bytes`) or start a new one.
+5. Per touched table and window, and for `_ledger` and `_raw`:
+   - **Folder:** append to the active part (read, digest-checked, rewritten, bounded by
+     `file_bytes`) or start a new one; the replaced part goes to `retired` (step 8).
+   - **Bucket:** write the batch's rows as one **new, immutable part** per touched table (including
+     `_ledger` and `_raw`), split by `file_bytes`. An existing part is never read back or
+     rewritten. The open chapter lists these parts; it closes at `chapter_positions`, so the parts
+     it lists are bounded by `chapter_positions` × touched tables. Small parts are merged only
+     inside the signed hold (Orphans below).
 6. Write each new file (folder: `kyubi_fs::save`; bucket: plain PUT). Names are the sha of the
    bytes, so writing the same batch twice writes the same names; the encoder is pinned
    deterministic (fixed writer properties and `created_by`, no wall clock in the file).
@@ -109,8 +119,8 @@ hold: null | {removal, signed_by, signature, at} }`
 8. Folder: remove parts listed in `retired` under the lease, then clear them in the next
    manifest. A remove that fails because a reader holds the file open (Windows sharing error at
    `storage.rs:270`) is reported, stays in `retired` and is tried again on a later commit. It
-   never stops the output. Bucket: nothing is removed; retired names are added to the
-   `orphans` counts at the swap and cleared from `retired`.
+   never stops the output. Bucket: nothing is replaced, so nothing is retired and `retired`
+   stays empty; nothing is removed.
 9. Orphans (below).
 10. `Writer::commit(&batch)`; confirm through the last position, or return
     `Error::Refused { at }` with the refused row already in the ledger, so the host's next batch
@@ -132,8 +142,9 @@ between a check and the delete in which a part a writer is about to confirm can 
   writer can be mid-commit. No grace is needed.
 - **Bucket: list and report only.** The same bounded `list` (`ListObjectsV2`, paged) runs every
   `orphan_scan_s` (policy), not per commit, and carries on from its continuation token so one
-  scan never costs more than `max_list_pages`. Unnamed parts, plus retired parts (step 8), are
-  counted into the manifest's `orphans` summary: count, bytes, oldest last-modified. The
+  scan never costs more than `max_list_pages`. Commits never replace a part on a bucket, so the
+  only unnamed parts are those of a lost swap (a writer that uploaded and then lost its `412`, or
+  died before its swap). They are counted into the manifest's `orphans` summary: count, bytes, oldest last-modified. The
   output's screen shows "N unused files, X MB, oldest D days" with a Remove action; telemetry
   carries the same three as gauges (`archive_orphan_count`, `archive_orphan_bytes`,
   `archive_orphan_oldest_s`). Nothing is deleted.
@@ -149,7 +160,15 @@ between a check and the delete in which a part a writer is about to confirm can 
   3. **List** `v2/` (bounded, same as the scan) and delete only names that are a valid sha file
      under a valid table folder and that no manifest or chapter names. Anything else is
      reported and left.
-  4. **Resume:** swap the manifest `If-Match` the hold's ETag with `hold` cleared and `orphans`
+  4. **Merge (optional, same signed operation):** per chapter and table, parts below
+     `file_bytes` are read (digest-checked), merged in position order into new sha-named parts
+     up to `file_bytes`, and uploaded. The chapter file (closed: `index/<first>.json` PUT
+     `If-Match`; open: the manifest swapped `If-Match`, `hold` kept) is then rewritten to name the
+     merged parts instead of their inputs, and the inputs are deleted in this same operation.
+     The chain link does not change. A kill between the rewrite and the deletes leaves the inputs
+     unnamed under a still-set hold; the re-run deletes them in step 3. Merging never happens
+     outside a hold.
+  5. **Resume:** swap the manifest `If-Match` the hold's ETag with `hold` cleared and `orphans`
      reset to what is left. Writers leave `held` on their next check, re-read, and every commit
      uploads its parts again from step 6 (sha names, idempotent), so a part deleted while its
      writer was fenced is written again before any manifest can name it.
@@ -177,8 +196,8 @@ between a check and the delete in which a part a writer is about to confirm can 
   the same position twice must land as one entry; a test proves it (Failure below).
 - Rebuild check (offline; `tests/readback.py` grown into a tool kept beside the package),
   anchored to retention: it reads `SegmentRetired` records from the evidence log and, for each,
-  checks the receipt (range, chapter head sha, counts) against the archive. Then it walks
-  chapters from the head and checks: the chapter sha chain; every file's sha; ledger positions
+  checks the receipt (range, chapter head link, counts) against the archive. Then it walks
+  chapters from the head and checks: the chapter link chain; every file's sha; ledger positions
   contiguous from `start` to `frontier`; for every position, the sha over its `_raw` bytes
   equals the ledger hash and `prev_hash` equals the hash of the one before; every `written`
   ledger row has exactly one table row with the same position and hash; no table row lacks a
@@ -201,7 +220,7 @@ Chosen: **the `_raw` table, here**, not an edit to telemetry.md. Why:
 - One code path, no setting: there is no "raw on/off" switch. Cost is one compressed copy of
   each envelope; the load test reports it.
 
-The archive's receipt for `SegmentRetired` is: the range, the chapter head sha after the last
+The archive's receipt for `SegmentRetired` is: the range, the chapter head link after the last
 position of the range, and the ledger counts over it. telemetry.md is unchanged.
 
 ### Existing archives (v1)
@@ -287,10 +306,15 @@ Load
   windows: bytes read and written per batch, counted through the storage seam, stay within a
   fixed bound as the archive grows (work ∝ batch + active parts, never ∝ archive); manifest size
   flat after the first chapters; ledger and `_raw` counts equal positions.
-- **One-record batches** with 16 MiB parts: each batch rewrites the active parts, so the test
-  reports bytes written per record. The bound it asserts is `file_bytes` per batch; the shipped
-  `file_bytes` default is set from what this test shows keeps up with the package's rate
-  (measured, not assumed).
+- **One-record batches, bucket:** bytes written per batch, counted through the storage seam, are
+  ∝ the batch (one new part per touched table, `_ledger` and `_raw` included), never ∝
+  `file_bytes` or the archive; the seam records zero reads of existing parts and zero
+  overwrites. Total bytes stored, counted by listing, grow linearly in records (asserted at
+  1k, 10k, 100k records: bytes per record within a fixed band). Parts in the open chapter never
+  exceed `chapter_positions` × touched tables.
+- **One-record batches, folder:** each batch rewrites the active parts; the test reports bytes
+  written per record, asserts `file_bytes` per batch as the bound, and the shipped `file_bytes`
+  default is set from what it shows keeps up with the package's rate (measured, not assumed).
 - The package's max batch with `file_bytes` small enough to force part rolls every batch.
 
 Failure (fault-injecting `Destination` seam, folder and bucket)
@@ -305,19 +329,27 @@ Failure (fault-injecting `Destination` seam, folder and bucket)
   committing many batches, rolling parts and running orphan scans meanwhile (clock moved past
   any age): the `Destination` seam records zero deletes on the bucket. The scan reports the
   paused writer's parts and the retired parts in `orphans` (count, bytes, oldest) and in the
-  three gauges. The paused one's swap fails (`412`), it restarts, re-uploads, swaps and
+  three gauges (and nothing else: the other writer's many batches add no unnamed part). The
+  paused one's swap fails (`412`), it restarts, re-uploads, swaps and
   confirms; every part its manifest names is present. Same run on a folder: the sweep deletes
   only under the lease, and the paused writer cannot reach its upload without the lease.
 - Signed removal on a bucket, with two writers on two hosts: writer A paused after its uploads
   and before its swap, writer B idle. The removal's hold swap succeeds; B's next commit sees
   `hold` and goes `held` with the reason in words, uploading nothing; A's swap fails (`412`),
-  it re-reads and goes `held`. The removal deletes A's unnamed parts and the retired parts and
+  it re-reads and goes `held`. The removal deletes A's unnamed parts and
   nothing the held manifest or its chapters name (asserted against the chain). After resume
   both writers leave `held`, A re-uploads its parts, swaps and confirms; the rebuild check
   holds and no position is missing. Also: a removal killed after deleting some parts leaves
   `hold` set and both writers held until a signed re-run or resume; an unsigned or badly signed
   `hold` keeps writers held and is refused in words; a removal whose resume swap gets `412`
   (manifest changed under the hold) stops and reports, never deletes again.
+- Merge under the hold on a bucket after 10k one-record batches across several chapters: after
+  resume a full listing of `v2/` shows zero parts that no manifest or chapter names (no dead
+  parts), every input part is gone, part count per chapter and table is down to
+  ⌈bytes / `file_bytes`⌉, chain links and retention receipts are unchanged and the rebuild check
+  holds. Killed between a chapter rewrite and its deletes: hold stays set, the re-run leaves
+  zero dead parts. A commit attempted during the merge is fenced (`412` or `held`), never
+  merged.
 - Lost answer to a manifest PUT that did succeed: the next attempt sees the frontier past the
   batch and confirms by replay check.
 - A part held open by a reader during removal (Windows): reported, retried on a later commit,
@@ -357,7 +389,7 @@ Agreement: `output_agrees.rs` reads each table file back and compares it with
 - Proven vs assumed: everything here is design. Assumed until the bucket test runs against each
   pilot store (AWS, MinIO): `If-Match` and `If-None-Match` on PUT are honoured. Nothing relies
   on conditional delete or on listing freshness any more.
-- Cost of the bucket decision: superseded active parts are never removed automatically, so a
-  bucket grows by one retired part per batch per touched table until an operator removes them.
-  With one-record batches that is fast; the screen and gauges show the bytes, and the load test
-  reports retired bytes per record so the shipped `file_bytes` and batch size keep it sane.
+- Cost of the bucket decision: no part is ever rewritten, so storage is ∝ records (no retired
+  copies), but one-record batches leave many small parts (one per batch per touched table) until
+  a signed hold merges them. Reads through the manifest are correct either way; only part count
+  and read speed suffer. The only garbage is lost-swap parts, shown by the scan and gauges.
