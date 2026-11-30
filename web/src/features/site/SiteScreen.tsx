@@ -69,7 +69,7 @@ export function SiteScreen() {
 }
 
 /** Worst first: what an operator must look at is picked before they pick (review 2026-11-29). */
-const severity = { down: 0, stale: 1, unknown: 2, off: 3, flowing: 4 } as const satisfies Record<FlowEnd['state'], number>;
+const severity = { down: 0, held: 1, stale: 2, unknown: 3, off: 4, flowing: 5 } as const satisfies Record<FlowEnd['state'], number>;
 export function worstEnd(ends: readonly FlowEnd[]): FlowEnd | undefined {
   return ends.reduce<FlowEnd | undefined>((worst, end) => worst === undefined || severity[end.state] < severity[worst.state] ? end : worst, undefined);
 }
