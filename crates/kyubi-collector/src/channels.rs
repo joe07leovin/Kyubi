@@ -281,6 +281,17 @@ impl Channels {
         .map(Some)
     }
 
+    /// The site dictionary for a reader that runs once (a command): built for it alone.
+    ///
+    /// # Errors
+    /// As [`Channels::site_words`].
+    pub fn site_words_once(
+        &self,
+        config: &Path,
+    ) -> Result<Option<std::sync::Arc<crate::site_language::SiteWords>>, String> {
+        self.site_words(config, &crate::site_language::SiteWordsCache::default())
+    }
+
     /// Parses a collection file's text.
     pub fn parse(text: &str) -> anyhow::Result<Self> {
         let file: ChannelsFile = kyubi_config::input::parse_toml(text)?;

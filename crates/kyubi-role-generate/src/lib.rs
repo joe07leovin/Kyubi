@@ -215,10 +215,7 @@ fn views_for_output(config: &Path, output: Option<&str>) -> anyhow::Result<Views
         // The one site dictionary (signed words applied), shared; words that cannot be read
         // refuse the generation for an output, with why.
         let site = channels
-            .site_words(
-                config,
-                &kyubi_collector::site_language::SiteWordsCache::default(),
-            )
+            .site_words_once(config)
             .map_err(anyhow::Error::msg)?;
         let (roles, language) = output_layout::roles(config, channels.installed, output, &signals)?;
         outputs = Some(roles);

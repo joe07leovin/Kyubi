@@ -213,6 +213,7 @@ mod tests {
                 &[],
                 identity,
                 &crate::front_door_documents::Said::default(),
+                &kyubi_collector::site_language::SiteWordsCache::default(),
             )
             .err()
             .unwrap();
