@@ -313,7 +313,7 @@ mod tests {
 
     const CHUNK: NonZeroUsize = NonZeroUsize::new(4096).unwrap();
 
-    /// Put ytes at path the way an installer or an attacker replaces a file: by rename.
+    /// Put bytes at path the way an installer or an attacker replaces a file: by rename.
     pub(super) fn swap(path: &std::path::Path, bytes: &[u8]) {
         let beside = path.with_extension("swap");
         std::fs::write(&beside, bytes).unwrap();
@@ -355,6 +355,70 @@ mod tests {
         drop(pinned.open().unwrap());
         drop(pinned.open().unwrap());
         assert_eq!(pinned.reads(), if cfg!(windows) { 3 } else { 4 });
+    }
+
+    std::thread_local! {
+        /// What the test clock answers on this thread (a pin's clock is a plain `fn`).
+        static NOW: std::cell::Cell<Option<std::time::SystemTime>> =
+            const { std::cell::Cell::new(None) };
+        /// A file and bytes the test clock puts at that path on its next call: the clock is
+        /// asked between the look at the path and the open, so this is a swap in that gap.
+        static SWAP_ON_CLOCK: std::cell::RefCell<Option<(PathBuf, Vec<u8>)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
+    fn test_clock() -> std::time::SystemTime {
+        if let Some((path, bytes)) = SWAP_ON_CLOCK.with(std::cell::RefCell::take) {
+            swap(&path, &bytes);
+        }
+        NOW.with(std::cell::Cell::get)
+            .unwrap_or_else(|| std::time::SystemTime::now() + std::time::Duration::from_secs(5))
+    }
+
+    #[test]
+    fn a_file_changed_within_a_tick_of_its_check_is_read_again_at_the_next_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("program");
+        std::fs::write(&path, b"reviewed").unwrap();
+        let mut pinned = pin(path.clone(), b"reviewed");
+        pinned.memo = Memo::clocked(test_clock);
+        // The check happens half a second after the file's last change: inside one tick.
+        let changed = std::fs::metadata(&path).unwrap().modified().unwrap();
+        NOW.with(|now| now.set(Some(changed + std::time::Duration::from_millis(500))));
+        drop(pinned.open().unwrap());
+        drop(pinned.open().unwrap());
+        // Unix: a write in that tick could leave the evidence as it is, so nothing is kept.
+        // Windows: the kept handle refuses writers, so any evidence is settled.
+        assert_eq!(pinned.reads(), if cfg!(unix) { 2 } else { 1 });
+        // Once the change is older than a tick, the check is kept.
+        NOW.with(|now| now.set(Some(changed + std::time::Duration::from_secs(5))));
+        drop(pinned.open().unwrap());
+        drop(pinned.open().unwrap());
+        assert_eq!(pinned.reads(), if cfg!(unix) { 3 } else { 1 });
+    }
+
+    #[test]
+    fn a_file_swapped_between_the_look_and_the_open_is_read_again_and_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("program");
+        std::fs::write(&path, b"reviewed").unwrap();
+        let mut pinned = pin(path.clone(), b"reviewed");
+        pinned.memo = Memo::clocked(test_clock);
+        drop(pinned.open().unwrap());
+        drop(pinned.open().unwrap());
+        assert_eq!(pinned.reads(), 1, "the check is remembered");
+        // The look at the path still matches; then another file is put there before the open.
+        SWAP_ON_CLOCK.with(|swap| swap.replace(Some((path.clone(), b"replaced".to_vec()))));
+        assert_eq!(
+            pinned.open().unwrap_err().kind(),
+            io::ErrorKind::InvalidData,
+            "the opened handle is not the remembered file"
+        );
+        assert_eq!(pinned.reads(), 2);
+        // The reviewed bytes swapped in the same gap: read again, then kept.
+        SWAP_ON_CLOCK.with(|swap| swap.replace(Some((path.clone(), b"reviewed".to_vec()))));
+        drop(pinned.open().unwrap());
+        assert_eq!(pinned.reads(), 3);
     }
 
     /// Whether this platform keeps a writer out of a checked file.

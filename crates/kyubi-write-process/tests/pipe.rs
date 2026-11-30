@@ -445,7 +445,7 @@ async fn restart_cases() {
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
-/// Put ytes at path by rename, as a package file is replaced (on Windows a checked file
+/// Put bytes at path by rename, as a package file is replaced (on Windows a checked file
 /// refuses a writer into it).
 fn swap(path: &std::path::Path, bytes: &[u8]) {
     let beside = path.with_extension("swap");

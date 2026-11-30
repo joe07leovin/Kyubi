@@ -218,7 +218,7 @@ impl Held {
             .and_then(|probe| file_id(&probe))
             .is_ok_and(|id| id == self.id)
     }
-    /// Whether ile (an open handle) is the file this evidence was taken of.
+    /// Whether file (an open handle) is the file this evidence was taken of.
     pub(super) fn is(&self, file: &std::fs::File) -> bool {
         file_id(file).is_ok_and(|id| id == self.id)
     }

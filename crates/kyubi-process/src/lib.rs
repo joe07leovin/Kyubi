@@ -499,7 +499,7 @@ mod launch_tests {
             });
     }
 
-    /// Put ytes at path by rename, as a replacement is made (on Windows a checked file
+    /// Put bytes at path by rename, as a replacement is made (on Windows a checked file
     /// refuses a writer into it).
     /// The replacement keeps the replaced file's permissions (an executable stays one: on Unix a
     /// fresh file is not).
