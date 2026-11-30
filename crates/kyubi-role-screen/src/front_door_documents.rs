@@ -1736,9 +1736,10 @@ impl Rebuild {
                 Index::new(settings).map_err(|e| anyhow!("{e}"))?,
             ));
         }
-        let mut wal = None;
-        self.writer(&mut wal).await;
-        let wal = wal.ok_or_else(|| anyhow!("cannot open the documents log"))?;
+        let wal = self
+            .open()
+            .await
+            .map_err(|e| anyhow!("cannot open the documents log: {e}"))?;
         if let Ok(reader) =
             kyubi_collector::log_view::open_with_policy(&self.log_dir, self.policy, &self.owners)
         {
@@ -1765,15 +1766,20 @@ impl Rebuild {
         wal: &'a mut Option<WalWriter<Sealing>>,
     ) -> Option<&'a mut WalWriter<Sealing>> {
         if wal.is_none() {
-            if std::fs::create_dir_all(&self.log_dir).is_err() {
-                return None;
-            }
-            match WalWriter::<Sealing>::open(self.wal.clone()).await {
+            match self.open().await {
                 Ok(opened) => *wal = Some(opened),
                 Err(e) => tracing::warn!("the documents log cannot be opened: {e}"),
             }
         }
         wal.as_mut()
+    }
+
+    /// Open the log's writer, or why not.
+    async fn open(&self) -> Result<WalWriter<Sealing>, String> {
+        std::fs::create_dir_all(&self.log_dir).map_err(|e| e.to_string())?;
+        WalWriter::<Sealing>::open(self.wal.clone())
+            .await
+            .map_err(|e| e.to_string())
     }
 }
 
