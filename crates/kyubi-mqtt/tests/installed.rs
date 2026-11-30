@@ -751,3 +751,37 @@ async fn a_month_of_running_keeps_what_is_remembered_per_topic_bounded() {
     }
     assert_in_order(&installed, &log);
 }
+
+/// JSON: a context path that does not resolve (a reading with no context set in force) is
+/// written as no value, and counted with the confirmation of the delivery that published it;
+/// the same reading in context loses nothing.
+#[tokio::test]
+async fn an_unresolved_context_path_is_counted_as_a_lost_value_on_delivery() {
+    let log = kyubi_core::testing::sample_log();
+    let wire = |e: &[kyubi_core::Envelope]| e.iter().map(kyubi_core::Envelope::to_wire).collect();
+    let mut chain = kyubi_core::Chain::new(log.clone());
+    let alone = vec![
+        chain
+            .append(kyubi_context_contract::testing::reading(1500, 21, true))
+            .unwrap(),
+    ];
+    let installed = Installed::new(Format::Json);
+    let mut session = installed.open(&log).await.unwrap();
+    assert_eq!(session.deliver(wire(&alone)).await.unwrap().get(), 1);
+    let lost = session.lost().unwrap();
+    assert!(lost.values >= 1, "{lost:?}");
+    assert_eq!(lost.at, 1);
+    assert!(
+        lost.field.starts_with("context.") || lost.field == "readable.unit",
+        "a context part: {lost:?}"
+    );
+    assert_eq!(session.lost(), None, "taken once");
+    session.close().await.unwrap();
+    let in_context =
+        kyubi_clr::writer::matrix::readings_in_context(&[kyubi_clr::seal::Typed::I64(21)]);
+    let installed = Installed::new(Format::Json);
+    let mut session = installed.open(&log).await.unwrap();
+    assert_eq!(session.deliver(wire(&in_context)).await.unwrap().get(), 2);
+    assert_eq!(session.lost(), None, "in context nothing is lost");
+    session.close().await.unwrap();
+}

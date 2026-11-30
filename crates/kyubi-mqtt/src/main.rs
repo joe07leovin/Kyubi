@@ -34,6 +34,9 @@ impl Backend for Native {
             .map(Backend::peer_versions)
             .unwrap_or_default()
     }
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.package.as_mut().and_then(Backend::lost)
+    }
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
         package::validate_settings(self.format, &settings)
     }

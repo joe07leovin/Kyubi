@@ -1,5 +1,6 @@
-//! `kyubi status`: what the engine last reported, the roles that stopped and what was set
-//! aside, read from the state folder (a command, not the engine; refactor R1).
+//! `kyubi status`: what the engine last reported, the roles that stopped, what was set aside
+//! and the values delivered as no value, read from the state folder (a command, not the
+//! engine; refactor R1).
 use anyhow::{Result, anyhow};
 use kyubi_adapter_contract::operations::*;
 use kyubi_collector::operations::*;
@@ -25,11 +26,13 @@ pub(crate) fn status(
         Duration::from_millis(policy.ui.freshness_ms.get()),
     );
     // Read from the store itself, so it is shown even while nothing runs.
-    let aside = kyubi_collector::run_kokonoe::positions(
+    let positions = kyubi_collector::run_kokonoe::positions(
         &kyubi_collector::state::dir(config).join(kyubi_collector::run_kokonoe::DIR),
-    )
-    .set_aside_summaries()
-    .map_err(|e| anyhow!("{e}"))?;
+    );
+    let aside = positions
+        .set_aside_summaries()
+        .map_err(|e| anyhow!("{e}"))?;
+    let lost = positions.loss_summaries().map_err(|e| anyhow!("{e}"))?;
     // Roles that stopped are listed only when there are any, so a healthy status reads as before.
     let mut roles: Vec<(String, String)> =
         crate::role::stopped(&kyubi_collector::state::dir(config))
@@ -56,6 +59,14 @@ pub(crate) fn status(
             .map(|(name, s)| {
                 serde_json::json!({"destination": name, "count": s.count,
                     "firstCause": s.first_cause, "stopped": s.stopped})
+            })
+            .collect::<Vec<_>>()
+            .into();
+        value["lost"] = lost
+            .iter()
+            .map(|(name, s)| {
+                serde_json::json!({"destination": name, "values": s.values,
+                    "firstCause": s.first_cause})
             })
             .collect::<Vec<_>>()
             .into();
@@ -157,6 +168,16 @@ pub(crate) fn status(
                     .map_or(String::new(), |at| format!(" | next try {}", at.get()))
             );
         }
+    }
+    for (name, summary) in &lost {
+        println!(
+            "  {name}: {} value(s) delivered as no value{}",
+            summary.values,
+            summary
+                .first_cause
+                .as_ref()
+                .map_or(String::new(), |cause| format!(" | first: {cause}"))
+        );
     }
     for (name, summary) in &aside {
         println!(

@@ -58,6 +58,9 @@ pub struct KokonoeProjection {
     readers: BTreeMap<SeqId, ReadContext>,
     /// Records already projected for a batch the package is delivering, by position.
     prepared: BTreeMap<SeqId, Projection>,
+    /// What the messages of the batches prepared since the package last took it were written
+    /// without (the package takes it after each delivery; only a confirmation hands it on).
+    lost: kyubi_clr::lost::LossTally,
 }
 
 impl KokonoeProjection {
@@ -78,6 +81,7 @@ impl KokonoeProjection {
             base,
             readers: BTreeMap::new(),
             prepared: BTreeMap::new(),
+            lost: kyubi_clr::lost::LossTally::default(),
         }
     }
 
@@ -139,6 +143,15 @@ impl KokonoeProjection {
         if let Some(prepared) = self.prepared.remove(&envelope.id()) {
             return prepared;
         }
+        self.projected(envelope, None)
+    }
+
+    /// Projects `envelope`, counting in `lost` what the messages it writes are written without.
+    fn projected(
+        &mut self,
+        envelope: &Envelope,
+        lost: Option<&mut kyubi_clr::lost::LossTally>,
+    ) -> Projection {
         let context = Self::is_context(envelope);
         let channel = Self::channel(envelope);
         let topic = channel
@@ -156,6 +169,13 @@ impl KokonoeProjection {
         };
         if context {
             self.readers.insert(envelope.id(), batch.reader().clone());
+        }
+        // A context set's messages are the package's to publish (one per thing); every one of
+        // them is sent with the batch, so each counts.
+        if let Some(lost) = lost
+            && batch.refused.is_none()
+        {
+            lost.count(batch.items.iter().map(|(at, m)| (*at, m)));
         }
         let Batch {
             mut items,
@@ -185,16 +205,28 @@ impl KokonoeProjection {
     /// for the publisher. The first record the format refuses, with why, ends the batch: none
     /// after it is projected.
     pub fn prepare(&mut self, envelopes: &[Envelope]) -> Option<(SeqId, String)> {
+        let mut lost = std::mem::take(&mut self.lost);
+        let mut refused = None;
         for envelope in envelopes {
             self.prepared.remove(&envelope.id());
-            match self.project(envelope) {
-                Projection::Refused(why) => return Some((envelope.id(), why)),
+            match self.projected(envelope, Some(&mut lost)) {
+                Projection::Refused(why) => {
+                    refused = Some((envelope.id(), why));
+                    break;
+                }
                 projected => {
                     self.prepared.insert(envelope.id(), projected);
                 }
             }
         }
-        None
+        self.lost = lost;
+        refused
+    }
+
+    /// What the messages of the batches prepared since the last call were written without:
+    /// the package takes it once per delivery and hands it to the host with the confirmation.
+    pub fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.lost.take()
     }
 
     /// A context set's messages: each one's topic (the addressing's context topic, its parts

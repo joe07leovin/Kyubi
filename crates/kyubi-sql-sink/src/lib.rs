@@ -211,6 +211,10 @@ pub trait Database: Send {
     fn confirmed(&mut self, _envelopes: &[Envelope]) -> Result<(), Error> {
         Ok(())
     }
+    /// What the rows confirmed since the last call were written without, taken once.
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        None
+    }
     /// The contract the next rows are written under, as the host cites it.
     fn contract(&mut self, _cited: Option<&str>) {}
     /// Resume mid-log from the record in force before the next one.
@@ -841,6 +845,9 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             self.database = None;
         }
         result
+    }
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.database.as_mut().and_then(|database| database.lost())
     }
     async fn close(&mut self) -> Result<(), Error> {
         self.database = None;
@@ -1505,6 +1512,32 @@ pub mod qualification {
             );
         }
         conformance::assert_private(fixture.directory());
+    }
+    /// What the installed package hands the host with its confirmation of `envelopes` (records
+    /// of the sample log from its first), as the package's own pipe carries it: nothing with a
+    /// delivery whose confirmation was lost, and the delivery's losses, once, when it is
+    /// delivered again and confirmed.
+    pub async fn lost_on_delivery(
+        fixture: Arc<Installed>,
+        envelopes: &[Envelope],
+    ) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        let log = kyubi_core::testing::sample_log();
+        let bytes: Vec<_> = envelopes.iter().map(Envelope::to_wire).collect();
+        fixture.control("drop-ack");
+        let mut session = fixture.open(&log).await.unwrap();
+        assert!(session.deliver(bytes.clone()).await.is_err());
+        assert_eq!(session.lost(), None, "a failed delivery counts nothing");
+        let _ = session.close().await;
+        fixture.control("ready");
+        let mut session = fixture.open(&log).await.unwrap();
+        assert_eq!(
+            Some(session.deliver(bytes).await.unwrap()),
+            envelopes.last().map(Envelope::id)
+        );
+        let lost = session.lost();
+        assert_eq!(session.lost(), None, "taken once");
+        session.close().await.unwrap();
+        lost
     }
 }
 

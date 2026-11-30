@@ -9,7 +9,11 @@ The transport never renders a value, builds a body or reads the record: it sends
 builds from a profile. Readings, context sets and gaps are written by their own field sets; a
 profile names every other record kind it does not send, with why (`[not_sent]`, shown on "Will
 send"); a record neither written nor declared is refused (the host sets it aside, a recorded
-loss). No record is confirmed with neither a message nor a declaration.
+loss). No record is confirmed with neither a message nor a declaration. A value written as no
+value (each "loss" below) is shown on "Will send" before anything is sent, and counted when the
+target confirms the record that carries it: the package hands the host one count and the first
+loss with the confirmation (`Outcome::Delivered`, `lost`), and the host keeps the count beside the
+destination's position, once per record, for `kyubi status`.
 
 | Profile | For |
 |---|---|

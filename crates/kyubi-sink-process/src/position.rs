@@ -1,6 +1,6 @@
 use kyubi_adapter_contract::adapter_sink::{
-    KeptInForce, KeptRecord, PositionStore, SetAsideError, SetAsideRecord, SetAsideStore,
-    SetAsideSummary,
+    KeptInForce, KeptRecord, LossStore, LossSummary, PositionStore, SetAsideError,
+    SetAsideRecord, SetAsideStore, SetAsideSummary,
 };
 use kyubi_core::{AdapterError, LogId, SeqId};
 use sha2::{Digest, Sha256};
@@ -22,6 +22,16 @@ const NAME: &str = "destination";
 const RECORD: &str = "record";
 const IN_FORCE: &str = "in-force";
 const IN_FORCE_SEAL: &[u8] = b"kyubi/in-force/v1\0";
+const LOST: &str = "lost";
+const LOST_SEAL: &[u8] = b"kyubi/lost/v1\0";
+/// One destination's counted losses as kept: its name, the count, the first cause and the newest
+/// position counted.
+struct Counted {
+    name: String,
+    values: u64,
+    first_cause: String,
+    through: SeqId,
+}
 impl FilePositions {
     /// Capture the composition-owned progress directory, outside the live log.
     pub fn new(directory: PathBuf) -> Self {
@@ -110,6 +120,90 @@ impl FilePositions {
             record: kept,
             prior,
         })
+    }
+    /// Where one destination's counted losses live, beside its bookmark.
+    fn lost_path(&self, destination: &str, log: &LogId) -> PathBuf {
+        self.path(destination, log).with_extension(LOST)
+    }
+    /// Sealed bytes: fixed label, position, count, first cause, name, then SHA-256.
+    fn encode_lost(counted: &Counted) -> Vec<u8> {
+        let mut bytes = LOST_SEAL.to_vec();
+        bytes.extend(counted.through.get().to_be_bytes());
+        bytes.extend(counted.values.to_be_bytes());
+        for text in [&counted.first_cause, &counted.name] {
+            bytes.extend((text.len() as u64).to_be_bytes());
+            bytes.extend(text.as_bytes());
+        }
+        let seal: [u8; 32] = Sha256::digest(&bytes).into();
+        bytes.extend(seal);
+        bytes
+    }
+    fn decode_lost(bytes: &[u8]) -> Option<Counted> {
+        fn take<'a>(rest: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
+            let (head, tail) = rest.split_at_checked(n)?;
+            *rest = tail;
+            Some(head)
+        }
+        fn number(rest: &mut &[u8]) -> Option<u64> {
+            Some(u64::from_be_bytes(take(rest, 8)?.try_into().ok()?))
+        }
+        fn text(rest: &mut &[u8]) -> Option<String> {
+            let length = usize::try_from(number(rest)?).ok()?;
+            String::from_utf8(take(rest, length)?.to_vec()).ok()
+        }
+        let (body, seal) = bytes.split_at_checked(bytes.len().checked_sub(32)?)?;
+        if Sha256::digest(body).as_slice() != seal {
+            return None;
+        }
+        let mut rest = body.strip_prefix(LOST_SEAL)?;
+        let through = SeqId::new(number(&mut rest)?).ok()?;
+        let values = number(&mut rest)?;
+        let first_cause = text(&mut rest)?;
+        let name = text(&mut rest)?;
+        rest.is_empty().then_some(Counted {
+            name,
+            values,
+            first_cause,
+            through,
+        })
+    }
+    /// The counted losses kept at `path`; none when nothing was counted. A damaged file is an
+    /// error naming it, never a count of zero.
+    fn read_lost(path: &Path) -> Result<Option<Counted>, AdapterError> {
+        match std::fs::read(path) {
+            Ok(bytes) => Self::decode_lost(&bytes)
+                .map(Some)
+                .ok_or_else(|| format!("the loss count {} is damaged", path.display()).into()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{} cannot be read: {e}", path.display()).into()),
+        }
+    }
+    /// Every destination with values counted as lost, named as configured. Read only.
+    pub fn loss_summaries(&self) -> Result<Vec<(String, LossSummary)>, AdapterError> {
+        let entries = match std::fs::read_dir(&self.directory) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e.into()),
+        };
+        let mut summaries = Vec::new();
+        for entry in entries {
+            let path = entry?.path();
+            if path.extension().and_then(|e| e.to_str()) != Some(LOST) {
+                continue;
+            }
+            if let Some(counted) = Self::read_lost(&path)? {
+                summaries.push((
+                    counted.name,
+                    LossSummary {
+                        values: counted.values,
+                        first_cause: Some(counted.first_cause),
+                        through: Some(counted.through),
+                    },
+                ));
+            }
+        }
+        summaries.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(summaries)
     }
     fn aside(&self, destination: &str, log: &LogId) -> PathBuf {
         self.directory
@@ -370,6 +464,44 @@ impl PositionStore for FilePositions {
         Ok(())
     }
 }
+impl LossStore for FilePositions {
+    fn count(
+        &self,
+        destination: &str,
+        log: &LogId,
+        through: SeqId,
+        values: u64,
+        cause: &str,
+    ) -> Result<bool, AdapterError> {
+        let path = self.lost_path(destination, log);
+        let counted = match Self::read_lost(&path)? {
+            Some(counted) if through <= counted.through => return Ok(false),
+            Some(counted) => Counted {
+                values: counted.values.saturating_add(values),
+                through,
+                ..counted
+            },
+            None => Counted {
+                name: destination.to_owned(),
+                values,
+                first_cause: cause.to_owned(),
+                through,
+            },
+        };
+        Self::write(&self.directory, &path, &Self::encode_lost(&counted))?;
+        Ok(true)
+    }
+    fn losses(&self, destination: &str, log: &LogId) -> Result<LossSummary, AdapterError> {
+        Ok(Self::read_lost(&self.lost_path(destination, log))?.map_or_else(
+            LossSummary::default,
+            |counted| LossSummary {
+                values: counted.values,
+                first_cause: Some(counted.first_cause),
+                through: Some(counted.through),
+            },
+        ))
+    }
+}
 impl SetAsideStore for FilePositions {
     fn put(
         &self,
@@ -477,6 +609,34 @@ mod tests {
         store.remove("db", &log, SeqId::new(4).unwrap()).unwrap();
         store.resume("db", &log).unwrap();
         assert!(store.set_aside_summaries().unwrap().is_empty());
+    }
+    #[test]
+    fn losses_are_counted_once_per_position_sealed_and_shown_by_name() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = FilePositions::new(directory.path().to_owned());
+        let log = kyubi_core::testing::sample_log();
+        let at = |n: u64| SeqId::new(n).unwrap();
+        assert_eq!(store.losses("db", &log).unwrap(), LossSummary::default());
+        assert!(store.count("db", &log, at(5), 2, "first").unwrap());
+        // The same batch again (a restart before the position moved): not counted twice.
+        assert!(!store.count("db", &log, at(5), 2, "first").unwrap());
+        assert!(!store.count("db", &log, at(3), 9, "older").unwrap());
+        assert!(store.count("db", &log, at(9), 1, "later").unwrap());
+        let summary = store.losses("db", &log).unwrap();
+        assert_eq!(summary.values, 3);
+        assert_eq!(summary.first_cause.as_deref(), Some("first"));
+        assert_eq!(summary.through, Some(at(9)));
+        assert_eq!(
+            store.loss_summaries().unwrap(),
+            vec![("db".to_owned(), summary)]
+        );
+        // A changed byte breaks the seal: reported, never read as no losses.
+        let path = store.lost_path("db", &log);
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[LOST_SEAL.len() + 3] ^= 1;
+        std::fs::write(&path, bytes).unwrap();
+        assert!(store.losses("db", &log).is_err());
+        assert!(store.count("db", &log, at(10), 1, "x").is_err());
     }
     #[test]
     fn a_new_revision_replays_but_a_new_destination_keeps_its_start_setting() {

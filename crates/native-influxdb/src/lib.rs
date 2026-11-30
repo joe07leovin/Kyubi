@@ -528,6 +528,10 @@ impl Backend for Native {
             .ok_or_else(|| Error::Detail("this output keeps no copy of what it sent".into()))?
             .read(limit, after)
     }
+    /// What the batches this writer committed were written without, taken once per delivery.
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.writer.as_mut().and_then(kyubi_clr::writer::Writer::lost)
+    }
     async fn close(&mut self) -> Result<(), Error> {
         self.client = None;
         self.credentials.clear();

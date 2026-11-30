@@ -491,7 +491,8 @@ impl Pinned {
                         )?
                         .bounded(&ceiling)?
                         .sharing(memory.clone())?
-                        .setting_aside(store.clone(), aside.clone());
+                        .setting_aside(store.clone(), aside.clone())
+                        .counting_losses(store.clone());
                         if let Some(observer) = &observer {
                             sink = sink.observed(observer.clone());
                         }

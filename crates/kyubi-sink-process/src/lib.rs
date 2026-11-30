@@ -209,6 +209,11 @@ pub trait Delivery: Send {
     fn applied_window(&self) -> Option<std::num::NonZeroUsize> {
         None
     }
+    /// What the records of the last confirmed delivery were written without, taken once;
+    /// none after a refused or failed one.
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        None
+    }
     /// Maintain adapter session obligations at an idle sealed head.
     async fn maintain(&mut self) -> Result<(), Error> {
         Ok(())
@@ -658,6 +663,7 @@ impl Host {
                 }),
             window: None,
             applied: None,
+            lost: None,
             describes: self
                 .configuration
                 .package
@@ -773,6 +779,8 @@ struct Session {
     windowed: bool,
     window: Option<std::num::NonZeroUsize>,
     applied: Option<std::num::NonZeroUsize>,
+    /// What the runs of the delivery in progress were written without, as the package said.
+    lost: Option<kyubi_adapter_contract::adapter_sink::Lost>,
     /// Whether the package describes its target and takes the contract's name.
     describes: bool,
     /// The contract the next batches are delivered under, sent to a describing package.
@@ -862,9 +870,19 @@ impl Session {
             )
             .await?
         {
-            Outcome::Delivered { through, window } if through == expected => {
+            Outcome::Delivered {
+                through,
+                window,
+                lost,
+            } if through == expected => {
                 if self.window.is_some() {
                     self.applied = window;
+                }
+                if let Some(lost) = lost {
+                    match &mut self.lost {
+                        Some(earlier) => earlier.add(&lost),
+                        None => self.lost = Some(lost),
+                    }
                 }
                 Ok(())
             }
@@ -944,10 +962,18 @@ impl Delivery for Session {
     fn applied_window(&self) -> Option<std::num::NonZeroUsize> {
         self.applied
     }
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        self.lost.take()
+    }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
+        // What a refused or failed delivery's confirmed runs lost is not this one's.
+        self.lost = None;
         match self.deliver_all(envelopes).await {
             Ok(through) => Ok(through),
-            Err(error) => Err(self.explained(error).await),
+            Err(error) => {
+                self.lost = None;
+                Err(self.explained(error).await)
+            }
         }
     }
 
@@ -1134,6 +1160,12 @@ pub struct ProcessSink {
     kept: Option<Option<kyubi_adapter_contract::adapter_sink::KeptRecord>>,
     /// A session opened and has not yet been handed the record in force where it resumes.
     resume_pending: bool,
+    /// Where the values confirmed records were written without are counted, durably.
+    losses: Option<Arc<dyn kyubi_adapter_contract::adapter_sink::LossStore>>,
+    /// The count so far (read from the store when the destination binds).
+    lost: kyubi_adapter_contract::adapter_sink::LossSummary,
+    /// Whether the log was told of a loss since the destination bound (said once, not per batch).
+    lost_said: bool,
 }
 impl ProcessSink {
     /// Bind the injected factory and position store to one declared destination identity.
@@ -1167,6 +1199,9 @@ impl ProcessSink {
             in_force: None,
             kept: None,
             resume_pending: true,
+            losses: None,
+            lost: kyubi_adapter_contract::adapter_sink::LossSummary::default(),
+            lost_said: false,
             contract: None,
             updates: None,
             sizes: adapt::Sizes::new(&policy, &policy, &host),
@@ -1226,6 +1261,21 @@ impl ProcessSink {
         self.refusals.store = Some(store);
         self.refusals.policy = Some(policy);
         self
+    }
+    /// Count the values confirmed records were written without in `store`, beside the
+    /// position, once per record. Without a store they are logged and observed, and counted
+    /// only while this destination runs.
+    #[must_use]
+    pub fn counting_losses(
+        mut self,
+        store: Arc<dyn kyubi_adapter_contract::adapter_sink::LossStore>,
+    ) -> Self {
+        self.losses = Some(store);
+        self
+    }
+    /// The values confirmed records were written without, as counted so far.
+    pub fn lost(&self) -> &kyubi_adapter_contract::adapter_sink::LossSummary {
+        &self.lost
     }
     /// Deliver under a signed mapping contract: before each batch the target's own
     /// description is checked against it, and each batch carries the contract's name.
@@ -1534,6 +1584,12 @@ impl ProcessSink {
         let mut filled = adapt::Filled::Full;
         let mut last = 0;
         while batch.len() < self.sizes.batch() {
+            // Losses counted through a position the bookmark had not reached (a restart between
+            // counting and saving): the batch ends there, so it is not counted twice.
+            if through.is_some() && through == self.lost.through && through > self.position {
+                filled = adapt::Filled::Head;
+                break;
+            }
             let Some(next) = replay.next().await else {
                 filled = adapt::Filled::Head;
                 break;
@@ -1680,6 +1736,10 @@ impl ProcessSink {
         self.sizes.confirmed(count, elapsed, filled);
         self.report_sizes();
         self.refusals.in_row = 0;
+        // Counted before the position moves, keyed by it: never lost, never counted twice.
+        if let Some(lost) = session.lost() {
+            self.count_lost(log.log(), ack, &lost).await?;
+        }
         // Confirmed, then saved: the position moves only once the save is on disk.
         self.save(log.log(), ack).await?;
         if let Some(observer) = &self.observer {
@@ -1813,6 +1873,16 @@ impl ProcessSink {
             log.clone(),
         );
         let bookmark = refusal::on_disk(move || positions.bookmark(&name, &id)).await?;
+        if let Some(store) = self.losses.clone() {
+            let (name, id) = (self.destination.clone(), log.clone());
+            self.lost = refusal::on_disk(move || store.losses(&name, &id))
+                .await?
+                .map_err(|error| Error::Detail(error.to_string()))?;
+            self.lost_said = false;
+            if let Some(observer) = &self.observer {
+                observer.lost(&self.lost);
+            }
+        }
         self.log = Some(log.clone());
         if self.refusals.stopped.is_some() {
             self.position = bookmark.ok().and_then(|b| match b {
@@ -1858,6 +1928,52 @@ impl ProcessSink {
         }
         if let Some(observer) = &self.observer {
             observer.delivered(self.position);
+        }
+        Ok(())
+    }
+    /// Count what the confirmed records through `through` were written without: in the store
+    /// first (which counts a position once), then the log and status. The cause is one plain
+    /// line cut to the host's kept-output bytes, whatever the package said.
+    async fn count_lost(
+        &mut self,
+        log: &LogId,
+        through: SeqId,
+        lost: &kyubi_adapter_contract::adapter_sink::Lost,
+    ) -> Result<(), Error> {
+        if self.lost.through.is_some_and(|counted| through <= counted) {
+            return Ok(());
+        }
+        let cause = lost.cause(self.host.kept_output_bytes.get());
+        if let Some(store) = self.losses.clone() {
+            let (name, id, values, first) = (
+                self.destination.clone(),
+                log.clone(),
+                lost.values,
+                cause.clone(),
+            );
+            let counted =
+                refusal::on_disk(move || store.count(&name, &id, through, values, &first))
+                    .await?
+                    .map_err(|error| Error::Detail(error.to_string()))?;
+            if !counted {
+                self.lost.through = Some(through);
+                return Ok(());
+            }
+        }
+        self.lost.values = self.lost.values.saturating_add(lost.values);
+        self.lost.first_cause.get_or_insert(cause);
+        self.lost.through = Some(through);
+        if !self.lost_said {
+            self.lost_said = true;
+            kyubi_fs::say!(
+                "{}: {} value(s) of confirmed records written as no value, first: {}; `kyubi status` keeps the count",
+                self.destination,
+                self.lost.values,
+                self.lost.first_cause.as_deref().unwrap_or_default()
+            );
+        }
+        if let Some(observer) = &self.observer {
+            observer.lost(&self.lost);
         }
         Ok(())
     }

@@ -37,6 +37,13 @@ pub trait Backend: Send {
     ) -> Result<(), Error>;
     /// Wait for all destination confirmations before returning the last sequence.
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error>;
+    /// What the records of the delivery that just ended were written without (counted from
+    /// the CLR forms it sent, `kyubi_clr::lost::LossTally`), taken once after every delivery. The
+    /// server hands it to the host only with a confirmation: a refused or failed batch counts
+    /// none, and its retry is counted when it is confirmed.
+    fn lost(&mut self) -> Option<kyubi_adapter_contract::adapter_sink::Lost> {
+        None
+    }
     /// The host's in-flight window for the next deliveries, sent only to a package that
     /// declares the window capability. Returns the window it uses: within its own native
     /// limit, which the host then learns.
@@ -250,10 +257,15 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     let window = window.map(|window| backend.window(window));
                     let first = decoded.first().ok_or(Error::Protocol)?.id();
                     let through = decoded.last().ok_or(Error::Protocol)?.id();
-                    match backend.deliver(decoded).await {
+                    let delivered = backend.deliver(decoded).await;
+                    // Taken after every delivery, so what a failed one counted never reaches
+                    // the next confirmation.
+                    let lost = backend.lost();
+                    match delivered {
                         Ok(ack) if ack == through => Ok(Outcome::Delivered {
                             through: ack.get(),
                             window,
+                            lost,
                         }),
                         // A record the far side never accepts is an answer, not a failure:
                         // the session stays open and the host decides what happens next.
@@ -296,6 +308,22 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                                 end -= 1;
                             }
                             reason.truncate(end);
+                        }
+                        // The first loss's words are cut to fit the answer budget; its count
+                        // and position always fit.
+                        Outcome::Delivered {
+                            lost: Some(lost), ..
+                        } if !lost.reason.is_empty() || !lost.field.is_empty() => {
+                            let text = if lost.reason.len() >= lost.field.len() {
+                                &mut lost.reason
+                            } else {
+                                &mut lost.field
+                            };
+                            let mut end = text.len() / 2;
+                            while !text.is_char_boundary(end) {
+                                end -= 1;
+                            }
+                            text.truncate(end);
                         }
                         // A preview larger than the package's answer budget keeps what fits
                         // and counts the rest; it never fails for being long.

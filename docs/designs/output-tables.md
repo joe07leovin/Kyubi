@@ -106,7 +106,8 @@ type (`[native.<target>]`) so no integer is cut: u8 is `smallint` in PostgreSQL,
 Server, `unsigned` in InfluxDB. The value goes to the column whose `kinds` take its kind; the other value columns
 are typed nulls. A value that does not fit its column exactly is refused, never narrowed. A
 non-finite number is kept where the profile says the target carries it, else written as no value
-and reported as a loss with the row. A context record is written with the profile's context
+and counted as a loss when the row is confirmed (the destination's lost-value count in `kyubi
+status`, with the first cause), not only shown on "Will send". A context record is written with the profile's context
 fields, or refused as a loss; it is never a row of nulls.
 
 Inbound contracts are not touched by `sparkplug-paths@4`: a source's contract cites its own schema
