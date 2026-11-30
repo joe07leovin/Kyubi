@@ -659,8 +659,18 @@ mod language_tests {
         dictionary.set_accepted_words(
             "de",
             [
-                (pump, word.clone(), vec!["geteilt".into()]),
-                (measure.0, "Messwert".into(), vec!["geteilt".into()]),
+                (
+                    pump,
+                    word.clone(),
+                    vec!["geteilt".into()],
+                    kyubi_context::dictionary_pack::WordSource::Signed,
+                ),
+                (
+                    measure.0,
+                    "Messwert".into(),
+                    vec!["geteilt".into()],
+                    kyubi_context::dictionary_pack::WordSource::Signed,
+                ),
             ],
         );
         let guess = LanguageGuess::from_parts(

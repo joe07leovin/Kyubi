@@ -134,6 +134,59 @@ struct Pack {
     #[serde(default)]
     draft: bool,
 }
+/// Where an accepted word came from. When two meanings of one group want the same word in one
+/// language, the site's signed word is taken and the shipped one is not, whatever their numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum WordSource {
+    /// Signed by the site.
+    Signed,
+    /// Shipped in a language file.
+    Shipped,
+}
+
+/// Folded word to the meanings it names, for one language (docs/designs/thesaurus.md: one index
+/// per language; a word naming meanings in two groups holds both).
+type WordIndex = BTreeMap<String, BTreeSet<NonZeroU32>>;
+
+/// The one clash test (check 1): the other meaning of `id`'s group that `key` already names.
+fn holder(ids: &ConceptIds, index: &WordIndex, key: &str, id: NonZeroU32) -> Option<NonZeroU32> {
+    let group = ids.group(id)?;
+    index
+        .get(key)?
+        .iter()
+        .copied()
+        .find(|&other| other != id && ids.group(other) == Some(group))
+}
+
+/// The one index build: each meaning's spellings, folded by `rules`, added in the order given. A
+/// spelling another meaning of the same group already holds is not added; each such one is
+/// returned as (spelling, holder, meaning not given it).
+fn index_words<'a, S>(
+    ids: &ConceptIds,
+    rules: &crate::Fold,
+    index: &mut WordIndex,
+    rows: impl IntoIterator<Item = (NonZeroU32, S)>,
+) -> Vec<(String, NonZeroU32, NonZeroU32)>
+where
+    S: IntoIterator<Item = &'a String>,
+{
+    let mut refused = Vec::new();
+    for (id, spellings) in rows {
+        for spelling in spellings {
+            let key = crate::fold(spelling, rules);
+            if key.is_empty() {
+                continue;
+            }
+            if let Some(other) = holder(ids, index, &key, id) {
+                refused.push((spelling.clone(), other, id));
+                continue;
+            }
+            index.entry(key).or_default().insert(id);
+        }
+    }
+    refused
+}
+
 /// Captured dictionary, including descriptions for presentation. Never implicitly selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dictionary {
@@ -141,7 +194,11 @@ pub struct Dictionary {
     pub concept_ids: ConceptIds,
     wordings: base_language::Wordings,
     folds: BTreeMap<String, crate::Fold>,
-    names_by_language: BTreeMap<String, BTreeMap<String, BTreeSet<NonZeroU32>>>,
+    /// Accepted words per language: the base files' at load, then what the site signed.
+    names_by_language: BTreeMap<String, WordIndex>,
+    /// Every word of each language's files, accepted or not: how a pack's sentences, written in
+    /// its own language, name meanings.
+    file_words: BTreeMap<String, WordIndex>,
     active_labels: BTreeMap<String, BTreeMap<NonZeroU32, String>>,
     /// Selected wording directories contributing to the captured dictionary.
     pub language_folders: BTreeSet<std::path::PathBuf>,
@@ -165,6 +222,7 @@ impl Default for Dictionary {
             wordings: BTreeMap::new(),
             folds: BTreeMap::new(),
             names_by_language: BTreeMap::new(),
+            file_words: BTreeMap::new(),
             active_labels: BTreeMap::new(),
             language_folders: BTreeSet::new(),
             representation_folder: None,
@@ -281,77 +339,76 @@ impl Dictionary {
     /// Rebuild naming for an exact language from its currently accepted labels
     /// and synonyms. Review candidates remain separately available via `wording`.
     /// A spelling that would name a second meaning of the same group is not taken (check 1,
-    /// docs/designs/thesaurus.md); each one refused is returned, in plain words.
+    /// docs/designs/thesaurus.md). Signed words are taken before shipped ones, so a signed word
+    /// wins its spelling whatever the numbers; each spelling not taken is returned, in plain words.
     pub fn set_accepted_words(
         &mut self,
         language: &str,
-        rows: impl IntoIterator<Item = (NonZeroU32, String, Vec<String>)>,
+        rows: impl IntoIterator<Item = (NonZeroU32, String, Vec<String>, WordSource)>,
     ) -> Vec<String> {
-        let mut refused = Vec::new();
-        let labels = self.active_labels.entry(language.to_owned()).or_default();
-        labels.clear();
-        let index = self
-            .names_by_language
-            .entry(language.to_owned())
-            .or_default();
-        index.clear();
-        for (id, label, synonyms) in rows {
-            let Some((group, _)) = self.concept_ids.name(id) else {
-                continue;
-            };
-            let label = labels.entry(id).or_insert(label);
-            let Some(rules) = self.folds.get(language) else {
-                continue;
-            };
-            if !matches!(
-                group,
-                ConceptGroup::EquipmentClass | ConceptGroup::SignalProperty
-            ) {
-                continue;
-            }
-            for spelling in std::iter::once(&*label).chain(&synonyms) {
-                let key = crate::fold(spelling, rules);
-                if key.is_empty() {
-                    continue;
-                }
-                let taken = index.get(&key).and_then(|ids| {
-                    ids.iter().copied().find(|&other| {
-                        other != id && self.concept_ids.name(other).map(|(g, _)| g) == Some(group)
-                    })
-                });
-                if let Some(other) = taken {
-                    refused.push(format!(
-                        "{language}: \"{spelling}\" already names #{other}; not taken for #{id}"
-                    ));
-                    continue;
-                }
-                index.entry(key).or_default().insert(id);
-            }
+        let mut rows: Vec<_> = rows
+            .into_iter()
+            .filter(|(id, ..)| self.concept_ids.group(*id).is_some())
+            .collect();
+        let mut labels = BTreeMap::new();
+        for (id, label, ..) in &rows {
+            labels.entry(*id).or_insert_with(|| label.clone());
         }
+        rows.sort_by_key(|(id, _, _, source)| (*source, *id));
+        let mut index = WordIndex::new();
+        let refused = match self.folds.get(language) {
+            Some(rules) => index_words(
+                &self.concept_ids,
+                rules,
+                &mut index,
+                rows.iter()
+                    .filter(|(id, ..)| {
+                        self.concept_ids
+                            .group(*id)
+                            .is_some_and(ConceptGroup::named_by_words)
+                    })
+                    .map(|(id, label, synonyms, _)| (*id, std::iter::once(label).chain(synonyms))),
+            ),
+            None => Vec::new(),
+        };
+        self.active_labels.insert(language.to_owned(), labels);
+        self.names_by_language.insert(language.to_owned(), index);
         refused
+            .into_iter()
+            .map(|(spelling, other, id)| {
+                format!("{language}: \"{spelling}\" already names #{other}; not taken for #{id}")
+            })
+            .collect()
     }
 
-    /// Check 1 before a site signs a word: the first of `spellings` that already names another
-    /// meaning of `id`'s group in `language`, with that meaning's number.
+    /// Check 1 before a site signs a batch of words: the first spelling that already names
+    /// another meaning of its meaning's group in `language`, or that the batch itself gives to two
+    /// meanings of one group, with the other meaning's number.
     pub fn word_taken(
         &self,
         language: &str,
-        id: NonZeroU32,
-        spellings: &[String],
+        batch: &[(NonZeroU32, Vec<String>)],
     ) -> Option<(String, NonZeroU32)> {
-        let (group, _) = self.concept_ids.name(id)?;
         let rules = self.fold_rules(language)?;
-        let index = self.names_by_language.get(language)?;
-        spellings.iter().find_map(|spelling| {
-            index
-                .get(&crate::fold(spelling, rules))?
-                .iter()
-                .copied()
-                .find(|&other| {
-                    other != id && self.concept_ids.name(other).map(|(g, _)| g) == Some(group)
-                })
-                .map(|other| (spelling.clone(), other))
-        })
+        if let Some(current) = self.names_by_language.get(language) {
+            for (id, spellings) in batch {
+                for spelling in spellings {
+                    let key = crate::fold(spelling, rules);
+                    if let Some(other) = holder(&self.concept_ids, current, &key, *id) {
+                        return Some((spelling.clone(), other));
+                    }
+                }
+            }
+        }
+        index_words(
+            &self.concept_ids,
+            rules,
+            &mut WordIndex::new(),
+            batch.iter().map(|(id, spellings)| (*id, spellings)),
+        )
+        .into_iter()
+        .next()
+        .map(|(spelling, other, _)| (spelling, other))
     }
 
     /// Thesaurus 1c (docs/designs/thesaurus.md): in each row's `equipment_class` and
@@ -429,7 +486,7 @@ impl Dictionary {
             .flatten()
             .filter(|(_, ids)| {
                 ids.iter()
-                    .filter_map(|&id| self.concept_ids.name(id).map(|(g, _)| g))
+                    .filter_map(|&id| self.concept_ids.group(id))
                     .collect::<BTreeSet<_>>()
                     .len()
                     > 1
@@ -612,59 +669,52 @@ impl Dictionary {
                 current = result.ontology.parent_of(name);
             }
         }
-        for (tag, rows) in &result.wordings {
-            result.active_labels.insert(
+        Ok(result)
+    }
+
+    /// Check 1 (docs/designs/thesaurus.md) over every language file, base or not, and each
+    /// language's index of its accepted (base) words, by the one index build: two meanings of one
+    /// group sharing a word is refused, naming both. Run once each layer's numbers are
+    /// registered, so its sentences already read words through the index.
+    fn reindex(&mut self) -> Result<(), String> {
+        for (tag, rows) in &self.wordings {
+            let rules = self
+                .folds
+                .get(tag)
+                .ok_or_else(|| format!("{tag}: no [fold] table"))?;
+            let mut index = WordIndex::new();
+            let refused = index_words(
+                &self.concept_ids,
+                rules,
+                &mut index,
+                rows.iter()
+                    .map(|(&id, row)| (id, std::iter::once(&row.label).chain(&row.synonyms))),
+            );
+            if let Some((word, other, id)) = refused.first() {
+                return Err(format!(
+                    "{tag}: the word \"{word}\" names both #{other} and #{id}: one word, one meaning per group"
+                ));
+            }
+            index.retain(|_, ids| {
+                ids.retain(|id| rows.get(id).is_some_and(|row| row.group.named_by_words()));
+                !ids.is_empty()
+            });
+            let mut accepted = index.clone();
+            accepted.retain(|_, ids| {
+                ids.retain(|id| rows.get(id).is_some_and(|row| row.base));
+                !ids.is_empty()
+            });
+            self.file_words.insert(tag.clone(), index);
+            self.names_by_language.insert(tag.clone(), accepted);
+            self.active_labels.insert(
                 tag.clone(),
                 rows.iter()
                     .filter(|(_, w)| w.base)
                     .map(|(&id, w)| (id, w.label.clone()))
                     .collect(),
             );
-            let Some(rules) = result.folds.get(tag) else {
-                continue;
-            };
-            let index = result.names_by_language.entry(tag.clone()).or_default();
-            for (&id, row) in rows {
-                if !row.base
-                    || !matches!(
-                        row.group,
-                        ConceptGroup::EquipmentClass | ConceptGroup::SignalProperty
-                    )
-                {
-                    continue;
-                }
-                for spelling in std::iter::once(&row.label).chain(&row.synonyms) {
-                    let key = crate::fold(spelling, rules);
-                    if !key.is_empty() {
-                        index.entry(key).or_default().insert(id);
-                    }
-                }
-            }
         }
-        // Check 1 (docs/designs/thesaurus.md): in every language file, base or not, a word names
-        // one meaning per group. Two meanings of one group sharing a word is refused, naming both.
-        for (tag, rows) in &result.wordings {
-            let Some(rules) = result.folds.get(tag) else {
-                continue;
-            };
-            let mut owner: BTreeMap<(ConceptGroup, String), NonZeroU32> = BTreeMap::new();
-            for (&id, row) in rows {
-                for spelling in std::iter::once(&row.label).chain(&row.synonyms) {
-                    let word = crate::fold(spelling, rules);
-                    if word.is_empty() {
-                        continue;
-                    }
-                    if let Some(other) = owner.insert((row.group, word.clone()), id)
-                        && other != id
-                    {
-                        return Err(format!(
-                            "{tag}: the word \"{word}\" names both #{other} and #{id}: one word, one meaning per group"
-                        ));
-                    }
-                }
-            }
-        }
-        Ok(result)
+        Ok(())
     }
     fn apply(&mut self, pack: &Pack, source: &str) -> Result<(), String> {
         let rules = pack
@@ -804,6 +854,7 @@ impl Dictionary {
                 return Err(format!("{source}: duplicate unit spelling {}", unit.code));
             }
         }
+        self.reindex().map_err(|e| format!("{source}: {e}"))?;
         let grammar = &pack.grammar;
         if [
             &grammar.condition,
@@ -876,33 +927,33 @@ impl Dictionary {
         Ok(())
     }
     /// A sentence's word as a concept's name: the name itself, or (thesaurus step 1b) a label or
-    /// synonym of the pack's language that names exactly one equipment or measure concept.
-    /// Otherwise unchanged, and refused as unknown by the caller.
-    fn named(&self, language: Option<&str>, word: &str) -> String {
+    /// synonym of the pack's language, read through that language's index. A word that names a
+    /// kind and a measure is refused as ambiguous (the reason is returned), never guessed; any
+    /// other word comes back unchanged and is refused as unknown by the caller.
+    fn named(&self, language: Option<&str>, word: &str) -> Result<String, String> {
         if self.ontology.has_class(word) || self.ontology.has_property(word) {
-            return word.to_owned();
+            return Ok(word.to_owned());
         }
-        let Some(tag) = language else {
-            return word.to_owned();
+        let Some(ids) = language.and_then(|tag| {
+            self.file_words
+                .get(tag)?
+                .get(&crate::fold(word, self.fold_rules(tag)?))
+        }) else {
+            return Ok(word.to_owned());
         };
-        let (Some(rows), Some(rules)) = (self.wordings.get(tag), self.folds.get(tag)) else {
-            return word.to_owned();
-        };
-        let key = crate::fold(word, rules);
-        let mut found = rows
+        let mut keys = ids
             .iter()
-            .filter(|(_, row)| {
-                matches!(
-                    row.group,
-                    ConceptGroup::EquipmentClass | ConceptGroup::SignalProperty
-                ) && std::iter::once(&row.label)
-                    .chain(&row.synonyms)
-                    .any(|spelling| crate::fold(spelling, rules) == key)
-            })
-            .filter_map(|(&id, _)| self.concept_ids.name(id).map(|(_, name)| name.to_owned()));
-        match (found.next(), found.next()) {
-            (Some(name), None) => name,
-            _ => word.to_owned(),
+            .filter_map(|&id| self.concept_ids.name(id).map(|(_, key)| key));
+        match (keys.next(), keys.next()) {
+            (Some(key), None) => Ok(key.to_owned()),
+            (None, _) => Ok(word.to_owned()),
+            (Some(_), Some(_)) => Err(format!(
+                "\"{word}\" is ambiguous: it names {}; write the meaning's key",
+                ids.iter()
+                    .map(|id| format!("#{id}"))
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+            )),
         }
     }
     fn sentence(
@@ -916,7 +967,7 @@ impl Dictionary {
         let (written, rest) = sentence
             .split_once(' ')
             .ok_or_else(|| bad("expected a kind and a verb"))?;
-        let kind = self.named(language, written);
+        let kind = self.named(language, written).map_err(|why| bad(&why))?;
         let kind = kind.as_str();
         if !self.ontology.has_class(kind) && !self.ontology.has_property(kind) {
             return Err(bad("unknown kind"));
@@ -930,11 +981,13 @@ impl Dictionary {
             })
             .max_by_key(|(v, _)| v.text.len())
             .ok_or_else(|| bad("unknown verb"))?;
-        let (what, condition) = rest
-            .split_once(&format!(" {} ", grammar.condition))
-            .map_or((rest, None), |(what, c)| {
-                (what, Some(self.named(language, c)))
-            });
+        let (what, condition) = match rest.split_once(&format!(" {} ", grammar.condition)) {
+            Some((what, c)) => (
+                what,
+                Some(self.named(language, c).map_err(|why| bad(&why))?),
+            ),
+            None => (rest, None),
+        };
         if condition
             .as_ref()
             .is_some_and(|c| !self.ontology.has_class(c) && !self.ontology.has_property(c))
@@ -951,7 +1004,7 @@ impl Dictionary {
             })
             .max_by_key(|(length, _, _)| *length)
             .map_or((what, None), |(_, rest, bounds)| (rest, Some(bounds)));
-        let named_what = self.named(language, what);
+        let named_what = self.named(language, what).map_err(|why| bad(&why))?;
         let what = named_what.as_str();
         if matches!(verb.action, Action::Parent | Action::Part) {
             if (matches!(verb.action, Action::Parent) && cardinality.is_some())
@@ -1052,7 +1105,7 @@ impl Dictionary {
             let (measure, sort) = target
                 .split_once(&format!(" {} ", grammar.sort))
                 .map_or((target, None), |(m, s)| (m, Some(s.to_owned())));
-            let measure = self.named(language, measure);
+            let measure = self.named(language, measure).map_err(|why| bad(&why))?;
             if !self.ontology.has_property(&measure)
                 || sort
                     .as_ref()

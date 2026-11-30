@@ -15,7 +15,7 @@ reason = "Identifies equipment parts from source words."
 
 [[scope]]
 file = "crates/kyubi-context/src/dictionary_pack.rs"
-functions = ["set_accepted_words", "label", "concepts_for_word", "source_word", "language_shares"]
+functions = ["set_accepted_words", "label", "concepts_for_word", "source_word", "language_shares", "word_keys", "word_taken", "named", "ambiguous_words", "index_words", "holder", "reindex"]
 reason = "Indexes reviewed words and chooses display labels."
 
 [[scope]]
@@ -25,7 +25,7 @@ reason = "Selects candidate class and measure from signed source languages."
 
 [[scope]]
 file = "crates/kyubi-collector/src/site_language.rs"
-functions = ["apply_words", "label", "measure"]
+functions = ["apply_words", "label", "measure", "concept_label", "words"]
 reason = "Projects and resolves the vocabulary shared by outputs."
 
 [[scope]]

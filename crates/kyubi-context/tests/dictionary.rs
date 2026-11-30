@@ -1,7 +1,7 @@
 //! The selected dictionary is the same input to hints, checks and the resolver.
 #![allow(clippy::unwrap_used)]
 use kyubi_context::{
-    dictionary_pack::{ConceptGroup, Dictionary},
+    dictionary_pack::{ConceptGroup, Dictionary, WordSource},
     mapping_evidence::check_equipment_rules,
     mapping_ontology::{Ontology, Term, Unit},
     mapping_rules::RawMappingRow,
@@ -69,7 +69,12 @@ fn language_name_parts_resolve_published_labels_and_synonyms_in_the_selected_lan
     let candidate = dictionary.wording("de", id).unwrap();
     dictionary.set_accepted_words(
         "de",
-        [(id, candidate.label.clone(), candidate.synonyms.clone())],
+        [(
+            id,
+            candidate.label.clone(),
+            candidate.synonyms.clone(),
+            WordSource::Signed,
+        )],
     );
     for (tag, part) in [
         ("de", "KREISELPUMPE"),
@@ -110,7 +115,12 @@ fn output_labels_follow_configured_order_and_only_use_accepted_translations() {
     let candidate = dictionary.wording("pt", id).unwrap();
     dictionary.set_accepted_words(
         "pt",
-        [(id, candidate.label.clone(), candidate.synonyms.clone())],
+        [(
+            id,
+            candidate.label.clone(),
+            candidate.synonyms.clone(),
+            WordSource::Signed,
+        )],
     );
     assert_eq!(
         dictionary.label(id, Some("pt"), Some("en"), &order),
@@ -1201,6 +1211,7 @@ fn a_word_names_one_meaning_per_group_and_two_groups_are_listed_as_ambiguous() {
             .unwrap()
     };
     let (pump, tank) = (class("centrifugal-pump"), class("tank"));
+    let unused = class("vessel");
     let level = dictionary
         .concept_ids
         .id(ConceptGroup::SignalProperty, "level")
@@ -1208,38 +1219,134 @@ fn a_word_names_one_meaning_per_group_and_two_groups_are_listed_as_ambiguous() {
     let refused = dictionary.set_accepted_words(
         "de",
         [
-            (pump, "Kreiselpumpe".to_owned(), vec!["Pumpe".to_owned()]),
-            (tank, "Behälter".to_owned(), vec!["PUMPE".to_owned()]),
-            (level, "Füllstand".to_owned(), vec!["Behälter".to_owned()]),
+            (
+                pump,
+                "Kreiselpumpe".to_owned(),
+                vec!["Pumpe".to_owned()],
+                WordSource::Signed,
+            ),
+            (
+                tank,
+                "Behälter".to_owned(),
+                vec!["PUMPE".to_owned()],
+                WordSource::Shipped,
+            ),
+            (
+                level,
+                "Füllstand".to_owned(),
+                vec!["Behälter".to_owned()],
+                WordSource::Shipped,
+            ),
         ],
     );
     // The tank may not take the pump's word; the level (another group) may share the tank's.
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(refused[0].contains(&format!("#{pump}")));
+    assert_eq!(
+        refused,
+        [format!(
+            "de: \"PUMPE\" already names #{pump}; not taken for #{tank}"
+        )]
+    );
     assert_eq!(
         dictionary
             .concepts_for_word("de", "pumpe")
-            .map(|ids| ids.len()),
-        Some(1)
+            .map(|ids| ids.iter().copied().collect::<Vec<_>>()),
+        Some(vec![pump])
     );
+    let one = |id, word: &str| vec![(id, vec![word.to_owned()])];
     assert_eq!(
-        dictionary.word_taken("de", tank, &["pumpe".to_owned()]),
+        dictionary.word_taken("de", &one(tank, "pumpe")),
         Some(("pumpe".to_owned(), pump))
     );
+    assert_eq!(dictionary.word_taken("de", &one(level, "pumpe")), None);
+    // Two meanings of one kind given one new word in the same decision: refused.
+    let batch = [one(tank, "Speicher"), one(unused, "SPEICHER")].concat();
     assert_eq!(
-        dictionary.word_taken("de", level, &["pumpe".to_owned()]),
-        None
+        dictionary.word_taken("de", &batch),
+        Some(("SPEICHER".to_owned(), tank))
     );
-    let ambiguous = dictionary.ambiguous_words("de");
+    assert_eq!(dictionary.word_taken("de", &batch[..1]), None);
+    let mut pair = vec![tank, level];
+    pair.sort();
+    assert_eq!(dictionary.ambiguous_words("de"), [("behalter", pair)]);
+}
+
+/// A word that names a kind and a measure in a pack's language is refused in a sentence as
+/// ambiguous, never read as either.
+#[test]
+fn a_sentence_word_naming_a_kind_and_a_measure_is_refused_as_ambiguous() {
+    let shipped = sample();
+    let tank = shipped
+        .concept_ids
+        .id(ConceptGroup::EquipmentClass, "tank")
+        .unwrap();
+    let level = shipped
+        .concept_ids
+        .id(ConceptGroup::SignalProperty, "level")
+        .unwrap();
+    let dir = with_language(&format!(
+        "language = \"ja\"\nname = \"日本語\"\ndictionary = \"ONT-001\"\n\n[fold]\ncase = false\nstrip_marks = []\nreplace = []\nseparators = [\" \"]\n\n\
+         [[equipment_classes]]\nid = {tank}\nlabel = \"タンク\"\n\n\
+         [[signal_properties]]\nid = {level}\nlabel = \"レベル\"\nsynonyms = [\"タンク\"]\n"
+    ));
+    std::fs::create_dir(dir.path().join("site-languages")).unwrap();
+    std::fs::write(
+        dir.path().join("site-languages/ja.toml"),
+        "language = \"ja\"\nname = \"日本語\"\ndictionary = \"SITE-JA\"\n\n[fold]\ncase = false\nstrip_marks = []\nreplace = []\nseparators = [\" \"]\n",
+    )
+    .unwrap();
+    let pack = |sentence: &str| {
+        format!(
+            "id = \"SITE-JA\"\nversion = \"1\"\nextends = [\"ONT-001\"]\nlanguage_folder = \"site-languages\"\nbase_language = \"ja\"\n\
+             sentences = [\"{sentence}\"]\n\n\
+             [grammar]\ncondition = \"if\"\none_of = \"one of\"\nseparator = \"or\"\nsort = \"as\"\n\
+             verbs = [{{ \"text\" = \"can have\", \"action\" = \"allowed\" }}]\n"
+        )
+    };
+    std::fs::write(
+        dir.path().join("site-ja.toml"),
+        pack("タンク can have レベル"),
+    )
+    .unwrap();
+    let refused =
+        Dictionary::load(dir.path(), &["ONT-001".into(), "SITE-JA".into()], budget()).unwrap_err();
     assert!(
-        ambiguous
-            .iter()
-            .any(|(word, ids)| *word == "behalter" || (*word == "behälter" && ids.len() == 2))
-            || ambiguous
-                .iter()
-                .any(|(_, ids)| ids.contains(&tank) && ids.contains(&level)),
-        "{ambiguous:?}"
+        refused.contains("ambiguous")
+            && refused.contains(&format!("#{tank}"))
+            && refused.contains(&format!("#{level}")),
+        "{refused}"
     );
+    std::fs::write(
+        dir.path().join("site-ja.toml"),
+        pack("tank can have レベル"),
+    )
+    .unwrap();
+    Dictionary::load(dir.path(), &["ONT-001".into(), "SITE-JA".into()], budget()).unwrap();
+}
+
+/// A language file without its spelling rule is refused at load, with the reason.
+#[test]
+fn a_language_file_without_its_fold_table_is_refused() {
+    let dir = with_language("language = \"ja\"\nname = \"日本語\"\ndictionary = \"ONT-001\"\n");
+    let refused = Dictionary::load(dir.path(), &["ONT-001".into()], budget()).unwrap_err();
+    assert!(
+        refused.contains("ja.toml") && refused.contains("[fold]"),
+        "{refused}"
+    );
+}
+
+/// A look-alike letter from another script in a language file's word is refused.
+#[test]
+fn a_language_file_word_mixing_scripts_is_refused() {
+    let tank = sample()
+        .concept_ids
+        .id(ConceptGroup::EquipmentClass, "tank")
+        .unwrap();
+    let dir = with_language(&format!(
+        "language = \"ja\"\nname = \"日本語\"\ndictionary = \"ONT-001\"\n\n[fold]\ncase = false\nstrip_marks = []\nreplace = []\nseparators = [\" \"]\n\n\
+         [[equipment_classes]]\nid = {tank}\nlabel = \"Тank\"\n"
+    ));
+    let refused = Dictionary::load(dir.path(), &["ONT-001".into()], budget()).unwrap_err();
+    assert!(refused.contains(&format!("{tank}")), "{refused}");
 }
 
 /// A copy of the shipped dictionary folder with one more language file: data only, no code.
@@ -1275,7 +1382,7 @@ fn a_fourth_language_is_data_only_and_keeps_one_word_one_meaning() {
     let level = id(ConceptGroup::SignalProperty, "level");
     let file = |tank_words: &str| {
         format!(
-            "language = \"ja\"\nname = \"日本語\"\ndictionary = \"ONT-001\"\n\n[fold]\ncase = false\nstrip_marks = false\nreplace = []\nseparators = [\"_\", \"-\", \".\", \" \", \"・\"]\n\n\
+            "language = \"ja\"\nname = \"日本語\"\ndictionary = \"ONT-001\"\n\n[fold]\ncase = false\nstrip_marks = []\nreplace = []\nseparators = [\"_\", \"-\", \".\", \" \", \"・\"]\n\n\
              [[equipment_classes]]\nid = {pump}\nlabel = \"遠心ポンプ\"\nsynonyms = [\"ポンプ\"]\n\n\
              [[equipment_classes]]\nid = {tank}\nlabel = \"タンク\"\nsynonyms = [{tank_words}]\n\n\
              [[signal_properties]]\nid = {level}\nlabel = \"レベル\"\nsynonyms = [\"タンク\"]\n"
@@ -1290,7 +1397,7 @@ fn a_fourth_language_is_data_only_and_keeps_one_word_one_meaning() {
         .into_iter()
         .map(|id| {
             let w = dictionary.wording("ja", id).unwrap();
-            (id, w.label.clone(), w.synonyms.clone())
+            (id, w.label.clone(), w.synonyms.clone(), WordSource::Shipped)
         })
         .collect();
     assert!(dictionary.set_accepted_words("ja", accepted).is_empty());
@@ -1322,12 +1429,12 @@ fn a_fourth_language_is_data_only_and_keeps_one_word_one_meaning() {
 #[test]
 fn a_company_pack_writes_its_rules_in_its_own_language() {
     let dir = with_language(
-        "language = \"ja\"\nname = \"日本語\"\ndictionary = \"ONT-001\"\n\n[fold]\ncase = false\nstrip_marks = false\nreplace = []\nseparators = [\" \"]\n",
+        "language = \"ja\"\nname = \"日本語\"\ndictionary = \"ONT-001\"\n\n[fold]\ncase = false\nstrip_marks = []\nreplace = []\nseparators = [\" \"]\n",
     );
     std::fs::create_dir(dir.path().join("site-languages")).unwrap();
     std::fs::write(
         dir.path().join("site-languages/de.toml"),
-        "language = \"de\"\nname = \"Deutsch\"\ndictionary = \"SITE-DE\"\n\n[fold]\ncase = true\nstrip_marks = true\nreplace = []\nseparators = [\"_\", \"-\", \".\", \" \"]\n",
+        "language = \"de\"\nname = \"Deutsch\"\ndictionary = \"SITE-DE\"\n\n[fold]\ncase = true\nstrip_marks = [\"Latin\"]\nreplace = []\nseparators = [\"_\", \"-\", \".\", \" \"]\n",
     )
     .unwrap();
     std::fs::write(
@@ -1411,7 +1518,12 @@ fn imported_words_in_any_language_become_frozen_keys() {
         dictionary
             .set_accepted_words(
                 "de",
-                [(pump, candidate.label.clone(), candidate.synonyms.clone())]
+                [(
+                    pump,
+                    candidate.label.clone(),
+                    candidate.synonyms.clone(),
+                    WordSource::Signed,
+                )]
             )
             .is_empty()
     );
