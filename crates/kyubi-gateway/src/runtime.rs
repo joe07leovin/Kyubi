@@ -2314,7 +2314,7 @@ async fn other_writers(
                 ))
             })
             .collect();
-        (coordinator.last_written(), active)
+        (coordinator.last_written().clone(), active)
     };
     let active: HashMap<_, _> = active.into_iter().collect();
     for point in shared.config.points.iter().filter(|p| !p.is_business()) {

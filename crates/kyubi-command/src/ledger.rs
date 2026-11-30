@@ -5,8 +5,8 @@ use kyubi_command_contract::command_execution::{
     CommandExecutionRecord, ExecutionEvent, ExecutionResult,
 };
 use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, Record, RecordRef};
-use kyubi_core::{ChannelId, TimestampMs};
-use std::collections::HashMap;
+use kyubi_core::{ChannelId, SeqId, TimestampMs};
+use std::collections::{BTreeMap, HashMap};
 
 /// Records another owner seals in the same Write log as the commands (an approval trust, say):
 /// the ledger hands each envelope it does not own to them first, so they replay in log order
@@ -86,8 +86,66 @@ pub(crate) struct Ledger {
     pub(crate) head: Option<ChainHead>,
     pub(crate) entries: HashMap<CommandId, Entry>,
     pub(crate) active: HashMap<ChannelId, CommandId>,
+    /// What Kyubi last wrote on each point, kept as each command changes (see [`Written`]).
+    pub(crate) written: Written,
     limits: LedgerLimits,
     side: Option<Box<dyn SideRecords>>,
+}
+
+/// What Kyubi last wrote on each point it wrote, kept as each command's record is applied: per
+/// point, every command that went out and may have changed it, by its last log position, and the
+/// value of the newest (`Some` once read back, `None` while its outcome is open or uncertain).
+/// A tick reads [`Self::newest`] without looking at the ledger; one change costs one point's
+/// update, whatever the ledger holds.
+#[derive(Default)]
+pub(crate) struct Written {
+    sent: HashMap<ChannelId, BTreeMap<SeqId, Option<i64>>>,
+    newest: HashMap<ChannelId, Option<i64>>,
+    /// Commands and points looked at to keep and read the index (a test counts it).
+    work: u64,
+}
+
+impl Written {
+    /// The value Kyubi last wrote on each point.
+    pub(crate) fn newest(&self) -> &HashMap<ChannelId, Option<i64>> {
+        &self.newest
+    }
+    /// Commands and points looked at so far.
+    pub(crate) fn work(&self) -> u64 {
+        self.work
+    }
+    /// `entry` changed; its last log position was `before`.
+    fn changed(&mut self, entry: &Entry, before: SeqId) {
+        if entry.request.is_business() || entry.started_at.is_none() {
+            return;
+        }
+        let value = match entry.state {
+            CommandState::Confirmed | CommandState::Reached | CommandState::NotReached => {
+                Some(Some(entry.request.value()))
+            }
+            CommandState::Executing | CommandState::AwaitingReadback | CommandState::Uncertain => {
+                Some(None)
+            }
+            // Sent and definitely not applied: it changed nothing.
+            _ => None,
+        };
+        let channel = entry.request.target().id();
+        self.work = self.work.saturating_add(1);
+        let sent = self.sent.entry(channel.clone()).or_default();
+        sent.remove(&before);
+        if let Some(value) = value {
+            sent.insert(entry.latest.seq, value);
+        }
+        match sent.last_key_value() {
+            Some((_, value)) => {
+                self.newest.insert(channel, *value);
+            }
+            None => {
+                self.sent.remove(&channel);
+                self.newest.remove(&channel);
+            }
+        }
+    }
 }
 impl Ledger {
     pub(crate) fn new(
@@ -105,6 +163,7 @@ impl Ledger {
             head: None,
             entries: HashMap::new(),
             active: HashMap::new(),
+            written: Written::default(),
             limits,
             side,
         })
@@ -399,7 +458,8 @@ impl Ledger {
             }
             ExecutionEvent::IngressRefused { .. } => {}
         }
-        entry.latest = at;
+        let before = std::mem::replace(&mut entry.latest, at).seq;
+        self.written.changed(entry, before);
         Ok(())
     }
 }

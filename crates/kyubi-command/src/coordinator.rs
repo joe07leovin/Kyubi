@@ -837,33 +837,16 @@ impl<L: LogStore> CommandCoordinator<L> {
     }
     /// What Kyubi last wrote on each point it wrote: the value of the newest command that went
     /// out, when it was read back (`Some`), or `None` while that command's outcome is open or
-    /// uncertain (Kyubi may have written something it cannot tell). Rebuilt from the log, so a
-    /// restart judges another writer as before.
-    pub fn last_written(&self) -> std::collections::HashMap<kyubi_core::ChannelId, Option<i64>> {
-        type Newest = (kyubi_core::SeqId, Option<i64>);
-        let mut newest: std::collections::HashMap<kyubi_core::ChannelId, Newest> =
-            std::collections::HashMap::new();
-        for e in self.journal.state.entries.values() {
-            if e.request.is_business() || e.started_at.is_none() {
-                continue;
-            }
-            let value = match e.state {
-                CommandState::Confirmed | CommandState::Reached | CommandState::NotReached => {
-                    Some(e.request.value())
-                }
-                CommandState::Executing
-                | CommandState::AwaitingReadback
-                | CommandState::Uncertain => None,
-                // Sent and definitely not applied: it changed nothing.
-                _ => continue,
-            };
-            let at = e.latest.seq;
-            let slot = newest.entry(e.request.target().id()).or_insert((at, value));
-            if at >= slot.0 {
-                *slot = (at, value);
-            }
-        }
-        newest.into_iter().map(|(k, (_, v))| (k, v)).collect()
+    /// uncertain (Kyubi may have written something it cannot tell). Kept as each record is
+    /// applied, also on replay, so a restart judges another writer as before; reading it looks
+    /// at no command.
+    pub fn last_written(&self) -> &std::collections::HashMap<kyubi_core::ChannelId, Option<i64>> {
+        self.journal.state.written.newest()
+    }
+    /// How many commands and points keeping [`Self::last_written`] looked at so far: one per
+    /// change, never one per command the ledger holds.
+    pub fn last_written_work(&self) -> u64 {
+        self.journal.state.written.work()
     }
     /// Seal one side record (see [`Self::seal`]) and say where it is in the log: its position
     /// is the sequence a re-seed carries.
