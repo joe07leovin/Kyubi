@@ -2786,7 +2786,7 @@ const DETACHED_SPAWNS: [(&str, usize); 8] = [
     ("kyubi-collector/src/operations/storage.rs", 1),
     ("kyubi-collector/src/run.rs", 1),
     ("kyubi-role-screen/src/ask_drafts.rs", 1),
-    ("kyubi-role-screen/src/front_door.rs", 3),
+    ("kyubi-role-screen/src/front_door.rs", 1),
     ("kyubi-role-screen/src/front_door_ask.rs", 1),
     ("kyubi-role-screen/src/front_door_reads.rs", 1),
     ("kyubi-role-screen/src/front_door_trend.rs", 1),

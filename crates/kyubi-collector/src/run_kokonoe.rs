@@ -132,6 +132,8 @@ pub struct Pinned {
     /// Only these destinations (by connection id), when given: the outputs a derived log's
     /// owner lists for it.
     only: Option<std::collections::BTreeSet<String>>,
+    /// The site dictionaries this host built, shared by every check of its outputs.
+    words: Arc<crate::site_language::SiteWordsCache>,
 }
 impl Pinned {
     /// Pin the destinations, channels and mappings of a configuration.
@@ -159,6 +161,7 @@ impl Pinned {
             owners: owners.clone(),
             rules_only: false,
             only: None,
+            words: Arc::default(),
         })
     }
     /// Keep only the destinations whose package declares the rules capability: the outputs
@@ -278,7 +281,7 @@ impl Pinned {
     /// revision and shared): a held output checked again labels by today's words and policy,
     /// never by those of the host's start.
     fn words(&self) -> std::result::Result<Option<Arc<crate::site_language::SiteWords>>, String> {
-        self.channels.site_words(&self.path)
+        self.channels.site_words(&self.path, &self.words)
     }
     /// Every destination this revision can prepare now, and the ones it cannot, with why.
     /// `shared` is the host's, when one output is prepared again; `face` the face its

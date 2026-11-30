@@ -102,7 +102,7 @@ fn case_fold(text: &str) -> String {
 }
 
 /// The writing systems one word may mix: `config/script-mixes.toml`, or a site's own file.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScriptMixes {
     mixes: Vec<(Vec<Script>, Vec<char>)>,
 }
@@ -153,13 +153,12 @@ impl ScriptMixes {
         Ok(Self { mixes })
     }
 
-    /// The shipped mixes, read once.
-    pub fn shipped() -> &'static Self {
-        static SHIPPED: std::sync::OnceLock<ScriptMixes> = std::sync::OnceLock::new();
-        SHIPPED.get_or_init(|| {
-            #[allow(clippy::expect_used)]
-            Self::parse(SHIPPED_MIXES).expect("the shipped script mixes are checked by a test")
-        })
+    /// The shipped mixes.
+    ///
+    /// # Errors
+    /// The shipped file does not read (a test checks it does).
+    pub fn shipped() -> Result<Self, String> {
+        Self::parse(SHIPPED_MIXES)
     }
 
     /// Whether a name part uses more than one writing system, by each character's
@@ -197,12 +196,6 @@ impl ScriptMixes {
             })
         })
     }
-}
-
-/// Whether a name part uses more than one Unicode writing system, by the shipped mixes
-/// ([`ScriptMixes::mixed`]).
-pub fn uses_multiple_scripts(word: &str) -> bool {
-    ScriptMixes::shipped().mixed(word)
 }
 
 /// Return a comparison key without changing the original display wording.
@@ -365,13 +358,17 @@ mod tests {
         assert_eq!(fold("so\u{ad}da", &rules), "soda");
     }
 
+    fn mixed(word: &str) -> bool {
+        ScriptMixes::shipped().unwrap().mixed(word)
+    }
+
     #[test]
     fn scripts_mixed_as_one_language_writes_them_are_not_flagged() {
-        assert!(!uses_multiple_scripts("遠心ポンプ"));
-        assert!(!uses_multiple_scripts("pHセンサー"));
-        assert!(!uses_multiple_scripts("Mês 2"));
-        assert!(uses_multiple_scripts("Мesswert"));
-        assert!(uses_multiple_scripts("ポンプΩ"));
+        assert!(!mixed("遠心ポンプ"));
+        assert!(!mixed("pHセンサー"));
+        assert!(!mixed("Mês 2"));
+        assert!(mixed("Мesswert"));
+        assert!(mixed("ポンプΩ"));
     }
 
     /// Script_Extensions: a character several scripts share counts for each of them and for no
@@ -379,11 +376,11 @@ mod tests {
     /// danda in Devanagari and Bengali but not after Latin letters.
     #[test]
     fn a_character_shared_by_scripts_counts_for_each() {
-        assert!(!uses_multiple_scripts("\u{78b}\u{663}"));
-        assert!(!uses_multiple_scripts("ポンプー"));
-        assert!(!uses_multiple_scripts("\u{915}\u{964}"));
-        assert!(!uses_multiple_scripts("\u{995}\u{964}"));
-        assert!(uses_multiple_scripts("Pumpe\u{964}"));
+        assert!(!mixed("\u{78b}\u{663}"));
+        assert!(!mixed("ポンプー"));
+        assert!(!mixed("\u{915}\u{964}"));
+        assert!(!mixed("\u{995}\u{964}"));
+        assert!(mixed("Pumpe\u{964}"));
     }
 
     /// The mixes come from data: Greek measure letters beside Latin ones pass, a Greek letter
@@ -391,10 +388,10 @@ mod tests {
     #[test]
     fn allowed_mixes_come_from_the_mixes_file() {
         ScriptMixes::parse(SHIPPED_MIXES).unwrap();
-        assert!(!uses_multiple_scripts("ΔP"));
-        assert!(!uses_multiple_scripts("Δp_Filter"));
-        assert!(!uses_multiple_scripts("λ-Sonde"));
-        assert!(uses_multiple_scripts("\u{3a1}umpe"));
+        assert!(!mixed("ΔP"));
+        assert!(!mixed("Δp_Filter"));
+        assert!(!mixed("λ-Sonde"));
+        assert!(mixed("\u{3a1}umpe"));
         let site = ScriptMixes::parse("[[mix]]\nscripts = [\"Latin\", \"Cyrillic\"]\n").unwrap();
         assert!(!site.mixed("Мesswert"));
         assert!(site.mixed("ΔP"));

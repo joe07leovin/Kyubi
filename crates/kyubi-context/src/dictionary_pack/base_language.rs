@@ -192,6 +192,7 @@ pub(super) fn apply(
             .map_err(|e| format!("{}: {e}", path.display()))?;
         folds.insert(language.language.clone(), profile);
         let rows = catalog.entry(language.language).or_default();
+        let mixes = crate::ScriptMixes::shipped()?;
         let mut seen = std::collections::BTreeSet::new();
         let mut record = |group: ConceptGroup,
                           id,
@@ -202,7 +203,7 @@ pub(super) fn apply(
             // A word that names a meaning is in one writing system (mixed only as Japanese,
             // Chinese or Korean are written): a look-alike letter from another script is refused.
             let word = |text: &str| {
-                valid(text) && !(group.named_by_words() && crate::uses_multiple_scripts(text))
+                valid(text) && !(group.named_by_words() && mixes.mixed(text))
             };
             if !seen.insert(id)
                 || !word(label)

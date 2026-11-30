@@ -158,10 +158,13 @@ struct Built {
     words: std::sync::Arc<SiteWords>,
 }
 
-/// One site dictionary per state folder (a workspace), built again on its new revision; one whose
-/// folder is gone is dropped when another is built.
-static BUILT: std::sync::Mutex<std::collections::BTreeMap<PathBuf, Built>> =
-    std::sync::Mutex::new(std::collections::BTreeMap::new());
+/// The site dictionaries a reader has built: one per state folder (a workspace), built again on
+/// its new revision; one whose folder is gone is dropped when another is built. Made where the
+/// reader is composed (the screens, an output host, a command) and passed in.
+#[derive(Default)]
+pub struct SiteWordsCache {
+    built: std::sync::Mutex<std::collections::BTreeMap<PathBuf, Built>>,
+}
 
 #[cfg(test)]
 thread_local! {
@@ -177,6 +180,7 @@ thread_local! {
 /// A decisions file or the label policy cannot be read, with why: never a partial site
 /// vocabulary. Only a reader that needs words gets this.
 pub fn site_words(
+    cache: &SiteWordsCache,
     base: &kyubi_context::dictionary_pack::Dictionary,
     state: &Path,
     config: &Path,
@@ -190,7 +194,8 @@ pub fn site_words(
             .map_err(|e| format!("the site's signed words in {tag} cannot be read: {e}"))?;
         read.insert(tag, (digest, contents));
     }
-    let mut built = BUILT
+    let mut built = cache
+        .built
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let same = built.get(state).filter(|b| b.base == *base);
@@ -579,16 +584,17 @@ mod tests {
         let limit = NonZeroUsize::new(65_536).unwrap();
         let indexed = || INDEXED.with(|i| std::mem::take(&mut *i.borrow_mut()));
         sign(&state, &pack, "Werkspumpe");
-        let first = site_words(&pack, &state, &config, limit).unwrap();
+        let cache = SiteWordsCache::default();
+        let first = site_words(&cache, &pack, &state, &config, limit).unwrap();
         assert_eq!(indexed(), ["de"]);
-        let again = site_words(&pack, &state, &config, limit).unwrap();
+        let again = site_words(&cache, &pack, &state, &config, limit).unwrap();
         assert!(
             std::sync::Arc::ptr_eq(&first, &again),
             "one build per revision"
         );
         assert!(indexed().is_empty());
         sign(&state, &pack, "Hauspumpe");
-        let changed = site_words(&pack, &state, &config, limit).unwrap();
+        let changed = site_words(&cache, &pack, &state, &config, limit).unwrap();
         assert_eq!(indexed(), ["de"], "only the changed language");
         assert!(
             changed
@@ -603,7 +609,7 @@ order = [\"alias\"]
 ",
         )
         .unwrap();
-        let relabelled = site_words(&pack, &state, &config, limit).unwrap();
+        let relabelled = site_words(&cache, &pack, &state, &config, limit).unwrap();
         assert!(indexed().is_empty());
         assert!(std::sync::Arc::ptr_eq(
             &relabelled.dictionary,
@@ -636,7 +642,9 @@ state_dir={state:?}
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "decisions = [not toml").unwrap();
         crate::channels::Channels::load(&config).expect("the workspace loads");
-        let why = channels.site_words(&config).unwrap_err();
+        let why = channels
+            .site_words(&config, &SiteWordsCache::default())
+            .unwrap_err();
         assert!(why.contains("signed words in de cannot be read"), "{why}");
     }
 

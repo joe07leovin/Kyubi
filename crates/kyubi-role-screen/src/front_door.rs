@@ -481,6 +481,7 @@ fn prepare(
     base: String,
     (identity, view): (api::Digest, api::Digest),
     said: &crate::front_door_documents::Said,
+    words: &kyubi_collector::site_language::SiteWordsCache,
 ) -> anyhow::Result<Prepared> {
     let schema = channels.context.mapping_schema()?;
     let rows = if bytes.is_empty() {
@@ -592,7 +593,7 @@ fn prepare(
     let folders = channels.pack_folders(config);
     // The one site dictionary (signed words applied), built once per workspace revision and
     // shared. Words that cannot be read refuse only what needs them, with why; the model opens.
-    let (dictionary, meaning_words) = match channels.site_words(config) {
+    let (dictionary, meaning_words) = match channels.site_words(config, words) {
         Ok(Some(site)) => (
             Some(site.dictionary.clone()),
             Ok(site.labels.words(&site.dictionary)),
@@ -1085,6 +1086,8 @@ pub(crate) struct Ports {
     _stop: mpsc::SyncSender<()>,
     _trend_stop: mpsc::SyncSender<()>,
     access: AccessLog,
+    /// The site dictionaries the screens built, one per workspace revision.
+    words: kyubi_collector::site_language::SiteWordsCache,
     /// The mapping preparation and the rule-wait check: each upgrades the ports while it works,
     /// so the stop signals them (the sender goes) and joins them.
     workers: Mutex<Vec<std::thread::JoinHandle<()>>>,
@@ -1222,6 +1225,7 @@ impl Ports {
             _stop: stop,
             _trend_stop: trend_stop,
             access,
+            words: kyubi_collector::site_language::SiteWordsCache::default(),
             workers: Mutex::new(Vec::new()),
             workers_stop: Mutex::new(Some(workers_stop)),
             prepared: Mutex::new(None),
@@ -1447,7 +1451,7 @@ impl Ports {
         let said = self.documents.said()?;
         let fresh = Arc::new(
             capture
-                .build(&self.config, self.demo, folders, view, &said)
+                .build(&self.config, self.demo, folders, view, &said, &self.words)
                 .map_err(unavailable_mapping)?,
         );
         self.visit(fresh.rows.len());

@@ -266,11 +266,13 @@ impl Channels {
     pub fn site_words(
         &self,
         config: &Path,
+        cache: &crate::site_language::SiteWordsCache,
     ) -> Result<Option<std::sync::Arc<crate::site_language::SiteWords>>, String> {
         let Some(base) = &self.ontology else {
             return Ok(None);
         };
         crate::site_language::site_words(
+            cache,
             base,
             &crate::state::dir_of(self),
             config,

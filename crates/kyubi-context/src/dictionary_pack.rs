@@ -214,6 +214,8 @@ pub struct Dictionary {
     pub descriptions: BTreeMap<String, String>,
     /// A draft remains explicitly identified when layered.
     pub draft: bool,
+    /// The writing systems one word may mix (`config/script-mixes.toml`).
+    script_mixes: crate::ScriptMixes,
 }
 impl Default for Dictionary {
     fn default() -> Self {
@@ -231,6 +233,7 @@ impl Default for Dictionary {
             ontology: Ontology::new(vec![], vec![], vec![]),
             descriptions: BTreeMap::new(),
             draft: false,
+            script_mixes: crate::ScriptMixes::default(),
         }
     }
 }
@@ -523,6 +526,11 @@ impl Dictionary {
         })
     }
 
+    /// Whether a name part mixes writing systems in a way the selected mixes do not allow.
+    pub fn mixed_scripts(&self, word: &str) -> bool {
+        self.script_mixes.mixed(word)
+    }
+
     /// Equipment and measure concepts matching a name part in this exact language.
     /// A shared spelling returns all candidates in permanent ID order.
     pub fn concepts_for_word(&self, language: &str, word: &str) -> Option<&BTreeSet<NonZeroU32>> {
@@ -589,7 +597,10 @@ impl Dictionary {
                 return Err("empty or duplicate dictionary identity/version".into());
             }
         }
-        let mut result = Self::default();
+        let mut result = Self {
+            script_mixes: crate::ScriptMixes::shipped()?,
+            ..Self::default()
+        };
         let mut selected = BTreeSet::new();
         for id in ids {
             let (pack, source) = catalog
