@@ -146,8 +146,7 @@ impl Capture {
             bytes,
             base,
             (identity, finish(view)),
-            said,
-            words,
+            (said, words),
         )
     }
 }

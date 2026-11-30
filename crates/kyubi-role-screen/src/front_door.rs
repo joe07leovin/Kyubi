@@ -480,8 +480,11 @@ fn prepare(
     bytes: &[u8],
     base: String,
     (identity, view): (api::Digest, api::Digest),
-    said: &crate::front_door_documents::Said,
-    site_words: &kyubi_collector::site_language::SiteWordsCache,
+    // What the documents say, and the screens' site words.
+    (said, site_words): (
+        &crate::front_door_documents::Said,
+        &kyubi_collector::site_language::SiteWordsCache,
+    ),
 ) -> anyhow::Result<Prepared> {
     let schema = channels.context.mapping_schema()?;
     let rows = if bytes.is_empty() {
