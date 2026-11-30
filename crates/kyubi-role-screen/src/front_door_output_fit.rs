@@ -1,17 +1,7 @@
 //! The fit check at Check and sign (docs/designs/output-mapping.md): for each output the draft
 //! signs, does it take everything the model holds, lose parts (signed, the loss recorded in its
 //! contract), or can't it take it (refused)? On a good sign each output's contract is kept where
-//! its host reads it, so every later b        if let Some(pin) = contract
-            .format
-            .as_ref()
-            .filter(|pin| before.as_ref().and_then(|b| b.format.as_ref()) != Some(*pin))
-        {
-            let record = kyubi_collector::output_contracts::pinned_record(pin)
-                .map_err(|e| format!("the format of {} was not sealed: {e}", f.output))?;
-            kyubi_collector::output_contracts::seal_profile(log, &record)
-                .map_err(|e| format!("the format of {} was not sealed: {e:#}", f.output))?;
-        }
-atch is checked against the target.
+//! its host reads it, so every later batch is checked against the target.
 use super::Ports;
 use kyubi_adapter_contract::operations::StatusRead as _;
 use kyubi_engine_api as api;
