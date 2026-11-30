@@ -13,13 +13,13 @@ fault (rules: never blame infra).
 | Item | Count | Where it comes from |
 |---|---|---|
 | Workspace members | 132 (131 libraries) | Cargo.toml `members` |
-| Integration test files (`tests/*.rs`, each its own executable) | 293 in 91 crates; 52 crates have more than one | kyubi-bin 27, kyubi-connectors 16, kyubi-ingest-json 13, kyubi-mqtt 11, kyubi-rules-engine 11, kyubi-context 10, kyubi-core 10, kyubi-wal 10, kyubi-sql-sink 9, kyubi-adapter-contract 8, kyubi-gateway 8, kyubi-tui 8, kyubi-command 7 |
+| Integration test files (`tests/*.rs`, each its own executable) | 292 in 91 workspace crates; 52 crates have more than one (`connectors/java-plc4x/tests/host.rs` is not a workspace member) | kyubi-bin 27, kyubi-connectors 16, kyubi-ingest-json 13, kyubi-mqtt 11, kyubi-rules-engine 11, kyubi-context 10, kyubi-core 10, kyubi-wal 10, kyubi-sql-sink 9, kyubi-adapter-contract 8, kyubi-gateway 8, kyubi-tui 8, kyubi-command 7 |
 | Library unit-test executables | 131, of which 34 libraries have no unit test at all | `src/lib.rs` |
 | Program targets | 52 (in 48 crates), plus 17 examples | `src/main.rs`, `src/bin`, `[[bin]]` |
-| Test link targets in a full `cargo test --no-run` | about 476 (293 + 131 + 52) | sum of the above |
+| Test link targets in a full `cargo test --no-run` | about 475 (292 + 131 + 52) | sum of the above |
 | build.rs scripts | 14 workspace crates; 11 C builds below (ring, aws-lc-sys, openssl-src, libsqlite3-sys, zstd-sys, cmake users) | `crates/*/build.rs`, Cargo.lock |
 | Proc-macro crates | 0 in the workspace, 35 in the lock | Cargo.lock |
-| Locked packages | 756; 48 names locked at two or three versions (53 extra copies) | Cargo.lock |
+| Locked packages | 756; 48 names locked at two or three versions (53 extra copies). An upper bound only: the lock also holds packages never built (termwiz, quinn) | Cargo.lock |
 | Debug info | dev: `line-tables-only`; all dependencies: none; sha2 at opt-level 3 | Cargo.toml profiles |
 | Linker, rustflags | none set; no `.cargo/config.toml` | |
 | Shared compile cache | sccache used when installed (`tools/build_setup.py`), not set up on any host | |
@@ -30,9 +30,15 @@ is another copy of that crate and of everything above it):
 - tokio: 42 different feature lists across crates; the workspace entry asks only `macros, rt`.
 - reqwest 4, tokio-util 4, futures-util 3, rusqlite 3 (`hooks` in one), tokio-rustls 2
   (`ring` in most, none in native-notify).
-- Three crypto providers compiled: ring (tokio-rustls), aws-lc-rs (`aws_lc_rs` in
-  kyubi-protocol and native-notify), OpenSSL (native-tls in native-postgres and
-  native-sql-in; rdkafka `ssl-vendored` in kyubi-kafka).
+- Three crypto providers compiled: ring (workspace tokio-rustls, Cargo.toml:109);
+  aws-lc-rs from four routes: `aws_lc_rs` on rustls in kyubi-protocol and native-notify;
+  reqwest 0.13's `rustls` feature (workspace pin Cargo.toml:142, and the own pins in
+  kyubi-http-common, kyubi-http-sink, native-influxdb, native-notify, native-webhook), which
+  turns on `__rustls-aws-lc-rs` and so hyper-rustls `aws-lc-rs` and rustls-webpki's
+  aws-lc-rs; tiberius 0.13 `rustls` (native-sqlserver, native-sql-in), which takes
+  tokio-rustls with default features, and those include `aws_lc_rs`. OpenSSL: native-tls in
+  native-postgres and native-sql-in (system OpenSSL on Linux; SChannel and Security.framework
+  on Windows and macOS); rdkafka `ssl-vendored` in kyubi-kafka builds OpenSSL from source.
 - Our own crates' `test-support` feature: on in tests (dev-dependencies), off in program
   builds, so kyubi-config, kyubi-core, kyubi-wal, kyubi-context-contract and their
   dependants are built twice whenever a program build and a test build share a folder.
@@ -48,10 +54,34 @@ own measurement. Steps 1-2 cut the most; 6-7 keep it from coming back.
 
 **1. One integration-test executable per crate.** In each of the 52 crates with several test
 files: `tests/main.rs` declares the files as modules (`mod alarms;`), the files move to
-`tests/it/`, and `[[test]]` entries collapse to one. Tests keep their names, so filters and
-the affected map still work. Integration executables: 293 to 91. Also `test = false` on the 34
-libraries without unit tests, and on program targets without them. Test link targets: about
-476 to about 240. Doctests are already one executable per crate (edition 2024).
+`tests/it/`, and `[[test]]` entries collapse to one. Test functions keep their names, now
+under a module path (`alarms::x`). Integration executables: 292 to 91. Also `test = false` on
+the 34 libraries without unit tests, and on program targets without them. Test link targets:
+about 475 to about 240. Doctests are already one executable per crate (edition 2024).
+
+Every caller that names a test file breaks when the file stops being its own target
+(`--test alarms` finds nothing). The same crate's commit rewrites each one to
+`--test main <module>::` (a filter on the module path), never leaving a second target behind.
+Callers on origin/main today:
+- `.github/checks.toml` lines 4, 11, 14, 20, 23, 1182, 1186 (several `--test` per entry
+  become one `--test main` with the module filters);
+- `.github/workflows/check.yml:59` and `:123`, `chaos.yml:49`, `storage-contract.yml:48`;
+- `tools/affected.py:139`, `tools/smoke/run.py:314` (builds one target by name),
+  `tools/rules-rollback.py:17`, `tools/stress/rules.py` (docstring and the executable it
+  runs), `tools/stress/translation.py:23`, `tools/command-demo/check-settings.py:81`;
+- `Makefile:62`, `tools/test-linux.ps1` (lines 46-72), and the "Run:" lines in test-file
+  comments (kyubi-bin pilot_walk and profiles, kyubi-connectors history_probe and
+  read_only_session, kyubi-mqtt kokonoe_soak and kokonoe_sparkplug, kyubi-opcua-write
+  simulator, native-mysql, native-postgres, native-sql-in, native-sqlserver walks).
+Each crate's commit greps the repo for `--test <old file name>` and the commit fails review
+if one is left. trybuild cases (read_only_session) keep their `tests/ui` paths relative to
+the crate, not the moved file.
+
+The guard lands with the first crate's commit, not at the end: `tools/affected.py` counts
+test link targets from the manifests (files in `tests/`, `[[test]]`, `test = false`, libraries
+and programs; no compile) and fails above the number in `tools/build-footprint.json`. Every
+later commit in steps 1 and 6 lowers that number in the same commit, so it only goes down.
+
 Risk: tests that relied on running in their own process (process-wide state, env vars,
 current directory, a global logger, one port). Those are faults (rules: races are faults):
 fix them in the crate's own commit, never split them out again. Order: largest first
@@ -59,15 +89,55 @@ fix them in the crate's own commit, never split them out again. Order: largest f
 
 **2. One feature set per dependency.** The workspace entry names the full feature union
 for tokio, reqwest, tokio-util, futures-util, rusqlite and rustls/tokio-rustls; crates write
-`x.workspace = true` and add no features. One crypto provider: ring for rustls everywhere
-(aws_lc_rs removed from kyubi-protocol and native-notify). OpenSSL stays only where a
-vendor protocol has no rustls path (rdkafka); native-postgres and native-sql-in move to
-rustls (tokio-postgres-rustls, tiberius `rustls`). rusqlite leaves kyubi-config (hole 59
-step 6): config reads files, a store crate owns SQLite. `test-support` helpers stay, but
-program builds and test builds use separate target folders (step 5) so the two feature sets
-never evict each other. A check in `tools/affected.py` fails when a crate adds features to a
-workspace-pinned dependency. Alternative considered: a generated "workspace-hack" crate
-(cargo-hakari). Rejected: one more tool and crate to keep in step; pins are plain TOML.
+`x.workspace = true` and add no features. The own pins of reqwest in kyubi-http-sink,
+native-influxdb, native-notify and native-webhook go too.
+
+tokio's workspace entry is the union of what programs need and excludes `test-util` (it
+changes timer behaviour and must never reach a program). Test crates add it in
+`[dev-dependencies]` only, plus kyubi-sink-process's `test-support` feature
+(`tokio/test-util`), which is itself only switched on from dev-dependencies. The guard in
+`tools/affected.py` fails when a crate adds a feature to a workspace-pinned dependency, with
+exactly one allowance: `test-util` on tokio, in `[dev-dependencies]` or a `test-support`
+feature. No other exception list.
+
+One crypto provider, ring, chosen per client, never by a process-wide `install_default`:
+- rustls: `ring` instead of `aws_lc_rs` in kyubi-protocol and native-notify. kyubi-protocol's
+  `client_config` (src/tls.rs:58) already builds with `builder_with_provider`; the provider
+  there becomes `rustls::crypto::ring::default_provider()`, and every other TLS client is
+  built through that function or the same pattern.
+- reqwest: the workspace pin moves from `rustls` to `rustls-no-provider`, which keeps
+  rustls-platform-verifier (OS trust store) and drops hyper-rustls's aws-lc-rs. Each client
+  is given its config with `ClientBuilder::tls_backend_preconfigured(config)`, the config
+  built by kyubi-protocol with the ring provider and a rustls-platform-verifier `Verifier`
+  using that same provider. kyubi-http-common is the single place reqwest clients are built
+  for adapters; kyubi-ask, kyubi-host, kyubi-lease, sealed-link and the rest call it or the
+  kyubi-protocol function. A test per client crate proves a built client connects to a local
+  TLS server; the guard (step 7) proves `aws-lc-rs` is absent from that crate's
+  `cargo tree -e features --target all`.
+- tiberius 0.13 (native-sqlserver, native-sql-in): its `rustls` feature takes tokio-rustls
+  with default features, which include `aws_lc_rs`; we cannot switch that off from our side.
+  The connection is still handed a ring `ClientConfig`, so one provider runs, but aws-lc-rs
+  stays compiled in those two crates until upstream sets `default-features = false` (we open
+  the issue/patch upstream; no fork, no `[patch]`). The guard counts compiled providers per
+  built crate and allows aws-lc-rs only under tiberius.
+
+PostgreSQL (native-postgres, native-sql-in) moves from native-tls to rustls with
+tokio-postgres-rustls, ring provider, and rustls-platform-verifier, so it keeps trusting the
+OS store exactly as native-tls does today (no bundled webpki-roots). `sslmode` stays what
+the code sets now (`require` with TLS, `disable` without, native-postgres src/lib.rs:72/85,
+native-sql-in src/db.rs:143). Merge proof, on Windows, Linux and macOS: a test PostgreSQL
+with a certificate from a private CA given as the verifier's extra root; (a) connects with
+`sslmode=require`; (b) a SCRAM-SHA-256 user with `channel_binding=require` logs in, proving
+tls-server-end-point binding works over rustls; (c) a certificate from an unknown CA is
+refused; (d) `sslmode=disable` sends no TLS. If (b) fails on any one system, PostgreSQL
+keeps native-tls and the design says two TLS stacks (rustls, plus the OS stack for
+PostgreSQL only) with that reason; OpenSSL from source stays only for rdkafka either way.
+
+rusqlite leaves kyubi-config (hole 59 step 6): config reads files, a store crate owns SQLite.
+`test-support` helpers stay, but program builds and test builds use separate target folders
+(step 5) so the two feature sets never evict each other. Alternative considered: a generated
+"workspace-hack" crate (cargo-hakari). Rejected: one more tool and crate to keep in step;
+pins are plain TOML.
 
 **3. Dev profile.** Already right: `line-tables-only` for our code, no debug info for
 dependencies; the 5% gain from stripping was measured and dropped. Add
@@ -113,28 +183,32 @@ use identical flags, or everything rebuilds. The host table is the only place th
 **6. Collapse duplicate versions (53 extra copies).** Ours to fix: crossterm 0.28 in
 kyubi-base, kyubi-collector, kyubi-tui (ratatui uses 0.29); `rand = "0.8"` in the workspace
 (used by kyubi-connectors; everything else is on 0.10); base64 0.22 in seven crates
-(reqwest and parquet use 0.23). Check whether termwiz is built at all
-(`cargo tree -i termwiz -e features`): it alone brings thiserror 1, nix 0.29, fancy-regex 0.11,
-syn 1 and sha2 0.10; drop the ratatui feature that pulls it. Not ours: the RustCrypto 0.10
+(reqwest and parquet use 0.23). Not ours: the RustCrypto 0.10
 line (rsa 0.9, sha2 0.10, hmac 0.12, x509-cert 0.2) comes from async-opcua, which we never
 modify (MPL exception); rustls-webpki 0.102 from rumqttc 0.25; windows-sys 0.52 from ring;
-these wait for upstream. Then deny.toml `multiple-versions` stays `warn` with a count guard in
-step 7, so the number can only go down.
+these wait for upstream. Duplicates are counted from what is built, not from Cargo.lock:
+`cargo tree -d --target all -e normal,build,dev` over the workspace (resolves, never compiles).
+The lock holds packages no build uses (termwiz is locked but never built, so it is not a
+target here; quinn sits in the lock only as reqwest's unused http3 option). deny.toml
+`multiple-versions` stays `warn`; the guard in step 7 holds the built count, so the number can
+only go down.
 
 **7. Baseline, target and guard.** `tools/build_footprint.py` (new, Python) records to
 `tools/build-footprint.json` per host: clean build time, peak RAM, target folder size, test
 link targets, duplicate-version count, distinct feature sets of pinned dependencies.
-It runs nightly, not per merge. Its static part (counts from Cargo.toml and Cargo.lock, no
-compile, under a second) runs in `tools/affected.py` on every check and fails when test link
-targets, duplicate versions or feature sets go above the recorded number. Lowering the
-number is part of the commit that earns it.
+It runs nightly, not per merge. Its static part (manifests plus `cargo tree`, which resolves
+but never compiles; seconds) runs in `tools/affected.py` on every check and fails when test
+link targets (guard already in place from step 1), built duplicate versions, feature sets of
+pinned dependencies or compiled crypto providers go above the recorded number. Lowering the
+number is part of the commit that earns it. The first run records the built-duplicate
+baseline; the 53 below is the lock's count, an upper bound.
 
 | Measure | Baseline | Target |
 |---|---|---|
-| Test link targets | ~476 | ~240 |
-| Integration-test executables | 293 | 91 |
-| Duplicate locked versions | 53 | under 25 (rest upstream) |
-| Crypto providers | 3 | 1 (+ OpenSSL for rdkafka only) |
+| Test link targets | ~475 | ~240 |
+| Integration-test executables | 292 | 91 |
+| Duplicate versions, built (`cargo tree -d --target all`) | first guard run records it (lock says at most 53) | under 25 (rest upstream) |
+| Crypto providers running | 3 | 1, ring (+ OpenSSL for rdkafka only); aws-lc-rs still compiled under tiberius until upstream |
 | tokio feature sets | 42 | 1 |
 | Target folder after full test build | 27-32 GB | under 8 GB (`max_target_gb`) |
 | Clean build time, peak RAM | first nightly run records them | measured, not guessed |
@@ -142,8 +216,10 @@ number is part of the commit that earns it.
 ## Blast radius
 
 Step 1 touches every crate's tests (moves, no logic changes); merge conflicts with lanes
-editing tests: do one crate per commit, smallest-conflict first. Step 2 changes which TLS
-code runs in the PostgreSQL, SQL Server and notify adapters: their TLS tests must pass on
+editing tests: do one crate per commit, smallest-conflict first; the CI, smoke, stress and
+demo scripts listed in step 1 change with the crate they name. Step 2 changes which TLS code
+runs in every HTTP client (reqwest), the PostgreSQL, SQL Server and notify adapters and
+kyubi-protocol's users: their TLS tests, and the PostgreSQL private-CA proof, must pass on
 Windows, Linux and macOS before merge. Steps 3-5 change only build hosts and tools; plants
 and installers are untouched. Step 6 bumps dependencies: read their change logs; crossterm
 touches the terminal screens.
