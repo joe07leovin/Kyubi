@@ -389,13 +389,11 @@ impl OpcUaWriteDriver {
             ) else {
                 return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
             };
-            let call = fence_call(
-                object,
-                method,
-                command.fence(),
-                kyubi_write_process::fence::request_tag(command.id().as_str()),
-                variant,
-            );
+            let Some(request) = kyubi_write_process::fence::request_tag(command.id().as_str())
+            else {
+                return WriteOutcome::NotSent(NotSentReason::Fenced);
+            };
+            let call = fence_call(object, method, command.fence(), request, variant);
             // Exactly one service call, the fence and the value in it.
             #[allow(
                 clippy::disallowed_methods,

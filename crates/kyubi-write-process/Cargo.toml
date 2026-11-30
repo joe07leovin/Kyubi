@@ -12,6 +12,8 @@ kyubi-command-contract.workspace = true
 kyubi-core.workspace = true
 kyubi-fs.workspace = true
 kyubi-process.workspace = true
+# The request tag's HMAC and its random session key (hole 31 review).
+ring = "0.17"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

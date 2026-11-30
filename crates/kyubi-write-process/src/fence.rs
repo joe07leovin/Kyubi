@@ -101,16 +101,43 @@ impl Rule {
     }
 }
 
-/// The tag a request id travels as in a fence form: 64 bits of its FNV-1a hash, never 0 (the
-/// seed's). Only the last accepted tag is compared, so two requests in a row would have to
-/// collide for a new one to be taken as a retry; the read-back would then show it unapplied.
-pub fn request_tag(id: &str) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in id.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
+/// The tag a request id travels as in a fence form: 64 bits of an HMAC-SHA-256 of the id under
+/// this process's session key ([`Tags`]), never 0 (the seed's). Only the last accepted tag is
+/// compared: a request taken as a repeat of the last one is answered as before and not applied,
+/// so whoever names request ids must not be able to make one that collides, and without the key
+/// no one can. `None`: the system gave no random key, and nothing is sent.
+pub fn request_tag(id: &str) -> Option<u64> {
+    static SESSION: std::sync::OnceLock<Option<Tags>> = std::sync::OnceLock::new();
+    SESSION
+        .get_or_init(Tags::random)
+        .as_ref()
+        .map(|t| t.tag(id))
+}
+
+/// Request tags under one secret key, drawn from the system's random source once per process:
+/// the package that keeps its own fence and sends the tags is one process, so a request keeps
+/// its tag while the package runs. A package started again draws a new key; its kept last request
+/// is then never taken as a repeat (a resend is refused as stale, never sent twice).
+pub struct Tags {
+    key: ring::hmac::Key,
+}
+
+impl Tags {
+    /// A new random key; `None` when the system's random source fails.
+    pub fn random() -> Option<Self> {
+        let key =
+            ring::hmac::Key::generate(ring::hmac::HMAC_SHA256, &ring::rand::SystemRandom::new())
+                .ok()?;
+        Some(Self { key })
     }
-    hash.max(1)
+
+    /// The tag of `id` under this key.
+    pub fn tag(&self, id: &str) -> u64 {
+        let mac = ring::hmac::sign(&self.key, id.as_bytes());
+        let mut first = [0_u8; 8];
+        first.copy_from_slice(&mac.as_ref()[..8]);
+        u64::from_be_bytes(first).max(1)
+    }
 }
 
 /// The port's declaration on the wire.
@@ -243,7 +270,30 @@ mod tests {
     fn tags_are_stable_and_never_the_seeds() {
         assert_eq!(request_tag("a"), request_tag("a"));
         assert_ne!(request_tag("a"), request_tag("b"));
-        assert_ne!(request_tag(""), SEED_TAG);
+        assert_ne!(request_tag(""), Some(SEED_TAG));
+    }
+
+    /// The FNV-1a hash the tag was before (hole 31 review): anyone could compute it, and so pick
+    /// a request id whose tag is the last accepted one's.
+    fn unkeyed(id: &str) -> u64 {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for byte in id.bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+        hash.max(1)
+    }
+
+    /// A requester cannot work out a tag from the id alone: it is not the unkeyed hash, and the
+    /// same id has another tag under another session's key.
+    #[test]
+    fn a_tag_cannot_be_made_without_the_sessions_key() {
+        let (one, two) = (Tags::random().unwrap(), Tags::random().unwrap());
+        for id in ["first", "commission-7", "r-1", ""] {
+            assert_ne!(request_tag(id), Some(unkeyed(id)), "{id}");
+            assert_ne!(one.tag(id), two.tag(id), "{id}");
+            assert_eq!(one.tag(id), one.tag(id), "{id}");
+        }
     }
 
     #[test]

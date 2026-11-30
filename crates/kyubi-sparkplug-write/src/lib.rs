@@ -268,7 +268,10 @@ impl SparkplugWriteDriver {
         if let Some(fence) = self.fences.get(target.address.as_str()) {
             // The pair and the request in the same message as the value: all or nothing.
             let pair = command.fence();
-            let request = kyubi_write_process::fence::request_tag(command.id().as_str());
+            let Some(request) = kyubi_write_process::fence::request_tag(command.id().as_str())
+            else {
+                return WriteOutcome::NotSent(NotSentReason::Fenced);
+            };
             for (name, number) in [
                 (&fence.generation, pair.generation),
                 (&fence.sequence, pair.sequence),

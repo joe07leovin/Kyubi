@@ -87,7 +87,7 @@ pub async fn stale_refused(
     let outcome = driver.stale(&make("commission-stale", value, stale)).await;
     assert_eq!(
         controller.carried().map(|c| (c.fence, c.request)),
-        Some((stale, request_tag("commission-stale"))),
+        Some((stale, request_tag("commission-stale").unwrap_or_default())),
         "the stale write reached the controller"
     );
     if controller.reports_refusal() {
@@ -195,7 +195,7 @@ pub async fn fenced(
         controller.carried(),
         Some(Carried {
             fence: first,
-            request: request_tag("first"),
+            request: request_tag("first").unwrap_or_default(),
             value: a,
         })
     );

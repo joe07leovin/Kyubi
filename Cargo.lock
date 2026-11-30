@@ -4307,6 +4307,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-fs",
  "kyubi-process",
+ "ring",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

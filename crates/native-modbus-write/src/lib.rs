@@ -727,7 +727,10 @@ impl ModbusWriteDriver {
                 condition.append(&mut words);
                 words = condition;
             }
-            let request = kyubi_write_process::fence::request_tag(command.id().as_str());
+            let Some(request) = kyubi_write_process::fence::request_tag(command.id().as_str())
+            else {
+                return WriteOutcome::NotSent(NotSentReason::Fenced);
+            };
             return self
                 .fenced(command.fence(), request, Some(words), budget)
                 .await;

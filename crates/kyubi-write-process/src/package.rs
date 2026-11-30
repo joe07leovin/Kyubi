@@ -168,7 +168,10 @@ async fn write<D: WriteDriver>(
     ) else {
         return WireOutcome::NotSent(WireNotSent::UnsupportedTarget);
     };
-    let tag = request_tag(id.as_str());
+    let Some(tag) = request_tag(id.as_str()) else {
+        kyubi_fs::say!("write refused: no random key for request tags");
+        return WireOutcome::NotSent(WireNotSent::Fenced);
+    };
     let expect = frame.expect;
     match gate.admit(pair, tag) {
         Err(reason) => {
