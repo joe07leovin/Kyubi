@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
 import sys
 import tempfile
+import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,6 +74,304 @@ class DataFolders(unittest.TestCase):
         release = (ROOT / "tools/package-release.ps1").read_text(encoding="utf-8")
         self.assertIn("data_folders.py", release)
         self.assertIn("first-run schemas", release)
+
+
+NOW = datetime(2026, 11, 30, 9, 15, 0, tzinfo=timezone.utc)
+ASIDE = ".site-edit-20261130T091500Z"
+
+
+class Release:
+    """A repository with its own packaging/data-folders.toml: one release of the data folders."""
+
+    def __init__(self, test: unittest.TestCase, files: dict[str, str]):
+        self.root = Path(tempfile.mkdtemp())
+        test.addCleanup(shutil.rmtree, self.root, True)
+        (self.root / "packaging").mkdir()
+        (self.root / "packaging/data-folders.toml").write_text(
+            '[[folders]]\npath = "context"\nleave_out = ["bench"]\n\n'
+            '[[folders]]\npath = "connectors"\nonly = ["ask-*"]\n',
+            encoding="utf-8",
+        )
+        self.set(files)
+
+    def set(self, files: dict[str, str]) -> None:
+        for top in ("context", "connectors"):
+            shutil.rmtree(self.root / top, ignore_errors=True)
+            (self.root / top).mkdir()
+        for name, text in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+
+FIRST = {
+    "context/edge/postgres-context.toml": "postgres = 1\n",
+    "context/edge/mqtt-context.toml": "mqtt = 1\n",
+    "context/schema/isa95.toml": "isa95 = 1\n",
+    "context/bench/case.toml": "bench\n",
+    "connectors/ask-claude/provider.toml": "ask = 1\n",
+    "connectors/native-mqtt/adapter.toml": "not shipped\n",
+}
+POSTGRES = "context/edge/postgres-context.toml"
+
+
+def without(*names: str, **changed: str) -> dict[str, str]:
+    files = {k: v for k, v in FIRST.items() if k not in names}
+    files.update({k.replace("__", "/"): v for k, v in changed.items()})
+    return files
+
+
+class ExactCopy(unittest.TestCase):
+    """An update makes every shipped folder match the release; the site's own files stay."""
+
+    def setUp(self):
+        self.release = Release(self, FIRST)
+        self.site = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.site, True)
+
+    def copy(self):
+        return data_folders.copy(self.site, root=self.release.root, now=NOW)
+
+    def manifest(self):
+        return json.loads((self.site / data_folders.MANIFEST).read_text(encoding="utf-8"))
+
+    def test_first_install_with_no_manifest_writes_the_release_and_its_manifest(self):
+        done = self.copy()
+        self.assertEqual((self.site / POSTGRES).read_text(), "postgres = 1\n")
+        self.assertFalse((self.site / "context/bench").exists())
+        self.assertFalse((self.site / "connectors/native-mqtt").exists())
+        files = self.manifest()["files"]
+        self.assertEqual(sorted(files), sorted(n for n in FIRST if "bench" not in n and "native" not in n))
+        self.assertEqual(files["context/schema/isa95.toml"], data_folders.digest(self.site / "context/schema/isa95.toml"))
+        self.assertEqual((done.removed, done.kept_aside), ([], []))
+
+    def test_a_file_the_release_no_longer_ships_goes(self):
+        self.copy()
+        self.release.set(without(POSTGRES))
+        done = self.copy()
+        self.assertFalse((self.site / POSTGRES).exists())
+        self.assertTrue((self.site / "context/edge/mqtt-context.toml").is_file())
+        self.assertEqual(done.removed, [POSTGRES])
+        self.assertNotIn(POSTGRES, self.manifest()["files"])
+
+    def test_a_folder_left_empty_goes_and_the_shipped_folder_stays(self):
+        self.copy()
+        self.release.set(without(POSTGRES, "context/edge/mqtt-context.toml"))
+        self.copy()
+        self.assertFalse((self.site / "context/edge").exists())
+        self.assertTrue((self.site / "context/schema").is_dir())
+
+    def test_a_site_made_file_stays_even_beside_removed_ones(self):
+        self.copy()
+        mine = self.site / "context/edge/site-own.toml"
+        mine.write_text("mine\n", encoding="utf-8")
+        settings = self.site / "kyubi.toml"
+        settings.write_text("settings\n", encoding="utf-8")
+        self.release.set(without(POSTGRES, "context/edge/mqtt-context.toml"))
+        done = self.copy()
+        self.assertEqual(mine.read_text(), "mine\n")
+        self.assertEqual(settings.read_text(), "settings\n")
+        self.assertEqual(done.removed, ["context/edge/mqtt-context.toml", POSTGRES])
+        self.assertNotIn("context/edge/site-own.toml", self.manifest()["files"])
+
+    def test_an_edited_shipped_file_is_kept_aside_and_reported(self):
+        self.copy()
+        edited = self.site / "context/schema/isa95.toml"
+        edited.write_text("isa95 = 'site'\n", encoding="utf-8")
+        self.release.set(without("context/schema/isa95.toml", **{"context__schema__isa95.toml": "isa95 = 2\n"}))
+        done = self.copy()
+        self.assertEqual(edited.read_text(), "isa95 = 2\n")
+        aside = self.site / ("context/schema/isa95.toml" + ASIDE)
+        self.assertEqual(aside.read_text(), "isa95 = 'site'\n")
+        self.assertEqual(done.kept_aside, [("context/schema/isa95.toml", "context/schema/isa95.toml" + ASIDE)])
+        # The kept copy is the site's from now on: a later update never touches it.
+        self.release.set(FIRST)
+        self.assertEqual(self.copy().kept_aside, [])
+        self.assertTrue(aside.is_file())
+
+    def test_an_edited_file_the_release_dropped_is_kept_aside_out_of_the_loaders_reach(self):
+        self.copy()
+        edited = self.site / POSTGRES
+        edited.write_text("postgres = 'site'\n", encoding="utf-8")
+        self.release.set(without(POSTGRES))
+        done = self.copy()
+        self.assertFalse(edited.exists())
+        self.assertEqual(list((self.site / "context/edge").glob("*.toml")), [self.site / "context/edge/mqtt-context.toml"])
+        self.assertEqual(done.removed, [])
+        self.assertEqual(done.kept_aside, [(POSTGRES, POSTGRES + ASIDE)])
+        self.assertEqual((self.site / (POSTGRES + ASIDE)).read_text(), "postgres = 'site'\n")
+
+    def test_a_site_file_where_the_release_now_ships_one_is_kept_aside(self):
+        self.copy()
+        clash = self.site / "context/schema/b2mml.toml"
+        clash.write_text("site\n", encoding="utf-8")
+        self.release.set(without(**{"context__schema__b2mml.toml": "b2mml = 1\n"}))
+        done = self.copy()
+        self.assertEqual(clash.read_text(), "b2mml = 1\n")
+        self.assertEqual(done.kept_aside, [("context/schema/b2mml.toml", "context/schema/b2mml.toml" + ASIDE)])
+
+    def test_an_install_from_before_the_manifest_removes_nothing_and_keeps_changed_files_aside(self):
+        # A site filled by the old copy: no manifest yet.
+        for name, text in FIRST.items():
+            if "bench" not in name and "native" not in name:
+                (self.site / name).parent.mkdir(parents=True, exist_ok=True)
+                (self.site / name).write_text(text, encoding="utf-8")
+        self.release.set(without(POSTGRES, "context/schema/isa95.toml", **{"context__schema__isa95.toml": "isa95 = 2\n"}))
+        done = self.copy()
+        self.assertTrue((self.site / POSTGRES).is_file(), "named in no manifest: never removed")
+        self.assertEqual(done.removed, [])
+        self.assertEqual([n for n, _ in done.kept_aside], ["context/schema/isa95.toml"])
+        self.assertIn("context/schema/isa95.toml", self.manifest()["files"])
+        # From now on the manifest knows what was shipped.
+        self.release.set(without(POSTGRES, "context/edge/mqtt-context.toml"))
+        self.assertEqual(self.copy().removed, ["context/edge/mqtt-context.toml"])
+
+    def test_an_unchanged_update_writes_nothing(self):
+        self.copy()
+        before = {p: p.stat().st_mtime_ns for p in self.site.rglob("*.toml")}
+        done = self.copy()
+        self.assertEqual((done.written, done.removed, done.kept_aside), ([], [], []))
+        self.assertEqual({p: p.stat().st_mtime_ns for p in self.site.rglob("*.toml")}, before)
+
+    def test_a_file_renamed_only_in_case_ends_with_the_release_bytes(self):
+        self.copy()
+        self.release.set(without("context/schema/isa95.toml", **{"context__schema__ISA95.toml": "isa95 = 3\n"}))
+        done = self.copy()
+        names = [p.name for p in (self.site / "context/schema").iterdir()]
+        self.assertEqual(names, ["ISA95.toml"])
+        self.assertEqual((self.site / "context/schema/ISA95.toml").read_text(), "isa95 = 3\n")
+        self.assertEqual(done.kept_aside, [])
+
+    def test_manifest_paths_use_forward_slashes_on_every_platform(self):
+        self.release.set(without(**{"context__templates__water__site plan é.toml": "t = 1\n"}))
+        self.copy()
+        names = list(self.manifest()["files"])
+        self.assertIn("context/templates/water/site plan é.toml", names)
+        self.assertTrue(all("\\" not in n for n in names))
+        on_disk = self.site / "context" / "templates" / "water" / "site plan é.toml"
+        self.assertEqual(on_disk.read_text(encoding="utf-8"), "t = 1\n")
+        # Removed again through its forward-slash name, whatever this platform's separator.
+        self.release.set(FIRST)
+        self.assertEqual(self.copy().removed, ["context/templates/water/site plan é.toml"])
+        self.assertFalse((self.site / "context/templates").exists())
+
+    def test_a_hostile_manifest_never_leads_a_removal_outside_the_shipped_folders(self):
+        self.copy()
+        victim_root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, victim_root, True)
+        victim = victim_root / "victim.toml"
+        victim.write_text("keep\n", encoding="utf-8")
+        settings = self.site / "kyubi.toml"
+        settings.write_text("keep\n", encoding="utf-8")
+        sha = data_folders.digest(victim)
+        document = self.manifest()
+        for name in ("../victim.toml", "kyubi.toml", str(victim), victim.as_posix(),
+                     "context\\..\\kyubi.toml", "C:/Windows/victim.toml", "/etc/victim.toml",
+                     "context//x.toml", "context/./x.toml", "context", "", "context/\0"):
+            document["files"][name] = sha
+        document["files"]["context/../kyubi.toml"] = data_folders.digest(settings)
+        document["files"]["context/schema/isa95.toml"] = 7
+        (self.site / data_folders.MANIFEST).write_text(json.dumps(document), encoding="utf-8")
+        done = self.copy()
+        self.assertEqual(victim.read_text(), "keep\n")
+        self.assertEqual(settings.read_text(), "keep\n")
+        self.assertEqual(done.removed, [])
+
+    def test_a_link_in_a_shipped_folder_is_never_followed(self):
+        self.copy()
+        victim_root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, victim_root, True)
+        (victim_root / "postgres-context.toml").write_text("postgres = 1\n", encoding="utf-8")
+        shutil.rmtree(self.site / "context/edge")
+        try:
+            os.symlink(victim_root, self.site / "context/edge", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("this account cannot make links")
+        self.release.set(without(POSTGRES, "context/edge/mqtt-context.toml"))
+        self.assertEqual(self.copy().removed, [])
+        self.assertTrue((victim_root / "postgres-context.toml").is_file())
+        self.release.set(FIRST)
+        with self.assertRaises(SystemExit):
+            self.copy()
+        self.assertEqual(sorted(p.name for p in victim_root.iterdir()), ["postgres-context.toml"])
+
+    def test_an_unreadable_manifest_stops_the_copy_and_changes_nothing(self):
+        for broken in ("{not json", "[]", '{"format": 99, "files": {}}', '{"format": 1, "files": []}'):
+            with self.subTest(broken=broken):
+                self.release.set(FIRST)
+                self.copy()
+                (self.site / data_folders.MANIFEST).write_text(broken, encoding="utf-8")
+                self.release.set(without(POSTGRES))
+                with self.assertRaises(SystemExit) as stop:
+                    self.copy()
+                self.assertIn(data_folders.MANIFEST, str(stop.exception))
+                self.assertTrue((self.site / POSTGRES).is_file())
+                (self.site / data_folders.MANIFEST).unlink()
+
+    def test_a_copy_cut_short_is_finished_by_running_it_again(self):
+        self.copy()
+        self.release.set(without(POSTGRES, "context/schema/isa95.toml", **{
+            "context__schema__isa95.toml": "isa95 = 2\n", "context__schema__b2mml.toml": "b = 1\n"}))
+        real = data_folders.write
+        calls = []
+
+        def failing(source, target):
+            calls.append(target)
+            if len(calls) == 2:
+                raise OSError("disk full")
+            real(source, target)
+
+        data_folders.write = failing
+        try:
+            with self.assertRaises(OSError):
+                self.copy()
+        finally:
+            data_folders.write = real
+        done = self.copy()
+        self.assertEqual(done.kept_aside, [], "a half-done update is not mistaken for site edits")
+        self.assertEqual((self.site / "context/schema/isa95.toml").read_text(), "isa95 = 2\n")
+        self.assertEqual((self.site / "context/schema/b2mml.toml").read_text(), "b = 1\n")
+        self.assertFalse((self.site / POSTGRES).exists())
+        self.assertEqual(sorted(self.manifest()["files"]), sorted(
+            ["context/edge/mqtt-context.toml", "context/schema/isa95.toml", "context/schema/b2mml.toml",
+             "connectors/ask-claude/provider.toml"]))
+
+    def test_a_release_sized_update_finishes_in_time_and_rewrites_only_what_changed(self):
+        many = {f"context/pack{i % 40}/file{i}.toml": f"v = {i}\n" for i in range(4000)}
+        many["connectors/ask-claude/provider.toml"] = "ask = 1\n"
+        self.release.set(many)
+        started = time.monotonic()
+        self.copy()
+        changed = dict(many)
+        for i in range(0, 4000, 100):
+            changed[f"context/pack{i % 40}/file{i}.toml"] = f"v = {i} new\n"
+        for i in range(1, 4000, 200):
+            del changed[f"context/pack{i % 40}/file{i}.toml"]
+        self.release.set(changed)
+        done = self.copy()
+        self.assertLess(time.monotonic() - started, 120)
+        self.assertEqual((len(done.written), len(done.removed), done.kept_aside), (40, 20, []))
+        self.assertEqual(sum(1 for p in self.site.rglob("*.toml")), len(changed))
+
+    def test_the_command_reports_what_it_kept_aside(self):
+        self.copy()
+        (self.site / POSTGRES).write_text("site\n", encoding="utf-8")
+        self.release.set(without(POSTGRES, "context/edge/mqtt-context.toml"))
+        import contextlib
+        import io
+        out, err = io.StringIO(), io.StringIO()
+        real = data_folders.copy
+        data_folders.copy = lambda into: real(into, root=self.release.root, now=NOW)
+        argv = sys.argv
+        sys.argv = ["data_folders.py", "copy", str(self.site)]
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(data_folders.main(), 0)
+        finally:
+            data_folders.copy, sys.argv = real, argv
+        self.assertIn(f"kept aside (changed on this site): {POSTGRES} -> {POSTGRES}{ASIDE}", out.getvalue())
+        self.assertIn("removed (no longer shipped): context/edge/mqtt-context.toml", out.getvalue())
+        self.assertIn("kept aside", err.getvalue())
 
 
 if __name__ == "__main__":
