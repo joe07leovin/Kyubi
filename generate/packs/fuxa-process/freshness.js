@@ -11,7 +11,8 @@ for (const machine of machines) {
     let dimMachine = false;
     for (const signal of machine.signals) {
         const stamp = $getTag('stamp_' + signal);
-        const time = typeof stamp === 'string' ? Date.parse(stamp) : NaN;
+        // The source time as the output writes it: milliseconds, or RFC 3339 text.
+        const time = typeof stamp === 'number' ? stamp : typeof stamp === 'string' ? Date.parse(stamp) : NaN;
         const seconds = Math.floor((now - time) / 1000);
         const valid = Number.isFinite(seconds) && seconds >= 0;
         const stale = !valid || seconds >= {{num values.stale_seconds}};

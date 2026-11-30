@@ -29,7 +29,7 @@ kyubi-core = { workspace = true, features = ["test-support"] }
 # The DEXPI export is read back by the document engine's own reader (a round trip).
 kyubi-documents.workspace = true
 # The shared hostile-bytes rounds (fuzz.toml) for the import reader.
-kyubi-clr = { path = "../kyubi-clr" }
+kyubi-clr = { path = "../kyubi-clr", features = ["test-support"] }
 tempfile.workspace = true
 
 [lints]

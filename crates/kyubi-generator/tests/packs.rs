@@ -1467,3 +1467,125 @@ fn grafana_queries_disambiguate_the_same_address_on_two_devices() {
         }
     }
 }
+
+/// The FUXA process pack reads the live-values output's messages as they are now (hole 60): the
+/// reading's value and time sit one level down (`readable.value`, `readable.time`), and FUXA
+/// looks up only top-level keys, so each reading tag takes the whole message and the pack's own
+/// read script walks the field the signed map names. Proven end to end: the generated SQL is run
+/// by sqlite3 into a FUXA project database, and that database's tags and script are run, as FUXA
+/// 1.3.6 runs them (devices/mqtt/index.js, devices/device-utils.js, scripts/msm.js), against a
+/// message the CLR writer really encoded; the freshness script reads the time it gives.
+#[test]
+#[ignore = "needs sqlite3 and Node.js (the build host has both): cargo test --ignored"]
+fn the_fuxa_pack_reads_value_and_time_from_a_real_encoded_message() {
+    use kyubi_clr::seal::Typed;
+    let mut model = demo();
+    let mut roles = renamed_readings_roles();
+    roles.insert("field_value".into(), "readable.value".into());
+    roles.insert("field_time".into(), "readable.time".into());
+    model.outputs = Some(roles);
+    let (set, files) = pack("fuxa-process").generate(&model, 1, limits()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    for (path, bytes) in &files {
+        let target = dir.path().join(path);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, bytes).unwrap();
+    }
+    let manifest = serde_json::json!({
+        "files": set.files.iter().map(|f| serde_json::json!({"path": f.path})).collect::<Vec<_>>(),
+    });
+    std::fs::write(
+        dir.path().join("generated-set.json"),
+        manifest.to_string(),
+    )
+    .unwrap();
+    let sqlite = |args: &[&str]| {
+        let out = std::process::Command::new("sqlite3")
+            .current_dir(dir.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    sqlite(&["project.db", ".read project.sql"]);
+    let device = sqlite(&["project.db", "SELECT value FROM devices WHERE name='d_site'"]);
+    let scripts = sqlite(&["project.db", "SELECT json_group_array(json(value)) FROM scripts"]);
+    // A message the live-values output's format really writes: one reading, value 42.5.
+    let log = kyubi_core::testing::sample_log();
+    let envelopes = kyubi_clr::writer::matrix::readings(&log, &[Typed::F64(42.5)]);
+    let mut writer = kyubi_clr::writer::Writer::shipped("readable-json@2").unwrap();
+    writer.open(log);
+    let message = writer.bodies(&envelopes).unwrap().items.remove(0).1;
+    let body: serde_json::Value = serde_json::from_slice(message.bytes()).unwrap();
+    let time = body["readable"]["time"].clone();
+    assert!(!time.is_null(), "{body}");
+    // FUXA, as data: every tag of the device receives the message on its topic.
+    let harness = r#"
+const fs = require('fs');
+const [device, scripts, message, freshness] = process.argv.slice(2).map(f => fs.readFileSync(f, 'utf8'));
+const loaded = {};
+for (const s of JSON.parse(scripts)) {
+  const params = s.parameters.map(p => p.name).join(',');
+  const source = `${s.sync ? '' : 'async'} function ${s.name} (${params}) { try { ${s.code} \n} catch (fuxaError) { return JSON.stringify(fuxaError); } }`;
+  loaded[s.id] = { script: s, fn: new Function(`return (${source});`)() };
+}
+(async () => {
+  const values = {};
+  for (const tag of Object.values(JSON.parse(device).tags)) {
+    let raw = message;
+    if (tag.type === 'json' && tag.options && tag.options.subs && tag.memaddress) {
+      const sub = JSON.parse(raw)[tag.memaddress];
+      raw = sub === undefined || sub === null ? undefined : sub;
+    }
+    if (tag.scaleReadFunction) {
+      const extra = tag.scaleReadParams ? JSON.parse(tag.scaleReadParams).map(p => p.value) : [];
+      raw = await loaded[tag.scaleReadFunction].fn(raw, ...extra);
+    }
+    values[tag.id] = raw === undefined ? null : raw;
+  }
+  const shown = {};
+  const run = new Function('$getTag', '$setTag', `return (async () => { ${freshness} })();`);
+  await run(id => values[id], async (id, v) => { shown[id] = v; });
+  console.log(JSON.stringify({ values, shown }));
+})();
+"#;
+    let write = |name: &str, text: &[u8]| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let out = std::process::Command::new("node")
+        .arg("-e")
+        .arg(harness)
+        .arg(write("device.json", device.trim().as_bytes()))
+        .arg(write("scripts.json", scripts.trim().as_bytes()))
+        .arg(write("message.json", message.bytes()))
+        .arg(dir.path().join("freshness.js"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let values = result["values"].as_object().unwrap();
+    let readings: Vec<_> = values.keys().filter(|k| k.starts_with("t_")).collect();
+    assert!(!readings.is_empty(), "{result}");
+    for key in readings {
+        assert_eq!(values[key], 42.5, "{key}: {result}");
+        let stamp = format!("stamp_{}", &key[2..]);
+        assert_eq!(values[&stamp], time, "{stamp}: {result}");
+        // The freshness script reads the time: an age in seconds, never "Awaiting reading".
+        let age = &result["shown"][format!("age_{}", &key[2..])];
+        assert!(
+            age.as_str().is_some_and(|a| a.ends_with(" s ago")),
+            "{key}: {result}"
+        );
+    }
+}

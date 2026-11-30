@@ -66,6 +66,10 @@ out = "project.sql"
 template = "freshness.js"
 out = "freshness.js"
 
+[[file]]
+template = "field.js"
+out = "field.js"
+
 [integers]
 stale_seconds = 15
 drawing_span = 1600

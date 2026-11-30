@@ -19,17 +19,20 @@ CREATE TEMP VIEW signals AS
  SELECT 't_' || (s.value ->> 'key') AS id, s.value AS signal
  FROM site, json_each(site.doc, '$.signals') AS s
  WHERE s.value ->> 'publication_path' IS NOT NULL;
+-- FUXA reads only a message's top-level keys, and a reading's value and time may sit deeper
+-- (the signed map's field, e.g. readable.value): each tag takes the whole message and the read
+-- script (field.js) returns the field the map names, one JSON level per dot.
 CREATE TEMP VIEW tags AS
- SELECT id, json_object('id',id,'name',signal ->> 'name','type','json',
+ SELECT id, json_object('id',id,'name',signal ->> 'name','type','raw',
  'address',(doc ->> '$.wire.root') || '/' || (signal ->> 'publication_path') || '/' || (doc ->> '$.wire.suffix'),
- 'options',json_object('subs',json_array(doc ->> '$.wire.field')),
- 'memaddress',doc ->> '$.wire.field') AS tag FROM signals,site
+ 'scaleReadFunction','readField',
+ 'scaleReadParams','[{"name":"path","type":"value","value":' || json_quote(doc ->> '$.wire.field') || '}]') AS tag FROM signals,site
  UNION ALL
  SELECT 'stamp_' || (signal ->> 'key'), json_object('id','stamp_' || (signal ->> 'key'),
- 'name',(signal ->> 'name') || ' source time','type','json',
+ 'name',(signal ->> 'name') || ' source time','type','raw',
  'address',(doc ->> '$.wire.root') || '/' || (signal ->> 'publication_path') || '/' || (doc ->> '$.wire.suffix'),
- 'options',json_object('subs',json_array(doc ->> '$.wire.timestamp')),
- 'memaddress',doc ->> '$.wire.timestamp') FROM signals,site;
+ 'scaleReadFunction','readField',
+ 'scaleReadParams','[{"name":"path","type":"value","value":' || json_quote(doc ->> '$.wire.timestamp') || '}]') FROM signals,site;
 INSERT INTO devices(name,value)
  SELECT 'd_site', json_object('id','d_site','name','Site readings','type','MQTTclient',
  'enabled',json('true'),'polling',500,'property',json_object('address',CASE doc ->> '$.wire.tls' WHEN 'false' THEN 'mqtt://' ELSE 'mqtts://' END || (doc ->> '$.wire.host') || ':' || (doc ->> '$.wire.port')),
@@ -41,6 +44,9 @@ CREATE TEMP VIEW display_tags AS
  UNION ALL SELECT 'dim_' || (m.value ->> 'xid'),'number',1 FROM site,json_each(doc,'$.machines') m;
 INSERT INTO devices(name,value) SELECT 'server',json_object('id','0','name','FUXA Server','type','FuxaServer',
  'property',json('{}'),'tags',json_group_object(id,json_object('id',id,'name',id,'type',type,'init',init))) FROM display_tags;
+INSERT INTO scripts(name,value) VALUES('readField',json_object('id','readField','name','readField',
+ 'parameters',json('[{"name":"value","type":"value"},{"name":"path","type":"value"}]'),'mode','SERVER','sync',json('true'),
+ 'code',CAST(readfile('field.js') AS TEXT)));
 INSERT INTO scripts(name,value) VALUES('displayAge',json_object('id','displayAge','name','displayAge',
  'parameters',json('[]'),'mode','SERVER','scheduling',json_object('mode','interval','interval',1),
  'code',CAST(readfile('freshness.js') AS TEXT)));
