@@ -1099,6 +1099,54 @@ mod labels_tests {
         assert_eq!(numbers, [1, 2, 3]);
     }
 
+    /// Two hosts open at once and both take the next number for their label: the winner's row
+    /// lands between the loser's check and its insert, committed by the other session (a trigger
+    /// stands in for it: it writes the winner's row and refuses the loser's insert as the key
+    /// does, keeping the winner's row as the other session's commit would), so the loser's own
+    /// insert is refused. The loser re-opens through its own statements, as an
+    /// output that failed to open does, and its label is written under the next number: no
+    /// label lost, no number shared.
+    #[test]
+    fn the_losing_host_reopens_through_its_own_statements_and_writes_its_label() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        run(&db, &[(label(151, "Temperatura"), 1_000)]).unwrap();
+        db.execute_batch(
+            "CREATE TEMP TABLE raced (done INTEGER);
+             CREATE TEMP TRIGGER winner BEFORE INSERT ON fixture_labels
+             WHEN NEW.label = 'Temperatura media' AND NOT EXISTS (SELECT 1 FROM raced)
+             BEGIN
+               INSERT INTO raced VALUES (1);
+               INSERT INTO fixture_labels (concept, language, sequence, version, label, source,
+                 since_ms)
+               VALUES (NEW.concept, NEW.language, NEW.sequence, 'w', 'Temperatura do ar',
+                 'output', 5000);
+               SELECT RAISE(FAIL, 'UNIQUE constraint failed: the other host took the number');
+             END;",
+        )
+        .unwrap();
+        let loser = [(label(151, "Temperatura media"), 6_000)];
+        assert!(run(&db, &loser).is_err(), "two labels took one number");
+        run(&db, &loser).unwrap();
+        let rows: Vec<(i64, String)> = db
+            .prepare(
+                "SELECT sequence, label FROM fixture_labels WHERE concept = 151 ORDER BY sequence",
+            )
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (1, "Temperatura".into()),
+                (2, "Temperatura do ar".into()),
+                (3, "Temperatura media".into())
+            ]
+        );
+        assert_eq!(shown_at(&db, 151, 7_000), "Temperatura media");
+    }
+
     /// The same labels in any order have one version; labels of one meaning that differ only in
     /// their text are two labels, never one.
     #[test]
