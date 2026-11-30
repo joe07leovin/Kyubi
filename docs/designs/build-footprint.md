@@ -62,19 +62,53 @@ about 475 to about 240. Doctests are already one executable per crate (edition 2
 Every caller that names a test file breaks when the file stops being its own target
 (`--test alarms` finds nothing). The same crate's commit rewrites each one to
 `--test main <module>::` (a filter on the module path), never leaving a second target behind.
-Callers on origin/main today:
+Callers on origin/main today (whole-repo search, tasks/done history excluded as record):
 - `.github/checks.toml` lines 4, 11, 14, 20, 23, 1182, 1186 (several `--test` per entry
   become one `--test main` with the module filters);
 - `.github/workflows/check.yml:59` and `:123`, `chaos.yml:49`, `storage-contract.yml:48`;
-- `tools/affected.py:139`, `tools/smoke/run.py:314` (builds one target by name),
-  `tools/rules-rollback.py:17`, `tools/stress/rules.py` (docstring and the executable it
-  runs), `tools/stress/translation.py:23`, `tools/command-demo/check-settings.py:81`;
+- `tools/repeat-load.toml` lines 16-17 and 28-29 (`"--test","session"`), 37-38
+  (`setup`, `configuration_input`, `fixture_package`), 46-47 (`profiles`), 49-50
+  (`--test profiles --test conformance`);
+- `tools/affected.py:139`, `tools/rules-rollback.py:17`, `tools/stress/rules.py:3` (docstring
+  and the executable it runs), `tools/stress/translation.py:23` and `:29` (picks the
+  artifact whose target name is `contract`), `tools/command-demo/check-settings.py:81`,
+  `connectors/java-plc4x/tests/rehearsal.py:51` (`package_driver_host`);
+- `tools/smoke/run.py:305` (key `contract_test`, default `conformance`), `:314` (builds that
+  target by name) and `:317` (keeps the artifact whose target name equals it): the key
+  names the target, so its values change too: `contract_test = "conformance"` in the
+  `smoke.toml` of kyubi-cx-names, kyubi-l5x-names, kyubi-plcopen-names, native-emaint,
+  native-maximo, native-openmaint (2), native-rest-business, native-sap (5), native-tulip,
+  template-business and template-names under `connectors/` (16 entries), and the
+  `contract_test="business_contract"` case in `tools/smoke/test_run.py:107`. Run.py then
+  passes the module filter beside `--test main`;
 - `Makefile:62`, `tools/test-linux.ps1` (lines 46-72), and the "Run:" lines in test-file
   comments (kyubi-bin pilot_walk and profiles, kyubi-connectors history_probe and
   read_only_session, kyubi-mqtt kokonoe_soak and kokonoe_sparkplug, kyubi-opcua-write
-  simulator, native-mysql, native-postgres, native-sql-in, native-sqlserver walks).
-Each crate's commit greps the repo for `--test <old file name>` and the commit fails review
-if one is left. trybuild cases (read_only_session) keep their `tests/ui` paths relative to
+  simulator, native-mysql, native-postgres, native-sql-in, native-sqlserver walks);
+- `crates/kyubi-connectors/Cargo.toml:9-11`: `[[test]] package_driver_host` with its path in
+  `connectors/java-plc4x/tests/host.rs`; it becomes a module of that crate's `tests/main.rs`
+  (`#[path]`), and rehearsal.py follows.
+`testdata/source-conformance.json` names no target (timings only); no Makefile, shell or
+workflow file names a target in another form; `tools/checks.py` and `tools/trim_build.py`
+read target names generically and need no change.
+
+Moving files one directory down also breaks relative paths inside them: 60 test files use
+`include_str!`/`include_bytes!`/`#[path]` with `../` or sibling paths (for example
+kyubi-bin `profiles.rs` reading `../profiles.toml`, `adapter_packages.rs` with
+`#[path = "../../kyubi-context/tests/support/schema.rs"]`); `crates/kyubi-push-source/src/lib.rs:835`
+has `#[path = "../tests/installed.rs"]`; `crates/kyubi-connectors/tests/architecture.rs`
+lines 1326-1371 name `tests/describe.rs`; `tools/rules-kat.py:37` writes
+`crates/kyubi-core/tests/rules_known_answers.rs`. Each crate's commit rewrites these to
+`env!("CARGO_MANIFEST_DIR")`-based or corrected paths; comments that name a test file
+(`tools/kat`, `config/interop.toml:15`) follow the move.
+
+The check each crate's commit must pass (and the guard in `tools/affected.py` runs) searches
+every tracked file except `tasks/done/` for the old target names in all three forms: the
+flag form (`--test[ =]+<name>`), the array form (`"--test"\s*,\s*"<name>"`, either quote),
+and any key whose name ends in `_test` or contains `test_target` with a string value naming
+a test target (`contract_test = "conformance"` style, TOML or JSON), plus code that compares
+an artifact's `target.name` with a literal. Any hit naming a target that no longer exists
+fails the commit. trybuild cases (read_only_session) keep their `tests/ui` paths relative to
 the crate, not the moved file.
 
 The guard lands with the first crate's commit, not at the end: `tools/affected.py` counts
