@@ -820,7 +820,8 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             };
             let item = match (item, encoder.project(envelope)) {
                 (Some(item), _) => item,
-                (None, Projection::Publish(Projected { topic, message })) => {
+                (None, Projection::Publish(published)) => {
+                    let Projected { topic, message } = *published;
                     let mut pieces = shown(message.bytes())?;
                     for loss in message.losses() {
                         kyubi_sink_process::preview::push(

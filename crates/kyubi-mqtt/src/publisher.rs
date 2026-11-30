@@ -113,11 +113,14 @@ impl KokonoeEncoder for KokonoeProjection {
 
 fn outgoing(envelope: &Envelope, projection: Projection) -> Option<OutgoingMessage> {
     match projection {
-        Projection::Publish(Projected { topic, message }) => Some(OutgoingMessage {
-            topic: topic.as_str().to_owned(),
-            payload: message.bytes().to_vec(),
-            retain: true,
-        }),
+        Projection::Publish(published) => {
+            let Projected { topic, message } = *published;
+            Some(OutgoingMessage {
+                topic: topic.as_str().to_owned(),
+                payload: message.bytes().to_vec(),
+                retain: true,
+            })
+        }
         Projection::NotPublished | Projection::NotSent(_) => None,
         Projection::Refused(why) => {
             tracing::warn!(seq = envelope.id().get(), reason = %why, "kokonoe: the format refuses this record; not published");

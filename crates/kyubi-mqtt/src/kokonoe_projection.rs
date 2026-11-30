@@ -40,7 +40,7 @@ pub struct Projected {
 #[derive(Debug, Clone)]
 pub enum Projection {
     /// Publish this.
-    Publish(Projected),
+    Publish(Box<Projected>),
     /// Not a point message: a context set (the package publishes it as context), or a channel
     /// with no point in the map.
     NotPublished,
@@ -174,7 +174,9 @@ impl KokonoeProjection {
             return Projection::NotSent(declared);
         }
         match (items.pop(), topic) {
-            (Some((_, message)), Some(topic)) => Projection::Publish(Projected { topic, message }),
+            (Some((_, message)), Some(topic)) => {
+                Projection::Publish(Box::new(Projected { topic, message }))
+            }
             (Some(_), None) if context => Projection::NotPublished,
             (Some(_), None) => {
                 Projection::Refused("this output has no topic for this record's kind".into())
@@ -316,7 +318,7 @@ mod tests {
 
     fn published(p: Projection) -> Projected {
         match p {
-            Projection::Publish(m) => m,
+            Projection::Publish(m) => *m,
             other => panic!("{other:?}"),
         }
     }
