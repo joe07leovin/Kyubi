@@ -49,6 +49,111 @@ pub struct Policy {
     /// The labels table, when readings store meanings by number.
     #[serde(default)]
     pub labels: Option<LabelsTable>,
+    /// The migrations table: which one-time changes to rows already there are done. Required
+    /// with a labels table (older readings gain their measure's number once).
+    #[serde(default)]
+    pub migrations: Option<MigrationsTable>,
+}
+
+/// The one-time changes done to a destination's rows already there: one row per change, with
+/// when it was done, so a change runs once per table, never at every open.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MigrationsTable {
+    /// Name template over `{table}`.
+    pub table: String,
+    /// Column names by role: `name`, `since`.
+    pub columns: BTreeMap<String, String>,
+}
+
+/// One one-time change: the statements that make its table, ask whether it is done, and say
+/// it is done (once, whoever says it first).
+pub struct Migration {
+    /// Makes the migrations table when absent.
+    pub create: String,
+    /// Counts the rows saying this change is done (0 or 1).
+    pub done: (String, Vec<Param>),
+    /// Says this change is done, dated `at_ms`; nothing when it is said already.
+    pub mark: (String, Vec<Param>),
+}
+
+/// The statements of the one-time change `change` (none when the layout keeps no labels apart).
+///
+/// # Errors
+/// The layout keeps labels apart but names no migrations table, a name is not an identifier,
+/// or the profile has no type for a column.
+pub fn migration(
+    layout: &Layout,
+    base: &str,
+    plan: &SqlPlan,
+    change: &str,
+    at_ms: i64,
+) -> Result<Option<Migration>, Error> {
+    let (Some(template), Some(current)) = (
+        &plan.context_current_prepare,
+        layout.derive.as_ref().and_then(|d| d.current.as_ref()),
+    ) else {
+        return Ok(None);
+    };
+    if !labels_kept_apart(layout, plan) {
+        return Ok(None);
+    }
+    let policy = current.migrations.as_ref().ok_or_else(|| {
+        Error::Detail("A layout with a labels table needs a migrations table".into())
+    })?;
+    let name = render(
+        &policy.table,
+        &BTreeMap::from([("table".into(), base.into())]),
+    )?;
+    crate::table(&name)?;
+    let column = |role: &str| {
+        let column = policy.columns.get(role).ok_or_else(|| {
+            Error::Detail(format!("The migrations table needs the {role} column"))
+        })?;
+        crate::table(column)?;
+        Ok::<_, Error>(column.clone())
+    };
+    let (change_column, since) = (column("name")?, column("since")?);
+    let kind = |kind: &str| plan.types.get(kind).ok_or(Error::Protocol);
+    let short_text = kind("short_text")?;
+    let required = if short_text.to_ascii_uppercase().contains("NOT NULL") {
+        ""
+    } else {
+        " NOT NULL"
+    };
+    let create = render(
+        template,
+        &BTreeMap::from([
+            ("current_table".into(), name.clone()),
+            (
+                "current_definitions".into(),
+                format!(
+                    "{change_column} {short_text}{required},{since} {}",
+                    kind("clock")?
+                ),
+            ),
+            ("current_keys".into(), change_column.clone()),
+            ("current_references".into(), String::new()),
+        ]),
+    )?;
+    let mut asked = Binder::new(plan);
+    let done = format!(
+        "SELECT COUNT(*) FROM {name} WHERE {change_column}={}",
+        asked.value(Param::Text(change.to_owned()))?
+    );
+    let mut said = Binder::new(plan);
+    let mark = format!(
+        "INSERT INTO {name} ({change_column},{since}) SELECT {},{} WHERE NOT EXISTS \
+         (SELECT 1 FROM {name} WHERE {change_column}={})",
+        said.value(Param::Text(change.to_owned()))?,
+        said.value(Param::Integer(at_ms))?,
+        said.value(Param::Text(change.to_owned()))?,
+    );
+    Ok(Some(Migration {
+        create,
+        done: (done, asked.params),
+        mark: (mark, said.params),
+    }))
 }
 
 /// Labels of the meanings readings name by number (docs/designs/thesaurus.md): readings keep the
