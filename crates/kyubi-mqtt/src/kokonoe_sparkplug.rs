@@ -1262,4 +1262,69 @@ mod tests {
         assert!(f.data(&envs[0]).is_some());
         assert!(f.data(&envs[1]).is_none(), "declared not sent");
     }
+
+    /// Every value kind and its edge cases (holes 55 and 58) through the Sparkplug format, as
+    /// through every output: each goes out as its own datatype with its value exact (`sparkplug-b`
+    /// carries NaN and infinity, every 64-bit integer, raw bytes and JSON as text), never a
+    /// sample document or a narrowed number.
+    #[test]
+    fn every_value_kind_is_published_as_the_format_writes_it() {
+        use kyubi_clr::seal::Typed;
+        use kyubi_clr::writer::matrix;
+        let values: Vec<Typed> = matrix::json_values().into_iter().map(|(v, _)| v).collect();
+        let envelopes = matrix::readings(&log(), &values);
+        let points: Vec<SparkplugPoint> = envelopes
+            .iter()
+            .enumerate()
+            .map(|(n, e)| match e.record() {
+                Record::RawPayload(r) => SparkplugPoint {
+                    channel: r.channel.id(),
+                    point: path("tk-201", &format!("kind-{n}")),
+                    encoding: r.channel.encoding,
+                    unit: None,
+                },
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let (g, n) = ids();
+        let map = SparkplugMap::build(g, n, points).unwrap();
+        let mut f = SparkplugFace::new(log(), map, None, writer());
+        f.birth(BdSeq::new(0), TimestampMs::new(1));
+        for (envelope, value) in envelopes.iter().zip(&values) {
+            let m = f.data(envelope).unwrap().payload.metrics[0].clone();
+            let (datatype, want) = match value {
+                Typed::Bool(v) => (DataType::Boolean, MetricValue::Boolean(*v)),
+                Typed::I8(v) => (DataType::Int8, MetricValue::Int(i32::from(*v).cast_unsigned())),
+                Typed::U8(v) => (DataType::UInt8, MetricValue::Int(u32::from(*v))),
+                Typed::I16(v) => (DataType::Int16, MetricValue::Int(i32::from(*v).cast_unsigned())),
+                Typed::U16(v) => (DataType::UInt16, MetricValue::Int(u32::from(*v))),
+                Typed::I32(v) => (DataType::Int32, MetricValue::Int(v.cast_unsigned())),
+                Typed::U32(v) => (DataType::UInt32, MetricValue::Int(*v)),
+                Typed::I64(v) => (DataType::Int64, MetricValue::Long(v.cast_unsigned())),
+                Typed::U64(v) => (DataType::UInt64, MetricValue::Long(*v)),
+                Typed::F32(v) => (DataType::Float, MetricValue::Float(*v)),
+                Typed::F64(v) => (DataType::Double, MetricValue::Double(*v)),
+                Typed::Utf8(v) | Typed::Json(v) => (DataType::String, MetricValue::String(v.clone())),
+                Typed::Bytes(v) => (DataType::Bytes, MetricValue::Bytes(v.clone())),
+            };
+            assert_eq!(m.datatype, datatype, "{value:?}");
+            match (&m.value, &want) {
+                (Some(MetricValue::Float(got)), MetricValue::Float(w)) => {
+                    assert_eq!(got.to_bits(), w.to_bits(), "{value:?}");
+                }
+                (Some(MetricValue::Double(got)), MetricValue::Double(w)) => {
+                    assert_eq!(got.to_bits(), w.to_bits(), "{value:?}");
+                }
+                (got, w) => assert_eq!(got.as_ref(), Some(w), "{value:?}"),
+            }
+            assert_eq!(m.timestamp, envelope_time(envelope), "{value:?}: the source time");
+        }
+    }
+
+    fn envelope_time(envelope: &Envelope) -> Option<u64> {
+        match envelope.record() {
+            Record::RawPayload(r) => r.t_origin.and_then(millis),
+            _ => None,
+        }
+    }
 }

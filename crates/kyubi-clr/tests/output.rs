@@ -1903,3 +1903,74 @@ fn text_holding_nul_is_a_recorded_loss_where_the_target_text_cannot_hold_it() {
     let row = encode_row(&record(&nul), &profile("sql-row")).unwrap();
     assert_eq!(text(&row), Cell::Text("a\0b".into()));
 }
+
+/// `snapshot` holding `extra` more points (and their pump) beside the reading's own: a plant
+/// model the size of a large contract.
+fn snapshot_of(extra: usize) -> Snapshot {
+    let mut s = snapshot("v1", "Level");
+    for n in 0..extra {
+        s.things.push(Thing {
+            entity: "point".into(),
+            id: format!("extra-point-{n}"),
+            fields: BTreeMap::from([
+                ("asset".into(), Some("pump-1".into())),
+                ("label".into(), Some(format!("Extra {n}"))),
+                ("measure".into(), Some("level".into())),
+                ("unit".into(), Some("m".into())),
+            ]),
+        });
+    }
+    s
+}
+
+/// What each family writes of `count` readings read under `snapshot`, and the least time over
+/// `runs` runs it took.
+fn written_under(
+    snapshot: &Snapshot,
+    profile: &Compiled,
+    count: u64,
+    runs: usize,
+) -> (Vec<String>, std::time::Duration) {
+    let mut best = std::time::Duration::MAX;
+    let mut out = Vec::new();
+    for _ in 0..runs {
+        let mut read = in_force(snapshot, 1);
+        out.clear();
+        let started = std::time::Instant::now();
+        for position in 3..3 + count {
+            let r = reading_at(position, &Typed::F32(2.5), &mut read);
+            out.push(match profile.profile().family {
+                kyubi_clr::output::Family::Json => {
+                    let m = encode_message(&r, profile, &no_address()).unwrap();
+                    String::from_utf8(m.bytes().to_vec()).unwrap()
+                }
+                kyubi_clr::output::Family::Row => format!("{:?}", encode_row(&r, profile).unwrap().cells()),
+                kyubi_clr::output::Family::Metrics => {
+                    format!("{:?}", encode_metrics(&r, profile).unwrap().metrics())
+                }
+            });
+        }
+        best = best.min(started.elapsed());
+    }
+    (out, best)
+}
+
+/// Per record, what the writer costs does not grow with the plant model a contract maps: a
+/// reading read under a context of 20,000 points is written exactly as under one of 10, in about
+/// the same time, for every family (a lookup, never a walk over the model). Each record's
+/// context is resolved through the index built once per context set.
+#[test]
+fn per_record_cost_is_independent_of_the_contract_size() {
+    let (small, large) = (snapshot_of(10), snapshot_of(20_000));
+    for name in ["readable-json", "readable-row", "influx-row", "sparkplug-b"] {
+        let p = profile(name);
+        let (a, small_time) = written_under(&small, &p, 400, 7);
+        let (b, large_time) = written_under(&large, &p, 400, 7);
+        assert_eq!(a, b, "{name}: the same record writes the same under any model size");
+        // Measured from 2,000 times the model: a walk over it would be thousands of times slower.
+        assert!(
+            large_time < small_time * 4,
+            "{name}: {large_time:?} per 400 records under 20,000 points, {small_time:?} under 10"
+        );
+    }
+}
