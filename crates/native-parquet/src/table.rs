@@ -90,7 +90,7 @@ impl Encoding {
         &self,
         table: &str,
         rows: &[&TypedRow],
-        types: &BTreeMap<ColumnType, DataType>,
+        types: &BTreeMap<String, DataType>,
     ) -> Result<(RecordBatch, Vec<KeyValue>)> {
         let first = rows.first().ok_or("An empty part")?;
         let canonical: Vec<(String, ColumnType)> = first
@@ -102,7 +102,7 @@ impl Encoding {
         let mut arrays: Vec<ArrayRef> = Vec::new();
         for (index, (name, column)) in canonical.iter().enumerate() {
             let ty = types
-                .get(column)
+                .get(&type_name(*column)?)
                 .ok_or("The format names no Parquet type for a column")?;
             let mut cells = Vec::with_capacity(rows.len());
             for row in rows {
@@ -243,7 +243,7 @@ impl Encoding {
             Arc::new(Schema::new(fields)),
             arrays.into_iter().map(|(_, a, _)| a).collect(),
         )?;
-        Ok((batch, vec![KeyValue::new(TABLE_KEY.into(), table.into())]))
+        Ok((batch, vec![KeyValue::new(TABLE_KEY.into(), table.to_owned())]))
     }
 }
 

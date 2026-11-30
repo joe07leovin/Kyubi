@@ -61,12 +61,12 @@ async fn every_position_has_its_ledger_row_raw_copy_and_row_and_the_rebuild_chec
             a.policy.chapter_positions = 64;
             a.config.file_bytes = min_file_bytes();
         };
-        let mut a = archive(Shared(Arc::new(store())), Clock::default(), tune);
+        let mut a = archive(Shared(Arc::from(store())), Clock::default(), tune);
         run(&mut a, &envelopes[..150], 37).await;
         drop(a);
         // A restart: a new writer resumed from the record in force, then a replay overlapping
         // what is already archived.
-        let mut a = archive(Shared(Arc::new(store())), Clock::default(), tune);
+        let mut a = archive(Shared(Arc::from(store())), Clock::default(), tune);
         a.writer.resume(&in_force(&envelopes, envelopes[100].id()).unwrap());
         run(&mut a, &envelopes[100..], 41).await;
         run(&mut a, &envelopes[290..], 10).await;
@@ -107,7 +107,7 @@ async fn a_refused_position_is_refused_again_on_replay_and_delivery_goes_on_afte
         } else {
             Box::new(Folder(folder(temp.path())))
         };
-        let shared = Arc::new(store);
+        let shared: Arc<dyn Store> = Arc::from(store);
         let tune = |a: &mut Archive| a.config.file_bytes = min_file_bytes();
         let mut a = archive(Shared(shared.clone()), Clock::default(), tune);
         let refused = |e: crate::BoxError| match *e.downcast::<kyubi_sink_process::Error>().unwrap() {
@@ -191,14 +191,14 @@ async fn a_kill_after_any_step_ends_as_an_uninterrupted_run() {
                     Box::new(Folder(folder(dir)))
                 }
             };
-            let mut a = archive(Shared(Arc::new(new_store(reference.path(), &memory))), Clock::default(), tune);
+            let mut a = archive(Shared(Arc::from(new_store(reference.path(), &memory))), Clock::default(), tune);
             run(&mut a, &envelopes, 9).await;
             let want = snapshot(&a, bucket, reference.path(), &memory).await;
             let mut kill = 0;
             loop {
                 let temp = tempfile::tempdir().unwrap();
                 let memory = Memory::default();
-                let faulty = Faulty::new(Shared(Arc::new(new_store(temp.path(), &memory))));
+                let faulty = Faulty::new(Shared(Arc::from(new_store(temp.path(), &memory))));
                 let seen = faulty.seen.clone();
                 seen.lock().unwrap().fail_at = Some(kill);
                 seen.lock().unwrap().fail_after_write = after;

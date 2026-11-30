@@ -11,7 +11,7 @@ use crate::table::{Decoded, Disposition, Encoding, LedgerRow, RawRow};
 use crate::{LEDGER, Policy, RAW, Result, digest};
 use arrow_array::RecordBatch;
 use arrow_schema::DataType;
-use kyubi_clr::output::{ColumnType, TypedRow};
+use kyubi_clr::output::TypedRow;
 use kyubi_clr::writer::{Batch, Writer};
 use kyubi_core::{Envelope, Record, SeqId};
 use parquet::file::metadata::KeyValue;
@@ -64,7 +64,8 @@ pub(crate) struct Archive {
     pub store: Box<dyn Store>,
     pub writer: Writer,
     pub encoding: Encoding,
-    pub types: BTreeMap<ColumnType, DataType>,
+    /// The Arrow type of each column type the format writes, by its name.
+    pub types: BTreeMap<String, DataType>,
     pub tables: BTreeSet<String>,
     pub config: Config,
     pub policy: Policy,
@@ -167,7 +168,7 @@ impl Archive {
                 crate::table::holds(&ty, column),
                 "The format's Parquet type for a column does not hold its values exactly"
             );
-            types.insert(column, ty);
+            types.insert(crate::table::type_name(column)?, ty);
         }
         Ok(Self {
             store,

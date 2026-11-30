@@ -519,46 +519,96 @@ impl Store for BucketSession {
         self.delete_raw(&self.key(name)).await?;
         Ok(Removed::Gone)
     }
+    /// `ListObjectsV2` (path style), signed as a GET on the bucket with its query.
     async fn list(&self, prefix: &str, after: Option<&str>, bounds: PageBounds) -> Result<Page> {
-        let page = bounds.keys;
-        let mut action = self.bucket.list_objects_v2(Some(self.credentials()?));
+        let mut action = self.bucket.get_object(Some(self.credentials()?), "");
         let root = format!("{}/", self.prefix);
-        action.with_prefix(format!("{root}{prefix}"));
-        action.with_max_keys(page);
+        let query = action.query_mut();
+        query.insert("list-type", "2");
+        query.insert("prefix", format!("{root}{prefix}"));
+        query.insert("max-keys", bounds.keys.to_string());
         if let Some(token) = after {
-            action.with_continuation_token(token.to_owned());
+            query.insert("continuation-token", token.to_owned());
         }
         let res = self
             .send(self.client.get(action.sign(self.timeout)))
             .await?;
         ensure!(res.status().is_success(), "Bucket listing failed");
         let text = String::from_utf8(Self::bounded(res, bounds.bytes).await?)?;
-        let parsed = rusty_s3::actions::ListObjectsV2::parse_response(&text)
-            .map_err(|_| Invalid("Bucket listing does not read"))?;
+        let (entries, next) = listing(&text, &root)?;
         ensure!(
-            parsed.contents.len() <= page,
+            entries.len() <= bounds.keys,
             "Bucket listing is longer than asked"
         );
-        let entries = parsed
-            .contents
-            .into_iter()
-            .filter_map(|c| {
-                Some(Listed {
-                    name: c.key.strip_prefix(&root)?.to_owned(),
-                    bytes: c.size.unwrap_or_default(),
-                    modified_ms: c
-                        .last_modified
-                        .as_deref()
-                        .and_then(iso_ms)
-                        .unwrap_or_default(),
-                })
-            })
-            .collect();
-        Ok(Page {
-            entries,
-            next: parsed.next_continuation_token,
-        })
+        Ok(Page { entries, next })
     }
+}
+
+/// A `ListObjectsV2` answer: each object's key (under `root`), size and last-modified time,
+/// and the continuation token when there is more.
+fn listing(text: &str, root: &str) -> Result<(Vec<Listed>, Option<String>)> {
+    use quick_xml::events::Event;
+    let mut reader = quick_xml::Reader::from_str(text);
+    let mut path: Vec<String> = Vec::new();
+    let mut entries = Vec::new();
+    let mut next = None;
+    let mut fields: std::collections::BTreeMap<String, String> = Default::default();
+    fn text_of(
+        path: &[String],
+        fields: &mut std::collections::BTreeMap<String, String>,
+        next: &mut Option<String>,
+        value: &str,
+    ) {
+        match path {
+            [_, c, field] if c == "Contents" => {
+                fields.entry(field.clone()).or_default().push_str(value);
+            }
+            [_, t] if t == "NextContinuationToken" => {
+                next.get_or_insert_with(String::new).push_str(value);
+            }
+            _ => {}
+        }
+    }
+    loop {
+        match reader.read_event().map_err(|_| Invalid("Bucket listing does not read"))? {
+            Event::Start(e) => {
+                ensure!(path.len() < 8, "Bucket listing is nested too deep");
+                path.push(String::from_utf8(e.name().as_ref().to_vec())?);
+            }
+            Event::End(_) => {
+                if path.len() == 2 && path[1] == "Contents" {
+                    let fields = std::mem::take(&mut fields);
+                    let key = fields.get("Key").ok_or("Bucket listing entry without a key")?;
+                    if let Some(name) = key.strip_prefix(root) {
+                        entries.push(Listed {
+                            name: name.to_owned(),
+                            bytes: fields.get("Size").and_then(|s| s.parse().ok()).unwrap_or_default(),
+                            modified_ms: fields
+                                .get("LastModified")
+                                .and_then(|t| iso_ms(t))
+                                .unwrap_or_default(),
+                        });
+                    }
+                }
+                path.pop();
+            }
+            Event::Text(t) => {
+                let raw = String::from_utf8(t.to_vec())?;
+                let value = quick_xml::escape::unescape(&raw)
+                    .map_err(|_| Invalid("Bucket listing does not read"))?;
+                text_of(&path, &mut fields, &mut next, &value);
+            }
+            Event::GeneralRef(r) => {
+                let entity = format!("&{};", String::from_utf8(r.to_vec())?);
+                let value = quick_xml::escape::unescape(&entity)
+                    .map_err(|_| Invalid("Bucket listing does not read"))?;
+                text_of(&path, &mut fields, &mut next, &value);
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Ok((entries, next.filter(|t| !t.is_empty())))
 }
 
 #[cfg(test)]
@@ -571,5 +621,20 @@ mod tests {
             Some(1_795_996_800_000)
         );
         assert_eq!(super::iso_ms("garbage"), None);
+    }
+
+    #[test]
+    fn a_bucket_listing_reads_its_keys_sizes_times_and_token() {
+        let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult><Name>plant</Name><Contents><Key>line/abc/v2/t=readings/w=0/a&amp;b.parquet</Key>
+<LastModified>1970-01-01T00:00:02.000Z</LastModified><Size>7</Size></Contents>
+<Contents><Key>elsewhere/x</Key><Size>1</Size></Contents>
+<NextContinuationToken>tok&lt;1</NextContinuationToken></ListBucketResult>"#;
+        let (entries, next) = super::listing(text, "line/abc/").unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "v2/t=readings/w=0/a&b.parquet");
+        assert_eq!((entries[0].bytes, entries[0].modified_ms), (7, 2000));
+        assert_eq!(next.as_deref(), Some("tok<1"));
+        assert!(super::listing("<a><b><c><d><e><f><g><h><i>", "").is_err());
     }
 }

@@ -192,7 +192,7 @@ impl Archive {
     async fn merged(
         &self,
         parts: &[PartRef],
-        digest: [u8; 32],
+        ledger_digest: [u8; 32],
     ) -> Result<(Vec<PartRef>, Vec<String>)> {
         let mut groups: BTreeMap<(String, String, String), Vec<&PartRef>> = BTreeMap::new();
         // A data table merges within its window folder; the ledger and raw copy, filed by
@@ -212,7 +212,7 @@ impl Archive {
         ledger.sort_by_key(|r| r.position);
         let recomputed = ledger.iter().fold([0; 32], |d, r| chain(d, r));
         ensure!(
-            recomputed == digest,
+            recomputed == ledger_digest,
             "A chapter's ledger differs from its digest; nothing is merged"
         );
         let expected: BTreeMap<u64, (&[u8; 32], Option<&str>, Option<[u8; 32]>)> = ledger

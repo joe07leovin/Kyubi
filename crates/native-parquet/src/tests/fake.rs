@@ -273,10 +273,16 @@ impl<S: Store> Store for Faulty<S> {
 }
 
 /// A store handle shared with the test while an archive owns its own box of it.
-pub struct Shared<S>(pub Arc<S>);
+pub struct Shared<S: ?Sized>(pub Arc<S>);
+
+impl<S: ?Sized> Clone for Shared<S> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
 
 #[async_trait]
-impl<S: Store> Store for Shared<S> {
+impl<S: Store + ?Sized> Store for Shared<S> {
     fn kind(&self) -> Kind {
         self.0.kind()
     }

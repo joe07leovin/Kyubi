@@ -6,6 +6,7 @@ use crate::archive::kv_of;
 use crate::manifest::{Chapter, MANIFEST, Manifest};
 use crate::storage::{Folder, Page, PageBounds};
 use crate::table::Decoded;
+use arrow_array::Array;
 use std::sync::Arc;
 
 async fn written(chapter: u64) -> (Memory, Archive, Manifest) {
