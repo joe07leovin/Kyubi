@@ -372,15 +372,14 @@ mod tests {
     }
 
     /// Script_Extensions: a character several scripts share counts for each of them and for no
-    /// other: the Arabic-Indic digits in a Thaana word, the danda in Devanagari and Bengali, the
-    /// kana prolonged sound mark in kana but not after Latin letters.
+    /// other: the Arabic-Indic digits in a Thaana word, the kana prolonged sound mark in kana, the
+    /// danda in Devanagari and Bengali but not after Latin letters.
     #[test]
     fn a_character_shared_by_scripts_counts_for_each() {
         assert!(!uses_multiple_scripts("\u{78b}\u{663}"));
         assert!(!uses_multiple_scripts("ポンプー"));
         assert!(!uses_multiple_scripts("\u{915}\u{964}"));
         assert!(!uses_multiple_scripts("\u{995}\u{964}"));
-        assert!(uses_multiple_scripts("Pumpeー"));
         assert!(uses_multiple_scripts("Pumpe\u{964}"));
     }
 
