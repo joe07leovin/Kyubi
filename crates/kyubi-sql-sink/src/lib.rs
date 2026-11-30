@@ -46,15 +46,13 @@ fn measure_labels(
     Ok(labels)
 }
 
-/// A reading names its measure by number only: the label lives in the labels table, so a label
-/// that changes never changes a stored reading or splits its history.
-fn apply_label(row: &mut Row, labels: &MeasureLabels) {
-    row.readable.measure = row
-        .readable
-        .point_id
-        .as_ref()
-        .and_then(|id| labels.get(id))
-        .map(|label| label.concept);
+/// A reading names its measure by number. With the labels `apart` (a labels table keeps them),
+/// the number only, so a label that changes never changes a stored reading or splits its history;
+/// otherwise the label beside the number, so it is never lost.
+fn apply_label(row: &mut Row, labels: &MeasureLabels, apart: bool) {
+    let label = row.readable.point_id.as_ref().and_then(|id| labels.get(id));
+    row.readable.measure = label.map(|label| label.concept);
+    row.readable.measure_label = label.filter(|_| !apart).cloned();
 }
 
 /// Exact evidence under a stable log/position key. A conflicting value must fail.
@@ -159,9 +157,12 @@ pub trait Database: Send {
     async fn preflight(&mut self, _row: &Row) -> Result<(), Error> {
         Ok(())
     }
-    /// The labels of the meanings this session's readings name by number, kept apart from the
-    /// readings when the layout has a labels table; written by the next [`Database::prepare`].
-    fn labels(&mut self, _labels: Vec<kyubi_context_contract::ConceptLabel>) {}
+    /// The labels of the meanings this session's readings name by number, dated `at_ms`; kept
+    /// apart from the readings, by the next [`Database::prepare`], when the output has a labels
+    /// table. Whether it does: otherwise each reading carries its label.
+    fn labels(&mut self, _labels: Vec<kyubi_context_contract::ConceptLabel>, _at_ms: i64) -> bool {
+        false
+    }
     /// Create the reviewed table if absent, preserving all existing rows.
     async fn prepare(&mut self) -> Result<(), Error>;
     /// Optional catalog inspection through the reviewed row session; no raw SQL escapes here.
@@ -301,14 +302,21 @@ pub async fn deliver_named(
     site_name: Option<&str>,
     envelopes: Vec<Envelope>,
 ) -> Result<SeqId, Error> {
-    deliver_with_labels(database, log, site_name, &MeasureLabels::new(), envelopes).await
+    deliver_with_labels(
+        database,
+        log,
+        site_name,
+        (&MeasureLabels::new(), true),
+        envelopes,
+    )
+    .await
 }
 
 async fn deliver_with_labels(
     database: &mut dyn Database,
     log: &LogId,
     site_name: Option<&str>,
-    labels: &MeasureLabels,
+    labels: (&MeasureLabels, bool),
     envelopes: Vec<Envelope>,
 ) -> Result<SeqId, Error> {
     let through = envelopes.last().ok_or(Error::Protocol)?.id();
@@ -349,13 +357,13 @@ async fn transaction(
     database: &mut dyn Database,
     log: &LogId,
     site_name: Option<&str>,
-    labels: &MeasureLabels,
+    (labels, apart): (&MeasureLabels, bool),
     envelopes: &[Envelope],
 ) -> Result<(), (usize, Error)> {
     let row = |index: usize, envelope: &Envelope| {
         Row::from_envelope(log, envelope)
             .map(|mut row| {
-                apply_label(&mut row, labels);
+                apply_label(&mut row, labels, apart);
                 row.named(site_name)
             })
             .map_err(|e| (index, site_refused(e)))
@@ -580,6 +588,8 @@ pub struct Sql<'a, D> {
     log: Option<LogId>,
     site_name: Option<String>,
     labels: MeasureLabels,
+    /// Whether a labels table keeps the labels apart from the readings.
+    labels_apart: bool,
     peers: Vec<kyubi_adapter_contract::adapter_versions::PeerVersion>,
     /// The signed contract's lines the next delivery is written from.
     lines: Vec<kyubi_adapter_contract::adapter_sink::MappedLine>,
@@ -600,6 +610,7 @@ impl<'a, D> Sql<'a, D> {
             log: None,
             site_name: None,
             labels: MeasureLabels::new(),
+            labels_apart: false,
             peers: Vec::new(),
             lines: Vec::new(),
         }
@@ -691,7 +702,11 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         compatibility
             .check_peer(&self.peers)
             .map_err(|error| Error::Detail(error.to_string()))?;
-        database.labels(labels.values().cloned().collect());
+        // A new label row is dated by this host's clock when the output opens.
+        let at_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        let apart = database.labels(labels.values().cloned().collect(), at_ms);
         database
             .prepare()
             .await
@@ -700,6 +715,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         self.log = Some(log);
         self.site_name = site_name();
         self.labels = labels;
+        self.labels_apart = apart;
         Ok(())
     }
     async fn describe(
@@ -745,7 +761,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             &envelopes,
             limit,
             |row| {
-                apply_label(row, &self.labels);
+                apply_label(row, &self.labels, self.labels_apart);
                 database.preview(&lines, row)
             },
         )
@@ -760,7 +776,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             self.database.as_mut().ok_or(Error::Io)?.as_mut(),
             self.log.as_ref().ok_or(Error::Protocol)?,
             self.site_name.as_deref(),
-            &self.labels,
+            (&self.labels, self.labels_apart),
             envelopes,
         )
         .await;

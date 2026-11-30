@@ -52,24 +52,29 @@ pub struct Policy {
 }
 
 /// Labels of the meanings readings name by number (docs/designs/thesaurus.md): readings keep the
-/// number, this table keeps each label once per label set version, so a new label is a new row
-/// and never splits a reading's history.
+/// number, this table keeps each label in order: a new label is a new row, numbered after the
+/// last one of its meaning and language and dated when it was first written, and never splits a
+/// reading's history. The current label is the highest number; the label a reading was shown
+/// under is the last one dated at or before the reading's observed time.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LabelsTable {
     /// Name template over `{table}`.
     pub table: String,
-    /// Column names by role: `concept`, `language`, `version`, `label`, `source`.
+    /// Column names by role: `concept`, `language`, `sequence`, `version`, `label`, `source`,
+    /// `since`.
     pub columns: BTreeMap<String, String>,
 }
 
 /// The roles a labels table holds and their logical types; the first three are its key.
-const LABEL_ROLES: [(&str, &str); 5] = [
+const LABEL_ROLES: [(&str, &str); 7] = [
     ("concept", "unsigned"),
     ("language", "identity_log"),
+    ("sequence", "unsigned"),
     ("version", "identity_log"),
     ("label", "text"),
     ("source", "short_text"),
+    ("since", "clock"),
 ];
 
 /// The version of a set of labels: a digest of exactly what it holds, in number order.
@@ -82,9 +87,22 @@ pub fn labels_version(labels: &[kyubi_context_contract::ConceptLabel]) -> String
     kyubi_fs::hex::encode(&Sha256::digest(bytes))[..32].to_owned()
 }
 
-/// The labels table's creation and one insert per label not already held under this version
-/// (none when the layout keeps no labels table, the destination owns its tables, or the profile
-/// has no table statement). Run outside the evidence transaction.
+/// Whether this output keeps labels apart from its readings, in a labels table: the layout has
+/// one, the profile can create it, and the destination's tables are Kyubi's own. Otherwise each
+/// reading carries its label beside the number, so no label is ever lost.
+pub fn labels_kept_apart(layout: &Layout, plan: &SqlPlan) -> bool {
+    plan.context_current_prepare.is_some()
+        && layout
+            .derive
+            .as_ref()
+            .and_then(|d| d.current.as_ref())
+            .is_some_and(|c| c.labels.is_some())
+        && !site_owned(layout)
+}
+
+/// The labels table's creation and one insert per label that is not already the current one of
+/// its meaning and language (none when the labels are not kept apart, see
+/// [`labels_kept_apart`]). `at_ms` dates a new row. Run outside the evidence transaction.
 ///
 /// # Errors
 /// A name is not an identifier, or the profile has no type for a column.
@@ -93,6 +111,7 @@ pub fn labels(
     base: &str,
     plan: &SqlPlan,
     labels: &[kyubi_context_contract::ConceptLabel],
+    at_ms: i64,
 ) -> Result<Vec<(String, Vec<Param>)>, Error> {
     let (Some(template), Some(policy)) = (
         &plan.context_current_prepare,
@@ -104,7 +123,7 @@ pub fn labels(
     ) else {
         return Ok(Vec::new());
     };
-    if site_owned(layout) || labels.is_empty() {
+    if !labels_kept_apart(layout, plan) || labels.is_empty() {
         return Ok(Vec::new());
     }
     let name = render(
@@ -122,12 +141,16 @@ pub fn labels(
     };
     let mut definitions = Vec::new();
     let mut names = Vec::new();
-    for (role, kind) in LABEL_ROLES {
+    for (n, (role, kind)) in LABEL_ROLES.into_iter().enumerate() {
         let column = column(role)?;
-        definitions.push(format!(
-            "{column} {}",
-            plan.types.get(kind).ok_or(Error::Protocol)?
-        ));
+        let sql_type = plan.types.get(kind).ok_or(Error::Protocol)?;
+        // Key columns are never empty, whatever the profile's type says.
+        let required = if n < 3 && !sql_type.to_ascii_uppercase().contains("NOT NULL") {
+            " NOT NULL"
+        } else {
+            ""
+        };
+        definitions.push(format!("{column} {sql_type}{required}"));
         names.push(column);
     }
     let keys = names[..3].join(",");
@@ -144,40 +167,58 @@ pub fn labels(
         Vec::new(),
     )];
     let version = labels_version(labels);
+    let [concept, language, sequence, version_column, label_column, source_column, since] =
+        <[String; 7]>::try_from(names.clone()).map_err(|_| Error::Protocol)?;
     let mut seen = BTreeSet::new();
     for label in labels {
-        let language = label.language.clone().unwrap_or_default();
-        if !seen.insert((label.concept, language.clone())) {
+        let tag = label.language.clone().unwrap_or_default();
+        if !seen.insert((label.concept, tag.clone())) {
             continue;
         }
         let source = serde_json::to_value(label.source)
             .ok()
             .and_then(|v| v.as_str().map(str::to_owned))
             .ok_or(Error::Protocol)?;
+        let id = Param::Unsigned(u64::from(label.concept.get()));
         let mut b = Binder::new(plan);
+        // The meaning and language, bound once per place they are named.
+        let of = |b: &mut Binder<'_>| -> Result<String, Error> {
+            Ok(format!(
+                "{concept}={} AND {language}={}",
+                b.value(id.clone())?,
+                b.value(Param::Text(tag.clone()))?
+            ))
+        };
         let values = [
-            b.value(Param::Unsigned(u64::from(label.concept.get())))?,
-            b.value(Param::Text(language.clone()))?,
+            b.value(id.clone())?,
+            b.value(Param::Text(tag.clone()))?,
+        ];
+        let next = format!(
+            "COALESCE((SELECT MAX({sequence}) FROM {name} WHERE {}),0)+1",
+            of(&mut b)?
+        );
+        let rest = [
             b.value(Param::Text(version.clone()))?,
             b.value(Param::Text(label.text.clone()))?,
+            b.value(Param::Text(source.clone()))?,
+            b.value(Param::Integer(at_ms))?,
+        ];
+        let current = format!(
+            "SELECT 1 FROM {name} WHERE {} AND {label_column}={} AND {source_column}={} AND \
+             {sequence}=(SELECT MAX({sequence}) FROM {name} WHERE {})",
+            of(&mut b)?,
+            b.value(Param::Text(label.text.clone()))?,
             b.value(Param::Text(source))?,
-        ];
-        let checks = [
-            b.value(Param::Unsigned(u64::from(label.concept.get())))?,
-            b.value(Param::Text(language))?,
-            b.value(Param::Text(version.clone()))?,
-        ];
+            of(&mut b)?,
+        );
         out.push((
             format!(
-                "INSERT INTO {name} ({}) SELECT {} WHERE NOT EXISTS (SELECT 1 FROM {name} WHERE {}={} AND {}={} AND {}={})",
-                names.join(","),
-                values.join(","),
-                names[0],
-                checks[0],
-                names[1],
-                checks[1],
-                names[2],
-                checks[2],
+                "INSERT INTO {name} ({concept},{language},{sequence},{version_column},\
+                 {label_column},{source_column},{since}) SELECT {},{},{next},{} WHERE NOT EXISTS \
+                 ({current})",
+                values[0],
+                values[1],
+                rest.join(","),
             ),
             b.params,
         ));
@@ -801,4 +842,100 @@ pub fn statements(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod labels_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use kyubi_context_contract::{ConceptLabel, LabelSource};
+
+    fn label(concept: u32, text: &str) -> ConceptLabel {
+        ConceptLabel {
+            concept: std::num::NonZeroU32::new(concept).unwrap(),
+            language: Some("pt".into()),
+            text: text.into(),
+            source: LabelSource::Output,
+        }
+    }
+
+    fn plan() -> SqlPlan {
+        toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap()
+    }
+
+    fn layout() -> Layout {
+        Layout::parse(include_str!("../layouts/context.toml")).unwrap()
+    }
+
+    /// The statements run on a real SQL engine: a label taken again adds nothing, a new label is
+    /// the next row, a label that comes back is a row again; the current label is the highest
+    /// number, the label a reading was shown under the last one dated at or before it.
+    #[test]
+    fn label_rows_are_ordered_so_the_current_and_a_readings_label_are_known() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        let write = |labels: &[ConceptLabel], at_ms| {
+            for (sql, params) in super::labels(&layout(), "fixture", &plan(), labels, at_ms).unwrap()
+            {
+                let values: Vec<rusqlite::types::Value> = params
+                    .iter()
+                    .map(|p| match p {
+                        Param::Text(t) => rusqlite::types::Value::Text(t.clone()),
+                        Param::Integer(n) => rusqlite::types::Value::Integer(*n),
+                        Param::Unsigned(n) => {
+                            rusqlite::types::Value::Integer(i64::try_from(*n).unwrap())
+                        }
+                        other => panic!("{other:?}"),
+                    })
+                    .collect();
+                db.execute(&sql, rusqlite::params_from_iter(values)).unwrap();
+            }
+        };
+        write(&[label(151, "Temperatura"), label(7, "Caudal")], 1_000);
+        write(&[label(151, "Temperatura"), label(7, "Caudal")], 1_500);
+        write(&[label(151, "Temperatura do ar"), label(7, "Caudal")], 2_000);
+        write(&[label(151, "Temperatura")], 3_000);
+        let rows: Vec<(i64, i64, String, i64)> = db
+            .prepare("SELECT concept, sequence, label, since_ms FROM fixture_labels ORDER BY concept, sequence")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (7, 1, "Caudal".into(), 1_000),
+                (151, 1, "Temperatura".into(), 1_000),
+                (151, 2, "Temperatura do ar".into(), 2_000),
+                (151, 3, "Temperatura".into(), 3_000),
+            ]
+        );
+        let shown_at = |at: i64| -> String {
+            db.query_row(
+                "SELECT label FROM fixture_labels WHERE concept = 151 AND since_ms <= ?1                  ORDER BY sequence DESC LIMIT 1",
+                [at],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(shown_at(2_500), "Temperatura do ar");
+        assert_eq!(shown_at(1_200), "Temperatura");
+        assert_eq!(shown_at(9_000), "Temperatura");
+    }
+
+    /// Site-owned tables and profiles that cannot create the labels table keep no labels apart:
+    /// their readings carry the label (the layout's label columns).
+    #[test]
+    fn labels_are_kept_apart_only_where_a_labels_table_can_be_written() {
+        assert!(labels_kept_apart(&layout(), &plan()));
+        let mut without = plan();
+        without.context_current_prepare = None;
+        assert!(!labels_kept_apart(&layout(), &without));
+        assert!(super::labels(&layout(), "fixture", &without, &[label(1, "x")], 0)
+            .unwrap()
+            .is_empty());
+        let mut owned = layout();
+        owned.existing = true;
+        assert!(!labels_kept_apart(&owned, &plan()));
+    }
 }

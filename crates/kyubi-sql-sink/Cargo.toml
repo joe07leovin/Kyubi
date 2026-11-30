@@ -35,5 +35,6 @@ kyubi-context-contract = { workspace = true, features = ["test-support"] }
 kyubi-core = { workspace = true, features = ["test-support"] }
 kyubi-config.workspace = true
 tempfile.workspace = true
+rusqlite.workspace = true
 [lints]
 workspace = true

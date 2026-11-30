@@ -449,8 +449,10 @@ pub struct Planned<D> {
     /// What adding a foreign key found and left as it was (one per constraint), shown first in
     /// what arrived.
     reports: Vec<String>,
-    /// Labels of the meanings readings name by number, written to the labels table.
+    /// Labels of the meanings readings name by number, written to the labels table, and when
+    /// they were taken.
     labels: Vec<kyubi_context_contract::ConceptLabel>,
+    labels_at_ms: i64,
 }
 impl<D: Driver> Planned<D> {
     /// Capture the table binding and immutable data plan.
@@ -492,6 +494,7 @@ impl<D: Driver> Planned<D> {
             registered: Default::default(),
             registering: Default::default(),
             labels: Vec::new(),
+            labels_at_ms: 0,
         })
     }
     async fn confirm_context(
@@ -864,8 +867,10 @@ impl<D: Driver> Database for Planned<D> {
         // A column the lines name for the first time is added to the readings table.
         self.prepare().await
     }
-    fn labels(&mut self, labels: Vec<kyubi_context_contract::ConceptLabel>) {
+    fn labels(&mut self, labels: Vec<kyubi_context_contract::ConceptLabel>, at_ms: i64) -> bool {
         self.labels = labels;
+        self.labels_at_ms = at_ms;
+        crate::current::labels_kept_apart(&self.layout, &self.plan)
     }
     async fn prepare(&mut self) -> Result<(), Error> {
         self.plan.identifiers(&self.layout, &self.table)?;
@@ -948,10 +953,14 @@ impl<D: Driver> Database for Planned<D> {
                 }
             }
         }
-        // The labels of the measures readings name by number: once per label set version.
-        for (sql, params) in
-            crate::current::labels(&self.layout, &self.table, &self.plan, &self.labels)?
-        {
+        // The labels of the measures readings name by number: a row when one is new.
+        for (sql, params) in crate::current::labels(
+            &self.layout,
+            &self.table,
+            &self.plan,
+            &self.labels,
+            self.labels_at_ms,
+        )? {
             if params.is_empty() {
                 self.driver.statement(&sql).await?;
             } else {
@@ -1869,12 +1878,12 @@ mod register_tests {
             Planned::with_layout(Recorder::default(), plan, layout, "fixture").unwrap();
         let mut row = reading("ch-1", "2");
         row.readable.measure = Some(measure);
-        database.labels(vec![label("Temperatura")]);
+        assert!(database.labels(vec![label("Temperatura")], 1_000));
         database.prepare().await.unwrap();
         database.begin().await.unwrap();
         database.put(&row).await.unwrap();
         database.commit().await.unwrap();
-        database.labels(vec![label("Temperatura do ar")]);
+        assert!(database.labels(vec![label("Temperatura do ar")], 2_000));
         database.prepare().await.unwrap();
         // The same position again, after the label changed: identical evidence, accepted.
         database.begin().await.unwrap();
@@ -1893,9 +1902,11 @@ mod register_tests {
         let labels = sent("INSERT INTO fixture_labels ");
         assert_eq!(labels.len(), 2);
         assert_eq!(labels[0][0], Param::Unsigned(151));
-        assert_eq!(labels[0][3], Param::Text("Temperatura".into()));
-        assert_eq!(labels[1][3], Param::Text("Temperatura do ar".into()));
-        assert_ne!(labels[0][2], labels[1][2], "a new label is a new version");
+        // concept, language, the meaning twice for the next number, version, label, source, date
+        assert_eq!(labels[0][5], Param::Text("Temperatura".into()));
+        assert_eq!(labels[1][5], Param::Text("Temperatura do ar".into()));
+        assert_eq!(labels[1][7], Param::Integer(2_000));
+        assert_ne!(labels[0][4], labels[1][4], "a new label is a new version");
         let readings = sent("INSERT INTO fixture_context_readings ");
         assert!(!readings.is_empty());
         assert!(
@@ -2324,6 +2335,7 @@ mod existing_tests {
                     registered: Default::default(),
                     registering: Default::default(),
                     labels: Vec::new(),
+                    labels_at_ms: 0,
                     names: Default::default(),
                     moved: Default::default(),
                     linked: Default::default(),
@@ -2372,6 +2384,7 @@ mod existing_tests {
                 registered: Default::default(),
                 registering: Default::default(),
                 labels: Vec::new(),
+                labels_at_ms: 0,
                 names: Default::default(),
                 moved: Default::default(),
                 linked: Default::default(),
@@ -2424,6 +2437,7 @@ mod added_column_tests {
             registered: Default::default(),
             registering: Default::default(),
             labels: Vec::new(),
+            labels_at_ms: 0,
             names: Default::default(),
             moved: Default::default(),
             linked: Default::default(),
