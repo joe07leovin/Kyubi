@@ -21,8 +21,9 @@ configured record/byte budget delivery stops rather than discarding evidence.
 
 MQTT JSON writes every message through Kyubi's one output encoding layer, in the format its
 connection names (`format`, the readable JSON every message output sends): a reading and a gap go
-to their point's retained state topic, exactly the topic they always went to; the newest context
-set the output's selection admits is retained on `kyubi/context/<site>`; every other record kind
+to their point's retained state topic, exactly the topic they always went to; a context set goes
+out as one retained message per asset the output's selection admits, on the topic it always had
+(`kyubi/context/<log>/<asset id>`), and one no longer owned is cleared; every other record kind
 is declared not sent, with why, on "Will send" (a history recovery's readings go out as
 readings). A connection saved with the old payload shape carries onto the format once, as a
 recorded revision; its map is signed again (the edge schema's version 2).

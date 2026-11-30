@@ -222,6 +222,34 @@ impl Snapshot {
         selected.closed.retain(|row| ids.contains(&row.id));
         selected
     }
+    /// The set restricted to the thing `id` and the rows that refer to it (a declared reference
+    /// attribute naming it), current and closed: one thing's own document (an asset with its
+    /// points and parts).
+    #[must_use]
+    pub fn of_thing(&self, id: &str) -> Self {
+        let belongs = |entity: &str, row_id: &str, fields: &BTreeMap<String, Option<String>>| {
+            row_id == id
+                || self.schema.get(entity).is_some_and(|definition| {
+                    definition
+                        .references
+                        .keys()
+                        .any(|r| fields.get(r).and_then(Option::as_deref) == Some(id))
+                })
+        };
+        let mut selected = self.clone();
+        selected
+            .things
+            .retain(|t| belongs(&t.entity, &t.id, &t.fields));
+        selected.current = self
+            .rows()
+            .into_iter()
+            .filter(|r| belongs(&r.entity, &r.id, &r.fields))
+            .collect();
+        selected
+            .closed
+            .retain(|r| belongs(&r.entity, &r.id, &r.fields));
+        selected
+    }
     /// Canonical rows in declared type/identity order.
     pub fn rows(&self) -> Vec<Projection> {
         if !self.current.is_empty() {

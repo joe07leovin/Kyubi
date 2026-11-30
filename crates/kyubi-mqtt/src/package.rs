@@ -286,13 +286,9 @@ impl<T: KokonoeTransport> Package<T> {
         log: &LogId,
         envelope: &Envelope,
     ) -> Result<Vec<(String, Vec<u8>)>, Error> {
-        // JSON: the context set is the writer's message, on the addressing's context topic.
+        // JSON: the context set is the writer's messages, one per asset on its context topic.
         if let Some(Publisher::Json(p)) = self.publisher.as_ref() {
-            return p
-                .encoder()
-                .context(envelope)
-                .map(|m| m.into_iter().collect())
-                .map_err(Error::Detail);
+            return p.encoder().context(envelope).map_err(Error::Detail);
         }
         if self.context_layout.is_none() {
             return Ok(vec![]);
@@ -587,11 +583,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             Format::Sparkplug => None,
         };
         let cached_context = match (&projection, &latest_context) {
-            (Some(projection), Some(e)) => projection
-                .context(e)
-                .map_err(Error::Detail)?
-                .into_iter()
-                .collect(),
+            (Some(projection), Some(e)) => projection.context(e).map_err(Error::Detail)?,
             (None, Some(e)) => self.context_messages(&log, e)?,
             (_, None) => Vec::new(),
         };
@@ -806,21 +798,32 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         let mut items = Vec::new();
         for envelope in &envelopes {
             let at = envelope.id();
-            let item = match encoder.context(envelope) {
-                Ok(Some((topic, bytes))) => Some(kyubi_sink_process::preview::item(
-                    format!("topic {topic}"),
-                    shown(&bytes)?,
-                )),
-                Ok(None) => None,
-                Err(why) => Some(kyubi_sink_process::preview::declared(
-                    at.get(),
-                    "refused",
-                    &why,
-                )),
-            };
-            let item = match (item, encoder.project(envelope)) {
-                (Some(item), _) => item,
-                (None, Projection::Publish(published)) => {
+            // A context set: one item per asset message. Every record is projected (in log
+            // order), so the readings after a context set read against it.
+            let context = encoder.context(envelope);
+            let projected = encoder.project(envelope);
+            match context {
+                Ok(messages) if !messages.is_empty() => {
+                    for (topic, bytes) in messages {
+                        items.push(kyubi_sink_process::preview::item(
+                            format!("topic {topic}"),
+                            shown(&bytes)?,
+                        ));
+                    }
+                    continue;
+                }
+                Ok(_) => {}
+                Err(why) => {
+                    items.push(kyubi_sink_process::preview::declared(
+                        at.get(),
+                        "refused",
+                        &why,
+                    ));
+                    continue;
+                }
+            }
+            let item = match projected {
+                Projection::Publish(published) => {
                     let Projected { topic, message } = *published;
                     let mut pieces = shown(message.bytes())?;
                     for loss in message.losses() {
@@ -831,13 +834,13 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     }
                     kyubi_sink_process::preview::item(format!("topic {topic}"), pieces)
                 }
-                (None, Projection::NotSent(n)) => {
+                Projection::NotSent(n) => {
                     kyubi_sink_process::preview::declared(at.get(), &n.kind, &n.why)
                 }
-                (None, Projection::Refused(why)) => {
+                Projection::Refused(why) => {
                     kyubi_sink_process::preview::declared(at.get(), "refused", &why)
                 }
-                (None, Projection::NotPublished) => continue,
+                Projection::NotPublished => continue,
             };
             items.push(item);
         }

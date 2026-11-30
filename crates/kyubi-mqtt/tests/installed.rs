@@ -459,12 +459,8 @@ async fn both_faces_confirm_context_before_advancing_and_rebirth_never_regresses
             "readings must expose the same point identity as context"
         );
         assert!(newest);
-        // JSON: one retained context set per site; Sparkplug: one document per asset.
-        let expected = match format {
-            Format::Json => 1,
-            Format::Sparkplug => 2,
-        };
-        assert_eq!(topics.len(), expected);
+        // One retained document per asset, on the topic it has always had, in both formats.
+        assert_eq!(topics.len(), 2);
     }
 }
 
@@ -477,29 +473,17 @@ async fn context_honors_the_same_selection_and_clears_previous_retained_ownershi
         Arc::get_mut(&mut installed).unwrap().deny_context = true;
         conformance::context_contract(installed.as_ref(), &installed.policy()).await;
         let messages = installed.publications.lock().unwrap();
-        let context: Vec<_> = messages
+        // The documents it no longer owns are cleared, in both formats.
+        let cleared: Vec<_> = messages
             .iter()
             .filter(|(topic, _, _)| topic.starts_with("kyubi/context/"))
             .collect();
-        match format {
-            // One retained set per site, now holding nothing the selection leaves out.
-            Format::Json => {
-                assert!(!context.is_empty());
-                for (_, body, _) in &context {
-                    let value: serde_json::Value = serde_json::from_slice(body).unwrap();
-                    assert_eq!(value["context"]["things"], 0, "{value}");
-                }
-            }
-            // The documents it no longer owns are cleared.
-            Format::Sparkplug => {
-                assert_eq!(context.len(), 2);
-                assert!(
-                    context
-                        .iter()
-                        .all(|(_, body, retain)| body.is_empty() && *retain)
-                );
-            }
-        }
+        assert_eq!(cleared.len(), 2, "{format:?}");
+        assert!(
+            cleared
+                .iter()
+                .all(|(_, body, retain)| body.is_empty() && *retain)
+        );
     }
 }
 

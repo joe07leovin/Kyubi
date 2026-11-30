@@ -422,6 +422,8 @@ pub struct OutputRecord {
     message_count: u64,
     gap: Option<kyubi_core::DataGap>,
     context: Option<Snapshot>,
+    /// The thing this record's context set is written about, when it is sent per thing.
+    thing: Option<String>,
     index: Result<Arc<ContextIndex>, &'static str>,
     contract: ContractRef,
 }
@@ -498,6 +500,7 @@ impl OutputRecord {
             message_count,
             gap: None,
             context,
+            thing: None,
             index: read.at(position),
             contract,
         };
@@ -571,6 +574,33 @@ impl OutputRecord {
             self.context = Some(snapshot.admitted(ids));
         }
         self
+    }
+
+    /// A context set as one record per thing of type `entity` it holds or closes (in identity
+    /// order), each holding that thing and the rows that refer to it ([`Snapshot::of_thing`]),
+    /// its [`Part::Thing`] the thing's identity: what a transport that keeps one message per
+    /// thing (a retained topic per asset) sends. A set with no thing of that type is no record;
+    /// any other record is itself.
+    #[must_use]
+    pub fn each(&self, entity: &str) -> Vec<Self> {
+        let Some(snapshot) = &self.context else {
+            return vec![self.clone()];
+        };
+        let ids: std::collections::BTreeSet<String> = snapshot
+            .rows()
+            .into_iter()
+            .chain(snapshot.closed.iter().cloned())
+            .filter(|row| row.entity == entity)
+            .map(|row| row.id)
+            .collect();
+        ids.into_iter()
+            .map(|id| {
+                let mut record = self.clone();
+                record.context = Some(snapshot.of_thing(&id));
+                record.thing = Some(id);
+                record
+            })
+            .collect()
     }
 
     /// Record kind code.
@@ -684,6 +714,9 @@ pub enum Part {
     ContextDocument,
     /// How many things a context record holds.
     ContextThings,
+    /// The thing a context message is about, when its transport's addressing sends a context set
+    /// as one message per thing (`each`); no value otherwise.
+    Thing,
     /// A gap's cause, by its code (the kinds table's `gap_cause`).
     GapCause,
     /// When a gap's channel was last seen (the start of what may be missing).
@@ -728,6 +761,7 @@ impl Part {
                 | Self::ContextValidFrom
                 | Self::ContextDocument
                 | Self::ContextThings
+                | Self::Thing
         )
     }
 
@@ -1304,6 +1338,7 @@ fn natural_type(part: Part, rules: &ValueRules) -> Option<ColumnType> {
         | Part::Context
         | Part::ContextVersion
         | Part::ContextDocument
+        | Part::Thing
         | Part::Contract => C::Text,
         Part::Position
         | Part::MessageCount
@@ -2013,6 +2048,11 @@ pub struct Addressing {
     /// How many topic or path parts the transport takes (its own fact); none: any number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parts: Option<Parts>,
+    /// A context set is sent as one message per thing of this type (and the rows that refer to
+    /// it, [`OutputRecord::each`]), addressed by [`Part::Thing`]: a transport that keeps one
+    /// message per address (a retained topic per asset). None: one message per set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each: Option<String>,
     /// How each topic or path part is written in this transport's syntax.
     pub escape: Escape,
 }
@@ -2037,6 +2077,8 @@ struct AddressingData {
     topic: Vec<AddressPart>,
     #[serde(default)]
     parts: Option<Parts>,
+    #[serde(default)]
+    each: Option<String>,
     escape: Escape,
 }
 
@@ -2047,8 +2089,12 @@ impl TryFrom<AddressingData> for Addressing {
             key: d.key,
             topic: d.topic,
             parts: d.parts,
+            each: d.each,
             escape: d.escape,
         };
+        if addressing.each.as_deref().is_some_and(str::is_empty) {
+            return Err("a context set sent per thing names the thing's type".into());
+        }
         addressing.check().map_err(|e| e.to_string())?;
         Ok(addressing)
     }
@@ -2098,6 +2144,7 @@ impl Addressing {
                 .map(|t| bind(t, true))
                 .collect::<Result<_, _>>()?,
             parts: self.parts,
+            each: self.each.clone(),
             escape: self.escape.clone(),
         })
     }
@@ -2111,6 +2158,9 @@ pub enum Outside {
     Percent,
     /// Refused: the transport has no escape.
     Refuse,
+    /// Kept as it is: the transport's parts hold any text but the characters `refuse_chars`
+    /// names (a topic level written as it always was).
+    Keep,
 }
 
 /// How a transport writes one topic or path part so it stays one part: the transport's own rule,
@@ -2137,6 +2187,10 @@ pub struct EscapeData {
     /// The longest part in bytes, as written; none: no bound of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_bytes: Option<usize>,
+    /// ASCII characters a part can never hold, refused whatever `other` says (a broker's
+    /// wildcards and NUL).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub refuse_chars: String,
 }
 
 impl TryFrom<EscapeData> for Escape {
@@ -2160,6 +2214,12 @@ impl TryFrom<EscapeData> for Escape {
         }
         if data.max_bytes == Some(0) {
             return Err("an escape's longest part is at least one byte".into());
+        }
+        if !data.refuse_chars.is_ascii() {
+            return Err("an escape refuses ASCII characters only".into());
+        }
+        if data.refuse_chars.bytes().any(|b| kept[usize::from(b)]) {
+            return Err("an escape cannot keep a character it refuses".into());
         }
         Ok(Self { data, kept })
     }
@@ -2189,15 +2249,32 @@ impl Escape {
             return Err(Refused::Escape("a value this transport's parts cannot be"));
         }
         let mut out = String::with_capacity(value.len());
-        for byte in value.bytes() {
-            if self.kept.get(usize::from(byte)).copied().unwrap_or(false) {
-                out.push(char::from(byte));
-            } else if self.data.other == Outside::Percent {
-                out.push_str(&format!("%{byte:02X}"));
-            } else {
+        for c in value.chars() {
+            let kept = u8::try_from(c)
+                .ok()
+                .and_then(|b| self.kept.get(usize::from(b)).copied())
+                .unwrap_or(false);
+            if kept {
+                out.push(c);
+            } else if c.is_ascii() && self.data.refuse_chars.contains(c) {
                 return Err(Refused::Escape(
-                    "a character this transport's parts cannot hold",
+                    "a character this transport's parts can never hold",
                 ));
+            } else {
+                match self.data.other {
+                    Outside::Percent => {
+                        let mut buf = [0u8; 4];
+                        for byte in c.encode_utf8(&mut buf).bytes() {
+                            out.push_str(&format!("%{byte:02X}"));
+                        }
+                    }
+                    Outside::Keep => out.push(c),
+                    Outside::Refuse => {
+                        return Err(Refused::Escape(
+                            "a character this transport's parts cannot hold",
+                        ));
+                    }
+                }
             }
         }
         if self.data.max_bytes.is_some_and(|max| out.len() > max) {
@@ -2699,6 +2776,7 @@ fn part_cell(
         Part::ContextThings => snapshot.map_or(Cell::Null(C::U64), |s| {
             Cell::U64(u64::try_from(s.things.len()).unwrap_or(u64::MAX))
         }),
+        Part::Thing => text(&record.thing),
         Part::Contract => Cell::Text(record.contract.name.clone()),
         Part::ContractVersion => Cell::U64(record.contract.version),
         Part::GapCause => gap.map_or(Cell::Null(C::U8), |g| Cell::U8(g.cause.code())),

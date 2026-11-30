@@ -74,7 +74,9 @@ pub struct ShapeAddressing {
 /// What a batch encodes to: each written record with its position, each record the profile
 /// declares not sent (with why, for the screens), the first record the profile refuses (nothing
 /// after it is encoded), and the reader as it stands after them. A record is never confirmed
-/// with neither a message nor a declaration.
+/// with neither a message nor a declaration, but for a context set its transport sends per thing
+/// ([`crate::output::Addressing::each`]) holding no thing of that type: one item per thing, so
+/// none for none (nothing of it is any thing's).
 #[derive(Debug)]
 pub struct Batch<T> {
     /// The written records, in log order.
@@ -329,11 +331,18 @@ impl Writer {
             return Err(Error::Document("the reader reads another log"));
         }
         Self::each_from(&self.read_as(), reader, envelopes, |record| {
-            let a = match record.shape() {
-                Some(Shape::Context) => &addressing.context,
-                _ => &addressing.readings,
-            };
-            encode_message(record, &self.profile, a)
+            match (record.shape(), &addressing.context.each) {
+                // One message per thing the set holds, when the transport keeps one per thing.
+                (Some(Shape::Context), Some(entity)) => record
+                    .each(entity)
+                    .iter()
+                    .map(|thing| encode_message(thing, &self.profile, &addressing.context))
+                    .collect(),
+                (Some(Shape::Context), None) => {
+                    encode_message(record, &self.profile, &addressing.context).map(|m| vec![m])
+                }
+                _ => encode_message(record, &self.profile, &addressing.readings).map(|m| vec![m]),
+            }
         })
     }
 
@@ -342,7 +351,7 @@ impl Writer {
     /// # Errors
     /// The writer is not open.
     pub fn rows(&self, envelopes: &[Envelope]) -> Result<Batch<TypedRow>, Error> {
-        self.each(envelopes, |record| encode_row(record, &self.profile))
+        self.each(envelopes, |record| encode_row(record, &self.profile).map(|r| vec![r]))
     }
 
     /// `envelopes` as Sparkplug metric lists.
@@ -350,13 +359,15 @@ impl Writer {
     /// # Errors
     /// The writer is not open.
     pub fn metrics(&self, envelopes: &[Envelope]) -> Result<Batch<MetricList>, Error> {
-        self.each(envelopes, |record| encode_metrics(record, &self.profile))
+        self.each(envelopes, |record| {
+            encode_metrics(record, &self.profile).map(|m| vec![m])
+        })
     }
 
     fn each<T>(
         &self,
         envelopes: &[Envelope],
-        encode: impl Fn(&OutputRecord) -> Result<T, Refused>,
+        encode: impl Fn(&OutputRecord) -> Result<Vec<T>, Refused>,
     ) -> Result<Batch<T>, Error> {
         let reader = self
             .reader
@@ -378,7 +389,7 @@ impl Writer {
         how: &ReadAs<'_>,
         mut reader: ReadContext,
         envelopes: &[Envelope],
-        encode: impl Fn(&OutputRecord) -> Result<T, Refused>,
+        encode: impl Fn(&OutputRecord) -> Result<Vec<T>, Refused>,
     ) -> Result<Batch<T>, Error> {
         let mut items = Vec::with_capacity(envelopes.len());
         let mut not_sent = Vec::new();
@@ -412,7 +423,7 @@ impl Writer {
                 Disposition::Refused(why) => Err(why),
             };
             match result {
-                Ok(item) => items.push((at, item)),
+                Ok(written) => items.extend(written.into_iter().map(|item| (at, item))),
                 Err(why) => {
                     return Ok(Batch {
                         items,

@@ -201,6 +201,7 @@ fn no_address() -> Addressing {
         key: None,
         topic: Vec::new(),
         parts: None,
+        each: None,
         escape: escape_of("native-mqtt"),
     }
 }
@@ -948,6 +949,7 @@ fn a_message_carries_its_addressing_values_and_a_missing_part_is_refused() {
             AddressPart::record(Part::Point),
         ],
         parts: None,
+        each: None,
         escape: escape_of("native-mqtt"),
     };
     let m = encode_message(
@@ -963,6 +965,7 @@ fn a_message_carries_its_addressing_values_and_a_missing_part_is_refused() {
         key: Some(AddressPart::record(Part::Unit)),
         topic: Vec::new(),
         parts: None,
+        each: None,
         escape: escape_of("native-mqtt"),
     };
     assert!(matches!(
@@ -996,6 +999,7 @@ fn a_topic_part_escapes_every_wildcard_and_separator() {
         key: None,
         topic: vec![AddressPart::record(Part::SampleKey)],
         parts: None,
+        each: None,
         escape: escape_of("native-mqtt"),
     };
     let m = encode_message(&r, &profile("readable-json"), &addressing).unwrap();
@@ -1191,6 +1195,7 @@ fn the_key_and_topic_count_in_the_record_bound() {
         key: Some(AddressPart::record(part)),
         topic: Vec::new(),
         parts: None,
+        each: None,
         escape: escape_of("native-mqtt"),
     };
     assert!(matches!(
@@ -1201,6 +1206,7 @@ fn the_key_and_topic_count_in_the_record_bound() {
         key: None,
         topic: vec![AddressPart::record(Part::SampleKey)],
         parts: None,
+        each: None,
         escape: escape_of("native-mqtt"),
     };
     assert!(matches!(
@@ -1319,6 +1325,7 @@ fn the_transports_addressing_names_its_escape_and_an_unrepresentable_part_is_ref
         key: None,
         topic: vec![AddressPart::record(Part::SampleKey)],
         parts,
+        each: None,
         escape,
     };
     let json = profile("readable-json");
@@ -1332,6 +1339,34 @@ fn the_transports_addressing_names_its_escape_and_an_unrepresentable_part_is_ref
         "a%20b%3F"
     );
     assert_eq!(topic("..", escape_of("native-webhook")), Err(cannot_be));
+    // MQTT's context levels are written as they always were (raw), but a wildcard or NUL, which
+    // no topic name holds, is refused whatever the rule keeps.
+    let context = shipped_addressing("native-mqtt").context;
+    assert_eq!(context.each.as_deref(), Some("asset"));
+    assert_eq!(
+        topic("Tank 1/ä%~", context.escape.clone()).unwrap(),
+        "Tank 1/ä%~"
+    );
+    for wild in ["tank/+", "#", "a\u{0}b"] {
+        assert_eq!(
+            context.escape.apply(wild),
+            Err(Refused::Escape(
+                "a character this transport's parts can never hold"
+            )),
+            "{wild:?}"
+        );
+    }
+    // A rule that keeps a character it refuses, or a per-thing set naming no type, never loads.
+    assert!(
+        toml::from_str::<Addressing>(
+            "escape = { keep = \"a-z\", other = \"keep\", refuse_chars = \"a\" }\n"
+        )
+        .is_err()
+    );
+    assert!(
+        toml::from_str::<Addressing>("each = \"\"\nescape = { keep = \"a-z\", other = \"keep\" }\n")
+            .is_err()
+    );
     let kafka = shipped_addressing("native-kafka").readings;
     assert_eq!(
         topic("tank.level", kafka.escape.clone()).unwrap(),

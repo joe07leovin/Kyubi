@@ -57,8 +57,10 @@ contract is made from and checked against). Reproduced by `crates/kyubi-bin/test
 - MQTT JSON writes every message through the same writer under its `format` (`readable-json@2`,
   edge schema `uns-isa95@2` from the same fields file): each reading's and gap's topic is its
   point's state topic from the site's map, byte for byte as before
-  (`crates/kyubi-mqtt/tests/context_goldens.rs`); the newest admitted context set is retained on
-  `kyubi/context/<site>`; a history recovery is declared not sent.
+  (`crates/kyubi-mqtt/tests/context_goldens.rs`); a context set goes out as one retained message
+  per asset on the topic it always had, `kyubi/context/<log>/<asset id>` (tested against the old
+  layout rule, `kokonoe_projection.rs`), and a topic the output no longer owns is cleared; a
+  history recovery is declared not sent.
 - Every non-SQL output has an agreement test (`crates/kyubi-bin/tests/output_agrees.rs`): each
   package's own encoder, its bytes read back in the target's terms, compared with its edge schema.
 

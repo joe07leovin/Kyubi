@@ -43,9 +43,14 @@ Addressing (a transport's key and topic or path parts, its own data in the packa
 (`{ setting = ... }`) or a fixed level of its own (`{ fixed = ... }`), written by the transport's
 `escape` rule, which is data too: `keep` (the ASCII bytes a part keeps as they are, characters and `a-z`
 ranges), `other` (`percent`: any other byte as `%` and two upper-case hex digits, reversible;
-`refuse`: the transport has no escape), `refuse` (values a part can never be, such as `""`, `.`,
-`..`) and `max_bytes` (the longest part). `parts = { min, max }` says how many topic or path parts
-the transport takes; any other number is refused when the addressing loads. A topic level keeps
+`refuse`: the transport has no escape; `keep`: kept as it is), `refuse_chars` (ASCII characters a
+part can never hold, whatever `other` says: a broker's wildcards and NUL), `refuse` (values a part
+can never be, such as `""`, `.`, `..`) and `max_bytes` (the longest part). `parts = { min, max }`
+says how many topic or path parts the transport takes; any other number is refused when the
+addressing loads. `each = "<type>"` on the context addressing sends a context set as one message
+per thing of that type (the thing and the rows that refer to it), addressed by `{ part = "thing" }`
+(the thing's identity): a transport that keeps one message per address (MQTT's retained topic per
+asset). A topic level keeps
 `A-Z a-z 0-9 - _ . ~` and percent-encodes the rest, exactly as topics always were (`tank/level`
 is `tank%2Flevel`); a path segment does the same and refuses `""`, `.` and `..`; a broker whose
 names have no escape keeps only its legal set, refuses the rest and bounds the name (all of

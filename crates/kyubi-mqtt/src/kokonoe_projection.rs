@@ -6,7 +6,7 @@
 //! |---|---|
 //! | A reading (live, backfill, operator, a fold receipt's latest) | the channel's `state` |
 //! | `DataGap` | the channel's `state` |
-//! | A context set | the addressing's context topic, published by the package ([`KokonoeProjection::context`]) |
+//! | A context set | one retained message per asset on the addressing's context topic, published by the package ([`KokonoeProjection::context`]) |
 //!
 //! Every other kind is what the format says of it: declared not sent (with why, shown on "Will
 //! send"), or refused (a loss the host sets aside). A channel with no point in the map is not
@@ -177,7 +177,7 @@ impl KokonoeProjection {
             (Some((_, message)), Some(topic)) => {
                 Projection::Publish(Box::new(Projected { topic, message }))
             }
-            (Some(_), None) if context => Projection::NotPublished,
+            (_, None) if context => Projection::NotPublished,
             (Some(_), None) => {
                 Projection::Refused("this output has no topic for this record's kind".into())
             }
@@ -201,14 +201,15 @@ impl KokonoeProjection {
         None
     }
 
-    /// A context set's message: its topic (the addressing's context topic, its parts joined as
-    /// MQTT levels) and bytes. `Ok(None)` for a record that is not a context set.
+    /// A context set's messages: each one's topic (the addressing's context topic, its parts
+    /// joined as MQTT levels) and bytes, one per asset the set holds or closes (the addressing's
+    /// `each`). None for a record that is not a context set.
     ///
     /// # Errors
-    /// The format refuses it, or writes no message for it.
-    pub fn context(&self, envelope: &Envelope) -> Result<Option<(String, Vec<u8>)>, String> {
+    /// The format refuses it, or a message has no topic.
+    pub fn context(&self, envelope: &Envelope) -> Result<Vec<(String, Vec<u8>)>, String> {
         if !Self::is_context(envelope) {
-            return Ok(None);
+            return Ok(Vec::new());
         }
         let batch = self
             .writer
@@ -220,15 +221,19 @@ impl KokonoeProjection {
         if let Some((_, why)) = batch.refused {
             return Err(why);
         }
-        let (_, message) = batch
+        if let Some(n) = batch.not_sent.first() {
+            return Err(format!("this output's format does not send a context set: {}", n.why));
+        }
+        batch
             .items
             .into_iter()
-            .next()
-            .ok_or("this output's format writes no context set")?;
-        if message.topic().is_empty() {
-            return Err("this output's addressing names no context topic".into());
-        }
-        Ok(Some((message.topic().join("/"), message.bytes().to_vec())))
+            .map(|(_, message)| {
+                if message.topic().is_empty() {
+                    return Err("this output's addressing names no context topic".to_owned());
+                }
+                Ok((message.topic().join("/"), message.bytes().to_vec()))
+            })
+            .collect()
     }
 
     /// Records up to `through` are delivered and persisted: forgets the readers only earlier
@@ -432,21 +437,100 @@ mod tests {
         assert_eq!(p.readers.len(), 1, "only the newest reader at or before it");
     }
 
-    /// A context set is written by the writer onto the addressing's context topic.
+    /// A context set goes out as one retained message per asset, each on exactly the topic the
+    /// rule before the CLR writer published it on (`kyubi_sink_context`'s layout render, still
+    /// the Sparkplug output's): the log's genesis and the asset's identity as it is (a space, a
+    /// `/`, a `%`, a non-ASCII letter), a removed asset too, under the output's selection or
+    /// none. An identity no MQTT topic can hold (a wildcard) is refused, never published.
     #[test]
-    fn a_context_set_goes_to_the_context_topic() {
-        let evidence = kyubi_context_contract::testing::evidence();
+    fn context_topics_are_the_old_rules_byte_for_byte() {
+        use kyubi_context_contract::context_rows::Snapshot;
         let log = kyubi_core::testing::sample_log();
-        let p = projection_on(
-            &log,
-            &channel("a"),
-            crate::package::json_writer(None).unwrap(),
-        );
-        let (topic, bytes) = p.context(&evidence[0]).unwrap().unwrap();
-        assert_eq!(topic, format!("kyubi/context/{}", log.edge));
-        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert!(!body["context"]["set"].is_null(), "{body}");
-        assert_eq!(p.context(&evidence[1]).unwrap(), None, "a reading");
+        let evidence = kyubi_context_contract::testing::evidence();
+        let open = |e: &Envelope| e.open::<Snapshot>().unwrap().unwrap();
+        let first = open(&evidence[0]);
+        let second = open(&evidence[3]);
+        let assets: Vec<String> = first
+            .things
+            .iter()
+            .filter(|t| t.entity == "asset")
+            .map(|t| t.id.clone())
+            .collect();
+        assert_eq!(assets.len(), 2, "the fixture's line and tank");
+        // The same set with the tank's identity spelt `id`.
+        let renamed = |s: &Snapshot, id: &str| -> Snapshot {
+            let quoted = serde_json::to_string(id).unwrap();
+            let text = serde_json::to_string(s)
+                .unwrap()
+                .replace(&assets[1], &quoted[1..quoted.len() - 1]);
+            serde_json::from_str(&text).unwrap()
+        };
+        let hostile = "Tank 1/ä%~";
+        let named = renamed(&first, hostile);
+        // The line removed: its document is published once more, closed.
+        let mut removed = named.clone();
+        removed
+            .things
+            .retain(|t| t.id != assets[0] && t.entity != "part");
+        removed.version = "approved-c".into();
+        removed.valid_from = 3000;
+        removed.current.clear();
+        removed.closed.clear();
+        removed.transition(Some(&named)).unwrap();
+        let mut chain = Chain::new(log.clone());
+        let sets: Vec<Envelope> = [first, second, named.clone(), removed]
+            .iter()
+            .map(|s| chain.append(Record::of(s).unwrap()).unwrap())
+            .collect();
+        let layout = kyubi_sink_context::publication::Layout::load("layout.toml").unwrap();
+        let point = kyubi_context_contract::testing::channel().id().to_string();
+        for selection in [None, Some(std::collections::BTreeSet::from([point]))] {
+            let writer = crate::package::json_writer(None).unwrap();
+            let writer = match &selection {
+                Some(ids) => writer.admitting(ids.clone()),
+                None => writer,
+            };
+            let p = projection_on(&log, &channel("a"), writer);
+            for e in &sets {
+                let snapshot = open(e);
+                let admitted = match &selection {
+                    Some(ids) => kyubi_sink_context::publication::admitted(&snapshot, ids),
+                    None => snapshot,
+                };
+                let old: Vec<String> = layout
+                    .render_at_site(&log, e.id(), &admitted, &log.edge)
+                    .unwrap()
+                    .into_iter()
+                    .map(|(_, topic, _)| topic)
+                    .collect();
+                let new: Vec<String> = p
+                    .context(e)
+                    .unwrap()
+                    .into_iter()
+                    .map(|(topic, bytes)| {
+                        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                        assert!(!body["context"]["set"].is_null(), "{body}");
+                        topic
+                    })
+                    .collect();
+                assert!(!old.is_empty());
+                assert_eq!(new, old, "position {}", e.id());
+            }
+            assert!(
+                p.context(&sets[2])
+                    .unwrap()
+                    .iter()
+                    .any(|(topic, _)| topic.ends_with(&format!("/{hostile}")))
+            );
+        }
+        // A wildcard in an identity: refused, as no broker takes it.
+        let wild = chain
+            .append(Record::of(&renamed(&open(&evidence[0]), "tank/+")).unwrap())
+            .unwrap();
+        let p = projection_on(&log, &channel("a"), crate::package::json_writer(None).unwrap());
+        let refused = p.context(&wild).unwrap_err();
+        assert!(refused.contains("can never hold"), "{refused}");
+        assert!(p.context(&evidence[1]).unwrap().is_empty(), "a reading");
     }
 
     /// Every value kind, with its edge cases (integers past 2^53, NaN and infinity, bytes,
