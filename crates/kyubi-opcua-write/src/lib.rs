@@ -127,25 +127,22 @@ impl OpcUaWriteDriver {
         settings: WriteSettings,
     ) -> Result<Self, DriverConfigError> {
         settings.validate().map_err(|_| DriverConfigError)?;
+        // Mode None is plain text: the shared rule decides (consent and a loopback host).
         let valid = endpoint
             .strip_prefix("opc.tcp://")
             .and_then(|s| s.split('/').next())
-            .is_some_and(|host| {
-                ["127.0.0.1:", "localhost:", "[::1]:"].iter().any(|prefix| {
-                    host.strip_prefix(prefix)
-                        .is_some_and(|port| port.parse::<u16>().is_ok_and(|p| p != 0))
-                })
+            .and_then(|authority| authority.rsplit_once(':'))
+            .is_some_and(|(host, port)| {
+                port.parse::<u16>().is_ok_and(|p| p != 0)
+                    && kyubi_adapter_contract::adapter_write::plain_text_allowed(acknowledge, host)
+                        .is_ok()
             });
         let address = target
             .address
             .as_str()
             .parse::<NodeAddress>()
             .map_err(|_| DriverConfigError)?;
-        if !valid
-            || !acknowledge
-            || target.adapter != "opcua"
-            || address.to_string() != target.address.as_str()
-        {
+        if !valid || target.adapter != "opcua" || address.to_string() != target.address.as_str() {
             return Err(DriverConfigError);
         }
         Ok(Self {

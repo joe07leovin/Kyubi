@@ -22,7 +22,9 @@
 //! Outcomes: the device's echo is `Accepted`; a Modbus exception is `Rejected` with its code;
 //! no connection is `NotSent(NotConnected)`; no answer in time after sending is `Uncertain`.
 use kyubi_adapter_contract::adapter::{AdapterManifest, PackageFile, ResourceKind};
-use kyubi_adapter_contract::adapter_write::{Declaration, DriverOpen, WRITE_CONTRACT};
+use kyubi_adapter_contract::adapter_write::{
+    Declaration, DriverOpen, WRITE_CONTRACT, plain_text_allowed,
+};
 use kyubi_adapter_contract::connection_setup::{SetupAdapter, SetupDraft};
 use kyubi_command_contract::write::{
     Expected, FencePair, Fencing, Keeps, NativeStatus, NativeWrite, NotSentReason, Refusal,
@@ -315,19 +317,14 @@ pub fn open(
     channel: SourceChannel,
     open: &DriverOpen,
 ) -> Result<(ModbusWriteDriver, String), String> {
-    if !open.acknowledge_insecure {
-        return Err("Modbus has no security: it needs explicit simulator consent".into());
-    }
     let (host, port) = open
         .endpoint
         .rsplit_once(':')
         .and_then(|(host, port)| Some((host, port.parse::<u16>().ok()?)))
         .filter(|(_, port)| *port != 0)
         .ok_or("endpoint must be host:port")?;
-    // Simulators only for now: the device must be on this computer.
-    if !matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]") {
-        return Err("writes go only to a simulator on this computer (loopback) for now".into());
-    }
+    // Modbus has no security, so every write is plain text: the shared rule decides.
+    plain_text_allowed(open.acknowledge_insecure, host)?;
     let area = area(channel.address.as_str())
         .ok_or("this address cannot be written (coils and holding registers only)")?;
     if matches!(area, Area::Coil(_)) && channel.encoding != PayloadEncoding::Bool {

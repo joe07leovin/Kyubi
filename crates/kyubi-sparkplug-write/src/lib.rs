@@ -397,3 +397,34 @@ mod value_tests {
         assert_eq!(metric_value(D::Int16, None), None);
     }
 }
+
+#[cfg(test)]
+mod tls_tests {
+    use super::*;
+
+    /// The plain-text rule sits at the package's open; a TLS connection to a broker off this
+    /// computer is decided by its material alone, as before.
+    #[test]
+    fn a_tls_connection_off_loopback_is_decided_by_its_material() {
+        let connection = |tls| Connection {
+            host: "broker.plant".into(),
+            port: 8883,
+            tls,
+            login: None,
+            client_id: "writer".into(),
+            keep_alive: Duration::from_secs(5),
+            max_packet_bytes: 1024,
+            reconnect_first: Duration::from_millis(100),
+            reconnect_ceiling: Duration::from_secs(1),
+        };
+        assert_eq!(
+            SparkplugWriteDriver::new(
+                "sparkplug",
+                connection(Some(TlsOptions::new(b"not a certificate".to_vec()))),
+                [],
+            )
+            .err(),
+            Some(ConfigError::Tls)
+        );
+    }
+}
