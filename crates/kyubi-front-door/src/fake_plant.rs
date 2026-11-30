@@ -449,7 +449,10 @@ impl Plant {
 
     /// Back to the plant it started as: every edit, review, job and decision forgotten.
     pub(crate) fn reset(&self) -> Result<(), Error> {
-        let fresh = Self::new(self.settings).state.into_inner().map_err(|_| Error::Unavailable)?;
+        let fresh = Self::new(self.settings)
+            .state
+            .into_inner()
+            .map_err(|_| Error::Unavailable)?;
         *self.state.lock().map_err(|_| Error::Unavailable)? = fresh;
         Ok(())
     }

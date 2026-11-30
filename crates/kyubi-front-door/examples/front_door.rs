@@ -20,7 +20,9 @@ async fn control(engine: std::sync::Arc<FakeEngine>, listener: tokio::net::TcpLi
         tokio::spawn(async move {
             let (read, mut write) = stream.into_split();
             let mut line = String::new();
-            let read = BufReader::new(read.take(CONTROL_LINE)).read_line(&mut line).await;
+            let read = BufReader::new(read.take(CONTROL_LINE))
+                .read_line(&mut line)
+                .await;
             let answer = match read {
                 Ok(_) if line.trim() == "reset" => match engine.reset() {
                     Ok(()) => "ok\n",

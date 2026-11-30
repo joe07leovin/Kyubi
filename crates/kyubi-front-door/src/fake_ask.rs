@@ -64,7 +64,10 @@ impl AskSim {
 
     /// Back to the state it started in: off, no key, no reviews, no uploads.
     pub(crate) fn reset(&self) -> Result<(), Error> {
-        let fresh = Self::new(self.at_ms)?.state.into_inner().map_err(|_| Error::Unavailable)?;
+        let fresh = Self::new(self.at_ms)?
+            .state
+            .into_inner()
+            .map_err(|_| Error::Unavailable)?;
         *self.state.lock().map_err(|_| Error::Unavailable)? = fresh;
         Ok(())
     }
