@@ -202,9 +202,7 @@ pub(super) fn apply(
                           provenance: &[WordingSource]| {
             // A word that names a meaning is in one writing system (mixed only as Japanese,
             // Chinese or Korean are written): a look-alike letter from another script is refused.
-            let word = |text: &str| {
-                valid(text) && !(group.named_by_words() && mixes.mixed(text))
-            };
+            let word = |text: &str| valid(text) && !(group.named_by_words() && mixes.mixed(text));
             if !seen.insert(id)
                 || !word(label)
                 || !synonyms.iter().all(|s| word(s))

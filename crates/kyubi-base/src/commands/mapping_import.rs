@@ -207,7 +207,10 @@ pub(crate) fn process(
     // a word that names more than one meaning is said, never guessed.
     // The shared site dictionary: words the site signed count; words that cannot be read refuse
     // the import, with why.
-    if let Some(site) = channels.site_words_once(config).map_err(|why| anyhow!(why))? {
+    if let Some(site) = channels
+        .site_words_once(config)
+        .map_err(|why| anyhow!(why))?
+    {
         for word in site.dictionary.word_keys(&mut rows) {
             writeln!(problems, "warning: {word}")?;
         }
