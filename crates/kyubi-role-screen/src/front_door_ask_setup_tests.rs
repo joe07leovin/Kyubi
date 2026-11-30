@@ -406,7 +406,8 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
             if path.is_dir() {
                 files.push(path);
             } else {
-                let bytes = std::fs::read(&path).unwrap();
+                let bytes =
+                    std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
                 assert!(
                     !bytes.windows(17).any(|w| w == b"trips above 80 C."),
                     "{} holds the upload in plaintext",
@@ -430,7 +431,8 @@ fn uploads_are_bounded_and_kept_by_their_digest_with_an_entry_each() {
             if path.is_dir() {
                 files.push(path);
             } else {
-                let bytes = std::fs::read(&path).unwrap();
+                let bytes =
+                    std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
                 assert!(
                     !bytes.windows(17).any(|w| w == b"trips above 80 C."),
                     "{} holds the upload in plaintext",
