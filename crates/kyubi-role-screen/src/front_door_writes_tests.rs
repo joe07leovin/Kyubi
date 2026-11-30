@@ -12,7 +12,7 @@ use kyubi_security::approval::policy::{
     ApprovalPolicy, Person, Recovery, SignedPolicy, TargetClass, admit,
 };
 use kyubi_security::approval::testing::{self as soft, GOOD_FLAGS, SoftKey};
-use kyubi_security::approval::trust::{TrustEvent, TrustRecord, TrustState};
+use kyubi_security::approval::trust::{TrustEvent, TrustRecord};
 use kyubi_security::approval::webauthn::encode;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -352,7 +352,10 @@ fn a_signed_request_and_a_signed_approval_are_left_over_exactly_the_sealed_facts
         };
         // The dialog shows every fact the digest covers: made again from them alone, it is the
         // digest the key signs.
-        assert_eq!(kyubi_fs::hex::encode(&shown_digest(&signing.what)), signing.digest);
+        assert_eq!(
+            kyubi_fs::hex::encode(&shown_digest(&signing.what)),
+            signing.digest
+        );
         assert_eq!(
             (
                 *action,
@@ -519,7 +522,8 @@ fn shown_digest(what: &api::Signed) -> [u8; 32] {
     else {
         panic!("not a write")
     };
-    let hex32 = |text: &str| -> [u8; 32] { kyubi_fs::hex::decode(text).unwrap().try_into().unwrap() };
+    let hex32 =
+        |text: &str| -> [u8; 32] { kyubi_fs::hex::decode(text).unwrap().try_into().unwrap() };
     let encoded = kyubi_core::PayloadEncoding::from_name(encoding).unwrap();
     // A business write seals no value (0); a device write its value in the point's encoding.
     let raw = if encoded == kyubi_core::PayloadEncoding::Json {
@@ -564,8 +568,15 @@ fn a_business_write_shows_the_fields_its_digest_covers() {
         gateway_policy: &gateway,
         approval_policy: &approval,
     };
-    let shown = crate::front_door::approvals::signed_write(api::WriteAction::Approve, &facts, api::Number(0.0));
-    let api::Signed::Write { parameters: fields, .. } = &shown else {
+    let shown = crate::front_door::approvals::signed_write(
+        api::WriteAction::Approve,
+        &facts,
+        api::Number(0.0),
+    );
+    let api::Signed::Write {
+        parameters: fields, ..
+    } = &shown
+    else {
         panic!("not a write")
     };
     assert_eq!(fields.as_deref().map(str::as_bytes), Some(&parameters[..]));
@@ -737,7 +748,15 @@ fn a_policy_change_shows_every_change_against_the_sealed_head() {
     run(async {
         let head = first_policy(&keys);
         let in_force = digest_of(&kyubi_fs::hex::encode(&head.digest().unwrap()));
-        enrol(&ports, in_force, "carl", &carl, false, vec!["plant-writes".into()]).await;
+        enrol(
+            &ports,
+            in_force,
+            "carl",
+            &carl,
+            false,
+            vec!["plant-writes".into()],
+        )
+        .await;
         enrol(&ports, in_force, "dan", &dan, true, vec![]).await;
         let fingerprint = |key: &SoftKey| key.public().fingerprint().unwrap();
         let expected = vec![
@@ -788,7 +807,10 @@ fn a_policy_change_shows_every_change_against_the_sealed_head() {
         );
         // The proposal file holds the version and its signatures, no list of changes.
         let kept: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(kyubi_collector::state::dir(&ports.config).join("approval-proposal.json")).unwrap(),
+            &std::fs::read(
+                kyubi_collector::state::dir(&ports.config).join("approval-proposal.json"),
+            )
+            .unwrap(),
         )
         .unwrap();
         assert!(kept.get("changes").is_none(), "{kept}");
@@ -860,7 +882,12 @@ fn policy_changes_name_every_key_role_class_and_setting_changed() {
     let changes = crate::front_door::approvals::policy_changes(Some(&head), &next);
     let kinds: Vec<_> = changes
         .iter()
-        .map(|c| serde_json::to_value(c).unwrap()["change"].as_str().unwrap().to_owned())
+        .map(|c| {
+            serde_json::to_value(c).unwrap()["change"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
         .collect();
     assert_eq!(
         kinds,

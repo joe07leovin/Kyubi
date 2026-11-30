@@ -218,11 +218,11 @@ pub(crate) fn next_policy(
         state
             .admit_next(&signed, now_ms)
             .map(|admitted| TrustEvent::Policy {
-            signed,
-            admission: admitted.admission,
-            at_ms: now_ms,
-        })
-        .map_err(anyhow::Error::from),
+                signed,
+                admission: admitted.admission,
+                at_ms: now_ms,
+            })
+            .map_err(anyhow::Error::from),
     )
 }
 
@@ -422,7 +422,9 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn open(store: Store) -> (CommandCoordinator<Store>, Trust) {
-        let trust: Trust = Arc::new(std::sync::Mutex::new(kyubi_security::approval::testing::trust_state()));
+        let trust: Trust = Arc::new(std::sync::Mutex::new(
+            kyubi_security::approval::testing::trust_state(),
+        ));
         let coordinator = CommandCoordinator::open_with(
             store,
             LedgerLimits::new(16).unwrap(),

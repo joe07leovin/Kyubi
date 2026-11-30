@@ -210,7 +210,9 @@ pub(crate) async fn run(
     let config = Arc::new(config);
     // The approval trust replays with the commands, every record checked again; one that does
     // not hold is set aside with its reason, and only what it decided is lost (hole 63).
-    let trust: Trust = Arc::new(std::sync::Mutex::new(TrustState::new(policy.ledger_capacity)));
+    let trust: Trust = Arc::new(std::sync::Mutex::new(TrustState::new(
+        policy.ledger_capacity,
+    )));
     let coordinator = CommandCoordinator::open_with(
         writer,
         LedgerLimits::new(policy.ledger_capacity.get())

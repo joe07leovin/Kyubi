@@ -314,10 +314,8 @@ pub(crate) fn signed_write(
         value,
         // Exactly as sealed: the text when it is text, else every byte in hex.
         parameters: (!facts.parameters.is_empty()).then(|| {
-            std::str::from_utf8(facts.parameters).map_or_else(
-                |_| kyubi_fs::hex::encode(facts.parameters),
-                str::to_owned,
-            )
+            std::str::from_utf8(facts.parameters)
+                .map_or_else(|_| kyubi_fs::hex::encode(facts.parameters), str::to_owned)
         }),
         unit: text(facts.unit),
         by: facts.by.to_owned(),

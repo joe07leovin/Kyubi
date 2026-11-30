@@ -16,8 +16,8 @@ use x509_cert::der::asn1::{Ia5String, ObjectIdentifier, OctetString};
 pub use x509_cert::der::flagset::FlagSet;
 use x509_cert::ext::Extension;
 pub use x509_cert::ext::pkix::KeyUsages;
-use x509_cert::ext::pkix::name::GeneralName;
 use x509_cert::ext::pkix::constraints::name::GeneralSubtree;
+use x509_cert::ext::pkix::name::GeneralName;
 use x509_cert::ext::pkix::{
     BasicConstraints, ExtendedKeyUsage, KeyUsage, NameConstraints, SubjectAltName,
 };

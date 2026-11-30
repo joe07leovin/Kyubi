@@ -585,11 +585,7 @@ fn sealed(root: &SoftKey, bea: &SoftKey) -> (TrustState, ApprovalPolicy) {
     sealed_in(super::testing::trust_state(), root, bea)
 }
 
-fn sealed_in(
-    mut state: TrustState,
-    root: &SoftKey,
-    bea: &SoftKey,
-) -> (TrustState, ApprovalPolicy) {
+fn sealed_in(mut state: TrustState, root: &SoftKey, bea: &SoftKey) -> (TrustState, ApprovalPolicy) {
     let first = policy(&[("root", root)], &[("bea", bea)], 1);
     let signed = sign_policy(first.clone(), &[root]);
     let admission = admit(None, &signed, &BTreeMap::new(), None, 0)
@@ -691,11 +687,18 @@ fn signatures_are_kept_for_at_most_the_ledger_capacity_of_open_commands() {
         assert!(state.signed_commands() <= capacity, "after {n}");
     }
     assert!(!state.signers(&format!("w-{}", total - 1)).is_empty());
-    // Every kept command still open: the next is refused, both before the seal and at replay.
-    let next = request(total);
+    // Filled with commands that all stay open: the next is refused, both before the seal and at
+    // replay, and none of the open ones is evicted.
+    let mut n = total;
+    while state.signed_commands() < capacity {
+        state.apply(&request(n), n as u64 + 1).unwrap();
+        n += 1;
+    }
+    let next = request(n);
     let error = state.admits(&next).unwrap_err();
     assert!(error.contains("ledger keeps"), "{error}");
-    assert!(state.apply(&next, total as u64 + 1).is_err());
+    assert!(state.apply(&next, n as u64 + 1).is_err());
+    assert!(!state.signers(&format!("w-{}", n - 1)).is_empty());
     assert!(state.signed_commands() <= capacity);
 }
 

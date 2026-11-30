@@ -42,9 +42,10 @@ impl SealedRequests for Sealed<'_> {
         self.0.get(&id).map(|e| &e.request)
     }
     fn open(&self, id: &str) -> bool {
-        CommandId::new(id).ok().and_then(|id| self.0.get(&id)).is_some_and(|e| {
-            matches!(e.state, CommandState::Pending | CommandState::Approved)
-        })
+        CommandId::new(id)
+            .ok()
+            .and_then(|id| self.0.get(&id))
+            .is_some_and(|e| matches!(e.state, CommandState::Pending | CommandState::Approved))
     }
 }
 /// Bounded retained command identities; no automatic eviction or unsafe replay.

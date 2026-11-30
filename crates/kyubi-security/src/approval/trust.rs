@@ -493,9 +493,7 @@ impl TrustState {
                             .into(),
                     );
                 }
-                let admitted = self
-                    .admit_next(signed, *at_ms)
-                    .map_err(|e| e.to_string())?;
+                let admitted = self.admit_next(signed, *at_ms).map_err(|e| e.to_string())?;
                 if admitted.admission != *admission {
                     return Err("the sealed admission does not match the policy".into());
                 }
