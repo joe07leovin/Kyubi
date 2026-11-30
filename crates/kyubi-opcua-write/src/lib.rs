@@ -50,9 +50,7 @@ pub const FORM: &str = "method-call";
 /// server's logic exposes; the server keeps its last pair retentively.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MethodFence {
-    /// The object the method is called on.
     pub object: NodeAddress,
-    /// The method.
     pub method: NodeAddress,
 }
 
@@ -75,7 +73,6 @@ pub fn fence_call(
         ]),
     }
 }
-/// How the session is opened.
 enum Profile {
     /// Anonymous, mode None, loopback only.
     Simulator,
@@ -85,11 +82,9 @@ enum Profile {
         login: Option<(String, String)>,
     },
 }
-/// Production profile configuration failure.
 #[derive(Debug, thiserror::Error)]
 #[error("production write profile refused: {0}")]
 pub struct ProductionConfigError(String);
-/// Native driver configuration failure.
 #[derive(Debug, thiserror::Error)]
 #[error("write demo requires explicit consent, a canonical target and loopback opc.tcp endpoint")]
 pub struct DriverConfigError;
@@ -211,7 +206,6 @@ impl OpcUaWriteDriver {
             tags: kyubi_write_process::fence::Tags::random(),
         })
     }
-    /// Fence this point with the method-call form.
     #[must_use]
     pub fn with_fence(mut self, fence: MethodFence) -> Self {
         self.fence = Some(fence);
