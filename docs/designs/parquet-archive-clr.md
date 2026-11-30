@@ -58,7 +58,13 @@ reason in words. It never quietly begins mid-log.
   `kyubi_contract`), as InfluxDB carries it on every line.
 - Ledger columns: `position` (u64), `hash` (32 bytes), `prev_hash`, `kind` (code),
   `disposition` (u8), `table` (null unless written), `why` (null when written), `format`
-  (id@version), `losses` (list of {field, why} from `TypedRow::losses()`, empty when none).
+  (id@version), `losses` (list of {field, why} from `TypedRow::losses()`, empty when none),
+  `row_sha` (32 bytes, null unless written): sha256 of the written row's canonical typed cells.
+  Canonical form: table name, position, then each cell in profile order as type code,
+  null flag and value bytes (fixed-width little-endian for numbers and times, length-prefixed
+  UTF-8 or bytes otherwise), each field length-prefixed. It is computed from the cells as
+  written (after losses), not from the Parquet bytes, so it is the same however rows are packed
+  into parts.
 - `_raw` columns: `position`, `hash`, `chunk` (u16), `bytes` (binary). An envelope larger than
   one chunk is split over rows; nothing is ever too large for `_raw`.
 - A part never mixes formats or tables. A `format` change starts new parts.
@@ -79,9 +85,13 @@ hold: null | {removal, signed_by, signature, at} }`
 - A chapter closes every `chapter_positions` ledger rows (policy), by position, never by receipt
   time. The chapter file (`index/<first>.json`) holds its first and last position, the parts per
   table with sha, rows and position range, and its chain link: a sha over its position range,
-  the digest of its ledger rows, its counts and the previous chapter's link. The link does not
-  cover part names, so a merge under the hold (which rewrites the chapter file, If-Match) leaves
-  the chain and retention receipts unchanged. Outside a hold a chapter file is never rewritten.
+  the ledger digest, its counts and the previous chapter's link. The ledger digest is a sha over
+  the chapter's ledger rows in position order, every column included, so each written row's
+  `row_sha` (and with it the content of every data row) is bound into the chain. The link does
+  not cover part names or part bytes, only rows: a merge under the hold keeps every row's cells
+  as they were, so `row_sha`, the ledger digest and the link are unchanged, and the rewritten
+  chapter file (If-Match) leaves the chain and retention receipts as they were. Outside a hold a
+  chapter file is never rewritten.
   The manifest keeps only the open chapter and the head link, so its size does not grow with age (today
   `files` grows until `max_manifest_bytes` stops the output).
 - The pending intent that embeds the whole part as base64 in the manifest (`archive.rs:252`) is
@@ -165,11 +175,17 @@ between a check and the delete in which a part a writer is about to confirm can 
      up to `file_bytes`, and uploaded. The chapter file (closed: `index/<first>.json` PUT
      `If-Match`; open: the manifest swapped `If-Match`, `hold` kept) is then rewritten to name the
      merged parts instead of their inputs, and the inputs are deleted in this same operation.
-     The chain link does not change. A kill between the rewrite and the deletes leaves the inputs
+     Merged parts carry the same rows with the same cells (only packing changes), so every
+     `row_sha`, ledger digest and chain link stays the same; before naming a merged part the
+     merge recomputes `row_sha` over its rows against the ledger and stops on any difference.
+     Each manifest swap here records its new ETag; the next swap under the hold uses it.
+     A kill between the rewrite and the deletes leaves the inputs
      unnamed under a still-set hold; the re-run deletes them in step 3. Merging never happens
      outside a hold.
-  5. **Resume:** swap the manifest `If-Match` the hold's ETag with `hold` cleared and `orphans`
-     reset to what is left. Writers leave `held` on their next check, re-read, and every commit
+  5. **Resume:** swap the manifest `If-Match` the ETag of the last swap made under this hold
+     (the hold swap itself if no merge swapped the open chapter, else the merge's last swap),
+     with `hold` cleared and `orphans` reset to what is left. A removal re-run after a kill
+     re-reads the manifest and uses the ETag it reads, after checking `hold` is still its own. Writers leave `held` on their next check, re-read, and every commit
      uploads its parts again from step 6 (sha names, idempotent), so a part deleted while its
      writer was fenced is written again before any manifest can name it.
   A removal that dies part way leaves `hold` set: every writer stays held, the screen says who
@@ -197,14 +213,21 @@ between a check and the delete in which a part a writer is about to confirm can 
 - Rebuild check (offline; `tests/readback.py` grown into a tool kept beside the package),
   anchored to retention: it reads `SegmentRetired` records from the evidence log and, for each,
   checks the receipt (range, chapter head link, counts) against the archive. Then it walks
-  chapters from the head and checks: the chapter link chain; every file's sha; ledger positions
-  contiguous from `start` to `frontier`; for every position, the sha over its `_raw` bytes
-  equals the ledger hash and `prev_hash` equals the hash of the one before; every `written`
-  ledger row has exactly one table row with the same position and hash; no table row lacks a
-  ledger row; counts per disposition equal the manifest's.
-- The check never rebuilds hashes from typed table cells. A `written` row with losses (for
-  example text with NUL written as no value, listed in `losses`) is matched by position and
-  hash only; the hash is rebuilt from `_raw`, which keeps the bytes as sealed.
+  chapters from the head and checks: every file's sha; per chapter, the ledger digest recomputed
+  from the rows of its `_ledger` parts and the link recomputed from it, equal to the stored link,
+  and each link to the previous one; ledger positions contiguous from `start` to `frontier`; for
+  every position, the sha over its `_raw` bytes equals the ledger hash and `prev_hash` equals
+  the hash of the one before; every `written` ledger row has exactly one table row with the same
+  position and hash, and `row_sha` recomputed from that table row's cells equals the ledger's
+  `row_sha`; no table row lacks a ledger row; counts per disposition equal the manifest's.
+  A part swapped for another with a valid sha name but an altered cell fails the `row_sha`
+  check, and an altered ledger row fails the link, so data content is held by the chain, not
+  only by file names.
+- The check never rebuilds the log hash from typed table cells. A `written` row with losses
+  (for example text with NUL written as no value, listed in `losses`) is matched to its log
+  record by position and hash; the hash is rebuilt from `_raw`, which keeps the bytes as sealed.
+  The row's own content is held by `row_sha`, which covers the cells as written, losses
+  included.
 
 ### Retention (hole 80): why `_raw` is in this piece
 
@@ -328,7 +351,7 @@ Failure (fault-injecting `Destination` seam, folder and bucket)
 - Two writers on one bucket, one paused between its part uploads and its swap, the other
   committing many batches, rolling parts and running orphan scans meanwhile (clock moved past
   any age): the `Destination` seam records zero deletes on the bucket. The scan reports the
-  paused writer's parts and the retired parts in `orphans` (count, bytes, oldest) and in the
+  paused writer's parts in `orphans` (count, bytes, oldest) and in the
   three gauges (and nothing else: the other writer's many batches add no unnamed part). The
   paused one's swap fails (`412`), it restarts, re-uploads, swaps and
   confirms; every part its manifest names is present. Same run on a folder: the sweep deletes
@@ -366,6 +389,14 @@ Hostile
   chain loops, counts that do not add up, a part whose sha differs, a listing that never ends:
   each refused with its own words, nothing deleted.
 - A tampered table row, ledger row or `_raw` row is found by the rebuild check.
+- Swapped readings part: one cell of one row altered, the part re-encoded, saved under the sha
+  of its new bytes and named in its chapter file in place of the original (chapter file and
+  manifest otherwise consistent). The rebuild check fails on that row's `row_sha` with the
+  position and table in words. The same with the matching `_ledger` row's `row_sha` also
+  changed fails on the chapter link.
+- Merge under the hold, then resume: the resume swap carries `If-Match` the merge's last
+  manifest ETag (asserted on the wire), not the hold's, and succeeds; chain links before and
+  after the merge are equal.
 - A bucket that ignores `If-None-Match`/`If-Match`: the probe in `reachable` finds it and the
   output refuses to open, said in words.
 - Records: text with NUL (written with a loss, rebuild check still holds through `_raw`), values
