@@ -14,8 +14,7 @@ function resetFakeEngine(control: string): Promise<void> {
   const [host = '', port = ''] = control.split(':');
   return new Promise((resolve, reject) => {
     let answer = '';
-    const socket = connect(Number(port), host, () => { socket.end('reset
-'); });
+    const socket = connect(Number(port), host, () => { socket.end('reset\n'); });
     socket.setEncoding('utf8');
     socket.on('data', (chunk: string) => { answer += chunk; });
     socket.on('error', reject);
