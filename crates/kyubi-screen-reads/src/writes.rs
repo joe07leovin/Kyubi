@@ -411,7 +411,9 @@ fn state_after(
             },
         ),
         ExecutionEvent::ManualCheckRequired { id, .. } => (id, CommandState::Uncertain),
-        ExecutionEvent::Confirmed { id, .. } => (id, CommandState::Confirmed),
+        ExecutionEvent::Confirmed { id, .. } | ExecutionEvent::ConfirmedWithin { id, .. } => {
+            (id, CommandState::Confirmed)
+        }
         ExecutionEvent::Found { id, .. } | ExecutionEvent::Reached { id, .. } => {
             (id, CommandState::Reached)
         }
