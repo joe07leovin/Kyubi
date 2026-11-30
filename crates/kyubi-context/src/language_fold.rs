@@ -101,40 +101,108 @@ fn case_fold(text: &str) -> String {
         .into_owned()
 }
 
-/// Whether a name part uses more than one Unicode writing system. Spaces, digits and combining
-/// marks shared across scripts do not by themselves flag a name; nor do the mixes Unicode's
-/// "highly restrictive" level allows (UTS #39): Latin with Han and Japanese kana, with Han and
-/// Bopomofo, or with Han and Hangul, as Japanese, Chinese and Korean are written.
-pub fn uses_multiple_scripts(word: &str) -> bool {
-    if word.is_ascii() {
-        return false;
+/// The writing systems one word may mix: `config/script-mixes.toml`, or a site's own file.
+#[derive(Debug, Clone)]
+pub struct ScriptMixes {
+    mixes: Vec<(Vec<Script>, Vec<char>)>,
+}
+
+/// One allowed mix as the file writes it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Mix {
+    scripts: Vec<String>,
+    #[serde(default)]
+    symbols: String,
+}
+
+/// The file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MixesFile {
+    mix: Vec<Mix>,
+}
+
+/// The shipped mixes.
+const SHIPPED_MIXES: &str = include_str!("../../../config/script-mixes.toml");
+
+impl ScriptMixes {
+    /// Read a mixes file; every script by its Unicode name (`"Latin"`).
+    ///
+    /// # Errors
+    /// The text is not a mixes file, or names a script Unicode does not have.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let file: MixesFile = toml::from_str(text).map_err(|e| format!("script mixes: {e}"))?;
+        let names = PropertyParser::<Script>::new();
+        let mixes = file
+            .mix
+            .into_iter()
+            .map(|mix| {
+                let scripts = mix
+                    .scripts
+                    .iter()
+                    .map(|name| {
+                        names
+                            .get_strict(name)
+                            .ok_or_else(|| format!("script mixes: no Unicode script {name:?}"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok((scripts, mix.symbols.chars().collect()))
+            })
+            .collect::<Result<_, String>>()?;
+        Ok(Self { mixes })
     }
-    let scripts = CodePointMapData::<Script>::new();
-    let mut found: Vec<Script> = Vec::new();
-    for c in word.chars() {
-        let script = scripts.get(c);
-        if !matches!(script, Script::Common | Script::Inherited | Script::Unknown)
-            && !found.contains(&script)
-        {
-            found.push(script);
+
+    /// The shipped mixes, read once.
+    pub fn shipped() -> &'static Self {
+        static SHIPPED: std::sync::OnceLock<ScriptMixes> = std::sync::OnceLock::new();
+        SHIPPED.get_or_init(|| {
+            #[allow(clippy::expect_used)]
+            Self::parse(SHIPPED_MIXES).expect("the shipped script mixes are checked by a test")
+        })
+    }
+
+    /// Whether a name part uses more than one writing system, by each character's
+    /// Script_Extensions: a character several scripts share (`ー`, the Devanagari danda) counts for
+    /// each, so a word is one script when one script holds every letter. A mixed word passes when
+    /// one allowed mix holds every letter (one of its scripts, or one of its symbols). Characters
+    /// common to all scripts and combining marks never count.
+    pub fn mixed(&self, word: &str) -> bool {
+        if word.is_ascii() {
+            return false;
         }
+        let scripts = icu_properties::script::ScriptWithExtensions::new();
+        let letters: Vec<(char, Vec<Script>)> = word
+            .chars()
+            .filter_map(|c| {
+                let set: Vec<Script> = scripts.get_script_extensions_val(c).iter().collect();
+                (!set
+                    .iter()
+                    .all(|s| matches!(s, &Script::Common | &Script::Inherited | &Script::Unknown)))
+                .then_some((c, set))
+            })
+            .collect();
+        let Some((_, first)) = letters.first() else {
+            return false;
+        };
+        if first
+            .iter()
+            .any(|script| letters.iter().all(|(_, set)| set.contains(script)))
+        {
+            return false;
+        }
+        !self.mixes.iter().any(|(allowed, symbols)| {
+            letters.iter().all(|(c, set)| {
+                symbols.contains(c) || set.iter().any(|script| allowed.contains(script))
+            })
+        })
     }
-    if found.len() < 2 {
-        return false;
-    }
-    let allowed: [&[Script]; 3] = [
-        &[
-            Script::Latin,
-            Script::Han,
-            Script::Hiragana,
-            Script::Katakana,
-        ],
-        &[Script::Latin, Script::Han, Script::Bopomofo],
-        &[Script::Latin, Script::Han, Script::Hangul],
-    ];
-    !allowed
-        .iter()
-        .any(|set| found.iter().all(|s| set.contains(s)))
+}
+
+/// Whether a name part uses more than one Unicode writing system, by the shipped mixes
+/// ([`ScriptMixes::mixed`]).
+pub fn uses_multiple_scripts(word: &str) -> bool {
+    ScriptMixes::shipped().mixed(word)
 }
 
 /// Return a comparison key without changing the original display wording.
@@ -301,5 +369,34 @@ mod tests {
         assert!(!uses_multiple_scripts("Mês 2"));
         assert!(uses_multiple_scripts("Мesswert"));
         assert!(uses_multiple_scripts("ポンプΩ"));
+    }
+
+    /// Script_Extensions: a mark several scripts share counts for each (the prolonged sound mark
+    /// of kana, the Devanagari danda), so one script holds the word.
+    #[test]
+    fn a_character_shared_by_scripts_counts_for_each() {
+        assert!(!uses_multiple_scripts("ポンプー"));
+        assert!(!uses_multiple_scripts("ぽんぷー"));
+        assert!(!uses_multiple_scripts("\u{915}\u{964}"));
+        assert!(!uses_multiple_scripts("\u{995}\u{964}"));
+    }
+
+    /// The mixes come from data: Greek measure letters beside Latin ones pass, a Greek letter
+    /// that looks like a Latin one does not; another file allows what it lists.
+    #[test]
+    fn allowed_mixes_come_from_the_mixes_file() {
+        ScriptMixes::parse(SHIPPED_MIXES).unwrap();
+        assert!(!uses_multiple_scripts("ΔP"));
+        assert!(!uses_multiple_scripts("Δp_Filter"));
+        assert!(!uses_multiple_scripts("λ-Sonde"));
+        assert!(uses_multiple_scripts("\u{3a1}umpe"));
+        let site = ScriptMixes::parse("[[mix]]\nscripts = [\"Latin\", \"Cyrillic\"]\n").unwrap();
+        assert!(!site.mixed("Мesswert"));
+        assert!(site.mixed("ΔP"));
+        assert!(
+            ScriptMixes::parse("[[mix]]\nscripts = [\"Klingon\"]\n")
+                .unwrap_err()
+                .contains("Klingon")
+        );
     }
 }
