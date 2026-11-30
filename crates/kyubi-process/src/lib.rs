@@ -499,9 +499,14 @@ mod launch_tests {
 
     /// Put ytes at path by rename, as a replacement is made (on Windows a checked file
     /// refuses a writer into it).
+    /// The replacement keeps the replaced file's permissions (an executable stays one: on Unix a
+    /// fresh file is not).
     fn swap(path: &std::path::Path, bytes: &[u8]) {
         let beside = path.with_extension("swap");
         std::fs::write(&beside, bytes).unwrap();
+        if let Ok(meta) = std::fs::metadata(path) {
+            std::fs::set_permissions(&beside, meta.permissions()).unwrap();
+        }
         std::fs::rename(&beside, path).unwrap();
     }
 
