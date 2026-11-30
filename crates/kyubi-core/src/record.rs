@@ -232,6 +232,23 @@ impl Record {
         Ok(record)
     }
 
+    /// Refuses a record no sealed path may carry: its owner's [`crate::RecordKind::check`] for a
+    /// built-in kind built directly as its variant (a `DiskLow` gap without its count).
+    ///
+    /// # Errors
+    /// `RefusedByOwner` with the owner's reason.
+    pub fn check(&self) -> Result<(), crate::ValueError> {
+        match self {
+            Self::DataGap(gap) => {
+                crate::RecordKind::check(gap).map_err(|reason| crate::ValueError::RefusedByOwner {
+                    kind: crate::RecordKind::name(gap).into(),
+                    reason,
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// The record for `value`, sealed as its own kind: a built-in kind becomes its variant, any
     /// other kind is kept as its bytes for its owner to open.
     ///

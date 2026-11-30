@@ -187,6 +187,10 @@ impl Core {
                 }
             })
             .collect::<Result<Vec<_>, _>>()?;
+        // Refused before sizing, compression or encryption encodes it, not only at the seal.
+        for record in &records {
+            record.check()?;
+        }
         let max_records = self.config.max_batch_records;
         if records.len() > max_records {
             return Err(storage(WalError::TooManyRecords {

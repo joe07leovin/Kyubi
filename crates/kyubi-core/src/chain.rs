@@ -86,7 +86,7 @@ impl Chain {
     /// Seals `record` as the next envelope and advances the head.
     ///
     /// # Errors
-    /// The sequence space is exhausted.
+    /// The sequence space is exhausted, or the record is refused (see [`Self::append_at_site`]).
     pub fn append(&mut self, record: Record) -> Result<Envelope, ValueError> {
         self.append_at_site(record, None)
     }
@@ -94,13 +94,15 @@ impl Chain {
     /// Continue the same chain with site attribution captured at enrolment.
     ///
     /// # Errors
-    /// Returns the sequence overflow error when the chain cannot advance.
+    /// Returns the sequence overflow error when the chain cannot advance, `KindNotInLog`, or
+    /// `RefusedByOwner` for a record [`Record::check`] refuses.
     pub fn append_at_site(
         &mut self,
         record: Record,
         site: Option<&crate::EdgeId>,
     ) -> Result<Envelope, ValueError> {
         crate::kinds::belongs(&record.kind(), self.log.kind)?;
+        record.check()?;
         let (id, prev_hash) = match self.head {
             None => (SeqId::FIRST, self.log.genesis()),
             Some(head) => (head.id.next()?, head.hash),

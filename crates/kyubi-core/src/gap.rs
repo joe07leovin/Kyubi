@@ -98,12 +98,16 @@ impl DataGap {
         self.lost.is_some() && self.cause != GapCause::DiskLow
     }
 
+    /// Why a sealed path refuses this gap, if it does: a `DiskLow` gap without its count would
+    /// seal a loss of nothing.
+    fn refusal(&self) -> Option<&'static str> {
+        (self.cause == GapCause::DiskLow && self.lost.is_none())
+            .then_some("a DiskLow gap carries its count")
+    }
+
+    /// Total so sizing never panics; every sealed path refuses a gap [`Self::refusal`] names
+    /// first ([`crate::Record::check`]), so its zero placeholder count is never sealed.
     pub(crate) fn encode(&self, enc: &mut Encoder) {
-        // A DiskLow gap without a count would seal a loss of nothing.
-        debug_assert!(
-            self.cause != GapCause::DiskLow || self.lost.is_some(),
-            "a DiskLow gap carries its count: {self:?}"
-        );
         enc.hash(self.channel.as_hash())
             .u8(self.cause.code())
             .i64(self.last_seen.get())
@@ -155,6 +159,9 @@ impl crate::kinds::RecordKind for DataGap {
     const NAMES: &'static [&'static str] = &["DataGap", "DataGapCounted"];
     fn name(&self) -> &'static str {
         Self::NAMES[usize::from(self.counted())]
+    }
+    fn check(&self) -> Result<(), String> {
+        self.refusal().map_or(Ok(()), |reason| Err(reason.into()))
     }
     fn encode_body(&self, enc: &mut Encoder) {
         self.encode(enc);
