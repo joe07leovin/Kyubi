@@ -13,8 +13,12 @@ kyubi-adapter-contract.workspace = true
 kyubi-mapping-xlsx.workspace = true
 kyubi-sandbox.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
 
 [package.metadata.kyubi]
 # An optional role of the program (crates/kyubi-bin/profiles.toml).
