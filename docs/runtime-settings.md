@@ -373,6 +373,7 @@ Excel width and row-read API bounds are fixed interface/format definitions.
 | `disk.reserve_percent` | percent | 2 |
 | `disk.resume_margin_bytes` | bytes | 268435456 |
 | `disk.check_ms` | milliseconds | 1000 |
+| `disk.backoff_max_ms` | milliseconds, at least `disk.check_ms` | 60000 |
 
 | `logging` setting | Unit | Shipped default |
 |---|---|---|
@@ -448,7 +449,9 @@ the readings of the next minute and a half were lost. Now:
 - Free space is kept on the log's volume. The reserve is the larger of `disk.reserve_bytes`
   and `disk.reserve_percent` of the volume, measured through one free-space port
   (`kyubi_fs::free_space`; `statvfs` on Unix, `GetDiskFreeSpaceExW` on Windows) every
-  `disk.check_ms` and before a batch. Below it intake pauses: sources acknowledged after
+  `disk.check_ms` and before a batch. Measuring and probing run on a blocking task off the
+  sealing loop, which only polls for the result: a slow or hung volume never holds sealing or
+  the stop. Below it intake pauses: sources acknowledged after
   sealing (a replay position) and history recovery wait and lose nothing; values from sources
   that cannot wait (an MQTT retained value, QoS 1 without a persistent session, a Sparkplug
   rebirth) are counted per channel and sealed as one `DiskLow` gap each, with the count and
@@ -456,10 +459,16 @@ the readings of the next minute and a half were lost. Now:
   once `disk.resume_margin_bytes` more is free. A `DiskLow` alarm is raised and every screen
   shows the log disk in Notifications; outputs keep delivering. A write the disk still refuses
   is retried as before (nothing of a failed append is stored), and pauses intake at once; that
-  pause resumes only once a measurement shows the margin free and a probe write of
-  `disk.resume_margin_bytes` succeeds (a quota can refuse what the volume reports free), so it
-  does not resume and pause again at every check. When the volume cannot be measured at all, a
-  pause resumes on the probe write alone. One alarm per pause.
+  pause resumes only once a measurement shows the margin free and a probe write succeeds (a
+  quota can refuse what the volume reports free), so it does not resume and pause again at
+  every check. The probe writes one batch (`runtime.telemetry_batch_bytes`, or
+  `runtime.business_batch_bytes` with business intake), never more than
+  `disk.resume_margin_bytes`: after a measurement showing the margin free it stays above the
+  reserve, so it never takes the room the reserve keeps for the definitions log, the mapping
+  store and the status cache. A refused probe, and a failed measurement, back off: the wait
+  doubles from `disk.check_ms` up to `disk.backoff_max_ms`, and a success resets it. When the
+  volume cannot be measured at all, a pause resumes on the probe write alone. One alarm per
+  pause.
 - Start refuses a `disk.reserve_bytes` smaller than one `DiskLow` gap per configured channel
   and one full batch more, naming both numbers. A stop that cannot seal what was set aside
   (the disk still full) says exactly how many values that was, and on how many channels.

@@ -33,13 +33,17 @@ replay_queue = 64
 # DiskLow gap, and outputs keep delivering. The reserve is the larger of `reserve_bytes` and
 # `reserve_percent` of the volume; intake resumes once `resume_margin_bytes` more is free, so
 # it does not flap. Free space is measured every `check_ms` and before a batch when the last
-# measurement is older than that. The log does not retire segments under pressure yet: intake
-# stays paused until space is freed. Runtime changes require collector restart.
+# measurement is older than that, off the sealing loop. A pause from a refused write resumes on
+# a probe write of at most one batch (within the margin); refused probes and failed
+# measurements back off, doubling up to `backoff_max_ms`. The log does not retire segments
+# under pressure yet: intake stays paused until space is freed. Runtime changes require
+# collector restart.
 [disk]
 reserve_bytes = 1073741824
 reserve_percent = 2
 resume_margin_bytes = 268435456
 check_ms = 1000
+backoff_max_ms = 60000
 
 # Kyubi's own output. When its stream cannot be written (a full disk, a closed pipe) lines wait
 # in memory up to `pending_bytes`, the oldest dropped and counted beyond that, and the output

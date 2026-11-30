@@ -100,7 +100,7 @@ pub enum Change {
     /// Free space is back above the reserve and its margin: resume.
     Resumed,
     /// Paused by a refused write (or unmeasured), and a measurement shows the margin free (or
-    /// there is none): write a probe of [`Gate::probe_bytes`] and say how it went with
+    /// there is none): write a probe of [`Gate::probe_bytes`] (bounded) and say how it went with
     /// [`Gate::probed`]; still paused until then.
     Probe,
 }
@@ -181,9 +181,11 @@ impl Gate {
         }
     }
 
-    /// The bytes a probe writes: the resume margin, so the margin is proven, not only reported.
-    pub fn probe_bytes(&self) -> u64 {
-        self.reserve.resume_margin
+    /// The bytes a probe writes: `at_most` (the caller's bound, one batch), never more than the
+    /// resume margin, so a probe after a measurement showing the margin free stays above the
+    /// reserve and never takes the room the reserve keeps for other stores.
+    pub fn probe_bytes(&self, at_most: u64) -> u64 {
+        self.reserve.resume_margin.min(at_most)
     }
 
     /// How the probe [`Change::Probe`] asked for went: written resumes a paused gate.
@@ -303,7 +305,8 @@ mod tests {
             assert_eq!(gate.probed(false), Change::None);
             assert!(gate.paused());
         }
-        assert_eq!(gate.probe_bytes(), 50);
+        assert_eq!(gate.probe_bytes(u64::MAX), 50, "never more than the margin");
+        assert_eq!(gate.probe_bytes(20), 20, "bounded by the caller");
         assert_eq!(gate.observe(volume(900)), Change::Probe);
         assert_eq!(gate.probed(true), Change::Resumed);
         assert!(!gate.paused());

@@ -16,6 +16,9 @@ use std::io::Write as _;
 
 use kyubi_fs::free_space::{Change, FreeSpace, Gate, Reserve, System, is_full};
 
+/// A batch's bound on the probe, as the collector passes it.
+const BATCH: u64 = 64 * 1024;
+
 #[test]
 fn a_really_full_volume_pauses_the_gate_and_freeing_it_resumes() {
     let Some(volume) = std::env::var_os("KYUBI_SMALL_VOLUME") else {
@@ -51,9 +54,12 @@ fn a_really_full_volume_pauses_the_gate_and_freeing_it_resumes() {
     let full = System.measure(folder.path()).unwrap();
     assert!(full.available < reserve.floor(full.total), "{full:?}");
     assert_eq!(gate.observe(full), Change::Paused);
-    // A write the disk refuses: the probe of the margin is refused too and leaves nothing.
+    // A write the disk refuses: the probe (one batch, within the margin) is refused too and
+    // leaves nothing.
     gate.full();
-    let refused = System.probe(folder.path(), gate.probe_bytes()).unwrap_err();
+    let refused = System
+        .probe(folder.path(), gate.probe_bytes(BATCH))
+        .unwrap_err();
     assert!(is_full(&refused), "the probe was refused with {refused:?}");
     assert_eq!(
         std::fs::read_dir(folder.path()).unwrap().count(),
@@ -64,6 +70,8 @@ fn a_really_full_volume_pauses_the_gate_and_freeing_it_resumes() {
     std::fs::remove_file(&filler).unwrap();
     let freed = System.measure(folder.path()).unwrap();
     assert_eq!(gate.observe(freed), Change::Probe, "{freed:?}");
-    System.probe(folder.path(), gate.probe_bytes()).unwrap();
+    System
+        .probe(folder.path(), gate.probe_bytes(BATCH))
+        .unwrap();
     assert_eq!(gate.probed(true), Change::Resumed);
 }

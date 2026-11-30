@@ -881,4 +881,4 @@ reason = "fixture size: the synthetic PLC program's alarm table in the fake fron
 [[accepted]]
 name = "PROBE_CHUNK"
 file = "kyubi-fs/src/free_space.rs"
-reason = "write buffer of the free-space probe, not a limit: the probe writes exactly the resume margin (disk.resume_margin_bytes) whatever the buffer"
+reason = "write buffer of the free-space probe, not a limit: the probe writes exactly its bounded size (one batch, within disk.resume_margin_bytes) whatever the buffer"

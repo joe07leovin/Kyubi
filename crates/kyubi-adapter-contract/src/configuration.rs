@@ -195,6 +195,9 @@ pub struct DiskPolicy {
     pub resume_margin_bytes: NonZeroU64,
     /// How often free space is measured, milliseconds.
     pub check_ms: NonZeroU64,
+    /// Longest wait between free-space probes (and failed measurements) as they back off,
+    /// milliseconds; at least `check_ms`.
+    pub backoff_max_ms: NonZeroU64,
 }
 /// Kyubi's own output; captured at program start from the shipped settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -494,6 +497,8 @@ impl ConfigurationPolicy {
             || self.gateway.ledger_capacity.get() > max_capacity
             || self.disk.reserve_percent.get() > 100
             || self.disk.check_ms.get() > max_timer_ms
+            || self.disk.backoff_max_ms.get() > max_timer_ms
+            || self.disk.backoff_max_ms < self.disk.check_ms
             || self.logging.pending_bytes.get() > max_database_bytes
             || self.logging.repeat_ms.get() > max_timer_ms
         {

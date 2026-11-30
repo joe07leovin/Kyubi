@@ -514,6 +514,7 @@ async fn pipeline_inner(
             reporting: Some(crate::reporting::Folder::new(setup.reporting)),
             disk: crate::run_disk::Pressure::new(
                 setup.settings.disk,
+                policy,
                 setup.logs.free_space(),
                 setup.log_dir.clone(),
                 raw_log.clone(),
@@ -998,7 +999,8 @@ async fn seal(
     let mut backfill_open = true;
     let mut recovered: Vec<BackfillOutput> = Vec::new();
     let mut disk_tick = tokio::time::interval(disk.interval());
-    let resumed = disk.check(true, clock.now()).await;
+    // Measured before the first batch, so a disk already low pauses first; the stop is served.
+    let resumed = disk.settle(clock.now(), &stop).await;
     append_gaps(
         &mut wal,
         resumed,
@@ -1073,7 +1075,7 @@ async fn seal(
                 },
             },
             _ = disk_tick.tick() => {
-                let resumed = disk.check(false, clock.now()).await;
+                let resumed = disk.check(clock.now()).await;
                 if let Err(e) = append_gaps(&mut wal, resumed, &mut reporting, policy, &recent, &counters, &stop).await {
                     stop.cancel();
                     return Err(e);
@@ -1110,9 +1112,9 @@ async fn seal(
                 }
             }
         };
-        // Free space is checked before each batch (when the last measurement is older than
-        // the interval); below the reserve the values are set aside and counted.
-        let resumed = disk.check(false, clock.now()).await;
+        // Free space is checked before each batch (never waiting: the measurement runs off this
+        // loop and is polled); below the reserve the values are set aside and counted.
+        let resumed = disk.check(clock.now()).await;
         if let Err(e) = append_gaps(
             &mut wal,
             resumed,
@@ -2301,6 +2303,7 @@ mod disk_tests {
         let alarms = Arc::new(Alarms::default());
         let disk = crate::run_disk::Pressure::new(
             settings.disk,
+            policy,
             volume.clone(),
             dir.path().to_owned(),
             log.clone(),
